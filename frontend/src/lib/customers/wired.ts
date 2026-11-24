@@ -102,15 +102,16 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
 // The contact actions (customers-plan-c4c5.md Revision 1 R1-2 I-10a over Revision 0 F-1, F-9, F-10; the
 // `entryCreate` / `entrySave` shape, with one departure). No P1 short-circuit in any action. Remove alone compares P1, and
 // only after a live or failed customer re-read (K-1 (a′)). A refusal with field violations goes beside its fields with no
-// re-read. **The departure:** after ANY other refusal (P1 included) the CUSTOMER is re-read under the action's own
-// deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived` (the interim client
-// sentence, Close only); live → `archived-then-restored` when the rule is the action's own constant, else the refusal as
-// sent; failed → `archived-at-add` / `archived-at-save` when the rule is the action's own constant, else the refusal as
-// sent. Nothing is committed here and no re-read failure is reported to the page (the supplier entry shape): the page
-// re-reads the customer itself when the dialog goes (`onParentStale`). `not-found`, `forbidden`, `unreachable`,
-// `server-error` and `session-ended` never re-read. A 201/200 body that is not a whole contact is `server-error`. The
-// section re-reads its contacts after the dialog closes, under `reread`. Each action compares only its own constant
-// (`CONTACT_ADD_REFUSAL` / `CONTACT_SAVE_REFUSAL` / `CONTACT_REMOVE_REFUSAL`), inline, and nowhere else (P-1).
+// re-read. **The departure:** in the Add and Save actions, after ANY other refusal (P1 included) the CUSTOMER is
+// re-read under the action's own deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) →
+// `refused-archived` (the interim client sentence, Close only); live → `archived-then-restored` when the rule is the
+// action's own constant, else the refusal as sent; failed → `archived-at-add` / `archived-at-save` when the rule is the
+// action's own constant, else the refusal as sent. Nothing is committed here and no re-read failure is reported to the
+// page (the supplier entry shape): the page re-reads the customer itself when the dialog goes (`onParentStale`).
+// `not-found`, `forbidden`, `unreachable`, `server-error` and `session-ended` never re-read. A 201/200 body that is not
+// a whole contact is `server-error`. The section re-reads its contacts after the dialog closes, under `reread`. Each
+// action compares only its own constant (`CONTACT_ADD_REFUSAL` / `CONTACT_SAVE_REFUSAL` / `CONTACT_REMOVE_REFUSAL`),
+// inline, and nowhere else (P-1).
 
 /**
  * Add contact over the BFF. `CreateCustomerContact` requires an Idempotency-Key but does not replay on it in any way the
@@ -234,16 +235,17 @@ export function contactDelete(caller: ApiCaller, customerId: string): RemoveCont
 }
 
 // The address actions (customers-plan-c4c5.md Revision 1 R1-4 over Revision 0 J-7, F-1, F-9; the `contactCreate` /
-// `contactSave` shape exactly). No platform rule is compared in `addressCreate` or `addressSave`; `addressDelete` compares P1 after
-// the customer re-read (below). A refusal with field violations goes beside its
-// fields with no re-read. After ANY other refusal (P1 included) the CUSTOMER is re-read under the action's own deadline,
-// and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived`; live → `archived-then-restored`
-// when the rule is the action's own constant, else the refusal as sent; failed → `archived-at-add` / `archived-at-save`
-// when the rule is the action's own constant, else the refusal as sent. Nothing is committed here; the page re-reads the
-// customer itself when the dialog goes (`onParentStale`). `not-found`, `forbidden`, `unreachable`, `server-error` and
-// `session-ended` never re-read. A 201/200 body that is not a whole address is `server-error`. The section re-reads its
-// addresses after the dialog closes, under `reread`. Each action compares only its own constant (`ADDRESS_ADD_REFUSAL` /
-// `ADDRESS_SAVE_REFUSAL` / `ADDRESS_REMOVE_REFUSAL`), inline, and nowhere else (P-1).
+// `contactSave` shape exactly). No platform rule is compared in `addressCreate` or `addressSave`; `addressDelete`
+// compares P1 after the customer re-read (below). A refusal with field violations goes beside its fields with no
+// re-read. In the Add and Save actions, after ANY other refusal (P1 included) the CUSTOMER is re-read under the
+// action's own deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived`; live →
+// `archived-then-restored` when the rule is the action's own constant, else the refusal as sent; failed →
+// `archived-at-add` / `archived-at-save` when the rule is the action's own constant, else the refusal as sent. Nothing
+// is committed here; the page re-reads the customer itself when the dialog goes (`onParentStale`). `not-found`,
+// `forbidden`, `unreachable`, `server-error` and `session-ended` never re-read. A 201/200 body that is not a whole
+// address is `server-error`. The section re-reads its addresses after the dialog closes, under `reread`. Each action
+// compares only its own constant (`ADDRESS_ADD_REFUSAL` / `ADDRESS_SAVE_REFUSAL` / `ADDRESS_REMOVE_REFUSAL`), inline,
+// and nowhere else (P-1).
 
 /**
  * Add address over the BFF. `CreateCustomerAddress` requires an Idempotency-Key but does not replay on it in any way the

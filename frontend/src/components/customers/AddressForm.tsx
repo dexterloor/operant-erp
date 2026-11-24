@@ -19,7 +19,7 @@ import styles from './Customers.module.css';
 export interface AddressFormProps {
   /** The row being edited (there is no single-address read: the section's row is the served state). */
   address: CustomerAddress;
-  /** The served kinds, in the section's order (`orderKinds`) (`wireEnum('CustomerAddress.UpdateCustomerAddressInput.jsonMergePatch', 'kind')`). */
+  /** The served kinds (`wireEnum('CustomerAddress.UpdateCustomerAddressInput.jsonMergePatch', 'kind')`), in the section's order (`orderKinds`). */
   kinds: readonly string[];
   save: SaveAddressAction;
   /** `gateCode('UpdateCustomerAddress')`, for the lost-permission sentence's label (B-10). */
@@ -77,10 +77,10 @@ function changesOf(initial: Values, values: Values): AddressChange {
  * line · City · Postal code · Country, each starting at the row's value. Kind is a select over the served enum with
  * `kindSwitchHint` under it; a served kind outside the enum starts at `kindPrompt` and is not sent unless chosen. Country
  * is upper-cased as typed, with `countryHint`. `editHint` stands beside Save and is Save's description while there is
- * something to save. The body is the changed members only; Save
- * is `aria-disabled` with *Nothing to save.* while nothing differs. An emptied field — empty, never spaces — shows its
- * sentence, sends nothing and takes focus (the first in field order). Everything else as `ContactForm`, under
- * **Not saved**; `interrupted` names the served row as it was before the press.
+ * something to save. The body is the changed members only; Save is `aria-disabled` with *Nothing to save.* while nothing
+ * differs. An emptied field — empty, never spaces — shows its sentence, sends nothing and takes focus (the first in field
+ * order). Everything else as `ContactForm`, under **Not saved**; `interrupted` names the served row as it was before the
+ * press.
  */
 export function AddressForm({ address, kinds, save, editCode, onClose, fallbackFocusRef, onSaveStarted }: AddressFormProps) {
   const editHintId = useId();
