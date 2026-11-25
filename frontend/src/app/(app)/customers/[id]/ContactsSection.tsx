@@ -224,7 +224,7 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
     switch (r.kind) {
       case 'refused-archived':
         removeParentStale.current = true;
-        return { kind: 'refused', rule: r.rule, message: REMOVE_CONTACT.archived };
+        return { kind: 'refused', rule: r.rule, message: r.message ?? REMOVE_CONTACT.archived };
       case 'archived-then-restored':
         removeParentStale.current = true;
         return { kind: 'refused', rule: r.rule, message: REMOVE_CONTACT.archivedThenRestored };

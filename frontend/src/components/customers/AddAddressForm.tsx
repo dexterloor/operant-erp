@@ -121,7 +121,7 @@ export function AddAddressForm({ customerCode, kinds, create, createCode, onClos
         setUnsure(true);
         parentStale.current = true;
         setFinal('parent-archived');
-        show(NOT_ADDED, ADD_ADDRESS.archived);
+        show(NOT_ADDED, r.message === null ? ADD_ADDRESS.archived : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
         return;
       case 'archived-then-restored':
         setUnsure(true);

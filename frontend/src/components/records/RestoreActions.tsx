@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { ArchiveRestore } from 'lucide-react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -30,14 +31,33 @@ export interface RestoreActionsCopy<S> {
   forbidden: { before: string; after: string };
 }
 
-export interface RestoreActionsProps<S> {
+/**
+ * b4-architecture.md Revision 13 R13-1c (r13-red §3, Q-1 option A): ONE optional confirm step a family may put in front of
+ * a restore answer of its own kind `C`. Code-blind: the predicate, the dialog and the resend all come from the family, and
+ * nothing here names a family's rule, kind or copy. `resend` cannot return `C`, so the dialog cannot reopen from a resend.
+ */
+export interface RestoreConfirm<S, C extends { kind: string }> {
+  /** Whether a FIRST answer is the family's confirm kind (no notice; the dialog opens). */
+  needs: (r: RestoreResult<S> | C) => r is C;
+  /**
+   * The family's dialog, as a render function: this component owns `open` and `busy` (while busy the family hides its
+   * Cancel and shows its confirm as loading, ui `Dialog`'s contract).
+   */
+  dialog: (step: { open: boolean; busy: boolean; onConfirm: () => void; onCancel: () => void }) => ReactNode;
+  /** The confirmed request, sent once per confirm; its answer goes through the ordinary outcome switch. */
+  resend: () => Promise<RestoreResult<S>>;
+}
+
+export interface RestoreActionsProps<S, C extends { kind: string } = never> {
   /** The served archive instant (the page renders this only while the record is archived). */
   archivedAt: string;
   copy: RestoreActionsCopy<S>;
   /** Holds the restore operation's codes (from the contract, ST-4c): without it, no button is rendered, never a disabled one. */
   canRestore: boolean;
   /** The restore itself. Caller contract: `restored` resolves after the re-read record is committed. */
-  restore: () => Promise<RestoreResult<S>>;
+  restore: () => Promise<RestoreResult<S> | C>;
+  /** R13-1c: a family's one confirm step (customers' shared-name dialog). Absent: behaviour is unchanged. */
+  confirm?: RestoreConfirm<S, C>;
   /** The restore operation's permission code (B-8 reads its label), or null when the contract names none. */
   restoreCode: string | null;
   /** The viewer's IANA zone, from the session. Never read in render from the browser. */
@@ -50,6 +70,11 @@ export interface RestoreActionsProps<S> {
   onRestored?: () => void;
 }
 
+/** Renders the family's confirm dialog with this component's step (a component, so its handlers are props, not render-time calls). */
+function ConfirmSlot({ render, ...step }: { render: RestoreConfirm<unknown, { kind: string }>['dialog']; open: boolean; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  return <>{render(step)}</>;
+}
+
 interface Notice {
   id: number;
   heading: string;
@@ -59,7 +84,8 @@ interface Notice {
 
 /**
  * An archived record page's ST-9b banner and its **Restore** action (warehouses-ux-copy.md B-3 archived page, B-7 restore
- * rows; Revision 7 §2 step 4.2), props only. No dialog. A refusal shows under the banner with heading **Not restored**,
+ * rows; Revision 7 §2 step 4.2), props only. No dialog of its own: a family may supply one confirm step through `confirm`
+ * (Revision 13 R13-1c); without it, behaviour is unchanged. A refusal shows under the banner with heading **Not restored**,
  * body as sent, its heading focused; the button stays, because the record is still archived and P1 asks for another
  * press. Nothing here reads a refusal code.
  *
@@ -67,8 +93,11 @@ interface Notice {
  * the family's copy and result payload `S` come in as props, and nothing here imports a family's `copy/` or `lib/`
  * (architecture.test.ts).
  */
-export function RestoreActions<S>({ archivedAt, copy, canRestore, restore, restoreCode, timeZone, announce, fallbackFocusRef, onRestored }: RestoreActionsProps<S>) {
+export function RestoreActions<S, C extends { kind: string } = never>({ archivedAt, copy, canRestore, restore, confirm, restoreCode, timeZone, announce, fallbackFocusRef, onRestored }: RestoreActionsProps<S, C>) {
   const [busy, setBusy] = useState(false);
+  // R13-1c: the family's confirm step — closed (null), open, or sending its one resend.
+  const [step, setStep] = useState<'open' | 'sending' | null>(null);
+  const sending = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeHeading = useRef<HTMLParagraphElement>(null);
 
@@ -116,7 +145,7 @@ export function RestoreActions<S>({ archivedAt, copy, canRestore, restore, resto
     // `announce` is the page's counted writer, so the clear goes through it, never around it.
     announce('');
     setBusy(true);
-    let result: RestoreResult<S>;
+    let result: RestoreResult<S> | C;
     try {
       result = await restore();
     } catch {
@@ -124,6 +153,34 @@ export function RestoreActions<S>({ archivedAt, copy, canRestore, restore, resto
     } finally {
       setBusy(false);
     }
+    // R13-1c: the family's own kind opens its dialog, with no notice. Without `confirm`, no answer reaches this path.
+    if (confirm !== undefined && confirm.needs(result)) {
+      setStep('open');
+      return;
+    }
+    // With `C = never` (every family without `confirm`) this is the whole answer; a `C` without `confirm` falls to the
+    // `never` branch below and is never shown as a refusal.
+    settle(result as RestoreResult<S>);
+  };
+
+  const onConfirm = async () => {
+    if (confirm === undefined || sending.current) return;
+    sending.current = true;
+    setStep('sending');
+    let result: RestoreResult<S>;
+    try {
+      result = await confirm.resend();
+    } catch {
+      result = { kind: 'unreachable' };
+    }
+    sending.current = false;
+    // FE-D1: the close is committed first (flushSync), then the outcome moves focus, then it announces. On `restored` the
+    // page has already turned live, so this component (and the dialog) may be gone; the order still holds.
+    flushSync(() => setStep(null));
+    settle(result);
+  };
+
+  const settle = (result: RestoreResult<S>) => {
     switch (result.kind) {
       case 'restored':
       case 'already-live':
@@ -174,6 +231,19 @@ export function RestoreActions<S>({ archivedAt, copy, canRestore, restore, resto
         <Banner tone="danger" live="none" heading={notice.heading} ref={noticeHeading}>
           <p>{notice.body}</p>
         </Banner>
+      ) : null}
+      {confirm !== undefined ? (
+        <ConfirmSlot
+          render={confirm.dialog}
+          open={step !== null}
+          busy={step === 'sending'}
+          onConfirm={() => void onConfirm()}
+          // Cancel sends nothing and shows nothing; the banner and Restore stay, and ui `Dialog` returns focus to the
+          // element that opened it.
+          onCancel={() => {
+            if (!sending.current) setStep(null);
+          }}
+        />
       ) : null}
     </>
   );

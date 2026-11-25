@@ -9,9 +9,11 @@ import { formatDate } from '@/lib/format/dates';
 import { TZ, held, json, problem, refused, renderWired, stubFetch } from './harness';
 
 // Customers C-2a (customers-plan.md Revision 1c R1c-3 tests 1–7, over Revision 1 — FINAL R1-5; customers-c2a-ux-copy.md
-// Revision 1a > Revision 1 — FINAL): the customer page is the editor of Code, Country, Currency and Payment terms for an
-// UpdateCustomer holder on a live customer; Name is plain text; there is no Restore. Every client sentence is asserted by
-// EXACT full text (never a substring or a regex), because K-17 is a prefix of K-16 and K-15 of R3, and each case asserts
+// Revision 1a > Revision 1 — FINAL), as amended by C-2b (customers-c2b-r13.md §2.3 tests 5 and 12): the customer page is
+// the editor of Code, Name, Country, Currency and Payment terms for an UpdateCustomer holder on a live customer; K-15 is
+// gone, so an archived re-read shows the server's sentence as sent. The C-2b shared-name and Restore cases are in
+// `customer-shared-name.test.tsx`. Every client sentence is asserted by
+// EXACT full text (never a substring or a regex), because K-17 is a prefix of K-16, and each case asserts
 // the others absent. The page is rendered whole, so each test drives the real wired Save (`lib/customers/wired.ts`) over
 // the BFF, where the behaviour lives.
 
@@ -38,6 +40,7 @@ const R6_COUNTRY = 'Use the two-letter country code, for example GB.';
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 
 // The client's sentences (copy Revision 1 — FINAL R1-1, Revision 1a R1a-1), exact.
+/** K-15, narrowed at C-2b (D-1): only after a refusal OTHER than `customer.is_archived` whose re-read is archived. */
 const K15 = "This customer is archived, so it can't be changed.";
 const K16 = 'Nothing was saved, because this customer was archived at that moment. It has since been restored, so you can press Save again.';
 const K17 = 'Nothing was saved, because this customer was archived at that moment.';
@@ -51,13 +54,10 @@ const CODE_REQUIRED = 'Enter a code.';
 const COUNTRY_REQUIRED = 'Enter a country code.';
 const CURRENCY_REQUIRED = 'Enter a currency code.';
 const TERMS_REQUIRED = 'Enter a number of days, or 0.';
+const NAME_REQUIRED = 'Enter a name.';
+const NAME_HINT = 'The name appears wherever this customer does, including invoices already issued. Changing it changes it there too.';
 const FORBIDDEN = 'This needs the Edit customers, their addresses and contacts permission, which you no longer have. Your workspace administrator can grant it.';
 const ARCHIVED_BANNER = () => `This customer was archived on ${formatDate(AT, TZ)}.`;
-
-/** The failure message test 7 prints when Restore renders (customers-plan.md Revision 1c R1c-3 test 7, verbatim). */
-const C2B_RESTORE_MESSAGE =
-  'C-2b ships Restore: in the same commit, delete K-15 and its branch, so an archived re-read renders R3 as sent. Keep K-16 (a live re-read), K-17 (a failed re-read) and `CUSTOMER_SAVE_REFUSAL.archived`. R3 would be false or unproven in those two cases (customers-c2a-ux-copy-final-red.md M-2).' +
-  ' and in the same commit delete only the six contact/address `archived` branches (`ADD_CONTACT`, `EDIT_CONTACT`, `REMOVE_CONTACT`, `ADD_ADDRESS`, `EDIT_ADDRESS`, `REMOVE_ADDRESS`), so an archived re-read renders S-1…S-3 / S-8…S-10 as sent. Keep each `archivedThenRestored` and `archivedAt…` key (customers-c4c5-ux-copy.md D-1).';
 
 const show = (c: Customer = NORTH, canEdit = true) => renderWired(<CustomerPage customer={c} canEdit={canEdit} />);
 const region = () => document.querySelector<HTMLElement>('section > [role="status"]')!;
@@ -69,8 +69,11 @@ const notSaved = () => screen.queryAllByText('Not saved', { selector: 'p' }).map
 /** No client or server sentence of the archived family is on the page except the ones named. */
 const onlyThese = (...shown: string[]) => {
   const text = document.body.textContent ?? '';
-  expect(text).not.toContain(R3);
-  expect(text).not.toContain("until it's restored");
+  // C-2b narrowed K-15 (D-1): R3 is shown as sent after an archived re-read of the own rule, and only there.
+  if (!shown.includes(R3)) {
+    expect(text).not.toContain(R3);
+    expect(text).not.toContain("until it's restored");
+  }
   for (const s of [K15, K16, K17]) {
     if (shown.includes(s)) continue;
     // K-17 is a prefix of K-16, so K-17's absence is asserted on every paragraph, exactly.
@@ -135,29 +138,49 @@ describe('Customers C-2a — test 1: changed-only PATCH; "{code} was saved." wit
   });
 });
 
-describe('Customers C-2a — test 2: the PATCH never carries name; Name is text', () => {
-  it('Name is plain text under its label in the field order, never an input, with no hint; a Save sends no name', async () => {
+describe('Customers C-2b — test 5 (replaces C-2a test 2): Name is a field; a first send never carries the switch; an unchanged Name is not sent', () => {
+  it('Name is the second field with its hint; a Save that leaves Name alone sends no name and no allow_shared_name', async () => {
     const calls = stubFetch([json(200, { ...NORTH, currency_code: 'EUR' }), json(200, { ...NORTH, currency_code: 'EUR' })]);
     const u = userEvent.setup();
     show();
-    expect([...document.querySelectorAll('form input, form select, form textarea')].map((i) => i.getAttribute('name'))).toEqual(['code', 'country_code', 'currency_code', 'payment_terms_days']);
-    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
-    const nameLabel = screen.getByText('Name', { selector: 'form dt' });
-    expect(nameLabel.nextElementSibling?.textContent).toBe('Northwind Retail');
-    // In the field order: after Code, before Country.
-    expect(field('Code').compareDocumentPosition(nameLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(nameLabel.compareDocumentPosition(field('Country')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...document.querySelectorAll('form input, form select, form textarea')].map((i) => i.getAttribute('name'))).toEqual(['code', 'name', 'country_code', 'currency_code', 'payment_terms_days']);
+    expect(field('Name')).toHaveValue('Northwind Retail');
+    expect(field('Name')).toHaveAccessibleDescription(NAME_HINT);
     expect(field('Code')).toHaveAccessibleDescription(CODE_HINT);
     expect(field('Country')).toHaveAccessibleDescription(COUNTRY_HINT);
     expect(field('Currency')).toHaveAccessibleDescription(CURRENCY_HINT);
     expect(field('Payment terms (days)')).toHaveAccessibleDescription(TERMS_HINT);
     await u.clear(field('Currency'));
     await u.type(field('Currency'), 'eur');
-    expect(field('Currency')).toHaveValue('EUR');
     await u.click(save());
     await waitFor(() => expect(region().textContent).toBe('NORTH was saved.'));
     expect(calls[0]!.body).toBe('{"currency_code":"EUR"}');
-    expect(JSON.parse(calls[0]!.body!)).not.toHaveProperty('name');
+    expect(new URL(calls[0]!.url, 'http://x').search).toBe('');
+  });
+
+  it('a changed Name is sent, as typed, on a first send without the switch', async () => {
+    const after = { ...NORTH, name: 'Northwind Retail Ltd' };
+    const calls = stubFetch([json(200, after), json(200, after)]);
+    const u = userEvent.setup();
+    show();
+    await u.type(field('Name'), ' Ltd');
+    await u.click(save());
+    await waitFor(() => expect(region().textContent).toBe('NORTH was saved.'));
+    expect(calls[0]!.method).toBe('PATCH');
+    expect(new URL(calls[0]!.url, 'http://x').pathname).toBe(`/bff/api/customers/${CID}`);
+    expect(new URL(calls[0]!.url, 'http://x').search).toBe('');
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ name: 'Northwind Retail Ltd' });
+  });
+
+  it('an emptied Name: "Enter a name." beside it, no request', async () => {
+    const calls = stubFetch([]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(field('Name'));
+    await u.click(save());
+    expect(screen.getByText(NAME_REQUIRED).textContent).toBe(NAME_REQUIRED);
+    await waitFor(() => expect(field('Name')).toHaveFocus());
+    expect(calls).toEqual([]);
   });
 });
 
@@ -249,8 +272,9 @@ describe('Customers C-2a — test 5: a refused Save re-reads, and the re-read de
     await u.click(save());
     return u;
   };
-  const expectArchivedK15 = async () => {
-    await waitFor(() => expect(notSaved()).toEqual([[K15]]));
+  const expectArchivedR3 = async () => {
+    // C-2b narrowed K-15 (D-1): the own rule's archived re-read shows the server's R3 as sent.
+    await waitFor(() => expect(notSaved()).toEqual([[R3]]));
     const heading = screen.getByText('Not saved', { selector: 'p' });
     await waitFor(() => expect(heading).toHaveFocus());
     const banner = screen.getByText(/This customer was archived on/);
@@ -261,13 +285,13 @@ describe('Customers C-2a — test 5: a refused Save re-reads, and the re-read de
     expect(screen.queryAllByRole('textbox')).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
-    onlyThese(K15);
+    onlyThese(R3);
   };
 
-  it('customer.is_archived, re-read archived: Not saved + K-15, then the ST-9 banner; the form is gone; R3 nowhere', async () => {
+  it('customer.is_archived, re-read archived: Not saved + R3 as sent (K-15 narrowed at C-2b, D-1), then the ST-9 banner; the form is gone', async () => {
     const calls = stubFetch([refused('customer.is_archived', R3), json(200, ARCHIVED)]);
     await typeAndSave();
-    await expectArchivedK15();
+    await expectArchivedR3();
     expect(calls.map((c) => c.method)).toEqual(['PATCH', 'GET']);
   });
 
@@ -297,11 +321,14 @@ describe('Customers C-2a — test 5: a refused Save re-reads, and the re-read de
   it.each([
     ['R2 (code taken)', 'customer.code_is_unique_per_workspace', R2],
     ['P1 (transaction.contention)', 'transaction.contention', P1],
-  ])('any other refusal — %s — with an archived re-read: Not saved + K-15, the ST-9 banner, the form gone; the served sentence nowhere', async (_, rule, message) => {
+  ])('any other refusal — %s — with an archived re-read: Not saved + K-15 (narrowed at C-2b, D-1), the ST-9 banner, the form gone; the served sentence nowhere', async (_, rule, message) => {
     stubFetch([refused(rule, message), json(200, ARCHIVED)]);
     await typeAndSave();
-    await expectArchivedK15();
+    await waitFor(() => expect(notSaved()).toEqual([[K15]]));
+    await waitFor(() => expect(screen.getByText('Not saved', { selector: 'p' })).toHaveFocus());
+    expect(screen.queryAllByRole('textbox')).toEqual([]);
     expect(document.body.textContent).not.toContain(message);
+    onlyThese(K15);
   });
 
   it.each([
@@ -492,17 +519,68 @@ describe('Customers C-2a — late answers (the stamp rule)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('N7 — Northwind Retail');
     expect(screen.queryByText(REREAD_FAILED)).toBeNull();
   });
+  // R1d-4 (RED-2 L2-2, hard trigger C-2b): the commit's own stamp guard (`commit`: an older reading never undoes a newer one),
+  // pinned ALONE — the Retry guard cannot reach a Save's late re-read.
+  it('L-7 pin 1: a Save whose re-read lands after a newer Retry committed does not undo it', async () => {
+    const saveReread = held();
+    stubFetch([json(200, { ...NORTH, code: 'N6' }), json(500, {}), json(200, { ...NORTH, code: 'N7' }), saveReread.reply, json(200, { ...NORTH, code: 'NEWER' })]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(field('Code'));
+    await u.type(field('Code'), 'N6');
+    await u.click(save());
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    // A second Save, whose re-read is held: its stamp is older than the Retry pressed next.
+    await u.clear(field('Code'));
+    await u.type(field('Code'), 'N7');
+    await u.click(save());
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('NEWER — Northwind Retail'));
+    await act(async () => {
+      saveReread.release(json(200, { ...NORTH, code: 'OLDER' }));
+      await new Promise((t) => setTimeout(t, 50));
+    });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('NEWER — Northwind Retail');
+  });
+
+  // R1d-4 (RED-2 L2-3, hard trigger C-2b): the Retry's guard pinned ALONE — a stale Retry never clears a newer region error.
+  it('L-7 pin 2: a stale Retry answered after a newer failed re-read leaves that region error up', async () => {
+    const retry = held();
+    stubFetch([json(200, { ...NORTH, code: 'N6' }), json(500, {}), retry.reply, json(200, { ...NORTH, code: 'N7' }), json(500, {})]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(field('Code'));
+    await u.type(field('Code'), 'N6');
+    await u.click(save());
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    // A newer Save whose re-read fails: its 200 body is committed under a newer stamp, and its region error shows.
+    await u.clear(field('Code'));
+    await u.type(field('Code'), 'N7');
+    await u.click(save());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('N7 — Northwind Retail'));
+    await act(async () => {
+      await new Promise((t) => setTimeout(t, 20));
+    });
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+    await act(async () => {
+      retry.release(json(200, { ...NORTH, code: 'N6' }));
+      await new Promise((t) => setTimeout(t, 50));
+    });
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('N7 — Northwind Retail');
+  });
 });
 
-describe('Customers C-2a — test 7: no Restore; the read-only page for an archived customer and for a seat without customer.edit', () => {
+describe('Customers C-2a test 7, as amended at C-2b: without RestoreCustomer\'s codes no Restore; the read-only page for an archived customer and for a seat without customer.edit', () => {
   it.each([
     ['an archived customer, viewed by an UpdateCustomer holder', ARCHIVED, true],
     ['an archived customer, viewed by a seat without customer.edit', ARCHIVED, false],
     ['a live customer, viewed by a seat without customer.edit', NORTH, false],
   ] as const)('%s: C-1\'s read-only page — no field, no hint, no Save, no required sentence, no Restore', (_, c, canEdit) => {
     show(c, canEdit);
-    expect(screen.queryByRole('button', { name: /restore/i }), C2B_RESTORE_MESSAGE).toBeNull();
-    expect(document.body.textContent, C2B_RESTORE_MESSAGE).not.toMatch(/restore/i);
+    expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/restore/i);
     expect(screen.queryAllByRole('textbox')).toEqual([]);
     expect(document.querySelector('form')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -522,20 +600,20 @@ describe('Customers C-2a — test 7: no Restore; the read-only page for an archi
   it('a live customer for an UpdateCustomer holder offers Save and no Restore', () => {
     show(NORTH, true);
     expect(save()).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /restore/i }), C2B_RESTORE_MESSAGE).toBeNull();
+    expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
   });
 
-  it('after an archived re-read the page offers no Restore either (the K-15 page)', async () => {
+  it('after an archived re-read (R3 as sent, K-15 gone) a seat without RestoreCustomer\'s codes is offered no Restore', async () => {
     stubFetch([refused('customer.is_archived', R3), json(200, ARCHIVED)]);
     const u = userEvent.setup();
     show();
     await u.type(field('Code'), 'X');
     await u.click(save());
-    await waitFor(() => expect(notSaved()).toEqual([[K15]]));
+    await waitFor(() => expect(notSaved()).toEqual([[R3]]));
     await act(async () => {
       await new Promise((t) => setTimeout(t, 20));
     });
-    expect(screen.queryByRole('button', { name: /restore/i }), C2B_RESTORE_MESSAGE).toBeNull();
+    expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
     expect(document.body.textContent).not.toContain(CODE_HINT);
   });
 });

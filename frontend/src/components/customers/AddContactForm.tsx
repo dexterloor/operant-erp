@@ -122,7 +122,7 @@ export function AddContactForm({ customerCode, create, createCode, onClose, fall
         setUnsure(true);
         parentStale.current = true;
         setFinal('parent-archived');
-        show(NOT_ADDED, ADD_CONTACT.archived);
+        show(NOT_ADDED, r.message === null ? ADD_CONTACT.archived : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
         return;
       case 'archived-then-restored':
         setUnsure(true);

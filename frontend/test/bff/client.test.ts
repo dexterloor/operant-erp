@@ -219,6 +219,24 @@ describe('callApi — T-AU, T-I1 and the session handling', () => {
     expect(calls).toHaveLength(0);
   });
 
+  // Customers C-2b T-8 (customers-c2b-r13.md F-7): a write carries `options.query` too — the shared-name resend's switch.
+  it('T-8: a PATCH with options.query fetches the path with the query, method PATCH, the body unchanged; a POST with no body likewise', async () => {
+    const calls = stubFetch(
+      () => Response.json({}),
+      () => Response.json({}),
+    );
+    const call = createApiCaller(deps());
+    const q = new URLSearchParams({ allow_shared_name: 'true' });
+    await call.operation(op({ method: 'PATCH', template: '/api/v1/customers/{id}' }), { id: ID }, { name: 'N' }, { query: q });
+    expect(calls[0]![0]).toBe(`/bff/api/customers/${ID}?allow_shared_name=true`);
+    expect(calls[0]![1].method).toBe('PATCH');
+    expect(calls[0]![1].body).toBe(JSON.stringify({ name: 'N' }));
+    await call.operation(op({ method: 'POST', template: '/api/v1/customers/{id}/restoration' }), { id: ID }, undefined, { query: q });
+    expect(calls[1]![0]).toBe(`/bff/api/customers/${ID}/restoration?allow_shared_name=true`);
+    expect(calls[1]![1].method).toBe('POST');
+    expect(calls[1]![1].body).toBeUndefined();
+  });
+
   it('an unreachable server resolves unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('x'))));
     expect(await createApiCaller(deps()).operation(op(), { id: ID })).toEqual({ kind: 'unreachable' });
@@ -317,7 +335,7 @@ describe('T-R2 — deadline.ts', () => {
   // Purchase orders PO-4b (the same row) added lineSave (Save line), pinned to its use.
   // Purchase orders GR-2 (the same row) added receiptCreate (Record receipt), pinned to its use.
   it('names each per-action bound once', () => {
-    expect(ACTION_DEADLINES_MS).toEqual({ personAction: 30_000, proposalAction: 30_000, checklistSave: 30_000, roleRestore: 30_000, saveRoles: 60_000, warehouseSave: 30_000, warehouseRestore: 30_000, warehouseCreate: 30_000, locationCreate: 30_000, locationSave: 30_000, locationRestore: 30_000, warehouseDelete: 30_000, locationDelete: 30_000, itemSave: 30_000, itemRestore: 30_000, itemDelete: 30_000, itemCreate: 30_000, supplierSave: 30_000, supplierRestore: 30_000, supplierCreate: 30_000, supplierDelete: 30_000, customerSave: 30_000, contactCreate: 30_000, contactSave: 30_000, contactDelete: 30_000, addressCreate: 30_000, addressSave: 30_000, addressDelete: 30_000, entrySave: 30_000, entryCreate: 30_000, entryDelete: 30_000, orderRestore: 30_000, orderCreate: 30_000, orderSave: 30_000, lineCreate: 30_000, lineDelete: 30_000, orderDelete: 30_000, orderCancel: 30_000, orderApprove: 30_000, lineRestore: 30_000, lineSave: 30_000, receiptCreate: 30_000, bulkRun: 30_000, reread: 30_000 });
+    expect(ACTION_DEADLINES_MS).toEqual({ personAction: 30_000, proposalAction: 30_000, checklistSave: 30_000, roleRestore: 30_000, saveRoles: 60_000, warehouseSave: 30_000, warehouseRestore: 30_000, warehouseCreate: 30_000, locationCreate: 30_000, locationSave: 30_000, locationRestore: 30_000, warehouseDelete: 30_000, locationDelete: 30_000, itemSave: 30_000, itemRestore: 30_000, itemDelete: 30_000, itemCreate: 30_000, supplierSave: 30_000, supplierRestore: 30_000, supplierCreate: 30_000, supplierDelete: 30_000, customerSave: 30_000, customerRestore: 30_000, contactCreate: 30_000, contactSave: 30_000, contactDelete: 30_000, addressCreate: 30_000, addressSave: 30_000, addressDelete: 30_000, entrySave: 30_000, entryCreate: 30_000, entryDelete: 30_000, orderRestore: 30_000, orderCreate: 30_000, orderSave: 30_000, lineCreate: 30_000, lineDelete: 30_000, orderDelete: 30_000, orderCancel: 30_000, orderApprove: 30_000, lineRestore: 30_000, lineSave: 30_000, receiptCreate: 30_000, bulkRun: 30_000, reread: 30_000 });
   });
 
   it('a deadline aborts its signal at its bound, not before; cancel clears it', async () => {

@@ -142,7 +142,7 @@ export function AddressForm({ address, kinds, save, editCode, onClose, fallbackF
         setUnsure(true);
         parentStale.current = true;
         setFinal('parent-archived');
-        show(NOT_SAVED, EDIT_ADDRESS.archived);
+        show(NOT_SAVED, r.message === null ? EDIT_ADDRESS.archived : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
         return;
       case 'archived-then-restored':
         setUnsure(true);

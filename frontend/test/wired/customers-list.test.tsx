@@ -177,10 +177,8 @@ describe('/customers — the Archived view (UX S-1)', () => {
     stubFetch([json(200, page([], { tenant_has_rows: true }))]);
     const u = userEvent.setup();
     renderWired(<CustomersList initial={ok([], { tenantHasRows: true })} initialArchived />);
-    // C-1's INTERIM sentence (customers-c1-ux-copy.md Revision 1 — FINAL §1, R1-1): no Restore before C-2b, so nothing on
-    // this view may name one; swapping in ST-9a's full sentence early goes red here (the warehouses-list `434f239` guard).
-    expect(screen.getByText('No archived customers. Customers that are deleted appear here.', { selector: 'p' })).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/restore/i);
+    // C-2b ships Restore customer, so ST-9a's full sentence replaces C-1's interim (customers-c1-ux-copy.md R1-9).
+    expect(screen.getByText('No archived customers. Customers that are deleted appear here and can be restored from here.', { selector: 'p' })).toBeInTheDocument();
     await u.type(screen.getByRole('searchbox'), 'Q');
     await settle();
     await waitFor(() => expect(screen.getByText("No archived customer's name or code starts with “Q”.", { selector: 'p' })).toBeInTheDocument());

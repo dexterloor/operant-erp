@@ -90,6 +90,18 @@ describe('the proxy forwards an allowed call', () => {
     expect(new TextDecoder().decode(init.body)).toBe(JSON.stringify({ role_id: ID }));
   });
 
+  // Customers C-2b T-9 (customers-c2b-r13.md F-7): the shared-name switch reaches the API unchanged on a write.
+  it('T-9: a PATCH and a POST carrying ?allow_shared_name=true reach the upstream with the query unchanged', async () => {
+    stubApi(() => json(200, { id: ID }));
+    const handle = await proxy();
+    await handle(req(`/bff/api/customers/${ID}?allow_shared_name=true`, { method: 'PATCH', body: JSON.stringify({ name: 'N' }) }));
+    await handle(req(`/bff/api/customers/${ID}/restoration?allow_shared_name=true`, { method: 'POST' }));
+    expect(fetchSpy.mock.calls.map(([url, init]) => [String(url), init.method])).toEqual([
+      [`http://127.0.0.1:8082/api/v1/customers/${ID}?allow_shared_name=true`, 'PATCH'],
+      [`http://127.0.0.1:8082/api/v1/customers/${ID}/restoration?allow_shared_name=true`, 'POST'],
+    ]);
+  });
+
   it('an API problem below 500 passes through as a problem document', async () => {
     stubApi(() => json(409, { type: 'urn:erp:problem:business-rule-violated', rule: 'user_role.already_held', message: 'Already has it.' }));
     const r = await (await proxy())(req(`/bff/api/users/${ID}/roles`, { method: 'POST', body: '{}', headers: { 'idempotency-key': 'k' } }));

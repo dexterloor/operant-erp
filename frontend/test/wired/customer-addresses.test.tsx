@@ -367,16 +367,15 @@ describe('/customers/[id] — Add address (C-5a chunk 1)', () => {
 });
 
 describe('/customers/[id] — Add address: the R12 branch (C-5a chunk 1, A15 Add column)', () => {
-  it('A15 — customer.is_archived + archived re-read: the interim sentence, Close only, S-8 nowhere; Close → the page re-reads: ST-9 banner, no Add address, router refreshed once', async () => {
+  it('A15 — customer.is_archived + archived re-read: S-8 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Add address, router refreshed once', async () => {
     const calls = routes({ add: [refused('customer.is_archived', S8)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([A1]))] });
     const u = userEvent.setup();
     show();
     await openAdd(u);
     await fill(u);
     await submitAdd(u);
-    await waitFor(() => expect(notAdded()).toEqual([[ADD_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S8);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notAdded()).toEqual([[S8]]));
+    expect(document.body.textContent).not.toContain(ADD_ARCHIVED);
     expect(inDialog().queryAllByRole('button', { name: 'Add address' })).toEqual([]);
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
@@ -842,14 +841,13 @@ describe('/customers/[id] — Edit address: the R12 branch (C-5a chunk 2, A15 Sa
     await pressSave(u);
   };
 
-  it('A15 — Save: customer.is_archived + archived re-read: the interim sentence, Close only, S-9 nowhere; Close → ST-9, no Edit, router refreshed once', async () => {
+  it('A15 — Save: customer.is_archived + archived re-read: S-9 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → ST-9, no Edit, router refreshed once', async () => {
     const calls = routes({ save: [refused('customer.is_archived', S9)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([A1, A2]))] });
     const u = userEvent.setup();
     showEdit();
     await edited(u);
-    await waitFor(() => expect(notSaved()).toEqual([[EDIT_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S9);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notSaved()).toEqual([[S9]]));
+    expect(document.body.textContent).not.toContain(EDIT_ARCHIVED);
     expect(inDialog().queryAllByRole('button', { name: 'Save' })).toEqual([]);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(archivedBanner().textContent).toBe(ARCHIVED_BANNER()));
@@ -1136,7 +1134,7 @@ describe('/customers/[id] — Remove address (C-5b)', () => {
 });
 
 describe('/customers/[id] — Remove address: the R12 branch (C-5b, A15 Remove column)', () => {
-  it('C5b A15 — customer.is_archived + archived re-read: the interim sentence, Close only, S-10 nowhere; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
+  it('C5b A15 — customer.is_archived + archived re-read: S-10 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
     // C-5b commit RED L-3: the section re-read is held, so the page's customer re-read must not wait for it.
     const listRead = held();
     const calls = routes({ remove: [refused('customer.is_archived', S10)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [listRead.reply] });
@@ -1144,9 +1142,8 @@ describe('/customers/[id] — Remove address: the R12 branch (C-5b, A15 Remove c
     showRemove();
     await openRemove(u);
     await pressRemove(u);
-    await waitFor(() => expect(notRemoved()).toEqual([[REMOVE_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S10);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notRemoved()).toEqual([[S10]]));
+    expect(document.body.textContent).not.toContain(REMOVE_ARCHIVED);
     closeOnly();
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
