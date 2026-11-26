@@ -82,18 +82,18 @@ final readonly class CustomerWriter
     public const ALREADY_ARCHIVED = 'This customer is already archived. It\'s in the archived customers.';
 
     /*
-     * C5 C4b — the four (b′) refusals (`c5-design.md` R1.2; ruling Q-1), in the order `delete()` applies them. `UX` final
-     * copy (`owed-ux-c5.md` FINAL (a1)); `SEC` S-2 kept the count (`owed-sec-c5.md` §2.3). Each `%s` is its noun function
-     * below, never a bare `%d` (R-2: singular or plural, never `(s)`); each remedy is count-neutral and passive (R-3:
-     * `customer.delete` does not imply `invoice.pay` or `credit_note.issue`).
+     * BK-46 — the four (b′) refusals, in the order `delete()` applies them. `UX` final copy, `bk46-design.md` Revision 1
+     * FINAL: each states the condition checked and its count, never a remedy the web app cannot carry out (H-1; BK-20's
+     * shape, `WarehouseWriter::HAS_OPEN_SALES_ORDERS`). `SEC` S-2 kept the count (`owed-sec-c5.md` §2.3, G-46). Each `%s`
+     * is its noun function below (R-2). The remedies may return once the sales-order, invoice and return screens exist.
      */
-    public const HAS_OPEN_SALES_ORDERS = 'This customer still has %s, so it can\'t be deleted until each open order is shipped in full or cancelled. A draft can simply be deleted.';
+    public const HAS_OPEN_SALES_ORDERS = 'This customer still has %s, so it can\'t be deleted while it has any. Drafts count as open.';
 
-    public const HAS_UNBILLED_SHIPMENTS = 'This customer has %s waiting to be invoiced, so it can\'t be deleted until every shipment is invoiced.';
+    public const HAS_UNBILLED_SHIPMENTS = 'This customer still has %s waiting to be invoiced, so it can\'t be deleted while it has any.';
 
-    public const HAS_UNPAID_INVOICES = 'This customer has %s, so it can\'t be deleted until every invoice is paid or fully credited.';
+    public const HAS_UNPAID_INVOICES = 'This customer still has %s, so it can\'t be deleted while it has any.';
 
-    public const IS_OWED_A_CREDIT = 'This customer is still owed a credit for %s, so it can\'t be deleted until each return is credited. A return on a paid invoice can be credited only after that payment is reversed.';
+    public const IS_OWED_A_CREDIT = 'This customer is still owed a credit for %s, so it can\'t be deleted until no credit is owed to it.';
 
     /**
      * **`DeleteCustomer`'s row lock** — public so the two-connection race tests hold THIS statement, never a transcription.
