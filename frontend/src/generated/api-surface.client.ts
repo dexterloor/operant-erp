@@ -73,6 +73,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.assign'],
     },
   },
+  CreateCustomer: {
+    method: 'POST',
+    template: '/api/v1/customers',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['customer.create'],
+    },
+  },
   CreateCustomerAddress: {
     method: 'POST',
     template: '/api/v1/customers/{id}/addresses',
@@ -829,6 +839,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Customer: ['archived_at', 'code', 'country_code', 'currency_code', 'id', 'name', 'payment_terms_days'],
+  'Customer.CreateCustomerInput': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],
   'Customer.UpdateCustomerInput.jsonMergePatch': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],
   CustomerAddress: ['city', 'country_code', 'id', 'kind', 'line', 'postal_code'],
   'CustomerAddress.CreateCustomerAddressInput': ['city', 'country_code', 'kind', 'line', 'postal_code'],

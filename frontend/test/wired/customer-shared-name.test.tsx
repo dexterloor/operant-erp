@@ -170,7 +170,10 @@ describe('Customers C-2b — test 7: a resend\'s answer is mapped like any answe
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a resend answered shared-name (a race) re-reads and shows the refusal as sent; the dialog does not reopen', async () => {
+  // customers-c2b-commit-red.md L-3 (retitled at C-3, deliberate edit of a shipped test): the server never answers
+  // shared-name to a switched request, so no race reaches this; only a transport that drops the query does. The page shows
+  // the server's sentence as sent until UX rules a dedicated sentence for all three resends (C-3 U-4 is create's interim).
+  it('a switched resend answered shared-name (only reachable if the query is lost in transport) re-reads and shows the refusal as sent; the dialog does not reopen', async () => {
     const calls = stubFetch([refused('customer.name_is_shared', SHARED), refused('customer.name_is_shared', SHARED), json(200, NORTH)]);
     const u = userEvent.setup();
     show();
@@ -232,6 +235,71 @@ describe('Customers C-2b — test 3: Restore refused shared-name → the dialog;
     expect(screen.queryByText(/This customer was archived on/)).toBeNull();
     expect(field('Name')).toHaveValue('Northwind Retail');
     expect(spoken).toEqual([{ text: RESTORED, focus: screen.getByRole('heading', { level: 1 }) }]);
+  });
+});
+
+// customers-c2b-commit-red.md L-5 (ridden by C-3): an interrupted resend leaves the page where a new press can be made,
+// and that press goes out without the switch.
+describe('Customers C-2b — L-5: an interrupted Restore anyway or Save anyway', () => {
+  it('Restore anyway → no reply → the dialog closes; "We couldn\'t reach the server." + the restore interrupted sentence, focused when shown; the banner and Restore customer stay; a new press sends without the switch', async () => {
+    const calls: Recorded[] = [];
+    let n = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        calls.push({ url: String(input), method: init.method ?? 'GET', headers: new Headers(init.headers), body: typeof init.body === 'string' ? init.body : null });
+        n += 1;
+        if (n === 1) return refused('customer.name_is_shared', SHARED_ON_RESTORE);
+        if (n === 2) throw new TypeError('offline');
+        return refused('customer.code_is_unique_per_workspace', R10);
+      }),
+    );
+    const u = userEvent.setup();
+    show(ARCHIVED, { canRestore: true });
+    await u.click(screen.getByRole('button', { name: 'Restore customer' }));
+    const d = await screen.findByRole('dialog');
+    const at: { dialog: Element | null; focus: Element | null }[] = [];
+    const o = new MutationObserver(() => {
+      if (at.length === 0 && [...document.querySelectorAll('p')].some((p) => p.textContent === INTERRUPTED)) at.push({ dialog: document.querySelector('[role="dialog"]'), focus: document.activeElement });
+    });
+    o.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await u.click(within(d).getByRole('button', { name: 'Restore anyway' }));
+    expect((await screen.findByText(INTERRUPTED)).textContent).toBe(INTERRUPTED);
+    o.disconnect();
+    expect(at[0]!.dialog, 'the dialog is closed when the sentence is shown').toBeNull();
+    expect(at[0]!.focus).toBe(screen.getByText("We couldn't reach the server."));
+    expect(screen.getByText(/This customer was archived on/)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Restore customer' }));
+    expect(await screen.findByText(R10)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'POST').map(searchOf)).toEqual(['', '?allow_shared_name=true', '']);
+  });
+
+  it('Save anyway → no reply → the dialog closes; "We couldn\'t reach the server." + the save interrupted sentence; Save stays; the next Save sends without the switch', async () => {
+    const SAVE_INTERRUPTED = "We can't tell whether your changes to NORTH were saved. Reload the page to check.";
+    const calls: Recorded[] = [];
+    let n = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        calls.push({ url: String(input), method: init.method ?? 'GET', headers: new Headers(init.headers), body: typeof init.body === 'string' ? init.body : null });
+        n += 1;
+        if (n === 1) return refused('customer.name_is_shared', SHARED);
+        if (n === 2) throw new TypeError('offline');
+        return refused('customer.code_is_unique_per_workspace', R2);
+      }),
+    );
+    const u = userEvent.setup();
+    show();
+    await renameAndSave(u);
+    const d = await screen.findByRole('dialog');
+    await u.click(within(d).getByRole('button', { name: 'Save anyway' }));
+    expect((await screen.findByText(SAVE_INTERRUPTED)).textContent).toBe(SAVE_INTERRUPTED);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText("We couldn't reach the server.")).toHaveFocus();
+    expect(field('Name')).toHaveValue('Acme');
+    await u.click(save());
+    expect(await screen.findByText(R2)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PATCH').map(searchOf)).toEqual(['', '?allow_shared_name=true', '']);
   });
 });
 

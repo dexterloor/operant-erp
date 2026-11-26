@@ -5,7 +5,7 @@ import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposal
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
 import type { RoleReference, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
-import type { CreateCustomerAddressInput, CreateCustomerContactInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
+import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
@@ -97,6 +97,7 @@ const MIRRORED: Record<string, string[]> = {
   CustomerContact: keysOf<CustomerContact>()({ id: true, name: true, email: true, phone: true, is_primary: true }),
   CustomerAddress: keysOf<CustomerAddress>()({ id: true, kind: true, line: true, city: true, postal_code: true, country_code: true }),
   // Customers C-2a (customers-plan.md Revision 1 R1-8): the editor's merge-patch body (`name` mirrored, never sent in C-2a).
+  'Customer.CreateCustomerInput': keysOf<CreateCustomerInput>()({ code: true, name: true, country_code: true, currency_code: true, payment_terms_days: true }),
   'Customer.UpdateCustomerInput.jsonMergePatch': keysOf<UpdateCustomerInput>()({ code: true, name: true, country_code: true, currency_code: true, payment_terms_days: true }),
   // Customers C-4a (customers-plan-c4c5.md Revision 1 R1-2): Add contact's body and Edit contact's merge-patch body.
   'CustomerContact.CreateCustomerContactInput': keysOf<CreateCustomerContactInput>()({ name: true, email: true, phone: true, is_primary: true }),

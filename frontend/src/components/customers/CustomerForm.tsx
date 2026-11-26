@@ -248,7 +248,8 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
       r = { kind: 'unreachable' };
     }
     resending.current = false;
-    // FE-D1: the dialog's close is committed first, then the ordinary outcome moves focus and speaks.
+    // FE-D1: the dialog's close is committed first, then the ordinary outcome moves focus and speaks. Belt-and-braces: the
+    // layout-effect focus would run before Radix's close-focus timer without it too (customers-c2b-commit-red.md §3 M12).
     flushSync(() => setShared(null));
     settle(r, customer.code);
   };

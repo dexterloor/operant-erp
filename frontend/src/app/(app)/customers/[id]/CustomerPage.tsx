@@ -17,6 +17,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { loadCustomer, type AddressesLoad, type ContactsLoad } from '@/lib/customers/load';
 import type { CustomerChange, RestoreCustomerResult, SharedName } from '@/lib/customers/results';
 import { customerRestore, customerRestoreResend, customerSave } from '@/lib/customers/wired';
+import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { useCommittedState } from '../../useCommittedState';
 import listStyles from '../../Lists.module.css';
@@ -97,6 +98,9 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
     [announce],
   );
   const [customer, setCustomer] = useCommittedState(initial);
+  // After a create (C-3 D-7, RED M-1): the create page left *"{code} was created."* for this address. Written through the
+  // counting `announce` (K-9: one counter for the whole region, never `writeRegion` directly), like Save's sentence.
+  useArrivalMessage(`/customers/${initial.id}`, announce);
   const [swap, setSwap] = useState<'forbidden' | 'not-found' | null>(null);
   const [rereadError, setRereadError] = useState<{ gen: number; cause: Cause } | null>(null);
   const [retrying, setRetrying] = useState(false);

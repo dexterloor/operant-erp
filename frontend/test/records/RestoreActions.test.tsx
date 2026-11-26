@@ -233,3 +233,31 @@ describe('components/records/RestoreActions — the optional confirm step (R13-1
     expect(t.steps.every((s) => !s.open)).toBe(true);
   });
 });
+
+// customers-c2b-commit-red.md L-4 (ridden by C-3): `confirm` is optional whatever `C` is, so a family can compile a kind of
+// its own without the step. Such an answer must not be swallowed after FE-R9 has emptied the region: it shows the server
+// error notice (WENT_WRONG + the family's interrupted sentence), focused, and the button stays.
+describe('components/records/RestoreActions — a family kind with no confirm step (C-2b commit RED L-4)', () => {
+  type Needs = { kind: 'needs-confirm' };
+  it('is shown as "Something went wrong on our side." + interrupted, focused; the button stays for another press', async () => {
+    const spoken: string[] = [];
+    function NoConfirm() {
+      const h1 = useRef<HTMLHeadingElement>(null);
+      return (
+        <TooltipProvider>
+          <h1 ref={h1} tabIndex={-1}>
+            Page
+          </h1>
+          <RestoreActions<Payload, Needs> archivedAt="2026-09-02T10:00:00Z" copy={COPY} canRestore restore={async () => ({ kind: 'needs-confirm' })} restoreCode={CODE} timeZone="UTC" announce={(m) => spoken.push(m)} fallbackFocusRef={h1} />
+        </TooltipProvider>
+      );
+    }
+    const u = userEvent.setup();
+    render(<NoConfirm />);
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    expect((await screen.findByText('INTERRUPTED')).textContent).toBe('INTERRUPTED');
+    expect(screen.getByText('Something went wrong on our side.')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'ACTION' })).toBeInTheDocument();
+    expect(spoken).toEqual(['']);
+  });
+});

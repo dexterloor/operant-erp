@@ -4,6 +4,7 @@
   "CancelPurchaseOrder",
   "CancelRoleGrantProposal",
   "ConfirmRoleGrantProposal",
+  "CreateCustomer",
   "CreateCustomerAddress",
   "CreateCustomerContact",
   "CreateGoodsReceipt",

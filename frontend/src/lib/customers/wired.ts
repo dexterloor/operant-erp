@@ -1,4 +1,4 @@
-import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, ALLOW_SHARED_NAME, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_RESTORE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type Customer } from '../api/customers';
+import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, ALLOW_SHARED_NAME, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_CREATE_REFUSAL, CUSTOMER_RESTORE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type CreateCustomerInput, type Customer } from '../api/customers';
 import { PLATFORM_REFUSAL } from '../api/problems';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
@@ -6,7 +6,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { wholeNumberOrText } from '../forms/wholeNumberOrText';
 import { isCustomer, isCustomerAddress, isCustomerContact, loadCustomer } from './load';
-import { ADDRESS_FIELDS, CONTACT_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CustomerChange, type RemoveAddressAction, type RemoveContactAction, type ResendCustomerRestore, type RestoreCustomerAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
+import { ADDRESS_FIELDS, CONTACT_FIELDS, CREATE_CUSTOMER_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CreateCustomerAction, type CreateCustomerResult, type CreateCustomerValues, type CustomerChange, type RemoveAddressAction, type RemoveContactAction, type ResendCustomerCreate, type ResendCustomerRestore, type RestoreCustomerAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
 
 // The customer page's Save over the BFF (customers-plan.md Revision 1 — FINAL R1-5 C-2a + Revision 1c; the
 // `lib/suppliers/wired.ts` `supplierSave` shape, with one deliberate departure below). No Idempotency-Key: the update is a
@@ -168,6 +168,76 @@ export function customerRestoreResend(w: CustomerWiring): ResendCustomerRestore 
     const r = await customerRestore(w, true)();
     // Unreachable by construction (the switch is on, so the rule takes the ordinary path); kept so the type excludes the
     // dialog kind.
+    return r.kind === 'shared-name' ? { kind: 'server-error' } : r;
+  };
+}
+
+// New customer over the BFF (Customers C-3; the `supplierCreate` shape, customers-c3-design.md D-2, D-3, D-5, D-12, U-1,
+// U-4). `CreateCustomer` requires an Idempotency-Key but does not replay on it (idempotency is the live code unique), so a
+// fresh key is minted for EVERY send, the confirmed resend included, and never stored. The body is the five fields copied
+// by name (never a spread): Code and Name as typed, Country and Currency as the form gives them, and Payment terms OMITTED
+// when the field is exactly empty (the column default is stored), otherwise a JSON number through `wholeNumberOrText` only.
+// A first send refused `customer.name_is_shared` returns `shared-name` (no re-read); a send that carried the switch never
+// does: see `customerCreateResend`. No re-read after a 201: the page navigates to the new customer, which reads it.
+function createCustomerBody(values: CreateCustomerValues): CreateCustomerInput {
+  const body: CreateCustomerInput = {
+    code: values.code,
+    name: values.name,
+    country_code: values.country_code,
+    currency_code: values.currency_code,
+  };
+  if (values.payment_terms_days !== '') body.payment_terms_days = wholeNumberOrText(values.payment_terms_days);
+  return body;
+}
+
+/**
+ * New customer's **Create customer** (`allowSharedName` false: never with the switch), and, from `customerCreateResend`
+ * only, **Create anyway** (true). A switched send answered `customer.name_is_shared` (reachable only if the query is lost in
+ * transport) is never shown as sent: the served sentence tells an API caller to send the switch, which fails H-1 here
+ * (U-4). It becomes a refusal with no message, so the form shows **Not created** + `REFUSED_WITHOUT_MESSAGE`. The rule is
+ * compared here only (architecture.test.ts P-1).
+ */
+export function customerCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID(), allowSharedName = false): CreateCustomerAction {
+  return async (values) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.customerCreate);
+    try {
+      const r = await caller.call('CreateCustomer', {}, createCustomerBody(values), {
+        signal: deadline.signal,
+        idempotencyKey: newKey(),
+        query: sharedNameQuery(allowSharedName),
+      });
+      if (r.kind !== 'ok') {
+        switch (r.kind) {
+          case 'refused':
+            if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CREATE_CUSTOMER_FIELDS) };
+            if (r.rule === CUSTOMER_CREATE_REFUSAL.sharedName) return allowSharedName ? { ...r, message: '' } : { kind: 'shared-name' };
+            return r;
+          case 'not-found':
+          case 'forbidden':
+          case 'session-ended':
+          case 'unreachable':
+          case 'server-error':
+            return r;
+          default:
+            return { kind: 'server-error' };
+        }
+      }
+      return isCustomer(r.body) ? { kind: 'created', customer: r.body } : { kind: 'server-error' };
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * **Create anyway**: the first send's values once more, with the switch and a fresh key. Its type cannot return
+ * `shared-name` (R13-1c: the dialog cannot reopen from a resend).
+ */
+export function customerCreateResend(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): ResendCustomerCreate {
+  const send = customerCreate(caller, newKey, true);
+  return async (values) => {
+    const r: CreateCustomerResult = await send(values);
+    // Unreachable by construction (a switched send maps the rule above); kept so the type excludes the dialog kind.
     return r.kind === 'shared-name' ? { kind: 'server-error' } : r;
   };
 }
