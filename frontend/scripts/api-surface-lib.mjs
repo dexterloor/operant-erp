@@ -101,6 +101,11 @@ const MIRRORED = {
   'StockLevel.inventory_item': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
   'StockLevel.storage_location': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'storage_location'],
   'StockLevel.warehouse': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'warehouse'],
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row, served inline in its collection, and the pick list.
+  PickQueueEntry: ['PickQueueEntryCollection', 'properties', 'items', 'items'],
+  PickList: ['PickList'],
+  'PickList.lines[]': ['PickList', 'properties', 'lines', 'items'],
+  'PickList.lines[].candidate_bins[]': ['PickList', 'properties', 'lines', 'items', 'properties', 'candidate_bins', 'items'],
 };
 
 const BANNER =

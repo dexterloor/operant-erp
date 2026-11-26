@@ -79,6 +79,8 @@ export interface SearchCopy {
   placeholder: string;
   /** Visible text under the box, tied to it with `aria-describedby` (items B-1: what the search matches). Optional. */
   hint?: string;
+  /** The box's `maxLength` attribute (UX R1-3: the sales lists set 20). Absent: no attribute. */
+  maxLength?: number;
 }
 
 /** What `header` and `empty` may read and do. */
@@ -138,6 +140,14 @@ export interface Paging<T> {
   /** A list with `segments` is also given the live segment (R10-1; none in Archived), for `pageShown` and `noMore`. */
   pageShown: (rows: readonly T[], q: string, archived: boolean, segment?: string) => string;
   noMore: (archived: boolean, segment?: string) => { heading: string; body: string; action: string };
+  /**
+   * The search a read sends for the box's text (b4-architecture.md R14-2). Absent: the identity — the text as typed. The
+   * core applies it wherever it turns the box's text into a query (a settle, a view or segment switch, Clear search), so
+   * the settled search, every `PageRequest.q`, the pager's guard, `copy.shown`, `pageShown`, every empty heading and the
+   * live region hold the SENT value; two typed texts with one sent value are one search (the second reads nothing). The
+   * box keeps the typed text. An empty sent value sends no `q`.
+   */
+  searchSent?: (typed: string) => string;
 }
 
 /**
@@ -223,8 +233,8 @@ export type ArchivableListProps<T> = BaseProps<T> & SearchOption<T>;
 
 /**
  * A paged list (R8-1): the server pages and searches, so the list never filters (`matches` is typed out). Each read sends
- * its search as `q` whenever that search is not empty, as typed (untrimmed, unfolded), never `q=`; which search a read
- * sends is Revision 8 amendment 1's list. Its Archived view keeps the server's order under a caption.
+ * its search as `q` whenever that search is not empty, as typed unless the list declares `searchSent` (then as that
+ * function sends it; R14-2), never `q=`; which search a read sends is Revision 8 amendment 1's list. Its Archived view keeps the server's order under a caption.
  */
 export type PagedListProps<T> = Omit<BaseProps<T>, 'paging' | 'initial' | 'load' | 'archivedView'> & {
   paging: Paging<T>;
@@ -386,6 +396,8 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   const hasArchivedView = archivedView !== undefined;
   const initialArchived = hasArchivedView ? (props.initialArchived ?? false) : false;
   const paging = props.paging ?? null;
+  /** R14-2: the search a read sends for the box's text — the list's `searchSent`, else the text as typed. */
+  const sent = (typed: string) => (paging?.searchSent !== undefined ? paging.searchSent(typed) : typed);
   /** Named live segments (Revision 10 R10-1), on a paged list only. */
   const segments = props.paging !== undefined ? (props.segments ?? null) : null;
   /** The live segment a view gets: none in the Archived view, none without segments. */
@@ -507,7 +519,8 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   /**
    * A paged list's settled search (R8-1 item 4): it reads the first page for the query — never speaking from the rows on
    * screen — and while a fetch is in flight it waits, the last settled query winning. A query equal to the settled one
-   * reads nothing (the mount settle, a type-and-erase).
+   * reads nothing (the mount settle, a type-and-erase). `query` is the SENT search (`sent()` of the box's text, R14-2), so
+   * two typed texts with one sent value are one search.
    */
   const settlePaged = (query: string) => {
     const changed = query !== settledQ.current;
@@ -602,7 +615,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   // region, and a fetch in flight keeps it blank; either way the query counts as settled.
   const onSettle = useEffectEvent((query: string) => {
     if (paging !== null) {
-      settlePaged(query);
+      settlePaged(sent(query));
       return;
     }
     const changed = query !== settledQ.current;
@@ -664,19 +677,19 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   const switchTo = (to: boolean) => {
     // R10-3: a list with no Archived view never reads it, whichever slot asks.
     if (to && !hasArchivedView) return;
-    void fetchView(to, 'switch', paging !== null ? { q: qRef.current, cursor: null } : FIRST_PAGE, segmentOf(to, liveSegmentRef.current));
+    void fetchView(to, 'switch', paging !== null ? { q: sent(qRef.current), cursor: null } : FIRST_PAGE, segmentOf(to, liveSegmentRef.current));
   };
   /** R10-1: a switch to another live segment, a view switch for every R8-1 rule. The segment on screen is not read again. */
   const switchToSegment = (to: string) => {
     if (shown !== null && !shown.archived && shown.segment === to) return;
-    void fetchView(false, 'switch', { q: qRef.current, cursor: null }, to);
+    void fetchView(false, 'switch', { q: sent(qRef.current), cursor: null }, to);
   };
   const clearSearch = () => {
     searchedSinceFailure.current = true;
     setQ('');
     searchRef.current?.focus();
     // A paged list reads the unsearched first page at once (no cursor); a whole-view one only stops filtering.
-    if (paging !== null) settlePaged('');
+    if (paging !== null) settlePaged(sent(''));
   };
   /**
    * The rows on screen answer a search other than the settled one: a settle or a switch (which settles the box) failed, so
@@ -746,6 +759,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                   className={styles.searchInput}
                   placeholder={searchCopy.placeholder}
                   aria-describedby={searchCopy.hint !== undefined ? searchHintId : undefined}
+                  maxLength={searchCopy.maxLength}
                   value={q}
                   onChange={(e) => {
                     // FE-R4 rule 1: a keystroke never writes the region; its settle does.
@@ -770,7 +784,8 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
               <EndOfList copy={segments !== null ? paging.noMore(shown.archived, shown.segment) : paging.noMore(shown.archived)} headingRef={endHeading} onFirstPage={() => void fetchView(shown.archived, 'top', { q: settledQ.current, cursor: null }, shown.segment)} />
             ) : rows.length === 0 ? (
               // The empty state on screen follows the live query; the announcement, the settled one (FE-R4 keeps this split).
-              // A paged list's rows answer the search they were read with, so its empty state follows that one.
+              // A paged list's rows answer the search they were read with, so its empty state follows that one (the SENT
+              // search, R14-2: `shown.page.q` is what the read sent, never the box's typed text).
               <EmptyBlock empty={empty} segmented={segments !== null} v={{ archived: shown.archived, q: paging !== null ? shown.page.q : q, tenantHasRows: shown.tenantHasRows, busy, switchTo, clearSearch, ...segmentControls }} />
             ) : (
               <table className={styles.table}>

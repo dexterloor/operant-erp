@@ -49,8 +49,11 @@ export function PermissionDenied({ resourcePlural, permissionName, startHref = '
   );
 }
 
-/** ST-5, RULED copy. Not found and not yours look identical. */
-export function NotFound({ listHref, autoFocus = true, renderLink = plainLink }: { listHref: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
+/**
+ * ST-5, RULED copy. Not found and not yours look identical. `label` (optional, sales S-1a, UX M-2): the link's text when it
+ * is not the list, e.g. "Go to your start page" for a viewer who may open no list; default **Back to the list**.
+ */
+export function NotFound({ listHref, label, autoFocus = true, renderLink = plainLink }: { listHref: string; label?: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
   const h1 = useFocusOnMount<HTMLHeadingElement>(autoFocus);
   return (
     <section className={styles.full}>
@@ -61,7 +64,7 @@ export function NotFound({ listHref, autoFocus = true, renderLink = plainLink }:
         {PAGE_STATES.notFoundHeading}
       </h1>
       <p className={styles.body}>{PAGE_STATES.notFoundBody}</p>
-      {renderLink({ href: listHref, className: styles.back, children: PAGE_STATES.notFoundBack })}
+      {renderLink({ href: listHref, className: styles.back, children: label ?? PAGE_STATES.notFoundBack })}
     </section>
   );
 }

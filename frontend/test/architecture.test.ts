@@ -210,6 +210,8 @@ const LITERAL_SCAN_DIRS = [
   'src/components/purchasing',
   // Stock ST-1 (stock-plan.md §3.1; Revision 11 R11-1): the stock family's logic.
   'src/lib/stock',
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9; Revision 14 R14-1): the sales family's logic (no components/sales yet).
+  'src/lib/sales',
   'src/components/roles',
   'src/components/permissions',
   'src/components/bulk',
@@ -368,7 +370,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Purchase orders PO-1 (Revision 8 R8-2; Revision 10 R10-2) added: copy/purchasing.ts.
   // delete-swap-arch-red.md H-1 added: copy/units.ts (the unit vocabulary, moved out of copy/items.ts).
   // Stock ST-1 (Revision 11 R11-1) added: copy/stock.ts.
-  'src/copy': 15,
+  // Sales S-1a (Revision 14 R14-1) added: copy/sales.ts.
+  'src/copy': 16,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -386,7 +389,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-1 added: lib/api/customers.ts, lib/customers/load.ts (no results or wired: C-1 writes nothing).
   // Customers C-2a added: lib/customers/{results,wired}.ts (the editor's Save).
   // Customers UX-1 added: lib/customers/addressKinds.ts (the Kind select's order, `orderKinds`).
-  'src/lib': 87,
+  // Sales S-1a (Revision 14 R14-1) added: lib/api/sales.ts, lib/sales/{load,results,arrival}.ts (no wired: S-1a writes nothing).
+  'src/lib': 91,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -419,7 +423,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components': 81,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
-  'src/lib/api': 12,
+  // Sales S-1a added: lib/api/sales.ts.
+  'src/lib/api': 13,
   'src/lib/roles': 11,
   'src/lib/permissions': 5,
   'src/lib/bulk': 3,
@@ -449,6 +454,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-1 (Revision 11 R11-1) added: the movement loaders (with the two narrow cross-family reads) and the source table.
   // Stock ST-2 added: levels.ts (the one lib row file), visibility.ts (the gate helper), marker.ts (the pure row marker).
   'src/lib/stock': 5,
+  // Sales S-1a (Revision 14 R14-1) added: the sales loaders (the queue, the pick list, the warehouse links, the bounded unit
+  // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
+  'src/lib/sales': 3,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -533,7 +541,10 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // app/(app)/customers/[id]/{page,CustomerPage,not-found,ContactsSection,AddressesSection}.tsx (Customers.module.css is
   // not counted).
   // Customers C-3 added: app/(app)/customers/new/{page,NewCustomerPage}.tsx.
-  'src/app': 108,
+  // Sales S-1a (Revision 14 R14-1, R14-3) added: app/(app)/arrivalTarget.ts, app/(app)/pick-queue/{page,PickQueueList,
+  // PickQueueStates}.tsx and app/(app)/sales-orders/[id]/fulfil/{page,FulfilPage,FulfilStates,not-found}.tsx
+  // (PickQueue.module.css is not counted).
+  'src/app': 116,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1358,6 +1369,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/customers',
   // Stock ST-1 (stock-plan.md §3.1, G-3): `inventory_item` and `storage_location` are bulk keys; the movement reads name neither.
   'src/lib/stock',
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9, G-3): the sales family's logic, scanned like every family's.
+  'src/lib/sales',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',
@@ -2066,16 +2079,22 @@ describe('architecture — G-8: the session id reaches only the account-page rou
 //   Both BK-21 consequents are vacuous on the real tree until the screen's commit, as in the backend: the queue and the
 //   screen come due together. A stub queue page that merely names the operation satisfies (ii) — the same residual the
 //   GetPickList consequent carries; the screen commit's hand check covers it. PICK_ROUTE_MESSAGE below is the backend's
-//   message byte for byte (synced to 19f824e; sha-checked again when the BK-21 consequents were ported).
+//   message byte for byte, held by the parity test in the "FE-R2 pick pin" block (R14-7).
 // Not checkable here, and said so: R1 (on-hand per bin, never an available figure) and B1N-12 (show the order's resulting
 // status after a CreateFulfilment 201). A stub page that names GetPickList satisfies the implication, and nothing here
 // stops that. Nor can the URL model see a page that serves /sales-orders through a dynamic first segment (`[x]`, `[...x]`,
 // `[[...x]]` at the app root), a middleware/proxy rewrite, a `rewrites()`/`redirects()` in next.config, or a config value
 // imported from another module; the real-tree controls refuse the first three while none exists (twin RED M-2), and a
 // person must teach the walk before adding one. The walk reads file symlinks and refuses any symlink under src; the
-// backend reads file links but does not descend into directory links. The last control ("the trigger is still false") is what forces a person to look: the day the trigger turns
-// true it goes red, and the commit that builds the screen checks R1 and B1N-12 by hand, says so, and removes that control
-// here and in the backend test together.
+// backend reads file links but does not descend into directory links. The old last control ("the trigger is still false")
+// is REPLACED from sales S-1a by b4-architecture.md Revision 14 R14-7 (the block "FE-R2 pick pin" at the end of this file):
+// an exact pin of the trigger lines (`pickRouteTriggers`), whose message is PICK_PIN_PREAMBLE then PICK_ROUTE_MESSAGE.
+// R1 (on-hand per bin, never an available figure) was checked by hand at S-1a, the read-only pick screen; B1N-12 is checked
+// by hand at S-1b, the commit that adds Ship and `src/components/sales/FulfilForm.tsx`. Each later commit that adds or
+// removes a trigger line moves the pin deliberately and re-states R1. The preamble follows the tree (sentences 2 and 3, each
+// on its own), the M-4 implication holds once a page other than the fulfil page is served at /sales-orders or below, and
+// PICK_ROUTE_MESSAGE is compared byte for byte with the backend's `$message` by the parity test there (R-5 as amended at
+// `0fa6bc6`, extended to FE-R2). The backend's control is replaced at the merge (BE-LEAD with FE-LEAD).
 
 const PAGE_FILES = ['page.tsx', 'page.ts', 'page.jsx', 'page.js'];
 /** The identifiers that make the pick screen due (antecedent (b)); `GetPickList` alone is the consequent's use. */
@@ -2364,7 +2383,7 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // served signed decimal).
 // Customers C-2a (customers-plan.md Revision 0 §6.2, Revision 1c R1c-4): the three customer dirs, from the first commit that
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers'] as const;
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders'] as const;
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
 const QUANTITY_NAME = /quantity|reorder_point|safety_stock|reorderPoint|safetyStock|served|amount|unit_cost|unitCost/i;
@@ -2428,8 +2447,9 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // stock-on-hand route dir with its 5 files (plan §7.1-2). Customers C-2a: lib/customers and components/customers
     // (counted by EXPECTED_COUNTS) and the customer route dir with its 8 files. Customers C-5a: two address dialogs (counted
     // by EXPECTED_COUNTS['src/components/customers']). Customers C-3: the customer route dir's new/{page,NewCustomerPage}.tsx
-    // → 10, and CustomerCreateForm.tsx (counted by EXPECTED_COUNTS['src/components/customers']).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10);
+    // → 10, and CustomerCreateForm.tsx (counted by EXPECTED_COUNTS['src/components/customers']). Sales S-1a: lib/sales
+    // (counted by EXPECTED_COUNTS), the queue route dir with its 3 files and the fulfil route dir with its 4.
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + 3 + 4);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2661,6 +2681,8 @@ const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   stock: ['stock'],
   // Customers C-1 (customers-plan.md Revision 1 R1-8, RED L-1).
   customers: ['customers'],
+  // Sales S-1a (Revision 14 R14-1): one `sales` family over both route folders.
+  sales: ['sales'],
 };
 const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   items: 'items', warehouses: 'warehouses', suppliers: 'suppliers', 'purchase-orders': 'purchasing', 'goods-receipts': 'purchasing',
@@ -2671,6 +2693,10 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   // Customers C-1: the route folder. Customers C-2a: components/customers (the editor's form) joins.
   customers: 'customers',
   'components/customers': 'customers',
+  // Sales S-1a (Revision 14 R14-1): the two route folders (no ROUTE_FAMILIES entry) and, once it exists, components/sales.
+  'sales-orders': 'sales',
+  'pick-queue': 'sales',
+  'components/sales': 'sales',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
   'components/purchasing': 'purchasing', 'components/auth': 'account', 'components/people': 'admin', 'components/roles': 'admin',
@@ -2875,28 +2901,29 @@ describe('architecture — guard enrolment is complete (items-red.md M-2, items 
   it('planted controls: an unlisted new folder, a dropped enrolment and a stale exemption all go red', () => {
     const folders = guardedFolders(ALL_SRC_ENTRIES);
     // A new folder nobody enrolled. It was the items family's folders until I-1 enrolled them, then the suppliers family's
-    // until S-1 enrolled those, then the customers family's until C-1 enrolled lib/customers; now the next planned family
-    // (sales, not built yet — customers-plan.md Revision 1 R1-8), so the control still names folders absent from every list.
-    expect(enrolmentGaps([...folders, 'src/components/sales', 'src/lib/sales'], REAL_GUARD_LISTS, GUARD_EXEMPT)).toEqual([
-      'literal: src/components/sales is in no list and has no exemption',
-      'literal: src/lib/sales is in no list and has no exemption',
-      'network: src/components/sales is in no list and has no exemption',
-      'bulk: src/lib/sales is in no list and has no exemption',
-      'counts: src/components/sales is in no list and has no exemption',
-      'counts: src/lib/sales is in no list and has no exemption',
+    // until S-1 enrolled those, then the customers family's until C-1 enrolled lib/customers; then the sales family's
+    // until S-1a enrolled lib/sales; now `zz-unplanned`, a name no family can take (sales-plan.md Revision 1c §1c-5 item 9,
+    // commit RED L-4), so the control still names folders absent from every list.
+    expect(enrolmentGaps([...folders, 'src/components/zz-unplanned', 'src/lib/zz-unplanned'], REAL_GUARD_LISTS, GUARD_EXEMPT)).toEqual([
+      'literal: src/components/zz-unplanned is in no list and has no exemption',
+      'literal: src/lib/zz-unplanned is in no list and has no exemption',
+      'network: src/components/zz-unplanned is in no list and has no exemption',
+      'bulk: src/lib/zz-unplanned is in no list and has no exemption',
+      'counts: src/components/zz-unplanned is in no list and has no exemption',
+      'counts: src/lib/zz-unplanned is in no list and has no exemption',
     ]);
     // records/ dropped from one list (the move silently unscanning the dialogs, M-2's last bullet).
     const dropped: GuardLists = { ...REAL_GUARD_LISTS, network: NETWORK_SCAN_DIRS.filter((d) => d !== RECORDS_DIR) };
     expect(enrolmentGaps(folders, dropped, GUARD_EXEMPT)).toEqual(['network: src/components/records is in no list and has no exemption']);
     // An exemption with no reason (an empty or near-empty string) is a gap, not an exemption (RED L-1).
-    const unreasoned = { ...GUARD_EXEMPT, literal: { ...GUARD_EXEMPT.literal, 'src/components/sales': '' }, bulk: { ...GUARD_EXEMPT.bulk, 'src/lib/sales': '  tbd  ' } };
-    expect(enrolmentGaps([...folders, 'src/components/sales', 'src/lib/sales'], REAL_GUARD_LISTS, unreasoned)).toEqual([
-      "literal: src/components/sales's exemption has no reason",
-      'literal: src/lib/sales is in no list and has no exemption',
-      'network: src/components/sales is in no list and has no exemption',
-      "bulk: src/lib/sales's exemption has no reason",
-      'counts: src/components/sales is in no list and has no exemption',
-      'counts: src/lib/sales is in no list and has no exemption',
+    const unreasoned = { ...GUARD_EXEMPT, literal: { ...GUARD_EXEMPT.literal, 'src/components/zz-unplanned': '' }, bulk: { ...GUARD_EXEMPT.bulk, 'src/lib/zz-unplanned': '  tbd  ' } };
+    expect(enrolmentGaps([...folders, 'src/components/zz-unplanned', 'src/lib/zz-unplanned'], REAL_GUARD_LISTS, unreasoned)).toEqual([
+      "literal: src/components/zz-unplanned's exemption has no reason",
+      'literal: src/lib/zz-unplanned is in no list and has no exemption',
+      'network: src/components/zz-unplanned is in no list and has no exemption',
+      "bulk: src/lib/zz-unplanned's exemption has no reason",
+      'counts: src/components/zz-unplanned is in no list and has no exemption',
+      'counts: src/lib/zz-unplanned is in no list and has no exemption',
     ]);
     // An exemption left behind after enrolment, and one naming a folder that does not exist.
     const stale = { ...GUARD_EXEMPT, literal: { ...GUARD_EXEMPT.literal, 'src/components/records': 'x', 'src/lib/nowhere': 'y' } };
@@ -3005,16 +3032,6 @@ describe('architecture — FE-R2: no /sales-orders screen or pick operation with
     expect(defects, `  ${defects.join('\n  ')}\n\n${PICK_ROUTE_MESSAGE}`).toEqual([]);
   });
 
-  it("the trigger is still false on the real tree (remove only in the pick screen's commit, after the hand check)", () => {
-    expect(
-      pickRouteIsDue(realPages(), realSources()),
-      "The pick screen's trigger is now TRUE on the real tree and the implication above holds -- the screen is being\n" +
-        'built. R1 and B1N-12 cannot be checked mechanically: check both by hand against the screen, say so in the\n' +
-        'commit, and only then remove this control in that commit.\n' +
-        "The backend's OwedAmendmentTripwireTest carries the same control; remove it in the merge that brings this commit to main, citing this commit's hand check.\n\n" +
-        PICK_ROUTE_MESSAGE,
-    ).toBe(false);
-  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -4640,7 +4657,9 @@ describe('architecture — stock ST-1: the G-47, G-51 and FE-R2 twins reach the 
     // Stock ST-2: G-47's trigger is now true on the real tree (the stock-on-hand screen), but no line names a movement file.
     expect(stockRowTriggers(pages, realSources(), clientOps).filter((line) => line.includes('stock-movements'))).toEqual([]);
     expect(stockCountOrMoveTriggers(pages, realSources(), clientOps)).toEqual([]);
-    expect(pickRouteIsDue(pages, realSources())).toBe(false);
+    // Sales S-1a moved this deliberately: FE-R2's trigger is now TRUE on the real tree (the pick screen, R14-7's pin), but
+    // no trigger line names a movement file.
+    expect(pickRouteTriggers(pages, realSources(), clientOps).filter((line) => line.includes('stock-movements'))).toEqual([]);
   });
 
   it('a comment naming the stock read in the real list file trips G-47', () => {
@@ -4653,7 +4672,8 @@ describe('architecture — stock ST-1: the G-47, G-51 and FE-R2 twins reach the 
   });
 
   it('a comment naming the pick read in the real movement page component trips FE-R2', () => {
-    expect(pickRouteIsDue(realPages(), plant(DETAIL, ['Get', 'Pick', 'List'].join('')))).toBe(true);
+    // Sales S-1a moved this deliberately: the trigger is already true, so the plant must add the movement file's own line.
+    expect(pickRouteTriggers(realPages(), plant(DETAIL, ['Get', 'Pick', 'List'].join('')), realClientOps() as unknown[]).filter((line) => line.includes(DETAIL))).toEqual([`src/${DETAIL} names GetPickList outside src/generated/`]);
   });
 });
 
@@ -5039,7 +5059,8 @@ describe('architecture — stock ST-2: the G-51 and FE-R2 twins reach the stock-
     expect(stockCountOrMoveTriggers(realPages(), sources, realClientOps() as unknown[])).toEqual([]);
     const planted = { ...sources, [VIEW_FILE]: `${sources[VIEW_FILE]}\n// ${['Create', 'Stock', 'Adjustment'].join('')}\n` };
     expect(stockCountOrMoveTriggers(realPages(), planted, realClientOps() as unknown[])).toEqual([expect.stringContaining(VIEW_FILE)]);
-    expect(pickRouteIsDue(realPages(), sources)).toBe(false);
+    // Sales S-1a moved this deliberately: FE-R2 is true on the real tree; no trigger line names the stock-on-hand folder.
+    expect(pickRouteTriggers(realPages(), sources, realClientOps() as unknown[]).filter((line) => line.includes('app/(app)/stock/'))).toEqual([]);
   });
 });
 
@@ -5090,5 +5111,671 @@ describe('architecture — customers C-2b: the shared-name dialog and the switch
       { file: 'src/lib/api/customers.ts', source: "export const ALLOW_SHARED_NAME = { name: 'allow_shared_name', value: 'true' } as const;" },
     ];
     expect(sharedNameViolations(planted).violations.map((v) => v.file)).toEqual(['src/components/records/RestoreActions.tsx', 'src/app/(app)/suppliers/[id]/SupplierPage.tsx', 'src/lib/customers/wired.ts']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// FE-R2 pick pin (b4-architecture.md Revision 14 R14-7, as amended by its final RED M-3, M-4, M-5, L-1; sales-plan.md
+// Revision 1c §1c-5 item 9, T20). From sales S-1a the twin's "trigger is still false" control is replaced by an exact pin of
+// the trigger lines. `pickRouteDefects` and its four consequents above are unchanged and still run. The pin's lines are
+// re-derived from the real tree at each commit, never copied from a plan; each commit that adds or removes a line moves the
+// pin deliberately and re-states R1 in its message. The preamble follows the tree, not the commit: sentences 2 and 3 are
+// each present if and only if nothing names CreateFulfilment (a `src/` file outside src/generated/, whole word, comments
+// included, or a client-ops entry). The implication (M-4): once a page other than the fulfil page is served at
+// /sales-orders or below, the Ship form, its browser wiring and its held-key call reached from the fulfil folder must all
+// exist. Limit, stated: it proves the held-key call exists, is wired for the browser and is reached from the fulfil page,
+// not that the form's button invokes it (S-2's RED re-checks this). Parity: PICK_ROUTE_MESSAGE equals the backend's
+// `$message`, byte for byte (R-5, `g47-ruling.md:55`, as amended at `0fa6bc6` for G-47, is extended to FE-R2 here).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The S-1a commit's subject, as its message records it (the preamble's first sentence names it). */
+const S1A_SUBJECT = 'Show the orders waiting to be picked, and a read-only pick list for each';
+/**
+ * The preamble (R14-7), in its own constant (final RED M-4: never assembled into the message's anchor). Four sentences. S-1b
+ * removes sentences 2 and 3 (and may write S-1a's hash into 1); the merge removes 4.
+ */
+const PICK_PIN_PREAMBLE =
+  `From S-1a (the commit "${S1A_SUBJECT}", whose message records the R1 hand check) the pick screen is built read-only; R1 was hand-checked there. ` +
+  'B1N-12 is NOT yet checked: no Ship exists. ' +
+  'The commit whose pin move first adds `src/components/sales/FulfilForm.tsx` must check B1N-12 by hand and say so. ' +
+  'Until the merge, three lines of the message below are out of date: a row and the fulfil page gate on FULFIL_GATES (GetPickList and GetItem), the order target needs ORDER_GATES (GetSalesOrder and GetItem) and the order page built, and the screen is built in two commits (S-1a read-only with R1, S-1b Ship with B1N-12).';
+/**
+ * The rule's own copy of the preamble's sentences (M-3 checks sentences 2 and 3 against these, each on its own), held apart
+ * from PICK_PIN_PREAMBLE so that editing the preamble alone cannot move what the rule requires.
+ */
+const PICK_PIN_SENTENCES = [
+  `From S-1a (the commit "${S1A_SUBJECT}", whose message records the R1 hand check) the pick screen is built read-only; R1 was hand-checked there.`,
+  'B1N-12 is NOT yet checked: no Ship exists.',
+  'The commit whose pin move first adds `src/components/sales/FulfilForm.tsx` must check B1N-12 by hand and say so.',
+  'Until the merge, three lines of the message below are out of date: a row and the fulfil page gate on FULFIL_GATES (GetPickList and GetItem), the order target needs ORDER_GATES (GetSalesOrder and GetItem) and the order page built, and the screen is built in two commits (S-1a read-only with R1, S-1b Ship with B1N-12).',
+] as const;
+/** The pin's assertion message. */
+const pickPinMessage = (): string => `${PICK_PIN_PREAMBLE}\n\n${PICK_ROUTE_MESSAGE}`;
+
+/** The two tokens of the trigger lines, in this order. */
+const PICK_TRIGGER_TOKENS = ['CreateFulfilment', 'GetPickList'] as const;
+
+/** One line per reason FE-R2's trigger holds, in order: pages (byte order), sources (byte order, token order), client ops. */
+function pickRouteTriggers(pages: readonly string[], sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): string[] {
+  const lines: string[] = [];
+  const salesPages = pages.filter((page) => {
+    const url = pageUrl(page);
+    return url !== null && (url === '/sales-orders' || url.startsWith('/sales-orders/'));
+  });
+  for (const page of [...salesPages].sort(byteOrder)) lines.push(`the frontend serves a page at ${pageUrl(page)} (src/app/${page})`);
+  for (const [file, text] of Object.entries(sources).sort(([a], [b]) => byteOrder(a, b))) {
+    if (file.startsWith('generated/')) continue;
+    for (const token of PICK_TRIGGER_TOKENS) if (new RegExp(`\\b${token}\\b`).test(text)) lines.push(`src/${file} names ${token} outside src/generated/`);
+  }
+  for (const token of PICK_TRIGGER_TOKENS) if (clientOps.includes(token)) lines.push(`${CLIENT_OPS_FILE} wires ${token} for the browser`);
+  return lines;
+}
+
+/** True when a `src/` file outside src/generated/ (whole word, comments included) or a client-ops entry names CreateFulfilment. */
+function shipIsNamed(sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): boolean {
+  return clientOps.includes('CreateFulfilment') || Object.entries(sources).some(([file, text]) => !file.startsWith('generated/') && /\bCreateFulfilment\b/.test(text));
+}
+
+/** M-3: sentences 2 and 3, each on its own, are present iff nothing names CreateFulfilment. */
+function preambleDefects(preamble: string, sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): string[] {
+  const named = shipIsNamed(sources, clientOps);
+  const out: string[] = [];
+  for (const n of [2, 3] as const) {
+    const present = preamble.includes(PICK_PIN_SENTENCES[n - 1]!);
+    if (present && named) out.push(`sentence ${n} is present while something names CreateFulfilment`);
+    if (!present && !named) out.push(`sentence ${n} is absent while nothing names CreateFulfilment`);
+  }
+  return out;
+}
+
+const SALES_WIRED = 'src/lib/sales/wired.ts';
+const FULFIL_DIR = 'src/app/(app)/sales-orders/[id]/fulfil';
+
+/**
+ * M-4's implication over a tree (`files`: src files, paths from the repo's `frontend/`). Its premise: the trigger lines
+ * include a page at /sales-orders or below other than one matching PICK_ROUTE_URL. Its clauses: (a) FulfilForm.tsx exists
+ * and names CreateFulfilment; (b) client-ops wires it; (c) the held-key check inspects `wired.ts:CreateFulfilment` with no
+ * violation for it, and some file under the fulfil folder reaches `wired.ts`. Returns the failed clauses (empty: holds).
+ */
+function pickImplicationDefects(files: readonly SourceFile[], clientOps: readonly unknown[]): string[] {
+  const pages = files.filter((f) => under(f.file, 'src/app')).map((f) => f.file.slice('src/app/'.length));
+  const sources = Object.fromEntries(files.map((f) => [f.file.slice('src/'.length), f.source]));
+  const lines = pickRouteTriggers(pages, sources, clientOps);
+  const premise = lines.some((line) => {
+    const m = /^the frontend serves a page at (\S+) /.exec(line);
+    return m !== null && !PICK_ROUTE_URL.test(m[1]!);
+  });
+  if (!premise) return [];
+  const out: string[] = [];
+  const form = files.find((f) => f.file === 'src/components/sales/FulfilForm.tsx');
+  if (form === undefined || !/\bCreateFulfilment\b/.test(form.source)) out.push('(a) src/components/sales/FulfilForm.tsx is absent or does not name CreateFulfilment');
+  if (!lines.includes(`${CLIENT_OPS_FILE} wires CreateFulfilment for the browser`)) out.push('(b) the client-ops list does not wire CreateFulfilment');
+  const held = heldKeyViolations(files);
+  const inspected = held.inspected.includes(`${SALES_WIRED}:CreateFulfilment`) && !held.violations.some((v) => v.file === SALES_WIRED && v.detail.includes('CreateFulfilment'));
+  if (!inspected) out.push(`(c) ${SALES_WIRED} has no held-key CreateFulfilment call`);
+  const reached = files.some((f) => under(f.file, FULFIL_DIR) && reachableFrom(files, f).has(SALES_WIRED));
+  if (!reached) out.push(`(c) no file under ${FULFIL_DIR}/ reaches ${SALES_WIRED}`);
+  return out;
+}
+
+/** The pin (R14-7): the trigger lines on the S-1a tree, re-derived from the real tree at build. */
+const PICK_PIN: readonly string[] = [
+  'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+  'src/lib/api/sales.ts names GetPickList outside src/generated/',
+  'src/lib/sales/load.ts names GetPickList outside src/generated/',
+  'src/lib/sales/results.ts names GetPickList outside src/generated/',
+  // GetPickList is wired for the browser at S-1a, not S-1b (deviation from sales-plan.md §1c-5 item 8): every page gate
+  // (`viewerMay`, `gateCode`) reads the client projection, which holds only wired operations.
+  'scripts/api-surface.client-ops.json wires GetPickList for the browser',
+];
+
+const PICK_BACKEND_METHOD = 'public function noFrontendShipsWithoutThePickRouteCarry(): void';
+const PICK_BACKEND_ANCHOR = '$message = ';
+
+describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the preamble follows the tree, the message is the backend’s (R14-7)', () => {
+  it('the pin: the real tree’s trigger lines equal PICK_PIN exactly', () => {
+    const lines = pickRouteTriggers(realPages(), realSources(), realClientOps() as unknown[]);
+    expect(lines, `  ${lines.join('\n  ')}\n\n${pickPinMessage()}`).toEqual([...PICK_PIN]);
+  });
+
+  it('planted pin controls: a stray GetPickList comment, CreateFulfilment beside GetPickList, and a client-ops entry each move the lines', () => {
+    const sources = realSources();
+    const ops = realClientOps() as unknown[];
+    const base = pickRouteTriggers(realPages(), sources, ops);
+    const stray = { ...sources, 'lib/format/dates.ts': `${sources['lib/format/dates.ts']}\n// ${['Get', 'Pick', 'List'].join('')}\n` };
+    expect(pickRouteTriggers(realPages(), stray, ops)).not.toEqual(base);
+    const both = { ...sources, 'lib/sales/load.ts': `${sources['lib/sales/load.ts']}\n// ${['Create', 'Fulfilment'].join('')}\n` };
+    expect(pickRouteTriggers(realPages(), both, ops)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts names CreateFulfilment outside src/generated/', 'src/lib/sales/load.ts names GetPickList outside src/generated/']));
+    // Token order: the CreateFulfilment wiring line comes before the GetPickList one.
+    expect(pickRouteTriggers(realPages(), sources, [...ops, ['Create', 'Fulfilment'].join('')])).toEqual([...base.slice(0, -1), `${CLIENT_OPS_FILE} wires CreateFulfilment for the browser`, base[base.length - 1]]);
+    // Order: pages, then sources in byte order and token order, then client ops in token order.
+    expect(pickRouteTriggers(['(app)/sales-orders/[id]/fulfil/page.tsx', '(app)/sales-orders/page.tsx'], { 'z.ts': 'GetPickList CreateFulfilment', 'a.ts': 'GetPickList', 'generated/x.ts': 'GetPickList' }, ['GetPickList', 'CreateFulfilment'])).toEqual([
+      // Byte order of the page paths: `[` sorts before `p`, so the fulfil page comes first.
+      'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+      'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+      'src/a.ts names GetPickList outside src/generated/',
+      'src/z.ts names CreateFulfilment outside src/generated/',
+      'src/z.ts names GetPickList outside src/generated/',
+      `${CLIENT_OPS_FILE} wires CreateFulfilment for the browser`,
+      `${CLIENT_OPS_FILE} wires GetPickList for the browser`,
+    ]);
+  });
+
+  it('the message: the pin’s message starts with the preamble, whose sentences follow the tree (M-3, each on its own)', () => {
+    expect(pickPinMessage().startsWith(`${PICK_PIN_PREAMBLE}\n\n`)).toBe(true);
+    expect(pickPinMessage().endsWith(PICK_ROUTE_MESSAGE)).toBe(true);
+    expect(PICK_PIN_PREAMBLE).toContain(S1A_SUBJECT);
+    // Sentences 1 and 4 are present at S-1a (S-1b keeps 1, the merge drops 4).
+    expect(PICK_PIN_PREAMBLE.startsWith(PICK_PIN_SENTENCES[0])).toBe(true);
+    expect(PICK_PIN_PREAMBLE.endsWith(PICK_PIN_SENTENCES[3])).toBe(true);
+    const sources = realSources();
+    const ops = realClientOps() as unknown[];
+    expect(preambleDefects(PICK_PIN_PREAMBLE, sources, ops)).toEqual([]);
+    // Planted: the S-1a tree with sentence 2 removed; with sentence 3 removed; a wired.ts call while both remain.
+    const without = (n: number) => PICK_PIN_SENTENCES.filter((_, i) => i !== n - 1).join(' ');
+    expect(preambleDefects(without(2), sources, ops)).toEqual(['sentence 2 is absent while nothing names CreateFulfilment']);
+    expect(preambleDefects(without(3), sources, ops)).toEqual(['sentence 3 is absent while nothing names CreateFulfilment']);
+    const shipping = { ...sources, 'lib/sales/wired.ts': "export const ship = (caller: any, held: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() });" };
+    expect(preambleDefects(PICK_PIN_PREAMBLE, shipping, ops)).toEqual(['sentence 2 is present while something names CreateFulfilment', 'sentence 3 is present while something names CreateFulfilment']);
+    expect(preambleDefects(PICK_PIN_PREAMBLE, sources, [...ops, 'CreateFulfilment'])).toHaveLength(2);
+  });
+
+  it('the implication (M-4): its six planted controls give red, green, green, red, red, red', () => {
+    const real = walk('src');
+    const ops = realClientOps() as unknown[];
+    const page = (file: string, source = 'export default function P() { return null; }'): SourceFile => ({ file: `src/app/(app)/${file}`, source });
+    const orderPage = page('sales-orders/[id]/page.tsx');
+    const fulfilPage = page('sales-orders/[id]/fulfil/page.tsx', "import { ship } from '@/lib/sales/wired';\nexport default function P() { return ship; }");
+    const fulfilAlone = page('sales-orders/[id]/fulfil/page.tsx');
+    const form: SourceFile = { file: 'src/components/sales/FulfilForm.tsx', source: '// the Ship form; its action calls CreateFulfilment through lib/sales/wired.ts\nexport function FulfilForm() { return null; }' };
+    const heldCall = "import { heldKey } from '@/lib/bff/heldKey';\nconst held = heldKey();\nexport const ship = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() });";
+    const wired = (source: string): SourceFile => ({ file: SALES_WIRED, source });
+    const withOps = [...ops, 'CreateFulfilment'];
+    // Row 1's tree: a page sales-orders/[id]/page.tsx plus the fulfil page; rows 2 and 4–6 start from it.
+    const rows: [string, SourceFile[], unknown[], boolean][] = [
+      ['1: a /sales-orders page; CreateFulfilment named only in sales-orders/[id]/page.tsx', [...real, { ...orderPage, source: '// CreateFulfilment\nexport default function P() { return null; }' }, fulfilPage, wired('export const ship = null;')], ops, false],
+      ['2: row 1’s tree with all three clauses met', [...real, orderPage, fulfilPage, form, wired(heldCall)], withOps, true],
+      ['3: the fulfil page alone (S-1a)', [...real, fulfilAlone], ops, true],
+      ['4: row 1’s tree; (a) and (b) met; wired.ts names CreateFulfilment only in a comment', [...real, orderPage, fulfilPage, form, wired('// CreateFulfilment\nexport const ship = null;')], withOps, false],
+      ['5: row 1’s tree; (a) and (c) met; client-ops lacks CreateFulfilment', [...real, orderPage, fulfilPage, form, wired(heldCall)], ops, false],
+      ['6: row 1’s tree; (a), (b) and the held literal met; no file under the fulfil folder reaches wired.ts', [...real, orderPage, fulfilAlone, form, wired(heldCall)], withOps, false],
+    ];
+    expect(rows.map(([name, files, o]) => [name, pickImplicationDefects(files, o).length === 0])).toEqual(rows.map(([name, , , holds]) => [name, holds]));
+    // Each red row fails on the clause its Expected names.
+    expect(pickImplicationDefects(rows[3]![1], rows[3]![2])).toEqual([`(c) ${SALES_WIRED} has no held-key CreateFulfilment call`]);
+    expect(pickImplicationDefects(rows[4]![1], rows[4]![2])).toEqual(['(b) the client-ops list does not wire CreateFulfilment']);
+    expect(pickImplicationDefects(rows[5]![1], rows[5]![2])).toEqual([`(c) no file under ${FULFIL_DIR}/ reaches ${SALES_WIRED}`]);
+    // The real tree (S-1a): the premise is false, so the implication holds.
+    expect(pickImplicationDefects(real, ops)).toEqual([]);
+  });
+
+  it('parity: the extractor finds the backend message (not vacuous) and a one-character edit is not equal', () => {
+    const file = path.join(ROOT, G51_BACKEND_FILE);
+    expect(existsSync(file), `FE-R2 parity: ${G51_BACKEND_FILE} is not where this reads the backend message.`).toBe(true);
+    const backend = phpInlineMessage(readFileSync(file, 'utf8'), PICK_BACKEND_METHOD, PICK_BACKEND_ANCHOR, ';', 'FE-R2');
+    expect(backend.length).toBeGreaterThan(1000);
+    expect(backend.startsWith('V2-S-1b clause 5')).toBe(true);
+    expect(`${PICK_ROUTE_MESSAGE.slice(0, -1)}!`).not.toBe(backend);
+  });
+
+  it("parity: PICK_ROUTE_MESSAGE equals the backend check's $message, character for character", () => {
+    const backend = phpInlineMessage(readFileSync(path.join(ROOT, G51_BACKEND_FILE), 'utf8'), PICK_BACKEND_METHOD, PICK_BACKEND_ANCHOR, ';', 'FE-R2');
+    expect(PICK_ROUTE_MESSAGE, 'PICK_ROUTE_MESSAGE is no longer the backend text: sync it (the backend owns the canonical message).').toBe(backend);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sales S-1a (b4-architecture.md Revision 14 R14-1, R14-3, R14-4, as amended by its final RED H-1, M-2, M-6, M-7, L-3,
+// L-5, L-6; SEC S-1a C-1a…C-3c). The sales files are every file under src/app/(app)/sales-orders/ and
+// src/app/(app)/pick-queue/, src/lib/sales/, src/components/sales/, and src/lib/api/sales.ts (`copy/sales.ts` is governed
+// by the copy rules). From the slice that builds it, src/app/(app)/fulfilments/ joins the sales files; that slice edits
+// this definition and GROUP_OF_FOLDER together (L-5). The sales closure is the sales files plus everything they reach,
+// outside src/generated/. The domain of every scan below is walk('src') (test files import lib/sales by design), and the
+// scans read comments: sales docblocks cite these rules by number, never by a banned word (L-6).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue'] as const;
+const SALES_LIB_DIR = 'src/lib/sales';
+const SALES_COMPONENTS_DIR = 'src/components/sales';
+const SALES_API_FILE = 'src/lib/api/sales.ts';
+const isSalesFile = (f: string) => SALES_ROUTE_DIRS.some((d) => under(f, d)) || under(f, SALES_LIB_DIR) || under(f, SALES_COMPONENTS_DIR) || f === SALES_API_FILE;
+const SALES_MAY_IMPORT = {
+  components: ['sales', 'ui', 'states', 'records', 'shell'],
+  lib: ['sales', 'bff', 'format', 'forms', 'results', 'routes', 'navigation', 'session'],
+  libApi: ['sales'],
+} as const;
+
+/** R14-1 "Imports, outward", with final RED M-2's reads.ts-only rule. */
+function salesFamilyViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    if (!isSalesFile(sf.file)) continue;
+    for (const spec of specifiersOf(sf)) {
+      if (sf.file === SALES_API_FILE) {
+        out.push({ file: sf.file, detail: `lib/api/sales.ts imports nothing (C-1 mirrored): '${spec}'` });
+        continue;
+      }
+      const t = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '');
+      const parts = t.split('/');
+      if (under(t, BFF_SERVER_DIR)) {
+        if (under(sf.file, SALES_LIB_DIR)) out.push({ file: sf.file, detail: `lib/sales imports nothing under lib/bff/server: the page passes its transport in (R14-1, SEC C-1b): '${spec}'` });
+        else if (t !== `${BFF_SERVER_DIR}/reads`) out.push({ file: sf.file, detail: `a sales route file imports from lib/bff/server only reads.ts, so every page read goes through the recorded transport (R14-1, final RED M-2): '${spec}'` });
+        continue;
+      }
+      let ok = true;
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (SALES_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (SALES_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib') ok = (SALES_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
+      if (!ok) out.push({ file: sf.file, detail: `a sales file imports another family's components or lib (R14-1): '${spec}'` });
+    }
+  }
+  return out;
+}
+
+/** R14-1 "Imports, inward": no file outside the sales files has a lib/sales file in {file} ∪ reachableFrom(file). */
+function salesLibReachViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    if (isSalesFile(sf.file) || under(sf.file, 'src/generated')) continue;
+    const hit = [...reachableFrom(files, sf)].find((f) => under(f, SALES_LIB_DIR));
+    if (hit !== undefined) out.push({ file: sf.file, detail: `reaches ${hit} from outside the sales files (R14-1 inward)` });
+  }
+  return out;
+}
+
+/** R14-1 "The BFF", as amended by final RED H-1. Exact and pinned; a new entry is a deliberate edit with a reason. */
+const BFF_TOKEN_EXEMPT: readonly string[] = ['src/lib/navigation.ts'];
+const BFF_SALES_TOKEN = /\b(?:GetPickList|ListPickQueueEntries|CreateFulfilment)\b/;
+const BFF_DIR = 'src/app/bff';
+function bffSalesViolations(files: readonly SourceFile[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set<string>();
+  for (const sf of files.filter((f) => under(f.file, BFF_DIR))) {
+    for (const f of [sf.file, ...reachableFrom(files, sf)]) {
+      if (under(f, 'src/generated')) continue;
+      if (isSalesFile(f)) out.add(`${sf.file} reaches the sales file ${f}`);
+      if (!BFF_TOKEN_EXEMPT.includes(f) && BFF_SALES_TOKEN.test(byFile.get(f)?.source ?? '')) out.add(`${sf.file} reaches ${f}, which names a sales operation`);
+    }
+  }
+  return [...out].sort();
+}
+
+const ARRIVAL_TARGET_FILE = 'src/app/(app)/arrivalTarget.ts';
+/** The R12-6 cache scan and the R12-8 export scan run over every sales file and the arrival carrier. */
+const isSalesSurface = (f: string) => isSalesFile(f) || f === ARRIVAL_TARGET_FILE;
+function salesClosureTermViolations(files: readonly SourceFile[], terms: readonly (readonly [string, RegExp])[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set<string>();
+  for (const sf of files.filter((f) => isSalesSurface(f.file))) {
+    for (const f of [sf.file, ...reachableFrom(files, sf)]) {
+      if (under(f, 'src/generated')) continue;
+      const text = byFile.get(f)?.source ?? '';
+      for (const [name, pattern] of terms) if (pattern.test(text)) out.add(`${sf.file} reaches ${f}: ${name}`);
+    }
+  }
+  return [...out].sort();
+}
+/** R12-8's export terms over the sales closure, plus SEC C-3a's print-to-file (final RED L-3's widened term). */
+const SALES_EXPORT_TEXT_TERMS: readonly (readonly [string, RegExp])[] = [...STOCK_EXPORT_TEXT_TERMS, ['print', /\b(?:window|globalThis|self)\s*\.\s*print\b|(?<![.\w])print\s*\(/]];
+function salesExportViolations(files: readonly SourceFile[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set(salesClosureTermViolations(files, SALES_EXPORT_TEXT_TERMS));
+  for (const sf of files.filter((f) => isSalesSurface(f.file))) {
+    for (const f of [sf.file, ...reachableFrom(files, sf)]) {
+      const target = byFile.get(f);
+      if (target === undefined || under(f, 'src/generated')) continue;
+      for (const term of downloadTerms(target)) out.add(`${sf.file} reaches ${f}: ${term}`);
+    }
+  }
+  return [...out].sort();
+}
+
+/** R14-1 "Storage", widened by final RED L-3: the terms, in the sales files themselves, comments included. */
+const STORAGE_TERMS: readonly (readonly [string, RegExp])[] = [
+  ['localStorage', /\blocalStorage\b/],
+  ['sessionStorage', /\bsessionStorage\b/],
+  ['indexedDB', /\bindexedDB\b/],
+  ['caches', /\bcaches\b/],
+  ['document.cookie', /\bdocument\s*\.\s*cookie\b/],
+];
+/**
+ * Final RED M-7: the second pass over the sales closure. A non-sales file there may name a storage term only if listed,
+ * and may hold a top-level `new Map/Set/WeakMap/WeakSet` (other than the ReadonlySet/ReadonlyMap constant shape) only if
+ * listed. Both lists are exact, pinned and re-derived from the real closure at build; each entry carries its reason. The
+ * honest limit: an allowed file's memo exists under the top-level `new` allowance.
+ */
+const STORAGE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/app/(app)/BffProvider.tsx': 'keeps the session marker in sessionStorage (one value, not rows)',
+  'src/lib/bff/apiCall.ts': 'names sessionStorage in comments only',
+};
+const MODULE_STATE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/lib/format/dates.ts': 'a formatter memo keyed by zone and form; holds no row',
+  'src/lib/bff/server/session.ts': 'a WeakMap keyed per request object (TOKENS); server only, holds no row',
+  'src/lib/bff/server/origin.ts': 'a WeakSet keyed per request object (OWN); server only, holds no row',
+};
+const TOP_LEVEL_NEW_STATE = /^(?:Map|Set|WeakMap|WeakSet)$/;
+
+/** A top-level `const x[: T] = new C(…)`: the constructor name and the declared type text, per declaration. */
+function topLevelNews(sf: SourceFile): { name: string; ctor: string; type: string }[] {
+  const tree = parse(sf);
+  const out: { name: string; ctor: string; type: string }[] = [];
+  for (const st of tree.statements) {
+    if (!ts.isVariableStatement(st)) continue;
+    for (const d of st.declarationList.declarations) {
+      let init = d.initializer;
+      while (init !== undefined && (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isNonNullExpression(init))) init = init.expression;
+      if (init !== undefined && ts.isNewExpression(init)) out.push({ name: d.name.getText(tree), ctor: init.expression.getText(tree), type: d.type?.getText(tree) ?? '' });
+    }
+  }
+  return out;
+}
+const isReadonlyConstantShape = (n: { ctor: string; type: string }) => (n.ctor === 'Set' && /^ReadonlySet</.test(n.type)) || (n.ctor === 'Map' && /^ReadonlyMap</.test(n.type));
+
+function salesStorageViolations(files: readonly SourceFile[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set<string>();
+  for (const sf of files.filter((f) => isSalesFile(f.file))) {
+    for (const [name, pattern] of STORAGE_TERMS) if (pattern.test(sf.source)) out.add(`${sf.file}: ${name}`);
+    for (const f of reachableFrom(files, sf)) {
+      if (isSalesFile(f) || under(f, 'src/generated')) continue;
+      const target = byFile.get(f);
+      if (target === undefined) continue;
+      if (!Object.hasOwn(STORAGE_ALLOWED, f)) for (const [name, pattern] of STORAGE_TERMS) if (pattern.test(target.source)) out.add(`${sf.file} reaches ${f}: ${name}`);
+      if (!Object.hasOwn(MODULE_STATE_ALLOWED, f)) for (const n of topLevelNews(target)) if (TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)) out.add(`${sf.file} reaches ${f}: a top-level new ${n.ctor}`);
+    }
+  }
+  return [...out].sort();
+}
+
+/** Names a declaration binds (identifiers and destructuring). */
+function namesBound(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : namesBound(e.name)));
+}
+const ASSIGNMENT_OPERATORS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.AsteriskAsteriskEqualsToken,
+  ts.SyntaxKind.SlashEqualsToken, ts.SyntaxKind.PercentEqualsToken, ts.SyntaxKind.LessThanLessThanEqualsToken, ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken, ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.BarEqualsToken, ts.SyntaxKind.CaretEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+const MUTATING_METHODS = new Set(['set', 'add', 'delete', 'clear', 'push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
+const unwrapExpr = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e) ? unwrapExpr(e.expression) : e);
+/** The identifier at the base of a property, element and call chain, after unwrapping (final RED M-6). */
+function rootOf(e: ts.Expression): ts.Identifier | null {
+  const u = unwrapExpr(e);
+  if (ts.isIdentifier(u)) return u;
+  if (ts.isPropertyAccessExpression(u) || ts.isElementAccessExpression(u) || ts.isCallExpression(u)) return rootOf(u.expression);
+  return null;
+}
+
+/**
+ * R14-1 "Top-level state", as defined by final RED M-6: in a sales file, a top-level `let`/`var`; a top-level `const`
+ * initialised with `new` (except `new Set`/`new Map` declared ReadonlySet/ReadonlyMap); and anywhere, a write to a
+ * top-level binding (an import binding included) or to anything reached through it. Bindings are resolved by scope (a
+ * declaration walk), never by name: a local or a parameter of the same name shadows.
+ */
+function topLevelStateViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    if (!isSalesFile(sf.file)) continue;
+    const tree = parse(sf);
+    const top = new Set<string>();
+    for (const st of tree.statements) {
+      if (ts.isImportDeclaration(st) && st.importClause) {
+        if (st.importClause.name) top.add(st.importClause.name.text);
+        const nb = st.importClause.namedBindings;
+        if (nb && ts.isNamespaceImport(nb)) top.add(nb.name.text);
+        if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) top.add(el.name.text);
+      }
+      if (ts.isVariableStatement(st)) {
+        const flags = st.declarationList.flags;
+        if (!(flags & ts.NodeFlags.Const)) out.push({ file: sf.file, detail: 'a top-level let or var (R14-1)' });
+        for (const d of st.declarationList.declarations) for (const n of namesBound(d.name)) top.add(n);
+      }
+    }
+    for (const n of topLevelNews(sf)) if (!isReadonlyConstantShape(n)) out.push({ file: sf.file, detail: `a top-level const initialised with new ${n.ctor} (R14-1)` });
+    // Scope stack of names declared below the top level.
+    const scopes: Set<string>[] = [];
+    const isTop = (id: ts.Identifier | null) => id !== null && top.has(id.text) && !scopes.some((s) => s.has(id.text));
+    const declareIn = (scope: Set<string>, node: ts.Node) => {
+      const visitDecl = (n: ts.Node) => {
+        if (ts.isVariableDeclaration(n)) for (const b of namesBound(n.name)) scope.add(b);
+        if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) scope.add(n.name.text);
+        if (ts.isFunctionLike(n) || ts.isClassLike(n)) return; // inner scopes declare their own
+        if (n !== node && ts.isBlock(n)) return;
+        ts.forEachChild(n, visitDecl);
+      };
+      ts.forEachChild(node, visitDecl);
+    };
+    const visit = (node: ts.Node) => {
+      const opens = node !== tree && (ts.isFunctionLike(node) || ts.isBlock(node) || ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isCatchClause(node));
+      if (opens) {
+        const scope = new Set<string>();
+        if (ts.isFunctionLike(node)) for (const p of node.parameters) for (const b of namesBound(p.name)) scope.add(b);
+        if (ts.isCatchClause(node) && node.variableDeclaration) for (const b of namesBound(node.variableDeclaration.name)) scope.add(b);
+        declareIn(scope, node);
+        scopes.push(scope);
+      }
+      const write = (what: string) => out.push({ file: sf.file, detail: `${what} on a top-level binding (R14-1, final RED M-6)` });
+      if (ts.isCallExpression(node)) {
+        const callee = unwrapExpr(node.expression);
+        if (ts.isPropertyAccessExpression(callee) && MUTATING_METHODS.has(callee.name.text) && isTop(rootOf(callee.expression))) write(`a .${callee.name.text}() call`);
+        const fn = callee.getText(tree).replace(/\s/g, '');
+        if (['Object.assign', 'Object.defineProperty', 'Reflect.set'].includes(fn) && node.arguments[0] !== undefined && isTop(rootOf(node.arguments[0]))) write(fn);
+      }
+      if (ts.isBinaryExpression(node) && ASSIGNMENT_OPERATORS.has(node.operatorToken.kind) && isTop(rootOf(node.left))) write('an assignment');
+      if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) && isTop(rootOf(node.operand))) write('++ or --');
+      if (ts.isDeleteExpression(node) && isTop(rootOf(node.expression))) write('delete');
+      if (ts.isVariableDeclaration(node) && scopes.length > 0 && node.initializer !== undefined && ts.isIdentifier(unwrapExpr(node.initializer)) && isTop(unwrapExpr(node.initializer) as ts.Identifier)) write('a local alias');
+      ts.forEachChild(node, visit);
+      if (opens) scopes.pop();
+    };
+    visit(tree);
+  }
+  return out;
+}
+
+/** R14-4: the pick surfaces the money check covers (the receive-page precedent, R11-7). */
+const FULFIL_FORM_FILE = 'src/components/sales/FulfilForm.tsx';
+const SALES_LOAD_FILE = 'src/lib/sales/load.ts';
+const PICK_SURFACES = (files: readonly SourceFile[]) =>
+  files.filter((f) => under(f.file, 'src/app/(app)/pick-queue') || under(f.file, 'src/app/(app)/sales-orders/[id]/fulfil') || f.file === SALES_LOAD_FILE || f.file === ARRIVAL_TARGET_FILE || f.file === FULFIL_FORM_FILE);
+const moneyOnPick = (files: readonly SourceFile[]) => PICK_SURFACES(files).filter((f) => reachableFrom(files, f).has(MONEY)).map((f) => f.file);
+/** R14-4 "Named surfaces": FulfilForm.tsx must exist whenever a src file outside src/generated/ names CreateFulfilment. */
+const fulfilFormOwed = (files: readonly SourceFile[]) => files.some((f) => !under(f.file, 'src/generated') && /\bCreateFulfilment\b/.test(f.source)) && !files.some((f) => f.file === FULFIL_FORM_FILE);
+
+describe('architecture — sales S-1a: R14-1, the sales family’s imports, the BFF and the closure scans', () => {
+  it('outward: the real sales files import only the sales family and the shared components and lib; lib/api/sales.ts imports nothing; ROUTE_FAMILIES is unchanged', () => {
+    const files = walk('src');
+    expect(files.filter((f) => isSalesFile(f.file)).map((f) => f.file)).toEqual([
+      'src/app/(app)/pick-queue/PickQueueList.tsx',
+      'src/app/(app)/pick-queue/PickQueueStates.tsx',
+      'src/app/(app)/pick-queue/page.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/not-found.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/page.tsx',
+      'src/lib/api/sales.ts',
+      'src/lib/sales/arrival.ts',
+      'src/lib/sales/load.ts',
+      'src/lib/sales/results.ts',
+    ]);
+    expect(salesFamilyViolations(files)).toEqual([]);
+    expect(ROUTE_FAMILIES).toEqual([['purchase-orders', 'goods-receipts']]);
+  });
+
+  it('outward planted controls: each plant is red, with the check that catches it', () => {
+    const real = walk('src');
+    const plants: SourceFile[] = [
+      { file: 'src/lib/sales/load.ts', source: "import { loadCustomers } from '@/lib/customers/load';" },
+      { file: 'src/app/(app)/pick-queue/X.tsx', source: "import { ReceiveForm } from '@/components/purchasing/ReceiveForm';" },
+      { file: 'src/lib/sales/z.ts', source: "import { serverRead } from '../bff/server/reads';" },
+      { file: 'src/lib/api/sales.ts', source: "import type { Item } from './items';" },
+      { file: 'src/app/(app)/sales-orders/[id]/fulfil/page.tsx', source: "import { apiFetch } from '@/lib/bff/server/apiClient';" },
+    ];
+    expect(salesFamilyViolations(plants).map((v) => v.file)).toEqual(plants.map((p) => p.file));
+    // The copy plant is copyViolations', the cross-folder plant routeFolderViolations'.
+    expect(copyViolations([{ file: 'src/components/sales/Y.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/components/sales/Y.tsx']);
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { FulfilPage } from '../sales-orders/[id]/fulfil/FulfilPage';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
+    // Green: a route file importing the server transport (reads.ts) and the shared components.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
+  });
+
+  it('inward: no file outside the sales files reaches a lib/sales file; planted importers are red, an in-family one green', { timeout: 60_000 }, () => {
+    const real = walk('src');
+    expect(salesLibReachViolations(real)).toEqual([]);
+    for (const file of ['src/app/bff/api/x/route.ts', 'src/app/(app)/items/AskX.tsx', 'src/app/(app)/X.tsx']) {
+      expect(salesLibReachViolations([...real, { file, source: "import { loadPickQueue } from '@/lib/sales/load';" }]).map((v) => v.file), file).toEqual([file]);
+    }
+    expect(salesLibReachViolations([...real, { file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
+  });
+
+  it('the BFF (final RED H-1): no BFF route reaches a sales file or a file naming a sales operation, the navigation map exempt and pinned', () => {
+    const real = walk('src');
+    expect(BFF_TOKEN_EXEMPT).toEqual(['src/lib/navigation.ts']);
+    expect(bffSalesViolations(real)).toEqual([]);
+    // Real-tree controls: the generic proxy is scanned; the navigation map is in the session route's closure (the
+    // exemption is live, and it names ListPickQueueEntries); every exempt entry is reached by some BFF route.
+    const bff = real.filter((f) => under(f.file, BFF_DIR));
+    expect(bff.map((f) => f.file)).toContain('src/app/bff/api/[...path]/route.ts');
+    const session = real.find((f) => f.file === 'src/app/bff/session/route.ts')!;
+    expect([...reachableFrom(real, session)]).toContain('src/lib/navigation.ts');
+    expect(real.find((f) => f.file === 'src/lib/navigation.ts')!.source).toMatch(/\bListPickQueueEntries\b/);
+    for (const exempt of BFF_TOKEN_EXEMPT) expect(bff.some((r) => reachableFrom(real, r).has(exempt)), exempt).toBe(true);
+    // Planted, each red: a route naming GetPickList; a lib/bff/server file naming it, reached from a route; GetPickList in
+    // lib/routes.ts (reached, not exempt). Planted, green: ListPickQueueEntries in the navigation map.
+    expect(bffSalesViolations([...real, { file: 'src/app/bff/pick/route.ts', source: "export const r = 'GetPickList';" }])).toEqual(['src/app/bff/pick/route.ts reaches src/app/bff/pick/route.ts, which names a sales operation']);
+    const handlers = real.find((f) => f.file === 'src/lib/bff/server/handlers.ts')!;
+    const viaServer = [...real, { file: 'src/lib/bff/server/pick.ts', source: "export const p = 'GetPickList';" }, { file: handlers.file, source: `${handlers.source}\nimport { p } from './pick';` }];
+    expect(bffSalesViolations(viaServer)).toEqual(expect.arrayContaining([expect.stringContaining('reaches src/lib/bff/server/pick.ts, which names a sales operation')]));
+    const routes = real.find((f) => f.file === 'src/lib/routes.ts')!;
+    expect(bffSalesViolations([...real, { file: routes.file, source: `${routes.source}\n// GetPickList` }])).toEqual(expect.arrayContaining([expect.stringContaining('reaches src/lib/routes.ts, which names a sales operation')]));
+    const nav = real.find((f) => f.file === 'src/lib/navigation.ts')!;
+    expect(bffSalesViolations([...real, { file: nav.file, source: `${nav.source}\n// ListPickQueueEntries` }])).toEqual([]);
+  });
+
+  it('caches (R12-6 extended): no sales surface reaches a cache term; the two pages are force-dynamic; unstable_cache one hop away is red', () => {
+    const real = walk('src');
+    expect(salesClosureTermViolations(real, STOCK_CACHE_TERMS)).toEqual([]);
+    for (const page of ['src/app/(app)/pick-queue/page.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/page.tsx']) expect(real.find((f) => f.file === page)!.source, page).toMatch(/^export const dynamic = 'force-dynamic';$/m);
+    const load = real.find((f) => f.file === SALES_LOAD_FILE)!;
+    const hop = [...real, { file: 'src/lib/format/memo.ts', source: 'export const memo = unstable_cache;' }, { file: load.file, source: `${load.source}\nimport { memo } from '../format/memo';` }];
+    expect(salesClosureTermViolations(hop, STOCK_CACHE_TERMS)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts reaches src/lib/format/memo.ts: unstable_cache']));
+  });
+
+  it('export, download and print (R12-8 extended, SEC C-3a, final RED L-3): none on the real tree; each plant red, directly or one hop away', () => {
+    const real = walk('src');
+    expect(salesExportViolations(real)).toEqual([]);
+    const list = real.find((f) => f.file === 'src/app/(app)/pick-queue/PickQueueList.tsx')!;
+    for (const plant of ["export const j = 'CreateExport';", 'export const p = () => window.print();', 'export const q = () => globalThis.print();', 'export const r = () => print();', 'export const e = () => <a href="/x" download>Rows</a>;']) {
+      expect(salesExportViolations([...real, { file: list.file, source: `${list.source}\n${plant}` }]).length, plant).toBeGreaterThan(0);
+    }
+    const load = real.find((f) => f.file === SALES_LOAD_FILE)!;
+    const hop = [...real, { file: 'src/lib/format/printer.ts', source: 'export const go = () => window.print();' }, { file: load.file, source: `${load.source}\nimport { go } from '../format/printer';` }];
+    expect(salesExportViolations(hop)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts reaches src/lib/format/printer.ts: print']));
+    // A method named print on another object, and the word in prose, are not the term.
+    expect(salesExportViolations([...real, { file: list.file, source: `${list.source}\n// print this page\nexport const z = (d: { print: () => void }) => d.print();` }])).toEqual([]);
+  });
+
+  it('storage (SEC C-3b; final RED L-3, M-7): no storage term in a sales file; the closure pass allows only the pinned files', () => {
+    const real = walk('src');
+    expect(salesStorageViolations(real)).toEqual([]);
+    // The allow-lists are exact against the real closure: each entry is reached and would be red without its entry.
+    const closure = new Set(real.filter((f) => isSalesFile(f.file)).flatMap((f) => [...reachableFrom(real, f)]));
+    for (const f of Object.keys(STORAGE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the sales closure: drop its STORAGE_ALLOWED entry`).toBe(true);
+      expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((x) => x.file === f)!.source)), `${f} names no storage term: drop its entry`).toBe(true);
+    }
+    for (const f of Object.keys(MODULE_STATE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the sales closure: drop its MODULE_STATE_ALLOWED entry`).toBe(true);
+      expect(topLevelNews(real.find((x) => x.file === f)!).some((n) => TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)), `${f} holds no top-level new state: drop its entry`).toBe(true);
+    }
+    const list = real.find((f) => f.file === 'src/app/(app)/pick-queue/PickQueueList.tsx')!;
+    for (const plant of ["localStorage.setItem('rows', '[]');", "sessionStorage.getItem('rows');", 'void caches;', 'document.cookie = "x";']) {
+      expect(salesStorageViolations([...real, { file: list.file, source: `${list.source}\n${plant}` }]).length, plant).toBeGreaterThan(0);
+    }
+    const load = real.find((f) => f.file === SALES_LOAD_FILE)!;
+    const withHelper = (source: string) => [...real, { file: 'src/lib/format/remember.ts', source }, { file: load.file, source: `${load.source}\nimport { r } from '../format/remember';` }];
+    expect(salesStorageViolations(withHelper("export const r = (x: string) => localStorage.setItem('rows', x);"))).toContain('src/lib/sales/load.ts reaches src/lib/format/remember.ts: localStorage');
+    expect(salesStorageViolations(withHelper('const rows = new Map();\nexport const r = rows;'))).toContain('src/lib/sales/load.ts reaches src/lib/format/remember.ts: a top-level new Map');
+    expect(salesStorageViolations(withHelper("const KNOWN: ReadonlySet<string> = new Set(['a']);\nexport const r = KNOWN;"))).toEqual([]);
+  });
+
+  it('reachableFrom follows `import type` (final RED "Not verified", re-derived at build: the allow-lists above depend on it)', () => {
+    const from = { file: 'src/lib/sales/t.ts', source: "import type { X } from '../format/y';\nexport type Z = X;" };
+    expect([...reachableFrom([from, { file: 'src/lib/format/y.ts', source: 'export type X = string;' }], from)]).toEqual(['src/lib/format/y.ts']);
+  });
+
+  it('top-level state (final RED M-6): the real sales files hold none; each red plant is red, each green plant green', () => {
+    const real = walk('src');
+    expect(topLevelStateViolations(real)).toEqual([]);
+    const at = (file: string, extra: string): SourceFile[] => [{ file, source: `${real.find((f) => f.file === file)?.source ?? ''}\n${extra}` }];
+    const LOAD = SALES_LOAD_FILE;
+    const LIST = 'src/app/(app)/pick-queue/PickQueueList.tsx';
+    const red: [string, string][] = [
+      [LOAD, 'const memo = new Map();'],
+      [LIST, 'let rows: string[] = [];'],
+      [LOAD, "const m: ReadonlyMap<string, string> = new Map(); export const f = () => (m as Map<string, string>).set('a', 'b');"],
+      [LOAD, "const seen: Record<string, string> = {}; export const g = (id: string, u: string) => { seen[id] = u; };"],
+      [LOAD, "const state = { rows: [] as string[] }; export const h = () => state.rows.push('a');"],
+      [LOAD, 'const seen2: Record<string, string> = {}; export const i = (id: string) => { delete seen2[id]; };'],
+      [LOAD, 'const seen3: Record<string, string> = {}; export const j = (id: string, u: string) => { seen3[id] ??= u; };'],
+      [LOAD, 'const seen4: Record<string, string> = {}; export const k = (x: object) => Object.assign(seen4, x);'],
+      [LOAD, 'const counter = { n: 0 }; export const l = () => { counter.n++; };'],
+      [LOAD, "const SEEN = { a: 1 } as Record<string, number>; export const m2 = () => { const s = SEEN; s.b = 2; };"],
+      [LIST, "export const n = () => { FULFIL_GATES_X.push('x'); };\nconst FULFIL_GATES_X: string[] = [];"],
+    ];
+    for (const [file, plant] of red) expect(topLevelStateViolations(at(file, plant)).length, plant).toBeGreaterThan(0);
+    const green: [string, string][] = [
+      [LOAD, "export const FULFIL_GATES_Y = ['GetPickList', 'GetItem'] as const;"],
+      [LOAD, "const KNOWN: ReadonlySet<string> = new Set(['a']);"],
+      ['src/app/(app)/sales-orders/[id]/fulfil/page.tsx', 'const unitsFor = cache(async (id: string) => id);'],
+      [LOAD, "export function f() { const m = new Map<string, string>(); m.set('a', 'b'); return m; }"],
+      [LOAD, "const UNIT_READS: number[] = [1];\nexport function g(UNIT_READS: number[]) { UNIT_READS.push(2); return UNIT_READS; }"],
+    ];
+    for (const [file, plant] of green) expect(topLevelStateViolations(at(file, plant)), plant).toEqual([]);
+  });
+
+  it('R14-3: the arrival carrier is imported only by client files; the built-page table matches the files on disk', () => {
+    const real = walk('src');
+    const importers = (files: readonly SourceFile[]) => files.filter((f) => specifiersOf(f).some((s) => targetOf(f.file, s).replace(/\.tsx?$/, '') === ARRIVAL_TARGET_FILE.replace(/\.ts$/, '')));
+    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
+    expect(importers(real).filter((f) => !isClientFile(f))).toEqual([]);
+    expect(isClientFile(real.find((f) => f.file === ARRIVAL_TARGET_FILE)!)).toBe(true);
+    const plantedServer = { file: 'src/app/(app)/pick-queue/page.tsx', source: "import { peekArrivalTarget } from '../arrivalTarget';\nexport default function P() { return null; }" };
+    expect(importers([plantedServer]).filter((f) => !isClientFile(f)).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/page.tsx']);
+    // The closed table, held to disk (never read from the file system at run time).
+    const table = real.find((f) => f.file === 'src/lib/sales/arrival.ts')!.source;
+    expect(table).not.toMatch(/node:fs|readFileSync|existsSync/);
+    const flag = (key: string) => new RegExp(`\\b${key}:\\s*(true|false)\\b`).exec(table)?.[1];
+    expect(flag('order') === 'true').toBe(existsSync(path.join(ROOT, 'src/app/(app)/sales-orders/[id]/page.tsx')));
+    expect(flag('shipment') === 'true').toBe(existsSync(path.join(ROOT, 'src/app/(app)/fulfilments/[id]/page.tsx')));
+    expect(flag('order')).toBeDefined();
+    expect(flag('shipment')).toBeDefined();
+  });
+
+  it('R14-4: no pick surface reaches the money helper (9 surfaces), the named surfaces exist, FulfilForm is owed with CreateFulfilment', () => {
+    const real = walk('src');
+    expect(PICK_SURFACES(real).length).toBe(9);
+    expect(existsSync(path.join(ROOT, SALES_LOAD_FILE))).toBe(true);
+    expect(existsSync(path.join(ROOT, ARRIVAL_TARGET_FILE))).toBe(true);
+    expect(moneyOnPick(real)).toEqual([]);
+    expect(fulfilFormOwed(real)).toBe(false);
+    const page = real.find((f) => f.file === 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx')!;
+    expect([...reachableFrom(real, page)]).toEqual(expect.arrayContaining(['src/lib/format/quantity.ts', 'src/lib/sales/results.ts']));
+    const planted = [
+      ...real,
+      { file: 'src/app/(app)/pick-queue/Direct.tsx', source: "import { renderMoney } from '@/lib/format/money';" },
+      { file: 'src/components/sales/Cost.tsx', source: "import { renderMoney } from '@/lib/format/money';" },
+      { file: 'src/app/(app)/sales-orders/[id]/fulfil/Hop.tsx', source: "import { Cost } from '@/components/sales/Cost';" },
+      { file: 'src/lib/sales/costText.ts', source: "import { renderMoney } from '../format/money';" },
+      { file: 'src/lib/sales/twoHop.ts', source: "import { x } from './costText';" },
+      { file: SALES_LOAD_FILE, source: `${real.find((f) => f.file === SALES_LOAD_FILE)!.source}\nimport { y } from './twoHop';` },
+    ];
+    expect(moneyOnPick(planted).sort()).toEqual(expect.arrayContaining(['src/app/(app)/pick-queue/Direct.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/Hop.tsx', SALES_LOAD_FILE]));
+    expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "export const s = (caller: any) => caller.call('CreateFulfilment', {}, {});" }])).toBe(true);
+    expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 });
