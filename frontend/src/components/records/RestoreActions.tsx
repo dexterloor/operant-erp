@@ -175,7 +175,9 @@ export function RestoreActions<S, C extends { kind: string } = never>({ archived
     }
     sending.current = false;
     // FE-D1: the close is committed first (flushSync), then the outcome moves focus, then it announces. On `restored` the
-    // page has already turned live, so this component (and the dialog) may be gone; the order still holds.
+    // page has already turned live, so this component (and the dialog) may be gone; the order still holds. The `flushSync`
+    // is belt-and-braces: without it the close and the outcome batch into one commit and the layout-effect focus still runs
+    // before Radix's close-focus timer, so no plant can tell the two apart (customers-c2b-commit-red.md §3 M12).
     flushSync(() => setStep(null));
     settle(result);
   };
@@ -201,9 +203,15 @@ export function RestoreActions<S, C extends { kind: string } = never>({ archived
         return;
       }
       default: {
-        // A new kind of answer must be handled above, not routed to a refusal notice by default (RED L-3).
+        // A new kind of answer must be handled above, not routed to a refusal notice by default (RED L-3): the `never`
+        // keeps that a compile-time duty. At run time the only way here is a family kind `C` passed without `confirm`
+        // (`confirm` is optional whatever `C` is; customers-c2b-commit-red.md L-4). FE-R9 has already emptied the region,
+        // so returning silently would look like a dead button: it is shown as a server error instead.
         const unhandled: never = result;
-        return unhandled;
+        void unhandled;
+        const next = noticeFor({ kind: 'server-error' }, (notice?.id ?? 0) + 1);
+        if (next) setNotice(next);
+        return;
       }
     }
   };

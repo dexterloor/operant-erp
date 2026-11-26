@@ -306,7 +306,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Customers C-2b (BK-47, b4-architecture.md Revision 13 R13-1; r13-red L-4: one entry per constant that holds the rule):
   // the shared-name rule in `CUSTOMER_SAVE_REFUSAL.sharedName` and `CUSTOMER_RESTORE_REFUSAL.sharedName`, compared in
   // customerSave / customerRestore only, and only on a first send (a confirmed resend takes the ordinary path).
-  'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
+  // Customers C-3: the same rule in `CUSTOMER_CREATE_REFUSAL.sharedName`, compared in customerCreate only, first send only.
+  'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
   'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits'],
 };
 
@@ -414,7 +415,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-2a added: components/customers/CustomerForm.tsx (the customer page's editor).
   // Customers C-4a added: components/customers/AddContactForm.tsx (Add contact's dialog) and ContactForm.tsx (Edit contact's).
   // Customers C-5a added: components/customers/AddAddressForm.tsx (Add address's dialog) and AddressForm.tsx (Edit address's).
-  'src/components': 80,
+  // Customers C-3 added: components/customers/CustomerCreateForm.tsx (New customer's form).
+  'src/components': 81,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   'src/lib/api': 12,
@@ -440,7 +442,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Revision 0 F-7: create and edit split, the AddEntryForm / EntryForm precedent).
   // Customers C-5a added: components/customers/{AddAddressForm,AddressForm}.tsx (Add and Edit address's dialogs, the same split).
   // Customers C-2b added: SharedNameDialog.tsx (the shared-name dialog, b4-architecture.md Revision 13 R13-1).
-  'src/components/customers': 6,
+  'src/components/customers': 7,
   // Purchase orders PO-1 (Revision 8 R8-2; Revision 10 R10-2) added: the purchasing loaders. PO-2 added: results and
   // wired (Restore purchase order, the family's first action).
   'src/lib/purchasing': 3,
@@ -530,7 +532,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-1 (customers-plan.md Revision 1 R1-5) added: app/(app)/customers/{page,CustomersList,CustomerStates}.tsx,
   // app/(app)/customers/[id]/{page,CustomerPage,not-found,ContactsSection,AddressesSection}.tsx (Customers.module.css is
   // not counted).
-  'src/app': 106,
+  // Customers C-3 added: app/(app)/customers/new/{page,NewCustomerPage}.tsx.
+  'src/app': 108,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -733,8 +736,9 @@ describe('architecture — AST literal backstop (RED H-5 item 4, Revision 2 C-2)
 const CUSTOMERS_API = 'src/lib/api/customers';
 const CUSTOMERS_WIRED = 'src/lib/customers/wired.ts';
 // The map is a deliberate edit per commit (customers-plan-c4c5.md Revision 1 R1-1 P-1 (ii)): C-2a's Save; C-4a adds the
-// two contact actions; C-4b adds Remove contact; C-5a adds the two address actions; C-2b adds Restore customer.
-const CUSTOMER_REFUSAL_ACTIONS: Readonly<Record<string, string>> = { CUSTOMER_SAVE_REFUSAL: 'customerSave', CONTACT_ADD_REFUSAL: 'contactCreate', CONTACT_SAVE_REFUSAL: 'contactSave', CONTACT_REMOVE_REFUSAL: 'contactDelete', ADDRESS_ADD_REFUSAL: 'addressCreate', ADDRESS_SAVE_REFUSAL: 'addressSave', ADDRESS_REMOVE_REFUSAL: 'addressDelete', CUSTOMER_RESTORE_REFUSAL: 'customerRestore' };
+// two contact actions; C-4b adds Remove contact; C-5a adds the two address actions; C-2b adds Restore customer; C-3 adds
+// New customer.
+const CUSTOMER_REFUSAL_ACTIONS: Readonly<Record<string, string>> = { CUSTOMER_SAVE_REFUSAL: 'customerSave', CONTACT_ADD_REFUSAL: 'contactCreate', CONTACT_SAVE_REFUSAL: 'contactSave', CONTACT_REMOVE_REFUSAL: 'contactDelete', ADDRESS_ADD_REFUSAL: 'addressCreate', ADDRESS_SAVE_REFUSAL: 'addressSave', ADDRESS_REMOVE_REFUSAL: 'addressDelete', CUSTOMER_RESTORE_REFUSAL: 'customerRestore', CUSTOMER_CREATE_REFUSAL: 'customerCreate' };
 const REFUSAL_NAME = /_REFUSAL$/;
 const DECLARATION_FORM = 'each action is a top-level `export function`, as every shipped `wired.ts` is (customers-plan-c4c5.md R1-0 F-1)';
 
@@ -1871,6 +1875,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/customers/AddressForm.tsx',
       // Customers C-4a (G-F2 row): Edit contact's dialog.
       'src/components/customers/ContactForm.tsx',
+      // Customers C-3 (G-F2 row; customers-plan.md Revision 1 R1-8): New customer's form.
+      'src/components/customers/CustomerCreateForm.tsx',
       // Customers C-2a (G-F2 row; customers-plan.md Revision 1 R1-8): the customer page's editor.
       'src/components/customers/CustomerForm.tsx',
       // Items I-1 (G-F2 row): the item page's editor.
@@ -2421,8 +2427,9 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // Stock ST-1: lib/stock (counted by EXPECTED_COUNTS) and the movement route dir with its 6 files. Stock ST-2: the
     // stock-on-hand route dir with its 5 files (plan §7.1-2). Customers C-2a: lib/customers and components/customers
     // (counted by EXPECTED_COUNTS) and the customer route dir with its 8 files. Customers C-5a: two address dialogs (counted
-    // by EXPECTED_COUNTS['src/components/customers']).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 8);
+    // by EXPECTED_COUNTS['src/components/customers']). Customers C-3: the customer route dir's new/{page,NewCustomerPage}.tsx
+    // → 10, and CustomerCreateForm.tsx (counted by EXPECTED_COUNTS['src/components/customers']).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 

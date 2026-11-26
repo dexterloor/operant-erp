@@ -59,7 +59,7 @@ describe('C-2c — DECLARED_ROUTES are the built (app) pages, derived from navig
   it('child pages (§2 step 4.3) are never navigation items, account pages or built (nav) pages; planted entries are red', () => {
     const navHrefs = NAV_ITEMS.map((i) => i.href);
     // Purchase orders PO-3: `/purchase-orders/new` only (the receive page is a dynamic child, filtered above).
-    expect(CHILD_PAGE_HREFS).toEqual(['/warehouses/new', '/items/new', '/suppliers/new', '/purchase-orders/new']);
+    expect(CHILD_PAGE_HREFS).toEqual(['/warehouses/new', '/items/new', '/suppliers/new', '/purchase-orders/new', '/customers/new']);
     const overlap = (child: readonly string[], other: readonly string[]) => child.filter((h) => other.includes(h));
     expect(overlap(CHILD_PAGE_HREFS, navHrefs)).toEqual([]);
     expect(overlap(CHILD_PAGE_HREFS, ACCOUNT_PAGE_HREFS)).toEqual([]);

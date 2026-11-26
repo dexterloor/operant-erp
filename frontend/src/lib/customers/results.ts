@@ -1,7 +1,7 @@
 // Typed results of the customer page's injected actions (Revision 8 R8-2; the `lib/suppliers/results.ts` shape), on the
 // shared kinds in `lib/results.ts`. Framework-free (architecture.test.ts). A thrown action is treated as `unreachable`.
 
-import type { CreateCustomerAddressInput, CreateCustomerContactInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '../api/customers';
+import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '../api/customers';
 import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
@@ -74,6 +74,43 @@ export type SaveCustomerAction = (changes: CustomerChange, allowSharedName?: boo
 export type RestoreCustomerResult = RestoreResult<{ customer: Customer }> | SharedName;
 export type RestoreCustomerAction = () => Promise<RestoreCustomerResult>;
 export type ResendCustomerRestore = () => Promise<RestoreResult<{ customer: Customer }>>;
+
+/**
+ * `/customers/new`'s fields, in screen order (Customers C-3, D-11: the record page's order; the first field with a 422
+ * sentence takes focus). A name the mirrored create input lacks is a type error.
+ */
+export const CREATE_CUSTOMER_FIELDS = ['code', 'name', 'country_code', 'currency_code', 'payment_terms_days'] as const satisfies readonly (keyof CreateCustomerInput & string)[];
+export type CreateCustomerField = (typeof CREATE_CUSTOMER_FIELDS)[number];
+/**
+ * What New customer hands its action: every field as typed (Payment terms as text). The form captures these at the press
+ * (`sent`), and **Create anyway** hands the same object back, so the resend's body is the first send's byte for byte
+ * (customers-c3-design.md D-3).
+ */
+export type CreateCustomerValues = Record<CreateCustomerField, string>;
+
+/**
+ * `POST /customers` (Customers C-3; the `CreateSupplierResult` shape plus `shared-name`). `created` carries the 201 body;
+ * `invalid` a 422 mapped onto the form; `refused` a 409 (R1 code taken, P1), shown under **Not created** as sent;
+ * `shared-name` only on a first send (the ST-9a dialog). No re-read: the page navigates to the new customer.
+ */
+export type CreateCustomerResult =
+  | { kind: 'created'; customer: Customer }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<CreateCustomerField>; formErrors: string[] }
+  | SharedName
+  | Refused
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** New customer's first send: never carries the switch; a fresh Idempotency-Key per call. */
+export type CreateCustomerAction = (values: CreateCustomerValues) => Promise<CreateCustomerResult>;
+/**
+ * **Create anyway**: the first send's values again, with the switch and a fresh key. Its type cannot return `shared-name`
+ * (R13-1c: the dialog cannot reopen from a resend).
+ */
+export type ResendCustomerCreate = (values: CreateCustomerValues) => Promise<Exclude<CreateCustomerResult, SharedName>>;
 
 /**
  * A contact's fields in screen order (the first field with a sentence takes focus, and `fieldErrorsFrom` maps a 422's

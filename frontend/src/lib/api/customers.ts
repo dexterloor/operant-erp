@@ -50,6 +50,24 @@ export interface CustomerAddress {
 }
 
 /**
+ * `CreateCustomer`'s body (served `Customer.CreateCustomerInput`; Customers C-3, customers-c3-design.md D-12). New customer
+ * copies the five members by name, never by spread: Code and Name as typed, Country and Currency upper-cased as typed, and
+ * `payment_terms_days` omitted when the field is exactly empty (Revision 1 U-1: the column default is stored). Nothing from
+ * G-36 (`email`, `phone`, `credit_limit`, `is_active`) is ever sent.
+ */
+export interface CreateCustomerInput {
+  code?: string;
+  name?: string;
+  country_code?: string;
+  currency_code?: string;
+  /**
+   * A typed non-integer is sent as typed so the server's own sentence shows (Revision 9 R9-2); the served schema says
+   * integer. Omitted when the field is empty.
+   */
+  payment_terms_days?: number | string;
+}
+
+/**
  * `UpdateCustomer`'s merge-patch body (served `Customer.UpdateCustomerInput.jsonMergePatch`). Every member is optional.
  * `name` is mirrored because the served schema has it, but C-2a never sends it: the editor's fields are Code, Country,
  * Currency and Payment terms (customers-plan.md Revision 1 — FINAL R1-5; a rename ships at C-2b with the shared-name
@@ -94,6 +112,17 @@ export const CUSTOMER_SAVE_REFUSAL = {
  * when the restore was sent without `ALLOW_SHARED_NAME`, compared in `lib/customers/wired.ts` only.
  */
 export const CUSTOMER_RESTORE_REFUSAL = {
+  sharedName: 'customer.name_is_shared',
+} as const;
+
+/**
+ * The one `CreateCustomer` refusal code New customer branches on (Customers C-3, BK-47; one constant per operation, the
+ * file's rule — ARCH TO CONFIRM against reusing `CUSTOMER_SAVE_REFUSAL.sharedName`): a create whose name another customer,
+ * live or archived, already has is refused 409 with it. Mapped to `shared-name` only when the create was sent without
+ * `ALLOW_SHARED_NAME`, compared in `lib/customers/wired.ts` only. A code collision (R1) is never this rule: the server checks
+ * the code first.
+ */
+export const CUSTOMER_CREATE_REFUSAL = {
   sharedName: 'customer.name_is_shared',
 } as const;
 

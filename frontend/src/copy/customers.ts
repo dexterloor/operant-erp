@@ -14,9 +14,11 @@
 //   `CONTACTS_SECTION` additions, `ADD_CONTACT`, `EDIT_CONTACT`; and removed, C-4b: `remove`, `removeFor`,
 //   `REMOVE_CONTACT`); addresses added and changed, C-5a: the `ADDRESSES_SECTION` additions, `ADD_ADDRESS`, `EDIT_ADDRESS`;
 //   and removed, C-5b: `remove`, `removeFor`, `REMOVE_ADDRESS`.
-// Each sentence holds for the web app in this commit (`STATES.md:161`). C-2a edits Code, Country, Currency and Payment terms
-// only. There is no create, rename, restore or delete of a customer on any web surface, so no entry here offers one;
-// `archivedThenRestored` reports a restore made elsewhere as a fact. Contacts can be added and changed (C-4a), and removed
+// - `customers-c3-design.md` Revision 1 (UX U-1…U-4) over Revision 0 §2, as fixed by `customers-c3-design-red.md` (C-3:
+//   `NEW_CUSTOMER`, `SHARED_NAME.createAnyway`, the list's `newCustomer` / `createCustomer`).
+// Each sentence holds for the web app in this commit (`STATES.md:161`). A customer can be created (C-3), edited (C-2a: Code,
+// Country, Currency, Payment terms; C-2b: Name), and restored (C-2b); there is no delete of a customer on any web surface
+// (C-6), so no entry here offers one; `archivedThenRestored` reports a restore made elsewhere as a fact. Contacts can be added and changed (C-4a), and removed
 // (C-4b); addresses can be added and changed (C-5a), and removed (C-5b); every refusal that names a restore is replaced by a client sentence while no web surface can restore (copy D-1). Server refusals are
 // never stored here.
 
@@ -53,14 +55,21 @@ export const CUSTOMERS_LIST = {
   /** `loadFailed`. */
   loadFailed: "The list of customers couldn't be loaded.",
   /**
-   * `noneYet`: the supplier list's shape. `customers-s1-ux.md` §2.5's longer first-run sentence (*"…Add the first one to
-   * start taking orders."*) names two actions the web app cannot take in C-1 (no create page, no order screens), so it waits
-   * for UX at C-3 (`STATES.md:161`).
+   * `noneYet`: the supplier list's shape, with **Create customer** as its action (C-3 D-14). `customers-s1-ux.md` §2.5's
+   * second sentence (*"Add the first one to start taking orders."*) still names an action the web app cannot take (no
+   * sales-order screens, `STATES.md:161`); it returns with the first sales-order screen.
    */
   noneYet: 'No customers yet.',
   /** `allArchived` · `viewArchived` (ST-9a). */
   allArchived: "No customers to show. Every customer here has been deleted, and they're in the archived customers.",
   viewArchived: 'View archived customers',
+  /**
+   * `newCustomer` (header link, live view only) · `createCustomer` (the first-run and everything-archived rows' action);
+   * both only with `CreateCustomer`'s codes, never in the Archived view or on a filtered-empty row (C-3 D-8; ST-9a; the
+   * `SUPPLIERS_LIST.newSupplier` / `createSupplier` shape).
+   */
+  newCustomer: 'New customer',
+  createCustomer: 'Create customer',
   /** `noMatch(q)` (`customers-s1-ux.md` §2.5; ST-9a "unchanged"). */
   noMatch: (q: string) => `No customer's name or code starts with “${q}”.`,
   /**
@@ -164,6 +173,31 @@ export const CUSTOMER_PAGE = {
 } as const;
 
 /**
+ * C-3 `NEW_CUSTOMER` (`customers-c3-design.md` §2 as fixed by RED L-5 and UX U-1/U-3; the `NEW_SUPPLIER` shape): `/customers/new`.
+ * Labels, `codeHint`, `currencyHint` and the `*Required` sentences are `CUSTOMER_PAGE`'s; Name has no hint (D-11).
+ */
+export const NEW_CUSTOMER = {
+  /** `heading`: h1 and `<title>`. */
+  heading: 'New customer',
+  /** `deniedResource`: ST-4b's noun for `/customers/new` without `CreateCustomer`'s codes. */
+  deniedResource: 'new customers',
+  /** `countryHint` (U-3): passive, because adding an address needs `customer.edit` (R-3). */
+  countryHint: 'Two letters, for example GB. Each address added later keeps its own country.',
+  /** `termsHint` (U-1): the column default is a database fact the contract does not serve, so it is not stated (TB-5a). */
+  termsHint:
+    "Days after the invoice date that payment is due. 0 means due on the invoice date. Leave it empty to use the default; the customer's page shows the days once it's created.",
+  /** `submit` · `cancel`. */
+  submit: 'Create customer',
+  cancel: 'Cancel',
+  /** `after(code)`: spoken once on the new customer's page, focus on its h1; `{code}` from the 201 body. */
+  after: (code: string) => `${code} was created.`,
+  /** `interrupted(code)`: not "press Create customer again" — the create is not replayed on its key (F-5). */
+  interrupted: (code: string) => `We can't tell whether ${code} was created. Search the list for ${code} before you try again.`,
+  /** `interruptedNoCode`: the code as sent is empty after trimming (a code of spaces sent and the answer lost, RED I-3). */
+  interruptedNoCode: "We can't tell whether the new customer was created. Check the list of customers before you try again.",
+} as const;
+
+/**
  * C-2b (BK-47; `STATES.md` ST-9a, amended 2026-11-25): the shared-name dialog (`components/customers/SharedNameDialog`),
  * word for word. `heading(name)` takes the Name as typed (Save) or the stored name (Restore).
  */
@@ -172,6 +206,8 @@ export const SHARED_NAME = {
   body: "Check it isn't the same customer. Two customers can share a name; their codes tell them apart.",
   saveAnyway: 'Save anyway',
   restoreAnyway: 'Restore anyway',
+  /** C-3 (UX U-2; ST-9a "on create: **Create anyway**"). */
+  createAnyway: 'Create anyway',
   cancel: 'Cancel',
 } as const;
 

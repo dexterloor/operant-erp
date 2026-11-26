@@ -56,6 +56,11 @@ export const ACTION_DEADLINES_MS = {
    */
   customerRestore: 30_000,
   /**
+   * Create a customer (Customers C-3): the request alone (the page navigates to the new customer, which reads it); a
+   * shared-name refusal and its one confirmed **Create anyway** resend are two separate calls, each under its own deadline.
+   */
+  customerCreate: 30_000,
+  /**
    * Add a customer contact (Customers C-4a): the request + the GetCustomer re-read after a refusal without field
    * violations (to see whether the customer was archived meanwhile). The section re-reads its contacts after the dialog
    * closes, under `reread`.

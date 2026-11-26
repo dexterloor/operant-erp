@@ -147,6 +147,8 @@ describe('G-36 — no customer-level email, phone, credit limit or active state 
     expect(real.breaches, 'the G-36 walk over copy/customers.ts').toEqual([]);
     const visited = real.leaves.map(shown);
     expect(visited).toEqual(expect.arrayContaining(['CUSTOMERS_PAGING.pager', 'CONTACTS_SECTION.email', 'addressKindLabel']));
+    // Customers C-3 T-11 (deliberate edit of a shipped test): the walk reads the create page's group too.
+    expect(visited).toEqual(expect.arrayContaining(['NEW_CUSTOMER.termsHint', 'NEW_CUSTOMER.interrupted', 'SHARED_NAME.createAnyway']));
     const members = Object.values(copy).reduce<number>((n, v) => n + countLeaves(v), 0);
     expect(real.leaves.length, 'the walk visits every leaf').toBe(members);
     expect(Object.keys(copy.CONTACTS_SECTION)).toEqual(expect.arrayContaining(['email', 'phone']));

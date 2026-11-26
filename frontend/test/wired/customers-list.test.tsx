@@ -95,8 +95,9 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
     }
   });
 
-  // C-1 has no create page (C-3 ships it with G-48's shared-name dialog): no create link or button anywhere.
-  it('C-1 — no link to /customers/new and no New customer / Create customer, with rows, in any empty state, or Archived', () => {
+  // C-1 had no create page; C-3 ships it (deliberate edit of a shipped test: retitled; the body is unchanged and now pins
+  // the viewer WITHOUT CreateCustomer's codes, `canCreate` defaulting to false).
+  it('C-3 T-9 — without CreateCustomer: no link to /customers/new and no New customer / Create customer, with rows, in any empty state, or Archived', () => {
     for (const [initial, archived] of [[ok([ACME]), false], [ok([], { tenantHasRows: false }), false], [ok([], { tenantHasRows: true }), false], [ok([]), true]] as const) {
       const { unmount } = renderWired(<CustomersList initial={initial} initialArchived={archived} />);
       expect(document.querySelector('a[href="/customers/new"]')).toBeNull();
@@ -104,6 +105,43 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
       expect(screen.queryByRole('button', { name: /new customer|create customer/i })).toBeNull();
       unmount();
     }
+  });
+
+  // Customers C-3 T-9 (customers-c3-design.md D-8; the SuppliersList S-2 shape): the create offer for a CreateCustomer holder only.
+  it('C-3 T-9 — with CreateCustomer: New customer in the live header (before Archived); Create customer on "none yet" and "all archived" only', () => {
+    const live = renderWired(<CustomersList initial={ok([ACME])} canCreate />);
+    const newLink = screen.getByRole('link', { name: 'New customer' });
+    expect(newLink).toHaveAttribute('href', '/customers/new');
+    expect(newLink.compareDocumentPosition(screen.getByRole('button', { name: 'Archived' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create customer' })).toBeNull();
+    live.unmount();
+    const none = renderWired(<CustomersList initial={ok([], { tenantHasRows: false })} canCreate />);
+    expect(screen.getByText('No customers yet.', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create customer' })).toHaveAttribute('href', '/customers/new');
+    none.unmount();
+    renderWired(<CustomersList initial={ok([], { tenantHasRows: true })} canCreate />);
+    expect(screen.getByText("No customers to show. Every customer here has been deleted, and they're in the archived customers.", { selector: 'p' })).toBeInTheDocument();
+    const create = screen.getByRole('link', { name: 'Create customer' });
+    expect(create).toHaveAttribute('href', '/customers/new');
+    expect(create.compareDocumentPosition(screen.getByRole('button', { name: 'View archived customers' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('C-3 T-9 — with CreateCustomer: no Create customer on a search with no match', async () => {
+    const calls = stubFetch([json(200, page([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    renderWired(<CustomersList initial={ok([ACME])} canCreate />);
+    await u.type(screen.getByRole('searchbox'), 'wid');
+    await settle();
+    await waitFor(() => expect(screen.getByText("No customer's name or code starts with “wid”.", { selector: 'p' })).toBeInTheDocument());
+    expect(screen.queryByRole('link', { name: 'Create customer' })).toBeNull();
+    expect(listRequests(calls)).toEqual([{ q: 'wid' }]);
+  });
+
+  it('C-3 T-9 — with CreateCustomer: the Archived view offers neither New customer nor Create customer', () => {
+    renderWired(<CustomersList initial={ok([])} initialArchived canCreate />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Archived customers' })).toBeInTheDocument();
+    expect(document.querySelector('a[href="/customers/new"]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /new customer|create customer/i })).toBeNull();
   });
 
   // Test 4 (ST-9a's five rows): live none yet / live all archived / live no match / archived none / archived no match.

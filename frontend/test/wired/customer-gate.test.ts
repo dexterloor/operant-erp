@@ -213,9 +213,11 @@ describe('/customers — the list page', () => {
     expect(v.listCalls).toEqual([['read', true, { q: '', cursor: null }]]);
   });
 
-  it('anything but ?archived=true is the live view, page 1; the list is handed no create offer, even to a creator', async () => {
+  // C-3 (D-8; deliberate edit of a shipped test): the list is now handed `canCreate` from `CreateCustomer`'s codes.
+  it('anything but ?archived=true is the live view, page 1; the list is told whether the viewer may create', async () => {
     const el = await at(['customer.view', 'customer.create'], { archived: 'yes', q: 'A', before: 'y' });
-    expect(Object.keys(el.props as object).sort()).toEqual(['initial', 'initialArchived']);
+    expect(Object.keys(el.props as object).sort()).toEqual(['canCreate', 'initial', 'initialArchived']);
+    expect((el.props as { canCreate: boolean }).canCreate).toBe(true);
     expect((el.props as { initialArchived: boolean }).initialArchived).toBe(false);
     expect(v.listCalls).toEqual([['read', false, { q: '', cursor: null }]]);
   });
@@ -226,5 +228,62 @@ describe('/customers — the list page', () => {
     await expect(ListPage({ searchParams: Promise.resolve({ archived: 'true' }) })).rejects.toThrow(encodeURIComponent('/customers?archived=true'));
     v.list = 'forbidden';
     expect(((await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement).type).toBe(CustomersDenied);
+  });
+});
+
+// Customers C-3 T-1 (customers-c3-design.md D-9; the supplier-gate.test.ts S-2 shape): `/customers/new` checks GetCustomer
+// first (a creator who cannot view customers would land on ST-4b right after a create), then CreateCustomer (ST-4b naming
+// new customers). The list's create offer reads CreateCustomer's gate alone (D-8). Every default creator also holds
+// customer.view, so the order is only told apart by a withheld gate (the A-20 shape above).
+const { default: NewPage, metadata: newMetadata } = await import('@/app/(app)/customers/new/page');
+const { CustomerCreateDenied } = await import('@/app/(app)/customers/CustomerStates');
+const { NewCustomerPage } = await import('@/app/(app)/customers/new/NewCustomerPage');
+
+describe('C-3 T-1 — /customers/new is gated on GetCustomer, then CreateCustomer', () => {
+  const at = async (codes: string[], withheld: string[] = []) => {
+    v.codes = codes;
+    gate.withheld = withheld;
+    try {
+      return ((await NewPage()) as ReactElement).type;
+    } finally {
+      gate.withheld = [];
+    }
+  };
+
+  it('the title is "New customer"', () => {
+    expect(newMetadata.title).toBe('New customer');
+  });
+
+  it('CreateCustomer without GetCustomer → ST-4b for customers; GetCustomer without CreateCustomer → ST-4b for new customers; both → the page', async () => {
+    expect(await at([])).toBe(CustomersDenied);
+    expect(await at(['customer.create'])).toBe(CustomersDenied);
+    expect(await at(['customer.view', 'customer.create'], ['GetCustomer'])).toBe(CustomersDenied);
+    expect(await at(['customer.view'])).toBe(CustomerCreateDenied);
+    expect(await at(['customer.view', 'customer.create'], ['CreateCustomer'])).toBe(CustomerCreateDenied);
+    expect(await at(['customer.view', 'customer.create'])).toBe(NewCustomerPage);
+  });
+
+  it('the viewer shape (customer.view alone) is refused; the sales_rep shape reaches the page', async () => {
+    expect(await at(['customer.view'])).toBe(CustomerCreateDenied);
+    expect(await at(['customer.view', 'customer.create', 'customer.edit', 'customer.delete'])).toBe(NewCustomerPage);
+  });
+
+  it('the list passes canCreate from CreateCustomer alone (D-8)', async () => {
+    for (const [codes, withheld, expected] of [
+      [['customer.view', 'customer.create'], [], true],
+      [['customer.view'], [], false],
+      [['customer.view', 'customer.create'], ['CreateCustomer'], false],
+    ] as const) {
+      v.codes = [...codes];
+      v.list = 'ok';
+      gate.withheld = [...withheld];
+      try {
+        const el = (await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement;
+        expect(el.type).toBe(CustomersList);
+        expect((el.props as { canCreate: boolean }).canCreate).toBe(expected);
+      } finally {
+        gate.withheld = [];
+      }
+    }
   });
 });

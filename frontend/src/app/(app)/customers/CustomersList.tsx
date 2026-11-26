@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
@@ -20,11 +21,15 @@ const load = async (read: Read, archived: boolean, page: PageRequest, signal: Ab
 const ARCHIVED_VIEW = { order: 'as-served', caption: CUSTOMERS_LIST.archivedCaption, rows: 'struck' } as const;
 const SEARCH = { label: CUSTOMERS_LIST.searchFor, placeholder: CUSTOMERS_LIST.searchPlaceholder, hint: CUSTOMERS_LIST.searchHint };
 
+/** C-3's **Create customer** empty-state action: a link to `/customers/new`, shown only with `CreateCustomer`'s codes (D-8). */
+const createAction = (canCreate: boolean) => (canCreate ? <Link href="/customers/new">{CUSTOMERS_LIST.createCustomer}</Link> : null);
+
 /**
- * ST-9a's five rows. C-1 offers no create action anywhere (it joins the two live, unsearched rows at C-3, with the create
- * page and G-48's shared-name dialog — customers-plan.md Revision 1 R1-5).
+ * ST-9a's five rows. From C-3, **Create customer** joins the two live, unsearched rows (`noneYet`, `allArchived`) for a
+ * viewer holding `CreateCustomer`'s codes only; never on a search with no match or in the Archived view (D-8; the
+ * `SuppliersList` shape).
  */
-export const empty: EmptyState = ({ archived, q, tenantHasRows, clearSearch, switchTo }) => {
+export const emptyFor = (canCreate: boolean): EmptyState => ({ archived, q, tenantHasRows, clearSearch, switchTo }) => {
   if (q !== '') {
     const clear = (
       <Button size="sm" onClick={clearSearch}>
@@ -38,25 +43,43 @@ export const empty: EmptyState = ({ archived, q, tenantHasRows, clearSearch, swi
     return {
       heading: CUSTOMERS_LIST.allArchived,
       actions: (
-        <Button size="sm" onClick={() => switchTo(true)}>
-          {CUSTOMERS_LIST.viewArchived}
-        </Button>
+        <>
+          {createAction(canCreate)}
+          <Button size="sm" onClick={() => switchTo(true)}>
+            {CUSTOMERS_LIST.viewArchived}
+          </Button>
+        </>
       ),
     };
   }
-  return { heading: CUSTOMERS_LIST.noneYet };
+  const create = createAction(canCreate);
+  return create !== null ? { heading: CUSTOMERS_LIST.noneYet, actions: create } : { heading: CUSTOMERS_LIST.noneYet };
 };
 
-/** **Archived** in the live view; **Back to customers** replaces it in the Archived view, once a view has loaded (R3-1). */
-export function header({ archived, busy, loaded, switchTo, viewControlRef }: HeaderView) {
-  if (!archived) return <ArchivedToggle ref={viewControlRef} archived={false} busy={busy} onClick={() => switchTo(true)} label={CUSTOMERS_LIST.archived} />;
-  if (!loaded) return null;
-  return (
-    <Button ref={viewControlRef} loading={busy} onClick={() => switchTo(false)}>
-      {CUSTOMERS_LIST.backToList}
-    </Button>
-  );
-}
+/**
+ * **New customer** (with `CreateCustomer`'s codes, from C-3) then **Archived** in the live view; **Back to customers**
+ * replaces both in the Archived view, and only once a view has loaded (R3-1).
+ */
+export const headerFor = (canCreate: boolean) =>
+  function header({ archived, busy, loaded, switchTo, viewControlRef }: HeaderView) {
+    if (!archived) {
+      const toggle = <ArchivedToggle ref={viewControlRef} archived={false} busy={busy} onClick={() => switchTo(true)} label={CUSTOMERS_LIST.archived} />;
+      return canCreate ? (
+        <>
+          <Link href="/customers/new">{CUSTOMERS_LIST.newCustomer}</Link>
+          {toggle}
+        </>
+      ) : (
+        toggle
+      );
+    }
+    if (!loaded) return null;
+    return (
+      <Button ref={viewControlRef} loading={busy} onClick={() => switchTo(false)}>
+        {CUSTOMERS_LIST.backToList}
+      </Button>
+    );
+  };
 
 /**
  * The paged list's words (R8-1). The page sentence's position cue is per view: the live view (ordered by name, the served
@@ -88,7 +111,9 @@ export function pagingFor(timeZone: string): Paging<Customer> {
  * `q` as typed (a name prefix ignoring capitals, or a code prefix as stored, TB-5a). No sort control: the order is the
  * served default.
  */
-export function CustomersList({ initial, initialArchived = false }: { initial: CustomersLoad; initialArchived?: boolean }) {
+export function CustomersList({ initial, initialArchived = false, canCreate = false }: { initial: CustomersLoad; initialArchived?: boolean; canCreate?: boolean }) {
+  const header = useMemo(() => headerFor(canCreate), [canCreate]);
+  const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useArchivedAddress();
   const name: Column<Customer> = { header: CUSTOMERS_LIST.name, cell: (c) => <Link href={`/customers/${c.id}`}>{c.name}</Link> };
