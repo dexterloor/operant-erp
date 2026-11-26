@@ -53,6 +53,7 @@
   "ListUsers",
   "ListWarehouses",
   "RejectRoleGrantProposal",
+  "RestoreCustomer",
   "RestoreItem",
   "RestorePurchaseOrder",
   "RestorePurchaseOrderLine",

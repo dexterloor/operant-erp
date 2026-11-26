@@ -146,7 +146,7 @@ export function ContactForm({ contact, save, editCode, onClose, fallbackFocusRef
         setUnsure(true);
         parentStale.current = true;
         setFinal('parent-archived');
-        show(NOT_SAVED, EDIT_CONTACT.archived);
+        show(NOT_SAVED, r.message === null ? EDIT_CONTACT.archived : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
         return;
       case 'archived-then-restored':
         setUnsure(true);

@@ -258,16 +258,15 @@ describe('/customers/[id] — Add contact (C-4a chunk 1)', () => {
   });
 
   // Test 13a (Add column): the R12 branch.
-  it('test 13a — customer.is_archived + archived re-read: the interim sentence, Close only, S-1 nowhere; Close → the page re-reads: ST-9 banner, no Add contact, router refreshed once', async () => {
+  it('test 13a — customer.is_archived + archived re-read: S-1 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Add contact, router refreshed once', async () => {
     const calls = routes({ add: [refused('customer.is_archived', S1)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([contact(1)]))] });
     const u = userEvent.setup();
     show();
     await openAdd(u);
     await typeName(u, 'Ann Lee');
     await submitAdd(u);
-    await waitFor(() => expect(notAdded()).toEqual([[ADD_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S1);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notAdded()).toEqual([[S1]]));
+    expect(document.body.textContent).not.toContain(ADD_ARCHIVED);
     expect(inDialog().queryByRole('button', { name: 'Add contact' })).toBeNull();
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
@@ -821,13 +820,13 @@ describe('/customers/[id] — Edit contact: the R12 branch (C-4a chunk 2, test 1
     await pressSave(u);
   };
 
-  it('test 13a — Save: customer.is_archived + archived re-read: the interim sentence, Close only, S-2 nowhere; Close → ST-9, no Edit, router refreshed once', async () => {
+  it('test 13a — Save: customer.is_archived + archived re-read: S-2 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → ST-9, no Edit, router refreshed once', async () => {
     const calls = routes({ save: [refused('customer.is_archived', S2)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([C1, C2]))] });
     const u = userEvent.setup();
     showEdit();
     await refuseSave(u);
-    await waitFor(() => expect(notSaved()).toEqual([[EDIT_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S2);
+    await waitFor(() => expect(notSaved()).toEqual([[S2]]));
+    expect(document.body.textContent).not.toContain(EDIT_ARCHIVED);
     expect(inDialog().queryByRole('button', { name: 'Save' })).toBeNull();
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(archivedBanner().textContent).toBe(ARCHIVED_BANNER()));
@@ -1193,15 +1192,14 @@ describe('/customers/[id] — Remove contact (C-4b)', () => {
 });
 
 describe('/customers/[id] — Remove contact: the R12 branch (C-4b, test 13b)', () => {
-  it('test 13b — customer.is_archived + archived re-read: the interim sentence, Close only, S-3 nowhere; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
+  it('test 13b — customer.is_archived + archived re-read: S-3 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
     const calls = routes({ remove: [refused('customer.is_archived', S3)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([R1, R2]))] });
     const u = userEvent.setup();
     showRemove();
     await openRemove(u, 'Contact 2');
     await pressRemove(u);
-    await waitFor(() => expect(notRemoved()).toEqual([[REMOVE_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S3);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notRemoved()).toEqual([[S3]]));
+    expect(document.body.textContent).not.toContain(REMOVE_ARCHIVED);
     closeOnly();
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
@@ -1316,23 +1314,26 @@ describe('/customers/[id] — who sees Remove, and Remove\'s late corrections (C
   it('test 19b — F-6: an Add re-read sent before Remove and answered after its 204 cannot bring the removed row back', async () => {
     const addRead = held();
     const removeRead = held();
-    routes({ add: [created()], list: [addRead.reply, removeRead.reply], remove: [new Response(null, { status: 204 })] });
+    const calls = routes({ add: [created()], list: [addRead.reply, removeRead.reply], remove: [new Response(null, { status: 204 })] });
     const u = userEvent.setup();
     show({ canRemoveContact: true, contacts: okContacts([R1, R2]) });
     await openAdd(u);
     await typeName(u, 'Ann Lee');
     await submitAdd(u);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // C-5b commit RED-2 L-3: the Add re-read is sent (and held) before Remove is opened.
+    expect(of(calls, 'list'), 'the Add re-read is sent before Remove').toHaveLength(1);
     await openRemove(u, 'Contact 2');
     await pressRemove(u);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(rowsOf(contactsSection()).map((r) => r[0])).not.toContain('Contact 2'));
+    // C-5b commit RED-2 L-1: each of the three checks says when it runs, so a plant can be told apart by its message.
+    await waitFor(() => expect(rowsOf(contactsSection()).map((r) => r[0]), 'after the 204, before either re-read answers').not.toContain('Contact 2'));
     await act(async () => addRead.release(json(200, page([R1, R2, contact(9, { name: 'Ann Lee', email: null, phone: null })]))));
     await new Promise((r) => setTimeout(r, 20));
-    expect(rowsOf(contactsSection()).map((r) => r[0])).not.toContain('Contact 2');
+    expect(rowsOf(contactsSection()).map((r) => r[0]), 'after the older Add re-read answers').not.toContain('Contact 2');
     await act(async () => removeRead.release(json(500, {})));
     await new Promise((r) => setTimeout(r, 20));
-    expect(rowsOf(contactsSection()).map((r) => r[0])).not.toContain('Contact 2');
+    expect(rowsOf(contactsSection()).map((r) => r[0]), 'after the Remove re-read fails').not.toContain('Contact 2');
   });
 
   it('test 6b — L-6 positive half: a failed section re-read after Remove replaces after(name) with afterListStale once', async () => {

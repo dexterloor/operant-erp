@@ -90,3 +90,146 @@ describe('components/records/RestoreActions — each branch renders its own copy
     expect(spoken).toEqual(['']);
   });
 });
+
+// b4-architecture.md Revision 13 R13-1c (r13-red §3, Q-1 option A): the optional, code-blind confirm step. A fake family
+// kind (`needs-confirm`) and a fake dialog stand in for any family: nothing here imports a customer file. Focus is read
+// at speak time (inside `announce`), never after a timer (r13-red M-3).
+describe('components/records/RestoreActions — the optional confirm step (R13-1c)', () => {
+  type Needs = { kind: 'needs-confirm' };
+  interface Step {
+    open: boolean;
+    busy: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }
+
+  function ConfirmHarness({ first, resend, spoken, steps }: { first: () => Promise<RestoreResult<Payload> | Needs>; resend: () => Promise<RestoreResult<Payload>>; spoken: { text: string; focus: string }[]; steps: Step[] }) {
+    const h1 = useRef<HTMLHeadingElement>(null);
+    return (
+      <TooltipProvider>
+        <h1 ref={h1} tabIndex={-1}>
+          Page
+        </h1>
+        <RestoreActions<Payload, Needs>
+          archivedAt="2026-09-02T10:00:00Z"
+          copy={COPY}
+          canRestore
+          restore={first}
+          confirm={{
+            needs: (r): r is Needs => r.kind === 'needs-confirm',
+            dialog: (step) => {
+              steps.push(step);
+              return step.open ? (
+                <div role="dialog" aria-label="CONFIRM-DIALOG">
+                  {step.busy ? null : <button onClick={step.onCancel}>CANCEL</button>}
+                  <button onClick={step.onConfirm}>CONFIRM</button>
+                </div>
+              ) : null;
+            },
+            resend,
+          }}
+          restoreCode={CODE}
+          timeZone="UTC"
+          announce={(m) => spoken.push({ text: m, focus: (document.activeElement as HTMLElement | null)?.textContent ?? '' })}
+          fallbackFocusRef={h1}
+        />
+      </TooltipProvider>
+    );
+  }
+
+  const setup = (first: RestoreResult<Payload> | Needs, resend: () => Promise<RestoreResult<Payload>>) => {
+    const spoken: { text: string; focus: string }[] = [];
+    const steps: Step[] = [];
+    let firstCalls = 0;
+    render(
+      <ConfirmHarness
+        first={async () => {
+          firstCalls += 1;
+          return first;
+        }}
+        resend={resend}
+        spoken={spoken}
+        steps={steps}
+      />,
+    );
+    return { spoken, steps, firstCalls: () => firstCalls };
+  };
+
+  it('a first answer the family names opens its dialog, with no notice; confirm sends one resend and its answer goes through the ordinary switch (focus to the h1, then the after-sentence)', async () => {
+    let resends = 0;
+    const t = setup({ kind: 'needs-confirm' }, async () => {
+      resends += 1;
+      return { kind: 'restored', thing: { code: 'K1' } };
+    });
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    expect(await screen.findByRole('dialog', { name: 'CONFIRM-DIALOG' })).toBeInTheDocument();
+    expect(t.steps.at(-1)).toMatchObject({ open: true, busy: false });
+    expect(screen.queryByText('Not restored')).toBeNull();
+    expect(t.spoken).toEqual([{ text: '', focus: 'ACTION' }]);
+    await u.click(screen.getByRole('button', { name: 'CONFIRM' }));
+    await waitFor(() => expect(t.spoken.map((s) => s.text)).toEqual(['', 'AFTER:K1']));
+    expect(t.spoken[1]!.focus).toBe('Page');
+    expect(resends).toBe(1);
+    expect(t.firstCalls()).toBe(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Cancel sends nothing, shows nothing, and leaves the banner and the button', async () => {
+    let resends = 0;
+    const t = setup({ kind: 'needs-confirm' }, async () => {
+      resends += 1;
+      return { kind: 'restored', thing: { code: 'K1' } };
+    });
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    await u.click(await screen.findByRole('button', { name: 'CANCEL' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(resends).toBe(0);
+    expect(t.firstCalls()).toBe(1);
+    expect(screen.queryByText('Not restored')).toBeNull();
+    expect(screen.getByRole('button', { name: 'ACTION' })).toBeInTheDocument();
+    expect(t.spoken).toEqual([{ text: '', focus: 'ACTION' }]);
+  });
+
+  it('confirm pressed twice while the resend is held: one resend, busy (no Cancel) for the span', async () => {
+    let resends = 0;
+    let release: (r: RestoreResult<Payload>) => void = () => undefined;
+    const t = setup({ kind: 'needs-confirm' }, () => {
+      resends += 1;
+      return new Promise((res) => (release = res));
+    });
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    await u.click(await screen.findByRole('button', { name: 'CONFIRM' }));
+    await u.click(screen.getByRole('button', { name: 'CONFIRM' }));
+    expect(resends).toBe(1);
+    expect(t.steps.at(-1)).toMatchObject({ open: true, busy: true });
+    expect(screen.queryByRole('button', { name: 'CANCEL' })).toBeNull();
+    release({ kind: 'refused', rule: 'x.y', message: 'SERVER-SENTENCE' });
+    expect(await screen.findByText('SERVER-SENTENCE')).toBeInTheDocument();
+    expect(screen.getByText('Not restored', { selector: 'p' })).toBeInTheDocument();
+    expect(resends).toBe(1);
+  });
+
+  it('a resend refused shows the ordinary Not restored notice with the sentence as sent, and never reopens the dialog', async () => {
+    const t = setup({ kind: 'needs-confirm' }, async () => ({ kind: 'refused', rule: 'x.y', message: 'SERVER-SENTENCE' }));
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    await u.click(await screen.findByRole('button', { name: 'CONFIRM' }));
+    expect(await screen.findByText('SERVER-SENTENCE')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Not restored', { selector: 'p' })).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(t.steps.filter((s) => s.open).length).toBeGreaterThan(0);
+    expect(t.steps.at(-1)!.open).toBe(false);
+  });
+
+  it('an ordinary first answer never opens the dialog, with or without the prop', async () => {
+    const t = setup({ kind: 'refused', rule: 'x.y', message: 'SERVER-SENTENCE' }, async () => ({ kind: 'restored', thing: { code: 'K1' } }));
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'ACTION' }));
+    expect(await screen.findByText('SERVER-SENTENCE')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(t.steps.every((s) => !s.open)).toBe(true);
+  });
+});

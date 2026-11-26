@@ -19,7 +19,7 @@ import styles from './Customers.module.css';
 export interface AddAddressFormProps {
   /** The page's CURRENT customer's served code (the dialog's title). */
   customerCode: string;
-  /** The served kinds, in the section's order (`orderKinds`) (`wireEnum('CustomerAddress.CreateCustomerAddressInput', 'kind')`). */
+  /** The served kinds (`wireEnum('CustomerAddress.CreateCustomerAddressInput', 'kind')`), in the section's order (`orderKinds`). */
   kinds: readonly string[];
   create: CreateAddressAction;
   /** `gateCode('CreateCustomerAddress')`, for the lost-permission sentence's label (B-10). */
@@ -121,7 +121,7 @@ export function AddAddressForm({ customerCode, kinds, create, createCode, onClos
         setUnsure(true);
         parentStale.current = true;
         setFinal('parent-archived');
-        show(NOT_ADDED, ADD_ADDRESS.archived);
+        show(NOT_ADDED, r.message === null ? ADD_ADDRESS.archived : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
         return;
       case 'archived-then-restored':
         setUnsure(true);

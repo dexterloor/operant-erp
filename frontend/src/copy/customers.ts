@@ -64,12 +64,10 @@ export const CUSTOMERS_LIST = {
   /** `noMatch(q)` (`customers-s1-ux.md` §2.5; ST-9a "unchanged"). */
   noMatch: (q: string) => `No customer's name or code starts with “${q}”.`,
   /**
-   * `noneArchived` — INTERIM (`customers-c1-ux-copy.md` Revision 1 — FINAL §1, R1-1, R1-9): ST-9a's sentence without
-   * "and can be restored from here", because the web app offers no Restore before C-2b (`STATES.md:161`); the warehouses
-   * list shipped the same interim at `434f239`. The swap to ST-9a's full sentence (*"No archived customers. Customers that
-   * are deleted appear here and can be restored from here."*) is owed IN C-2b's commit, the one that ships Restore customer.
+   * `noneArchived` (ST-9a, the archived view's legitimately-empty row): the full sentence from C-2b, which ships Restore
+   * customer (the C-1 interim dropped "and can be restored from here" while no Restore existed).
    */
-  noneArchived: 'No archived customers. Customers that are deleted appear here.',
+  noneArchived: 'No archived customers. Customers that are deleted appear here and can be restored from here.',
   /** `noArchivedMatch(q)` (ST-9a). */
   noArchivedMatch: (q: string) => `No archived customer's name or code starts with “${q}”.`,
   /** `clearSearch` · `archivedCaption` (ST-9a) · `footer(n)`. */
@@ -110,7 +108,7 @@ export const CUSTOMER_PAGE = {
   paymentTerms: 'Payment terms (days)',
   /** "read-only terms": `{n} days` · `1 day` · `0 days`. */
   days,
-  /** The archived banner (ST-9): *"This customer was archived on {date}."* No action (Restore ships at C-2b). */
+  /** The archived banner (ST-9): *"This customer was archived on {date}."* Its action is `RESTORE_CUSTOMER.action` (C-2b). */
   archivedOn: 'This customer was archived on ',
   archivedAfter: '.',
   /**
@@ -131,6 +129,13 @@ export const CUSTOMER_PAGE = {
   countryRequired: 'Enter a country code.',
   currencyRequired: 'Enter a currency code.',
   termsRequired: 'Enter a number of days, or 0.',
+  /** C-2b: an emptied Name, caught on the press (r13-red L-4; `customers-c2b-ux-copy.md` Revision 1 — FINAL). */
+  nameRequired: 'Enter a name.',
+  /**
+   * C-2b (G-38; `customers-c2a-ux-copy.md` "Owed in C-2b's commit", `customers-s1-ux.md` §3.2): beside the Name field.
+   * UX re-checks it against the shared-name dialog's words in C-2b's copy pass.
+   */
+  nameHint: 'The name appears wherever this customer does, including invoices already issued. Changing it changes it there too.',
   save: 'Save',
   /** Save's `aria-disabled` reason while nothing differs (D-5: the shipped key, not `nothingChanged`). */
   saveNothing: 'Nothing to save.',
@@ -141,9 +146,9 @@ export const CUSTOMER_PAGE = {
   /** The region error after a write's re-read fails, with the house Retry. */
   rereadFailed: "We couldn't load this customer again, so what's shown may be out of date.",
   /**
-   * K-15 (copy Revision 1a R1a-1, D-6): under **Not saved** when a Save is refused (`customer.is_archived` or any other rule)
-   * and the re-read is archived; the ST-9 banner follows and the form is gone. Replaces the server's R3, whose "…until it's
-   * restored." names a restore no web surface offers in C-2a. C-2b (Restore ships) deletes this key and its branch.
+   * K-15, narrowed at C-2b (c2b progress note D-1, UX TO CONFIRM): under **Not saved** only when a Save is refused for a
+   * rule OTHER than `customer.is_archived` (P1, R2, …) and the re-read is archived; the ST-9 banner follows and the form is
+   * gone. A Save refused `customer.is_archived` whose re-read is archived shows the server's R3 as sent (R1c-4).
    */
   archivedOnSave: "This customer is archived, so it can't be changed.",
   /**
@@ -156,6 +161,29 @@ export const CUSTOMER_PAGE = {
    * `rereadFailed` with Retry beside it, and the edits stay. It names no action and claims nothing about the state now.
    */
   archivedAtSave: 'Nothing was saved, because this customer was archived at that moment.',
+} as const;
+
+/**
+ * C-2b (BK-47; `STATES.md` ST-9a, amended 2026-11-25): the shared-name dialog (`components/customers/SharedNameDialog`),
+ * word for word. `heading(name)` takes the Name as typed (Save) or the stored name (Restore).
+ */
+export const SHARED_NAME = {
+  heading: (name: string) => `Another customer is already called “${name}”.`,
+  body: "Check it isn't the same customer. Two customers can share a name; their codes tell them apart.",
+  saveAnyway: 'Save anyway',
+  restoreAnyway: 'Restore anyway',
+  cancel: 'Cancel',
+} as const;
+
+/**
+ * C-2b `RESTORE_CUSTOMER` (ST-9a "Restore"; `customers-c2b-ux-copy.md` Revision 1 — FINAL; the `RESTORE_SUPPLIER` shape):
+ * in the archived banner; the shared-name dialog sits in front of it. `after`'s `{code}` is the `restored` answer's 200 body.
+ */
+export const RESTORE_CUSTOMER = {
+  action: 'Restore customer',
+  after: (code: string) => `${code} was restored.`,
+  alreadyRestored: (code: string) => `${code} was already restored.`,
+  interrupted: (code: string) => `We can't tell whether ${code} was restored. Press Restore customer to try again.`,
 } as const;
 
 /**
@@ -252,7 +280,11 @@ export const ADD_CONTACT = {
     [CONTACT_ADDED(name), primary ? CONTACT_PRIMARY_NOW : null, stale ? LIST_STALE : null].filter((p): p is string => p !== null).join(' '),
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`; `{name}` = as typed. Add stays. */
   interrupted: (name: string) => `We can't tell whether “${name}” was added. Check this customer's contacts before you try again.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: 'This customer is archived, so no contact can be added to it.',
   /** Refused `customer.is_archived`, re-read live: the typed values and Add stay. */
   archivedThenRestored: 'Nothing was added, because this customer was archived at that moment. It has since been restored, so you can press Add contact again.',
@@ -283,7 +315,11 @@ export const EDIT_CONTACT = {
     [CONTACT_SAVED(name), primary === 'now' ? CONTACT_PRIMARY_NOW : primary === 'no-longer' ? CONTACT_PRIMARY_NO_LONGER : null, stale ? LIST_STALE : null].filter((p): p is string => p !== null).join(' '),
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`; `{name}` = shown before the press. Save stays. */
   interrupted: (name: string) => `We can't tell whether your changes to “${name}” were saved. Close this and check the contacts before you try again.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: "This customer is archived, so its contacts can't be changed.",
   /** Refused `customer.is_archived`, re-read live (= C-2a K-16 word for word): the edits and Save stay. */
   archivedThenRestored: 'Nothing was saved, because this customer was archived at that moment. It has since been restored, so you can press Save again.',
@@ -314,7 +350,11 @@ export const REMOVE_CONTACT = {
   afterListStale: (name: string) => `${CONTACT_REMOVED(name)} ${LIST_STALE}`,
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`, Close only (`finalWhenInterrupted`: a repeat after a removal answers 404). */
   interrupted: (name: string) => `We can't tell whether “${name}” was removed. Close this and check the contacts.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: "This customer is archived, so its contacts can't be removed.",
   /** Refused `customer.is_archived`, re-read live: Close only (D-2; copy R1-2 row 49). */
   archivedThenRestored: 'Nothing was removed, because this customer was archived at that moment. It has since been restored, so you can close this and remove the contact.',
@@ -412,7 +452,11 @@ export const ADD_ADDRESS = {
   afterComposed: (kind: string, line: string, { stale }: { stale: boolean }) => (stale ? `${ADDRESS_ADDED(kind, line)} ${LIST_STALE}` : ADDRESS_ADDED(kind, line)),
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`; the kind and line as typed. Add stays. */
   interrupted: (kind: string, line: string) => `We can't tell whether the ${addressNoun(kind)} “${line}” was added. Check this customer's addresses before you try again.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: 'This customer is archived, so no address can be added to it.',
   /** Refused `customer.is_archived`, re-read live: the typed values and Add stay. */
   archivedThenRestored: 'Nothing was added, because this customer was archived at that moment. It has since been restored, so you can press Add address again.',
@@ -437,7 +481,11 @@ export const EDIT_ADDRESS = {
   afterComposed: (kind: string, line: string, { stale }: { stale: boolean }) => (stale ? `${ADDRESS_SAVED(kind, line)} ${LIST_STALE}` : ADDRESS_SAVED(kind, line)),
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`; from the served row before the press. Save stays. */
   interrupted: (kind: string, line: string) => `We can't tell whether your changes to the ${addressNoun(kind)} “${line}” were saved. Close this and check the addresses before you try again.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: "This customer is archived, so its addresses can't be changed.",
   /** Refused `customer.is_archived`, re-read live (= C-2a K-16 word for word): the edits and Save stay. */
   archivedThenRestored: 'Nothing was saved, because this customer was archived at that moment. It has since been restored, so you can press Save again.',
@@ -464,7 +512,11 @@ export const REMOVE_ADDRESS = {
   afterListStale: (kind: string, line: string) => `${ADDRESS_REMOVED(kind, line)} ${LIST_STALE}`,
   /** Under `COULD_NOT_REACH` / `WENT_WRONG`, Close only (`finalWhenInterrupted`: a repeat after a removal answers 404). */
   interrupted: (kind: string, line: string) => `We can't tell whether the ${addressNoun(kind)} “${line}” was removed. Close this and check the addresses.`,
-  /** INTERIM until C-2b: any refusal whose customer re-read is archived; Close only. */
+  /**
+   * C-2b: only for a refusal OTHER than the action's own archived rule whose customer re-read is archived (P1, …): its
+   * sentence may name an action the archived page lacks (H-1). The own rule's archived re-read shows the server's sentence
+   * as sent. Close only. UX TO CONFIRM (c2b progress note D-1).
+   */
   archived: "This customer is archived, so its addresses can't be removed.",
   /** Refused `customer.is_archived`, re-read live: Close only (D-2; copy R1-2 row 99). */
   archivedThenRestored: 'Nothing was removed, because this customer was archived at that moment. It has since been restored, so you can close this and remove the address.',

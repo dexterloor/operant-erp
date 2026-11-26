@@ -2,15 +2,15 @@
 // shared kinds in `lib/results.ts`. Framework-free (architecture.test.ts). A thrown action is treated as `unreachable`.
 
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '../api/customers';
-import type { Contention, FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
+import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
- * The customer page's editable fields in C-2a, in screen order (the first field with a sentence takes focus): Code,
- * Country, Currency, Payment terms. **Not `name`**: Name is read-only text until C-2b ships the shared-name dialog
- * (customers-plan.md Revision 1 — FINAL R1-5), so `changedFields` can never put it in a body. A name the mirrored input
- * lacks is a type error.
+ * The customer page's editable fields, in screen order (the first field with a sentence takes focus, and `fieldErrorsFrom`
+ * maps a 422's pointers onto them): Code, Name, Country, Currency, Payment terms. `name` joins at C-2b, second, after Code
+ * (r13-red L-4), with the shared-name dialog (b4-architecture.md Revision 13 R13-1). A name the mirrored input lacks is a
+ * type error.
  */
-export const CUSTOMER_FIELDS = ['code', 'country_code', 'currency_code', 'payment_terms_days'] as const satisfies readonly (keyof UpdateCustomerInput & string)[];
+export const CUSTOMER_FIELDS = ['code', 'name', 'country_code', 'currency_code', 'payment_terms_days'] as const satisfies readonly (keyof UpdateCustomerInput & string)[];
 export type CustomerField = (typeof CUSTOMER_FIELDS)[number];
 /**
  * The body Save sends: the changed members only (never empty: Save is unavailable while nothing changed). The form gives
@@ -23,7 +23,8 @@ export type CustomerChange = Partial<Pick<UpdateCustomerInput, CustomerField>>;
  * violations re-reads the customer (customers-plan.md Revision 1c R1c-3 test 5), and the re-read decides:
  * - `refused-archived`: the re-read found the customer archived, after ANY refusal (`customer.is_archived`, R2, P1, …).
  *   The re-read customer is already committed (the page is archived and read-only) and the page shows **Not saved** +
- *   `archivedOnSave` (K-15) above the ST-9 banner — never the served sentence (copy Revision 1a D-6).
+ *   the served sentence as sent (R3, …) above the ST-9 banner. C-2b narrowed K-15 (D-1): the own rule
+ *   (`customer.is_archived`) shows R3 as sent; another rule's archived re-read keeps K-15 (`message: null`).
  * - `archived-then-restored`: refused `customer.is_archived`, and the re-read found the customer live: **Not saved** +
  *   `archivedThenRestored` (K-16). Not committed, so the person's edits stay (the supplier shape).
  * - `archived-at-save`: refused `customer.is_archived`, and the re-read failed: **Not saved** + `archivedAtSave` (K-17);
@@ -32,8 +33,9 @@ export type CustomerChange = Partial<Pick<UpdateCustomerInput, CustomerField>>;
  */
 export type SaveCustomerResult =
   | { kind: 'saved'; customer: Customer }
+  | SharedName
   | { kind: 'invalid'; fieldErrors: FieldErrors<CustomerField>; formErrors: string[] }
-  | { kind: 'refused-archived' }
+  | { kind: 'refused-archived'; message: string | null }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-save' }
   | Refused
@@ -43,8 +45,35 @@ export type SaveCustomerResult =
   | Unreachable
   | ServerError;
 
-/** The form's Save: only the changed fields are sent (the form builds the body with `changedFields`). */
-export type SaveCustomerAction = (changes: CustomerChange) => Promise<SaveCustomerResult>;
+/*
+ * C-2b, every `refused-archived` below: `message` is the server's sentence when the refused rule was the action's own
+ * archived constant (shown as sent, R1c-4 / R1c-2), else `null` (another rule, P1 included: the narrowed interim client
+ * sentence stays, because the served one may name an action the archived page lacks; D-1, UX TO CONFIRM).
+ */
+
+/**
+ * Customers C-2b (BK-47, Revision 13 R13-1): a FIRST send (no switch) refused `customer.name_is_shared`. No re-read (D-1:
+ * the customer was live, or archived for Restore, when refused); the screen opens the ST-9a dialog. Never returned for a
+ * send that carried the switch (r13-red L-2): that answer takes the ordinary path.
+ */
+export interface SharedName {
+  kind: 'shared-name';
+}
+
+/**
+ * The form's Save: only the changed fields are sent (the form builds the body with `changedFields`). `allowSharedName`
+ * (default false) is set ONLY by the dialog's **Save anyway**, which resends the refused body unchanged (r13-red M-1).
+ */
+export type SaveCustomerAction = (changes: CustomerChange, allowSharedName?: boolean) => Promise<SaveCustomerResult>;
+
+/**
+ * `POST /customers/{id}/restoration` (Customers C-2b; the supplier restore shape): the shared `RestoreResult` with the
+ * re-read customer, plus `shared-name` on a first send. `ResendCustomerRestore` cannot return `shared-name` (R13-1c: the
+ * dialog cannot reopen from a resend).
+ */
+export type RestoreCustomerResult = RestoreResult<{ customer: Customer }> | SharedName;
+export type RestoreCustomerAction = () => Promise<RestoreCustomerResult>;
+export type ResendCustomerRestore = () => Promise<RestoreResult<{ customer: Customer }>>;
 
 /**
  * A contact's fields in screen order (the first field with a sentence takes focus, and `fieldErrorsFrom` maps a 422's
@@ -64,8 +93,9 @@ export interface ContactValues {
 /**
  * `POST /customers/{id}/contacts`. `created` carries the 201 body. `invalid` is a 422 mapped onto the form. A refusal
  * without field violations re-reads the customer inside the action, and the re-read decides (copy D-15, R1a-1):
- * - `refused-archived`: the re-read found the customer archived, after ANY refusal. **Not added** + the interim
- *   `ADD_CONTACT.archived`, Close only; nothing is committed here (the page re-reads when the dialog goes).
+ * - `refused-archived`: the re-read found the customer archived, after ANY refusal. **Not added** + the served
+ *   sentence as sent when the rule is the action's own archived rule; for another rule (P1, …) the interim client
+ *   sentence (`message: null`; D-1), Close only; nothing is committed here (the page re-reads when the dialog goes).
  * - `archived-then-restored`: refused `customer.is_archived`, re-read live: **Not added** + `archivedThenRestored`.
  * - `archived-at-add`: refused `customer.is_archived`, re-read failed: **Not added** + `archivedAtAdd`.
  * - `refused`: any other refusal whose re-read is live or failed, shown as sent (or `REFUSED_WITHOUT_MESSAGE`).
@@ -73,7 +103,7 @@ export interface ContactValues {
 export type CreateContactResult =
   | { kind: 'created'; contact: CustomerContact }
   | { kind: 'invalid'; fieldErrors: FieldErrors<ContactField>; formErrors: string[] }
-  | { kind: 'refused-archived' }
+  | { kind: 'refused-archived'; message: string | null }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-add' }
   | Refused
@@ -93,7 +123,7 @@ export type ContactChange = Partial<Pick<UpdateCustomerContactInput, ContactFiel
 export type SaveContactResult =
   | { kind: 'saved'; contact: CustomerContact }
   | { kind: 'invalid'; fieldErrors: FieldErrors<ContactField>; formErrors: string[] }
-  | { kind: 'refused-archived' }
+  | { kind: 'refused-archived'; message: string | null }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-save' }
   | Refused
@@ -110,7 +140,8 @@ export type SaveContactAction = (contactId: string, changes: ContactChange) => P
  * `DELETE /customers/{id}/contacts/{contactId}` (customers-plan-c4c5.md Revision 1 R1-3 I-9b; no body, no key). `deleted` is
  * the 204. Any refusal re-reads the customer inside the action FIRST, and the re-read decides (copy D-15, R1a-1):
  * - `refused-archived`: the re-read found the customer archived, after ANY refusal (P1 included): **Not removed** + the
- *   interim `REMOVE_CONTACT.archived`, Close only.
+ *   served sentence as sent when the rule is the action's own archived rule; for another rule (P1, …) the interim
+ *   client sentence (`message: null`; D-1), Close only.
  * - `archived-then-restored`: refused `customer.is_archived`, re-read live: **Not removed** + `archivedThenRestored`, Close
  *   only (D-2: the shared Delete dialog's `refused` leaves Close).
  * - `archived-at-remove`: refused `customer.is_archived`, re-read failed: **Not removed** + `archivedAtRemove`, Close only.
@@ -122,7 +153,7 @@ export type SaveContactAction = (contactId: string, changes: ContactChange) => P
 export type RemoveContactResult =
   | { kind: 'deleted' }
   | Contention
-  | { kind: 'refused-archived'; rule: string }
+  | { kind: 'refused-archived'; rule: string; message: string | null }
   | { kind: 'archived-then-restored'; rule: string }
   | { kind: 'archived-at-remove'; rule: string }
   | Refused
@@ -156,7 +187,7 @@ export type AddressValues = CreateCustomerAddressInput;
 export type CreateAddressResult =
   | { kind: 'created'; address: CustomerAddress }
   | { kind: 'invalid'; fieldErrors: FieldErrors<AddressField>; formErrors: string[] }
-  | { kind: 'refused-archived' }
+  | { kind: 'refused-archived'; message: string | null }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-add' }
   | Refused
@@ -176,7 +207,7 @@ export type AddressChange = Partial<Pick<UpdateCustomerAddressInput, AddressFiel
 export type SaveAddressResult =
   | { kind: 'saved'; address: CustomerAddress }
   | { kind: 'invalid'; fieldErrors: FieldErrors<AddressField>; formErrors: string[] }
-  | { kind: 'refused-archived' }
+  | { kind: 'refused-archived'; message: string | null }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-save' }
   | Refused
@@ -201,7 +232,7 @@ export type SaveAddressAction = (addressId: string, changes: AddressChange) => P
 export type RemoveAddressResult =
   | { kind: 'deleted' }
   | Contention
-  | { kind: 'refused-archived'; rule: string }
+  | { kind: 'refused-archived'; rule: string; message: string | null }
   | { kind: 'archived-then-restored'; rule: string }
   | { kind: 'archived-at-remove'; rule: string }
   | Refused

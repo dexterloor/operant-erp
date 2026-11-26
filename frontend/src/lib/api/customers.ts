@@ -12,7 +12,9 @@
 // (`CONTACT_REMOVE_REFUSAL`); `DeleteCustomerContact` has no body to mirror. Customers C-5a adds the address write bodies
 // (`CreateCustomerAddressInput`, `UpdateCustomerAddressInput`) and the two address refusal codes the family branches on
 // (`ADDRESS_ADD_REFUSAL`, `ADDRESS_SAVE_REFUSAL`). Customers C-5b adds Remove address's refusal code
-// (`ADDRESS_REMOVE_REFUSAL`); `DeleteCustomerAddress` has no body to mirror.
+// (`ADDRESS_REMOVE_REFUSAL`); `DeleteCustomerAddress` has no body to mirror. Customers C-2b (BK-47) adds the shared-name
+// rule to `CUSTOMER_SAVE_REFUSAL`, its Restore twin `CUSTOMER_RESTORE_REFUSAL`, and the query switch `ALLOW_SHARED_NAME`
+// (b4-architecture.md Revision 13 R13-1); `RestoreCustomer` has no body.
 
 /** `GetCustomer` / `ListCustomers` item. */
 export interface Customer {
@@ -68,9 +70,9 @@ export interface UpdateCustomerInput {
 /**
  * The one `UpdateCustomer` refusal code the customer page branches on (customers-c2a-ux-copy.md Revision 1a D-6; the
  * `ROLE_RESTORE_REFUSAL` shape). A Save refused `customer.is_archived` re-reads the customer, and the re-read decides which
- * client sentence shows: archived → `archivedOnSave` (K-15, then the ST-9 banner), live → `archivedThenRestored` (K-16),
- * failed → `archivedAtSave` (K-17). The server's own sentence (R3, "…until it's restored.") names a restore no web surface
- * offers in C-2a, so it is never rendered. At C-2b, which ships Restore customer, only K-15's branch is removed (an archived
+ * client sentence shows: archived → R3 as sent (C-2b; another rule keeps K-15, D-1), live → `archivedThenRestored` (K-16),
+ * failed → `archivedAtSave` (K-17). In C-2a, the server's own sentence (R3, "…until it's restored.") named a restore no web
+ * surface offered, so it was never rendered. At C-2b, which ships Restore customer, only K-15's branch is removed (an archived
  * re-read then renders R3 as sent); K-16 and K-17 stay while a Save can meet a customer that is no longer, or not provably,
  * archived. Only the Save result branches on it, compared in `lib/customers/wired.ts` only: `DeleteCustomer` (C-6) raises
  * the same rule with another sentence (R7), so no operation-independent rule→copy table may hold this key. Not pinned
@@ -78,7 +80,30 @@ export interface UpdateCustomerInput {
  */
 export const CUSTOMER_SAVE_REFUSAL = {
   archived: 'customer.is_archived',
+  /**
+   * Customers C-2b (BK-47, b4-architecture.md Revision 13 R13-1): a Save that renames the customer to a name another customer,
+   * live or archived, already has is refused 409 with this rule. Mapped to the `shared-name` kind (the ST-9a dialog) only when the
+   * Save was sent WITHOUT `ALLOW_SHARED_NAME`; a confirmed resend's answer takes the ordinary path.
+   */
+  sharedName: 'customer.name_is_shared',
 } as const;
+
+/**
+ * The one `RestoreCustomer` refusal code the customer page branches on (Customers C-2b, BK-47; the `ROLE_RESTORE_REFUSAL`
+ * shape): a restore whose name another customer, live or archived, already has is refused 409 with it. Mapped to `shared-name` only
+ * when the restore was sent without `ALLOW_SHARED_NAME`, compared in `lib/customers/wired.ts` only.
+ */
+export const CUSTOMER_RESTORE_REFUSAL = {
+  sharedName: 'customer.name_is_shared',
+} as const;
+
+/**
+ * The "do it anyway" switch (BK-47, R13-1): a boolean QUERY parameter declared on exactly `CreateCustomer`,
+ * `UpdateCustomer` and `RestoreCustomer` (`contracts/openapi.json`; contract test `test/contract/sharedNameSwitch.test.ts`).
+ * A first send never carries it; only the person's **Save anyway** / **Restore anyway** resend does, with the constant
+ * value `true`. The literal `allow_shared_name` lives in this file only (architecture.test.ts).
+ */
+export const ALLOW_SHARED_NAME = { name: 'allow_shared_name', value: 'true' } as const;
 
 /**
  * `CreateCustomerContact`'s body (served `CustomerContact.CreateCustomerContactInput`). Add contact sends `name` as typed,

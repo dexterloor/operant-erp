@@ -1,6 +1,8 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
@@ -9,7 +11,7 @@ import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
 import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE } from '@/copy/customers';
 import type { Customer, UpdateCustomerInput } from '@/lib/api/customers';
-import { CUSTOMER_FIELDS, type CustomerField, type SaveCustomerAction, type SaveCustomerResult } from '@/lib/customers/results';
+import { CUSTOMER_FIELDS, type CustomerChange, type CustomerField, type SaveCustomerAction, type SaveCustomerResult } from '@/lib/customers/results';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
 import type { FieldErrors } from '@/lib/results';
 import styles from './Customers.module.css';
@@ -33,9 +35,9 @@ export interface CustomerFormProps {
   onSaveStarted?: () => void;
   /**
    * A refused Save whose re-read found the customer archived (`refused-archived`): the page is already archived and
-   * read-only (this form is gone), so the page shows **Not saved** + `archivedOnSave` (K-15) above the ST-9 banner.
+   * read-only (this form is gone), so the page shows **Not saved** + the served sentence as sent above the ST-9 banner.
    */
-  onRefusedArchived: () => void;
+  onRefusedArchived: (message: string | null) => void;
 }
 
 /** Every editable field as the person types it: Payment terms is text here and becomes a number only in `customerSave` (R9-2). */
@@ -47,11 +49,12 @@ interface Notice {
 }
 
 /** The fields as the person first sees them: the served terms as its digits, so an untouched field equals its initial value. */
-const valuesOf = (c: Customer): Values => ({ code: c.code, country_code: c.country_code, currency_code: c.currency_code, payment_terms_days: String(c.payment_terms_days) });
+const valuesOf = (c: Customer): Values => ({ code: c.code, name: c.name, country_code: c.country_code, currency_code: c.currency_code, payment_terms_days: String(c.payment_terms_days) });
 
 /** Each editable field's emptied sentence (copy Revision 1 — FINAL R1-1 K-6…K-9). */
 const REQUIRED: Record<CustomerField, string> = {
   code: CUSTOMER_PAGE.codeRequired,
+  name: CUSTOMER_PAGE.nameRequired,
   country_code: CUSTOMER_PAGE.countryRequired,
   currency_code: CUSTOMER_PAGE.currencyRequired,
   payment_terms_days: CUSTOMER_PAGE.termsRequired,
@@ -59,9 +62,11 @@ const REQUIRED: Record<CustomerField, string> = {
 
 /**
  * The customer page's editor (Customers C-2a: customers-plan.md Revision 1 — FINAL R1-5 + Revision 1c;
- * `customers-c2a-ux-copy.md` Revision 1a > Revision 1 — FINAL; the `SupplierForm` shape), props-only. Code, Country,
- * Currency and Payment terms are editable, each with its hint. **Name is plain text under its label**, not a disabled
- * input, with no hint (copy D-1): a rename ships at C-2b, with the shared-name dialog, so the body never carries `name`.
+ * `customers-c2a-ux-copy.md` Revision 1a > Revision 1 — FINAL; the `SupplierForm` shape), props-only. Code, Name (from
+ * C-2b, with `nameHint`), Country, Currency and Payment terms are editable, each with its hint. A Save refused
+ * `customer.name_is_shared` (a first send) opens `SharedNameDialog` with the Name as sent; **Save anyway** resends the body
+ * captured when the refused Save was sent, with the switch, once; **Cancel** sends nothing and keeps the values
+ * (b4-architecture.md Revision 13 R13-1).
  * Country and Currency are upper-cased as typed (D-8). Payment terms starts as the served number's digits and is handed to
  * Save exactly as typed (the number conversion is `customerSave`'s, R9-2). An emptied field — and only an emptied one,
  * never spaces, a range or a shape (D-7) — is caught here on every press and nothing is sent: every emptied field shows its
@@ -83,6 +88,11 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
   const [focusTarget, setFocusTarget] = useState<{ gen: number; to: 'banner' | 'h1' | CustomerField } | null>(null);
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // C-2b (Revision 13 R13-1, r13-red M-1/M-3): the shared-name dialog holds the body the refused Save SENT (never
+  // recomputed from the form) and the name in it; `sending` is the one resend's busy span, guarded against a second press.
+  const [shared, setShared] = useState<{ name: string; body: CustomerChange; sending: boolean } | null>(null);
+  const resending = useRef(false);
   const countryRef = useRef<HTMLInputElement>(null);
   const currencyRef = useRef<HTMLInputElement>(null);
   const termsRef = useRef<HTMLInputElement>(null);
@@ -99,7 +109,7 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
     if (focusTarget === null) return;
     if (focusTarget.to === 'banner') bannerRef.current?.focus();
     else if (focusTarget.to === 'h1') fallbackFocusRef.current?.focus();
-    else ({ code: codeRef, country_code: countryRef, currency_code: currencyRef, payment_terms_days: termsRef })[focusTarget.to].current?.focus();
+    else ({ code: codeRef, name: nameRef, country_code: countryRef, currency_code: currencyRef, payment_terms_days: termsRef })[focusTarget.to].current?.focus();
     // Once per target generation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTarget]);
@@ -149,8 +159,13 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
         if (first) focusField(first);
         return;
       }
+      case 'shared-name':
+        // A resend never answers this (wired.ts takes the ordinary path with the switch, r13-red L-2); a first send is
+        // handled in `onSubmit` before `settle`. Shown as an interrupted press rather than reopening the dialog.
+        show(WENT_WRONG, CUSTOMER_PAGE.interrupted(code));
+        return;
       case 'refused-archived':
-        onRefusedArchived();
+        onRefusedArchived(r.message);
         return;
       case 'archived-then-restored':
         show(NOT_SAVED, CUSTOMER_PAGE.archivedThenRestored);
@@ -201,13 +216,40 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
     }
     onSaveStarted?.();
     setBusy(true);
+    // The body as sent: **Save anyway** resends exactly this object (r13-red M-1), whatever the form holds by then.
+    const sent = changes;
     let r: SaveCustomerResult;
     try {
-      r = await save(changes);
+      r = await save(sent);
     } catch {
       r = { kind: 'unreachable' };
     }
     setBusy(false);
+    if (r.kind === 'shared-name') {
+      // ST-9a: no notice; the dialog opens with the Name as sent. Nothing else changes, and the values stay.
+      setNotice(null);
+      setFieldErrors({});
+      setShared({ name: sent.name ?? customer.name, body: sent, sending: false });
+      return;
+    }
+    settle(r, customer.code);
+  };
+
+  // **Save anyway**: the refused body once more, with the switch (`save(body, true)`), once per press.
+  const saveAnyway = async () => {
+    if (shared === null || resending.current) return;
+    resending.current = true;
+    const { body } = shared;
+    setShared({ ...shared, sending: true });
+    let r: SaveCustomerResult;
+    try {
+      r = await save(body, true);
+    } catch {
+      r = { kind: 'unreachable' };
+    }
+    resending.current = false;
+    // FE-D1: the dialog's close is committed first, then the ordinary outcome moves focus and speaks.
+    flushSync(() => setShared(null));
     settle(r, customer.code);
   };
 
@@ -221,11 +263,7 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
         </Banner>
       ) : null}
       <TextField ref={codeRef} id="customer-code" name="code" label={CUSTOMER_PAGE.code} hint={CUSTOMER_PAGE.codeHint} error={fieldErrors.code} value={values.code} onChange={(e) => set('code', e.target.value)} autoComplete="off" spellCheck={false} />
-      {/* Name: plain text under its label in the field order, never a disabled input, no hint (copy D-1, §1.1). */}
-      <dl className={styles.fields}>
-        <dt>{CUSTOMER_PAGE.name}</dt>
-        <dd>{customer.name}</dd>
-      </dl>
+      <TextField ref={nameRef} id="customer-name" name="name" label={CUSTOMER_PAGE.name} hint={CUSTOMER_PAGE.nameHint} error={fieldErrors.name} value={values.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />
       <TextField
         ref={countryRef}
         id="customer-country"
@@ -272,6 +310,18 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
           {CUSTOMER_PAGE.save}
         </Button>
       </div>
+      <SharedNameDialog
+        open={shared !== null}
+        name={shared?.name ?? ''}
+        action="save"
+        busy={shared?.sending ?? false}
+        onConfirm={() => void saveAnyway()}
+        onCancel={() => {
+          // Cancel sends nothing and changes no value (r13-red M-1's narrowed Fails-if 7).
+          if (!resending.current) setShared(null);
+        }}
+        fallbackFocusRef={fallbackFocusRef}
+      />
     </form>
   );
 }

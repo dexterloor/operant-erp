@@ -367,16 +367,15 @@ describe('/customers/[id] — Add address (C-5a chunk 1)', () => {
 });
 
 describe('/customers/[id] — Add address: the R12 branch (C-5a chunk 1, A15 Add column)', () => {
-  it('A15 — customer.is_archived + archived re-read: the interim sentence, Close only, S-8 nowhere; Close → the page re-reads: ST-9 banner, no Add address, router refreshed once', async () => {
+  it('A15 — customer.is_archived + archived re-read: S-8 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Add address, router refreshed once', async () => {
     const calls = routes({ add: [refused('customer.is_archived', S8)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([A1]))] });
     const u = userEvent.setup();
     show();
     await openAdd(u);
     await fill(u);
     await submitAdd(u);
-    await waitFor(() => expect(notAdded()).toEqual([[ADD_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S8);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notAdded()).toEqual([[S8]]));
+    expect(document.body.textContent).not.toContain(ADD_ARCHIVED);
     expect(inDialog().queryAllByRole('button', { name: 'Add address' })).toEqual([]);
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
@@ -725,6 +724,16 @@ describe('/customers/[id] — Edit address (C-5a chunk 2)', () => {
     expect(inDialog().getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(EDIT_HINT);
   });
 
+  // UX-1 commit RED L-4: the Edit call site's Kind order on a known-kind row (A9 pins it only on a dock row).
+  it('A4c — Edit on a shipping row: Kind offers Shipping, then Billing, no prompt, with Shipping chosen', async () => {
+    routes({});
+    const u = userEvent.setup();
+    showEdit();
+    await openEdit(u);
+    expect(within(kindSelect()).getAllByRole('option').map((o) => o.textContent), 'the Edit Kind options on a shipping row').toEqual(['Shipping', 'Billing']);
+    expect(kindSelect()).toHaveValue('shipping');
+  });
+
   it('A5 — each row\'s Edit is named "Edit {noun} {line}", unquoted, and reads Edit; an unknown kind reads "address"', () => {
     showEdit({ addresses: okAddresses([A1, A2, DOCK]) });
     expect(within(addressesSection()).getAllByRole('button', { name: /^Edit/ }).map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
@@ -832,14 +841,13 @@ describe('/customers/[id] — Edit address: the R12 branch (C-5a chunk 2, A15 Sa
     await pressSave(u);
   };
 
-  it('A15 — Save: customer.is_archived + archived re-read: the interim sentence, Close only, S-9 nowhere; Close → ST-9, no Edit, router refreshed once', async () => {
+  it('A15 — Save: customer.is_archived + archived re-read: S-9 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → ST-9, no Edit, router refreshed once', async () => {
     const calls = routes({ save: [refused('customer.is_archived', S9)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([A1, A2]))] });
     const u = userEvent.setup();
     showEdit();
     await edited(u);
-    await waitFor(() => expect(notSaved()).toEqual([[EDIT_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S9);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notSaved()).toEqual([[S9]]));
+    expect(document.body.textContent).not.toContain(EDIT_ARCHIVED);
     expect(inDialog().queryAllByRole('button', { name: 'Save' })).toEqual([]);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(archivedBanner().textContent).toBe(ARCHIVED_BANNER()));
@@ -1126,19 +1134,23 @@ describe('/customers/[id] — Remove address (C-5b)', () => {
 });
 
 describe('/customers/[id] — Remove address: the R12 branch (C-5b, A15 Remove column)', () => {
-  it('C5b A15 — customer.is_archived + archived re-read: the interim sentence, Close only, S-10 nowhere; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
-    const calls = routes({ remove: [refused('customer.is_archived', S10)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [json(200, page([A1, A2]))] });
+  it('C5b A15 — customer.is_archived + archived re-read: S-10 as sent (C-2b: Restore customer exists, the interim sentence is gone for the own rule), Close only; Close → the page re-reads: ST-9 banner, no Remove, router refreshed once', async () => {
+    // C-5b commit RED L-3: the section re-read is held, so the page's customer re-read must not wait for it.
+    const listRead = held();
+    const calls = routes({ remove: [refused('customer.is_archived', S10)], customer: [json(200, ARCHIVED), json(200, ARCHIVED)], list: [listRead.reply] });
     const u = userEvent.setup();
     showRemove();
     await openRemove(u);
     await pressRemove(u);
-    await waitFor(() => expect(notRemoved()).toEqual([[REMOVE_ARCHIVED]]));
-    expect(document.body.textContent).not.toContain(S10);
-    expect(document.body.textContent).not.toContain("until it's restored");
+    await waitFor(() => expect(notRemoved()).toEqual([[S10]]));
+    expect(document.body.textContent).not.toContain(REMOVE_ARCHIVED);
     closeOnly();
     expect(of(calls, 'customer')).toHaveLength(1);
     await u.click(inDialog().getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(of(calls, 'customer'), 'the page re-reads the customer before the section re-read answers').toHaveLength(2));
     await waitFor(() => expect(archivedBanner().textContent).toBe(ARCHIVED_BANNER()));
+    expect(of(calls, 'list'), 'the section re-read is sent and still unanswered').toHaveLength(1);
+    await act(async () => listRead.release(json(200, page([A1, A2]))));
     expect(of(calls, 'customer')).toHaveLength(2);
     expect(within(addressesSection()).queryAllByRole('button', { name: /^Remove/ })).toEqual([]);
     expect(within(addressesSection()).getByText(ARCHIVED_PARENT, { selector: 'p' })).toBeInTheDocument();
@@ -1250,23 +1262,26 @@ describe('/customers/[id] — who sees Remove address, and Remove\'s late correc
     const addRead = held();
     const removeRead = held();
     const NEW = address(9, 'shipping', '12 Mill Lane', { city: 'Leeds', postal_code: 'LS1 4AB' });
-    routes({ add: [created()], list: [addRead.reply, removeRead.reply], remove: [gone()] });
+    const calls = routes({ add: [created()], list: [addRead.reply, removeRead.reply], remove: [gone()] });
     const u = userEvent.setup();
     show({ canRemoveAddress: true });
     await openAdd(u);
     await fill(u);
     await submitAdd(u);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // C-5b commit RED-2 L-3: the Add re-read is sent (and held) before Remove is opened.
+    expect(of(calls, 'list'), 'the Add re-read is sent before Remove').toHaveLength(1);
     await openRemove(u);
     await pressRemove(u);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(rowsOf(addressesSection()).map((r) => r[1])).not.toContain('2 Low Rd'));
+    // C-5b commit RED-2 L-1: each of the three checks says when it runs, so a plant can be told apart by its message.
+    await waitFor(() => expect(rowsOf(addressesSection()).map((r) => r[1]), 'after the 204, before either re-read answers').not.toContain('2 Low Rd'));
     await act(async () => addRead.release(json(200, page([A1, A2, NEW]))));
     await new Promise((r) => setTimeout(r, 20));
-    expect(rowsOf(addressesSection()).map((r) => r[1])).not.toContain('2 Low Rd');
+    expect(rowsOf(addressesSection()).map((r) => r[1]), 'after the older Add re-read answers').not.toContain('2 Low Rd');
     await act(async () => removeRead.release(json(500, {})));
     await new Promise((r) => setTimeout(r, 20));
-    expect(rowsOf(addressesSection()).map((r) => r[1])).not.toContain('2 Low Rd');
+    expect(rowsOf(addressesSection()).map((r) => r[1]), 'after the Remove re-read fails').not.toContain('2 Low Rd');
   });
 
   it('C5b A13 — positive half: a failed section re-read after Remove replaces after() with afterListStale once', async () => {

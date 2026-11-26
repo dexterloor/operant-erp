@@ -1,4 +1,4 @@
-import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type Customer } from '../api/customers';
+import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, ALLOW_SHARED_NAME, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_RESTORE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type Customer } from '../api/customers';
 import { PLATFORM_REFUSAL } from '../api/problems';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
@@ -6,7 +6,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { wholeNumberOrText } from '../forms/wholeNumberOrText';
 import { isCustomer, isCustomerAddress, isCustomerContact, loadCustomer } from './load';
-import { ADDRESS_FIELDS, CONTACT_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CustomerChange, type RemoveAddressAction, type RemoveContactAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
+import { ADDRESS_FIELDS, CONTACT_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CustomerChange, type RemoveAddressAction, type RemoveContactAction, type ResendCustomerRestore, type RestoreCustomerAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
 
 // The customer page's Save over the BFF (customers-plan.md Revision 1 — FINAL R1-5 C-2a + Revision 1c; the
 // `lib/suppliers/wired.ts` `supplierSave` shape, with one deliberate departure below). No Idempotency-Key: the update is a
@@ -20,8 +20,8 @@ import { ADDRESS_FIELDS, CONTACT_FIELDS, CUSTOMER_FIELDS, type AddressChange, ty
 // A refusal with field violations goes beside its fields with no re-read. Any other refusal re-reads the customer, and
 // what the re-read shows decides (copy Revision 1a R1a-2, D-6):
 // - archived (after ANY refusal, P1 included) → the re-read is committed (the page turns archived and read-only) and the
-//   result is `refused-archived`: the page shows K-15, never the served sentence. **The departure from the supplier
-//   shape:** `supplierSave` returns P1 ("try again") as sent here; on a read-only page "try again" names an action that
+//   result is `refused-archived`. From C-2b (Restore ships, R1c-4) it carries the served sentence when the rule was the
+//   archived one (R3, shown as sent above the ST-9 banner), else `null` and the page keeps K-15 (D-1, UX TO CONFIRM). **The departure from the supplier shape:** `supplierSave` returns P1 ("try again") as sent here; on a read-only page "try again" names an action that
 //   cannot be taken (H-1, customers-plan.md Revision 1c R1c-5), so no platform rule is compared in `customerSave`,
 //   `contactCreate`, `contactSave`, `addressCreate` or `addressSave`; the Remove actions (`contactDelete`, `addressDelete`)
 //   compare P1 after the customer re-read (K-1 (a′), pinned by `CUSTOMER_P1_ACTIONS`).
@@ -46,8 +46,19 @@ export interface CustomerWiring {
   readonly onRereadFailed: (failure: ReadFailure, asOf: number) => void;
 }
 
+/**
+ * The switch, as `CallOptions.query`, for a confirmed resend only (Revision 13 R13-1). A first send passes `undefined`, so
+ * it never carries the switch (Fails-if 1).
+ */
+const sharedNameQuery = (allow: boolean): URLSearchParams | undefined => (allow ? new URLSearchParams({ [ALLOW_SHARED_NAME.name]: ALLOW_SHARED_NAME.value }) : undefined);
+
+// C-2b (BK-47, b4-architecture.md Revision 13 R13-1, r13-red L-2): a FIRST send (no switch) refused
+// `customer.name_is_shared` returns `shared-name` with NO re-read (D-1: the customer was live when refused, F-6); the
+// screen opens the ST-9a dialog. A send that carried the switch never returns `shared-name`: its refusal takes the
+// ordinary path below (re-read, then as sent), so the dialog cannot open twice. `changes` is the body the form captured
+// when the refused request was sent; **Save anyway** hands the same object back with `allowSharedName = true` (M-1).
 export function customerSave(w: CustomerWiring): SaveCustomerAction {
-  return async (changes) => {
+  return async (changes, allowSharedName = false) => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.customerSave);
     try {
       // The changed members only, copied by name from the editable fields, never from a spread: nothing else is sent.
@@ -57,17 +68,19 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
       };
       for (const f of CUSTOMER_FIELDS) copy(f);
       if (typeof body.payment_terms_days === 'string') body.payment_terms_days = wholeNumberOrText(body.payment_terms_days);
-      const r = await w.caller.call('UpdateCustomer', { id: w.id }, body, { signal: deadline.signal });
+      const r = await w.caller.call('UpdateCustomer', { id: w.id }, body, { signal: deadline.signal, query: sharedNameQuery(allowSharedName) });
       if (r.kind !== 'ok') {
         switch (r.kind) {
           case 'refused': {
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CUSTOMER_FIELDS) };
+            if (!allowSharedName && r.rule === CUSTOMER_SAVE_REFUSAL.sharedName) return { kind: 'shared-name' };
             const archivedRule = r.rule === CUSTOMER_SAVE_REFUSAL.archived;
             const s = w.stamp();
             const again = await loadCustomer(readOf(w.caller), w.id, deadline.signal);
             if (again.kind === 'ok' && again.customer.archived_at !== null) {
               await w.setCustomer(again.customer, s);
-              return { kind: 'refused-archived' };
+              // C-2b (K-15 narrowed, D-1): the own rule's served sentence (R3) as sent; another rule → `null` (K-15).
+              return { kind: 'refused-archived', message: archivedRule ? r.message : null };
             }
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
             w.onRereadFailed(again.kind, s);
@@ -99,18 +112,80 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
   };
 }
 
+// Restore customer over the BFF (Customers C-2b; the `supplierRestore` shape). `RestoreCustomer` takes no body and no key.
+// A first send refused `customer.name_is_shared` returns `shared-name` with no re-read (D-1: the customer was archived when
+// refused); the page's `RestoreActions` shows the ST-9a dialog through its `confirm` prop (R13-1c), and **Restore anyway**
+// calls `customerRestoreResend`, the same request with the switch, whose type cannot return `shared-name`. After any other
+// refusal the customer is re-read; one that reads live was restored already (`already-live`); otherwise the refusal is
+// returned as sent and Restore stays. `allowSharedName` is true only from `customerRestoreResend`.
+export function customerRestore(w: CustomerWiring, allowSharedName = false): RestoreCustomerAction {
+  return async () => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.customerRestore);
+    try {
+      const r = await w.caller.call('RestoreCustomer', { id: w.id }, undefined, { signal: deadline.signal, query: sharedNameQuery(allowSharedName) });
+      if (r.kind !== 'ok') {
+        switch (r.kind) {
+          case 'refused': {
+            if (!allowSharedName && r.rule === CUSTOMER_RESTORE_REFUSAL.sharedName) return { kind: 'shared-name' };
+            const s = w.stamp();
+            const again = await loadCustomer(readOf(w.caller), w.id, deadline.signal);
+            if (again.kind === 'ok' && again.customer.archived_at === null) {
+              await w.setCustomer(again.customer, s);
+              return { kind: 'already-live', customer: again.customer, message: r.message };
+            }
+            if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+            return r;
+          }
+          case 'not-found':
+          case 'forbidden':
+          case 'session-ended':
+          case 'unreachable':
+          case 'server-error':
+            return r;
+          default:
+            return { kind: 'server-error' };
+        }
+      }
+      if (!isCustomer(r.body)) return { kind: 'server-error' };
+      const s = w.stamp();
+      const again = await loadCustomer(readOf(w.caller), w.id, deadline.signal);
+      if (again.kind === 'ok') await w.setCustomer(again.customer, s);
+      else {
+        // The 200 body is the server's new state: commit it, so the page never says "restored" over the archived banner.
+        await w.setCustomer(r.body, s);
+        w.onRereadFailed(again.kind, s);
+      }
+      return { kind: 'restored', customer: r.body };
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/** **Restore anyway**: the same request once more with the switch. Its answer is never `shared-name` (r13-red §3). */
+export function customerRestoreResend(w: CustomerWiring): ResendCustomerRestore {
+  return async () => {
+    const r = await customerRestore(w, true)();
+    // Unreachable by construction (the switch is on, so the rule takes the ordinary path); kept so the type excludes the
+    // dialog kind.
+    return r.kind === 'shared-name' ? { kind: 'server-error' } : r;
+  };
+}
+
 // The contact actions (customers-plan-c4c5.md Revision 1 R1-2 I-10a over Revision 0 F-1, F-9, F-10; the
 // `entryCreate` / `entrySave` shape, with one departure). No P1 short-circuit in any action. Remove alone compares P1, and
 // only after a live or failed customer re-read (K-1 (a′)). A refusal with field violations goes beside its fields with no
-// re-read. **The departure:** after ANY other refusal (P1 included) the CUSTOMER is re-read under the action's own
-// deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived` (the interim client
-// sentence, Close only); live → `archived-then-restored` when the rule is the action's own constant, else the refusal as
-// sent; failed → `archived-at-add` / `archived-at-save` when the rule is the action's own constant, else the refusal as
-// sent. Nothing is committed here and no re-read failure is reported to the page (the supplier entry shape): the page
-// re-reads the customer itself when the dialog goes (`onParentStale`). `not-found`, `forbidden`, `unreachable`,
-// `server-error` and `session-ended` never re-read. A 201/200 body that is not a whole contact is `server-error`. The
-// section re-reads its contacts after the dialog closes, under `reread`. Each action compares only its own constant
-// (`CONTACT_ADD_REFUSAL` / `CONTACT_SAVE_REFUSAL` / `CONTACT_REMOVE_REFUSAL`), inline, and nowhere else (P-1).
+// re-read. **The departure:** in the Add and Save actions, after ANY other refusal (P1 included) the CUSTOMER is
+// re-read under the action's own deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) →
+// `refused-archived` (from C-2b the served sentence as sent when the rule is the action's own, else null → the
+// narrowed interim client sentence; Close only); live → `archived-then-restored` when the rule is the
+// action's own constant, else the refusal as sent; failed → `archived-at-add` / `archived-at-save` when the rule is the
+// action's own constant, else the refusal as sent. Nothing is committed here and no re-read failure is reported to the
+// page (the supplier entry shape): the page re-reads the customer itself when the dialog goes (`onParentStale`).
+// `not-found`, `forbidden`, `unreachable`, `server-error` and `session-ended` never re-read. A 201/200 body that is not
+// a whole contact is `server-error`. The section re-reads its contacts after the dialog closes, under `reread`. Each
+// action compares only its own constant (`CONTACT_ADD_REFUSAL` / `CONTACT_SAVE_REFUSAL` / `CONTACT_REMOVE_REFUSAL`),
+// inline, and nowhere else (P-1).
 
 /**
  * Add contact over the BFF. `CreateCustomerContact` requires an Idempotency-Key but does not replay on it in any way the
@@ -133,7 +208,7 @@ export function contactCreate(caller: ApiCaller, customerId: string, newKey: () 
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CONTACT_FIELDS) };
             const archivedRule = r.rule === CONTACT_ADD_REFUSAL.archived;
             const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived' };
+            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', message: archivedRule ? r.message : null };
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
             return archivedRule ? { kind: 'archived-at-add' } : r;
           }
@@ -174,7 +249,7 @@ export function contactSave(caller: ApiCaller, customerId: string): SaveContactA
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CONTACT_FIELDS) };
             const archivedRule = r.rule === CONTACT_SAVE_REFUSAL.archived;
             const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived' };
+            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', message: archivedRule ? r.message : null };
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
             return archivedRule ? { kind: 'archived-at-save' } : r;
           }
@@ -213,7 +288,7 @@ export function contactDelete(caller: ApiCaller, customerId: string): RemoveCont
         case 'refused': {
           const archivedRule = r.rule === CONTACT_REMOVE_REFUSAL.archived;
           const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-          if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', rule: r.rule };
+          if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', rule: r.rule, message: archivedRule ? r.message : null };
           if (archivedRule) return again.kind === 'ok' ? { kind: 'archived-then-restored', rule: r.rule } : { kind: 'archived-at-remove', rule: r.rule };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
           return r;
@@ -234,16 +309,17 @@ export function contactDelete(caller: ApiCaller, customerId: string): RemoveCont
 }
 
 // The address actions (customers-plan-c4c5.md Revision 1 R1-4 over Revision 0 J-7, F-1, F-9; the `contactCreate` /
-// `contactSave` shape exactly). No platform rule is compared in `addressCreate` or `addressSave`; `addressDelete` compares P1 after
-// the customer re-read (below). A refusal with field violations goes beside its
-// fields with no re-read. After ANY other refusal (P1 included) the CUSTOMER is re-read under the action's own deadline,
-// and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived`; live → `archived-then-restored`
-// when the rule is the action's own constant, else the refusal as sent; failed → `archived-at-add` / `archived-at-save`
-// when the rule is the action's own constant, else the refusal as sent. Nothing is committed here; the page re-reads the
-// customer itself when the dialog goes (`onParentStale`). `not-found`, `forbidden`, `unreachable`, `server-error` and
-// `session-ended` never re-read. A 201/200 body that is not a whole address is `server-error`. The section re-reads its
-// addresses after the dialog closes, under `reread`. Each action compares only its own constant (`ADDRESS_ADD_REFUSAL` /
-// `ADDRESS_SAVE_REFUSAL` / `ADDRESS_REMOVE_REFUSAL`), inline, and nowhere else (P-1).
+// `contactSave` shape exactly). No platform rule is compared in `addressCreate` or `addressSave`; `addressDelete`
+// compares P1 after the customer re-read (below). A refusal with field violations goes beside its fields with no
+// re-read. In the Add and Save actions, after ANY other refusal (P1 included) the CUSTOMER is re-read under the
+// action's own deadline, and what it shows decides (copy D-15, R1a-1): archived (any rule) → `refused-archived`; live →
+// `archived-then-restored` when the rule is the action's own constant, else the refusal as sent; failed →
+// `archived-at-add` / `archived-at-save` when the rule is the action's own constant, else the refusal as sent. Nothing
+// is committed here; the page re-reads the customer itself when the dialog goes (`onParentStale`). `not-found`,
+// `forbidden`, `unreachable`, `server-error` and `session-ended` never re-read. A 201/200 body that is not a whole
+// address is `server-error`. The section re-reads its addresses after the dialog closes, under `reread`. Each action
+// compares only its own constant (`ADDRESS_ADD_REFUSAL` / `ADDRESS_SAVE_REFUSAL` / `ADDRESS_REMOVE_REFUSAL`), inline,
+// and nowhere else (P-1).
 
 /**
  * Add address over the BFF. `CreateCustomerAddress` requires an Idempotency-Key but does not replay on it in any way the
@@ -262,7 +338,7 @@ export function addressCreate(caller: ApiCaller, customerId: string, newKey: () 
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, ADDRESS_FIELDS) };
             const archivedRule = r.rule === ADDRESS_ADD_REFUSAL.archived;
             const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived' };
+            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', message: archivedRule ? r.message : null };
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
             return archivedRule ? { kind: 'archived-at-add' } : r;
           }
@@ -303,7 +379,7 @@ export function addressSave(caller: ApiCaller, customerId: string): SaveAddressA
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, ADDRESS_FIELDS) };
             const archivedRule = r.rule === ADDRESS_SAVE_REFUSAL.archived;
             const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived' };
+            if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', message: archivedRule ? r.message : null };
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
             return archivedRule ? { kind: 'archived-at-save' } : r;
           }
@@ -343,7 +419,7 @@ export function addressDelete(caller: ApiCaller, customerId: string): RemoveAddr
         case 'refused': {
           const archivedRule = r.rule === ADDRESS_REMOVE_REFUSAL.archived;
           const again = await loadCustomer(readOf(caller), customerId, deadline.signal);
-          if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', rule: r.rule };
+          if (again.kind === 'ok' && again.customer.archived_at !== null) return { kind: 'refused-archived', rule: r.rule, message: archivedRule ? r.message : null };
           if (archivedRule) return again.kind === 'ok' ? { kind: 'archived-then-restored', rule: r.rule } : { kind: 'archived-at-remove', rule: r.rule };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
           return r;
