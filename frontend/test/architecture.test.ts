@@ -210,8 +210,10 @@ const LITERAL_SCAN_DIRS = [
   'src/components/purchasing',
   // Stock ST-1 (stock-plan.md §3.1; Revision 11 R11-1): the stock family's logic.
   'src/lib/stock',
-  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9; Revision 14 R14-1): the sales family's logic (no components/sales yet).
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9; Revision 14 R14-1): the sales family's logic. Sales S-1b: the
+  // family's components (FulfilForm, the Ship form), enrolled with the folder's first file.
   'src/lib/sales',
+  'src/components/sales',
   'src/components/roles',
   'src/components/permissions',
   'src/components/bulk',
@@ -311,6 +313,10 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Customers C-3: the same rule in `CUSTOMER_CREATE_REFUSAL.sharedName`, compared in customerCreate only, first send only.
   'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
   'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits'],
+  // Sales S-1b (s1b-ux-copy.md Revision 1 — FINAL §R1-6): Ship's refusal rules, `FULFILMENT_REFUSAL`, compared in
+  // lib/sales/wired.ts `fulfilmentCreate` only. F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render
+  // as served.
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -390,7 +396,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-2a added: lib/customers/{results,wired}.ts (the editor's Save).
   // Customers UX-1 added: lib/customers/addressKinds.ts (the Kind select's order, `orderKinds`).
   // Sales S-1a (Revision 14 R14-1) added: lib/api/sales.ts, lib/sales/{load,results,arrival}.ts (no wired: S-1a writes nothing).
-  'src/lib': 91,
+  // Sales S-1b (R14-6) added: lib/sales/wired.ts (Ship, `fulfilmentCreate`).
+  'src/lib': 92,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -420,7 +427,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-4a added: components/customers/AddContactForm.tsx (Add contact's dialog) and ContactForm.tsx (Edit contact's).
   // Customers C-5a added: components/customers/AddAddressForm.tsx (Add address's dialog) and AddressForm.tsx (Edit address's).
   // Customers C-3 added: components/customers/CustomerCreateForm.tsx (New customer's form).
-  'src/components': 81,
+  // Sales S-1b added: components/sales/FulfilForm.tsx (the Ship form).
+  'src/components': 82,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -456,7 +464,10 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/stock': 5,
   // Sales S-1a (Revision 14 R14-1) added: the sales loaders (the queue, the pick list, the warehouse links, the bounded unit
   // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
-  'src/lib/sales': 3,
+  // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
+  'src/lib/sales': 4,
+  // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
+  'src/components/sales': 1,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -544,7 +555,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a (Revision 14 R14-1, R14-3) added: app/(app)/arrivalTarget.ts, app/(app)/pick-queue/{page,PickQueueList,
   // PickQueueStates}.tsx and app/(app)/sales-orders/[id]/fulfil/{page,FulfilPage,FulfilStates,not-found}.tsx
   // (PickQueue.module.css is not counted).
-  'src/app': 116,
+  // Sales S-1b added: app/(app)/sales-orders/[id]/fulfil/{PickListParts,ShipPage}.tsx (the shared pick list pieces, and
+  // the page for a viewer the server lets ship).
+  'src/app': 118,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1160,6 +1173,8 @@ const NETWORK_SCAN_DIRS = [
   'src/components/purchasing',
   // Customers C-2a (Revision 8 R8-3 completeness): the customer page's editor, props-only.
   'src/components/customers',
+  // Sales S-1b (Revision 8 R8-3 completeness; R14-6): the Ship form, props-only (its call is the page's, through lib/sales).
+  'src/components/sales',
   'src/components/auth',
   'src/components/shell',
   'src/components/states',
@@ -1907,6 +1922,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/purchasing/OrderHeaderForm.tsx',
       // Purchase orders GR-2 (G-F2 row): the receive page's form (its confirm dialog is a sibling after it, never in it).
       'src/components/purchasing/ReceiveForm.tsx',
+      // Sales S-1b (G-F2 row): the Ship form (its confirm dialog is a sibling after it, never in it).
+      'src/components/sales/FulfilForm.tsx',
       // Suppliers S-5 (G-F2 row): Add to catalogue's dialog is a <form> (its item list sits before it, never in it).
       'src/components/suppliers/AddEntryForm.tsx',
       // Suppliers S-4 (G-F2 row): the catalogue entry's Edit dialog is a <form>, so it joins here.
@@ -2383,7 +2400,7 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // served signed decimal).
 // Customers C-2a (customers-plan.md Revision 0 §6.2, Revision 1c R1c-4): the three customer dirs, from the first commit that
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders'] as const;
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders'] as const;
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
 const QUANTITY_NAME = /quantity|reorder_point|safety_stock|reorderPoint|safetyStock|served|amount|unit_cost|unitCost/i;
@@ -2448,8 +2465,10 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // (counted by EXPECTED_COUNTS) and the customer route dir with its 8 files. Customers C-5a: two address dialogs (counted
     // by EXPECTED_COUNTS['src/components/customers']). Customers C-3: the customer route dir's new/{page,NewCustomerPage}.tsx
     // → 10, and CustomerCreateForm.tsx (counted by EXPECTED_COUNTS['src/components/customers']). Sales S-1a: lib/sales
-    // (counted by EXPECTED_COUNTS), the queue route dir with its 3 files and the fulfil route dir with its 4.
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + 3 + 4);
+    // (counted by EXPECTED_COUNTS), the queue route dir with its 3 files and the fulfil route dir with its 4. Sales S-1b:
+    // components/sales joins with its first file (the Ship form, a quantity typed and sent as text), counted by
+    // EXPECTED_COUNTS, and the fulfil route dir gains PickListParts.tsx and ShipPage.tsx → 6.
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 6);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -4436,7 +4455,8 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     // Membership pinned (gr-2-round3-red.md L-1): a removal or an addition is a deliberate edit in two places, never a silent one.
     expect([...STOCK_OR_MONEY_OPERATIONS].sort()).toEqual(['CreateFulfilment', 'CreateGoodsReceipt', 'CreateSalesReturn', 'CreateStockAdjustment', 'CreateStockTransfer', 'IssueAdjustmentCreditNote', 'IssueCreditNote', 'IssueInvoice']);
     const { violations, inspected } = heldKeyViolations(walk('src'));
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt']);
+    // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key.
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment']);
     expect(violations).toEqual([]);
   });
 
@@ -5131,13 +5151,11 @@ describe('architecture — customers C-2b: the shared-name dialog and the switch
 /** The S-1a commit's subject, as its message records it (the preamble's first sentence names it). */
 const S1A_SUBJECT = 'Show the orders waiting to be picked, and a read-only pick list for each';
 /**
- * The preamble (R14-7), in its own constant (final RED M-4: never assembled into the message's anchor). Four sentences. S-1b
- * removes sentences 2 and 3 (and may write S-1a's hash into 1); the merge removes 4.
+ * The preamble (R14-7), in its own constant (final RED M-4: never assembled into the message's anchor). Four sentences at
+ * S-1a. S-1b removed sentences 2 and 3 (Ship exists, and S-1b's message records the B1N-12 hand check); the merge removes 4.
  */
 const PICK_PIN_PREAMBLE =
   `From S-1a (the commit "${S1A_SUBJECT}", whose message records the R1 hand check) the pick screen is built read-only; R1 was hand-checked there. ` +
-  'B1N-12 is NOT yet checked: no Ship exists. ' +
-  'The commit whose pin move first adds `src/components/sales/FulfilForm.tsx` must check B1N-12 by hand and say so. ' +
   'Until the merge, three lines of the message below are out of date: a row and the fulfil page gate on FULFIL_GATES (GetPickList and GetItem), the order target needs ORDER_GATES (GetSalesOrder and GetItem) and the order page built, and the screen is built in two commits (S-1a read-only with R1, S-1b Ship with B1N-12).';
 /**
  * The rule's own copy of the preamble's sentences (M-3 checks sentences 2 and 3 against these, each on its own), held apart
@@ -5218,18 +5236,52 @@ function pickImplicationDefects(files: readonly SourceFile[], clientOps: readonl
   return out;
 }
 
-/** The pin (R14-7): the trigger lines on the S-1a tree, re-derived from the real tree at build. */
+/**
+ * The pin (R14-7): the trigger lines, re-derived from the real tree at build. Moved at S-1b by exactly its lines (sales-plan.md
+ * Revision 1c S-1b test list; R1 re-stated: every location still shows on hand, never a figure free to promise): the fulfil
+ * page's server gate and its two bodies name the shipping write (FulfilPage.tsx for the permission label, page.tsx for
+ * `canShip`, ShipPage.tsx for the action and its re-read), the Ship form names it (R14-4's named surface and M-4 (a)), the
+ * wire types and their refusal rules name it, the action names both, and client-ops wires it for the browser.
+ */
 const PICK_PIN: readonly string[] = [
+  'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+  // S-1b
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
+  // S-1b (both)
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
+  // S-1b
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+  // S-1b
+  'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+  // S-1b
+  'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
+  'src/lib/api/sales.ts names GetPickList outside src/generated/',
+  'src/lib/sales/load.ts names GetPickList outside src/generated/',
+  'src/lib/sales/results.ts names GetPickList outside src/generated/',
+  // S-1b (both)
+  'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
+  'src/lib/sales/wired.ts names GetPickList outside src/generated/',
+  // S-1b
+  'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+  // GetPickList is wired for the browser at S-1a, not S-1b (deviation from sales-plan.md §1c-5 item 8): every page gate
+  // (`viewerMay`, `gateCode`) reads the client projection, which holds only wired operations.
+  'scripts/api-surface.client-ops.json wires GetPickList for the browser',
+];
+/** The pin's S-1a lines (the pin before S-1b moved it): S-1b's move is exactly PICK_PIN minus these. */
+const PICK_PIN_S1A: readonly string[] = [
   'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
   'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
   'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
   'src/lib/api/sales.ts names GetPickList outside src/generated/',
   'src/lib/sales/load.ts names GetPickList outside src/generated/',
   'src/lib/sales/results.ts names GetPickList outside src/generated/',
-  // GetPickList is wired for the browser at S-1a, not S-1b (deviation from sales-plan.md §1c-5 item 8): every page gate
-  // (`viewerMay`, `gateCode`) reads the client projection, which holds only wired operations.
   'scripts/api-surface.client-ops.json wires GetPickList for the browser',
 ];
+/** The files S-1b added or wired that name the shipping write (the tree without them is S-1a's, for the planted controls). */
+const S1B_SHIP_FILES: readonly string[] = ['src/components/sales/FulfilForm.tsx', 'src/lib/sales/wired.ts', 'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx'];
 
 const PICK_BACKEND_METHOD = 'public function noFrontendShipsWithoutThePickRouteCarry(): void';
 const PICK_BACKEND_ANCHOR = '$message = ';
@@ -5240,9 +5292,25 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(lines, `  ${lines.join('\n  ')}\n\n${pickPinMessage()}`).toEqual([...PICK_PIN]);
   });
 
+  it('S-1b moved the pin by exactly its lines: the S-1a lines are all kept, in order, and the added lines are exactly S-1b’s', () => {
+    expect(PICK_PIN.filter((line) => PICK_PIN_S1A.includes(line))).toEqual([...PICK_PIN_S1A]);
+    expect(PICK_PIN.filter((line) => !PICK_PIN_S1A.includes(line))).toEqual([
+      'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
+      'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
+      'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
+      'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
+      'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+      'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
+      'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
+      'src/lib/sales/wired.ts names GetPickList outside src/generated/',
+      'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+    ]);
+  });
+
   it('planted pin controls: a stray GetPickList comment, CreateFulfilment beside GetPickList, and a client-ops entry each move the lines', () => {
     const sources = realSources();
-    const ops = realClientOps() as unknown[];
+    // The client-ops wiring control starts from S-1a's list (S-1b wired CreateFulfilment, so it is removed here first).
+    const ops = (realClientOps() as unknown[]).filter((op) => op !== 'CreateFulfilment');
     const base = pickRouteTriggers(realPages(), sources, ops);
     const stray = { ...sources, 'lib/format/dates.ts': `${sources['lib/format/dates.ts']}\n// ${['Get', 'Pick', 'List'].join('')}\n` };
     expect(pickRouteTriggers(realPages(), stray, ops)).not.toEqual(base);
@@ -5267,24 +5335,28 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(pickPinMessage().startsWith(`${PICK_PIN_PREAMBLE}\n\n`)).toBe(true);
     expect(pickPinMessage().endsWith(PICK_ROUTE_MESSAGE)).toBe(true);
     expect(PICK_PIN_PREAMBLE).toContain(S1A_SUBJECT);
-    // Sentences 1 and 4 are present at S-1a (S-1b keeps 1, the merge drops 4).
-    expect(PICK_PIN_PREAMBLE.startsWith(PICK_PIN_SENTENCES[0])).toBe(true);
-    expect(PICK_PIN_PREAMBLE.endsWith(PICK_PIN_SENTENCES[3])).toBe(true);
+    // S-1b: sentences 1 and 4 only (sentences 2 and 3 removed with Ship; the merge drops 4).
+    expect(PICK_PIN_PREAMBLE).toBe(`${PICK_PIN_SENTENCES[0]} ${PICK_PIN_SENTENCES[3]}`);
     const sources = realSources();
     const ops = realClientOps() as unknown[];
     expect(preambleDefects(PICK_PIN_PREAMBLE, sources, ops)).toEqual([]);
-    // Planted: the S-1a tree with sentence 2 removed; with sentence 3 removed; a wired.ts call while both remain.
-    const without = (n: number) => PICK_PIN_SENTENCES.filter((_, i) => i !== n - 1).join(' ');
-    expect(preambleDefects(without(2), sources, ops)).toEqual(['sentence 2 is absent while nothing names CreateFulfilment']);
-    expect(preambleDefects(without(3), sources, ops)).toEqual(['sentence 3 is absent while nothing names CreateFulfilment']);
-    const shipping = { ...sources, 'lib/sales/wired.ts': "export const ship = (caller: any, held: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() });" };
-    expect(preambleDefects(PICK_PIN_PREAMBLE, shipping, ops)).toEqual(['sentence 2 is present while something names CreateFulfilment', 'sentence 3 is present while something names CreateFulfilment']);
-    expect(preambleDefects(PICK_PIN_PREAMBLE, sources, [...ops, 'CreateFulfilment'])).toHaveLength(2);
+    // Planted: the S-1b tree with sentence 2 put back; with sentence 3 put back; the S-1a tree (nothing names the write)
+    // under the S-1b preamble; and a client-ops entry alone naming it.
+    const withSentence = (n: number) => [PICK_PIN_SENTENCES[0], PICK_PIN_SENTENCES[n - 1], PICK_PIN_SENTENCES[3]].join(' ');
+    expect(preambleDefects(withSentence(2), sources, ops)).toEqual(['sentence 2 is present while something names CreateFulfilment']);
+    expect(preambleDefects(withSentence(3), sources, ops)).toEqual(['sentence 3 is present while something names CreateFulfilment']);
+    const s1a = Object.fromEntries(Object.entries(sources).filter(([, text]) => !/\bCreateFulfilment\b/.test(text)));
+    const s1aOps = ops.filter((op) => op !== 'CreateFulfilment');
+    expect(preambleDefects(PICK_PIN_PREAMBLE, s1a, s1aOps)).toEqual(['sentence 2 is absent while nothing names CreateFulfilment', 'sentence 3 is absent while nothing names CreateFulfilment']);
+    expect(preambleDefects(PICK_PIN_PREAMBLE, s1a, [...s1aOps, 'CreateFulfilment'])).toEqual([]);
   });
 
   it('the implication (M-4): its six planted controls give red, green, green, red, red, red', () => {
-    const real = walk('src');
-    const ops = realClientOps() as unknown[];
+    // The controls start from the S-1a tree: the real tree without S-1b's ship files, the fulfil folder (whose files reach
+    // the action) and the client-ops wiring of the write. Each row plants what its Expected names.
+    const realS1b = walk('src');
+    const real = realS1b.filter((f) => !S1B_SHIP_FILES.includes(f.file) && !under(f.file, FULFIL_DIR));
+    const ops = (realClientOps() as unknown[]).filter((op) => op !== 'CreateFulfilment');
     const page = (file: string, source = 'export default function P() { return null; }'): SourceFile => ({ file: `src/app/(app)/${file}`, source });
     const orderPage = page('sales-orders/[id]/page.tsx');
     const fulfilPage = page('sales-orders/[id]/fulfil/page.tsx', "import { ship } from '@/lib/sales/wired';\nexport default function P() { return ship; }");
@@ -5307,8 +5379,10 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(pickImplicationDefects(rows[3]![1], rows[3]![2])).toEqual([`(c) ${SALES_WIRED} has no held-key CreateFulfilment call`]);
     expect(pickImplicationDefects(rows[4]![1], rows[4]![2])).toEqual(['(b) the client-ops list does not wire CreateFulfilment']);
     expect(pickImplicationDefects(rows[5]![1], rows[5]![2])).toEqual([`(c) no file under ${FULFIL_DIR}/ reaches ${SALES_WIRED}`]);
-    // The real tree (S-1a): the premise is false, so the implication holds.
-    expect(pickImplicationDefects(real, ops)).toEqual([]);
+    // The real tree (S-1b): the premise is false (only the fulfil page), so the implication holds; and with a planted
+    // /sales-orders page the real S-1b tree meets all three clauses (the form, the wiring, the held call reached).
+    expect(pickImplicationDefects(realS1b, realClientOps() as unknown[])).toEqual([]);
+    expect(pickImplicationDefects([...realS1b, orderPage], realClientOps() as unknown[])).toEqual([]);
   });
 
   it('parity: the extractor finds the backend message (not vacuous) and a one-character edit is not equal', () => {
@@ -5595,12 +5669,16 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/pick-queue/page.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/not-found.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/page.tsx',
+      'src/components/sales/FulfilForm.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
       'src/lib/sales/load.ts',
       'src/lib/sales/results.ts',
+      'src/lib/sales/wired.ts',
     ]);
     expect(salesFamilyViolations(files)).toEqual([]);
     expect(ROUTE_FAMILIES).toEqual([['purchase-orders', 'goods-receipts']]);
@@ -5756,9 +5834,11 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(flag('shipment')).toBeDefined();
   });
 
-  it('R14-4: no pick surface reaches the money helper (9 surfaces), the named surfaces exist, FulfilForm is owed with CreateFulfilment', () => {
+  it('R14-4: no pick surface reaches the money helper (12 surfaces), the named surfaces exist, FulfilForm is owed with CreateFulfilment', () => {
     const real = walk('src');
-    expect(PICK_SURFACES(real).length).toBe(9);
+    // S-1a: 9. S-1b: the fulfil folder's PickListParts.tsx and ShipPage.tsx, and the named FulfilForm.tsx → 12.
+    expect(PICK_SURFACES(real).length).toBe(12);
+    expect(existsSync(path.join(ROOT, FULFIL_FORM_FILE))).toBe(true);
     expect(existsSync(path.join(ROOT, SALES_LOAD_FILE))).toBe(true);
     expect(existsSync(path.join(ROOT, ARRIVAL_TARGET_FILE))).toBe(true);
     expect(moneyOnPick(real)).toEqual([]);
@@ -5775,7 +5855,9 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       { file: SALES_LOAD_FILE, source: `${real.find((f) => f.file === SALES_LOAD_FILE)!.source}\nimport { y } from './twoHop';` },
     ];
     expect(moneyOnPick(planted).sort()).toEqual(expect.arrayContaining(['src/app/(app)/pick-queue/Direct.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/Hop.tsx', SALES_LOAD_FILE]));
-    expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "export const s = (caller: any) => caller.call('CreateFulfilment', {}, {});" }])).toBe(true);
+    // Planted on the tree without the form (S-1b added it): a write named with no form is owed; a form beside it is not.
+    const formless = real.filter((f) => f.file !== FULFIL_FORM_FILE);
+    expect(fulfilFormOwed([...formless, { file: 'src/lib/sales/wired.ts', source: "export const s = (caller: any) => caller.call('CreateFulfilment', {}, {});" }])).toBe(true);
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 });

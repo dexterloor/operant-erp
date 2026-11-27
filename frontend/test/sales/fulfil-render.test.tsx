@@ -45,7 +45,7 @@ const list = (over: Partial<PickList> = {}): PickList => ({
   ...over,
 });
 const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
-const NO_BACK = { canOrder: false, canQueue: false, canFulfilments: false, canShipment: false };
+const NO_BACK = { canShip: false, canOrder: false, canQueue: false, canFulfilments: false, canShipment: false };
 const QUEUE = { ...NO_BACK, canQueue: true };
 
 beforeEach(() => {

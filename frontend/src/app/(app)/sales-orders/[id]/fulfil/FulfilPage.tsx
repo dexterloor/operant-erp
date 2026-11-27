@@ -1,38 +1,31 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { FULFIL, salesStatusLabel } from '@/copy/sales';
-import { unitSpoken } from '@/copy/units';
-import type { PickList, PickListLine } from '@/lib/api/sales';
+import { PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { FULFIL } from '@/copy/sales';
+import type { PickList } from '@/lib/api/sales';
 import { isRecordId } from '@/lib/bff/paths';
-import { renderQuantity } from '@/lib/format/quantity';
+import { gateCode } from '@/lib/bff/surface';
 import type { ItemUnits } from '@/lib/sales/load';
-import { isZeroQuantity, pickListState } from '@/lib/sales/results';
+import { isShippable } from '@/lib/sales/results';
 import { peekArrivalTarget, takeArrivalTarget, type ArrivalTarget } from '../../../arrivalTarget';
 import listStyles from '../../../Lists.module.css';
+import { OnHandNote, PickListHeader, ReadOnlyLines, StatusLine } from './PickListParts';
+import { ShipPage } from './ShipPage';
 
-// The pick list, read-only (sales-plan.md Revision 1c §1c-5 item 5; UX `FULFIL`; b4-architecture.md Revision 14 R14-1,
-// R14-3, R14-4). Owner ruling R1: each location shows its ON-HAND figure, `{code}: {on hand} {unit} on hand`, never a
-// figure of what is free to promise. Every quantity is `renderQuantity` then the line item's unit (the bounded `GetItem`
-// join, SEC C-2a): the code shown and hidden from assistive technology, its spoken word read instead. Nothing is
-// computed. No form and no Ship action (S-1b).
+// The pick list (sales-plan.md Revision 1c §1c-5 item 5; UX `FULFIL`; b4-architecture.md Revision 14 R14-1, R14-3, R14-4,
+// R14-6). Owner ruling R1: each location shows its ON-HAND figure, never a figure of what is free to promise (the pieces
+// are in `PickListParts.tsx`). Sales S-1b: the server's ONE boolean `canShip` (SEC C-1c, s1b F-2: computed from the
+// served gates, never from codes here) chooses the Ship page (`ShipPage.tsx`, which shows the form only while the order
+// can be shipped from, R1-1) or the read-only page. A read-only viewer of an order that could be shipped from is told
+// which permission shipping needs (key 19's S-1b form).
 //
 // The back link (R14-3): the page captures its arrival target ONCE, in a lazy state initializer that only peeks
 // (idempotent under StrictMode and a discarded render), and takes it in a ref-guarded effect. The page builds every href
 // and label itself from the target's KIND and the server's booleans; a target is used only if its page is built and the
 // viewer passes its gate set (each `can…`). Otherwise D-5's fallback, in order: the order → the queue → the fulfilments
 // list → none. A hard load has no carrier on either side, so the server and the client both render the fallback.
-
-/** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word. */
-function Qty({ served, unit }: { served: string; unit: string }) {
-  return (
-    <>
-      {renderQuantity(served)} <span aria-hidden="true">{unit}</span>
-      <span className="visually-hidden">{unitSpoken(unit)}</span>
-    </>
-  );
-}
 
 interface BackProps {
   canOrder: boolean;
@@ -68,23 +61,32 @@ export function backLinkFor(target: ArrivalTarget | null, orderId: string, order
   return null;
 }
 
-function PickFrom({ line, unit, closed }: { line: PickListLine; unit: string; closed: boolean }) {
-  if (closed || isZeroQuantity(line.quantity_outstanding)) return <>{FULFIL.nothingLeftToShip}</>;
-  if (line.candidate_bins.length === 0) return <>{FULFIL.nothingToPick}</>;
+/** The read-only page (S-1a), for a viewer the server does not let ship. */
+function ReadOnlyPickList({ list, units, back }: { list: PickList; units: ItemUnits; back: ReactNode }) {
+  const code = gateCode('CreateFulfilment');
+  const label = (code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? '';
   return (
-    <ul>
-      {line.candidate_bins.map((b) => (
-        <li key={b.storage_location.id}>
-          {FULFIL.binBefore(b.storage_location.code)}
-          <Qty served={b.qty_on_hand} unit={unit} />
-          {FULFIL.binAfter}
-        </li>
-      ))}
-    </ul>
+    <section className={listStyles.page}>
+      {back}
+      <header className={listStyles.header}>
+        <h1 tabIndex={-1}>{FULFIL.heading(list.order_number)}</h1>
+      </header>
+      <PickListHeader list={list} />
+      {isShippable(list.status) ? (
+        <p className={listStyles.muted}>
+          {FULFIL.cannotShipBefore}
+          <em>{label}</em>
+          {FULFIL.cannotShipAfter}
+        </p>
+      ) : null}
+      <StatusLine list={list} />
+      <ReadOnlyLines list={list} units={units} />
+      <OnHandNote list={list} />
+    </section>
   );
 }
 
-export function FulfilPage({ list, units, canOrder, canQueue, canFulfilments, canShipment }: { list: PickList; units: ItemUnits } & BackProps) {
+export function FulfilPage({ list, units, canShip, canOrder, canQueue, canFulfilments, canShipment }: { list: PickList; units: ItemUnits; canShip: boolean } & BackProps) {
   const href = `/sales-orders/${list.id}/fulfil`;
   const [target] = useState(() => peekArrivalTarget(href));
   const consumed = useRef(false);
@@ -95,73 +97,11 @@ export function FulfilPage({ list, units, canOrder, canQueue, canFulfilments, ca
     }
   }, [href]);
   const back = backLinkFor(target, list.id, list.order_number, { canOrder, canQueue, canFulfilments, canShipment });
-  const state = pickListState(list);
-  const closed = state === 'fulfilled' || state === 'cancelled';
-  const listsBins = !closed && list.lines.some((l) => !isZeroQuantity(l.quantity_outstanding) && l.candidate_bins.length > 0);
-  const unitOf = (l: PickListLine) => units[l.inventory_item.id] ?? '';
-  return (
-    <section className={listStyles.page}>
-      {back !== null ? (
-        <p>
-          <Link href={back.href}>{back.label}</Link>
-        </p>
-      ) : null}
-      <header className={listStyles.header}>
-        <h1 tabIndex={-1}>{FULFIL.heading(list.order_number)}</h1>
-      </header>
-      <dl>
-        <dt>{FULFIL.customer}</dt>
-        <dd>{list.customer.name}</dd>
-        <dt>{FULFIL.warehouse}</dt>
-        <dd>{list.warehouse.name}</dd>
-        <dt>{FULFIL.shipTo}</dt>
-        <dd>
-          {list.ship_to_line}
-          <br />
-          {`${list.ship_to_city} ${list.ship_to_postal_code}`}
-          <br />
-          {list.ship_to_country_code}
-        </dd>
-        <dt>{FULFIL.status}</dt>
-        <dd>{salesStatusLabel(list.status)}</dd>
-      </dl>
-      <p className={listStyles.muted}>{FULFIL.readOnlyNote}</p>
-      {state === 'fulfilled' ? <p>{FULFIL.closedFulfilled(list.order_number)}</p> : null}
-      {state === 'cancelled' ? <p>{FULFIL.closedCancelled(list.order_number)}</p> : null}
-      {state === 'no-bins' ? <p>{FULFIL.noBinsWarehouse(list.order_number, list.warehouse.name)}</p> : null}
-      <table className={listStyles.table}>
-        <thead>
-          <tr>
-            <th scope="col">{FULFIL.line}</th>
-            <th scope="col">{FULFIL.item}</th>
-            <th scope="col">{FULFIL.ordered}</th>
-            <th scope="col">{FULFIL.shippedSoFar}</th>
-            <th scope="col">{FULFIL.stillToShip}</th>
-            <th scope="col">{FULFIL.pickFrom}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.lines.map((l) => (
-            <tr key={l.sales_order_line.id}>
-              <td>{l.sales_order_line.line_number}</td>
-              <td>{FULFIL.itemCell(l.inventory_item.sku, l.inventory_item.name)}</td>
-              <td>
-                <Qty served={l.quantity} unit={unitOf(l)} />
-              </td>
-              <td>
-                <Qty served={l.quantity_fulfilled} unit={unitOf(l)} />
-              </td>
-              <td>
-                <Qty served={l.quantity_outstanding} unit={unitOf(l)} />
-              </td>
-              <td>
-                <PickFrom line={l} unit={unitOf(l)} closed={closed} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {listsBins ? <p className={listStyles.muted}>{FULFIL.onHandNote(list.warehouse.name)}</p> : null}
-    </section>
-  );
+  const backLink =
+    back !== null ? (
+      <p>
+        <Link href={back.href}>{back.label}</Link>
+      </p>
+    ) : null;
+  return canShip ? <ShipPage initial={list} units={units} back={backLink} /> : <ReadOnlyPickList list={list} units={units} back={backLink} />;
 }

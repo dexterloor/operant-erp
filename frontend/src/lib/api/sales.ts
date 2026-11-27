@@ -1,7 +1,8 @@
-// Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries) and `PickList`
-// (GetPickList) in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
+// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment) in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
-// Sales S-1a reads only: the pick queue and one order's pick list. No money is served on either (R14-4, PC-9).
+// Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
+// them (R14-4, PC-9).
 
 /** A reference served inline by id and name (customer, warehouse). */
 export interface SalesNamedReference {
@@ -56,3 +57,43 @@ export interface ItemUnitRead {
   id: string;
   unit_of_measure_code: string;
 }
+
+/** `CreateFulfilment`'s body (`Fulfilment.CreateFulfilmentInput.lines[]`): one row per order line shipped, in row order. */
+export interface CreateFulfilmentLineInput {
+  sales_order_line_id: string;
+  /** As typed, with surrounding spaces removed (a decimal string; the server checks it). */
+  quantity: string;
+  storage_location_id: string;
+}
+
+/** `CreateFulfilment`'s body. `shipped_at` is served but never sent from the pick screen (sales-plan R1-3 D-7: "now"). */
+export interface CreateFulfilmentInput {
+  lines: CreateFulfilmentLineInput[];
+  shipped_at?: string | null;
+}
+
+/**
+ * `CreateFulfilment`'s 201 (`Fulfilment`), top level. Mirrored for the parity check only: the Ship action keeps
+ * `fulfilment_number` and drops the rest (SEC s1b F-3), so the nested shapes are not typed here.
+ */
+export interface Fulfilment {
+  id: string;
+  fulfilment_number: string;
+  shipped_at: string;
+  sales_order: unknown;
+  shipped_by: unknown;
+  lines: unknown[];
+}
+
+/**
+ * The `CreateFulfilment` refusal rules the Ship action branches on (s1b-ux-copy.md §R1-6; the `PURCHASE_ORDER_REFUSAL`
+ * shape). F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render as served. Any other 409 re-reads.
+ */
+export const FULFILMENT_REFUSAL = {
+  overShipped: 'sales_order_line.is_not_over_fulfilled',
+  shortOnHand: 'stock_level.on_hand_covers_the_depletion',
+  warehouseArchived: 'warehouse.is_live',
+  orderArchived: 'sales_order.is_archived',
+  numberRace: 'fulfilment.fulfilment_number_is_unique_per_workspace',
+  numbersExhausted: 'fulfilment.number_series_is_exhausted',
+} as const;

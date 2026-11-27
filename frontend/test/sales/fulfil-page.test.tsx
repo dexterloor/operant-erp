@@ -178,11 +178,11 @@ describe('C-1a — the fulfil render reads GetPickList and GetItem, and nothing 
 });
 
 describe('C-2a — only the pick list, the unit map and the back-link booleans reach the client', () => {
-  it('C-2a the element is FulfilPage with exactly {list, units, canOrder, canQueue, canFulfilments, canShipment}; units is id → unit code only', async () => {
+  it('C-2a the element is FulfilPage with exactly {list, units, canShip, canOrder, canQueue, canFulfilments, canShipment}; units is id → unit code only', async () => {
     const el = await fulfil(PICKER);
     expect(el.type).toBe(FulfilPage);
     const props = el.props as Record<string, unknown>;
-    expect(new Set(Object.keys(props))).toEqual(new Set(['list', 'units', 'canOrder', 'canQueue', 'canFulfilments', 'canShipment']));
+    expect(new Set(Object.keys(props))).toEqual(new Set(['list', 'units', 'canShip', 'canOrder', 'canQueue', 'canFulfilments', 'canShipment']));
     const units = props.units as Record<string, unknown>;
     expect(new Set(Object.keys(units))).toEqual(new Set([ITEM_A, ITEM_B]));
     for (const value of Object.values(units)) expect(typeof value).toBe('string');
@@ -220,19 +220,35 @@ describe('T13 — a failed unit read is a page error, never a bare quantity', ()
   });
 });
 
-describe('T10 — every viewer passing FULFIL_GATES sees the read-only page', () => {
-  const passing = ROLES.filter((r) => r.is_system && r.permission_codes.includes('fulfilment.view') && r.permission_codes.includes('inventory_item.view'));
-
-  it('T10 the default roles that pass the gates (owner, admin, sales_rep, viewer, warehouse_operator) all get the read-only page', () => {
-    expect(passing.map((r) => r.name).sort()).toEqual(['admin', 'owner', 'sales_rep', 'viewer', 'warehouse_operator']);
+describe('S-1b F-2 — the Ship form rides on ONE server boolean from the served gates (SEC C-1c, s1b-sec.md F-2)', () => {
+  it('F-2 canShip = FULFIL_GATES.every(viewerMay) && viewerMay(CreateFulfilment): the sales_rep/viewer/admin shape is false, plus fulfilment.create true', async () => {
+    expect(((await fulfil(PICKER)).props as { canShip: boolean }).canShip).toBe(false);
+    expect(((await fulfil([...PICKER, 'fulfilment.create'])).props as { canShip: boolean }).canShip).toBe(true);
+    // The codes never cross: no prop carries them.
+    expect(JSON.stringify((await fulfil([...PICKER, 'fulfilment.create'])).props)).not.toContain('fulfilment.create');
   });
 
-  for (const role of ROLES.filter((r) => r.is_system && r.permission_codes.includes('fulfilment.view') && r.permission_codes.includes('inventory_item.view'))) {
-    it(`T10 ${role.name}: the read-only note, no form, no Ship button; L-3 no Export/Download/Print control`, async () => {
+  it('F-2 among the default roles, only owner and warehouse_operator may ship', async () => {
+    const passing = ROLES.filter((r) => r.is_system && r.permission_codes.includes('fulfilment.view') && r.permission_codes.includes('inventory_item.view'));
+    const shippers: string[] = [];
+    for (const role of passing) if (((await fulfil(role.permission_codes)).props as { canShip: boolean }).canShip) shippers.push(role.name);
+    expect(shippers.sort()).toEqual(['owner', 'warehouse_operator']);
+  });
+});
+
+describe('T10 — every viewer passing FULFIL_GATES without the shipping write sees the read-only page (S-1b: key 19’s second form)', () => {
+  const readers = ROLES.filter((r) => r.is_system && r.permission_codes.includes('fulfilment.view') && r.permission_codes.includes('inventory_item.view') && !r.permission_codes.includes('fulfilment.create'));
+
+  it('T10 the default roles that pass the gates but cannot ship are admin, sales_rep and viewer', () => {
+    expect(readers.map((r) => r.name).sort()).toEqual(['admin', 'sales_rep', 'viewer']);
+  });
+
+  for (const role of readers) {
+    it(`T10 ${role.name}: the cannot-ship note naming the permission, no form, no Ship button; L-3 no Export/Download/Print control`, async () => {
       const el = await fulfil(role.permission_codes);
       expect(el.type).toBe(FulfilPage);
       const { container, unmount } = render(el);
-      expect(screen.getByText(FULFIL.readOnlyNote)).toBeInTheDocument();
+      expect(container.textContent).toContain(`${FULFIL.cannotShipBefore}Pick and ship orders${FULFIL.cannotShipAfter}`);
       expect(container.querySelector('form')).toBeNull();
       expect(screen.queryByRole('button', { name: /ship/i })).toBeNull();
       for (const control of [...screen.queryAllByRole('button'), ...screen.queryAllByRole('link')]) {

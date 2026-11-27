@@ -7,6 +7,7 @@
   "CreateCustomer",
   "CreateCustomerAddress",
   "CreateCustomerContact",
+  "CreateFulfilment",
   "CreateGoodsReceipt",
   "CreateItem",
   "CreatePurchaseOrder",

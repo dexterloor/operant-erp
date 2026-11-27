@@ -103,6 +103,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['customer.edit'],
     },
   },
+  CreateFulfilment: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/fulfilments',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.create'],
+    },
+  },
   CreateGoodsReceipt: {
     method: 'POST',
     template: '/api/v1/purchase-orders/{id}/goods-receipts',
@@ -867,6 +877,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   CustomerContact: ['email', 'id', 'is_primary', 'name', 'phone'],
   'CustomerContact.CreateCustomerContactInput': ['email', 'is_primary', 'name', 'phone'],
   'CustomerContact.UpdateCustomerContactInput.jsonMergePatch': ['email', 'is_primary', 'name', 'phone'],
+  Fulfilment: ['fulfilment_number', 'id', 'lines', 'sales_order', 'shipped_at', 'shipped_by'],
+  'Fulfilment.CreateFulfilmentInput': ['lines', 'shipped_at'],
+  'Fulfilment.CreateFulfilmentInput.lines[]': ['quantity', 'sales_order_line_id', 'storage_location_id'],
   GoodsReceipt: ['id', 'lines', 'purchase_order', 'receipt_number', 'received_at', 'received_by'],
   'GoodsReceipt.CreateGoodsReceiptInput': ['lines', 'received_at'],
   'GoodsReceipt.CreateGoodsReceiptInput.lines[]': ['purchase_order_line_id', 'quantity', 'storage_location_id'],

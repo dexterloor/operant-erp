@@ -106,6 +106,10 @@ const MIRRORED = {
   PickList: ['PickList'],
   'PickList.lines[]': ['PickList', 'properties', 'lines', 'items'],
   'PickList.lines[].candidate_bins[]': ['PickList', 'properties', 'lines', 'items', 'properties', 'candidate_bins', 'items'],
+  // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body and its 201.
+  Fulfilment: ['Fulfilment'],
+  'Fulfilment.CreateFulfilmentInput': ['Fulfilment.CreateFulfilmentInput'],
+  'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
 };
 
 const BANNER =

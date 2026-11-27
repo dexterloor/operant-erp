@@ -5,7 +5,7 @@ import { ROLES } from '@/components/preview/fixtures/roles';
 import { BUILT_PAGE_HREFS, DECLARED_ROUTES, startDestination } from '@/lib/routes';
 import { safeReturnPath } from '@/lib/session';
 
-// Sales S-1a T18, T22 and T10's source half (sales-plan.md §1c-5).
+// Sales S-1a T18, T22 and T10's source half (sales-plan.md §1c-5); T10's pin moved by S-1b.
 
 describe('T18 — Orders to pick moves no default role\'s start page (B-9)', () => {
   const defaults = ROLES.filter((r) => r.is_system);
@@ -27,7 +27,7 @@ describe('T22 — L-4 interim: a sign-in return from the fulfil page lands on /'
   });
 });
 
-describe('T10 — nothing in src/ names the shipping write (S-1b)', () => {
+describe('T10 — the shipping write is named only where S-1b put it (pin moved at S-1b)', () => {
   const SRC = path.resolve(__dirname, '../../src');
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -35,9 +35,19 @@ describe('T10 — nothing in src/ names the shipping write (S-1b)', () => {
       if (statSync(p).isDirectory()) return p === path.join(SRC, 'generated') ? [] : files(p);
       return [p];
     });
-  it('T10 no file under src/ outside src/generated/ names CreateFulfilment', () => {
+  it('T10 the files under src/ outside src/generated/ naming CreateFulfilment are exactly the S-1b set', () => {
     const all = files(SRC);
     expect(all.some((f) => f.includes(`${path.sep}sales-orders${path.sep}`))).toBe(true);
-    expect(all.filter((f) => readFileSync(f, 'utf8').includes('CreateFulfilment')).map((f) => path.relative(SRC, f))).toEqual([]);
+    // S-1a pinned this set empty. S-1b: the Ship action, its types and refusals, the form, the Ship page and the server
+    // gate that decides whether the form exists. A new entry is a deliberate edit.
+    expect(all.filter((f) => readFileSync(f, 'utf8').includes('CreateFulfilment')).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()).toEqual([
+      'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
+      'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx',
+      'app/(app)/sales-orders/[id]/fulfil/page.tsx',
+      'components/sales/FulfilForm.tsx',
+      'lib/api/sales.ts',
+      'lib/sales/results.ts',
+      'lib/sales/wired.ts',
+    ]);
   });
 });
