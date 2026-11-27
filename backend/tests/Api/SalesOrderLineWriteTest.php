@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Modules\Sales\Application\SalesOrderWriter;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -520,5 +521,38 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('sales_order_line.retry_key_is_held_by_a_live_line', $this->json()['rule'] ?? null,
             'The retry-key branch of restoreLine()\'s collision map was not reached, so it is untested code.');
+    }
+
+    /**
+     * **A restore raises the total, so its overflow is refused as a rule, not as a field (BK-52), and never a 500.**
+     * The twin of `PurchaseOrderLineRestoreTest::aRestoreThatWouldOverflowTheTotalIsRefusedAsARuleNotAField`. Before
+     * BK-52 no test reached this branch on the sales side: it answered 422 at `/unit_price` on a bodyless POST. Each
+     * line's product fits `numeric(19,4)`; their sum does not.
+     */
+    #[Test]
+    public function aRestoreThatWouldOverflowTheTotalIsRefusedAsARuleNotAField(): void
+    {
+        $draft = $this->draftWithASecondItem();
+        $this->seedSalesOrderLine(self::TENANT_A, $draft['order'], $draft['item'], 1, '1000000.000000', '600000000.0000');
+        $line = $this->seedSalesOrderLine(self::TENANT_A, $draft['order'], $this->seedItem(self::TENANT_A, 'SKU-BK52'), 2,
+            '1000000.000000', '600000000.0000');
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            'UPDATE sales_order_line SET deleted_at = now() WHERE id = ?::uuid', [$line]);
+        $before = (string) $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT total_amount::text AS t FROM sales_order WHERE id = ?::uuid', [$draft['order']])[0]['t'];
+
+        $this->send('POST', '/sales-orders/'.$draft['order'].'/lines/'.$line.'/restoration');
+
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('sales_order.total_would_exceed_the_limit_on_restore', $this->json()['rule'] ?? null);
+        self::assertSame(SalesOrderWriter::RESTORE_LINE_TOTAL_TOO_LARGE, $this->json()['detail'] ?? null);
+        self::assertSame('Restoring this line would make the order\'s total larger than an order can hold, so it cannot '
+            .'be restored.', $this->json()['detail'] ?? null);
+        self::assertArrayNotHasKey('errors', $this->json(), 'A bodyless refusal names no field (BK-52).');
+        self::assertSame(1, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM sales_order_line WHERE id = ?::uuid AND deleted_at IS NOT NULL', [$line]));
+        self::assertSame($before, (string) $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT total_amount::text AS t FROM sales_order WHERE id = ?::uuid', [$draft['order']])[0]['t'],
+            'A refused restore moved the stored total.');
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use PHPUnit\Framework\Attributes\Test;
@@ -14,13 +15,14 @@ use Symfony\Component\Uid\Uuid;
  * "Revision 1 FINAL — C0"). The sales twin is `SalesOrderLineWriteTest`'s restore cases.
  *
  * What this class holds, each case reached on its own:
- *   - the restore itself — 200, the line live, **the order total raised** (the pointer path);
+ *   - the restore itself — 200, the line live, **the order total raised** (the refusal path, BK-52);
  *   - the `guard:` mechanism — a repeat is refused with no write;
  *   - the coherence answer — a line archived WITH its order cannot be restored alone (`purchase_order.is_archived`);
  *   - the edit window — a placed order's archived line is refused;
  *   - BOTH line uniques, each reached alone, plus the case where both collide (the line number fires first, T-2);
  *     the retry-key case through a line created on ANOTHER order, because the key is tenant-wide (RED M-3);
- *   - a raised total that leaves `numeric(19,4)` is a 422 naming `/unit_cost`, never a 500;
+ *   - a raised total that leaves `numeric(19,4)` is a 409 rule (`purchase_order.total_would_exceed_the_limit_on_restore`,
+ *     BK-52), never a 422 naming a field the bodyless request lacks, and never a 500;
  *   - `viewer` 403, a foreign tenant's line 404.
  *
  * The race (a concurrent restore committing first) is `PurchaseOrderRowLockTest`'s, where the holder harness lives.
@@ -82,7 +84,7 @@ final class PurchaseOrderLineRestoreTest extends PurchaseOrderTestCase
             'SELECT total_amount::text AS t FROM purchase_order WHERE id = ?::uuid', [$orderId])[0]['t'];
     }
 
-    /** 200 with the line, live again, and the order's total raised by its product (the pointer path, not null). */
+    /** 200 with the line, live again, and the order's total raised by its product (the refusal path, not the pointer path: BK-52). */
     #[Test]
     public function restoringAnIndividuallyDeletedLineBringsItBackAndRaisesTheTotal(): void
     {
@@ -234,12 +236,13 @@ final class PurchaseOrderLineRestoreTest extends PurchaseOrderTestCase
     }
 
     /**
-     * **A restore raises the total, so its overflow is a refusal naming a field, never a 500.** Each line's product
-     * fits `numeric(19,4)`; their sum does not. A null pointer (the `archiveLine()` choice) would send this down
-     * `recomputeTotal()`'s `LogicException` branch.
+     * **A restore raises the total, so its overflow is refused as a rule, not as a field (BK-52), and never a 500.**
+     * A restore is bodyless, so there is no field to name: until BK-52 this answered 422 at `/unit_cost`. Each line's
+     * product fits `numeric(19,4)`; their sum does not. A null pointer with no refusal (the `archiveLine()` choice)
+     * would send this down `recomputeTotal()`'s `LogicException` branch.
      */
     #[Test]
-    public function aRestoreThatWouldOverflowTheTotalIsRefusedNamingTheCost(): void
+    public function aRestoreThatWouldOverflowTheTotalIsRefusedAsARuleNotAField(): void
     {
         $draft = $this->draft();
         $this->seedLine(self::TENANT_A, $draft['order'], $draft['item'], 1, '1000000.000000', '600000000.0000');
@@ -247,12 +250,20 @@ final class PurchaseOrderLineRestoreTest extends PurchaseOrderTestCase
         $this->insertAsOwnerForTenant(self::TENANT_A,
             'UPDATE purchase_order_line SET deleted_at = now() WHERE id = ?::uuid', [$line]);
 
+        $before = $this->storedTotal($draft['order']);
+
         $this->restore($draft['order'], $line);
 
-        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame([['pointer' => '/unit_cost', 'code' => 'total_out_of_range']],
-            array_map(static fn (array $e): array => ['pointer' => $e['pointer'], 'code' => $e['code']], $this->json()['errors']));
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('purchase_order.total_would_exceed_the_limit_on_restore', $this->json()['rule'] ?? null);
+        self::assertSame(PurchaseOrderWriter::RESTORE_LINE_TOTAL_TOO_LARGE, $this->json()['detail'] ?? null);
+        self::assertSame('Restoring this line would make the order\'s total larger than an order can hold, so it cannot '
+            .'be restored. Lower or delete another line on this order first.', $this->json()['detail'] ?? null);
+        self::assertNotSame(PurchaseOrderWriter::RESTORE_TOTAL_TOO_LARGE, $this->json()['detail'] ?? null,
+            'The order restore\'s sentence says "this order"; a line restore must not borrow it.');
+        self::assertArrayNotHasKey('errors', $this->json(), 'A bodyless refusal names no field (BK-52).');
         self::assertTrue($this->isArchived($line));
+        self::assertSame($before, $this->storedTotal($draft['order']), 'A refused restore moved the stored total.');
     }
 
     /** `purchase_order.edit` gates it; `viewer` holds only the view. */

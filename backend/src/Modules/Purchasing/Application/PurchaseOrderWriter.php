@@ -102,7 +102,10 @@ final readonly class PurchaseOrderWriter
      */
     private const PRODUCT_SCALE = 10;
 
-    /** One sentence for every overflow refusal, so they cannot drift apart. */
+    /**
+     * One sentence for every overflow refusal that names a field, so they cannot drift apart (the bodyless restores
+     * carry their own: `RESTORE_TOTAL_TOO_LARGE`, `RESTORE_LINE_TOTAL_TOO_LARGE`).
+     */
     private const TOTAL_OUT_OF_RANGE = 'This line would take the order\'s total past what it can be stored as: '
         .'a total carries at most 15 digits before the decimal point. Lower the quantity or the unit cost, '
         .'or split the order.';
@@ -598,6 +601,13 @@ final readonly class PurchaseOrderWriter
     public const RESTORE_TOTAL_TOO_LARGE = 'Restoring this order would bring back lines whose total is larger than an order can hold, so it cannot be restored.';
 
     /**
+     * BK-52: `RestorePurchaseOrderLine`'s overflow. A line restore is bodyless, so it is a rule (409), never a field
+     * (`recomputeTotal()`'s refusal branch). Same code as `restore()`, its own sentence. Copy TO CONFIRM by `UX`.
+     */
+    public const RESTORE_LINE_TOTAL_TOO_LARGE = 'Restoring this line would make the order\'s total larger than an order can hold, '
+        .'so it cannot be restored. Lower or delete another line on this order first.';
+
+    /**
      * **`RestorePurchaseOrder`** (order restores C3, 2026-10-21; `docs/session13/order-restores-design.md` §6 as amended by
      * Revision 1 R1.2/R1.3/R1.4, `order-restores-final-red.md`, and `restore-warehouse-rule-code-spar.md`). API-21 branch 5:
      * 200 with `GetPurchaseOrder`'s body. `guard:purchase_order.deleted_at` — a repeat finds a live row and is refused, so
@@ -1002,9 +1012,10 @@ final readonly class PurchaseOrderWriter
      * restored inside an order that is not. The only restorable line is one deleted individually while its order
      * was a live draft.
      *
-     * ⚠ **The total must RISE here, so this passes a pointer where `archiveLine()` passes null.** A restore adds a
-     * term back to the sum, and a null pointer would send an overflow down `recomputeTotal()`'s `LogicException`
-     * branch — a 500. The pointer names `/unit_cost` on a bodyless POST, as the sales twin names `/unit_price`.
+     * ⚠ **The total must RISE here, so this passes a refusal where `archiveLine()` passes nothing** (BK-52). A bare
+     * null would send an overflow down `recomputeTotal()`'s `LogicException` branch (a 500). A pointer would name
+     * `/unit_cost` on a bodyless POST: a 422 outside §5.2/§5.3, which is what shipped from 2026-10-21 until BK-52.
+     * The answer is `restore()`'s: 409 `purchase_order.total_would_exceed_the_limit_on_restore`, with a line sentence.
      *
      * ⚠ **Both line uniques are partial on `deleted_at IS NULL`, so both are reachable and both are translated
      * by name on THIS path only** ({@see self::translatingConstraintFailures()}'s `$onCollision`): a line number
@@ -1038,7 +1049,8 @@ final readonly class PurchaseOrderWriter
                     [$lineId],
                 );
 
-                $this->recomputeTotal($em, $orderId, self::POINTERS['unitCost']);
+                $this->recomputeTotal($em, $orderId, null, static fn (): ApiProblem => ApiProblem::businessRuleViolated(
+                    'purchase_order.total_would_exceed_the_limit_on_restore', self::RESTORE_LINE_TOTAL_TOO_LARGE));
 
                 return $this->readLineInside($em, $orderId, $lineId) ?? throw ApiProblem::notFound();
             },
@@ -1162,7 +1174,12 @@ final readonly class PurchaseOrderWriter
      * @param ?string $pointer the JSON Pointer the refusal names — a field of
      *                         **this** request, so the caller is told what to
      *                         lower. Null on the paths that cannot raise the
-     *                         total at all; see the branch below.
+     *                         total, and on the bodyless paths that can
+     *                         (`restore()`, `restoreLine()`), which pass
+     *                         `$refusal` instead; see the branch below.
+     * @param ?\Closure(): ApiProblem $refusal the domain refusal for a bodyless write that CAN raise the total
+     *                                          (`restore()`, order restores C3; `restoreLine()`, BK-52), so there
+     *                                          is no field to name. Checked before the null-pointer branch.
      */
     private function recomputeTotal(EntityManagerInterface $em, string $orderId, ?string $pointer, ?\Closure $refusal = null): void
     {
@@ -1186,9 +1203,12 @@ final readonly class PurchaseOrderWriter
             // `numeric(19,4)` already held, so removing a term or changing the
             // item can only lower or hold a sum that already fitted. Reaching
             // here means one of those sentences stopped being true, which is a
-            // defect in this class and not in the request.
-            // **`restore()` (order restores C3, R1.3) passes a refusal instead of a pointer**: a restore is bodyless, so there
-            // is no field to name, and on the legacy path a revived line CAN raise the total — so it is a domain 409 there,
+            // defect in this class and not in the request. (`restore()` and
+            // `restoreLine()` also pass no pointer, but they pass a refusal,
+            // handled first below.)
+            // **`restore()` (order restores C3, R1.3) and `restoreLine()` (BK-52) pass a refusal instead of a pointer**: a
+            // restore is bodyless, so there is no field to name, and a revived line CAN raise the total (legacy path for
+            // `restore()`, always for `restoreLine()`) — so it is a domain 409 there,
             // not this branch's "unreachable" 500 (final RED L-2: no overflow may surface as a 500).
             if (null !== $refusal) {
                 throw $refusal();

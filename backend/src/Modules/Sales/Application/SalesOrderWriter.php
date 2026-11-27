@@ -85,7 +85,10 @@ final readonly class SalesOrderWriter
      */
     private const PRODUCT_SCALE = 10;
 
-    /** One sentence for both overflow refusals, so they cannot drift apart. */
+    /**
+     * One sentence for both field-naming overflow refusals, so they cannot drift apart
+     * (`RESTORE_LINE_TOTAL_TOO_LARGE` is the bodyless restore's).
+     */
     private const TOTAL_OUT_OF_RANGE = 'This line would take the order\'s total past what it can be stored as: '
         .'a total carries at most 15 digits before the decimal point. Lower the quantity or the unit price, '
         .'or split the order.';
@@ -867,6 +870,13 @@ final readonly class SalesOrderWriter
     public const RESTORE_LINE_NUMBER_TAKEN = 'Two of this order\'s deleted lines share a line number, so it cannot be restored.';
 
     /**
+     * BK-52: `RestoreSalesOrderLine`'s overflow. A line restore is bodyless, so it is a rule (409), never a field —
+     * `PurchaseOrderWriter::recomputeTotal()`'s rule, ported. Copy TO CONFIRM by `UX`.
+     */
+    public const RESTORE_LINE_TOTAL_TOO_LARGE = 'Restoring this line would make the order\'s total larger than an order can hold, '
+        .'so it cannot be restored.';
+
+    /**
      * **`RestoreSalesOrder`** (order restores C2, 2026-10-21; `docs/session13/order-restores-design.md` §5.2 as amended by
      * Revision 1 R1.2/R1.4 and `order-restores-final-red.md`). API-21 branch 5: 200 with `GetSalesOrder`'s body.
      * `guard:sales_order.deleted_at` — a repeat finds a live row and is refused, so no `Idempotency-Key`.
@@ -990,10 +1000,10 @@ final readonly class SalesOrderWriter
      * `refuseIfArchived()` refuses it and a line can never be restored inside an order that is not. The
      * only restorable line is one deleted individually while its order was a live draft.
      *
-     * ⚠ **The total must RISE here, so this passes a pointer where `archiveLine()` passes null.** A
-     * restore adds a term back to the sum, which is the one thing archiving cannot do, and a null pointer
-     * would send an overflow down `recomputeTotal()`'s `LogicException` branch — a 500 where the caller
-     * should be told which order they cannot restore into.
+     * ⚠ **The total must RISE here, so this passes a refusal where `archiveLine()` passes nothing** (BK-52). A bare
+     * null would send an overflow down `recomputeTotal()`'s `LogicException` branch (a 500). A pointer would name
+     * `/unit_price` on a bodyless POST: a 422 outside §5.2/§5.3, which is what shipped from 2026-09-21 until BK-52.
+     * The answer is 409 `sales_order.total_would_exceed_the_limit_on_restore`, with a line sentence.
      *
      * ⚠ **V2-R-12b's hazard is REAL on this table and this is where it is translated.**
      * `sales_order_line_tenant_idem_live` is partial on `deleted_at IS NULL`, so this sequence is
@@ -1028,7 +1038,8 @@ final readonly class SalesOrderWriter
                     [$lineId],
                 );
 
-                $this->recomputeTotal($em, $orderId, self::POINTERS['unitPrice']);
+                $this->recomputeTotal($em, $orderId, null, static fn (): ApiProblem => ApiProblem::businessRuleViolated(
+                    'sales_order.total_would_exceed_the_limit_on_restore', self::RESTORE_LINE_TOTAL_TOO_LARGE));
 
                 return $this->readLineInside($em, $orderId, $lineId) ?? throw ApiProblem::notFound();
             },
@@ -1168,10 +1179,14 @@ final readonly class SalesOrderWriter
      * about: no statement has failed.
      *
      * @param ?string $pointer the JSON Pointer the refusal names — a field of **this** request, so the
-     *                         caller is told what to lower. Null on the paths that cannot raise the total
-     *                         at all; see the branch below.
+     *                         caller is told what to lower. Null on the paths that cannot raise the total,
+     *                         and on the bodyless path that can (`restoreLine()`), which passes `$refusal`
+     *                         instead; see the branch below.
+     * @param ?\Closure(): ApiProblem $refusal the domain refusal for a bodyless write that CAN raise the total
+     *                                          (`restoreLine()`, BK-52), so there is no field to name. Checked
+     *                                          before the null-pointer branch, as in the purchase twin.
      */
-    private function recomputeTotal(EntityManagerInterface $em, string $orderId, ?string $pointer): void
+    private function recomputeTotal(EntityManagerInterface $em, string $orderId, ?string $pointer, ?\Closure $refusal = null): void
     {
         $total = (string) $em->getConnection()->fetchOne(
             <<<'SQL'
@@ -1190,7 +1205,14 @@ final readonly class SalesOrderWriter
             // zero and a sign, `MONEY` refuses a sign) and the order's previous total is a value
             // numeric(19,4) already held, so removing a term can only lower a sum that already fitted.
             // Reaching here means one of those sentences stopped being true, which is a defect in this
-            // class and not in the request.
+            // class and not in the request. (`restoreLine()` also passes no pointer, but it passes a
+            // refusal, handled first below — BK-52.)
+            // **`restoreLine()` (BK-52) passes a refusal instead of a pointer**: a restore is bodyless, so there is no field
+            // to name, and a revived line CAN raise the total — so it is a domain 409, not this branch's "unreachable" 500.
+            // `PurchaseOrderWriter::recomputeTotal()`'s twin.
+            if (null !== $refusal) {
+                throw $refusal();
+            }
             if (null === $pointer) {
                 throw new \LogicException(\sprintf(
                     'The total of order %s left numeric(19,4) on a write that cannot raise it (%s). '
