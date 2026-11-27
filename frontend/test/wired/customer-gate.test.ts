@@ -81,8 +81,9 @@ describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCu
     expect(el.type).toBe(CustomerPage);
     // Customers C-4a (customers-plan-c4c5.md Revision 1 R1-0 F-8): `canAddContact` and `canEditContact` join, in the fixed order;
     // C-4b inserts `canRemoveContact` after them; C-5a inserts `canAddAddress` and `canEditAddress` after it;
-    // C-5b inserts `canRemoveAddress` after `canEditAddress`; C-2b inserts `canRestore` (RestoreCustomer's codes) after it.
-    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'contacts', 'addresses']);
+    // C-5b inserts `canRemoveAddress` after `canEditAddress`; C-2b inserts `canRestore` (RestoreCustomer's codes) after it;
+    // C-6 inserts `canDelete` (DeleteCustomer's codes) after `canRestore` (the supplier page's order).
+    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'canDelete', 'contacts', 'addresses']);
     const props = el.props as Record<string, unknown>;
     expect(props.canEdit).toBe(canEdit);
     // Every contact write needs customer.edit today, as UpdateCustomer does.
@@ -95,6 +96,8 @@ describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCu
     expect(props.canRemoveAddress).toBe(canEdit);
     // C-2b: Restore customer needs customer.delete (RestoreCustomer's codes in the contract), never customer.edit.
     expect(props.canRestore).toBe((codes as readonly string[]).includes('customer.delete'));
+    // C-6: Delete customer needs customer.delete (DeleteCustomer's codes in the contract), never customer.edit.
+    expect(props.canDelete).toBe((codes as readonly string[]).includes('customer.delete'));
     expect(props.customer).toEqual(CUSTOMER);
     expect(props.contacts).toBe(fixed.contacts);
     expect(props.addresses).toBe(fixed.addresses);

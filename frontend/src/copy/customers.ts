@@ -16,9 +16,9 @@
 //   and removed, C-5b: `remove`, `removeFor`, `REMOVE_ADDRESS`.
 // - `customers-c3-design.md` Revision 1 (UX U-1…U-4) over Revision 0 §2, as fixed by `customers-c3-design-red.md` (C-3:
 //   `NEW_CUSTOMER`, `SHARED_NAME.createAnyway`, the list's `newCustomer` / `createCustomer`).
+// - `docs/design/customers-wip/c6/c6-ux-copy.md` Revision 1 — FINAL (C-6: `DELETE_CUSTOMER`).
 // Each sentence holds for the web app in this commit (`STATES.md:161`). A customer can be created (C-3), edited (C-2a: Code,
-// Country, Currency, Payment terms; C-2b: Name), and restored (C-2b); there is no delete of a customer on any web surface
-// (C-6), so no entry here offers one; `archivedThenRestored` reports a restore made elsewhere as a fact. Contacts can be added and changed (C-4a), and removed
+// Country, Currency, Payment terms; C-2b: Name), deleted (C-6: `DELETE_CUSTOMER`) and restored (C-2b); `archivedThenRestored` reports a restore made elsewhere as a fact. Contacts can be added and changed (C-4a), and removed
 // (C-4b); addresses can be added and changed (C-5a), and removed (C-5b); every refusal that names a restore is replaced by a client sentence while no web surface can restore (copy D-1). Server refusals are
 // never stored here.
 
@@ -220,6 +220,45 @@ export const RESTORE_CUSTOMER = {
   after: (code: string) => `${code} was restored.`,
   alreadyRestored: (code: string) => `${code} was already restored.`,
   interrupted: (code: string) => `We can't tell whether ${code} was restored. Press Restore customer to try again.`,
+} as const;
+
+/**
+ * C-6 `DELETE_CUSTOMER` (`docs/design/customers-wip/c6/c6-ux-copy.md` Revision 1 — FINAL; the `DELETE_SUPPLIER` S-7
+ * shape, which CONFIRMS the DELETE_ITEM shape; REPLACES ST-9a's customer dialog and status message): the page action on a
+ * live customer for a `DeleteCustomer` holder, and its danger dialog, heading `NOT_DELETED` on a refusal. Named by the
+ * code, not the name: names are not unique (G-48), and the title carries both. The four open-work refusals (BK-46,
+ * `CustomerWriter::HAS_OPEN_SALES_ORDERS` … `IS_OWED_A_CREDIT`) and "already archived" (R7,
+ * `CustomerWriter::ALREADY_ARCHIVED`) are the server's, shown as sent, and never stored here. Nothing is said on a swap
+ * (Q-UX-A).
+ */
+export const DELETE_CUSTOMER = {
+  action: 'Delete customer',
+  title: (code: string, name: string) => `Delete ${code} — ${name}?`,
+  /**
+   * `.body`: every claim checked against the server (c6-ux-copy.md §3 as corrected). G-45 is left unsaid: the owner ruled
+   * it Low with no warning (2026-10-14, `RESIDUAL_GAPS.md` G-45).
+   */
+  body: "It moves to the archived customers. Until it's restored, it can't be chosen for sales orders, and its contacts and addresses can't be added, changed or removed. Its contacts and addresses are kept and come back with it. Sales orders and invoices that already name it keep showing it.",
+  confirm: 'Delete customer',
+  cancel: 'Cancel',
+  /**
+   * ST-9a/ST-9b: after a business-rule refusal (BK-46's four, R7) or a 404, the Delete button is removed and only this
+   * remains. A 403 and an interrupted press keep Delete customer (DeleteDialog's default). Never set
+   * `finalWhenInterrupted`, or `interrupted` becomes false.
+   */
+  close: 'Close',
+  /**
+   * After a 204 whose re-read is archived, or whose re-read failed other than by a 403/404 swap (then with
+   * `CUSTOMER_PAGE.rereadFailed`, S-2). On a swap nothing is said (Q-UX-A).
+   */
+  after: (code: string) => `${code} was deleted. It's now in the archived customers.`,
+  /** S-2: after a 204 whose re-read commits a LIVE customer (restored in between). REPLACES `after` for that case only. */
+  afterRestored: (code: string) => `${code} was deleted, and has since been restored.`,
+  /**
+   * The dialog keeps Delete customer after an interrupted press. A repeat after a delete that did commit answers R7, the
+   * server's "already archived" sentence, shown as sent under **Not deleted** (the family shape).
+   */
+  interrupted: (code: string) => `We can't tell whether ${code} was deleted. Press Delete customer to try again.`,
 } as const;
 
 /**

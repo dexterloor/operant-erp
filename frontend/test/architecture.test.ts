@@ -908,7 +908,8 @@ describe('architecture — the customers refusal constants: importers and action
       // Customers C-4a: the map now holds CONTACT_ADD_REFUSAL, so the unmapped-name case used C-4b's CONTACT_REMOVE_REFUSAL;
       // C-4b maps that one, so the case used C-5's ADDRESS_ADD_REFUSAL (C-4a progress D-1); C-5a maps that one, so the
       // case used C-5b's ADDRESS_REMOVE_REFUSAL (C-4b progress Owed); C-5b maps that one, so the case uses a name no commit
-      // has built, CUSTOMER_DELETE_REFUSAL (C-6's Delete customer may take it; it moves again then).
+      // has built, CUSTOMER_DELETE_REFUSAL (C-6's Delete customer compares no customer refusal constant, so the name stays
+      // unbuilt and this control stays valid).
       { file: CUSTOMERS_WIRED, source: "import { CUSTOMER_SAVE_REFUSAL, CUSTOMER_DELETE_REFUSAL } from '../api/customers';\nexport function contactCreate() { return CUSTOMER_SAVE_REFUSAL.archived; }\nexport function customerSave() { return CUSTOMER_DELETE_REFUSAL.archived; }\nfunction customerSave2() { return 1; }\nconst helper = () => CUSTOMER_SAVE_REFUSAL;\ntype T = typeof CUSTOMER_SAVE_REFUSAL;" },
       { file: CUSTOMERS_WIRED, source: "import { CUSTOMER_SAVE_REFUSAL } from '../api/customers';\nfunction customerSave() { return CUSTOMER_SAVE_REFUSAL; }" },
       // Commit RED M-2: wired.ts may not launder a constant (alias, export *, namespace, a re-export, a dynamic load), and a
@@ -983,7 +984,7 @@ describe('architecture — the customers refusal constants: importers and action
 // ---------------------------------------------------------------------------------------------------------------------
 
 const PROBLEMS_API = 'src/lib/api/problems';
-const CUSTOMER_P1_ACTIONS: readonly string[] = ['contactDelete', 'addressDelete'];
+const CUSTOMER_P1_ACTIONS: readonly string[] = ['contactDelete', 'addressDelete', 'customerDelete'];
 const isProblemsApi = (file: string, spec: string) => moduleOf(file, spec) === PROBLEMS_API;
 
 /** P-2: every breach of the `CUSTOMER_P1_ACTIONS` pin in `wired.ts`, plus, per listed action, the references made inside it. */
@@ -1051,7 +1052,8 @@ describe('architecture — the customers platform rule: only the listed Remove a
       { file: CUSTOMERS_WIRED, source: "import { PLATFORM_REFUSAL } from '../api/problems';\nexport function contactDelete() { return async (r: { rule: string }) => r.rule === PLATFORM_REFUSAL.contention; }" },
     ];
     // Customers C-5b: the list gains addressDelete, which this planted file does not hold (0 references, no violation).
-    expect(customerP1Violations(planted, CUSTOMER_P1_ACTIONS)).toEqual({ violations: [], references: { contactDelete: 1, addressDelete: 0 } });
+    // Customers C-6: the list gains customerDelete (Delete customer's P1, the supplierDelete shape), likewise not held here.
+    expect(customerP1Violations(planted, CUSTOMER_P1_ACTIONS)).toEqual({ violations: [], references: { contactDelete: 1, addressDelete: 0, customerDelete: 0 } });
   });
 
   it('planted: each laundering and placement breach goes red with its own message, P-1\'s green control included', () => {
@@ -5859,5 +5861,148 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     const formless = real.filter((f) => f.file !== FULFIL_FORM_FILE);
     expect(fulfilFormOwed([...formless, { file: 'src/lib/sales/wired.ts', source: "export const s = (caller: any) => caller.call('CreateFulfilment', {}, {});" }])).toBe(true);
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R10-8 sites (customers C-6: c6-delete-takeover-design.md Revision 1 — FINAL R1-3, as fixed by
+// c6-delete-takeover-final-red.md M-1 and L-6): the registration pin that replaces R10-8's old trigger (d) "the next record
+// page that copies `closeDelete`". Every record page that can delete through the shared dialog AND swap its view is listed
+// in `R10_8_RECORD_PAGES` with the wired test that holds its R10-8 describe ("… its own re-read hides the record …"); the
+// derived set is the files under `src/app/(app)/` whose source imports `@/components/records/DeleteDialog` and contains
+// `setSwap(`. For each registered page:
+// (1) the derived set equals the keys;
+// (2) its mapped test file holds a `describe(` (never `describe.skip(` / `describe.only(`) whose title contains
+//     "its own re-read hides the record";
+// (3) that file holds no `.skip(`, `.only(` or `.todo(` anywhere (file-wide, stricter than "within that describe");
+// (4) that file renders the page (`<` + its component name);
+// (5) close shape: the page has exactly one line `const closeDelete = async (`, closed by the next line that is exactly
+//     `  };`; its first statement is the literal `flushSync(() => setDeleting(false));`; its `deleted` block is the lines
+//     strictly between the line `    if (deleted) {` and the next line that is exactly `    }`, and within that block only
+//     `h1.current?.focus();`, `announce(`, `router.refresh();` and `return;` each occur, at strictly increasing first
+//     offsets. A page missing either bound fails with the (d) message; it is never skipped;
+// (6) anti-vacuity: the derived set holds `ItemPage.tsx`, and the describe regex and the import test each match a file.
+// Limits (docblock, R1-3 item 5): the pin checks that the describe exists, not what it asserts. It is name- and
+// literal-shaped: a page that swaps through another setter name, or renders its own delete dialog (e.g. a `RolePage` Delete
+// through an admin dialog, R8-3), is invisible to it. A Delete that navigates away without a swap is outside the derived
+// set; its commit RED applies (d) by hand. Line-delete sites are not covered (S-4 carries its own R10-8 line describe).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const R10_8_RECORD_PAGES = {
+  'src/app/(app)/items/[id]/ItemPage.tsx': 'test/wired/item-delete.test.tsx',
+  'src/app/(app)/warehouses/[id]/WarehousePage.tsx': 'test/wired/warehouse-delete.test.tsx',
+  'src/app/(app)/suppliers/[id]/SupplierPage.tsx': 'test/wired/supplier-delete.test.tsx',
+  'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx': 'test/wired/purchase-order-delete.test.tsx',
+  'src/app/(app)/customers/[id]/CustomerPage.tsx': 'test/wired/customer-delete.test.tsx',
+} as const;
+const R10_8_DESCRIBE = /\bdescribe\(\s*(['"`])[^'"`]*its own re-read hides the record/;
+const R10_8_IMPORT = /from\s+['"]@\/components\/records\/DeleteDialog['"]/;
+const R10_8_MESSAGE =
+  "R10-8 (d): before registering, check that this page's Delete close takes `closeDelete`'s `deleted` branch as it is (one `flushSync` close → h1 focus → announce → one refresh). If it does not, (d) fires: re-design from `c6-delete-takeover-design.md` §3, do not edit this pin.";
+const R10_8_DELETED_ORDER = ['h1.current?.focus();', 'announce(', 'router.refresh();', 'return;'] as const;
+
+/** The R10-8 derived set: record pages that import the shared Delete dialog and swap their view. */
+const r10_8Derived = (files: readonly SourceFile[]): string[] => files.filter((f) => f.file.startsWith('src/app/(app)/') && R10_8_IMPORT.test(f.source) && f.source.includes('setSwap(')).map((f) => f.file);
+
+/** Assertion (5): every breach of the close shape in one page's source (empty when it holds). */
+function r10_8CloseShape(source: string): string[] {
+  const lines = source.split('\n');
+  const starts = lines.flatMap((l, i) => (l.trimStart().startsWith('const closeDelete = async (') ? [i] : []));
+  if (starts.length !== 1) return [`${starts.length} \`const closeDelete = async (\` lines, not exactly one`];
+  const start = starts[0]!;
+  const end = lines.findIndex((l, i) => i > start && l === '  };');
+  if (end < 0) return ['no line `  };` closes `closeDelete`'];
+  const body = lines.slice(start + 1, end);
+  const out: string[] = [];
+  const first = body.find((l) => l.trim() !== '');
+  if (first?.trim() !== 'flushSync(() => setDeleting(false));') out.push(`its first statement is not \`flushSync(() => setDeleting(false));\` (it is \`${first?.trim() ?? ''}\`)`);
+  const open = body.findIndex((l) => l === '    if (deleted) {');
+  const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l === '    }');
+  if (open < 0 || close < 0) return [...out, 'no `    if (deleted) {` … `    }` block'];
+  const block = body.slice(open + 1, close).join('\n');
+  let last = -1;
+  for (const token of R10_8_DELETED_ORDER) {
+    const at = block.indexOf(token);
+    if (at < 0) out.push(`its \`deleted\` block has no \`${token}\``);
+    else if (at <= last) out.push(`its \`deleted\` block has \`${token}\` out of order (focus → announce → refresh → return)`);
+    else last = at;
+  }
+  return out;
+}
+
+/** Assertions (1)–(5) over a tree and a registry: every breach, each with the file it is about. */
+function r10_8Violations(files: readonly SourceFile[], registry: Readonly<Record<string, string>>): Violation[] {
+  const v: Violation[] = [];
+  const derived = r10_8Derived(files);
+  for (const f of derived) if (!(f in registry)) v.push({ file: f, detail: `imports the shared DeleteDialog and calls setSwap( but is not in R10_8_RECORD_PAGES. ${R10_8_MESSAGE}` });
+  for (const f of Object.keys(registry)) if (!derived.includes(f)) v.push({ file: f, detail: 'is in R10_8_RECORD_PAGES but no longer imports the shared DeleteDialog and calls setSwap(' });
+  const byFile = new Map(files.map((f) => [f.file, f.source]));
+  for (const [pageFile, testFile] of Object.entries(registry)) {
+    const page = byFile.get(pageFile);
+    const test = byFile.get(testFile);
+    if (test === undefined) v.push({ file: testFile, detail: `the R10-8 test of ${pageFile} does not exist` });
+    else {
+      if (!R10_8_DESCRIBE.test(test)) v.push({ file: testFile, detail: "has no un-skipped `describe(` whose title holds \"its own re-read hides the record\"" });
+      for (const m of ['.skip(', '.only(', '.todo(']) if (test.includes(m)) v.push({ file: testFile, detail: `holds \`${m}\`` });
+      const component = path.posix.basename(pageFile, '.tsx');
+      if (!test.includes(`<${component}`)) v.push({ file: testFile, detail: `does not render <${component}` });
+    }
+    if (page !== undefined) for (const b of r10_8CloseShape(page)) v.push({ file: pageFile, detail: `closeDelete: ${b}. ${R10_8_MESSAGE}` });
+  }
+  return v;
+}
+
+describe('architecture — R10-8 record-page delete close (customers C-6, R1-3)', () => {
+  it('R10-8 sites: every record page that deletes and swaps is registered, has its describe, and keeps the close shape', () => {
+    const real = [...walk('src'), ...walk('test')];
+    // (6) anti-vacuity first: the derivation and the describe regex each find something real.
+    expect(r10_8Derived(real)).toContain('src/app/(app)/items/[id]/ItemPage.tsx');
+    expect(real.filter((f) => R10_8_DESCRIBE.test(f.source)).length).toBeGreaterThan(0);
+    expect(real.filter((f) => R10_8_IMPORT.test(f.source)).length).toBeGreaterThan(0);
+    // (1)–(5) on the real tree.
+    expect(r10_8Violations(real, R10_8_RECORD_PAGES)).toEqual([]);
+    expect([...r10_8Derived(real)].sort()).toEqual(Object.keys(R10_8_RECORD_PAGES).sort());
+
+    // Planted controls, each red with its own breach (the guard is a pure function over {file, source}).
+    const pageOk = [
+      "import { DeleteDialog } from '@/components/records/DeleteDialog';",
+      'export function P() {',
+      "  const [swap, setSwap] = useState(null); setSwap('x');",
+      '  const closeDelete = async ({ deleted }) => {',
+      '    flushSync(() => setDeleting(false));',
+      '    if (deleted) {',
+      '      h1.current?.focus();',
+      "      announce('After');",
+      '      router.refresh();',
+      '      return;',
+      '    }',
+      '    if (!reread) return;',
+      '    h1.current?.focus();',
+      '    router.refresh();',
+      '  };',
+      '}',
+    ].join('\n');
+    const testOk = "describe('Delete p — its own re-read hides the record (delete-swap, branch A1)', () => { render(<P />); });";
+    const P = 'src/app/(app)/p/[id]/P.tsx';
+    const T = 'test/wired/p-delete.test.tsx';
+    const reg = { [P]: T };
+    const run = (page: string, test: string, registry: Record<string, string> = reg) => r10_8Violations([{ file: P, source: page }, { file: T, source: test }], registry).map((x) => x.detail);
+    expect(run(pageOk, testOk)).toEqual([]);
+    // (1) unregistered (MC-P2's shape) and registered-but-not-derived.
+    expect(run(pageOk, testOk, {})[0]).toMatch(/^imports the shared DeleteDialog and calls setSwap\( but is not in R10_8_RECORD_PAGES\. R10-8 \(d\)/);
+    expect(run(pageOk.replace("setSwap('x')", "setView('x')"), testOk)).toEqual(['is in R10_8_RECORD_PAGES but no longer imports the shared DeleteDialog and calls setSwap(']);
+    // (2) the title gone (MC-P1) / (2)+(3) skipped (MC-P4) / (3) a `.todo(` elsewhere / (4) the page not rendered.
+    expect(run(pageOk, testOk.replace('its own re-read hides the record', 'its re-read'))).toEqual(["has no un-skipped `describe(` whose title holds \"its own re-read hides the record\""]);
+    expect(run(pageOk, testOk.replace('describe(', 'describe.skip('))).toEqual(["has no un-skipped `describe(` whose title holds \"its own re-read hides the record\"", 'holds `.skip(`']);
+    expect(run(pageOk, `${testOk}\nit.todo('x');`)).toEqual(['holds `.todo(`']);
+    expect(run(pageOk, testOk.replace('<P />', '<Q />'))).toEqual(['does not render <P']);
+    // (5) the close made plain (MC-0's shape), refresh before announce (MC-P3), the deleted branch's return dropped (MC-P5,
+    // final RED M-1: the next line `    if (!reread) return;` must not satisfy it), and a missing bound.
+    const close = (bad: string) => run(bad, testOk).map((d) => d.replace(` ${R10_8_MESSAGE}`, ''));
+    expect(close(pageOk.replace('    flushSync(() => setDeleting(false));', '    setDeleting(false);'))).toEqual(['closeDelete: its first statement is not `flushSync(() => setDeleting(false));` (it is `setDeleting(false);`).']);
+    expect(close(pageOk.replace("      announce('After');\n      router.refresh();", "      router.refresh();\n      announce('After');"))).toEqual(['closeDelete: its `deleted` block has `router.refresh();` out of order (focus → announce → refresh → return).']);
+    expect(close(pageOk.replace('      return;\n    }', '    }'))).toEqual(['closeDelete: its `deleted` block has no `return;`.']);
+    expect(close(pageOk.replace('  };\n}', '}'))).toEqual(['closeDelete: no line `  };` closes `closeDelete`.']);
+    expect(close(pageOk.replace('  const closeDelete = async ({ deleted }) => {', '  const settle = async ({ deleted }) => {'))).toEqual(['closeDelete: 0 `const closeDelete = async (` lines, not exactly one.']);
   });
 });

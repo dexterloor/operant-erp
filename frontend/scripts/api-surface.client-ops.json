@@ -17,6 +17,7 @@
   "CreateSupplier",
   "CreateSupplierProduct",
   "CreateWarehouse",
+  "DeleteCustomer",
   "DeleteCustomerAddress",
   "DeleteCustomerContact",
   "DeleteItem",

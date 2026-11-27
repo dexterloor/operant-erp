@@ -203,6 +203,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.create'],
     },
   },
+  DeleteCustomer: {
+    method: 'DELETE',
+    template: '/api/v1/customers/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['customer.delete'],
+    },
+  },
   DeleteCustomerAddress: {
     method: 'DELETE',
     template: '/api/v1/customers/{id}/addresses/{addressId}',

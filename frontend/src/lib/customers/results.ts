@@ -2,7 +2,7 @@
 // shared kinds in `lib/results.ts`. Framework-free (architecture.test.ts). A thrown action is treated as `unreachable`.
 
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '../api/customers';
-import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
+import type { Contention, DeleteResult, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
  * The customer page's editable fields, in screen order (the first field with a sentence takes focus, and `fieldErrorsFrom`
@@ -30,12 +30,15 @@ export type CustomerChange = Partial<Pick<UpdateCustomerInput, CustomerField>>;
  * - `archived-at-save`: refused `customer.is_archived`, and the re-read failed: **Not saved** + `archivedAtSave` (K-17);
  *   the page shows its region error with Retry; the edits stay.
  * - `refused`: any other refusal whose re-read is live or failed, shown as sent (or `REFUSED_WITHOUT_MESSAGE`).
+ * `sentAsOf` (C-6, `c6-delete-takeover-design.md` R1-1 item 3, the `SaveSupplierResult` shape) is the stamp taken when the
+ * PATCH was sent: the page drops `saved`'s sentence and `refused-archived`'s banner when a 204 of the person's own Delete
+ * customer arrived after it (the items UX ruling M-3 / T-17).
  */
 export type SaveCustomerResult =
-  | { kind: 'saved'; customer: Customer }
+  | { kind: 'saved'; customer: Customer; sentAsOf: number }
   | SharedName
   | { kind: 'invalid'; fieldErrors: FieldErrors<CustomerField>; formErrors: string[] }
-  | { kind: 'refused-archived'; message: string | null }
+  | { kind: 'refused-archived'; message: string | null; sentAsOf: number }
   | { kind: 'archived-then-restored' }
   | { kind: 'archived-at-save' }
   | Refused
@@ -74,6 +77,13 @@ export type SaveCustomerAction = (changes: CustomerChange, allowSharedName?: boo
 export type RestoreCustomerResult = RestoreResult<{ customer: Customer }> | SharedName;
 export type RestoreCustomerAction = () => Promise<RestoreCustomerResult>;
 export type ResendCustomerRestore = () => Promise<RestoreResult<{ customer: Customer }>>;
+
+/**
+ * `DELETE /customers/{id}` (Customers C-6; the `DeleteSupplierAction` shape): the shared `DeleteResult`. `deleted` resolves
+ * after the re-read has been committed, or reported to the page. P1 is `contention` (Delete customer stays); any other 409
+ * (BK-46's four open-work sentences, R7 already archived) is `refused` as sent, Close only.
+ */
+export type DeleteCustomerAction = () => Promise<DeleteResult>;
 
 /**
  * `/customers/new`'s fields, in screen order (Customers C-3, D-11: the record page's order; the first field with a 422
