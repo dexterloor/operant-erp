@@ -270,7 +270,9 @@ export type ReceiveRowField = 'quantity' | 'storage_location_id';
  * and the order as re-read after it (`null` when that re-read failed: the arrival sentence then drops its status sentence).
  * `invalid` a 422: each violation keyed by its REQUEST index as served, the digits of `/lines/{i}/…` (a string: no number
  * parse in this family, the quantity scan; the form maps the index back to its row, M-6),
- * anything else in `formErrors`. `over-received` (R1): the lines and the order as re-read, the server's sentence kept.
+ * anything else in `formErrors`. `over-received` (R1): the order line number the served sentence names (its digits, by the
+ * anchored pattern) or null, with the lines and the order as re-read, or neither when that re-read failed or was not the whole
+ * set. The served sentence is never carried: its figures have no unit (owner D3; notice N-19, 2026-11-27).
  * `on-hand-too-large` (R3): the order line number named by the served sentence (its digits), or null. `order-changed` (R6 and any other refusal
  * whose re-read shows an order nothing can be received on). `refused` any other 409, as sent. `earlier-recorded` (GR-2 H-1): a
  * 409 `idempotency-key-conflict` on the held key — an earlier attempt from this page was recorded — with the order and lines
@@ -280,7 +282,8 @@ export type ReceiveRowField = 'quantity' | 'storage_location_id';
 export type ReceiveResult =
   | { kind: 'recorded'; receipt: GoodsReceipt; order: PurchaseOrder | null }
   | { kind: 'invalid'; rows: ReadonlyMap<string, Partial<Record<ReceiveRowField, string>>>; formErrors: string[] }
-  | { kind: 'over-received'; message: string; order: PurchaseOrder; lines: PurchaseOrderLine[] }
+  | { kind: 'over-received'; lineNumber: string | null; order: PurchaseOrder; lines: PurchaseOrderLine[] }
+  | { kind: 'over-received'; lineNumber: string | null; order: null; lines: null }
   | { kind: 'on-hand-too-large'; lineNumber: string | null }
   | { kind: 'order-changed'; order: PurchaseOrder }
   | { kind: 'earlier-recorded'; order: PurchaseOrder; lines: PurchaseOrderLine[] }

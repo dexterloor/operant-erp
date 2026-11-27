@@ -962,9 +962,17 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * **What it cannot check, and says so.** R1 (the screen shows on-hand per bin, never an available figure) and
      * B1N-12 (after a CreateFulfilment 201 the screen shows the order's resulting status) are not mechanically
      * checkable; they travel in the failure message. A stub page that names `GetPickList` satisfies the
-     * implication, and nothing here stops that — the same residual the sibling pins carry. The second real-tree
-     * control below is what forces a person to look: the day either antecedent becomes true, that control goes
-     * red, and the commit that turns it green must state that R1 and B1N-12 were checked by hand.
+     * implication, and nothing here stops that — the same residual the sibling pins carry.
+     *
+     * **The pin (from the merge that brought S-1a and S-1b into main).** The "trigger still false" control that
+     * used to close this method was removed in that merge: S-1a (`485cca5`) hand-checked R1 on the read-only pick
+     * screen, and S-1b (`6f665cc`) hand-checked B1N-12 when it added Ship. Its place is taken by an exact pin of the
+     * trigger lines ({@see self::pickRouteCarryTriggers()}, {@see self::PICK_PIN}), copied from the frontend twin's
+     * `PICK_PIN` and its rule, byte for byte. Any commit that adds or removes a trigger line moves the pin in both
+     * twins deliberately and re-states R1. The pin's message is {@see self::PICK_PIN_PREAMBLE} then the message
+     * below, joined only inside the assertion. The G-47 and G-51 pins were re-checked at this merge and do not move
+     * (no S-1 line names their tokens). The ship-form implication the twin runs once a page other than the fulfil
+     * page is served at `/sales-orders` or below is {@see self::noSalesOrderPageShipsBeforeTheShipForm()}.
      *
      * **Routes the URL model cannot see, and how each is held (twin RED M-2, 2026-11-03).** A page whose first
      * URL segment is dynamic (`[x]`, `[...x]`, `[[...x]]` at the app root) can serve `/sales-orders` while its URL
@@ -983,7 +991,10 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * **Where it runs.** This is the merge-time backstop: it fires when the frontend reaches main, not when the
      * frontend commits. Its twin runs on every frontend gate: `frontend/test/architecture.test.ts`, block "FE-R2"
      * (landed `f199cee`, merged at `af08775`). Keep this one after the twin exists. A merge into main confirms by
-     * hand that the twin still exists and that its suite ran green at the merged head (no byte-parity check: R-5).
+     * hand that the twin still exists and that its suite ran green at the merged head. From S-1a the twin's FE-R2
+     * pick-pin block holds its `PICK_ROUTE_MESSAGE` equal to `$message` below byte for byte on every frontend gate,
+     * reading this file; the rule, its controls and the preamble are compared by commit review (the preamble is
+     * copied by hand).
      *
      * **The operator's way in (BK-21, 2026-11-05; owner D-5 of 2026-11-03, N-2).** When the check is due it also
      * demands (i) that the generated spec carries {@see self::QUEUE_OPERATION_ID}, keyed on the `operationId` and never
@@ -1079,6 +1090,27 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             'Planted control: the dynamic-first-segment refusal does not catch exactly the three root dynamic pages.');
         self::assertSame(['(app)/[module]/page.tsx', '(app)/[[...all]]/page.tsx'], self::dynamicRootPages($dynamic, ['[...slug]/page.tsx']),
             'Planted control: the dynamic-first-segment allow-list does not let an allowed page through.');
+        // Planted pin controls (the twin's order plant, byte for byte, plus two of this file's own): pages in byte order,
+        // then sources in byte order and token order (`generated/` skipped), then client ops in token order; the pages
+        // passed reversed (P-ORDER, so a dropped page sort cannot survive); and a whole-word token.
+        self::assertSame([
+            'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+            'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+            'src/a.ts names GetPickList outside src/generated/',
+            'src/z.ts names CreateFulfilment outside src/generated/',
+            'src/z.ts names GetPickList outside src/generated/',
+            self::CLIENT_OPS_FILE.' wires CreateFulfilment for the browser',
+            self::CLIENT_OPS_FILE.' wires GetPickList for the browser',
+        ], self::pickRouteCarryTriggers(['(app)/sales-orders/[id]/fulfil/page.tsx', '(app)/sales-orders/page.tsx'],
+            ['z.ts' => 'GetPickList CreateFulfilment', 'a.ts' => 'GetPickList', 'generated/x.ts' => 'GetPickList'], ['GetPickList', 'CreateFulfilment']),
+            'Planted control: the pin lines are not in the twin\'s order (pages, sources, client ops; byte order; token order).');
+        self::assertSame([
+            'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+            'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+        ], self::pickRouteCarryTriggers(['(app)/sales-orders/page.tsx', '(app)/sales-orders/[id]/fulfil/page.tsx'], [], []),
+            'Planted control (P-ORDER): pages given in reverse byte order come out unsorted, so the pin depends on the walk order.');
+        self::assertSame([], self::pickRouteCarryTriggers([], ['lib/x.ts' => 'GetPickListRow CreateFulfilmentInput'], []),
+            'Planted control: a longer identifier counts as a trigger token, so the pin lines are not the twin\'s (whole word).');
 
         ['pages' => $pages, 'sources' => $sources] = self::frontendTree();
         // BK-21 real-tree control (design R4, L-5): the source map keys a page file as `app/<page>`, so consequent (ii)'s
@@ -1093,40 +1125,41 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             'Positive control: frontend/src/generated/ no longer names GetPickList or CreateFulfilment, so excluding it proves '
             .'nothing about where the boundary is. Re-derive the token or the folder.');
 
-        $message = "V2-S-1b clause 5's FRONTEND half is owed (owner ruling R8, 2026-09-22; trigger re-anchored by the owner on\n"
-            ."2026-11-03, docs/design/fe-merge-r8-ruling.md: a page at /sales-orders or below, or frontend source outside\n"
-            ."src/generated/ naming CreateFulfilment or GetPickList; owner FE + UX).\n\n"
+        $message = "V2-S-1b clause 5's FRONTEND half is met in code from S-1a and S-1b, brought into main by the merge of c4d5ab4\n"
+            ."(owner ruling R8, 2026-09-22; trigger re-anchored by the owner on 2026-11-03, docs/design/fe-merge-r8-ruling.md:\n"
+            ."a page at /sales-orders or below, or frontend source outside src/generated/ naming CreateFulfilment or\n"
+            ."GetPickList; owner FE + UX). This check keeps it met: the trigger lines are pinned in both twins.\n\n"
             ."  - The pick screen lives on `/sales-orders/[id]/fulfil` -- the action on the parent order (IA N-3/N-8,\n"
             ."    N-8a), not a standalone `/new` route -- and consumes `GET /api/v1/sales-orders/{id}/pick-list`.\n"
-            ."  - B1N-12 (UX): after a CreateFulfilment 201 the screen shows the order's current status (re-read the\n"
-            ."    pick list: `status` is on it), or FLOWS F-5 step 6 is rewritten.\n"
-            ."  - docs/ux/FLOWS.md F-5 (UX, 2026-11-03) now holds the corrected gate and step 6's recommendation: after\n"
-            ."    the 201, re-read the pick list and say \"The order is now partly shipped / fully shipped / cancelled\";\n"
-            ."    if the re-read fails, keep the shipment's success message and say the status could not be loaded.\n"
-            ."    TO CONFIRM FE-LEAD.\n"
+            ."  - B1N-12 (UX): after a CreateFulfilment 201 the screen re-reads the pick list and says \"The order is now\n"
+            ."    partly shipped / fully shipped / cancelled\"; if the re-read fails it keeps the shipment's success\n"
+            ."    message and says the status could not be loaded (docs/ux/FLOWS.md F-5 step 6).\n"
             ."  - The pick read shows on-hand per candidate bin, never an available figure (owner ruling R1).\n"
             ."  - The operator's way in (BK-21; D-5, N-7): a page at exactly /pick-queue (its own Sales nav item, gated\n"
-            ."    fulfilment.create) lists ListPickQueueEntries; a row opens the fulfil page only for a viewer who may open\n"
-            ."    it (GetPickList); the fulfil page gates on GetPickList; its back link goes first to where the person came\n"
-            ."    from (the queue, the order or the fulfilments list) if that page is built and they may still open it,\n"
-            ."    else three-way -- GetSalesOrder -> the order, else the queue operation -> the queue, else /fulfilments if\n"
-            ."    permitted, else none (D-5 as refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md).\n"
-            ."Do this in the commit that builds the screen, then move this test deliberately. Until then V2-S-1b is\n"
-            ."shipped IN PART and must not be called discharged.";
+            ."    fulfilment.create) lists ListPickQueueEntries; a row opens the fulfil page only for a viewer who passes\n"
+            ."    FULFIL_GATES (GetPickList and GetItem); the fulfil page gates on FULFIL_GATES; its back link goes first to\n"
+            ."    where the person came from (the queue, the order or the fulfilments list) if that page is built and they\n"
+            ."    may still open it, else three-way -- ORDER_GATES (GetSalesOrder and GetItem) with the order page built ->\n"
+            ."    the order, else the queue operation -> the queue, else /fulfilments if permitted, else none (D-5 as\n"
+            ."    refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md; sales-plan.md M-2).\n"
+            ."The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n"
+            ."render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n"
+            ."trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n"
+            ."not be called discharged.";
 
         $defects = self::pickRouteCarryDefects($pages, $sources, $specOperationIds);
         self::assertSame([], $defects, "  ".implode("\n  ", $defects)."\n\n".$message);
 
-        // The second real-tree control: while neither antecedent holds, the implication above is vacuous on the real
-        // tree. The day one does, the screen is being built -- R1 and B1N-12 cannot be checked here, so a person must.
-        self::assertFalse(self::pickRouteCarryIsDue($pages, $sources),
-            "The pick screen's trigger is now TRUE on the real tree and the implication above holds -- the screen is being\n"
-            ."built. R1 and B1N-12 cannot be checked mechanically: check both by hand against the screen, say so in the\n"
-            ."commit, and only then remove this control in that commit.\n"
-            ."The frontend twin carries the same control (frontend/test/architecture.test.ts, FE-R2: \"the trigger is\n"
-            ."still false on the real tree (remove only in the pick screen's commit, after the hand check)\"). It moves in\n"
-            ."the frontend commit that builds the screen; this one moves in the merge that brings that commit to main,\n"
-            ."citing that commit's hand check.\n\n".$message);
+        // The pin (replaces the "trigger still false" control, removed at the merge after S-1a's R1 and S-1b's B1N-12
+        // hand checks): the real tree's trigger lines equal the twin's PICK_PIN exactly.
+        $opsFile = \dirname(__DIR__, 3).'/frontend/'.self::CLIENT_OPS_FILE;
+        self::assertFileExists($opsFile, 'Positive control: the client wiring list moved, so the pin\'s client-ops lines read nothing.');
+        $clientOps = json_decode((string) file_get_contents($opsFile), true);
+        self::assertIsArray($clientOps, 'Positive control: the client wiring list is not a JSON list, so the pin\'s client-ops lines read nothing.');
+        self::assertContains('ListUsers', $clientOps, 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list the pin means.');
+        $pinMessage = self::PICK_PIN_PREAMBLE."\n\n".$message;
+        self::assertStringStartsWith(self::PICK_PIN_PREAMBLE."\n\n", $pinMessage, 'The pin message lost its preamble.');
+        self::assertSame(self::PICK_PIN, self::pickRouteCarryTriggers($pages, $sources, $clientOps), $pinMessage);
     }
 
     /** BK-21: the queue's `operationId` (consequent (i)) and the token its page names (consequent (ii)). */
@@ -1226,6 +1259,277 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         }
 
         return $defects;
+    }
+
+    /**
+     * The pin's preamble, copied by hand from the frontend twin's `PICK_PIN_PREAMBLE` (no parity test holds it; commit
+     * review does). It names the S-1a commit by its subject, as the twin's does.
+     */
+    private const PICK_PIN_PREAMBLE = 'From S-1a (the commit "Show the orders waiting to be picked, and a read-only pick list for each", R1 hand-checked) the pick screen is built; S-1b added Ship, where B1N-12 was hand-checked.';
+
+    /** The two tokens of the trigger lines, in this order (the twin's `PICK_TRIGGER_TOKENS`). */
+    private const PICK_TRIGGER_TOKENS = ['CreateFulfilment', 'GetPickList'];
+
+    /**
+     * The pin: the real tree's trigger lines, equal to the frontend twin's `PICK_PIN` byte for byte. Set at the merge
+     * that brought S-1a (`485cca5`) and S-1b (`6f665cc`) into main; a commit that adds or removes a line moves both.
+     *
+     * @var list<string>
+     */
+    private const PICK_PIN = [
+        'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+        'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+        'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+        'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
+        'src/lib/api/sales.ts names GetPickList outside src/generated/',
+        'src/lib/sales/load.ts names GetPickList outside src/generated/',
+        'src/lib/sales/results.ts names GetPickList outside src/generated/',
+        'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
+        'src/lib/sales/wired.ts names GetPickList outside src/generated/',
+        'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+        'scripts/api-surface.client-ops.json wires GetPickList for the browser',
+    ];
+
+    /**
+     * One line per reason the pick screen's trigger holds, in the twin's order (`pickRouteTriggers`): pages served at
+     * `/sales-orders` or below (byte order), then sources outside `src/generated/` (byte order, token order; whole
+     * word, comments included), then the client wiring list (token order). Each line is the twin's, byte for byte.
+     *
+     * @param list<string>          $pages     files relative to `frontend/src/app`
+     * @param array<string, string> $sources   contents keyed by path relative to `frontend/src`
+     * @param list<mixed>           $clientOps operationIds in the client wiring list
+     *
+     * @return list<string>
+     */
+    private static function pickRouteCarryTriggers(array $pages, array $sources, array $clientOps): array
+    {
+        $lines = [];
+        $salesPages = array_values(array_filter($pages, static function (string $page): bool {
+            $url = self::frontendPageUrl($page);
+
+            return null !== $url && ('/sales-orders' === $url || str_starts_with($url, '/sales-orders/'));
+        }));
+        sort($salesPages, \SORT_STRING);
+        foreach ($salesPages as $page) {
+            $lines[] = \sprintf('the frontend serves a page at %s (src/app/%s)', self::frontendPageUrl($page), $page);
+        }
+        ksort($sources, \SORT_STRING);
+        foreach ($sources as $path => $text) {
+            if (str_starts_with((string) $path, 'generated/')) {
+                continue;
+            }
+            foreach (self::PICK_TRIGGER_TOKENS as $token) {
+                if (1 === preg_match('/\b'.$token.'\b/', $text)) {
+                    $lines[] = \sprintf('src/%s names %s outside src/generated/', $path, $token);
+                }
+            }
+        }
+        foreach (self::PICK_TRIGGER_TOKENS as $token) {
+            if (\in_array($token, $clientOps, true)) {
+                $lines[] = self::CLIENT_OPS_FILE.' wires '.$token.' for the browser';
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * **The ship-form implication (the twin's FE-R2 M-4, ported at the merge that brought S-1b into main).** Once a page
+     * other than the fulfil page is served at `/sales-orders` or below (a trigger line names a page whose URL is not
+     * exactly `/sales-orders/[param]/fulfil`), the Ship form must already exist: (a) `src/components/sales/FulfilForm.tsx`
+     * names `CreateFulfilment`; (b) the client wiring list wires `CreateFulfilment`; (c-held) `src/lib/sales/wired.ts`
+     * sends `CreateFulfilment` under a held key; (c-reach) some file under the fulfil folder reaches `wired.ts`. The
+     * defect strings are the twin's, byte for byte. On the real tree the premise is false (only the fulfil page is
+     * served), so the check holds over nothing there; the second real-tree control plants an order page and requires the
+     * real S-1b files to meet every clause, so the check is not vacuous.
+     *
+     * **(c-held) is a text approximation of the twin's AST check (`heldKeyViolations`), fail-closed.** Comments are
+     * stripped (block, then line); an import must bind the unaliased name `heldKey` from a specifier that resolves to
+     * `lib/bff/heldKey.ts`; every `.call('CreateFulfilment', …)` must pass `idempotencyKey: <name>.key()`, and there must
+     * be at least one such call; each name must be bound by `const|let|var <name> = heldKey(`.
+     *
+     * **Stated differences from the twin.** (c-held) is text, not AST. It refuses an aliased import the twin accepts. It
+     * does not check that the holder is declared outside the sending function. It does not see a call through
+     * `caller.operation(…)`. Comment stripping also cuts a string literal holding `//` or `/*` (none in the real
+     * `wired.ts`). `[^;]*?` between the call and its key assumes the call holds no semicolon. The domain is
+     * {@see self::frontendTree()} (every file under `src/app`), so a `page.js`/`page.jsx` the twin's `walk('src')` does
+     * not see can make the premise true here only (fail-closed). Like the twin, it proves the held call exists and is
+     * reached from the fulfil folder, not that the form's button invokes it.
+     *
+     * **Planted controls, same test.** The base tree is the real tree minus `components/sales/FulfilForm.tsx`,
+     * `lib/sales/wired.ts` and everything under the fulfil folder, with the client wiring list minus `CreateFulfilment`
+     * (the twin's S-1a re-basing). Rows 1–6 are the twin's (same sources, same verdicts); rows 7–15 isolate the rules the
+     * text approximation adds. Planting a page adds it to the page list and to the source map as `app/<page>`.
+     */
+    #[Test]
+    public function noSalesOrderPageShipsBeforeTheShipForm(): void
+    {
+        ['pages' => $realPages, 'sources' => $realSources] = self::frontendTree();
+        $opsFile = \dirname(__DIR__, 3).'/frontend/'.self::CLIENT_OPS_FILE;
+        self::assertFileExists($opsFile, 'Positive control: the client wiring list moved, so clause (b) reads nothing.');
+        $realOps = json_decode((string) file_get_contents($opsFile), true);
+        self::assertIsArray($realOps, 'Positive control: the client wiring list is not a JSON list, so clause (b) reads nothing.');
+        self::assertContains('ListUsers', $realOps, 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list clause (b) means.');
+        self::assertNotSame('', $realSources[self::PICK_HELD_KEY_FILE] ?? '',
+            'Positive control: src/lib/bff/heldKey.ts is gone or empty, so (c-held)\'s import rule resolves to nothing.');
+
+        $fulfilDir = 'app/'.self::PICK_FULFIL_FOLDER.'/';
+        $basePages = array_values(array_filter($realPages, static fn (string $page): bool => !str_starts_with('app/'.$page, $fulfilDir)));
+        $baseSources = array_filter($realSources, static fn (string $path): bool => !str_starts_with($path, $fulfilDir)
+            && !\in_array($path, [self::PICK_FORM_FILE, self::PICK_WIRED_FILE], true), \ARRAY_FILTER_USE_KEY);
+        self::assertNotSame(\count($realPages), \count($basePages), 'Planted base: no page was removed from the fulfil folder; the re-basing reads nothing.');
+        $ops = array_values(array_filter($realOps, static fn (mixed $op): bool => 'CreateFulfilment' !== $op));
+        $withOps = [...$ops, 'CreateFulfilment'];
+
+        $none = 'export default function P() { return null; }';
+        $orderPage = [self::PICK_ORDER_PAGE => $none];
+        $fulfilPage = [self::PICK_FULFIL_FOLDER.'/page.tsx' => "import { ship } from '@/lib/sales/wired';\nexport default function P() { return ship; }"];
+        $fulfilAlone = [self::PICK_FULFIL_FOLDER.'/page.tsx' => $none];
+        $form = [self::PICK_FORM_FILE => "// the Ship form; its action calls CreateFulfilment through lib/sales/wired.ts\nexport function FulfilForm() { return null; }"];
+        $import = "import { heldKey } from '@/lib/bff/heldKey';\n";
+        $call = "export const ship = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() });";
+        $heldCall = $import."const held = heldKey();\n".$call;
+        $wired = static fn (string $text): array => [self::PICK_WIRED_FILE => $text];
+        $tree = static function (array $planted, array $sources) use ($basePages, $baseSources): array {
+            $pages = $basePages;
+            foreach ($planted as $page => $text) {
+                $pages[] = $page;
+                $sources['app/'.$page] = $text;
+            }
+
+            return [$pages, $sources + $baseSources];
+        };
+        $a = '(a) src/components/sales/FulfilForm.tsx is absent or does not name CreateFulfilment';
+        $b = '(b) the client-ops list does not wire CreateFulfilment';
+        $held = '(c) src/lib/sales/wired.ts has no held-key CreateFulfilment call';
+        $reach = '(c) no file under src/app/'.self::PICK_FULFIL_FOLDER.'/ reaches src/lib/sales/wired.ts';
+        $row2 = static fn (array $form, array $wiredFile) => [$orderPage + $fulfilPage, $form + $wiredFile];
+        $planted = [
+            '1: a /sales-orders page; CreateFulfilment named only in sales-orders/[id]/page.tsx' => [[self::PICK_ORDER_PAGE => "// CreateFulfilment\n".$none] + $fulfilPage, $wired('export const ship = null;'), $ops, [$a, $b, $held]],
+            '2: row 1\'s tree with all three clauses met' => [...$row2($form, $wired($heldCall)), $withOps, []],
+            '3: the fulfil page alone (S-1a)' => [$fulfilAlone, [], $ops, []],
+            '4: (a) and (b) met; wired.ts names CreateFulfilment only in a comment' => [...$row2($form, $wired("// CreateFulfilment\nexport const ship = null;")), $withOps, [$held]],
+            '5: (a) and (c) met; client-ops lacks CreateFulfilment' => [...$row2($form, $wired($heldCall)), $ops, [$b]],
+            '6: (a), (b) and the held call met; no file under the fulfil folder reaches wired.ts' => [$orderPage + $fulfilAlone, $form + $wired($heldCall), $withOps, [$reach]],
+            '7: row 2 without FulfilForm.tsx' => [...$row2([], $wired($heldCall)), $withOps, [$a]],
+            '8: an aliased import, and the holder bound by the alias' => [...$row2($form, $wired("import { heldKey as hk } from '@/lib/bff/heldKey';\nconst held = hk();\n".$call)), $withOps, [$held]],
+            '8b: an aliased import, and the holder bound by the bare name' => [...$row2($form, $wired("import { heldKey as hk } from '@/lib/bff/heldKey';\nconst held = heldKey();\n".$call)), $withOps, [$held]],
+            '9: the call passes a fresh key' => [...$row2($form, $wired($import."const held = heldKey();\nexport const ship = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: newKey() });")), $withOps, [$held]],
+            '10: the form names only a longer identifier' => [...$row2([self::PICK_FORM_FILE => 'export function FulfilForm() { return "CreateFulfilmentX"; }'], $wired($heldCall)), $withOps, [$a]],
+            '11: the holder is not bound by heldKey()' => [...$row2($form, $wired($import."const held = makeKey();\n".$call)), $withOps, [$held]],
+            '12: heldKey imported from another module' => [...$row2($form, $wired("import { heldKey } from '@/lib/other';\nconst held = heldKey();\n".$call)), $withOps, [$held]],
+            '13: a commented-out held call beside a live call with a fresh key' => [...$row2($form, $wired($import."const held = heldKey();\n// ".$call."\nexport const send = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: newKey() });")), $withOps, [$held]],
+            '13b: the only call is in a line comment' => [...$row2($form, $wired($import."const held = heldKey();\n// export const send = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() })\nexport const ship = null;")), $withOps, [$held]],
+            '13c: the only call is in a block comment' => [...$row2($form, $wired($import."const held = heldKey();\n/* export const send = (caller: any) => caller.call('CreateFulfilment', {}, {}, { idempotencyKey: held.key() }) */\nexport const ship = null;")), $withOps, [$held]],
+            '14: a second, unheld call' => [...$row2($form, $wired($heldCall."\nexport const again = (caller: any) => caller.call('CreateFulfilment', {}, {}, {});")), $withOps, [$held]],
+            '15: the import and the holder, but no call' => [...$row2($form, $wired($import."const held = heldKey();\nexport const ship = null;")), $withOps, [$held]],
+        ];
+        foreach ($planted as $name => [$plantedPages, $plantedSources, $plantedOps, $expected]) {
+            [$pages, $sources] = $tree($plantedPages, $plantedSources);
+            self::assertSame($expected, self::pickImplicationDefects($pages, $sources, $plantedOps), \sprintf(
+                'Planted control "%s" did not fail on exactly the clauses it isolates. The implication or its text '
+                .'approximation is broken, so its verdict on the real tree below means nothing.', $name));
+        }
+
+        // Real tree (S-1b): the premise is false (only the fulfil page is served at /sales-orders or below).
+        $defects = self::pickImplicationDefects($realPages, $realSources, $realOps);
+        self::assertSame([], $defects, "The Ship form is not in place for a /sales-orders page:\n  ".implode("\n  ", $defects));
+        // Non-vacuous: with an order page planted, the real S-1b files meet every clause.
+        [$pages, $sources] = [[...$realPages, self::PICK_ORDER_PAGE], $realSources + ['app/'.self::PICK_ORDER_PAGE => $none]];
+        $defects = self::pickImplicationDefects($pages, $sources, $realOps);
+        self::assertSame([], $defects, "With a planted order page the real Ship form fails the implication:\n  ".implode("\n  ", $defects));
+    }
+
+    /** The fulfil folder, relative to `frontend/src/app` (the twin's `FULFIL_DIR` without `src/app/`). */
+    private const PICK_FULFIL_FOLDER = '(app)/sales-orders/[id]/fulfil';
+
+    /** A page at `/sales-orders/[id]`, the planted premise (relative to `frontend/src/app`). */
+    private const PICK_ORDER_PAGE = '(app)/sales-orders/[id]/page.tsx';
+
+    /** The Ship form (clause (a)), the action that sends (clause (c)), and the key holder it imports, relative to `src`. */
+    private const PICK_FORM_FILE = 'components/sales/FulfilForm.tsx';
+    private const PICK_WIRED_FILE = 'lib/sales/wired.ts';
+    private const PICK_HELD_KEY_FILE = 'lib/bff/heldKey.ts';
+
+    /**
+     * The ship-form implication's failed clauses (empty: holds). See {@see self::noSalesOrderPageShipsBeforeTheShipForm()}.
+     *
+     * @param list<string>          $pages     files relative to `frontend/src/app`
+     * @param array<string, string> $sources   contents keyed by path relative to `frontend/src`
+     * @param list<mixed>           $clientOps operationIds in the client wiring list
+     *
+     * @return list<string>
+     */
+    private static function pickImplicationDefects(array $pages, array $sources, array $clientOps): array
+    {
+        $lines = self::pickRouteCarryTriggers($pages, $sources, $clientOps);
+        $premise = false;
+        foreach ($lines as $line) {
+            if (1 === preg_match('~^the frontend serves a page at (\S+) ~', $line, $m) && 1 !== preg_match(self::PICK_ROUTE_URL, $m[1])) {
+                $premise = true;
+            }
+        }
+        if (!$premise) {
+            return [];
+        }
+        $defects = [];
+        if (1 !== preg_match('/\bCreateFulfilment\b/', $sources[self::PICK_FORM_FILE] ?? '')) {
+            $defects[] = '(a) src/'.self::PICK_FORM_FILE.' is absent or does not name CreateFulfilment';
+        }
+        if (!\in_array(self::CLIENT_OPS_FILE.' wires CreateFulfilment for the browser', $lines, true)) {
+            $defects[] = '(b) the client-ops list does not wire CreateFulfilment';
+        }
+        if (!self::pickHeldCallHolds($sources)) {
+            $defects[] = '(c) src/'.self::PICK_WIRED_FILE.' has no held-key CreateFulfilment call';
+        }
+        $reached = false;
+        foreach (array_keys($sources) as $key) {
+            if (str_starts_with((string) $key, 'app/'.self::PICK_FULFIL_FOLDER.'/')
+                && \in_array(self::PICK_WIRED_FILE, array_diff(self::importClosure((string) $key, $sources), [$key]), true)) {
+                $reached = true;
+            }
+        }
+        if (!$reached) {
+            $defects[] = '(c) no file under src/app/'.self::PICK_FULFIL_FOLDER.'/ reaches src/'.self::PICK_WIRED_FILE;
+        }
+
+        return $defects;
+    }
+
+    /**
+     * (c-held), by text: `wired.ts` with comments stripped imports the unaliased `heldKey` from a specifier resolving to
+     * `lib/bff/heldKey.ts`, sends `CreateFulfilment` at least once, passes `idempotencyKey: <name>.key()` on every such
+     * call, and binds each name with `heldKey(`.
+     *
+     * @param array<string, string> $sources contents keyed by path relative to `frontend/src`
+     */
+    private static function pickHeldCallHolds(array $sources): bool
+    {
+        $text = (string) preg_replace('~//[^\n]*~', '', (string) preg_replace('~/\*.*?\*/~s', '', $sources[self::PICK_WIRED_FILE] ?? ''));
+        preg_match_all('~import\s*\{[^}]*\bheldKey\b(?!\s+as\b)[^}]*\}\s*from\s*[\'"]([^\'"]+)[\'"]~', $text, $imports);
+        $resolved = false;
+        foreach ($imports[1] as $specifier) {
+            if (\in_array(self::PICK_HELD_KEY_FILE, self::directImports(self::PICK_WIRED_FILE, "from '".$specifier."'"), true)) {
+                $resolved = true;
+            }
+        }
+        $calls = preg_match_all('~\.call\(\s*[\'"]CreateFulfilment[\'"]~', $text);
+        $heldCalls = preg_match_all('~\.call\(\s*[\'"]CreateFulfilment[\'"][^;]*?\bidempotencyKey:\s*([A-Za-z_$][\w$]*)\.key\(\)~', $text, $names);
+        if (!$resolved || $calls < 1 || $heldCalls !== $calls) {
+            return false;
+        }
+        foreach (array_unique($names[1]) as $name) {
+            if (1 !== preg_match('~\b(?:const|let|var)\s+'.preg_quote($name, '~').'\s*=\s*heldKey\(~', $text)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

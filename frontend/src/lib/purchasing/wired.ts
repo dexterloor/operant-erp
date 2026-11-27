@@ -684,7 +684,7 @@ export function lineSave(w: OrderWiring): SaveLineAction {
 
 /** GR-2: a 422 pointer naming one row's field, `/lines/{request index}/{field}`. */
 const RECEIVE_POINTER = /^\/lines\/(\d+)\/(quantity|storage_location_id)$/;
-/** GR-2 (final RED M-1): the order line a served `stock_level.on_hand_fits` sentence names (a 409 carries no pointer). */
+/** GR-2 (final RED M-1): the order line a served `stock_level.on_hand_fits` or (N-19) R1 sentence names (a 409 carries no pointer). */
 const ORDER_LINE_NAMED = /^Order line (\d+)\b/;
 
 // Record receipt (GR-2; plan §2.6, Revision 1 R1-5 GR-2). GR-2 H-1 (gr-2-h1-spar.md converged text): ONE Idempotency-Key per
@@ -702,7 +702,8 @@ const ORDER_LINE_NAMED = /^Order line (\d+)\b/;
 // (the form maps it back, M-6). R3 (`onHandFits`) is named by its order line and shown in the client's words (final RED
 // M-1). P1 is returned as sent ("try again"). Any other 409 is followed by a re-read of the order and its lines, and what
 // that re-read shows decides (a refusal's re-read is checked before anything is said): an order nothing can be received on
-// → `order-changed`; R1 (`overReceived`) over a receivable order → `over-received` with the new lines (X-15); otherwise the
+// → `order-changed`; R1 (`overReceived`) over a receivable order → `over-received` with the new lines (X-15), and with
+// neither when a re-read fails (N-19: the served R1 sentence is never carried, only the order line it names); otherwise the
 // refusal as sent.
 export function receiptCreate(caller: ApiCaller, orderId: string, newKey: () => string = () => crypto.randomUUID()): ReceiveAction {
   const held = heldKey(newKey);
@@ -746,12 +747,14 @@ export function receiptCreate(caller: ApiCaller, orderId: string, newKey: () => 
               const m = ORDER_LINE_NAMED.exec(r.message);
               return { kind: 'on-hand-too-large', lineNumber: m === null ? null : m[1]! };
             }
+            // N-19: R1's served sentence is never carried, only the order line it names (its figures have no unit, owner D3).
+            const over = r.rule === PURCHASE_ORDER_REFUSAL.overReceived ? { lineNumber: ORDER_LINE_NAMED.exec(r.message)?.[1] ?? null } : null;
             const order = await loadPurchaseOrder(readOf(caller), orderId, deadline.signal);
-            if (order.kind !== 'ok') return r;
+            if (order.kind !== 'ok') return over === null ? r : { kind: 'over-received', lineNumber: over.lineNumber, order: null, lines: null };
             if (!isReceivable(order.order)) return { kind: 'order-changed', order: order.order };
-            if (r.rule !== PURCHASE_ORDER_REFUSAL.overReceived) return r;
+            if (over === null) return r;
             const fresh = await loadLines(readOf(caller), orderId, deadline.signal);
-            return fresh.kind === 'ok' && fresh.nextCursor === null ? { kind: 'over-received', message: r.message, order: order.order, lines: fresh.lines } : r;
+            return fresh.kind === 'ok' && fresh.nextCursor === null ? { kind: 'over-received', lineNumber: over.lineNumber, order: order.order, lines: fresh.lines } : { kind: 'over-received', lineNumber: over.lineNumber, order: null, lines: null };
           }
           case 'not-found':
           case 'forbidden':

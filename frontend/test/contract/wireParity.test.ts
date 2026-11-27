@@ -9,6 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireFields } from '@/lib/bff/surface';
 
@@ -142,6 +143,15 @@ const MIRRORED: Record<string, string[]> = {
   'StockLevel.inventory_item': keysOf<StockLevelItemReference>()({ id: true, sku: true, name: true }),
   'StockLevel.storage_location': keysOf<StockLevelLocationReference>()({ id: true, code: true }),
   'StockLevel.warehouse': keysOf<StockLevelWarehouseReference>()({ id: true, name: true }),
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row (served inline) and the pick list, with its line and bin.
+  PickQueueEntry: keysOf<PickQueueEntry>()({ id: true, order_number: true, status: true, ordered_at: true, customer: true, warehouse: true }),
+  PickList: keysOf<PickList>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, lines: true }),
+  'PickList.lines[]': keysOf<PickListLine>()({ sales_order_line: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, candidate_bins: true }),
+  'PickList.lines[].candidate_bins[]': keysOf<PickListBin>()({ storage_location: true, qty_on_hand: true }),
+  // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body, its row, and its 201 (top level).
+  Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
+  'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
+  'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
 };
 
 describe('C-1 — wire parity of the hand-written lib/api types', () => {

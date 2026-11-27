@@ -21,6 +21,7 @@ export type NavIconName =
   | 'warehouse'
   | 'receipt'
   | 'package-open'
+  | 'clipboard-list'
   | 'file-badge'
   | 'building-2'
   | 'users'
@@ -70,6 +71,7 @@ export const NAVIGATION: readonly NavGroupDef[] = [
     label: 'Sales',
     items: [
       { label: 'Sales orders', href: '/sales-orders', icon: 'receipt', operation: 'ListSalesOrders', permission: 'sales_order.view' },
+      { label: 'Orders to pick', href: '/pick-queue', icon: 'clipboard-list', operation: 'ListPickQueueEntries', permission: 'fulfilment.create' },
       { label: 'Fulfilments', href: '/fulfilments', icon: 'package-open', operation: 'ListFulfilments', permission: 'fulfilment.view' },
       { label: 'Invoices', href: '/invoices', icon: 'file-badge', operation: 'ListInvoices', permission: 'invoice.view' },
       { label: 'Customers', href: '/customers', icon: 'building-2', operation: 'ListCustomers', permission: 'customer.view' },

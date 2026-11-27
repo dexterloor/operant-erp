@@ -14,7 +14,7 @@ describe('sidebar derivation from permission codes (L-5)', () => {
       [null, ['Overview']],
       ['Purchasing', ['Purchase orders', 'Goods receipts', 'Suppliers']],
       ['Inventory', ['Items', 'Stock on hand', 'Stock movements', 'Warehouses']],
-      ['Sales', ['Sales orders', 'Fulfilments', 'Invoices', 'Customers']],
+      ['Sales', ['Sales orders', 'Orders to pick', 'Fulfilments', 'Invoices', 'Customers']],
       ['Administration', ['Users', 'Roles', 'Audit log', 'Settings']],
     ]);
   });
@@ -48,7 +48,10 @@ describe('sidebar derivation from permission codes (L-5)', () => {
   it('every item maps to a distinct .view code and an IA route', () => {
     expect(new Set(all).size).toBe(all.length);
     for (const g of NAVIGATION) for (const i of g.items) {
-      expect(i.permission).toMatch(/^[a-z_]+\.view$/);
+      // Sales S-1a moved this pin deliberately: Orders to pick is gated on `fulfilment.create`, the one item whose screen's
+      // operation (ListPickQueueEntries) is not under a `.view` code (BK-21; SECURITY_MODEL.md fifth PC-9 exception).
+      if (i.href === '/pick-queue') expect(i.permission).toBe('fulfilment.create');
+      else expect(i.permission).toMatch(/^[a-z_]+\.view$/);
       expect(i.href.startsWith('/')).toBe(true);
     }
   });
@@ -91,7 +94,11 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
   });
   it.each(DEFAULT_ROLES.map((r) => [r.name, r.permission_codes] as const))('%s', (name, codes) => {
     const sales = built([...codes]).find(([label]) => label === 'Sales');
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', ['/customers']]);
+    // Sales S-1a moved this pin deliberately (owner notice N-9): Orders to pick joins the group, after Sales orders, for the
+    // two default fulfilment.create holders, owner and warehouse_operator; the warehouse operator gets a Sales group for it.
+    const pick = codes.includes('fulfilment.create') ? ['/pick-queue'] : [];
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...pick, '/customers']]);
+    else if (pick.length > 0) expect(sales).toEqual(['Sales', pick]);
     else expect(sales).toBeUndefined();
   });
 });

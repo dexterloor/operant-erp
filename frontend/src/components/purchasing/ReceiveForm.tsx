@@ -78,8 +78,9 @@ const receivable = (lines: readonly PurchaseOrderLine[]) => lines.filter((l) => 
  * the count (H-2; initial focus on Go back): no request until its confirm, Go back sends nothing. One request at a time,
  * under the action's held key (GR-2 H-1: the same key until a receipt is recorded or a press is refused as already recorded). The rows sent are remembered in request order (M-6): a 422 `/lines/{i}/…` sentence is
  * put beside the row sent at `i`, never the `i`-th row on screen; one that maps to no row shown is `lineErrorUnplaced(n)` in
- * the banner. R2 (a location sentence) also re-reads the locations. R1 → the server's sentence + `stalePrefill`, the lines
- * as re-read, every typed value kept by line id (X-15). R3 → `onHandTooLarge(n)` (final RED M-1), or
+ * the banner. R2 (a location sentence) also re-reads the locations. R1 → `overReceived(n)` (or `overReceivedUnnamed` when the
+ * served sentence names no line on this order) + `refreshed`, the lines as re-read, every typed value kept by line id (X-15);
+ * `overReceived` alone when nothing was re-read. Never the served R1 sentence: its figures have no unit (N-19, owner D3). R3 → `onHandTooLarge(n)` (final RED M-1), or
  * `onHandTooLargeUnnamed` when the sentence names no line (ux-batch B-1), never the served detail.
  * Typed text is never dropped by a refusal or a failed reading. Focus moves before a sentence is spoken (the banner or the
  * field takes focus in the commit that renders it). Props only; branches on `kind`, never on a code (architecture.test.ts).
@@ -224,7 +225,16 @@ export function ReceiveForm({ order, lines: firstLines, locations: firstLocation
         if (firstField !== null) focusTo({ to: 'field', ...firstField });
         return;
       }
-      case 'over-received':
+      case 'over-received': {
+        // N-19: the line the served sentence names, only when it is a line on this order (as re-read, else as shown).
+        const on = r.lines ?? lines;
+        const named = r.lineNumber !== null && on.some((l) => String(l.line_number) === r.lineNumber) ? r.lineNumber : null;
+        const sentence = named !== null ? RECEIVE.overReceived(named) : RECEIVE.overReceivedUnnamed;
+        if (r.lines === null) {
+          // Nothing was re-read, so nothing on screen was updated: the sentence alone, entries untouched.
+          show(NOT_RECORDED, sentence);
+          return;
+        }
         // X-15: the lines as re-read; typed values are kept by line id (the entries map is never rebuilt).
         setLines(r.lines);
         onOrder(r.order);
@@ -232,11 +242,12 @@ export function ReceiveForm({ order, lines: firstLines, locations: firstLocation
         show(
           NOT_RECORDED,
           <>
-            {r.message !== '' ? <span>{r.message} </span> : null}
-            <span>{RECEIVE.stalePrefill}</span>
+            <span>{sentence} </span>
+            <span>{RECEIVE.refreshed}</span>
           </>,
         );
         return;
+      }
       case 'on-hand-too-large':
         show(NOT_RECORDED, r.lineNumber !== null ? RECEIVE.onHandTooLarge(r.lineNumber) : RECEIVE.onHandTooLargeUnnamed);
         return;

@@ -101,6 +101,15 @@ const MIRRORED = {
   'StockLevel.inventory_item': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
   'StockLevel.storage_location': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'storage_location'],
   'StockLevel.warehouse': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'warehouse'],
+  // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row, served inline in its collection, and the pick list.
+  PickQueueEntry: ['PickQueueEntryCollection', 'properties', 'items', 'items'],
+  PickList: ['PickList'],
+  'PickList.lines[]': ['PickList', 'properties', 'lines', 'items'],
+  'PickList.lines[].candidate_bins[]': ['PickList', 'properties', 'lines', 'items', 'properties', 'candidate_bins', 'items'],
+  // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body and its 201.
+  Fulfilment: ['Fulfilment'],
+  'Fulfilment.CreateFulfilmentInput': ['Fulfilment.CreateFulfilmentInput'],
+  'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
 };
 
 const BANNER =

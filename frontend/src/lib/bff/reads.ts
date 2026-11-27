@@ -36,7 +36,7 @@ export function readOf(caller: ApiCaller): Read {
  * amendments, C-2; `test/paging-types.test.ts` is the control).
  */
 export type PageCursor = { readonly after: string; readonly before?: never } | { readonly before: string; readonly after?: never } | null;
-/** A paged list read: the search text as typed (never trimmed or folded, TB-5a) and where to start. */
+/** A paged list read: the search text as typed unless the list declares `searchSent` (then as it sends it, R14-2; never otherwise trimmed or folded, TB-5a) and where to start. */
 export interface PageRequest {
   readonly q: string;
   readonly cursor: PageCursor;
@@ -44,7 +44,7 @@ export interface PageRequest {
 
 /**
  * The query of a paged list read, the one place it is built (R8-1 item 2): `archived=true` for the Archived view, `q` as
- * typed when not empty (an empty `q` is no search on the server), and at most one of `after` / `before`. `limit` is never
+ * the list sends it (as typed unless the list declares `searchSent`, Revision 14 R14-2) when not empty (an empty `q` is no search on the server), and at most one of `after` / `before`. `limit` is never
  * sent: the server's default page size is the page.
  *
  * Revision 10 R10-1: a list with named live segments (purchase orders' Open · Draft · Received · Cancelled) passes the

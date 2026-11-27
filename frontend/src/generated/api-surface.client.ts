@@ -103,6 +103,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['customer.edit'],
     },
   },
+  CreateFulfilment: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/fulfilments',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.create'],
+    },
+  },
   CreateGoodsReceipt: {
     method: 'POST',
     template: '/api/v1/purchase-orders/{id}/goods-receipts',
@@ -323,6 +333,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['inventory_item.view'],
     },
   },
+  GetPickList: {
+    method: 'GET',
+    template: '/api/v1/sales-orders/{id}/pick-list',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.view'],
+    },
+  },
   GetPurchaseOrder: {
     method: 'GET',
     template: '/api/v1/purchase-orders/{id}',
@@ -451,6 +471,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['role.view'],
+    },
+  },
+  ListPickQueueEntries: {
+    method: 'GET',
+    template: '/api/v1/pick-queue',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.create'],
     },
   },
   ListPurchaseOrderLines: {
@@ -847,6 +877,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   CustomerContact: ['email', 'id', 'is_primary', 'name', 'phone'],
   'CustomerContact.CreateCustomerContactInput': ['email', 'is_primary', 'name', 'phone'],
   'CustomerContact.UpdateCustomerContactInput.jsonMergePatch': ['email', 'is_primary', 'name', 'phone'],
+  Fulfilment: ['fulfilment_number', 'id', 'lines', 'sales_order', 'shipped_at', 'shipped_by'],
+  'Fulfilment.CreateFulfilmentInput': ['lines', 'shipped_at'],
+  'Fulfilment.CreateFulfilmentInput.lines[]': ['quantity', 'sales_order_line_id', 'storage_location_id'],
   GoodsReceipt: ['id', 'lines', 'purchase_order', 'receipt_number', 'received_at', 'received_by'],
   'GoodsReceipt.CreateGoodsReceiptInput': ['lines', 'received_at'],
   'GoodsReceipt.CreateGoodsReceiptInput.lines[]': ['purchase_order_line_id', 'quantity', 'storage_location_id'],
@@ -861,6 +894,10 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   NamedReference: ['id', 'name'],
   OfferedRole: ['conflicts_with', 'id', 'margin_exposure_with', 'name', 'refusal', 'requires_owner_confirmation'],
   Permission: ['code', 'description', 'module', 'sod_rows'],
+  PickList: ['customer', 'id', 'lines', 'order_number', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'warehouse'],
+  'PickList.lines[]': ['candidate_bins', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'sales_order_line'],
+  'PickList.lines[].candidate_bins[]': ['qty_on_hand', 'storage_location'],
+  PickQueueEntry: ['customer', 'id', 'order_number', 'ordered_at', 'status', 'warehouse'],
   PurchaseOrder: ['archived_at', 'created_by', 'currency_code', 'expected_at', 'id', 'order_number', 'ordered_at', 'status', 'supplier', 'total_amount', 'warehouse'],
   'PurchaseOrder.ApprovePurchaseOrderInput': ['expected_at'],
   'PurchaseOrder.CancelPurchaseOrderInput': ['reason'],
@@ -920,6 +957,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   'Item.UpdateItemInput.jsonMergePatch': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  PickQueueEntry: {
+    status: ['confirmed', 'partially_fulfilled'],
   },
   PurchaseOrderLine: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
