@@ -718,8 +718,19 @@ export const RECEIVE = {
   earlierRecordedNoForm: "Your earlier attempt was recorded, so this one wasn't.",
   /** FINAL (UX, ux-batch A-2; d3), reordered by copy-batch-red.md L-2 so the guard leads (UX may strike: then the A-2 order). The key is rotated, so the person must reload before pressing. */
   earlierRecordedReload: "Your earlier attempt was recorded, so this one wasn't. Before you record anything else, reload the page to see what's still to come.",
-  /** FINAL (UX, ux-batch B-4; gr-2-red.md L-7): a line now received in full drops out with its entry, so "on the lines still listed". */
-  stalePrefill: "Another receipt was recorded on this order since you opened this page. What's still to come has been updated, and your entries are kept on the lines still listed, so check them before you record again.",
+  /**
+   * FINAL (UX, s1b-ux-copy.md §R1-9 + s1b-ux-copy-final-red.md M-5; owner notice N-19, 2026-11-27): R1 in the client's words,
+   * in place of the served sentence, whose figures carry no unit (owner D3). `{n}` is the order line the served text names
+   * (anchored pattern), and only when it is a line on this order; otherwise the Unnamed form. Same shape as S-1b's `overShipped`.
+   */
+  overReceived: (n: string) => `Nothing was received: line ${n} would then have more received than was ordered.`,
+  overReceivedUnnamed: 'Nothing was received: a line would then have more received than was ordered.',
+  /**
+   * FINAL (UX, s1b-ux-copy-final-red.md M-5; S-1b's `refreshed`): after R1 once the lines are re-read. Replaces `stalePrefill`
+   * ("Another receipt was recorded on this order since you opened this page. …"), which was false whenever the person simply
+   * entered too much. A line now received in full drops out with its entry, so "on the lines still listed" (ux-batch B-4).
+   */
+  refreshed: "What's still to come has been updated, and your entries are kept on the lines still listed, so check them before you record again.",
   nothingToReceive: (number: string, statusWords: string) => `There's nothing to receive on ${number}: it's ${statusWords}.`,
   /** FINAL (UX, ux-batch B-2; gr-2-red.md L-4): `nothingToReceive`'s status words for a deleted draft. */
   deletedDraftWords: 'a deleted draft',

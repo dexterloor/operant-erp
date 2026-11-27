@@ -314,7 +314,13 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
     expect(qty(1)).toHaveValue('1');
   });
 
-  it('X-15: R1 → the order and its lines are re-read; what is still to come is updated, every typed value kept by line, the server sentence and stalePrefill shown', async () => {
+  // N-19 / M-5 (owner notice 2026-11-27): the served R1 sentence carries quantities with no unit (owner D3) and is never
+  // shown; the line it names is taken by the anchored pattern. `refreshed` replaces `stalePrefill`, which claimed another
+  // receipt was recorded — false when the person simply entered too much.
+  const R1_LEAK = /would reach|Over-receipt|received of \d|\d+ ordered/;
+  const recordedBanner = () => screen.getByText('Not recorded').closest('div')!.parentElement!;
+
+  it('X-15 / N-19: R1 → the order and its lines are re-read; what is still to come is updated, every typed value kept by line, overReceived(n) and refreshed shown', async () => {
     const after = [line(1, { quantity_received: '3.000000', quantity_outstanding: '2.000000' }), L2, DONE, L3];
     const calls = stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), json(200, { ...ORDER, status: 'partially_received' }), json(200, page(after))]);
     const u = userEvent.setup();
@@ -322,8 +328,8 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
     await enter(u, 1, '4');
     await enter(u, 2, '1');
     await confirmInDialog(u);
-    await screen.findByText(R1_SENTENCE);
-    expect(screen.getByText("Another receipt was recorded on this order since you opened this page. What's still to come has been updated, and your entries are kept on the lines still listed, so check them before you record again.")).toBeInTheDocument();
+    await screen.findByText('Not recorded');
+    expect(recordedBanner().textContent).toContain("Nothing was received: line 1 would then have more received than was ordered. What's still to come has been updated, and your entries are kept on the lines still listed, so check them before you record again.");
     expect(screen.getByText('Not recorded')).toHaveFocus();
     const cells = [...qty(1).closest('tr')!.querySelectorAll('td')].map((td) => td.textContent);
     expect(cells.slice(2, 5)).toEqual(['5 EA', '3 EA', '2 EA']);
@@ -333,13 +339,77 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`POST ${POST_URL}`, `GET ${URL}`, `GET ${URL}/lines`]);
   });
 
-  it('R1 whose lines re-read fails → the refusal as sent; typed values kept (never dropped on a failed reading)', async () => {
-    stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), json(200, ORDER), json(500, {})]);
+  it('N-19 (a): the served over-receipt sentence never renders — not in text, attributes or titles', async () => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), json(200, ORDER), json(200, page(LINES))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '6');
+    await confirmInDialog(u);
+    await screen.findByText('Not recorded');
+    expect(document.body.textContent ?? '').not.toMatch(R1_LEAK);
+    expect(document.body.innerHTML).not.toMatch(R1_LEAK);
+  });
+
+  it('N-19 (b): the named form takes its line number from the served text, not from the row typed in', async () => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Over-receipt is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '1');
+    await confirmInDialog(u);
+    await screen.findByText('Not recorded');
+    expect(recordedBanner().textContent).toContain('Nothing was received: line 3 would then have more received than was ordered.');
+    expect(recordedBanner().textContent).not.toContain('line 1 would');
+  });
+
+  it.each([
+    ['no line number in the served text', 'Over-receipt is not accepted.'],
+    ['a line number that is not a line on this order', 'Order line 9 would reach 12 received of 10 ordered. Over-receipt is not accepted.'],
+    ['an empty served text', ''],
+  ])('N-19 (c): %s → the unnamed form', async (_name, sentence) => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', sentence), json(200, ORDER), json(200, page(LINES))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '6');
+    await confirmInDialog(u);
+    await screen.findByText('Not recorded');
+    expect(recordedBanner().textContent).toContain('Nothing was received: a line would then have more received than was ordered.');
+    expect(recordedBanner().textContent).not.toMatch(/line \d/);
+  });
+
+  it('M-5 (d): the stale sentence is gone and the replacement is shown', async () => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), json(200, ORDER), json(200, page(LINES))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '6');
+    await confirmInDialog(u);
+    await screen.findByText('Not recorded');
+    expect(document.body.textContent ?? '').not.toContain('Another receipt was recorded');
+    expect(recordedBanner().textContent).toContain("What's still to come has been updated, and your entries are kept on the lines still listed, so check them before you record again.");
+  });
+
+  it('N-19 (e): no digit in the banner other than the line number', async () => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Over-receipt is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 3, '7');
+    await confirmInDialog(u);
+    await screen.findByText('Not recorded');
+    expect((recordedBanner().textContent ?? '').match(/\d+/g)).toEqual(['3']);
+  });
+
+  it.each([
+    ['the lines re-read fails', [json(200, ORDER), json(500, {})]],
+    ['the order re-read fails', [json(500, {})]],
+  ])('N-19: R1 when %s → overReceived(n) alone (nothing was re-read, so no refreshed); the served sentence never renders; typed values kept', async (_name, rereads) => {
+    stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), ...rereads]);
     const u = userEvent.setup();
     show();
     await enter(u, 1, '4');
     await confirmInDialog(u);
-    await screen.findByText(R1_SENTENCE);
+    await screen.findByText('Not recorded');
+    expect(recordedBanner().textContent).toContain('Nothing was received: line 1 would then have more received than was ordered.');
+    expect(recordedBanner().textContent).not.toContain("What's still to come has been updated");
+    expect(document.body.innerHTML).not.toMatch(R1_LEAK);
     expect(qty(1)).toHaveValue('4');
   });
 
