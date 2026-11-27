@@ -317,7 +317,10 @@ final class CustomerWriteTest extends PurchaseOrderTestCase
         self::assertSame([$this->createdRow($this->json()['id'], 30)], $this->auditRowsOf(AuditEvent::CUSTOMER_CREATED));
     }
 
-    /** 7.2 — a create refused for a taken code (409, the 23505 caught outside `run()`) or for its shape (422) writes no row. */
+    /**
+     * 7.2 — a create refused for a taken code (409, answered by the BK-47 pre-check before any write; the 23505 caught
+     * outside `run()` is the race backstop, `CustomerSharedNameTest` T-15) or for its shape (422) writes no row.
+     */
     #[Test]
     public function aCreateRefusedForATakenCodeWritesNoRow(): void
     {

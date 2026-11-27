@@ -2113,7 +2113,8 @@ describe('architecture — G-8: the session id reaches only the account-page rou
 // removes a trigger line moves the pin deliberately and re-states R1. The preamble follows the tree (sentences 2 and 3, each
 // on its own), the M-4 implication holds once a page other than the fulfil page is served at /sales-orders or below, and
 // PICK_ROUTE_MESSAGE is compared byte for byte with the backend's `$message` by the parity test there (R-5 as amended at
-// `0fa6bc6`, extended to FE-R2). The backend's control is replaced at the merge (BE-LEAD with FE-LEAD).
+// `0fa6bc6`, extended to FE-R2). The backend's control was replaced at the merge that brought S-1a and S-1b into main
+// (BE-LEAD with FE-LEAD), by the same exact pin and by the ship-form implication `noSalesOrderPageShipsBeforeTheShipForm`.
 
 const PAGE_FILES = ['page.tsx', 'page.ts', 'page.jsx', 'page.js'];
 /** The identifiers that make the pick screen due (antecedent (b)); `GetPickList` alone is the consequent's use. */
@@ -2193,26 +2194,27 @@ const CONTRACT_FILE = '../contracts/openapi.json';
 const realSpecOperationIds = (): string[] => specOperationIdsOf(asObject(JSON.parse(readFileSync(path.join(ROOT, CONTRACT_FILE), 'utf8'))));
 
 const PICK_ROUTE_MESSAGE =
-  "V2-S-1b clause 5's FRONTEND half is owed (owner ruling R8, 2026-09-22; trigger re-anchored by the owner on\n" +
-  '2026-11-03, docs/design/fe-merge-r8-ruling.md: a page at /sales-orders or below, or frontend source outside\n' +
-  'src/generated/ naming CreateFulfilment or GetPickList; owner FE + UX).\n\n' +
+  "V2-S-1b clause 5's FRONTEND half is met in code from S-1a and S-1b, brought into main by the merge of c4d5ab4\n" +
+  '(owner ruling R8, 2026-09-22; trigger re-anchored by the owner on 2026-11-03, docs/design/fe-merge-r8-ruling.md:\n' +
+  'a page at /sales-orders or below, or frontend source outside src/generated/ naming CreateFulfilment or\n' +
+  'GetPickList; owner FE + UX). This check keeps it met: the trigger lines are pinned in both twins.\n\n' +
   '  - The pick screen lives on `/sales-orders/[id]/fulfil` -- the action on the parent order (IA N-3/N-8,\n' +
   '    N-8a), not a standalone `/new` route -- and consumes `GET /api/v1/sales-orders/{id}/pick-list`.\n' +
-  "  - B1N-12 (UX): after a CreateFulfilment 201 the screen shows the order's current status (re-read the\n" +
-  '    pick list: `status` is on it), or FLOWS F-5 step 6 is rewritten.\n' +
-  "  - docs/ux/FLOWS.md F-5 (UX, 2026-11-03) now holds the corrected gate and step 6's recommendation: after\n" +
-  '    the 201, re-read the pick list and say "The order is now partly shipped / fully shipped / cancelled";\n' +
-  "    if the re-read fails, keep the shipment's success message and say the status could not be loaded.\n" +
-  '    TO CONFIRM FE-LEAD.\n' +
+  '  - B1N-12 (UX): after a CreateFulfilment 201 the screen re-reads the pick list and says "The order is now\n' +
+  '    partly shipped / fully shipped / cancelled"; if the re-read fails it keeps the shipment\'s success\n' +
+  '    message and says the status could not be loaded (docs/ux/FLOWS.md F-5 step 6).\n' +
   '  - The pick read shows on-hand per candidate bin, never an available figure (owner ruling R1).\n' +
   "  - The operator's way in (BK-21; D-5, N-7): a page at exactly /pick-queue (its own Sales nav item, gated\n" +
-  '    fulfilment.create) lists ListPickQueueEntries; a row opens the fulfil page only for a viewer who may open\n' +
-  '    it (GetPickList); the fulfil page gates on GetPickList; its back link goes first to where the person came\n' +
-  '    from (the queue, the order or the fulfilments list) if that page is built and they may still open it,\n' +
-  '    else three-way -- GetSalesOrder -> the order, else the queue operation -> the queue, else /fulfilments if\n' +
-  '    permitted, else none (D-5 as refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md).\n' +
-  'Do this in the commit that builds the screen, then move this test deliberately. Until then V2-S-1b is\n' +
-  'shipped IN PART and must not be called discharged.';
+  '    fulfilment.create) lists ListPickQueueEntries; a row opens the fulfil page only for a viewer who passes\n' +
+  '    FULFIL_GATES (GetPickList and GetItem); the fulfil page gates on FULFIL_GATES; its back link goes first to\n' +
+  '    where the person came from (the queue, the order or the fulfilments list) if that page is built and they\n' +
+  '    may still open it, else three-way -- ORDER_GATES (GetSalesOrder and GetItem) with the order page built ->\n' +
+  '    the order, else the queue operation -> the queue, else /fulfilments if permitted, else none (D-5 as\n' +
+  '    refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md; sales-plan.md M-2).\n' +
+  'The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n' +
+  'render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n' +
+  'trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n' +
+  'not be called discharged.';
 
 /** Pages under src/app allowed a dynamic first URL segment. Empty: none exists, and each one added needs a reason. */
 const DYNAMIC_ROOT_PAGES_ALLOWED: readonly string[] = [];
@@ -5154,20 +5156,19 @@ describe('architecture — customers C-2b: the shared-name dialog and the switch
 const S1A_SUBJECT = 'Show the orders waiting to be picked, and a read-only pick list for each';
 /**
  * The preamble (R14-7), in its own constant (final RED M-4: never assembled into the message's anchor). Four sentences at
- * S-1a. S-1b removed sentences 2 and 3 (Ship exists, and S-1b's message records the B1N-12 hand check); the merge removes 4.
+ * S-1a. S-1b removed sentences 2 and 3 (Ship exists, and S-1b's message records the B1N-12 hand check); the merge removed 4
+ * and reworded sentence 1 so that it holds on any tree (it says what S-1a and S-1b did, not what the tree holds now).
  */
 const PICK_PIN_PREAMBLE =
-  `From S-1a (the commit "${S1A_SUBJECT}", whose message records the R1 hand check) the pick screen is built read-only; R1 was hand-checked there. ` +
-  'Until the merge, three lines of the message below are out of date: a row and the fulfil page gate on FULFIL_GATES (GetPickList and GetItem), the order target needs ORDER_GATES (GetSalesOrder and GetItem) and the order page built, and the screen is built in two commits (S-1a read-only with R1, S-1b Ship with B1N-12).';
+  `From S-1a (the commit "${S1A_SUBJECT}", R1 hand-checked) the pick screen is built; S-1b added Ship, where B1N-12 was hand-checked.`;
 /**
  * The rule's own copy of the preamble's sentences (M-3 checks sentences 2 and 3 against these, each on its own), held apart
  * from PICK_PIN_PREAMBLE so that editing the preamble alone cannot move what the rule requires.
  */
 const PICK_PIN_SENTENCES = [
-  `From S-1a (the commit "${S1A_SUBJECT}", whose message records the R1 hand check) the pick screen is built read-only; R1 was hand-checked there.`,
+  `From S-1a (the commit "${S1A_SUBJECT}", R1 hand-checked) the pick screen is built; S-1b added Ship, where B1N-12 was hand-checked.`,
   'B1N-12 is NOT yet checked: no Ship exists.',
   'The commit whose pin move first adds `src/components/sales/FulfilForm.tsx` must check B1N-12 by hand and say so.',
-  'Until the merge, three lines of the message below are out of date: a row and the fulfil page gate on FULFIL_GATES (GetPickList and GetItem), the order target needs ORDER_GATES (GetSalesOrder and GetItem) and the order page built, and the screen is built in two commits (S-1a read-only with R1, S-1b Ship with B1N-12).',
 ] as const;
 /** The pin's assertion message. */
 const pickPinMessage = (): string => `${PICK_PIN_PREAMBLE}\n\n${PICK_ROUTE_MESSAGE}`;
@@ -5337,14 +5338,14 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(pickPinMessage().startsWith(`${PICK_PIN_PREAMBLE}\n\n`)).toBe(true);
     expect(pickPinMessage().endsWith(PICK_ROUTE_MESSAGE)).toBe(true);
     expect(PICK_PIN_PREAMBLE).toContain(S1A_SUBJECT);
-    // S-1b: sentences 1 and 4 only (sentences 2 and 3 removed with Ship; the merge drops 4).
-    expect(PICK_PIN_PREAMBLE).toBe(`${PICK_PIN_SENTENCES[0]} ${PICK_PIN_SENTENCES[3]}`);
+    // From the merge: sentence 1 only (sentences 2 and 3 removed with Ship at S-1b; the merge dropped 4).
+    expect(PICK_PIN_PREAMBLE).toBe(PICK_PIN_SENTENCES[0]);
     const sources = realSources();
     const ops = realClientOps() as unknown[];
     expect(preambleDefects(PICK_PIN_PREAMBLE, sources, ops)).toEqual([]);
     // Planted: the S-1b tree with sentence 2 put back; with sentence 3 put back; the S-1a tree (nothing names the write)
     // under the S-1b preamble; and a client-ops entry alone naming it.
-    const withSentence = (n: number) => [PICK_PIN_SENTENCES[0], PICK_PIN_SENTENCES[n - 1], PICK_PIN_SENTENCES[3]].join(' ');
+    const withSentence = (n: number) => [PICK_PIN_SENTENCES[0], PICK_PIN_SENTENCES[n - 1]].join(' ');
     expect(preambleDefects(withSentence(2), sources, ops)).toEqual(['sentence 2 is present while something names CreateFulfilment']);
     expect(preambleDefects(withSentence(3), sources, ops)).toEqual(['sentence 3 is present while something names CreateFulfilment']);
     const s1a = Object.fromEntries(Object.entries(sources).filter(([, text]) => !/\bCreateFulfilment\b/.test(text)));

@@ -40,12 +40,16 @@ namespace App\Modules\UserManagement\Domain;
  *    first day; a composed role made before this row and shaped this way is not rewritten, and the next edit or restore of
  *    it is refused until the view is added (a fresh install has none; 0 measured on erp2 2026-10-23).
  *  - `role.assign` → `role.view` is deliberately NOT a row: §5.2.11 records that exposure as accepted (design §4.4, F-7).
+ *  - `warehouse.create` → `warehouse.view` is deliberately NOT a row (`SEC` 2026-11-06, PC-4a): its 409 code-taken refusal
+ *    tests a non-personal label in its own workspace, as every other code/SKU create does; V2-R-25 is a row because an
+ *    email address is personal data. `PO`'s usability half (whether a create-only seat should be refused) is still open.
  *
  * **Per role, not per union** (R-3): the same blind seat is reachable by granting two clean roles and revoking the one with
  * the view. The per-role guarantee makes the common composed seat correct; union drift is disclosed, not solved.
  *
- * Applies to COMPOSED roles. The eight defaults satisfy it by construction, and `RoleCompanionsTest` asserts they do, which
- * makes this table PC-4a's first mechanical check (`FLOWS.md` is parsed by nothing).
+ * Applies to COMPOSED roles. The eight defaults satisfy it by construction, and
+ * `RoleDefinitionRulesTest::theCompanionTableIsTheOwnersRulingAndEveryDefaultSatisfiesIt` asserts they do, which makes
+ * this table PC-4a's first mechanical check (`FLOWS.md` is parsed by nothing).
  *
  * Every row names ONE holding code, never a list: a list of two `X(admin)` codes is what `XAdminIsNeverTypedTest` refuses.
  */

@@ -82,9 +82,9 @@ final readonly class CustomerWriter
     public const ALREADY_ARCHIVED = 'This customer is already archived. It\'s in the archived customers.';
 
     /*
-     * BK-46 — the four (b′) refusals, in the order `delete()` applies them. `UX` final copy, `bk46-design.md` Revision 1
-     * FINAL: each states the condition checked and its count, never a remedy the web app cannot carry out (H-1; BK-20's
-     * shape, `WarehouseWriter::HAS_OPEN_SALES_ORDERS`). `SEC` S-2 kept the count (`owed-sec-c5.md` §2.3, G-46). Each `%s`
+     * BK-46 — the four (b′) refusals, in the order `delete()` applies them. `UX` final copy, `bk46-design.md` Revision 1 FINAL: each
+     * states the condition checked and its count, never a remedy the web app cannot carry out (`STATES.md` ST-3's no-unreachable-action
+     * rule; BK-20's shape, `WarehouseWriter::HAS_OPEN_SALES_ORDERS`). `SEC` S-2 kept the count (`owed-sec-c5.md` §2.3, G-46). Each `%s`
      * is its noun function below (R-2). The remedies may return once the sales-order, invoice and return screens exist.
      */
     public const HAS_OPEN_SALES_ORDERS = 'This customer still has %s, so it can\'t be deleted while it has any. Drafts count as open.';
