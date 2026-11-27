@@ -275,7 +275,7 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
         self::assertSame([409, 'customer.name_is_shared'], [$this->httpStatus(), $this->json()['rule']], $this->responseContent());
     }
 
-    /** T-10b — order, switch OFF: an unsupported reference (422) is answered before a shared name (FR is unsupported, G-37). */
+    /** T-10b — order, switch OFF: an unsupported reference (422) is answered before a shared name on create and on update (FR is unsupported, G-37). */
     #[Test]
     public function anUnsupportedReferenceIsAnsweredBeforeASharedName(): void
     {
@@ -285,6 +285,13 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
 
         self::assertSame(422, $this->httpStatus(), $this->responseContent());
         self::assertSame([['pointer' => '/country_code', 'code' => 'unknown_reference', 'message' => CustomerWriter::COUNTRY_UNSUPPORTED]], $this->json()['errors']);
+
+        // update: a rename onto the namesake that also names an unsupported country (+R)
+        $target = $this->seedCustomer(self::TENANT_A, 'Target');
+        $this->refusedWithoutAWrite('T-10b update', fn () => $this->update($target, ['name' => 'Namesake', 'country_code' => 'FR']));
+        self::assertSame(422, $this->httpStatus(), $this->responseContent());
+        self::assertSame([['pointer' => '/country_code', 'code' => 'unknown_reference', 'message' => CustomerWriter::COUNTRY_UNSUPPORTED]], $this->json()['errors']);
+        self::assertSame('Target', $this->stored($target)['name']);
     }
 
     /**
@@ -442,6 +449,69 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
         self::assertSame('customer.code_is_unique_per_workspace', $this->json()['rule']);
         self::assertSame(CustomerWriter::CODE_TAKEN_ON_CREATE, $this->json()['detail']);
         self::assertSame(0, $this->namedCount('Request Name'));
+    }
+
+    /**
+     * T-15b — T-15 for a rename: a holder inserts a live customer with the code a PATCH moves onto and holds its transaction
+     * open. The pre-check cannot see it, the UPDATE waits at `customer_tenant_code_live`, the holder commits, and the 23505
+     * caught outside `run()` is the code 409 with the update sentence — never a 500. The code is unchanged and no
+     * `customer.updated` row is written.
+     */
+    #[Test]
+    public function aCodeTakenAfterTheRenamePreCheckIsStillTheCode409(): void
+    {
+        $target = $this->seedCustomer(self::TENANT_A, 'Rename Target');
+        $codeBefore = $this->stored($target)['code'];
+
+        $holder = $this->raceAgainstAHolder(
+            [[
+                "INSERT INTO customer (id, tenant_id, code, name, country_code, currency_code) VALUES (?::uuid, ?::uuid, 'C-RACED-U', 'Holder Name', 'GB', 'GBP')",
+                [Uuid::v4()->toRfc4122(), self::TENANT_A],
+            ]],
+            function () use ($target): void {
+                $this->update($target, ['code' => 'C-RACED-U']);
+            },
+        );
+
+        self::assertTrue($holder['waiter_seen'], 'The request never waited on the holder, so nothing here was a race: '.json_encode($holder));
+        self::assertTrue($holder['committed'], 'The holder did not commit: '.json_encode($holder));
+        self::assertSame(409, $this->httpStatus(), $this->responseContent());
+        self::assertSame('customer.code_is_unique_per_workspace', $this->json()['rule']);
+        self::assertSame(CustomerWriter::CODE_TAKEN_ON_UPDATE, $this->json()['detail']);
+        self::assertSame($codeBefore, $this->stored($target)['code']);
+        self::assertSame([], $this->auditRowsOf(AuditEvent::CUSTOMER_UPDATED), 'A refused rename wrote a trail row.');
+    }
+
+    /**
+     * T-15c — T-15 for a restore: the customer is archived first; a holder then inserts a live customer with its code (and a
+     * different name, so the name check has nothing to find) and holds its transaction open. The pre-check cannot see it,
+     * the UPDATE clearing `deleted_at` waits at the partial `customer_tenant_code_live`, the holder commits, and the 23505
+     * caught outside `run()` is the code 409 with the restore sentence — never a 500. The customer stays archived and no
+     * `customer.restored` row is written.
+     */
+    #[Test]
+    public function aCodeTakenAfterTheRestorePreCheckIsStillTheCode409(): void
+    {
+        $archived = $this->archived('Archived Racer');
+        $code = $this->stored($archived)['code'];
+
+        $holder = $this->raceAgainstAHolder(
+            [[
+                "INSERT INTO customer (id, tenant_id, code, name, country_code, currency_code) VALUES (?::uuid, ?::uuid, ?, 'Holder Name', 'GB', 'GBP')",
+                [Uuid::v4()->toRfc4122(), self::TENANT_A, $code],
+            ]],
+            function () use ($archived): void {
+                $this->restore($archived);
+            },
+        );
+
+        self::assertTrue($holder['waiter_seen'], 'The request never waited on the holder, so nothing here was a race: '.json_encode($holder));
+        self::assertTrue($holder['committed'], 'The holder did not commit: '.json_encode($holder));
+        self::assertSame(409, $this->httpStatus(), $this->responseContent());
+        self::assertSame('customer.code_is_unique_per_workspace', $this->json()['rule']);
+        self::assertSame(CustomerWriter::CODE_TAKEN_ON_RESTORE, $this->json()['detail']);
+        self::assertNotNull($this->stored($archived)['deleted_at'], 'A refused restore cleared deleted_at.');
+        self::assertSame([], $this->auditRowsOf(AuditEvent::CUSTOMER_RESTORED), 'A refused restore wrote a trail row.');
     }
 
     /**

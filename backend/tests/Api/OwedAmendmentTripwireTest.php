@@ -1428,13 +1428,13 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * shared location reference) turns this red in that backend commit, so the closing design starts there. This
      * twin reads the spec it regenerates; the frontend twin reads the committed `contracts/openapi.json`.
      *
-     * **Where it runs.** Merge-time backstop. Its frontend twin is the G-47 block of
-     * `frontend/test/architecture.test.ts` (FE-LEAD), so the rule also runs on every frontend gate; that gate runs
-     * only locally. Both twins are at C1′ from this commit. The message below is the frontend twin's, character for
-     * character, and the two messages are held equal on every frontend gate by the frontend twin's message-parity test
-     * (the G-51 precedent; it reads this file); the rules, planted controls and file-name lists are still compared by
-     * the commit review of each change. The two test files of (d) and (e)
-     * are read by fixed path (`frontend/test/…`, the {@see self::CLIENT_OPS_FILE} precedent) only while T holds.
+     * **Where it runs.** Merge-time backstop. Its frontend twin is the G-47 block of `frontend/test/architecture.test.ts`
+     * (FE-LEAD), so the rule also runs on every frontend gate; that gate runs only locally. The backend twin is at C1′
+     * since BK-45 (`6b3c7ed`); on main both twins are, since the ST-2b merge (`4b075bf`). The message below is the
+     * frontend twin's, character for character, and the two messages are held equal on every frontend gate by the
+     * frontend twin's message-parity test (the G-51 precedent; it reads this file); the rules, planted controls and
+     * file-name lists are still compared by the commit review of each change. The two test files of (d) and (e) are read
+     * by fixed path (`frontend/test/…`, the {@see self::CLIENT_OPS_FILE} precedent) only while T holds.
      *
      * **Controls, same test:** planted trigger trees, each isolating ONE rule (page trees carry no sources; token
      * trees carry `(app)/admin/page.tsx` as their only page), including the frontend's three item-page rows; the
