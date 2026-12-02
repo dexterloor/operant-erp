@@ -36,6 +36,8 @@ interface SourceFile {
 // `walk` throws for any directory outside `src`/`test` or not in normal form (`src/../x`, `src/x/`), so a walk can never
 // silently see nothing because the snapshot does not hold it. A directory under `src`/`test` that does not exist yet still
 // counts as 0. This file needs no DOM, so it runs in the node environment.
+// A file's import specifiers and AST download terms are worked out once per file object too (SPECIFIERS, DOWNLOAD_TERMS,
+// under PARSED's rule), so a closure scan walks each tree once instead of once per surface that reaches it.
 //
 // The same walk also records, for `src` only, EVERY entry it meets (any extension, directories and symlinks included)
 // into ALL_SRC_ENTRIES, with the contents of every regular file — a file reached through a symlink included, as the
@@ -102,8 +104,14 @@ const parse = (sf: SourceFile): ts.SourceFile => {
 // Import direction
 // ---------------------------------------------------------------------------------------------------------------------
 
+// Import specifiers, computed once per file object (the PARSED rule: snapshot objects are frozen and a planted control
+// is always a different object, so a real file's answer can never stand in for a planted source). Frozen, so a caller
+// cannot change the answer for the next guard.
+const SPECIFIERS = new WeakMap<SourceFile, readonly string[]>();
 /** Every module specifier in a file: static imports, re-exports, `import()` and `require()`. */
-function specifiersOf(sf: SourceFile): string[] {
+function specifiersOf(sf: SourceFile): readonly string[] {
+  const cached = SPECIFIERS.get(sf);
+  if (cached !== undefined) return cached;
   const tree = parse(sf);
   const found: string[] = [];
   const visit = (node: ts.Node) => {
@@ -124,7 +132,9 @@ function specifiersOf(sf: SourceFile): string[] {
     ts.forEachChild(node, visit);
   };
   visit(tree);
-  return found;
+  const frozen = Object.freeze(found);
+  SPECIFIERS.set(sf, frozen);
+  return frozen;
 }
 
 /**
@@ -4906,8 +4916,12 @@ const STOCK_EXPORT_TEXT_TERMS: readonly (readonly [string, RegExp])[] = [
   ['createObjectURL', /\bcreateObjectURL\b/],
   ['Blob', /\bBlob\b/],
 ];
+// The AST download terms, computed once per file object (the PARSED rule, as SPECIFIERS); frozen for the same reason.
+const DOWNLOAD_TERMS = new WeakMap<SourceFile, readonly string[]>();
 /** The AST download terms, on one file. */
-function downloadTerms(sf: SourceFile): string[] {
+function downloadTerms(sf: SourceFile): readonly string[] {
+  const cached = DOWNLOAD_TERMS.get(sf);
+  if (cached !== undefined) return cached;
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === 'download') found.push('a download attribute');
@@ -4916,7 +4930,9 @@ function downloadTerms(sf: SourceFile): string[] {
     ts.forEachChild(node, visit);
   };
   visit(parse(sf));
-  return found;
+  const frozen = Object.freeze(found);
+  DOWNLOAD_TERMS.set(sf, frozen);
+  return frozen;
 }
 function stockExportViolations(files: readonly SourceFile[]): string[] {
   const byFile = new Map(files.map((f) => [f.file, f] as const));
@@ -5554,12 +5570,23 @@ const ARRIVAL_TARGET_FILE = 'src/app/(app)/arrivalTarget.ts';
 const isSalesSurface = (f: string) => isSalesFile(f) || f === ARRIVAL_TARGET_FILE;
 function salesClosureTermViolations(files: readonly SourceFile[], terms: readonly (readonly [string, RegExp])[]): string[] {
   const byFile = new Map(files.map((f) => [f.file, f] as const));
+  // Per call: the answer depends on `terms`; never hoist it or key it across calls. Within one call a path is one object
+  // (byFile), so a file reached from several surfaces is matched against the terms once.
+  const hitsOf = new Map<string, readonly string[]>();
+  const hits = (f: string): readonly string[] => {
+    let h = hitsOf.get(f);
+    if (h === undefined) {
+      const text = byFile.get(f)?.source ?? '';
+      h = terms.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+      hitsOf.set(f, h);
+    }
+    return h;
+  };
   const out = new Set<string>();
   for (const sf of files.filter((f) => isSalesSurface(f.file))) {
     for (const f of [sf.file, ...reachableFrom(files, sf)]) {
       if (under(f, 'src/generated')) continue;
-      const text = byFile.get(f)?.source ?? '';
-      for (const [name, pattern] of terms) if (pattern.test(text)) out.add(`${sf.file} reaches ${f}: ${name}`);
+      for (const name of hits(f)) out.add(`${sf.file} reaches ${f}: ${name}`);
     }
   }
   return [...out].sort();
@@ -5783,6 +5810,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
   });
 
+  // 60 s kept until timed at load below 3 and under four concurrent full suites (89 ms warm, 528 ms alone, at load ~7, 2026-12-02).
   it('inward: no file outside the sales files reaches a lib/sales file; planted importers are red, an in-family one green', { timeout: 60_000 }, () => {
     const real = walk('src');
     expect(salesLibReachViolations(real)).toEqual([]);
@@ -5837,6 +5865,29 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(salesExportViolations(hop)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts reaches src/lib/format/printer.ts: print']));
     // A method named print on another object, and the word in prose, are not the term.
     expect(salesExportViolations([...real, { file: list.file, source: `${list.source}\n// print this page\nexport const z = (d: { print: () => void }) => d.print();` }])).toEqual([]);
+  });
+
+  it('the scan caches answer per file object, never per path, and the per-call term cache never crosses term sets', () => {
+    const real = walk('src');
+    const list = real.find((f) => f.file === 'src/app/(app)/pick-queue/PickQueueList.tsx')!;
+    // Warm both caches with the real object, then ask about a planted copy at the same path: it gets its own answer.
+    specifiersOf(list);
+    downloadTerms(list);
+    const copy = { file: list.file, source: `${list.source}\nimport { x } from '../x';\nexport const e = () => <a href="/x" download>Rows</a>;` };
+    expect(specifiersOf(copy)).toContain('../x');
+    expect(downloadTerms(copy)).toContain('a download attribute');
+    // …and the real object's answers are unchanged by the copy (read back after it), and cannot be changed by a caller.
+    expect(specifiersOf(list)).not.toContain('../x');
+    expect(downloadTerms(list)).toEqual([]);
+    expect(Object.isFrozen(specifiersOf(list))).toBe(true);
+    expect(Object.isFrozen(downloadTerms(list))).toBe(true);
+    // One tree under two term sets: the cache terms do not see the plant, the export terms do. A cache that ignored the
+    // terms would answer the second call from the first.
+    const printLine = 'export const p = () => window.print();';
+    expect(STOCK_CACHE_TERMS.filter(([, pattern]) => pattern.test(printLine))).toEqual([]);
+    const tree = [...real, { file: list.file, source: `${list.source}\n${printLine}` }];
+    expect(salesClosureTermViolations(tree, STOCK_CACHE_TERMS).filter((v) => v.startsWith(`${list.file} reaches ${list.file}:`) && v.endsWith(': print'))).toEqual([]);
+    expect(salesClosureTermViolations(tree, SALES_EXPORT_TEXT_TERMS)).toContain('src/app/(app)/pick-queue/PickQueueList.tsx reaches src/app/(app)/pick-queue/PickQueueList.tsx: print');
   });
 
   it('storage (SEC C-3b; final RED L-3, M-7): no storage term in a sales file; the closure pass allows only the pinned files', () => {
