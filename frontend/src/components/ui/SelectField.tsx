@@ -33,6 +33,12 @@ export interface SelectFieldProps {
    * with the visible label so the label stays in the name, WCAG 2.5.3). Absent = the label names it, as before.
    */
   accessibleName?: string;
+  /**
+   * ST-4e: the select is `aria-disabled` (never the native `disabled` attribute) and a change is ignored; the caller puts the
+   * visible reason in `hints`, so it is tied by `aria-describedby` (sales S-3: Ship to, "Choose a customer first."). Absent =
+   * as before.
+   */
+  unavailable?: boolean;
 }
 
 /**
@@ -43,7 +49,7 @@ export interface SelectFieldProps {
  * Never the native `disabled` attribute (ST-4e). Nothing is decided from a value here. Revision 10 R10-5: the values may
  * also be records' served ids, each labelled by the caller from served fields (never by its id), with no preselection.
  */
-export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField({ id, name, label, options, labelOf, value, onChange, hints, error, prompt, form, accessibleName }, ref) {
+export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField({ id, name, label, options, labelOf, value, onChange, hints, error, prompt, form, accessibleName, unavailable }, ref) {
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hints.length > 0 ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
@@ -51,7 +57,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
   return (
     <div className={styles.field}>
       <label htmlFor={id}>{label}</label>
-      <select ref={ref} id={id} name={name} form={form} aria-label={accessibleName} value={value} aria-invalid={error ? true : undefined} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)}>
+      <select ref={ref} id={id} name={name} form={form} aria-label={accessibleName} value={value} aria-invalid={error ? true : undefined} aria-describedby={describedBy} aria-disabled={unavailable || undefined} onChange={(e) => (unavailable ? undefined : onChange(e.target.value))}>
         {prompt !== undefined ? <option value="">{prompt}</option> : null}
         {shown.map((v) => (
           <option key={v} value={v}>

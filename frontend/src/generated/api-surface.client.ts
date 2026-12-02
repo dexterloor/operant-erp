@@ -163,6 +163,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.assign'],
     },
   },
+  CreateSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.create'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',
@@ -952,6 +962,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],
   RoleReference: ['id', 'name'],
   SalesOrder: ['archived_at', 'created_by', 'currency_code', 'customer', 'id', 'order_number', 'ordered_at', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'total_amount', 'warehouse'],
+  'SalesOrder.CreateSalesOrderInput': ['currency_code', 'customer_id', 'lines', 'ship_to_address_id', 'warehouse_id'],
+  'SalesOrder.CreateSalesOrderInput.lines[]': ['inventory_item_id', 'quantity', 'unit_price'],
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],

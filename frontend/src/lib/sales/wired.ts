@@ -1,10 +1,11 @@
-import { FULFILMENT_REFUSAL, type CreateFulfilmentInput } from '../api/sales';
+import { PLATFORM_REFUSAL } from '../api/problems';
+import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, type CreateFulfilmentInput, type CreateSalesOrderInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey } from '../bff/heldKey';
 import { readOf } from '../bff/reads';
 import { loadPickList } from './load';
-import type { FulfilAction, FulfilResult, PickListReread } from './results';
+import { NEW_ORDER_FIELDS, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type PickListReread } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
 // §R1-6; s1b-sec.md F-1, F-3, F-4). `CreateFulfilment` under ONE held Idempotency-Key per page (R10-7, the GR-2 H-1 rule:
@@ -99,6 +100,73 @@ export function fulfilmentCreate(caller: ApiCaller, orderId: string, newKey: () 
             default:
               return { kind: 'stale', reread: await reread() };
           }
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Sales S-3: Create sales order (sales-plan.md §1.3 R15/R16; s3-s2c-ux-copy.md Revision 1 — FINAL §2.4, F-3) ----
+
+/** The three choices' pointers, so a 422 is mapped by pointer and never by its served sentence (F-2). */
+const NEW_ORDER_POINTERS: Readonly<Record<string, NewOrderField>> = Object.fromEntries(NEW_ORDER_FIELDS.map((f) => [`/${f}`, f]));
+/** The banner refusals whose served sentence is shown (F-3), chosen by rule, never by text. Everything else is generic. */
+const SHOWN_RULES: readonly string[] = [SALES_ORDER_CREATE_REFUSAL.numberRace, SALES_ORDER_CREATE_REFUSAL.numbersExhausted, PLATFORM_REFUSAL.contention];
+
+const isCreatedOrder = (body: unknown): body is { id: string; order_number: string } =>
+  !!body &&
+  typeof body === 'object' &&
+  typeof (body as { id?: unknown }).id === 'string' &&
+  typeof (body as { order_number?: unknown }).order_number === 'string' &&
+  (body as { order_number: string }).order_number !== '';
+
+/**
+ * The Create sales order action (one per page instance). A FRESH `Idempotency-Key` per press, never held (L-1; the operation
+ * stays off the stock-or-money list): a second press after a lost answer is a new create, which `interrupted` warns about.
+ * The body is the four chosen values copied by name, never `lines` (lines are added on the order's page). The 201 is cut
+ * down to its id and number before it leaves here. A 422 `unknown_reference` at one of the three choices' pointers names
+ * that choice; any other violation (a shape 422, `/currency_code`) is not a field's. A refusal shows its served sentence
+ * only for the three rules of F-3.
+ */
+export function salesOrderCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): NewSalesOrderAction {
+  return async (values): Promise<NewSalesOrderResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderCreate);
+    try {
+      const body: CreateSalesOrderInput = { customer_id: values.customer_id, warehouse_id: values.warehouse_id, ship_to_address_id: values.ship_to_address_id, currency_code: values.currency_code };
+      let r;
+      try {
+        r = await caller.call('CreateSalesOrder', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok':
+          return isCreatedOrder(r.body) ? { kind: 'created', id: r.body.id, orderNumber: r.body.order_number } : { kind: 'server-error' };
+        case 'refused': {
+          if (r.violations !== undefined && r.violations.length > 0) {
+            const fields: NewOrderField[] = [];
+            let other = false;
+            for (const v of r.violations) {
+              const field = NEW_ORDER_POINTERS[v.pointer];
+              if (field !== undefined && v.code === 'unknown_reference') {
+                if (!fields.includes(field)) fields.push(field);
+              } else other = true;
+            }
+            if (fields.length === 0) return { kind: 'refused', message: null };
+            return { kind: 'invalid', fields: NEW_ORDER_FIELDS.filter((f) => fields.includes(f)), formErrors: other };
+          }
+          if (r.problem === 'idempotency-key-conflict') return { kind: 'refused', message: null };
+          return { kind: 'refused', message: SHOWN_RULES.includes(r.rule) && r.message !== '' ? r.message : null };
         }
         case 'forbidden':
         case 'not-found':

@@ -112,6 +112,9 @@ const MIRRORED = {
   'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
+  // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).
+  'SalesOrder.CreateSalesOrderInput': ['SalesOrder.CreateSalesOrderInput'],
+  'SalesOrder.CreateSalesOrderInput.lines[]': ['SalesOrder.CreateSalesOrderInput', 'properties', 'lines', 'items'],
   SalesOrderLine: ['SalesOrderLine'],
 };
 

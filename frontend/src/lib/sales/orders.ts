@@ -1,4 +1,4 @@
-import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment } from '../api/sales';
+import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // Sales S-2: the order loaders, kept apart from `load.ts` (fe-next-build recommendation Revision 1 — FINAL, L-1): the order
@@ -103,4 +103,74 @@ export function addressedSalesView(query: Readonly<Record<string, string | strin
   const archived = query.archived === 'true';
   const segment = !archived && isSalesOrderSegment(query.status) ? query.status : SALES_ORDER_SEGMENTS[0];
   return { archived, segment };
+}
+
+// ---- Sales S-3: the new sales order page's choice reads (sales-plan.md §1.3 R15/R16; s3-s2c-ux-copy.md Revision 1 — FINAL).
+// Kept in this file, not a new one, so the sales lib keeps its five files. Each reads another family's operation through a
+// narrow sales loader over the sales mirror (b4-architecture.md Revision 14 R14-1: a sales file never imports another family's
+// lib/api type), and validates only the members the page reads.
+
+/** A `PagedLoad<SalesCustomerChoice>` for the paged list core (structurally; `lib` imports nothing from `app`). */
+export type SalesCustomerChoicesLoad =
+  | { readonly kind: 'ok'; readonly items: SalesCustomerChoice[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+/** The chosen customer's addresses, whole, shipping ones only, in served order. */
+export type SalesShippingAddressesLoad = { readonly kind: 'ok'; readonly addresses: SalesCustomerAddress[] } | { readonly kind: ReadFailure };
+/** The live warehouses, whole, in served order. */
+export type SalesWarehouseChoicesLoad = { readonly kind: 'ok'; readonly warehouses: SalesWarehouseChoice[] } | { readonly kind: ReadFailure };
+
+const isCustomerChoice = (x: unknown): x is SalesCustomerChoice =>
+  isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string' && typeof x.currency_code === 'string' && isNullableString(x.archived_at);
+const isCustomerAddress = (x: unknown): x is SalesCustomerAddress =>
+  isObject(x) && typeof x.id === 'string' && typeof x.kind === 'string' && typeof x.line === 'string' && typeof x.city === 'string' && typeof x.postal_code === 'string' && typeof x.country_code === 'string';
+const isWarehouseChoice = (x: unknown): x is SalesWarehouseChoice => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
+
+/** The one address kind the Ship to select offers (s3-s2c-ux-copy.md F-4: only shipping addresses). */
+export const SHIPPING_KIND = 'shipping';
+
+/**
+ * `ListCustomers` for the create page's customer choice (the purchasing `loadSupplierChoices` shape): the LIVE view only,
+ * one page for a search and a cursor, its query built only by `pageQuery(false, …)` — never `archived`, `limit`, `sort`,
+ * at most one cursor, `q` as typed only when not empty. Each row must carry the five chosen members (the currency is the
+ * one the order is sent with, PO D-6: never re-read), the answer both cursors and `tenant_has_rows`. Browser transport only
+ * (the dialog opens on a press).
+ */
+export async function loadSalesCustomerChoices(read: Read, page: PageRequest, signal?: AbortSignal): Promise<SalesCustomerChoicesLoad> {
+  const a = await read('ListCustomers', { query: pageQuery(false, page), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isCustomerChoice) || !isCursor(body?.next_cursor) || !isCursor(body?.previous_cursor) || typeof body?.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(({ id, code, name, currency_code, archived_at }) => ({ id, code, name, currency_code, archived_at })), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/**
+ * `ListCustomerAddresses` for the Ship to select: the chosen customer's whole set in one answer (it takes the id and nothing
+ * else; both cursors are served null, so a non-null cursor is a server error, never a silent cut), filtered to shipping
+ * addresses in served order. Browser transport (run after a choice, and once again after a 422 at `/ship_to_address_id`).
+ */
+export async function loadSalesShippingAddresses(read: Read, customerId: string, signal?: AbortSignal): Promise<SalesShippingAddressesLoad> {
+  const a = await read('ListCustomerAddresses', { params: { id: customerId }, signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isCustomerAddress)) return { kind: 'server-error' };
+  if ((body?.next_cursor !== undefined && body.next_cursor !== null) || (body?.previous_cursor !== undefined && body.previous_cursor !== null)) return { kind: 'server-error' };
+  return { kind: 'ok', addresses: items.filter((x) => x.kind === SHIPPING_KIND).map(({ id, kind, line, city, postal_code, country_code }) => ({ id, kind, line, city, postal_code, country_code })) };
+}
+
+/**
+ * `ListWarehouses` for the warehouse select: the LIVE view, whole (no query at all; the purchasing `loadWarehouseChoices`
+ * shape). Run over the server transport on first render, the browser one for Retry and the re-read after a 422 at
+ * `/warehouse_id`.
+ */
+export async function loadSalesWarehouseChoices(read: Read, signal?: AbortSignal): Promise<SalesWarehouseChoicesLoad> {
+  const a = await read('ListWarehouses', { query: new URLSearchParams(), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isWarehouseChoice)) return { kind: 'server-error' };
+  return { kind: 'ok', warehouses: items.map(({ id, code, name }) => ({ id, code, name })) };
 }

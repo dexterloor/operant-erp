@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
@@ -23,6 +24,9 @@ import { SalesOrdersDenied } from './SalesOrderStates';
 // or `q`. The search is sent trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`). No sort control (D-5): each
 // view's served order, named by its caption. The total goes through `renderMoney` only (R14-5). A row's order number is a
 // link only when the server said the viewer may open the order page (`rowLinks`, ORDER_GATES); otherwise it is plain text.
+// Sales S-3: the live header's **New sales order** and the `noneYet` / `emptyDraft` action **Create sales order** link to
+// `/sales-orders/new`, only when the server said the viewer passes the whole create gate set (`canCreate`, §1c-1 M-2),
+// never in the Archived view or under a search with no match.
 
 const DEFAULT_SEGMENT: SalesOrderSegment = SALES_ORDER_SEGMENTS[0];
 /** The core hands a segment back as a string; it is always one of ours, else the default. */
@@ -37,47 +41,70 @@ const ARCHIVED_VIEW = { order: 'as-served', caption: SALES_ORDERS_LIST.archivedC
 const SEARCH = { label: SALES_ORDERS_LIST.searchFor, placeholder: SALES_ORDERS_LIST.searchPlaceholder, maxLength: SEARCH_MAX };
 const SEGMENTS = { keys: SALES_ORDER_SEGMENTS, initial: DEFAULT_SEGMENT, label: (key: string) => SALES_ORDERS_LIST.segment(segmentOf(key)), name: SALES_ORDERS_LIST.segmentsName };
 
+/** S-3 key 38 `createOrder`: the empty-state link to `/sales-orders/new`, only for a viewer who reaches it. */
+const createAction = (canCreate: boolean) => (canCreate ? <Link href="/sales-orders/new">{SALES_ORDERS_LIST.createOrder}</Link> : null);
+
 /**
  * Key 38's rows. A search with no match: `noMatch` / `noArchivedMatch`, the body (only when the search does not start with
  * `SO-`) and Clear search. The Archived view: `noneArchived`. A live segment of a workspace with no order at all
- * (`tenant_has_rows` false): `noneYet`. Otherwise the segment's own sentence. None names an action (S-2 has none).
+ * (`tenant_has_rows` false): `noneYet`. Otherwise the segment's own sentence. From S-3, `noneYet` and `emptyDraft` carry
+ * **Create sales order** for a viewer who reaches the create page (`canCreate`); no other row names an action.
  */
-export const emptyFor: EmptyState = ({ archived, q, tenantHasRows, clearSearch }, segment) => {
-  if (q !== '') {
-    const body = SALES_ORDERS_LIST.searchBody(q);
-    const clear = (
-      <Button size="sm" onClick={clearSearch}>
-        {SALES_ORDERS_LIST.clearSearch}
-      </Button>
-    );
-    return {
-      heading: archived ? SALES_ORDERS_LIST.noArchivedMatch(q) : SALES_ORDERS_LIST.noMatch(q, segmentOf(segment)),
-      actions: body !== null ? (
+export const emptyFor =
+  (canCreate: boolean): EmptyState =>
+  ({ archived, q, tenantHasRows, clearSearch }, segment) => {
+    if (q !== '') {
+      const body = SALES_ORDERS_LIST.searchBody(q);
+      const clear = (
+        <Button size="sm" onClick={clearSearch}>
+          {SALES_ORDERS_LIST.clearSearch}
+        </Button>
+      );
+      return {
+        heading: archived ? SALES_ORDERS_LIST.noArchivedMatch(q) : SALES_ORDERS_LIST.noMatch(q, segmentOf(segment)),
+        actions: body !== null ? (
+          <>
+            <p className={listStyles.emptyBody}>{body}</p>
+            {clear}
+          </>
+        ) : (
+          clear
+        ),
+      };
+    }
+    if (archived) return { heading: SALES_ORDERS_LIST.noneArchived };
+    const create = createAction(canCreate);
+    const withCreate = (heading: string) => (create !== null ? { heading, actions: create } : { heading });
+    if (tenantHasRows === false) return withCreate(SALES_ORDERS_LIST.noneYet);
+    const s = segmentOf(segment);
+    if (s === 'draft') return withCreate(SALES_ORDERS_LIST.emptyDraft);
+    return { heading: s === 'open' ? SALES_ORDERS_LIST.emptyOpen : s === 'fulfilled' ? SALES_ORDERS_LIST.emptyFulfilled : SALES_ORDERS_LIST.emptyCancelled };
+  };
+
+/**
+ * **New sales order** (S-3, for a viewer who reaches the create page) then **Archived** in the live view (after the segment
+ * control); **Back to sales orders** replaces both in the Archived view, once a view has loaded (R3-1).
+ */
+export const headerFor = (canCreate: boolean) =>
+  function header({ archived, busy, loaded, switchTo, viewControlRef }: HeaderView) {
+    if (!archived) {
+      const toggle = <ArchivedToggle ref={viewControlRef} archived={false} busy={busy} onClick={() => switchTo(true)} label={SALES_ORDERS_LIST.archived} />;
+      return canCreate ? (
         <>
-          <p className={listStyles.emptyBody}>{body}</p>
-          {clear}
+          <Link href="/sales-orders/new">{SALES_ORDERS_LIST.newOrder}</Link>
+          {toggle}
         </>
       ) : (
-        clear
-      ),
-    };
-  }
-  if (archived) return { heading: SALES_ORDERS_LIST.noneArchived };
-  if (tenantHasRows === false) return { heading: SALES_ORDERS_LIST.noneYet };
-  const s = segmentOf(segment);
-  return { heading: s === 'open' ? SALES_ORDERS_LIST.emptyOpen : s === 'draft' ? SALES_ORDERS_LIST.emptyDraft : s === 'fulfilled' ? SALES_ORDERS_LIST.emptyFulfilled : SALES_ORDERS_LIST.emptyCancelled };
-};
-
-/** **Archived** in the live view (after the segment control); **Back to sales orders** in the Archived view, once a view has loaded (R3-1). */
-export function header({ archived, busy, loaded, switchTo, viewControlRef }: HeaderView) {
-  if (!archived) return <ArchivedToggle ref={viewControlRef} archived={false} busy={busy} onClick={() => switchTo(true)} label={SALES_ORDERS_LIST.archived} />;
-  if (!loaded) return null;
-  return (
-    <Button ref={viewControlRef} loading={busy} onClick={() => switchTo(false)}>
-      {SALES_ORDERS_LIST.backToList}
-    </Button>
-  );
-}
+        toggle
+      );
+    }
+    if (!loaded) return null;
+    return (
+      <Button ref={viewControlRef} loading={busy} onClick={() => switchTo(false)}>
+        {SALES_ORDERS_LIST.backToList}
+      </Button>
+    );
+  };
 
 /**
  * Key 37: the position cue. A live view names its first and last order numbers; the Archived view (date-ordered) names its
@@ -103,7 +130,9 @@ export function pagingFor(timeZone: string): Paging<SalesOrder> {
   };
 }
 
-export function SalesOrdersList({ initial, initialArchived = false, initialSegment = DEFAULT_SEGMENT, rowLinks }: { initial: SalesOrdersLoad; initialArchived?: boolean; initialSegment?: SalesOrderSegment; rowLinks: boolean }) {
+export function SalesOrdersList({ initial, initialArchived = false, initialSegment = DEFAULT_SEGMENT, rowLinks, canCreate = false }: { initial: SalesOrdersLoad; initialArchived?: boolean; initialSegment?: SalesOrderSegment; rowLinks: boolean; canCreate?: boolean }) {
+  const header = useMemo(() => headerFor(canCreate), [canCreate]);
+  const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useSegmentAddress(DEFAULT_SEGMENT);
   const date = (value: string | null, none: string) => (value !== null ? <DateTime value={value} form="date" timeZone={timeZone} /> : none);
@@ -143,7 +172,7 @@ export function SalesOrdersList({ initial, initialArchived = false, initialSegme
       columns={columns}
       copy={SALES_ORDERS_LIST}
       header={header}
-      empty={emptyFor}
+      empty={empty}
       archivedView={ARCHIVED_VIEW}
       // R10-1: a live segment's caption (its served order) is rendered through `notice`; Archived has the table's caption.
       notice={(archived, _bannerUp, segment) => (archived ? null : <p className={listStyles.muted}>{SALES_ORDERS_LIST.caption(segmentOf(segment))}</p>)}

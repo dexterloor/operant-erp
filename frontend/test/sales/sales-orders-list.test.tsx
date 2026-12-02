@@ -195,7 +195,8 @@ describe('/sales-orders — search (test 8, R14-2)', () => {
 describe('/sales-orders — empty states (key 38)', () => {
   it.each([
     ['open', "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled."],
-    ['draft', 'No drafts.'],
+    // S-3: emptyDraft's S-3 form (it names the draft a new order starts as; its action needs canCreate).
+    ['draft', 'No drafts. A new sales order starts as a draft.'],
     ['fulfilled', 'No orders have been shipped in full yet.'],
     ['cancelled', 'No cancelled orders.'],
   ] as const)('%s, no search, orders elsewhere: "%s"', (segment, sentence) => {
@@ -203,9 +204,11 @@ describe('/sales-orders — empty states (key 38)', () => {
     expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 
-  it('a workspace with no order at all: "No sales orders yet." (no action named); Archived: "No archived sales orders."', () => {
+  // S-3: noneYet's final form; without canCreate no action is offered (the action is tested in sales-order-create.test.tsx).
+  it('a workspace with no order at all: noneYet (no action without canCreate); Archived: "No archived sales orders."', () => {
     const { unmount } = renderWired(<SalesOrdersList initial={ok([], { tenantHasRows: false })} rowLinks />);
-    expect(screen.getByText('No sales orders yet.')).toBeInTheDocument();
+    expect(screen.getByText('No sales orders yet. A sales order is what a customer asks you for: it appears here as a draft when someone creates it.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create sales order' })).toBeNull();
     unmount();
     renderWired(<SalesOrdersList initial={ok([], { tenantHasRows: true })} initialArchived rowLinks />);
     expect(screen.getByText('No archived sales orders.')).toBeInTheDocument();

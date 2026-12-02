@@ -103,3 +103,41 @@ export type FulfilResult =
   | ServerError;
 
 export type FulfilAction = (lines: readonly FulfilLineValues[]) => Promise<FulfilResult>;
+
+// ---- Sales S-3: the new sales order page (sales-plan.md §1.3 R15/R16; s3-s2c-ux-copy.md Revision 1 — FINAL §2) ----
+
+/**
+ * The create page's own gates after `GetSalesOrder` (checked first: a creator who cannot open the order would land on ST-4b
+ * right after the 201): the create itself, then the three reads its choices need. A missing one is answered by ST-4b naming
+ * that operation's permission, never an empty choice. The list's create action needs all of `CREATE_ORDER_GATES` (§1c-1 M-2:
+ * a link never leads to ST-4b).
+ */
+export const NEW_ORDER_GATES = ['CreateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses'] as const;
+export const CREATE_ORDER_GATES = ['GetSalesOrder', ...NEW_ORDER_GATES] as const;
+
+/** The three choices a 422 can point at, in screen order (focus goes to the first refused). */
+export const NEW_ORDER_FIELDS = ['customer_id', 'ship_to_address_id', 'warehouse_id'] as const;
+export type NewOrderField = (typeof NEW_ORDER_FIELDS)[number];
+
+/** What the form sends: the three chosen ids and the chosen customer's served currency (PO D-6), never `lines`. */
+export interface NewSalesOrderValues {
+  customer_id: string;
+  ship_to_address_id: string;
+  warehouse_id: string;
+  currency_code: string;
+}
+
+/**
+ * The answer to one press of Create sales order. `invalid` names the refused choices by pointer (never a served sentence);
+ * `refused` carries the served sentence only for the three rules F-3 shows (`message` null = `REFUSED_WITHOUT_MESSAGE`).
+ */
+export type NewSalesOrderResult =
+  | { kind: 'created'; id: string; orderNumber: string }
+  | { kind: 'invalid'; fields: NewOrderField[]; formErrors: boolean }
+  | { kind: 'refused'; message: string | null }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type NewSalesOrderAction = (values: NewSalesOrderValues) => Promise<NewSalesOrderResult>;

@@ -10,6 +10,7 @@ import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import type { ReadFailure } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
 import type { ItemUnits } from '@/lib/sales/load';
+import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
@@ -41,6 +42,8 @@ export interface SalesOrderPageProps {
 export function SalesOrderPage({ order, lines, fulfilLink, viewerId, canOpenCustomer, canOpenWarehouse }: SalesOrderPageProps) {
   const timeZone = useViewerTimeZone();
   const { message, announce } = useLiveRegion();
+  // Sales S-3 (key 51 `after`): the create page leaves "{number} was created as a draft." for this address; spoken once.
+  useArrivalMessage(`/sales-orders/${order.id}`, announce);
   const s = order.status;
   const fulfilHref = `/sales-orders/${order.id}/fulfil`;
   const customer = canOpenCustomer ? <Link href={`/customers/${order.customer.id}`}>{order.customer.name}</Link> : order.customer.name;

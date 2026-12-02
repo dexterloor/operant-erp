@@ -162,7 +162,9 @@ interface Violation {
 // action that must tell P1 apart) added lib/purchasing/wired.ts (P1 on the draft header's Save).
 // Customers C-4b (K-1 (a′)): P1 on Remove only, after the customer re-read; pinned to CUSTOMER_P1_ACTIONS (C-4b
 // contactDelete, and at C-5 addressDelete).
-const PROBLEMS_IMPORTERS: readonly string[] = ['src/lib/customers/wired.ts', 'src/lib/items/wired.ts', 'src/lib/purchasing/wired.ts', 'src/lib/suppliers/wired.ts', 'src/lib/warehouses/wired.ts'];
+// Sales S-3 (R8-4; sales-plan.md §5.2's planned row): lib/sales/wired.ts, P1 on Create sales order (s3-s2c-ux-copy.md F-3:
+// the contention 409 shows its served sentence, selected by rule).
+const PROBLEMS_IMPORTERS: readonly string[] = ['src/lib/customers/wired.ts', 'src/lib/items/wired.ts', 'src/lib/purchasing/wired.ts', 'src/lib/sales/wired.ts', 'src/lib/suppliers/wired.ts', 'src/lib/warehouses/wired.ts'];
 
 /** The import rules. `files` is any set of {file, source}; returns every breach. */
 function importViolations(files: readonly SourceFile[]): Violation[] {
@@ -326,7 +328,10 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Sales S-1b (s1b-ux-copy.md Revision 1 — FINAL §R1-6): Ship's refusal rules, `FULFILMENT_REFUSAL`, compared in
   // lib/sales/wired.ts `fulfilmentCreate` only. F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render
   // as served.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted'],
+  // Sales S-3 (s3-s2c-ux-copy.md Revision 1 — FINAL F-3): Create sales order's two shown rules, `SALES_ORDER_CREATE_REFUSAL`,
+  // compared in lib/sales/wired.ts `salesOrderCreate` only (with P1); their served sentences are shown, every other refusal
+  // is the generic sentence.
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -408,6 +413,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a (Revision 14 R14-1) added: lib/api/sales.ts, lib/sales/{load,results,arrival}.ts (no wired: S-1a writes nothing).
   // Sales S-1b (R14-6) added: lib/sales/wired.ts (Ship, `fulfilmentCreate`).
   // Sales S-2 (L-1) added: lib/sales/orders.ts (the order list, the order and its lines: the money-carrying reads, apart).
+  // Sales S-3 added no lib file (orders.ts and wired.ts grew).
   'src/lib': 93,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
@@ -439,7 +445,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-5a added: components/customers/AddAddressForm.tsx (Add address's dialog) and AddressForm.tsx (Edit address's).
   // Customers C-3 added: components/customers/CustomerCreateForm.tsx (New customer's form).
   // Sales S-1b added: components/sales/FulfilForm.tsx (the Ship form).
-  'src/components': 82,
+  // Sales S-3 added: components/sales/NewSalesOrderForm.tsx (New sales order's form).
+  'src/components': 83,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -477,9 +484,11 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
   // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
   // Sales S-2 (L-1) added: orders.ts (ListSalesOrders, GetSalesOrder, ListSalesOrderLines; outside load.ts, R14-4).
+  // Sales S-3 added no file: the create page's three choice loaders are in orders.ts, Create sales order in wired.ts.
   'src/lib/sales': 5,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
-  'src/components/sales': 1,
+  // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
+  'src/components/sales': 2,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -571,7 +580,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // the page for a viewer the server lets ship).
   // Sales S-2 added: app/(app)/sales-orders/{page,SalesOrdersList,SalesOrderStates}.tsx and
   // app/(app)/sales-orders/[id]/{page,SalesOrderPage,LinesSection,not-found}.tsx (SalesOrder.module.css is not counted).
-  'src/app': 125,
+  // Sales S-3 added: app/(app)/sales-orders/new/{page,NewSalesOrderPage}.tsx.
+  'src/app': 127,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1940,6 +1950,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/purchasing/ReceiveForm.tsx',
       // Sales S-1b (G-F2 row): the Ship form (its confirm dialog is a sibling after it, never in it).
       'src/components/sales/FulfilForm.tsx',
+      // Sales S-3 (G-F2 row): the create page's form (its customer dialog is a sibling after it, never in it).
+      'src/components/sales/NewSalesOrderForm.tsx',
       // Suppliers S-5 (G-F2 row): Add to catalogue's dialog is a <form> (its item list sits before it, never in it).
       'src/components/suppliers/AddEntryForm.tsx',
       // Suppliers S-4 (G-F2 row): the catalogue entry's Edit dialog is a <form>, so it joins here.
@@ -2491,8 +2503,10 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // EXPECTED_COUNTS, and the fulfil route dir gains PickListParts.tsx and ShipPage.tsx → 6. Sales S-2: lib/sales gains
     // orders.ts (counted by EXPECTED_COUNTS) and the sales-order route dir gains the list's 3 files and the order page's 4
     // → 13; the list, the order page and its lines (a served total, served quantities and prices) are in the control.
-    expect(files).toEqual(expect.arrayContaining(['src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 13);
+    // Sales S-3: the sales-order route dir gains new/{page,NewSalesOrderPage}.tsx → 15; components/sales gains
+    // NewSalesOrderForm.tsx (counted by EXPECTED_COUNTS). The form and its page are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 15);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -5277,13 +5291,47 @@ function pickImplicationDefects(files: readonly SourceFile[], clientOps: readonl
 }
 
 /**
- * The pin (R14-7): the trigger lines, re-derived from the real tree at build. Moved at S-1b by exactly its lines (see
+ * The pin (R14-7): the trigger lines, re-derived from the real tree at build. Moved at S-1b (PICK_PIN_S1B) and at S-2
+ * (PICK_PIN_S2) by exactly their lines. Moved at S-3 by exactly its one line (sales-plan.md §1.3 R15; R1 re-stated: every
+ * location still shows on hand, never a figure free to promise, and the create page shows no bin and no quantity at all):
+ * the page S-3 serves at /sales-orders/new. No S-3 file names the shipping write or the pick read.
+ */
+const PICK_PIN: readonly string[] = [
+  'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+  // S-2
+  'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
+  // S-3
+  'the frontend serves a page at /sales-orders/new (src/app/(app)/sales-orders/new/page.tsx)',
+  'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+  // S-2
+  'src/app/(app)/sales-orders/[id]/page.tsx names CreateFulfilment outside src/generated/',
+  'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+  // S-2
+  'src/copy/sales.ts names CreateFulfilment outside src/generated/',
+  'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
+  'src/lib/api/sales.ts names GetPickList outside src/generated/',
+  'src/lib/sales/load.ts names GetPickList outside src/generated/',
+  'src/lib/sales/results.ts names GetPickList outside src/generated/',
+  'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
+  'src/lib/sales/wired.ts names GetPickList outside src/generated/',
+  'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+  'scripts/api-surface.client-ops.json wires GetPickList for the browser',
+];
+/**
+ * The pin as S-2 left it, frozen (S-3 moves it by exactly its lines). It was the pin (R14-7), the trigger lines re-derived
+ * from the real tree at build. Moved at S-1b by exactly its lines (see
  * PICK_PIN_S1B). Moved at S-2 by exactly its lines (fe-next-build recommendation Revision 1 — FINAL, H-1 item 1; R1
  * re-stated: every location still shows on hand, never a figure free to promise, and the order page shows no bin at all):
  * the two pages S-2 serves at /sales-orders and /sales-orders/[id], the order page's server gate that names the shipping
  * write (Ship or Pick list, keys 42 / 42b, §1c-1 M-2 / M-6), and the copy file whose docblock for those keys names it.
  */
-const PICK_PIN: readonly string[] = [
+const PICK_PIN_S2: readonly string[] = [
   'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
   // S-2
   'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
@@ -5381,13 +5429,18 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
   });
 
   it('S-2 moved the pin by exactly its lines: the S-1b lines are all kept, in order, and the added lines are exactly S-2’s', () => {
-    expect(PICK_PIN.filter((line) => PICK_PIN_S1B.includes(line))).toEqual([...PICK_PIN_S1B]);
-    expect(PICK_PIN.filter((line) => !PICK_PIN_S1B.includes(line))).toEqual([
+    expect(PICK_PIN_S2.filter((line) => PICK_PIN_S1B.includes(line))).toEqual([...PICK_PIN_S1B]);
+    expect(PICK_PIN_S2.filter((line) => !PICK_PIN_S1B.includes(line))).toEqual([
       'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
       'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
       'src/app/(app)/sales-orders/[id]/page.tsx names CreateFulfilment outside src/generated/',
       'src/copy/sales.ts names CreateFulfilment outside src/generated/',
     ]);
+  });
+
+  it('S-3 moved the pin by exactly its lines: the S-2 lines are all kept, in order, and the one added line is the page at /sales-orders/new', () => {
+    expect(PICK_PIN.filter((line) => PICK_PIN_S2.includes(line))).toEqual([...PICK_PIN_S2]);
+    expect(PICK_PIN.filter((line) => !PICK_PIN_S2.includes(line))).toEqual(['the frontend serves a page at /sales-orders/new (src/app/(app)/sales-orders/new/page.tsx)']);
   });
 
   it('planted pin controls: a stray GetPickList comment, CreateFulfilment beside GetPickList, and a client-ops entry each move the lines', () => {
@@ -5507,7 +5560,9 @@ const isSalesFile = (f: string) => SALES_ROUTE_DIRS.some((d) => under(f, d)) || 
 const SALES_MAY_IMPORT = {
   components: ['sales', 'ui', 'states', 'records', 'shell'],
   lib: ['sales', 'bff', 'format', 'forms', 'results', 'routes', 'navigation', 'session'],
-  libApi: ['sales'],
+  // Sales S-3 (R8-4, a deliberate edit): `problems`, imported only by lib/sales/wired.ts (PROBLEMS_IMPORTERS) for the
+  // platform contention rule (F-3). ARCH TO CONFIRM against R14-1's list.
+  libApi: ['sales', 'problems'],
 } as const;
 
 /** R14-1 "Imports, outward", with final RED M-2's reads.ts-only rule. */
@@ -5623,6 +5678,8 @@ const STORAGE_TERMS: readonly (readonly [string, RegExp])[] = [
 const STORAGE_ALLOWED: Readonly<Record<string, string>> = {
   'src/app/(app)/BffProvider.tsx': 'keeps the session marker in sessionStorage (one value, not rows)',
   'src/lib/bff/apiCall.ts': 'names sessionStorage in comments only',
+  // Sales S-3 (D-12): the S-2 order page and the new-order page speak the arrival sentence (plan §2.5, UX key 51).
+  'src/app/(app)/arrivalMessage.ts': 'names sessionStorage in a comment only (the one arrival sentence is held in memory, never stored)',
 };
 const MODULE_STATE_ALLOWED: Readonly<Record<string, string>> = {
   'src/lib/format/dates.ts': 'a formatter memo keyed by zone and form; holds no row',
@@ -5780,8 +5837,12 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/sales-orders/[id]/fulfil/page.tsx',
       'src/app/(app)/sales-orders/[id]/not-found.tsx',
       'src/app/(app)/sales-orders/[id]/page.tsx',
+      // Sales S-3: the create page.
+      'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx',
+      'src/app/(app)/sales-orders/new/page.tsx',
       'src/app/(app)/sales-orders/page.tsx',
       'src/components/sales/FulfilForm.tsx',
+      'src/components/sales/NewSalesOrderForm.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
       'src/lib/sales/load.ts',
@@ -5808,6 +5869,10 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { FulfilPage } from '../sales-orders/[id]/fulfil/FulfilPage';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
     // Green: a route file importing the server transport (reads.ts) and the shared components.
     expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
+    // Sales S-3 (deviations RED L-7): the family list admits `problems` for lib/sales/wired.ts's sake (R8-4); the global pin
+    // (PROBLEMS_IMPORTERS) still refuses any other sales file, so a sales component importing it stays red.
+    expect(importViolations([{ file: 'src/components/sales/Z.tsx', source: "import { PLATFORM_REFUSAL } from '@/lib/api/problems';" }])).not.toEqual([]);
+    expect(importViolations([{ file: 'src/lib/sales/wired.ts', source: "import { PLATFORM_REFUSAL } from '../api/problems';" }])).toEqual([]);
   });
 
   // 60 s kept, untimed: load stayed 5.3–12.0 through S-3's run phase, so S-3 went ahead unmeasured (FE-R18; 89 ms warm, 528 ms alone, load ~7, 2026-12-02).
@@ -5898,6 +5963,14 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     for (const f of Object.keys(STORAGE_ALLOWED)) {
       expect(closure.has(f), `${f} is not in the sales closure: drop its STORAGE_ALLOWED entry`).toBe(true);
       expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((x) => x.file === f)!.source)), `${f} names no storage term: drop its entry`).toBe(true);
+    }
+    // An entry whose reason says the term is in comments only is held to it: stripped of comments, the file names no term
+    // (S-3 commit RED L-2).
+    const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    for (const [f, why] of Object.entries(STORAGE_ALLOWED)) {
+      if (!/comments? only/.test(why)) continue;
+      const code = stripComments(real.find((x) => x.file === f)!.source);
+      expect(STORAGE_TERMS.filter(([, p]) => p.test(code)).map(([n]) => n), `${f}: a storage term outside a comment`).toEqual([]);
     }
     for (const f of Object.keys(MODULE_STATE_ALLOWED)) {
       expect(closure.has(f), `${f} is not in the sales closure: drop its MODULE_STATE_ALLOWED entry`).toBe(true);
