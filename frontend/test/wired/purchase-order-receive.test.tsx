@@ -400,13 +400,15 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
   it.each([
     ['the lines re-read fails', [json(200, ORDER), json(500, {})]],
     ['the order re-read fails', [json(500, {})]],
-  ])('N-19: R1 when %s → overReceived(n) alone (nothing was re-read, so no refreshed); the served sentence never renders; typed values kept', async (_name, rereads) => {
+  ])('N-19: R1 when %s → overReceived(n) alone (nothing was re-read, so no refreshed); the served sentence never renders; typed values kept; Not recorded takes focus', async (_name, rereads) => {
     stubFetch([refused('purchase_order_line.is_not_over_received', R1_SENTENCE), ...rereads]);
     const u = userEvent.setup();
     show();
     await enter(u, 1, '4');
     await confirmInDialog(u);
     await screen.findByText('Not recorded');
+    // Receive L-4 (commit-red.md): the failed re-read takes its own `show(...)` call, so focus is asserted here as X-15 does.
+    expect(screen.getByText('Not recorded')).toHaveFocus();
     expect(recordedBanner().textContent).toContain('Nothing was received: line 1 would then have more received than was ordered.');
     expect(recordedBanner().textContent).not.toContain("What's still to come has been updated");
     expect(document.body.innerHTML).not.toMatch(R1_LEAK);

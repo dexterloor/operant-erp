@@ -722,6 +722,7 @@ export const RECEIVE = {
    * FINAL (UX, s1b-ux-copy.md §R1-9 + s1b-ux-copy-final-red.md M-5; owner notice N-19, 2026-11-27): R1 in the client's words,
    * in place of the served sentence, whose figures carry no unit (owner D3). `{n}` is the order line the served text names
    * (anchored pattern), and only when it is a line on this order; otherwise the Unnamed form. Same shape as S-1b's `overShipped`.
+   * `overReceivedUnnamed` mirrors S-1b's `overShippedUnnamed` (brief; UX TO CONFIRM).
    */
   overReceived: (n: string) => `Nothing was received: line ${n} would then have more received than was ordered.`,
   overReceivedUnnamed: 'Nothing was received: a line would then have more received than was ordered.',
