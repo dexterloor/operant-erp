@@ -73,12 +73,12 @@ describe('sales S-1b — the Ship sentences read as written', () => {
   });
 });
 
-// Commit RED L-2: three back-link labels are UX PLACEHOLDERS (`FULFIL.backToOrder`, `.backToFulfilments`, `.backToShipment`),
+// Commit RED L-2: three back-link labels were UX PLACEHOLDERS (`FULFIL.backToOrder`, `.backToFulfilments`, `.backToShipment`),
 // unreachable while their targets are unbuilt. This trips the day a target becomes reachable; the slice that writes the
-// label's final copy removes its line.
+// label's final copy removes its line. S-2 wrote `backToOrder`'s FINAL copy (s2-ux-copy.md §4) and built the order page,
+// so its line is gone; the other two stay.
 describe('sales S-1a — the placeholder back-link labels stay unreachable (commit RED L-2)', () => {
   it('no target of a placeholder label is built yet', () => {
-    expect(BUILT_TARGET_PAGES.order, 'UX owes FULFIL.backToOrder before the order page is built').toBe(false);
     expect(BUILT_TARGET_PAGES.shipment, 'UX owes FULFIL.backToShipment before the shipment page is built').toBe(false);
     expect(BUILT_PAGE_HREFS, 'UX owes FULFIL.backToFulfilments before /fulfilments is built').not.toContain('/fulfilments');
   });

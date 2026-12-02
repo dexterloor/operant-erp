@@ -172,6 +172,19 @@ describe('T16 — the back link (R14-3)', () => {
     expect(screen.queryByText(FULFIL.backToOrder('SO-000123'))).toBeNull();
   });
 
+  it('S-2 test 7: no carrier and canOrder → "Back to SO-000123" → the order page, ahead of the queue (D-5 first step)', () => {
+    render(<FulfilPage list={list()} units={UNITS} {...QUEUE} canOrder />);
+    const a = backLink()!;
+    expect(a).toHaveTextContent(FULFIL.backToOrder('SO-000123'));
+    expect(a).toHaveAttribute('href', `/sales-orders/${ORDER}`);
+  });
+
+  it('S-2 an order target with canOrder → the order page, even when the queue is offered too', () => {
+    leaveArrivalTarget(HREF, { kind: 'order' });
+    render(<FulfilPage list={list()} units={UNITS} {...QUEUE} canOrder />);
+    expect(backLink()).toHaveAttribute('href', `/sales-orders/${ORDER}`);
+  });
+
   it('T16 a carried warehouseId that is not a record id → /pick-queue', () => {
     leaveArrivalTarget(HREF, { kind: 'queue', warehouseId: '../evil' });
     render(<FulfilPage list={list()} units={UNITS} {...QUEUE} />);

@@ -96,8 +96,10 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
     const sales = built([...codes]).find(([label]) => label === 'Sales');
     // Sales S-1a moved this pin deliberately (owner notice N-9): Orders to pick joins the group, after Sales orders, for the
     // two default fulfilment.create holders, owner and warehouse_operator; the warehouse operator gets a Sales group for it.
+    // Sales S-2 moved it again: Sales orders, first in the group, joins for the default sales_order.view holders.
+    const orders = codes.includes('sales_order.view') ? ['/sales-orders'] : [];
     const pick = codes.includes('fulfilment.create') ? ['/pick-queue'] : [];
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...pick, '/customers']]);
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, '/customers']]);
     else if (pick.length > 0) expect(sales).toEqual(['Sales', pick]);
     else expect(sales).toBeUndefined();
   });

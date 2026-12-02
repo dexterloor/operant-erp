@@ -9,7 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry, SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireFields } from '@/lib/bff/surface';
 
@@ -152,6 +152,9 @@ const MIRRORED: Record<string, string[]> = {
   Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
   'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
   'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
+  // Sales S-2 (sales-plan.md §5.2): the order and its line, read by the list and the read-only order page.
+  SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true }),
+  SalesOrderLine: keysOf<SalesOrderLine>()({ id: true, line_number: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_price: true, archived_at: true }),
 };
 
 describe('C-1 — wire parity of the hand-written lib/api types', () => {

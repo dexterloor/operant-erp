@@ -5,25 +5,36 @@ import { ROLES } from '@/components/preview/fixtures/roles';
 import { BUILT_PAGE_HREFS, DECLARED_ROUTES, startDestination } from '@/lib/routes';
 import { safeReturnPath } from '@/lib/session';
 
-// Sales S-1a T18, T22 and T10's source half (sales-plan.md §1c-5); T10's pin moved by S-1b.
+// Sales S-1a T18 and T10's source half (sales-plan.md §1c-5); T10's pin moved by S-1b and by S-2. S-2 removed T22 (the L-4
+// interim): /sales-orders is built, so it declares the segment and a sign-in return to the fulfil page is kept.
 
-describe('T18 — Orders to pick moves no default role\'s start page (B-9)', () => {
+// T18 is sales-plan.md §7 S-1 test 22: the start page is unchanged for the eight default code sets (B-9; L-5: a composed
+// seat holding `fulfilment.create` and no `.view` code of an earlier built page now lands on `/pick-queue`). From S-2
+// (fe-next-build recommendation Revision 1 — FINAL, L-3): a custom role that can see sales orders and nothing earlier in
+// the menu now starts on Sales orders. No default role moves: each default sales_order.view holder also holds
+// inventory_item.view, whose page comes earlier in the menu.
+describe('T18 — Orders to pick and Sales orders move no default role\'s start page (B-9)', () => {
   const defaults = ROLES.filter((r) => r.is_system);
-  it('T18 the eight default roles start where they did before /pick-queue was built', () => {
+  it('T18 the eight default roles start where they did before /pick-queue and /sales-orders were built', () => {
     expect(defaults).toHaveLength(8);
-    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/pick-queue');
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/pick-queue' && h !== '/sales-orders');
     for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
   });
   it('T18 a composed fulfilment.create-only seat starts on /pick-queue', () => {
     expect(startDestination(['fulfilment.create'])).toBe('/pick-queue');
   });
+  it('S-2 (L-3) a composed sales_order.view-only seat starts on /sales-orders; with fulfilment.create too, still /sales-orders (first in Sales)', () => {
+    expect(startDestination(['sales_order.view'])).toBe('/sales-orders');
+    expect(startDestination(['sales_order.view', 'fulfilment.create'])).toBe('/sales-orders');
+    expect(startDestination(['inventory_item.view', 'sales_order.view'])).toBe('/items');
+  });
 });
 
-describe('T22 — L-4 interim: a sign-in return from the fulfil page lands on /', () => {
-  it('T22 safeReturnPath(\'/sales-orders/x/fulfil\') falls back to /', () => {
-    // S-2 removes this pin: it builds /sales-orders, which declares the segment.
-    expect(safeReturnPath('/sales-orders/x/fulfil', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/');
-    expect(safeReturnPath('/pick-queue', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/pick-queue');
+describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page or the order page is kept', () => {
+  it('safeReturnPath keeps /sales-orders/x/fulfil and /sales-orders/x (the segment is declared by the built list)', () => {
+    expect(DECLARED_ROUTES).toContain('sales-orders');
+    expect(safeReturnPath('/sales-orders/x/fulfil', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/sales-orders/x/fulfil');
+    expect(safeReturnPath('/sales-orders/x', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/sales-orders/x');
   });
 });
 
@@ -39,12 +50,15 @@ describe('T10 — the shipping write is named only where S-1b put it (pin moved 
     const all = files(SRC);
     expect(all.some((f) => f.includes(`${path.sep}sales-orders${path.sep}`))).toBe(true);
     // S-1a pinned this set empty. S-1b: the Ship action, its types and refusals, the form, the Ship page and the server
-    // gate that decides whether the form exists. A new entry is a deliberate edit.
+    // gate that decides whether the form exists. S-2: the order page's server gate that decides Ship or Pick list (keys
+    // 42 / 42b), and the copy file whose docblock for those keys names the write. A new entry is a deliberate edit.
     expect(all.filter((f) => readFileSync(f, 'utf8').includes('CreateFulfilment')).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()).toEqual([
       'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
       'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx',
       'app/(app)/sales-orders/[id]/fulfil/page.tsx',
+      'app/(app)/sales-orders/[id]/page.tsx',
       'components/sales/FulfilForm.tsx',
+      'copy/sales.ts',
       'lib/api/sales.ts',
       'lib/sales/results.ts',
       'lib/sales/wired.ts',

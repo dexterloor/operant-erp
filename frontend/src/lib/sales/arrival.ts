@@ -4,8 +4,8 @@
 
 /** The pages a back-link target opens, and whether each is built. Each slice that builds one flips its entry and the test. */
 export const BUILT_TARGET_PAGES = {
-  /** `src/app/(app)/sales-orders/[id]/page.tsx` (S-2). */
-  order: false,
+  /** `src/app/(app)/sales-orders/[id]/page.tsx` (built at S-2). */
+  order: true,
   /** `src/app/(app)/fulfilments/[id]/page.tsx` (a later family). */
   shipment: false,
 } as const satisfies Readonly<Record<'order' | 'shipment', boolean>>;

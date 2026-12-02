@@ -397,7 +397,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers UX-1 added: lib/customers/addressKinds.ts (the Kind select's order, `orderKinds`).
   // Sales S-1a (Revision 14 R14-1) added: lib/api/sales.ts, lib/sales/{load,results,arrival}.ts (no wired: S-1a writes nothing).
   // Sales S-1b (R14-6) added: lib/sales/wired.ts (Ship, `fulfilmentCreate`).
-  'src/lib': 92,
+  // Sales S-2 (L-1) added: lib/sales/orders.ts (the order list, the order and its lines: the money-carrying reads, apart).
+  'src/lib': 93,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -465,7 +466,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a (Revision 14 R14-1) added: the sales loaders (the queue, the pick list, the warehouse links, the bounded unit
   // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
   // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
-  'src/lib/sales': 4,
+  // Sales S-2 (L-1) added: orders.ts (ListSalesOrders, GetSalesOrder, ListSalesOrderLines; outside load.ts, R14-4).
+  'src/lib/sales': 5,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   'src/components/sales': 1,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
@@ -557,7 +559,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // (PickQueue.module.css is not counted).
   // Sales S-1b added: app/(app)/sales-orders/[id]/fulfil/{PickListParts,ShipPage}.tsx (the shared pick list pieces, and
   // the page for a viewer the server lets ship).
-  'src/app': 118,
+  // Sales S-2 added: app/(app)/sales-orders/{page,SalesOrdersList,SalesOrderStates}.tsx and
+  // app/(app)/sales-orders/[id]/{page,SalesOrderPage,LinesSection,not-found}.tsx (SalesOrder.module.css is not counted).
+  'src/app': 125,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2471,8 +2475,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // → 10, and CustomerCreateForm.tsx (counted by EXPECTED_COUNTS['src/components/customers']). Sales S-1a: lib/sales
     // (counted by EXPECTED_COUNTS), the queue route dir with its 3 files and the fulfil route dir with its 4. Sales S-1b:
     // components/sales joins with its first file (the Ship form, a quantity typed and sent as text), counted by
-    // EXPECTED_COUNTS, and the fulfil route dir gains PickListParts.tsx and ShipPage.tsx → 6.
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 6);
+    // EXPECTED_COUNTS, and the fulfil route dir gains PickListParts.tsx and ShipPage.tsx → 6. Sales S-2: lib/sales gains
+    // orders.ts (counted by EXPECTED_COUNTS) and the sales-order route dir gains the list's 3 files and the order page's 4
+    // → 13; the list, the order page and its lines (a served total, served quantities and prices) are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 13);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -5167,8 +5174,8 @@ const PICK_PIN_PREAMBLE =
  */
 const PICK_PIN_SENTENCES = [
   `From S-1a (the commit "${S1A_SUBJECT}", R1 hand-checked) the pick screen is built; S-1b added Ship, where B1N-12 was hand-checked.`,
-  'B1N-12 is NOT yet checked: no Ship exists.',
-  'The commit whose pin move first adds `src/components/sales/FulfilForm.tsx` must check B1N-12 by hand and say so.',
+  'B1N-12 is not checked on this tree: no Ship exists.',
+  'The commit whose pin move adds `src/components/sales/FulfilForm.tsx` back must check B1N-12 by hand and say so.',
 ] as const;
 /** The pin's assertion message. */
 const pickPinMessage = (): string => `${PICK_PIN_PREAMBLE}\n\n${PICK_ROUTE_MESSAGE}`;
@@ -5211,6 +5218,23 @@ function preambleDefects(preamble: string, sources: Readonly<Record<string, stri
 
 const SALES_WIRED = 'src/lib/sales/wired.ts';
 const FULFIL_DIR = 'src/app/(app)/sales-orders/[id]/fulfil';
+/** The sales-orders route folder (the fulfil folder is inside it): the implication's controls drop it whole (H-1 item 2). */
+const SALES_ORDERS_ROUTE_DIR = 'src/app/(app)/sales-orders';
+
+/** The trigger lines of a tree (`files`: src files, paths from the repo's `frontend/`). */
+function pickTriggerLinesOf(files: readonly SourceFile[], clientOps: readonly unknown[]): string[] {
+  const pages = files.filter((f) => under(f.file, 'src/app')).map((f) => f.file.slice('src/app/'.length));
+  const sources = Object.fromEntries(files.map((f) => [f.file.slice('src/'.length), f.source]));
+  return pickRouteTriggers(pages, sources, clientOps);
+}
+
+/** M-4's premise over trigger lines: a page at /sales-orders or below whose URL is not the fulfil page (PICK_ROUTE_URL). */
+function pickImplicationPremise(lines: readonly string[]): boolean {
+  return lines.some((line) => {
+    const m = /^the frontend serves a page at (\S+) /.exec(line);
+    return m !== null && !PICK_ROUTE_URL.test(m[1]!);
+  });
+}
 
 /**
  * M-4's implication over a tree (`files`: src files, paths from the repo's `frontend/`). Its premise: the trigger lines
@@ -5219,14 +5243,8 @@ const FULFIL_DIR = 'src/app/(app)/sales-orders/[id]/fulfil';
  * violation for it, and some file under the fulfil folder reaches `wired.ts`. Returns the failed clauses (empty: holds).
  */
 function pickImplicationDefects(files: readonly SourceFile[], clientOps: readonly unknown[]): string[] {
-  const pages = files.filter((f) => under(f.file, 'src/app')).map((f) => f.file.slice('src/app/'.length));
-  const sources = Object.fromEntries(files.map((f) => [f.file.slice('src/'.length), f.source]));
-  const lines = pickRouteTriggers(pages, sources, clientOps);
-  const premise = lines.some((line) => {
-    const m = /^the frontend serves a page at (\S+) /.exec(line);
-    return m !== null && !PICK_ROUTE_URL.test(m[1]!);
-  });
-  if (!premise) return [];
+  const lines = pickTriggerLinesOf(files, clientOps);
+  if (!pickImplicationPremise(lines)) return [];
   const out: string[] = [];
   const form = files.find((f) => f.file === 'src/components/sales/FulfilForm.tsx');
   if (form === undefined || !/\bCreateFulfilment\b/.test(form.source)) out.push('(a) src/components/sales/FulfilForm.tsx is absent or does not name CreateFulfilment');
@@ -5240,13 +5258,46 @@ function pickImplicationDefects(files: readonly SourceFile[], clientOps: readonl
 }
 
 /**
- * The pin (R14-7): the trigger lines, re-derived from the real tree at build. Moved at S-1b by exactly its lines (sales-plan.md
- * Revision 1c S-1b test list; R1 re-stated: every location still shows on hand, never a figure free to promise): the fulfil
- * page's server gate and its two bodies name the shipping write (FulfilPage.tsx for the permission label, page.tsx for
- * `canShip`, ShipPage.tsx for the action and its re-read), the Ship form names it (R14-4's named surface and M-4 (a)), the
- * wire types and their refusal rules name it, the action names both, and client-ops wires it for the browser.
+ * The pin (R14-7): the trigger lines, re-derived from the real tree at build. Moved at S-1b by exactly its lines (see
+ * PICK_PIN_S1B). Moved at S-2 by exactly its lines (fe-next-build recommendation Revision 1 — FINAL, H-1 item 1; R1
+ * re-stated: every location still shows on hand, never a figure free to promise, and the order page shows no bin at all):
+ * the two pages S-2 serves at /sales-orders and /sales-orders/[id], the order page's server gate that names the shipping
+ * write (Ship or Pick list, keys 42 / 42b, §1c-1 M-2 / M-6), and the copy file whose docblock for those keys names it.
  */
 const PICK_PIN: readonly string[] = [
+  'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+  // S-2
+  'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
+  'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
+  'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+  // S-2
+  'src/app/(app)/sales-orders/[id]/page.tsx names CreateFulfilment outside src/generated/',
+  'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+  // S-2
+  'src/copy/sales.ts names CreateFulfilment outside src/generated/',
+  'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
+  'src/lib/api/sales.ts names GetPickList outside src/generated/',
+  'src/lib/sales/load.ts names GetPickList outside src/generated/',
+  'src/lib/sales/results.ts names GetPickList outside src/generated/',
+  'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
+  'src/lib/sales/wired.ts names GetPickList outside src/generated/',
+  'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+  'scripts/api-surface.client-ops.json wires GetPickList for the browser',
+];
+/**
+ * The pin as S-1b left it, frozen (H-1 item 1): S-1b's move is exactly PICK_PIN_S1B minus PICK_PIN_S1A. Moved at S-1b by
+ * exactly its lines (sales-plan.md Revision 1c S-1b test list; R1 re-stated: every location still shows on hand, never a
+ * figure free to promise): the fulfil page's server gate and its two bodies name the shipping write (FulfilPage.tsx for the
+ * permission label, page.tsx for `canShip`, ShipPage.tsx for the action and its re-read), the Ship form names it (R14-4's
+ * named surface and M-4 (a)), the wire types and their refusal rules name it, the action names both, and client-ops wires
+ * it for the browser.
+ */
+const PICK_PIN_S1B: readonly string[] = [
   'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
   // S-1b
   'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
@@ -5273,7 +5324,7 @@ const PICK_PIN: readonly string[] = [
   // (`viewerMay`, `gateCode`) reads the client projection, which holds only wired operations.
   'scripts/api-surface.client-ops.json wires GetPickList for the browser',
 ];
-/** The pin's S-1a lines (the pin before S-1b moved it): S-1b's move is exactly PICK_PIN minus these. */
+/** The pin's S-1a lines (the pin before S-1b moved it): S-1b's move is exactly PICK_PIN_S1B minus these. */
 const PICK_PIN_S1A: readonly string[] = [
   'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
   'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
@@ -5296,8 +5347,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
   });
 
   it('S-1b moved the pin by exactly its lines: the S-1a lines are all kept, in order, and the added lines are exactly S-1b’s', () => {
-    expect(PICK_PIN.filter((line) => PICK_PIN_S1A.includes(line))).toEqual([...PICK_PIN_S1A]);
-    expect(PICK_PIN.filter((line) => !PICK_PIN_S1A.includes(line))).toEqual([
+    expect(PICK_PIN_S1B.filter((line) => PICK_PIN_S1A.includes(line))).toEqual([...PICK_PIN_S1A]);
+    expect(PICK_PIN_S1B.filter((line) => !PICK_PIN_S1A.includes(line))).toEqual([
       'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
       'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
       'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
@@ -5307,6 +5358,16 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
       'src/lib/sales/wired.ts names CreateFulfilment outside src/generated/',
       'src/lib/sales/wired.ts names GetPickList outside src/generated/',
       'scripts/api-surface.client-ops.json wires CreateFulfilment for the browser',
+    ]);
+  });
+
+  it('S-2 moved the pin by exactly its lines: the S-1b lines are all kept, in order, and the added lines are exactly S-2’s', () => {
+    expect(PICK_PIN.filter((line) => PICK_PIN_S1B.includes(line))).toEqual([...PICK_PIN_S1B]);
+    expect(PICK_PIN.filter((line) => !PICK_PIN_S1B.includes(line))).toEqual([
+      'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
+      'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
+      'src/app/(app)/sales-orders/[id]/page.tsx names CreateFulfilment outside src/generated/',
+      'src/copy/sales.ts names CreateFulfilment outside src/generated/',
     ]);
   });
 
@@ -5321,10 +5382,12 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(pickRouteTriggers(realPages(), both, ops)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts names CreateFulfilment outside src/generated/', 'src/lib/sales/load.ts names GetPickList outside src/generated/']));
     // Token order: the CreateFulfilment wiring line comes before the GetPickList one.
     expect(pickRouteTriggers(realPages(), sources, [...ops, ['Create', 'Fulfilment'].join('')])).toEqual([...base.slice(0, -1), `${CLIENT_OPS_FILE} wires CreateFulfilment for the browser`, base[base.length - 1]]);
-    // Order: pages, then sources in byte order and token order, then client ops in token order.
-    expect(pickRouteTriggers(['(app)/sales-orders/[id]/fulfil/page.tsx', '(app)/sales-orders/page.tsx'], { 'z.ts': 'GetPickList CreateFulfilment', 'a.ts': 'GetPickList', 'generated/x.ts': 'GetPickList' }, ['GetPickList', 'CreateFulfilment'])).toEqual([
-      // Byte order of the page paths: `[` sorts before `p`, so the fulfil page comes first.
+    // Order: pages, then sources in byte order and token order, then client ops in token order. The pages and the sources
+    // are given OUT of byte order (H-1 item 5), so a check that stops sorting either goes red here.
+    expect(pickRouteTriggers(['(app)/sales-orders/page.tsx', '(app)/sales-orders/[id]/page.tsx', '(app)/sales-orders/[id]/fulfil/page.tsx'], { 'z.ts': 'GetPickList CreateFulfilment', 'a.ts': 'GetPickList', 'generated/x.ts': 'GetPickList' }, ['GetPickList', 'CreateFulfilment'])).toEqual([
+      // Byte order of the page paths: `[` sorts before `p`, and `f` before `p`, so the fulfil page comes first.
       'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+      'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
       'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
       'src/a.ts names GetPickList outside src/generated/',
       'src/z.ts names CreateFulfilment outside src/generated/',
@@ -5344,7 +5407,7 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     const ops = realClientOps() as unknown[];
     expect(preambleDefects(PICK_PIN_PREAMBLE, sources, ops)).toEqual([]);
     // Planted: the S-1b tree with sentence 2 put back; with sentence 3 put back; the S-1a tree (nothing names the write)
-    // under the S-1b preamble; and a client-ops entry alone naming it.
+    // under the merge's preamble; and a client-ops entry alone naming it.
     const withSentence = (n: number) => [PICK_PIN_SENTENCES[0], PICK_PIN_SENTENCES[n - 1]].join(' ');
     expect(preambleDefects(withSentence(2), sources, ops)).toEqual(['sentence 2 is present while something names CreateFulfilment']);
     expect(preambleDefects(withSentence(3), sources, ops)).toEqual(['sentence 3 is present while something names CreateFulfilment']);
@@ -5356,9 +5419,11 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
 
   it('the implication (M-4): its six planted controls give red, green, green, red, red, red', () => {
     // The controls start from the S-1a tree: the real tree without S-1b's ship files, the fulfil folder (whose files reach
-    // the action) and the client-ops wiring of the write. Each row plants what its Expected names.
-    const realS1b = walk('src');
-    const real = realS1b.filter((f) => !S1B_SHIP_FILES.includes(f.file) && !under(f.file, FULFIL_DIR));
+    // the action), every other file under the sales-orders route folder (S-2's pages at /sales-orders and /sales-orders/[id]
+    // and their sources; H-1 item 2, so row 3 stays the S-1a tree) and the client-ops wiring of the write. Each row plants
+    // what its Expected names.
+    const realTree = walk('src');
+    const real = realTree.filter((f) => !S1B_SHIP_FILES.includes(f.file) && !under(f.file, SALES_ORDERS_ROUTE_DIR));
     const ops = (realClientOps() as unknown[]).filter((op) => op !== 'CreateFulfilment');
     const page = (file: string, source = 'export default function P() { return null; }'): SourceFile => ({ file: `src/app/(app)/${file}`, source });
     const orderPage = page('sales-orders/[id]/page.tsx');
@@ -5382,10 +5447,12 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     expect(pickImplicationDefects(rows[3]![1], rows[3]![2])).toEqual([`(c) ${SALES_WIRED} has no held-key CreateFulfilment call`]);
     expect(pickImplicationDefects(rows[4]![1], rows[4]![2])).toEqual(['(b) the client-ops list does not wire CreateFulfilment']);
     expect(pickImplicationDefects(rows[5]![1], rows[5]![2])).toEqual([`(c) no file under ${FULFIL_DIR}/ reaches ${SALES_WIRED}`]);
-    // The real tree (S-1b): the premise is false (only the fulfil page), so the implication holds; and with a planted
-    // /sales-orders page the real S-1b tree meets all three clauses (the form, the wiring, the held call reached).
-    expect(pickImplicationDefects(realS1b, realClientOps() as unknown[])).toEqual([]);
-    expect(pickImplicationDefects([...realS1b, orderPage], realClientOps() as unknown[])).toEqual([]);
+    // The real tree (from S-2): the premise is TRUE (S-2 serves /sales-orders and /sales-orders/[id], neither of them the
+    // fulfil page), and the implication holds because S-1b's files meet every clause (the form, the wiring, the held call
+    // reached from the fulfil folder). The first assertion keeps the second non-vacuous (final check F-1): were S-2's pages
+    // ever removed, the premise would fall back to false and the empty-defects assertion would prove nothing.
+    expect(pickImplicationPremise(pickTriggerLinesOf(realTree, realClientOps() as unknown[])), 'the real tree serves no page at /sales-orders or below other than the fulfil page: the next assertion would prove nothing').toBe(true);
+    expect(pickImplicationDefects(realTree, realClientOps() as unknown[])).toEqual([]);
   });
 
   it('parity: the extractor finds the backend message (not vacuous) and a one-character edit is not equal', () => {
@@ -5670,16 +5737,25 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/pick-queue/PickQueueList.tsx',
       'src/app/(app)/pick-queue/PickQueueStates.tsx',
       'src/app/(app)/pick-queue/page.tsx',
+      // Sales S-2: the list and the order page (L-11: they land together).
+      'src/app/(app)/sales-orders/SalesOrderStates.tsx',
+      'src/app/(app)/sales-orders/SalesOrdersList.tsx',
+      'src/app/(app)/sales-orders/[id]/LinesSection.tsx',
+      'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/not-found.tsx',
       'src/app/(app)/sales-orders/[id]/fulfil/page.tsx',
+      'src/app/(app)/sales-orders/[id]/not-found.tsx',
+      'src/app/(app)/sales-orders/[id]/page.tsx',
+      'src/app/(app)/sales-orders/page.tsx',
       'src/components/sales/FulfilForm.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
       'src/lib/sales/load.ts',
+      'src/lib/sales/orders.ts',
       'src/lib/sales/results.ts',
       'src/lib/sales/wired.ts',
     ]);
@@ -5822,7 +5898,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
   it('R14-3: the arrival carrier is imported only by client files; the built-page table matches the files on disk', () => {
     const real = walk('src');
     const importers = (files: readonly SourceFile[]) => files.filter((f) => specifiersOf(f).some((s) => targetOf(f.file, s).replace(/\.tsx?$/, '') === ARRIVAL_TARGET_FILE.replace(/\.ts$/, '')));
-    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
+    // Sales S-2: the order page's Ship / Pick list link leaves the `order` target (a client file).
+    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
     expect(importers(real).filter((f) => !isClientFile(f))).toEqual([]);
     expect(isClientFile(real.find((f) => f.file === ARRIVAL_TARGET_FILE)!)).toBe(true);
     const plantedServer = { file: 'src/app/(app)/pick-queue/page.tsx', source: "import { peekArrivalTarget } from '../arrivalTarget';\nexport default function P() { return null; }" };

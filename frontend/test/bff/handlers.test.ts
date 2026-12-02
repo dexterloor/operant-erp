@@ -93,7 +93,10 @@ describe('sign-in handler — POST /bff/session', () => {
     ['//evil.example/admin/users?archived=true', '/'],
     ['https://evil.example/admin/users?archived=true', '/'],
     ['/\\evil.example/admin/users?archived=true', '/'],
-    ['/sales-orders', '/'],
+    // Sales S-2 moved this pin deliberately: /sales-orders is built, so its return path is kept; an unbuilt route
+    // (/invoices) still falls back to /.
+    ['/sales-orders', '/sales-orders'],
+    ['/invoices', '/'],
     ['/', '/'],
   ])('return_to %s → redirect %s (SD-1: only built pages; the fallback is always /)', async (returnTo, want) => {
     stubApi(() => Response.json({ access_token: JWT, token_type: 'Bearer', expires_at: EXPIRES }));

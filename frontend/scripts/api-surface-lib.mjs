@@ -110,6 +110,9 @@ const MIRRORED = {
   Fulfilment: ['Fulfilment'],
   'Fulfilment.CreateFulfilmentInput': ['Fulfilment.CreateFulfilmentInput'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
+  // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
+  SalesOrder: ['SalesOrder'],
+  SalesOrderLine: ['SalesOrderLine'],
 };
 
 const BANNER =
