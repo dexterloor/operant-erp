@@ -2215,6 +2215,9 @@ const PICK_ROUTE_MESSAGE =
   '    may still open it, else three-way -- ORDER_GATES (GetSalesOrder and GetItem) with the order page built ->\n' +
   '    the order, else the queue operation -> the queue, else /fulfilments if permitted, else none (D-5 as\n' +
   '    refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md; sales-plan.md M-2).\n' +
+  '  - The order page /sales-orders/[id] (from S-2) is another way in, for a viewer who passes ORDER_GATES: it\n' +
+  '    links to the fulfil page as Ship (FULFIL_GATES and CreateFulfilment) or Pick list (FULFIL_GATES alone),\n' +
+  '    only while the order is confirmed or partly shipped, computed on the server (sales-plan.md M-2, M-6).\n' +
   'The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n' +
   'render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n' +
   'trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n' +
