@@ -382,7 +382,7 @@ export function NewSalesOrderForm({ create, createCode, warehouses: firstWarehou
 
   let shipTo: ReactNode;
   if (chosen === null || a.kind === 'none' || a.kind === 'loading') {
-    // ST-4e: aria-disabled with its visible reason; no options to choose from yet. Wrapped in the same <div> as the `ok`
+    // ST-4f: aria-disabled with its visible reason; no options to choose from yet. Wrapped in the same <div> as the `ok`
     // branch, so the slot keeps its element type and React keeps the focused <select> when the addresses arrive.
     shipTo = (
       <div>
@@ -395,7 +395,7 @@ export function NewSalesOrderForm({ create, createCode, warehouses: firstWarehou
           labelOf={() => ''}
           value=""
           onChange={() => undefined}
-          hints={chosen === null ? [NEW_SALES_ORDER.chooseCustomerFirst] : [NEW_SALES_ORDER.shipToHint]}
+          hints={chosen === null ? [NEW_SALES_ORDER.chooseCustomerFirst] : [NEW_SALES_ORDER.addressesLoading]}
           error={fieldErrors.ship_to_address_id}
           prompt={NEW_SALES_ORDER.shipToPrompt}
           unavailable

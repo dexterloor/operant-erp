@@ -297,6 +297,26 @@ describe('/sales-orders/new — Currency and Ship to (keys 46, 48, 49)', () => {
     expect(shipTo()).toHaveFocus();
   });
 
+  // S-3 D-7 (s4a-ux-copy.md §8, F-K: ST-4f): while the chosen customer's addresses load, the aria-disabled Ship to says why
+  // (`addressesLoading`), not what the field is; once they answer `ok`, the field's own hint. Mut: keep `shipToHint` while
+  // loading → red.
+  it('while the chosen customer\'s addresses load, Ship to is aria-disabled with "Loading this customer\'s shipping addresses."; after they answer, its hint', async () => {
+    let release: (r: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const calls = stubFetch([CUSTOMERS(), () => pending]);
+    const u = userEvent.setup();
+    show();
+    await choose(u);
+    await waitFor(() => expect(addressReads(calls)).toHaveLength(1));
+    expect(shipTo()).toHaveAttribute('aria-disabled', 'true');
+    expect(shipTo()).toHaveAccessibleDescription("Loading this customer's shipping addresses.");
+    release(ADDRESSES());
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    expect(shipTo()).toHaveAccessibleDescription("One of the customer's shipping addresses. The order keeps a copy, so changing the customer's address later doesn't change this order.");
+  });
+
   it('Change clears the customer and the ship-to at once: Ship to is aria-disabled with "Choose a customer first." again, and the dialog reads afresh', async () => {
     const calls = stubFetch([CUSTOMERS(), ADDRESSES(), CUSTOMERS()]);
     const u = userEvent.setup();

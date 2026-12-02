@@ -394,6 +394,8 @@ export const NEW_SALES_ORDER = {
   shipToPrompt: 'Choose an address',
   shipToOption: (line: string, city: string, postalCode: string, countryCode: string) => `${line}, ${city} ${postalCode}, ${countryCode}`,
   addressesLoadFailed: "This customer's addresses couldn't be loaded.",
+  /** S-3 D-7 (s4a-ux-copy.md §8): Ship to's ST-4f reason while the chosen customer's addresses load; shared with the S-4a editor. */
+  addressesLoading: "Loading this customer's shipping addresses.",
   /**
    * Key 48: no shipping address. `addShippingAddress` (a link to `/customers/{id}`) only for a viewer who holds
    * `CreateCustomerAddress`'s codes; `shippingAddressesWhere` for anyone else.
