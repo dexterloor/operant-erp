@@ -14,7 +14,7 @@ import { CustomerPage } from './CustomerPage';
 // Revision 7 A-15, A-20). First render: GetCustomer over the server transport, once per request (shared with the title).
 // `canEdit` = UpdateCustomer's codes (C-2a: the editor on a live customer). `canAddContact` = CreateCustomerContact's codes
 // (C-4a: Add contact on a live customer), `canEditContact` = UpdateCustomerContact's codes (C-4a: each row's Edit), `canRemoveContact` = DeleteCustomerContact's codes (C-4b: each row's Remove), `canAddAddress` = CreateCustomerAddress's codes (C-5a: Add address), `canEditAddress` = UpdateCustomerAddress's codes (C-5a: each address row's Edit), `canRemoveAddress` = DeleteCustomerAddress's codes (C-5b: each address row's Remove), each from its own operation (customers-plan-c4c5.md Revision 0 F-8). `canRestore` = RestoreCustomer's codes (C-2b:
-// Restore customer in the archived banner). No Delete is offered to anyone before C-6. The Contacts and Addresses sections are each read and rendered
+// Restore customer in the archived banner). `canDelete` = DeleteCustomer's codes (C-6: Delete customer on a live customer). The Contacts and Addresses sections are each read and rendered
 // only for a viewer holding their read's codes (ListCustomerContacts', ListCustomerAddresses'; A-20): for anyone else the
 // section is absent and not fetched. A 401 on either read → the session-ended notice; any other failure is the section's own
 // state. 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5 (`not-found.tsx`); any other failure
@@ -60,5 +60,5 @@ export default async function Page({ params }: Params) {
     addresses = await loadAddresses(serverRead(session), id);
     if (addresses.kind === 'session-ended') redirect(back);
   }
-  return <CustomerPage customer={first.customer} canEdit={viewerMay('UpdateCustomer', codes)} canAddContact={viewerMay('CreateCustomerContact', codes)} canEditContact={viewerMay('UpdateCustomerContact', codes)} canRemoveContact={viewerMay('DeleteCustomerContact', codes)} canAddAddress={viewerMay('CreateCustomerAddress', codes)} canEditAddress={viewerMay('UpdateCustomerAddress', codes)} canRemoveAddress={viewerMay('DeleteCustomerAddress', codes)} canRestore={viewerMay('RestoreCustomer', codes)} contacts={contacts} addresses={addresses} />;
+  return <CustomerPage customer={first.customer} canEdit={viewerMay('UpdateCustomer', codes)} canAddContact={viewerMay('CreateCustomerContact', codes)} canEditContact={viewerMay('UpdateCustomerContact', codes)} canRemoveContact={viewerMay('DeleteCustomerContact', codes)} canAddAddress={viewerMay('CreateCustomerAddress', codes)} canEditAddress={viewerMay('UpdateCustomerAddress', codes)} canRemoveAddress={viewerMay('DeleteCustomerAddress', codes)} canRestore={viewerMay('RestoreCustomer', codes)} canDelete={viewerMay('DeleteCustomer', codes)} contacts={contacts} addresses={addresses} />;
 }

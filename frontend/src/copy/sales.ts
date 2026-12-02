@@ -3,8 +3,11 @@
 // reused texts) and `docs/design/s1b-ux-copy.md` (the S-1b copy, Revision 1 — FINAL, with its final RED's fixes). Each
 // entry names its key. Sales S-1a: the pick queue (`/pick-queue`) and one order's pick list (`/sales-orders/[id]/fulfil`).
 // Sales S-1b: Ship from that pick list, for a viewer the server lets ship (`FULFIL` keys 20b–31 and the form's labels).
+// Sales S-2: the sales orders list (`/sales-orders`) and the read-only order page (`/sales-orders/[id]`), from s2-ux-copy.md
+// Revision 1 — FINAL (keys 33–44 and 42b; key 45 waits for S-4a).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
-// nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money. From S-1b (s1b final RED L-8)
+// nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
+// the S-2 objects carry money through renderMoney, rendered by their pages). From S-1b (s1b final RED L-8)
 // only three server sentences render, as served, under `NOT_SHIPPED`: an archived order (F5) and the two numbering
 // refusals (F7a, F7b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
@@ -122,11 +125,12 @@ export const FULFIL = {
     `Nothing on ${orderNumber} can be picked right now: none of what's still to ship is on hand where it can be picked from at ${warehouse}.`,
   /** The back link (REUSED, `bk21-roles/ux.md:105`): the only target that can render in S-1a. */
   backToQueue: 'Back to orders to pick',
-  /**
-   * PLACEHOLDER (UX owes; unreachable in S-1a): the back link's other three targets. None can render until its page is built
-   * (`/sales-orders/[id]` at S-2, `/fulfilments` and `/fulfilments/[id]` in a later family); UX writes them with that slice.
-   */
+  /** S-2 back link, FINAL (s2-ux-copy.md §4): the `order` target; the twin of `RECEIVE.backToOrder`. */
   backToOrder: (orderNumber: string) => `Back to ${orderNumber}`,
+  /**
+   * The back link's two fulfilments targets (s2-ux-copy.md §4): decided, unreachable until `/fulfilments` and `/fulfilments/[id]`
+   * are built. The fulfilments family's copy pass re-checks them against those pages' headings.
+   */
   backToFulfilments: 'Back to fulfilments',
   backToShipment: 'Back to the shipment',
   /** ST-5's fallback link when the viewer may not use the queue (M-2; `shell.ts`'s `deniedBack` words). */
@@ -196,4 +200,159 @@ export const FULFIL = {
 export const SALES_FORBIDDEN = {
   before: 'This needs the ',
   after: ' permission, which you no longer have. Your workspace administrator can grant it.',
+} as const;
+
+// ---- S-2: the sales orders list and the read-only order page (s2-ux-copy.md Revision 1 — FINAL) ----
+
+/** S-2 key 34: the segment tabs, keyed by the served `?status=` value. `fulfilled` is the status's own label (key 11, L-6). */
+const SEGMENT_LABELS: Readonly<Record<string, string>> = { open: 'Open', draft: 'Draft', fulfilled: 'Fully shipped', cancelled: 'Cancelled' };
+/** The segment in lower case, inside a sentence (`shown`, `noMatch`): open, draft, fully shipped, cancelled. */
+const SEGMENT_WORDS: Readonly<Record<string, string>> = { open: 'open', draft: 'draft', fulfilled: 'fully shipped', cancelled: 'cancelled' };
+/** A segment's word, or the served value for an unknown one (the `salesStatusLabel` fallback). */
+const segmentWord = (segment: string) => (Object.hasOwn(SEGMENT_WORDS, segment) ? SEGMENT_WORDS[segment]! : segment);
+
+/** `SALES_ORDERS_LIST` (`/sales-orders`): S-2 keys 33–36, 38, 39, the region's settle sentence and the row link's name. */
+export const SALES_ORDERS_LIST = {
+  /** Key 33 `heading(archived)` (h1 and `<title>`; the nav label). */
+  heading: (archived: boolean) => (archived ? 'Archived sales orders' : 'Sales orders'),
+  /** Key 33 `resourcePlural`: ST-4b's resource on the list and on the order page ("You don't have access to sales orders."). */
+  resourcePlural: 'sales orders',
+  /** Key 33 `archived` (the Archived view control) · `backToList` (the link out of it). */
+  archived: 'Archived',
+  backToList: 'Back to sales orders',
+  /** Key 34 `segment(key)`: an unknown key renders as served. `segmentsName`: the control's group name (UX confirmed, s2 §2). */
+  segment: (key: string) => (Object.hasOwn(SEGMENT_LABELS, key) ? SEGMENT_LABELS[key]! : key),
+  segmentsName: 'Status',
+  /** Key 34 `caption(segment)`: each live segment's served order, through the list's `notice` (R10-1); Archived has its table caption. */
+  caption: (segment: string) => (segment === 'open' ? 'Ordered longest ago first' : 'Lowest order number first'),
+  archivedCaption: 'Most recently deleted first',
+  /**
+   * Key 35 columns. Open: Order · Customer · Warehouse · Status · Ordered on · Total. Draft: Order · Customer · Warehouse · Total.
+   * Fully shipped, Cancelled: Order · Customer · Warehouse · Ordered on · Total. Archived: Order · Customer · Deleted on.
+   * Customer is `customer.name`, never a code (N-11); Total is `renderMoney` in the order's currency (R14-5).
+   */
+  order: 'Order',
+  customer: 'Customer',
+  warehouse: 'Warehouse',
+  status: 'Status',
+  orderedOn: 'Ordered on',
+  total: 'Total',
+  deletedOn: 'Deleted on',
+  /** Key 35: an Ordered on cell with no `ordered_at` (an order cancelled before it was confirmed). A word, never a dash. */
+  notConfirmed: 'Not confirmed',
+  /** The order-number link's accessible name, only when the row is a link (`ORDER_GATES.every`); the `PICK_QUEUE.rowLinkName` shape. */
+  rowLinkName: (orderNumber: string, customer: string) => `${orderNumber}, ${customer}`,
+  /** Key 36: the search box (R14-2 sends it trimmed, in capitals and cut to 20, so no "use capitals" hint; `maxLength={20}`). */
+  searchFor: (archived: boolean) => (archived ? 'Search archived orders by order number' : 'Search by order number'),
+  searchPlaceholder: 'Order number, e.g. SO-000123',
+  /**
+   * The settled announcement (the core's `shown`, never called with 0): the segment word, or `archived`, so two views with equal
+   * counts never read alike; then the search as sent.
+   */
+  shown: (n: number, q: string, archived: boolean, segment?: string) => {
+    const kind = archived ? 'archived' : segment !== undefined ? segmentWord(segment) : null;
+    const head = `${n} ${kind !== null ? `${kind} ` : ''}${n === 1 ? 'sales order' : 'sales orders'} shown.`;
+    return q !== '' ? `${head} Order number starts with “${q}”.` : head;
+  },
+  /** Key 39 `loadFailed` (under the core's heading by cause, with Retry). */
+  loadFailed: "The list of sales orders couldn't be loaded.",
+  /** Key 38 `noneYet`: S-2's form, naming no action (the PO-1 precedent); S-3 gives the full sentence with the create action. */
+  noneYet: 'No sales orders yet.',
+  /** Key 38: each segment's empty state with no search. `emptyDraft` and `noneArchived` are S-2's forms (S-3, S-6 extend them). */
+  emptyOpen: "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled.",
+  emptyDraft: 'No drafts.',
+  emptyFulfilled: 'No orders have been shipped in full yet.',
+  emptyCancelled: 'No cancelled orders.',
+  noneArchived: 'No archived sales orders.',
+  /** Key 38: a search with no match names its segment (the search is sent with it); `{q}` is the search as sent. */
+  noMatch: (q: string, segment: string) => `No ${segmentWord(segment)} order's number starts with “${q}”.`,
+  noArchivedMatch: (q: string) => `No archived order's number starts with “${q}”.`,
+  /** Key 38: the no-match body, or null when `{q}` starts with `SO-` (ST-2c's line). */
+  searchBody: (q: string) => (q.startsWith('SO-') ? null : SEARCH_BODY),
+  clearSearch: 'Clear search',
+  footer: (n: number) => `${n} shown`,
+} as const;
+
+/** `SALES_ORDERS_PAGING`: S-2 key 37. Live views Previous · Next (served by date or number, oldest or lowest first); Archived Newer · Older. */
+export const SALES_ORDERS_PAGING = {
+  pager: (archived: boolean) => (archived ? { previous: 'Newer', next: 'Older' } : { previous: 'Previous', next: 'Next' }),
+  /** `liveRange(n, first, last)`: the first and last rows' order numbers, in the order shown. */
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 sales order shown, ${first}.` : `${n} sales orders shown, ${first} to ${last}.`),
+  /** Follows the page sentence when `{q}` is not empty. */
+  searched: (q: string) => `Order number starts with “${q}”.`,
+  /** The Archived view's page sentence; dates DT-1, formatted by the caller. */
+  archivedRange: (n: number, newest: string, oldest: string, first: string) => `${n} archived sales orders shown, deleted ${newest} to ${oldest}, starting with ${first}.`,
+  archivedOneDate: (n: number, date: string, first: string) => `${n} archived sales orders shown, deleted on ${date}, starting with ${first}.`,
+  archivedOne: (first: string, date: string) => `1 archived sales order shown, ${first}, deleted on ${date}.`,
+  /** An empty page reached by a cursor (R8-1 item 5). */
+  noMore: (archived: boolean) => ({
+    heading: archived ? 'There are no more archived sales orders here.' : 'There are no more sales orders here.',
+    body: 'The list changed after the page you were on was loaded.',
+    action: 'Back to the first page',
+  }),
+} as const;
+
+/**
+ * `SALES_ORDER_PAGE` (`/sales-orders/[id]`, read-only in S-2): S-2 keys 40–42, 42b and 44. ST-4b uses
+ * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes are S-2's forms: none names an action.
+ */
+export const SALES_ORDER_PAGE = {
+  /** Key 40 `title(number, customer)`: h1 and `<title>`. */
+  title: (number: string, customer: string) => `${number} — ${customer}`,
+  /**
+   * Key 40 labels, in order. Ship to is three lines: line / city and postal code / country code. Ordered on renders only when
+   * `ordered_at` is set (DT date and time). Total is `renderMoney` in the order's currency.
+   */
+  customer: 'Customer',
+  warehouse: 'Warehouse',
+  shipTo: 'Ship to',
+  currency: 'Currency',
+  orderedOn: 'Ordered on',
+  raisedBy: 'Raised by',
+  total: 'Total',
+  /** Key 40 `raisedByYou(name)` (display only) · `raisedByUnknown` (`created_by` null). */
+  raisedByYou: (name: string) => `${name} (you)`,
+  raisedByUnknown: 'Not recorded',
+  /**
+   * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). `confirmedNote` covers
+   * confirmed and partly shipped. S-4…S-6 replace them as actions ship.
+   */
+  draftNote: 'This is a draft.',
+  confirmedNote: "This order has been confirmed, so it can't be changed.",
+  closedFulfilled: 'This order is closed: it was shipped in full.',
+  closedCancelled: 'This order is closed: it was cancelled.',
+  /**
+   * Key 42 `ship` · key 42b `pickList`: the header link to `/sales-orders/{id}/fulfil`, computed on the server, only while the
+   * order is confirmed or partly shipped. Ship: `FULFIL_GATES.every` and `CreateFulfilment`; Pick list: `FULFIL_GATES.every`
+   * alone. Either press leaves the arrival target `order`. No separate spoken form (the `RECEIVE.action` precedent).
+   */
+  ship: 'Ship',
+  pickList: 'Pick list',
+  /** Key 44: the ST-9 banner on a deleted draft, "This draft was deleted on {date}." (DT-1). No button until S-6. */
+  deletedBefore: 'This draft was deleted on ',
+  deletedAfter: '.',
+} as const;
+
+/**
+ * `SALES_ORDER_LINES`: S-2 key 43, the order page's lines, read-only. The quantity columns use the pick list's words; each
+ * quantity is `{qty} {unit}` with the unit spoken; Unit price is `renderMoney`. The read is whole, so there is no partial sentence.
+ */
+export const SALES_ORDER_LINES = {
+  heading: 'Lines',
+  line: 'Line',
+  item: 'Item',
+  ordered: 'Ordered',
+  shippedSoFar: 'Shipped so far',
+  stillToShip: 'Still to ship',
+  unitPrice: (currency: string) => `Unit price (${currency})`,
+  /** The Item cell (`FULFIL.itemCell`'s shape): a link to the item page. */
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** `count(n)`: spoken only after a load in the browser (the section's Retry), never on first paint. */
+  count: (n: number) => (n === 1 ? '1 line.' : `${n} lines.`),
+  /** No live lines: a draft · any other status (in practice a draft cancelled with no lines). */
+  empty: 'This draft has no lines yet.',
+  emptyNotDraft: 'This order has no lines.',
+  /** Under the table, draft only (names no action). */
+  totalNote: 'The total is worked out from the lines.',
+  loadFailed: "This order's lines couldn't be loaded.",
 } as const;

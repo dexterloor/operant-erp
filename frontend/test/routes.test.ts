@@ -127,7 +127,8 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
     // Goods receipts GR-1 moved it again: /goods-receipts joins (its own test is below).
     // Stock ST-1 moved it again: /stock-movements joins (its own test is below). Stock ST-2 moved it again: /stock joins.
     // Customers C-1 moved it again: /customers joins (its own test is below). Sales S-1a moved it again: /pick-queue joins.
-    expect(BUILT_PAGE_HREFS).toEqual(['/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/pick-queue', '/customers', '/admin/users', '/admin/roles']);
+    // Sales S-2 moved it again: /sales-orders joins (its own test is T18's S-2 (L-3) case in test/sales/start-and-return.test.ts).
+    expect(BUILT_PAGE_HREFS).toEqual(['/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/customers', '/admin/users', '/admin/roles']);
     expect(startDestination(['supplier.view', 'inventory_item.view', 'warehouse.view', 'app_user.view'])).toBe('/suppliers');
     expect(startDestination(['supplier.view'])).toBe('/suppliers');
     expect(startDestination(['inventory_item.view', 'warehouse.view'])).toBe('/items');

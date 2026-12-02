@@ -61,6 +61,11 @@ export const ACTION_DEADLINES_MS = {
    */
   customerCreate: 30_000,
   /**
+   * Delete a customer (Customers C-6): the request + the GetCustomer re-read (the page turns archived, or reads it live
+   * again when it was restored in between).
+   */
+  customerDelete: 30_000,
+  /**
    * Add a customer contact (Customers C-4a): the request + the GetCustomer re-read after a refusal without field
    * violations (to see whether the customer was archived meanwhile). The section re-reads its contacts after the dialog
    * closes, under `reread`.

@@ -195,9 +195,32 @@ describe('C-2a — only the pick list, the unit map and the back-link booleans r
     expect(props.canFulfilments).toBe(false);
     expect(props.canQueue).toBe(false);
     expect(((await fulfil([...PICKER, 'fulfilment.create'])).props as { canQueue: boolean }).canQueue).toBe(true);
-    // the order page is not on disk in S-1a: even a viewer passing ORDER_GATES gets no order target
+    // the order page is on disk from S-2: a viewer passing ORDER_GATES gets the order target (PICKER has no sales_order.view)
     const owner = ROLES.find((r) => r.name === 'owner')!.permission_codes;
-    expect(((await fulfil(owner)).props as { canOrder: boolean }).canOrder).toBe(false);
+    expect(((await fulfil(owner)).props as { canOrder: boolean }).canOrder).toBe(true);
+  });
+});
+
+describe('S-2 — the fulfil page offers the order to a viewer who may open it, and only to one', () => {
+  const codesOf = (name: string) => ROLES.find((r) => r.name === name)!.permission_codes;
+  it('a sales_rep (sales_order.view and inventory_item.view, no fulfilment.create) gets canOrder; the back link offers the order', async () => {
+    const el = await fulfil(codesOf('sales_rep'));
+    expect(el.type).toBe(FulfilPage);
+    const props = el.props as { canOrder: boolean; canQueue: boolean; canShip: boolean };
+    expect(props.canOrder).toBe(true);
+    expect(props.canQueue).toBe(false);
+    expect(props.canShip).toBe(false);
+    render(el);
+    expect(screen.getByRole('link', { name: FULFIL.backToOrder('SO-000123') }).getAttribute('href')).toBe(`/sales-orders/${ORDER}`);
+  });
+
+  it('a warehouse_operator (no sales_order.view) gets the page without a throw and no order target (the Ship form renders under the provider, fulfil-ship.test)', async () => {
+    const el = await fulfil(codesOf('warehouse_operator'));
+    expect(el.type).toBe(FulfilPage);
+    const props = el.props as { canOrder: boolean; canQueue: boolean; canShip: boolean };
+    expect(props.canOrder).toBe(false);
+    expect(props.canQueue).toBe(true);
+    expect(props.canShip).toBe(true);
   });
 });
 

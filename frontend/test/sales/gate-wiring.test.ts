@@ -41,3 +41,18 @@ describe('the back link’s target gates are wired whenever their target is buil
     });
   }
 });
+
+// Sales S-2 (final check F-2: wire exactly what the browser calls or a gate names, `surface.ts:9-11`): one case per wired
+// operation an S-2 gate names. GetSalesOrder: ORDER_GATES on the order page, the list's row links and the fulfil page's
+// `canOrder`. ListSalesOrders: the list page's gate and the fulfil not-found's `canSalesOrders` (B-1). ListSalesOrderLines:
+// the order page's gate on the lines read and the lines section's ST-4c label (`gateCode`). CreateFulfilment (Ship vs Pick
+// list, key 42 / 42b) is wired since S-1b. Each would throw for every viewer if it were not wired.
+describe('S-2 gates are readable by the gate helpers the pages use (F-2)', () => {
+  for (const operation of ['GetSalesOrder', 'ListSalesOrders', 'ListSalesOrderLines', 'CreateFulfilment'] as const) {
+    it(`viewerMay('${operation}') and gateCode('${operation}') answer without throwing`, () => {
+      expect(() => viewerMay(operation, ['sales_order.view', 'inventory_item.view'])).not.toThrow();
+      expect(() => gateCode(operation)).not.toThrow();
+      expect(gateCode(operation)).not.toBeNull();
+    });
+  }
+});

@@ -1,8 +1,10 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
-// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment) in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment), and from S-2 `SalesOrder` and
+// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
-// them (R14-4, PC-9).
+// them (R14-4, PC-9). Sales S-2 reads the orders and their lines, which DO carry money (a total, a unit price), rendered
+// only by the S-2 pages through `renderMoney` (R14-5).
 
 /** A reference served inline by id and name (customer, warehouse). */
 export interface SalesNamedReference {
@@ -97,3 +99,56 @@ export const FULFILMENT_REFUSAL = {
   numberRace: 'fulfilment.fulfilment_number_is_unique_per_workspace',
   numbersExhausted: 'fulfilment.number_series_is_exhausted',
 } as const;
+
+// ---- Sales S-2: the sales orders list and the read-only order page ----
+
+/** `SalesOrder.created_by` (served `SalesActorReference`): who raised the order (O-5: visible to `sales_order.view`). */
+export interface SalesActorReference {
+  id: string;
+  display_name: string;
+}
+
+/** `SalesOrder` (GetSalesOrder; the item of ListSalesOrders): the order's header, its ship-to snapshot and its total. */
+export interface SalesOrder {
+  id: string;
+  order_number: string;
+  /** `draft`, `confirmed`, `partially_fulfilled`, `fulfilled` or `cancelled` (rendered through `salesStatusLabel`). */
+  status: string;
+  customer: SalesNamedReference;
+  warehouse: SalesNamedReference;
+  currency_code: string;
+  /** A decimal string, as served (QR-1: never a double); rendered only through `renderMoney` (R14-5). */
+  total_amount: string;
+  /** Set once the order is confirmed; null on a draft and on an order cancelled before it was confirmed. */
+  ordered_at: string | null;
+  created_by: SalesActorReference | null;
+  ship_to_line: string;
+  ship_to_city: string;
+  ship_to_postal_code: string;
+  ship_to_country_code: string;
+  /** Set on a deleted draft (only a draft can be deleted). */
+  archived_at: string | null;
+}
+
+/** `SalesOrderLine` (ListSalesOrderLines): one line, its three quantities as decimal strings, and its unit price. */
+export interface SalesOrderLine {
+  id: string;
+  line_number: number;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  quantity_fulfilled: string;
+  /** As served: reads 0 on a cancelled order (V2-C-14(b)); never computed here. */
+  quantity_outstanding: string;
+  /** A decimal string, as served; rendered only through `renderMoney` (R14-5). */
+  unit_price: string;
+  archived_at: string | null;
+}
+
+/**
+ * The live segments of `ListSalesOrders`, in the served enum's order (`?status=`; IA TB-4): the order of the segment
+ * control. Held equal to the served enum by `test/sales/sales-orders-list.test.tsx`, so no live read can be refused
+ * `unknown_segment`. The first is the default: the address omits it (`?status=` only for the others).
+ */
+export const SALES_ORDER_SEGMENTS = ['open', 'draft', 'fulfilled', 'cancelled'] as const;
+export type SalesOrderSegment = (typeof SALES_ORDER_SEGMENTS)[number];
+export const isSalesOrderSegment = (x: unknown): x is SalesOrderSegment => typeof x === 'string' && (SALES_ORDER_SEGMENTS as readonly string[]).includes(x);

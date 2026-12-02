@@ -6,7 +6,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { wholeNumberOrText } from '../forms/wholeNumberOrText';
 import { isCustomer, isCustomerAddress, isCustomerContact, loadCustomer } from './load';
-import { ADDRESS_FIELDS, CONTACT_FIELDS, CREATE_CUSTOMER_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CreateCustomerAction, type CreateCustomerResult, type CreateCustomerValues, type CustomerChange, type RemoveAddressAction, type RemoveContactAction, type ResendCustomerCreate, type ResendCustomerRestore, type RestoreCustomerAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
+import { ADDRESS_FIELDS, CONTACT_FIELDS, CREATE_CUSTOMER_FIELDS, CUSTOMER_FIELDS, type AddressChange, type ContactChange, type CreateAddressAction, type CreateContactAction, type CreateCustomerAction, type CreateCustomerResult, type CreateCustomerValues, type CustomerChange, type DeleteCustomerAction, type RemoveAddressAction, type RemoveContactAction, type ResendCustomerCreate, type ResendCustomerRestore, type RestoreCustomerAction, type SaveAddressAction, type SaveContactAction, type SaveCustomerAction } from './results';
 
 // The customer page's Save over the BFF (customers-plan.md Revision 1 — FINAL R1-5 C-2a + Revision 1c; the
 // `lib/suppliers/wired.ts` `supplierSave` shape, with one deliberate departure below). No Idempotency-Key: the update is a
@@ -24,26 +24,40 @@ import { ADDRESS_FIELDS, CONTACT_FIELDS, CREATE_CUSTOMER_FIELDS, CUSTOMER_FIELDS
 //   archived one (R3, shown as sent above the ST-9 banner), else `null` and the page keeps K-15 (D-1, UX TO CONFIRM). **The departure from the supplier shape:** `supplierSave` returns P1 ("try again") as sent here; on a read-only page "try again" names an action that
 //   cannot be taken (H-1, customers-plan.md Revision 1c R1c-5), so no platform rule is compared in `customerSave`,
 //   `contactCreate`, `contactSave`, `addressCreate` or `addressSave`; the Remove actions (`contactDelete`, `addressDelete`)
-//   compare P1 after the customer re-read (K-1 (a′), pinned by `CUSTOMER_P1_ACTIONS`).
+//   compare P1 after the customer re-read (K-1 (a′), pinned by `CUSTOMER_P1_ACTIONS`), and Delete customer
+//   (`customerDelete`, C-6) compares it on the DELETE's own answer, as `supplierDelete` does.
 // - live → not committed, so the person's edits stay: `archived-then-restored` (K-16) when the rule was the archived one,
 //   else the refusal as sent (R2, P1, …).
 // - failed → the page is told (its region error) and the edits stay: `archived-at-save` (K-17) when the rule was the
 //   archived one, else the refusal as sent.
 // The ONE rule compared is `CUSTOMER_SAVE_REFUSAL.archived`, and only here.
 //
-// Stamps (the supplier page's rule, without its delete floor: C-2a has no Delete): the action takes its stamp from
-// `stamp()` immediately before it sends its re-read, after the write's answer has arrived, and passes it to every commit or
-// failure that follows, the 200-body fallback included. The page drops anything older than what it shows.
+// Stamps (the supplier page's rule): the action takes its stamp from `stamp()` immediately before it sends its re-read,
+// after the write's answer has arrived, and passes it to every commit or failure that follows, the 200-body fallback
+// included. The page drops anything older than what it shows. C-6 (`c6-delete-takeover-design.md` R1-1 item 3, the
+// `supplierSave` shape): Save also takes a stamp when it sends its PATCH (`sent`; the shared-name resend is a new send and
+// takes its own). It goes back with `saved` and `refused-archived` (`sentAsOf`), with the 200-body fallback commit and
+// with BOTH failed re-reads, so the page can drop what a Save sent before a 204 of the person's own Delete customer would
+// say, show or commit (the items UX ruling M-3 / T-17). Restore and Delete pass none: they describe the present.
 
 export interface CustomerWiring {
   readonly caller: ApiCaller;
   readonly id: string;
   /** The page's next stamp: taken when a re-read is sent. */
   readonly stamp: () => number;
-  /** Sets the re-read customer (under the stamp of the re-read) and resolves after the commit that shows it. */
-  readonly setCustomer: (customer: Customer, asOf: number) => Promise<void>;
-  /** A re-read after a write did not answer a customer: the page shows its region error, or swaps (ST-4b / ST-5). */
-  readonly onRereadFailed: (failure: ReadFailure, asOf: number) => void;
+  /**
+   * Sets the re-read customer (under the stamp of the re-read) and resolves after the commit that shows it. `sentAsOf`,
+   * given only with Save's own answer body, is the stamp taken when that PATCH was sent (C-6).
+   */
+  readonly setCustomer: (customer: Customer, asOf: number, sentAsOf?: number) => Promise<void>;
+  /**
+   * A re-read after a write did not answer a customer: the page shows its region error, or swaps (ST-4b / ST-5). `sentAsOf`,
+   * given only by Save: the page drops the region error — never the swap — when a 204 of the person's own Delete arrived
+   * after it (C-6).
+   */
+  readonly onRereadFailed: (failure: ReadFailure, asOf: number, sentAsOf?: number) => void;
+  /** After a 204, before the delete's re-read: the page raises what it shows to that re-read's stamp (the 204 floor, C-6). */
+  readonly onDeleted?: (asOf: number) => void;
 }
 
 /**
@@ -68,6 +82,7 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
       };
       for (const f of CUSTOMER_FIELDS) copy(f);
       if (typeof body.payment_terms_days === 'string') body.payment_terms_days = wholeNumberOrText(body.payment_terms_days);
+      const sent = w.stamp();
       const r = await w.caller.call('UpdateCustomer', { id: w.id }, body, { signal: deadline.signal, query: sharedNameQuery(allowSharedName) });
       if (r.kind !== 'ok') {
         switch (r.kind) {
@@ -80,10 +95,10 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
             if (again.kind === 'ok' && again.customer.archived_at !== null) {
               await w.setCustomer(again.customer, s);
               // C-2b (K-15 narrowed, D-1): the own rule's served sentence (R3) as sent; another rule → `null` (K-15).
-              return { kind: 'refused-archived', message: archivedRule ? r.message : null };
+              return { kind: 'refused-archived', message: archivedRule ? r.message : null, sentAsOf: sent };
             }
             if (again.kind === 'ok') return archivedRule ? { kind: 'archived-then-restored' } : r;
-            w.onRereadFailed(again.kind, s);
+            w.onRereadFailed(again.kind, s, sent);
             return archivedRule ? { kind: 'archived-at-save' } : r;
           }
           case 'not-found':
@@ -101,11 +116,12 @@ export function customerSave(w: CustomerWiring): SaveCustomerAction {
       const again = await loadCustomer(readOf(w.caller), w.id, deadline.signal);
       if (again.kind === 'ok') await w.setCustomer(again.customer, s);
       else {
-        // The 200 body is the server's new state: commit it, so the page shows what was saved.
-        await w.setCustomer(r.body, s);
-        w.onRereadFailed(again.kind, s);
+        // The 200 body is the server's new state: commit it, so the page shows what was saved, unless a 204 arrived after
+        // this Save was sent (the body is then the customer before the delete).
+        await w.setCustomer(r.body, s, sent);
+        w.onRereadFailed(again.kind, s, sent);
       }
-      return { kind: 'saved', customer: r.body };
+      return { kind: 'saved', customer: r.body, sentAsOf: sent };
     } finally {
       deadline.cancel();
     }
@@ -156,6 +172,48 @@ export function customerRestore(w: CustomerWiring, allowSharedName = false): Res
         w.onRereadFailed(again.kind, s);
       }
       return { kind: 'restored', customer: r.body };
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * Delete customer over the BFF (Customers C-6; `c6-delete-takeover-design.md` R1-1 item 2, the `supplierDelete` shape).
+ * `DeleteCustomer` takes no body and no key; a repeat of a committed delete is refused R7 ("already archived"). P1 is the
+ * one refusal compared (`CUSTOMER_P1_ACTIONS`, P-2: C-6 adds this action, customers-plan-c4c5.md R1-1): it is returned as
+ * `contention`, which keeps Delete customer (its sentence says "try again"); any other 409 (BK-46's four open-work
+ * sentences, R7) is `refused`, shown as sent, Close only. After a 204 the stamp of the re-read is taken, the page raises its
+ * 204 floor to it (`onDeleted`) BEFORE the re-read is sent, and the re-read customer is committed — archived, or live if
+ * someone restored it in between (S-2); a failed re-read is told to the page. One deadline covers the request and the
+ * re-read. Nothing else is awaited between `onRereadFailed` and the return (no `setTimeout`): the page's `closeDelete`
+ * `flushSync` must find the swap still pending (R10-8 limit 1).
+ */
+export function customerDelete(w: CustomerWiring): DeleteCustomerAction {
+  return async () => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.customerDelete);
+    try {
+      const r = await w.caller.call('DeleteCustomer', { id: w.id }, undefined, { signal: deadline.signal });
+      if (r.kind !== 'ok') {
+        switch (r.kind) {
+          case 'refused':
+            return r.rule === PLATFORM_REFUSAL.contention ? { kind: 'contention', message: r.message } : r;
+          case 'not-found':
+          case 'forbidden':
+          case 'session-ended':
+          case 'unreachable':
+          case 'server-error':
+            return r;
+          default:
+            return { kind: 'server-error' };
+        }
+      }
+      const s = w.stamp();
+      w.onDeleted?.(s);
+      const again = await loadCustomer(readOf(w.caller), w.id, deadline.signal);
+      if (again.kind === 'ok') await w.setCustomer(again.customer, s);
+      else w.onRereadFailed(again.kind, s);
+      return { kind: 'deleted' };
     } finally {
       deadline.cancel();
     }

@@ -1,0 +1,303 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { isValidElement, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { peekArrivalTarget, takeArrivalTarget } from '@/app/(app)/arrivalTarget';
+import { ROLES } from '@/components/preview/fixtures/roles';
+import { SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
+import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
+import { json, renderWired, shownText, stubFetch } from '../wired/harness';
+
+// Sales S-2, the read-only order page (sales-plan.md §7 S-2 tests 4, 5, 6; §1c-1 M-2, M-6; R1-6 "the unit join on lines";
+// s2-ux-copy.md Revision 1 — FINAL §3 keys 40–44, 42b). The server half runs the page's default export over a RECORDING
+// `serverRead` (the fulfil-page test's harness): the gates in order before any read, the reads it causes, and the one
+// decision that crosses to the client (Ship, Pick list or none). The client half renders `SalesOrderPage` under the real
+// providers: money through renderMoney, quantities with the line item's unit, the served remainder, the deleted-draft
+// banner, and the lines section's own Retry in the browser.
+
+const ORDER = '5a1b2c3d-0000-4000-8000-0000000000a1';
+const ITEM_A = '6b2c3d4e-0000-4000-8000-0000000000b1';
+const ITEM_B = '6b2c3d4e-0000-4000-8000-0000000000b2';
+const VIEWER = 'e1b2c3d4-0000-4000-8000-000000000001';
+
+type Answer = { kind: 'ok'; body: unknown } | { kind: 'session-ended' | 'forbidden' | 'not-found' | 'server-error' | 'unreachable' };
+const v = vi.hoisted(() => ({
+  codes: [] as string[],
+  recorded: [] as { op: string; params?: Readonly<Record<string, string>> }[],
+  answer: null as null | ((op: string, params?: Readonly<Record<string, string>>) => Answer),
+}));
+vi.mock('@/app/(app)/currentViewer', async (actual) => ({
+  ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
+  currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'e1b2c3d4-0000-4000-8000-000000000001', displayName: '', email: '', permissionCodes: v.codes } }),
+}));
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+class NotFoundThrown extends Error {}
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+  notFound: () => {
+    throw new NotFoundThrown('not found');
+  },
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => `/sales-orders/5a1b2c3d-0000-4000-8000-0000000000a1`,
+}));
+vi.mock('@/lib/bff/server/reads', () => ({
+  serverRead: () => async (op: string, req: { params?: Readonly<Record<string, string>> } = {}) => {
+    v.recorded.push({ op, params: req.params });
+    return v.answer!(op, req.params);
+  },
+}));
+
+const { default: OrderRoute } = await import('@/app/(app)/sales-orders/[id]/page');
+const { SalesOrderPage } = await import('@/app/(app)/sales-orders/[id]/SalesOrderPage');
+const { SalesOrderDenied } = await import('@/app/(app)/sales-orders/SalesOrderStates');
+
+const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
+  id: ORDER,
+  order_number: 'SO-000123',
+  status: 'confirmed',
+  customer: { id: 'c1b2c3d4-0000-4000-8000-0000000000c1', name: 'Northwind' },
+  warehouse: { id: 'c1b2c3d4-0000-4000-8000-0000000000d1', name: 'Main warehouse' },
+  currency_code: 'GBP',
+  total_amount: '1234.5000',
+  ordered_at: '2026-03-04T11:00:00Z',
+  created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000009', display_name: 'Sam Rep' },
+  ship_to_line: '1 High Street',
+  ship_to_city: 'Leeds',
+  ship_to_postal_code: 'LS1 1AA',
+  ship_to_country_code: 'GB',
+  archived_at: null,
+  ...over,
+});
+const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
+  id: `l${n}`,
+  line_number: n,
+  inventory_item: { id: itemId, sku: `SKU-${n}`, name: `Item ${n}` },
+  quantity: '5.000000',
+  quantity_fulfilled: '2.000000',
+  quantity_outstanding: '3.000000',
+  unit_price: '19.9900',
+  archived_at: null,
+  ...over,
+});
+const item = (id: string, unit: string) => ({ id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
+const UNITS: Record<string, string> = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
+const LINES = [line(1, ITEM_A), line(2, ITEM_A), line(3, ITEM_B)];
+const defaultAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  if (op === 'GetSalesOrder') return { kind: 'ok', body: o };
+  if (op === 'ListSalesOrderLines') return { kind: 'ok', body: { items: LINES, next_cursor: null, previous_cursor: null } };
+  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!, UNITS[params!.id!] ?? 'EA') };
+  return { kind: 'server-error' };
+};
+const codesOf = (name: string) => [...ROLES.find((r) => r.name === name)!.permission_codes];
+
+beforeEach(() => {
+  v.recorded = [];
+  v.answer = defaultAnswer(order());
+  takeArrivalTarget(`/sales-orders/${ORDER}/fulfil`);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function route(codes: string[], id = ORDER): Promise<ReactElement> {
+  v.codes = codes;
+  const el = await OrderRoute({ params: Promise.resolve({ id }) });
+  if (!isValidElement(el)) throw new Error('not an element');
+  return el as ReactElement;
+}
+const ops = () => new Set(v.recorded.map((r) => r.op));
+
+describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, then the reads (ORDER_GATES, N-12)', () => {
+  it('no GetSalesOrder → ST-4b naming View sales orders; nothing read', async () => {
+    const el = await route(['inventory_item.view']);
+    expect(el.type).toBe(SalesOrderDenied);
+    expect((el.props as { operation: string }).operation).toBe('GetSalesOrder');
+    expect(v.recorded).toEqual([]);
+    render(el);
+    expect(document.body.textContent).toContain('sales orders');
+    expect(document.body.textContent).toContain('View sales orders');
+  });
+
+  it('no GetItem → ST-4b naming View items; nothing read', async () => {
+    const el = await route(['sales_order.view']);
+    expect(el.type).toBe(SalesOrderDenied);
+    expect((el.props as { operation: string }).operation).toBe('GetItem');
+    expect(v.recorded).toEqual([]);
+  });
+
+  it('a non-record id → ST-5; nothing read', async () => {
+    await expect(route(codesOf('owner'), 'not-an-id')).rejects.toBeInstanceOf(NotFoundThrown);
+    expect(v.recorded).toEqual([]);
+  });
+
+  it('GetSalesOrder 404 → ST-5; 401 → the session-ended notice with the order page as return path', async () => {
+    v.answer = () => ({ kind: 'not-found' });
+    await expect(route(codesOf('owner'))).rejects.toBeInstanceOf(NotFoundThrown);
+    v.answer = () => ({ kind: 'session-ended' });
+    const err = await route(codesOf('owner')).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Redirected);
+    expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
+  });
+
+  it('reads GetSalesOrder, ListSalesOrderLines and GetItem once per DISTINCT item, and nothing else; units cross as id → code', async () => {
+    const el = await route(codesOf('owner'));
+    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'GetItem']));
+    expect(v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id).sort()).toEqual([ITEM_A, ITEM_B].sort());
+    const props = el.props as { lines: { kind: string; units: Record<string, string> } };
+    expect(props.lines.units).toEqual(UNITS);
+  });
+
+  it('a deleted draft: no lines read, no lines section, no fulfil link', async () => {
+    v.answer = defaultAnswer(order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }));
+    const el = await route(codesOf('owner'));
+    expect(ops()).toEqual(new Set(['GetSalesOrder']));
+    expect((el.props as { lines: unknown; fulfilLink: unknown }).lines).toBeNull();
+    expect((el.props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+  });
+
+  it('a failed GetItem → the page throws (no quantity renders without its unit)', async () => {
+    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'server-error' } : defaultAnswer(order())(op, p));
+    await expect(route(codesOf('owner'))).rejects.toThrow();
+  });
+});
+
+describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick list or none (keys 42, 42b; test 6)', () => {
+  it('M-6 — an owner (CreateFulfilment) gets Ship; a sales_rep (no fulfilment.create) gets Pick list', async () => {
+    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
+    expect(((await route(codesOf('sales_rep'))).props as { fulfilLink: unknown }).fulfilLink).toBe('pick-list');
+  });
+
+  it('test 6 — only while confirmed or partly shipped: none on a draft, a fully shipped or a cancelled order', async () => {
+    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
+    v.answer = defaultAnswer(order({ status: 'partially_fulfilled' }));
+    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
+    for (const status of ['draft', 'fulfilled', 'cancelled']) {
+      v.answer = defaultAnswer(order({ status }));
+      expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink, status).toBeNull();
+    }
+  });
+
+  it('M-2 — a seat without the pick list’s view code sees neither; a seat without inventory_item.view never reaches the page', async () => {
+    // sales_order.view + inventory_item.view, no fulfilment.view: FULFIL_GATES fail (GetPickList), so no link.
+    expect(((await route(['sales_order.view', 'inventory_item.view', 'fulfilment.create'])).props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+    // fulfilment.view + fulfilment.create + sales_order.view, no inventory_item.view: ORDER_GATES fail first (ST-4b, View items).
+    const el = await route(['sales_order.view', 'fulfilment.view', 'fulfilment.create']);
+    expect(el.type).toBe(SalesOrderDenied);
+  });
+
+  it('the customer and warehouse links follow GetCustomer and GetWarehouse', async () => {
+    const owner = (await route(codesOf('owner'))).props as { canOpenCustomer: boolean; canOpenWarehouse: boolean };
+    expect([owner.canOpenCustomer, owner.canOpenWarehouse]).toEqual([true, true]);
+    const narrow = (await route(['sales_order.view', 'inventory_item.view'])).props as { canOpenCustomer: boolean; canOpenWarehouse: boolean };
+    expect([narrow.canOpenCustomer, narrow.canOpenWarehouse]).toEqual([false, false]);
+  });
+});
+
+const page = (o: SalesOrder, over: Record<string, unknown> = {}) =>
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilLink={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
+const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).queryAllByRole('cell')[0]?.textContent === String(n))!;
+
+describe('the order page renders (keys 40–44)', () => {
+  it('title, facts, total via renderMoney; the status chip and the confirmed note', () => {
+    page(order());
+    expect(screen.getByRole('heading', { level: 1, name: 'SO-000123 — Northwind' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Northwind' })).toHaveAttribute('href', '/customers/c1b2c3d4-0000-4000-8000-0000000000c1');
+    expect(screen.getByRole('link', { name: 'Main warehouse' })).toHaveAttribute('href', '/warehouses/c1b2c3d4-0000-4000-8000-0000000000d1');
+    expect(screen.getByText('1234.50 GBP')).toBeInTheDocument();
+    expect(screen.getByText(SALES_ORDER_PAGE.confirmedNote)).toBeInTheDocument();
+    expect(screen.getByText('Confirmed')).toBeInTheDocument();
+    expect(screen.getByText(SALES_ORDER_PAGE.orderedOn)).toBeInTheDocument();
+  });
+
+  it('test 5 — created_by null → "Not recorded"; the viewer’s own order → "{name} (you)"', () => {
+    const { unmount } = page(order({ created_by: null }));
+    expect(screen.getByText('Not recorded')).toBeInTheDocument();
+    unmount();
+    page(order({ created_by: { id: VIEWER, display_name: 'Sam Rep' } }));
+    expect(screen.getByText('Sam Rep (you)')).toBeInTheDocument();
+  });
+
+  it('a draft: no Ordered on, the draft note, the total note under the lines; no customer link without GetCustomer', () => {
+    page(order({ status: 'draft', ordered_at: null }), { canOpenCustomer: false });
+    expect(screen.queryByText(SALES_ORDER_PAGE.orderedOn)).toBeNull();
+    expect(screen.getByText(SALES_ORDER_PAGE.draftNote)).toBeInTheDocument();
+    expect(screen.getByText(SALES_ORDER_LINES.totalNote)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Northwind' })).toBeNull();
+  });
+
+  it('key 44 — a deleted draft: the banner with its date, no note, no lines section', () => {
+    page(order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }), { lines: null });
+    expect(document.body.textContent).toContain(SALES_ORDER_PAGE.deletedBefore);
+    expect(screen.queryByText(SALES_ORDER_PAGE.draftNote)).toBeNull();
+    expect(screen.queryByRole('heading', { name: SALES_ORDER_LINES.heading })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('lines: Line · Item · Ordered · Shipped so far · Still to ship · Unit price (GBP); each quantity with its item’s unit, spoken; price via renderMoney', () => {
+    page(order());
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Line', 'Item', 'Ordered', 'Shipped so far', 'Still to ship', 'Unit price (GBP)']);
+    const cells = within(row(3)).getAllByRole('cell');
+    expect(cells.map((c) => shownText(c))).toEqual(['3', 'SKU-3 — Item 3', '5 KG', '2 KG', '3 KG', '19.99 GBP']);
+    expect(within(row(1)).getAllByRole('cell')[2]!.querySelector('.visually-hidden')!.textContent).toBe('each');
+    expect(within(row(1)).getByRole('link', { name: 'SKU-1 — Item 1' })).toHaveAttribute('href', `/items/${ITEM_A}`);
+  });
+
+  it('test 4 — a cancelled order’s line shows still-to-ship 0 as served, never ordered − shipped', () => {
+    const cancelled = [line(1, ITEM_A, { quantity: '5.000000', quantity_fulfilled: '2.000000', quantity_outstanding: '0.000000' })];
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: cancelled, units: UNITS } });
+    expect(shownText(within(row(1)).getAllByRole('cell')[4]!)).toBe('0 EA');
+    expect(screen.getByText(SALES_ORDER_PAGE.closedCancelled)).toBeInTheDocument();
+  });
+
+  it('no lines: the draft sentence on a draft, the other sentence otherwise', () => {
+    const { unmount } = page(order({ status: 'draft', ordered_at: null }), { lines: { kind: 'ok', lines: [], units: {} } });
+    expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();
+    unmount();
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: [], units: {} } });
+    expect(screen.getByText(SALES_ORDER_LINES.emptyNotDraft)).toBeInTheDocument();
+  });
+
+  it('test 6 — Ship / Pick list link to the fulfil page; a plain click leaves the arrival target `order`', async () => {
+    const href = `/sales-orders/${ORDER}/fulfil`;
+    const { unmount } = page(order(), { fulfilLink: 'pick-list' });
+    expect(screen.getByRole('link', { name: 'Pick list' })).toHaveAttribute('href', href);
+    expect(screen.queryByRole('link', { name: 'Ship' })).toBeNull();
+    unmount();
+    page(order(), { fulfilLink: 'ship' });
+    const ship = screen.getByRole('link', { name: 'Ship' });
+    expect(screen.queryByRole('link', { name: 'Pick list' })).toBeNull();
+    ship.addEventListener('click', (e) => e.preventDefault());
+    await userEvent.setup().click(ship);
+    expect(peekArrivalTarget(href)).toEqual({ kind: 'order' });
+  });
+
+  it('no fulfil link when the server said none', () => {
+    page(order());
+    expect(screen.queryByRole('link', { name: /^(Ship|Pick list)$/ })).toBeNull();
+  });
+
+  it('a 403 on the lines says which permission is missing', () => {
+    page(order(), { lines: { kind: 'forbidden' } });
+    expect(document.body.textContent).toContain(SALES_FORBIDDEN.before);
+    expect(document.body.textContent).toContain('View sales orders');
+  });
+
+  it('a failed lines read: the region error; Retry re-reads the lines and the units in the browser, then speaks the count', async () => {
+    const calls = stubFetch([
+      json(200, { items: [line(1, ITEM_A)], next_cursor: null, previous_cursor: null }),
+      json(200, item(ITEM_A, 'EA')),
+    ]);
+    page(order(), { lines: { kind: 'server-error' } });
+    expect(screen.getByText(SALES_ORDER_LINES.loadFailed)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(within(row(1)).getAllByRole('cell')[2]!.textContent).toContain('5'));
+    expect(calls.map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/sales-orders/${ORDER}/lines`, `/bff/api/items/${ITEM_A}`]);
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_LINES.count(1)));
+  });
+});

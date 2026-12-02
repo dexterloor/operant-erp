@@ -22,8 +22,11 @@ export interface CustomerFormProps {
   save: SaveCustomerAction;
   /** `gateCode('UpdateCustomer')`, for the lost-permission sentence's label (B-10). */
   editCode: string | null;
-  /** Writes the page's status region (B-3 "After save"). */
-  announce: (text: string) => void;
+  /**
+   * Writes the page's status region (B-3 "After save"). `sentAsOf` is the Save's send stamp (C-6, the `SupplierForm`
+   * shape): the page drops the sentence when a 204 of the person's own Delete customer arrived after it (the items UX ruling M-3).
+   */
+  announce: (text: string, sentAsOf: number) => void;
   /** The page's `<h1>`: focus goes there after a save. */
   fallbackFocusRef: RefObject<HTMLElement | null>;
   /** Called once per Save answered `saved`, after the message is written. */
@@ -35,9 +38,10 @@ export interface CustomerFormProps {
   onSaveStarted?: () => void;
   /**
    * A refused Save whose re-read found the customer archived (`refused-archived`): the page is already archived and
-   * read-only (this form is gone), so the page shows **Not saved** + the served sentence as sent above the ST-9 banner.
+   * read-only (this form is gone), so the page shows **Not saved** + the served sentence as sent above the ST-9 banner —
+   * unless a 204 of the person's own Delete customer arrived after this Save was sent (`sentAsOf`, C-6, the T-17 ruling).
    */
-  onRefusedArchived: (message: string | null) => void;
+  onRefusedArchived: (message: string | null, sentAsOf: number) => void;
 }
 
 /** Every editable field as the person types it: Payment terms is text here and becomes a number only in `customerSave` (R9-2). */
@@ -136,7 +140,7 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
       case 'saved':
         setFieldErrors({});
         setNotice(null);
-        announce(CUSTOMER_PAGE.saved(r.customer.code));
+        announce(CUSTOMER_PAGE.saved(r.customer.code), r.sentAsOf);
         gen.current += 1;
         setFocusTarget({ gen: gen.current, to: 'h1' });
         onSaved?.();
@@ -165,7 +169,7 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
         show(WENT_WRONG, CUSTOMER_PAGE.interrupted(code));
         return;
       case 'refused-archived':
-        onRefusedArchived(r.message);
+        onRefusedArchived(r.message, r.sentAsOf);
         return;
       case 'archived-then-restored':
         show(NOT_SAVED, CUSTOMER_PAGE.archivedThenRestored);

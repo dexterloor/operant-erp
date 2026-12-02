@@ -928,8 +928,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."  4. It confers NO `sales_order` table under PC-8 -- RE-CARRIED to SEC on AiToolDtoTest's pin (the\n"
             ."     first class under src/Modules/Ai), not met by anything here.\n"
             ."  5. IA N-3/N-8: it lives on `/sales-orders/[id]/fulfil`. The BACKEND half is this read; the\n"
-            ."     FRONTEND half + B1N-12's screen are RE-CARRIED to FE + UX on noFrontendShipsWithoutThePickRouteCarry\n"
-            ."     (trigger re-anchored 2026-11-03: a /sales-orders page, or frontend use of CreateFulfilment/GetPickList).\n"
+            ."     FRONTEND half + B1N-12's screen, re-carried to FE + UX by R8, are met in code from the merge e4a75a1\n"
+            ."     (S-1a + S-1b) and held by noFrontendShipsWithoutThePickRouteCarry's pin.\n"
             ."  6. PC-9's SECOND DELIBERATE EXCEPTION names its columns -- held by\n"
             ."     PickListReadTest::pc9sSecondExceptionNamesExactlyTheColumnsThisReadProjects.\n\n"
             ."CreateFulfilment may never be in the spec without the pick read, gated as above. Do not clear the map\n"
@@ -1002,8 +1002,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * that operation. The URL is binding unless UX writes another before the BK-21 commit (final review M-3); **if UX
      * changes it later, one frontend commit plus its merge moves all of these together:** the constant here, the
      * `IA.md` §5.6 `/pick-queue` rows (or adds the API-19a mapping row), the twin's constant and the planted rows. Both
-     * consequents are vacuous on the real tree until the screen's commit, which is correct: the queue and the screen
-     * come due together. **Honest limit:** a stub page that merely names the operation satisfies (ii), the same residual
+     * consequents were vacuous on the real tree until the screen's commit (S-1a, merged `e4a75a1`), which was correct:
+     * the queue and the screen came due together. **Honest limit:** a stub page that merely names the operation satisfies (ii), the same residual
      * the `GetPickList` consequent carries; the screen commit's hand check covers it.
      *
      * **Planted controls, same test:** the predicate is a pure function of a path list, a source map and the spec's
@@ -1142,6 +1142,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."    may still open it, else three-way -- ORDER_GATES (GetSalesOrder and GetItem) with the order page built ->\n"
             ."    the order, else the queue operation -> the queue, else /fulfilments if permitted, else none (D-5 as\n"
             ."    refined 2026-11-06, docs/session13/bk21-roles/f2-f7-recommendation.md; sales-plan.md M-2).\n"
+            ."  - The order page /sales-orders/[id] (from S-2) is another way in, for a viewer who passes ORDER_GATES: it\n"
+            ."    links to the fulfil page as Ship (FULFIL_GATES and CreateFulfilment) or Pick list (FULFIL_GATES alone),\n"
+            ."    only while the order is confirmed or partly shipped, computed on the server (sales-plan.md M-2, M-6).\n"
             ."The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n"
             ."render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n"
             ."trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n"
@@ -1273,18 +1276,25 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     /**
      * The pin: the real tree's trigger lines, equal to the frontend twin's `PICK_PIN` byte for byte. Set at the merge
      * that brought S-1a (`485cca5`) and S-1b (`6f665cc`) into main; a commit that adds or removes a line moves both.
+     * Moved at S-2 by exactly its four lines: the pages at `/sales-orders/[id]` and `/sales-orders`, the order page's
+     * server gate naming `CreateFulfilment` (Ship or Pick list), and `copy/sales.ts`, whose docblock for those keys
+     * names it.
      *
      * @var list<string>
      */
     private const PICK_PIN = [
         'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
+        'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
+        'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
         'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names CreateFulfilment outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx names GetPickList outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names CreateFulfilment outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/page.tsx names GetPickList outside src/generated/',
+        'src/app/(app)/sales-orders/[id]/page.tsx names CreateFulfilment outside src/generated/',
         'src/components/sales/FulfilForm.tsx names CreateFulfilment outside src/generated/',
+        'src/copy/sales.ts names CreateFulfilment outside src/generated/',
         'src/lib/api/sales.ts names CreateFulfilment outside src/generated/',
         'src/lib/api/sales.ts names GetPickList outside src/generated/',
         'src/lib/sales/load.ts names GetPickList outside src/generated/',
@@ -1344,9 +1354,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * exactly `/sales-orders/[param]/fulfil`), the Ship form must already exist: (a) `src/components/sales/FulfilForm.tsx`
      * names `CreateFulfilment`; (b) the client wiring list wires `CreateFulfilment`; (c-held) `src/lib/sales/wired.ts`
      * sends `CreateFulfilment` under a held key; (c-reach) some file under the fulfil folder reaches `wired.ts`. The
-     * defect strings are the twin's, byte for byte. On the real tree the premise is false (only the fulfil page is
-     * served), so the check holds over nothing there; the second real-tree control plants an order page and requires the
-     * real S-1b files to meet every clause, so the check is not vacuous.
+     * defect strings are the twin's, byte for byte. From S-2 the premise is true on the real tree (S-2 serves
+     * `/sales-orders` and `/sales-orders/[id]`), and the check holds because S-1b's files meet every clause; a real-tree
+     * assertion that the premise is true keeps that verdict from falling back to vacuous.
      *
      * **(c-held) is a text approximation of the twin's AST check (`heldKeyViolations`), fail-closed.** Comments are
      * stripped (block, then line); an import must bind the unaliased name `heldKey` from a specifier that resolves to
@@ -1362,8 +1372,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * reached from the fulfil folder, not that the form's button invokes it.
      *
      * **Planted controls, same test.** The base tree is the real tree minus `components/sales/FulfilForm.tsx`,
-     * `lib/sales/wired.ts` and everything under the fulfil folder, with the client wiring list minus `CreateFulfilment`
-     * (the twin's S-1a re-basing). Rows 1–6 are the twin's (same sources, same verdicts); rows 7–15 isolate the rules the
+     * `lib/sales/wired.ts` and everything under the sales-orders route folder (S-2's pages, and the fulfil folder
+     * inside it), with the client wiring list minus `CreateFulfilment` (the twin's S-1a re-basing). Rows 1–6 are the
+     * twin's (same sources, same verdicts); rows 7–15 isolate the rules the
      * text approximation adds. Planting a page adds it to the page list and to the source map as `app/<page>`.
      */
     #[Test]
@@ -1378,11 +1389,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         self::assertNotSame('', $realSources[self::PICK_HELD_KEY_FILE] ?? '',
             'Positive control: src/lib/bff/heldKey.ts is gone or empty, so (c-held)\'s import rule resolves to nothing.');
 
-        $fulfilDir = 'app/'.self::PICK_FULFIL_FOLDER.'/';
-        $basePages = array_values(array_filter($realPages, static fn (string $page): bool => !str_starts_with('app/'.$page, $fulfilDir)));
-        $baseSources = array_filter($realSources, static fn (string $path): bool => !str_starts_with($path, $fulfilDir)
+        $salesOrdersDir = 'app/(app)/sales-orders/';
+        $basePages = array_values(array_filter($realPages, static fn (string $page): bool => !str_starts_with('app/'.$page, $salesOrdersDir)));
+        $baseSources = array_filter($realSources, static fn (string $path): bool => !str_starts_with($path, $salesOrdersDir)
             && !\in_array($path, [self::PICK_FORM_FILE, self::PICK_WIRED_FILE], true), \ARRAY_FILTER_USE_KEY);
-        self::assertNotSame(\count($realPages), \count($basePages), 'Planted base: no page was removed from the fulfil folder; the re-basing reads nothing.');
+        self::assertNotSame(\count($realPages), \count($basePages), 'Planted base: no page was removed from the sales-orders folder; the re-basing reads nothing.');
         $ops = array_values(array_filter($realOps, static fn (mixed $op): bool => 'CreateFulfilment' !== $op));
         $withOps = [...$ops, 'CreateFulfilment'];
 
@@ -1436,13 +1447,13 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
                 .'approximation is broken, so its verdict on the real tree below means nothing.', $name));
         }
 
-        // Real tree (S-1b): the premise is false (only the fulfil page is served at /sales-orders or below).
+        // Real tree (from S-2): the premise is TRUE (S-2 serves /sales-orders and /sales-orders/[id], neither of them the
+        // fulfil page), and the implication holds because S-1b's files meet every clause. The first assertion keeps the
+        // second non-vacuous: were S-2's pages ever removed, the premise would fall back to false and [] would prove nothing.
+        self::assertTrue(self::pickImplicationPremise(self::pickRouteCarryTriggers($realPages, $realSources, $realOps)),
+            'The real tree serves no page at /sales-orders or below other than the fulfil page: the next assertion would prove nothing.');
         $defects = self::pickImplicationDefects($realPages, $realSources, $realOps);
         self::assertSame([], $defects, "The Ship form is not in place for a /sales-orders page:\n  ".implode("\n  ", $defects));
-        // Non-vacuous: with an order page planted, the real S-1b files meet every clause.
-        [$pages, $sources] = [[...$realPages, self::PICK_ORDER_PAGE], $realSources + ['app/'.self::PICK_ORDER_PAGE => $none]];
-        $defects = self::pickImplicationDefects($pages, $sources, $realOps);
-        self::assertSame([], $defects, "With a planted order page the real Ship form fails the implication:\n  ".implode("\n  ", $defects));
     }
 
     /** The fulfil folder, relative to `frontend/src/app` (the twin's `FULFIL_DIR` without `src/app/`). */
@@ -1457,6 +1468,23 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     private const PICK_HELD_KEY_FILE = 'lib/bff/heldKey.ts';
 
     /**
+     * The ship-form implication's premise over trigger lines: a page at `/sales-orders` or below whose URL is not the fulfil
+     * page (the twin's `pickImplicationPremise`).
+     *
+     * @param list<string> $lines
+     */
+    private static function pickImplicationPremise(array $lines): bool
+    {
+        foreach ($lines as $line) {
+            if (1 === preg_match('~^the frontend serves a page at (\S+) ~', $line, $m) && 1 !== preg_match(self::PICK_ROUTE_URL, $m[1])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The ship-form implication's failed clauses (empty: holds). See {@see self::noSalesOrderPageShipsBeforeTheShipForm()}.
      *
      * @param list<string>          $pages     files relative to `frontend/src/app`
@@ -1468,13 +1496,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     private static function pickImplicationDefects(array $pages, array $sources, array $clientOps): array
     {
         $lines = self::pickRouteCarryTriggers($pages, $sources, $clientOps);
-        $premise = false;
-        foreach ($lines as $line) {
-            if (1 === preg_match('~^the frontend serves a page at (\S+) ~', $line, $m) && 1 !== preg_match(self::PICK_ROUTE_URL, $m[1])) {
-                $premise = true;
-            }
-        }
-        if (!$premise) {
+        if (!self::pickImplicationPremise($lines)) {
             return [];
         }
         $defects = [];
