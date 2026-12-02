@@ -35,7 +35,7 @@ const list = (over: Partial<PickList> = {}): PickList => ({
   id: ORDER,
   order_number: 'SO-000123',
   status: 'confirmed',
-  customer: { id: 'c', name: 'Northwind' },
+  customer: { id: 'c', code: 'NW-01', name: 'Northwind' },
   warehouse: { id: W, name: 'Main' },
   ship_to_line: '1 High Street',
   ship_to_city: 'Leeds',
@@ -113,6 +113,14 @@ describe('T14 — a line with nothing left, and a remainder with nowhere to pick
     expect(pick1.querySelector('li')).toBeNull();
     expect(pick2.textContent).toBe(FULFIL.nothingToPick);
     expect(pick2.textContent).not.toBe('');
+  });
+});
+
+// S-2c (s3-s2c-ux-copy.md §3.2): the pick list's Customer field is the code first, then the name, both as served.
+describe('S-2c — the Customer field', () => {
+  it('reads "{code} — {name}"', () => {
+    render(<FulfilPage list={list()} units={UNITS} {...NO_BACK} />);
+    expect(screen.getByText('NW-01 — Northwind', { selector: 'dd' })).toBeInTheDocument();
   });
 });
 

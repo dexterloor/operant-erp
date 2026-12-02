@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { PICK_QUEUE, salesStatusLabel } from '@/copy/sales';
+import { PICK_QUEUE, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import type { PickQueueEntry } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { loadPickQueue, type PickQueueLoad } from '@/lib/sales/load';
@@ -118,7 +118,7 @@ export function PickQueueList({ initial, warehouseId, links, rowLinks }: { initi
       return (
         <Link
           href={href}
-          aria-label={PICK_QUEUE.rowLinkName(o.order_number, o.customer.name)}
+          aria-label={PICK_QUEUE.rowLinkName(o.order_number, o.customer.code, o.customer.name)}
           onClick={(e) => {
             if (isPlainPrimaryClick(e)) leaveArrivalTarget(href, warehouseId !== null ? { kind: 'queue', warehouseId } : { kind: 'queue' });
           }}
@@ -132,7 +132,7 @@ export function PickQueueList({ initial, warehouseId, links, rowLinks }: { initi
     order,
     { header: PICK_QUEUE.status, cell: (o) => salesStatusLabel(o.status) },
     { header: PICK_QUEUE.orderedOn, cell: (o) => <DateTime value={o.ordered_at} form="date" timeZone={timeZone} /> },
-    { header: PICK_QUEUE.customer, cell: (o) => o.customer.name },
+    { header: PICK_QUEUE.customer, cell: (o) => salesCustomerRef(o.customer.code, o.customer.name) },
     { header: PICK_QUEUE.warehouse, cell: (o) => o.warehouse.name },
   ];
   return (

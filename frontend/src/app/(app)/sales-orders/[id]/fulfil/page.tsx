@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const codes = viewer.permissionCodes;
   if (!isRecordId(id) || !FULFIL_GATES.every((operation) => viewerMay(operation, codes))) return { title: PICK_QUEUE.heading };
   const p = await pickListFor(id);
-  return { title: p.kind === 'ok' ? FULFIL.title(p.list.order_number, p.list.customer.name) : PICK_QUEUE.heading };
+  return { title: p.kind === 'ok' ? FULFIL.title(p.list.order_number, p.list.customer.code, p.list.customer.name) : PICK_QUEUE.heading };
 }
 
 export default async function Page({ params }: Params) {

@@ -1,4 +1,4 @@
-import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
+import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesCustomerReference, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // Sales S-2: the order loaders, kept apart from `load.ts` (fe-next-build recommendation Revision 1 — FINAL, L-1): the order
@@ -21,6 +21,8 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isNullableString = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isNamed = (x: unknown): x is SalesNamedReference => isObject(x) && typeof x.id === 'string' && typeof x.name === 'string';
+/** The customer reference must carry its served `code` (S-2c F-4): without it a row would read "undefined — {name}". */
+const isCustomer = (x: unknown): x is SalesCustomerReference => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 const isActor = (x: unknown): x is SalesActorReference => isObject(x) && typeof x.id === 'string' && typeof x.display_name === 'string';
 
 export const isSalesOrder = (x: unknown): x is SalesOrder =>
@@ -28,7 +30,7 @@ export const isSalesOrder = (x: unknown): x is SalesOrder =>
   typeof x.id === 'string' &&
   typeof x.order_number === 'string' &&
   typeof x.status === 'string' &&
-  isNamed(x.customer) &&
+  isCustomer(x.customer) &&
   isNamed(x.warehouse) &&
   typeof x.currency_code === 'string' &&
   // A decimal string, as served; a number here is a malformed body (QR-1: never a double).

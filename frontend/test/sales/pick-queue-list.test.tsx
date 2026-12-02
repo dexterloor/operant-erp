@@ -41,7 +41,7 @@ const entry = (n: number, warehouse = { id: W1, name: 'North' }): PickQueueEntry
   order_number: `SO-00000${n}`,
   status: n % 2 === 0 ? 'partially_fulfilled' : 'confirmed',
   ordered_at: '2026-11-01T10:00:00Z',
-  customer: { id: 'c', name: `Customer ${n}` },
+  customer: { id: 'c', code: `CUS-${n}`, name: `Customer ${n}` },
   warehouse,
 });
 const ok = (items: PickQueueEntry[], over: Partial<{ nextCursor: string | null; tenantHasRows: boolean }> = {}): PickQueueLoad => ({ kind: 'ok', items, nextCursor: null, previousCursor: null, tenantHasRows: true, ...over });
@@ -80,13 +80,20 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, SEARCH_SETTLE_MS
 const box = () => screen.getByRole<HTMLInputElement>('searchbox', { name: PICK_QUEUE.searchFor });
 
 describe('T2 — a row is a link iff the server said so (list half)', () => {
-  it('T2 rowLinks true: the order number links to /sales-orders/{id}/fulfil, named "{order}, {customer}"; false: plain text', () => {
+  it('T2 rowLinks true: the order number links to /sales-orders/{id}/fulfil, named "{order}, {code} — {name}" (S-2c §3.3); false: plain text', () => {
     const { unmount } = renderWired(<PickQueueList initial={ok([entry(1)])} warehouseId={null} links={null} rowLinks />);
-    expect(screen.getByRole('link', { name: 'SO-000001, Customer 1' })).toHaveAttribute('href', `/sales-orders/${entry(1).id}/fulfil`);
+    expect(screen.getByRole('link', { name: 'SO-000001, CUS-1 — Customer 1' })).toHaveAttribute('href', `/sales-orders/${entry(1).id}/fulfil`);
     unmount();
     renderWired(<PickQueueList initial={ok([entry(1)])} warehouseId={null} links={null} rowLinks={false} />);
     expect(screen.queryByRole('link', { name: /SO-000001/ })).toBeNull();
     expect(within(document.querySelector('tbody')!).getByText('SO-000001')).toBeInTheDocument();
+  });
+
+  // S-2c (s3-s2c-ux-copy.md §3.2, the queue's Customer cell, C-7): the code first, then the name, both as served.
+  it('S-2c the Customer cell is "{code} — {name}", linked row or not', () => {
+    renderWired(<PickQueueList initial={ok([entry(1)])} warehouseId={null} links={null} rowLinks={false} />);
+    const row = within(document.querySelector('tbody')!).getByText('SO-000001').closest('tr')!;
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toContain('CUS-1 — Customer 1');
   });
 });
 
@@ -225,20 +232,20 @@ describe('T8 — a row press leaves the queue as the back link\'s target (R14-3)
     await u.type(box(), 'so-0');
     await settle();
     await srv.answer([entry(1)]);
-    fireEvent.click(screen.getByRole('link', { name: 'SO-000001, Customer 1' }), { button: 0 });
+    fireEvent.click(screen.getByRole('link', { name: 'SO-000001, CUS-1 — Customer 1' }), { button: 0 });
     expect(peekArrivalTarget(href)).toEqual({ kind: 'queue', warehouseId: W1 });
   });
 
   it('T8 without a filter the target is {kind:"queue"}', () => {
     renderWired(<PickQueueList initial={ok([entry(1)])} warehouseId={null} links={null} rowLinks />);
-    fireEvent.click(screen.getByRole('link', { name: 'SO-000001, Customer 1' }), { button: 0 });
+    fireEvent.click(screen.getByRole('link', { name: 'SO-000001, CUS-1 — Customer 1' }), { button: 0 });
     expect(peekArrivalTarget(href)).toEqual({ kind: 'queue' });
   });
 
   for (const mod of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
     it(`T8 a ${mod} click leaves nothing (R14-3)`, () => {
       renderWired(<PickQueueList initial={ok([entry(1)])} warehouseId={W1} links={null} rowLinks />);
-      fireEvent.click(screen.getByRole('link', { name: 'SO-000001, Customer 1' }), { button: 0, [mod]: true });
+      fireEvent.click(screen.getByRole('link', { name: 'SO-000001, CUS-1 — Customer 1' }), { button: 0, [mod]: true });
       expect(peekArrivalTarget(href)).toBeNull();
     });
   }

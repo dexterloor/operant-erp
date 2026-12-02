@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const codes = viewer.permissionCodes;
   if (!isRecordId(id) || !ORDER_GATES.every((operation) => viewerMay(operation, codes))) return { title: SALES_ORDERS_LIST.heading(false) };
   const o = await orderFor(id);
-  return { title: o.kind === 'ok' ? SALES_ORDER_PAGE.title(o.order.order_number, o.order.customer.name) : SALES_ORDERS_LIST.heading(false) };
+  return { title: o.kind === 'ok' ? SALES_ORDER_PAGE.title(o.order.order_number, o.order.customer.code, o.order.customer.name) : SALES_ORDERS_LIST.heading(false) };
 }
 
 export default async function Page({ params }: Params) {

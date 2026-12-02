@@ -53,7 +53,7 @@ const entry = (n: number, warehouse = { id: W1, name: 'North' }) => ({
   order_number: `SO-00000${n}`,
   status: 'confirmed',
   ordered_at: '2026-11-01T10:00:00Z',
-  customer: { id: 'c', name: 'Northwind' },
+  customer: { id: 'c', code: 'NW-01', name: 'Northwind' },
   warehouse,
 });
 const defaultAnswer = (op: string): Answer => {
@@ -116,11 +116,11 @@ describe('T2 — a row links to the fulfil page iff the viewer passes FULFIL_GAT
 
   it('T2 the rendered rows: plain text without the gates, a named link with them', async () => {
     const { unmount } = renderWired(await queue(['fulfilment.create', 'fulfilment.view']));
-    expect(screen.queryByRole('link', { name: 'SO-000001, Northwind' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'SO-000001, NW-01 — Northwind' })).toBeNull();
     expect(screen.getByText('SO-000001')).toBeInTheDocument();
     unmount();
     renderWired(await queue(['fulfilment.create', 'fulfilment.view', 'inventory_item.view']));
-    expect(screen.getByRole('link', { name: 'SO-000001, Northwind' })).toHaveAttribute('href', `/sales-orders/${ORDER}/fulfil`);
+    expect(screen.getByRole('link', { name: 'SO-000001, NW-01 — Northwind' })).toHaveAttribute('href', `/sales-orders/${ORDER}/fulfil`);
   });
 });
 

@@ -116,6 +116,10 @@ const MIRRORED = {
   'SalesOrder.CreateSalesOrderInput': ['SalesOrder.CreateSalesOrderInput'],
   'SalesOrder.CreateSalesOrderInput.lines[]': ['SalesOrder.CreateSalesOrderInput', 'properties', 'lines', 'items'],
   SalesOrderLine: ['SalesOrderLine'],
+  // Sales S-2c (BK-48): the customer reference `{id, code, name}` on the order, the pick list and the queue row.
+  'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],
+  'PickList.customer': ['PickList', 'properties', 'customer'],
+  'PickQueueEntry.customer': ['PickQueueEntryCollection', 'properties', 'items', 'items', 'properties', 'customer'],
 };
 
 const BANNER =
