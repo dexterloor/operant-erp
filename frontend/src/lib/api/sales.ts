@@ -1,10 +1,13 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
 // (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment), and from S-2 `SalesOrder` and
-// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
 // them (R14-4, PC-9). Sales S-2 reads the orders and their lines, which DO carry money (a total, a unit price), rendered
 // only by the S-2 pages through `renderMoney` (R14-5).
+// From S-3 it also holds three subset read types of other families' items (`SalesCustomerChoice`, `SalesCustomerAddress`,
+// `SalesWarehouseChoice`; R14-1: a sales file imports no other family's type). They are not in C-1: each loader validates
+// exactly the members it reads.
 
 /** A reference served inline by id and name (customer, warehouse). */
 export interface SalesNamedReference {
@@ -152,3 +155,61 @@ export interface SalesOrderLine {
 export const SALES_ORDER_SEGMENTS = ['open', 'draft', 'fulfilled', 'cancelled'] as const;
 export type SalesOrderSegment = (typeof SALES_ORDER_SEGMENTS)[number];
 export const isSalesOrderSegment = (x: unknown): x is SalesOrderSegment => typeof x === 'string' && (SALES_ORDER_SEGMENTS as readonly string[]).includes(x);
+
+// ---- Sales S-3: the new sales order page ----
+
+/** One line of `CreateSalesOrder`'s optional nested lines (served `SalesOrder.CreateSalesOrderInput.lines[]`). Never sent from the app. */
+export interface CreateSalesOrderLineInput {
+  inventory_item_id: string;
+  quantity: string;
+  unit_price: string;
+}
+
+/**
+ * `CreateSalesOrder`'s body (served `SalesOrder.CreateSalesOrderInput`). The app sends the chosen customer, its chosen
+ * shipping address, the chosen warehouse and the chosen customer's served currency (PO D-6), copied by name; never `lines`
+ * (lines are added on the order's page; the server refuses an empty list).
+ */
+export interface CreateSalesOrderInput {
+  customer_id: string;
+  warehouse_id: string;
+  ship_to_address_id: string;
+  currency_code?: string | null;
+  lines?: CreateSalesOrderLineInput[] | null;
+}
+
+/** A customer as the sales choice list reads it (`ListCustomers` items, the fields the choice shows and the body copies). */
+export interface SalesCustomerChoice {
+  id: string;
+  code: string;
+  name: string;
+  currency_code: string;
+  archived_at: string | null;
+}
+
+/** A customer address as the ship-to select reads it (`ListCustomerAddresses` items); only `kind: 'shipping'` is offered. */
+export interface SalesCustomerAddress {
+  id: string;
+  kind: string;
+  line: string;
+  city: string;
+  postal_code: string;
+  country_code: string;
+}
+
+/** A warehouse as the warehouse select reads it (`ListWarehouses` items, live view). */
+export interface SalesWarehouseChoice {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * The `CreateSalesOrder` refusal rules whose served sentence is shown under Not created (s3-s2c-ux-copy.md Revision 1 —
+ * FINAL F-3), chosen by rule, never by text. The platform's contention rule is compared through `PLATFORM_REFUSAL`. Any
+ * other refusal shows the generic sentence.
+ */
+export const SALES_ORDER_CREATE_REFUSAL = {
+  numberRace: 'sales_order.order_number_is_unique_per_workspace',
+  numbersExhausted: 'sales_order.number_series_is_exhausted',
+} as const;

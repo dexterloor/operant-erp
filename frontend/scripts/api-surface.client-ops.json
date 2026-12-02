@@ -13,6 +13,7 @@
   "CreatePurchaseOrder",
   "CreatePurchaseOrderLine",
   "CreateRoleGrantProposal",
+  "CreateSalesOrder",
   "CreateStorageLocation",
   "CreateSupplier",
   "CreateSupplierProduct",

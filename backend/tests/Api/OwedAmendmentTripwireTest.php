@@ -1279,12 +1279,14 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * Moved at S-2 by exactly its four lines: the pages at `/sales-orders/[id]` and `/sales-orders`, the order page's
      * server gate naming `CreateFulfilment` (Ship or Pick list), and `copy/sales.ts`, whose docblock for those keys
      * names it.
+     * Moved at S-3 by exactly its one line: the page at `/sales-orders/new` (the create page names neither token).
      *
      * @var list<string>
      */
     private const PICK_PIN = [
         'the frontend serves a page at /sales-orders/[id]/fulfil (src/app/(app)/sales-orders/[id]/fulfil/page.tsx)',
         'the frontend serves a page at /sales-orders/[id] (src/app/(app)/sales-orders/[id]/page.tsx)',
+        'the frontend serves a page at /sales-orders/new (src/app/(app)/sales-orders/new/page.tsx)',
         'the frontend serves a page at /sales-orders (src/app/(app)/sales-orders/page.tsx)',
         'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx names CreateFulfilment outside src/generated/',
         'src/app/(app)/sales-orders/[id]/fulfil/FulfilStates.tsx names GetPickList outside src/generated/',

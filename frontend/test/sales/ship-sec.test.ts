@@ -23,6 +23,32 @@ const ALLOWED = new Set(['CreateFulfilment', 'GetPickList']);
 const OPERATION_ID = /\b(?:Get|List|Create|Update|Delete|Restore|Cancel|Confirm|Approve|Issue|Pay|Reverse|Void|Assign|Revoke)[A-Z][A-Za-z]+\b/g;
 const read = (file: string) => readFileSync(path.join(SRC, file), 'utf8');
 
+/**
+ * Sales S-3 (D-13): `salesOrderCreate` lives in lib/sales/wired.ts beside the Ship action (sales-plan §1.3; R8-4's
+ * `PROBLEMS_IMPORTERS` pins the platform-refusal import to this one file). `salesOrderCreate` may name its write and input
+ * type; the rest of `lib/sales/wired.ts` (helpers the Ship action can call included) names neither and never references
+ * `salesOrderCreate`.
+ */
+/** A top-level function declaration of `source`, by name (its whole text, signature included). */
+function functionOf(source: string, name: string): ts.FunctionDeclaration & { body: ts.Block } {
+  const sf = parse('wired.ts', source);
+  const fn = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === name);
+  if (fn?.body === undefined) throw new Error(`no function ${name}`);
+  return fn as ts.FunctionDeclaration & { body: ts.Block };
+}
+const functionText = (source: string, name: string) => functionOf(source, name).getText();
+/** wired.ts without `salesOrderCreate`'s declaration and with its import lines cut to everything but `CreateSalesOrderInput` (D-13). */
+function outsideCreate(source: string): string {
+  const fn = functionOf(source, 'salesOrderCreate');
+  const rest = source.slice(0, fn.getFullStart()) + source.slice(fn.getEnd());
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype CreateSalesOrderInput\b/g, ''));
+}
+/** `source` with `text` planted as the first statement of the named function's body. */
+function plantInto(source: string, name: string, text: string): string {
+  const at = functionOf(source, name).body.getStart() + 1;
+  return `${source.slice(0, at)}\n  ${text}${source.slice(at)}`;
+}
+
 /** Every operation-id-shaped word a source names (comments included), minus the allowed two and the type names below. */
 function foreignOperations(source: string): string[] {
   const types = new Set(['CreateFulfilmentInput', 'CreateFulfilmentLineInput']);
@@ -31,7 +57,11 @@ function foreignOperations(source: string): string[] {
 
 describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-read, and nothing else', () => {
   it('F-1 (a), (b): no GetSalesOrder, ListFulfilments, GetFulfilment, ListStockLevels, GetItem or any other operation in a Ship file', () => {
-    for (const file of SHIP_FILES) expect(foreignOperations(read(file)), file).toEqual([]);
+    for (const file of SHIP_FILES) expect(foreignOperations(file === 'lib/sales/wired.ts' ? outsideCreate(read(file)) : read(file)), file).toEqual([]);
+    // Sales S-3 (D-13): the Ship action names only its two operations; the create names only its own write.
+    expect(foreignOperations(functionText(read('lib/sales/wired.ts'), 'fulfilmentCreate'))).toEqual([]);
+    expect(foreignOperations(functionText(read('lib/sales/wired.ts'), 'salesOrderCreate')).sort()).toEqual(['CreateSalesOrder', 'CreateSalesOrderInput']);
+    expect(outsideCreate(read('lib/sales/wired.ts'))).not.toMatch(/\bsalesOrderCreate\b/);
     // Not vacuous: the action names both operations it uses.
     expect(read('lib/sales/wired.ts')).toMatch(/caller\.call\('CreateFulfilment'/);
     expect(read('lib/sales/wired.ts')).toMatch(/loadPickList\(readOf\(caller\)/);
@@ -39,8 +69,18 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
 
   it('F-1 planted controls: a GetSalesOrder or a browser GetItem in the action is caught', () => {
     const wired = read('lib/sales/wired.ts');
-    expect(foreignOperations(`${wired}\nconst x = () => read('GetSalesOrder', {});`)).toEqual(['GetSalesOrder']);
-    expect(foreignOperations(`${wired}\nconst y = () => caller.call('GetItem', { id: '1' });`)).toEqual(['GetItem']);
+    expect(foreignOperations(outsideCreate(`${wired}\nconst x = () => read('GetSalesOrder', {});`))).toEqual(['GetSalesOrder']);
+    expect(foreignOperations(outsideCreate(`${wired}\nconst y = () => caller.call('GetItem', { id: '1' });`))).toEqual(['GetItem']);
+    // S-3 (D-13, commit RED M-1): a top-level helper the Ship action could call is caught, and so is a reference to the create.
+    const helper = `${wired}\nconst again = (c: ApiCaller) => c.call('CreateSalesOrder', {}, {}, {});`;
+    expect(foreignOperations(outsideCreate(helper))).toEqual(['CreateSalesOrder']);
+    const byName = plantInto(wired, 'fulfilmentCreate', 'void salesOrderCreate(caller);');
+    expect(outsideCreate(byName)).toMatch(/\bsalesOrderCreate\b/);
+    // S-3 (D-13): the create's write is caught in any other Ship file, and inside the Ship action itself.
+    const form = 'components/sales/FulfilForm.tsx';
+    expect(foreignOperations(`${read(form)}\nvoid caller.call('CreateSalesOrder', {}, {});`)).toEqual(['CreateSalesOrder']);
+    expect(foreignOperations(functionText(plantInto(wired, 'fulfilmentCreate', "void caller.call('CreateSalesOrder', {}, {});"), 'fulfilmentCreate'))).toEqual(['CreateSalesOrder']);
+    expect(foreignOperations(functionText(plantInto(wired, 'salesOrderCreate', "void read('GetSalesOrder', {});"), 'salesOrderCreate')).sort()).toEqual(['CreateSalesOrder', 'CreateSalesOrderInput', 'GetSalesOrder']);
   });
 
   it('F-1 (c), (e): no server action and no server re-render in a Ship file', () => {

@@ -5,6 +5,8 @@
 // Sales S-1b: Ship from that pick list, for a viewer the server lets ship (`FULFIL` keys 20b–31 and the form's labels).
 // Sales S-2: the sales orders list (`/sales-orders`) and the read-only order page (`/sales-orders/[id]`), from s2-ux-copy.md
 // Revision 1 — FINAL (keys 33–44 and 42b; key 45 waits for S-4a).
+// Sales S-3: the new sales order page (`/sales-orders/new`: NEW_SALES_ORDER, CUSTOMER_CHOICES) and the list's create action
+// (`newOrder`, `createOrder`, `noneYet` final, `emptyDraft` S-3 form), from s3-s2c-ux-copy.md Revision 1 — FINAL (keys 38, 46–52, 52b).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages). From S-1b (s1b final RED L-8)
@@ -23,6 +25,12 @@ export const SALES_STATUS: Readonly<Record<string, { label: string; spoken: stri
 };
 /** A served status's label; an unknown one renders as served (`purchasing.ts:42`'s fallback). */
 export const salesStatusLabel = (status: string) => (Object.hasOwn(SALES_STATUS, status) ? SALES_STATUS[status]!.label : status);
+
+/**
+ * S-2c (s3-s2c-ux-copy.md §3.1): a customer on any sales screen — cells, fields, titles and row-link names — the code first,
+ * as the customer page titles itself, so two namesakes read apart (ST-9a; BK-48). Both parts as served.
+ */
+export const salesCustomerRef = (code: string, name: string) => `${code} — ${name}`;
 
 /** `{at}`: ` at {warehouse}` when a warehouse filter is active, else empty (key 5). */
 const at = (warehouse: string | null) => (warehouse !== null ? ` at ${warehouse}` : '');
@@ -256,11 +264,15 @@ export const SALES_ORDERS_LIST = {
   },
   /** Key 39 `loadFailed` (under the core's heading by cause, with Retry). */
   loadFailed: "The list of sales orders couldn't be loaded.",
-  /** Key 38 `noneYet`: S-2's form, naming no action (the PO-1 precedent); S-3 gives the full sentence with the create action. */
-  noneYet: 'No sales orders yet.',
-  /** Key 38: each segment's empty state with no search. `emptyDraft` and `noneArchived` are S-2's forms (S-3, S-6 extend them). */
+  /** Key 38 `noneYet`, final form from S-3 (ST-2b's three slots): it names creating, which ships here. Its action is `createOrder`. */
+  noneYet: 'No sales orders yet. A sales order is what a customer asks you for: it appears here as a draft when someone creates it.',
+  /** `newOrder` (the live header's link) · `createOrder` (the `noneYet` and `emptyDraft` action); both only with the full create gate set, live view only. */
+  newOrder: 'New sales order',
+  createOrder: 'Create sales order',
+  /** Key 38: each segment's empty state with no search. `noneArchived` is S-2's form (S-6 extends it). */
   emptyOpen: "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled.",
-  emptyDraft: 'No drafts.',
+  /** Key 38 `emptyDraft`, S-3 form (the purchasing PO-3 twin); its final form arrives with Confirm (S-5). Action `createOrder`. */
+  emptyDraft: 'No drafts. A new sales order starts as a draft.',
   emptyFulfilled: 'No orders have been shipped in full yet.',
   emptyCancelled: 'No cancelled orders.',
   noneArchived: 'No archived sales orders.',
@@ -355,4 +367,100 @@ export const SALES_ORDER_LINES = {
   /** Under the table, draft only (names no action). */
   totalNote: 'The total is worked out from the lines.',
   loadFailed: "This order's lines couldn't be loaded.",
+} as const;
+
+// ---- S-3: the new sales order page (s3-s2c-ux-copy.md Revision 1 — FINAL) ----
+
+/**
+ * `NEW_SALES_ORDER` (`/sales-orders/new`): keys 46–52 and 52b. The create page of a DRAFT, header only: lines are added on the
+ * order's page. Screen order: Customer · Currency · Ship to · Warehouse. A refusal at a field is chosen by its pointer, and a
+ * banner refusal by its rule, never by the served text; no field shows a served sentence.
+ */
+export const NEW_SALES_ORDER = {
+  /** Key 46 `heading` (h1, `<title>`) · `deniedResource` (ST-4b's noun). */
+  heading: 'New sales order',
+  deniedResource: 'new sales orders',
+  /** Key 46: the customer field (chosen in `CUSTOMER_CHOICES`). */
+  customer: 'Customer',
+  customerHint: "Deleted customers can't be chosen.",
+  /** Keys 46/49: the read-only Currency field. Its value is the chosen customer's code, or `currencyBeforeCustomer` (PO D-6 point 2: never the workspace's). */
+  currency: 'Currency',
+  currencyNote: (code: string) => `This order will be in ${code}, the customer's currency. The currency can't be changed after the order is created.`,
+  currencyBeforeCustomer: "The order's currency is the customer's, once you choose one.",
+  /** Key 46: the ship-to select, `aria-disabled` with `chooseCustomerFirst` until a customer is chosen; shipping addresses only. */
+  shipTo: 'Ship to',
+  shipToHint: "One of the customer's shipping addresses. The order keeps a copy, so changing the customer's address later doesn't change this order.",
+  chooseCustomerFirst: 'Choose a customer first.',
+  shipToPrompt: 'Choose an address',
+  shipToOption: (line: string, city: string, postalCode: string, countryCode: string) => `${line}, ${city} ${postalCode}, ${countryCode}`,
+  addressesLoadFailed: "This customer's addresses couldn't be loaded.",
+  /** S-3 D-7 (s4a-ux-copy.md §8): Ship to's ST-4f reason while the chosen customer's addresses load; shared with the S-4a editor. */
+  addressesLoading: "Loading this customer's shipping addresses.",
+  /**
+   * Key 48: no shipping address. `addShippingAddress` (a link to `/customers/{id}`) only for a viewer who holds
+   * `CreateCustomerAddress`'s codes; `shippingAddressesWhere` for anyone else.
+   */
+  noShippingAddress: 'This customer has no shipping address yet, and an order needs one.',
+  addShippingAddress: "Add a shipping address on the customer's page",
+  shippingAddressesWhere: "Shipping addresses are added on the customer's page.",
+  /** Key 46: the warehouse select, `{code} — {name}`, served order, no preselection. */
+  warehouse: 'Warehouse',
+  warehouseHint: 'The warehouse the order is picked and shipped from.',
+  warehousePrompt: 'Choose a warehouse',
+  warehouseOption: (code: string, name: string) => `${code} — ${name}`,
+  noWarehouses: 'No warehouse can be chosen: none has been created yet, or every one has been deleted. Warehouses are added and restored on the Warehouses page.',
+  warehousesLoadFailed: "The warehouses couldn't be loaded.",
+  /** Key 50 (client; no request). Ship to's is a statement: with no shipping address, "choose one" would advise the impossible (H-1). */
+  customerRequired: 'Choose a customer.',
+  shipToRequired: 'An order needs a shipping address.',
+  warehouseRequired: "Choose the warehouse it's shipped from.",
+  /** Key 51 `submit` · `cancel` (a link to `/sales-orders`). */
+  submit: 'Create sales order',
+  cancel: 'Go back',
+  /** Key 51 `after(number)`: spoken once on the new order's page, focus on its h1. */
+  after: (number: string) => `${number} was created as a draft.`,
+  /** Key 51 `interrupted`: the number is minted by the server, so it cannot be named; a new press is a new key. */
+  interrupted: "We can't tell whether the sales order was created. Check the Draft list before you try again.",
+  /**
+   * Key 52b, by pointer (`/customer_id`, `/warehouse_id`): the customer's choice stays shown, focus on Change, and a new choice
+   * or Change drops the sentence; the warehouse field re-reads its list once. Key 52 (`/ship_to_address_id`, the R12
+   * replacement): the ship-to field re-reads the customer's addresses once.
+   */
+  customerGone: "The customer you chose has since been deleted, so a new order can't use it. Press Change to choose another.",
+  warehouseGone: "The warehouse you chose has since been deleted, so a new order can't use it.",
+  addressGone: "The address you chose is no longer one of this customer's shipping addresses, so a new order can't use it.",
+} as const;
+
+/**
+ * `CUSTOMER_CHOICES`: key 47, the create page's customer choice (the `SUPPLIER_CHOICES` shape; the search and paging words are
+ * the customers list's). No create in the dialog (an inline create would need the shared-name dialog, G-48).
+ */
+export const CUSTOMER_CHOICES = {
+  open: 'Choose a customer',
+  title: 'Choose a customer',
+  chosen: (code: string, name: string) => salesCustomerRef(code, name),
+  change: 'Change',
+  changeName: 'Change customer',
+  dismiss: 'Go back',
+  heading: 'Customers',
+  archivedNote: "Deleted customers aren't listed.",
+  search: 'Search by name or code',
+  placeholder: 'Start of a name or code',
+  hint: "Capitals don't matter for names. For codes they do, and so do spaces.",
+  code: 'Code',
+  name: 'Name',
+  currency: 'Currency',
+  choose: 'Choose',
+  chooseCustomer: (code: string) => `Choose ${code}`,
+  shown: (n: number, q: string) => [n === 1 ? '1 customer shown.' : `${n} customers shown.`, q !== '' ? `Name or code starts with “${q}”.` : null].filter(Boolean).join(' '),
+  /** `{first}`, `{last}`: the first and last rows' names (the `SUPPLIER_CHOICES` caller's rule). */
+  pageShown: (n: number, first: string, last: string) => (n === 1 ? `1 customer shown, ${first}.` : `${n} customers shown, ${first} to ${last}.`),
+  searched: (q: string) => `Name or code starts with “${q}”.`,
+  pager: { previous: 'Previous', next: 'Next' },
+  noMore: { heading: 'There are no more customers here.', body: 'The list changed after the page you were on was loaded.', action: 'Back to the first page' },
+  noneYet: 'No customers yet. A sales order needs a customer, and customers are added on the Customers page.',
+  allArchived: 'No customers to choose from. Every customer here has been deleted, and a deleted customer can be restored from the archived customers.',
+  noMatch: (q: string) => `No customer's name or code starts with “${q}”.`,
+  clearSearch: 'Clear search',
+  loadFailed: "The customers couldn't be loaded.",
 } as const;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { FULFIL_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CREATE_ORDER_GATES, FULFIL_GATES, ORDER_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -55,4 +55,22 @@ describe('S-2 gates are readable by the gate helpers the pages use (F-2)', () =>
       expect(gateCode(operation)).not.toBeNull();
     });
   }
+});
+
+// Sales S-3 (F-2's rule: wire exactly what the browser calls or a gate names): the create page's gates and the list's
+// `canCreate` (CREATE_ORDER_GATES), and key 48's link gate (CreateCustomerAddress, GetCustomer). CreateSalesOrder is wired
+// by S-3 (the browser calls it); the others were wired by their own families. Each would throw for every viewer if not.
+describe('S-3 gates are readable by the gate helpers the pages use', () => {
+  for (const operation of [...CREATE_ORDER_GATES, 'CreateCustomerAddress', 'GetCustomer'] as const) {
+    it(`viewerMay('${operation}') and gateCode('${operation}') answer without throwing`, () => {
+      expect(() => viewerMay(operation, ['sales_order.view', 'sales_order.create'])).not.toThrow();
+      expect(gateCode(operation)).not.toBeNull();
+    });
+  }
+
+  it('CreateSalesOrder is gated on sales_order.create alone (the contract)', () => {
+    expect(gateCode('CreateSalesOrder')).toBe('sales_order.create');
+    expect(viewerMay('CreateSalesOrder', ['sales_order.create'])).toBe(true);
+    expect(viewerMay('CreateSalesOrder', ['sales_order.view'])).toBe(false);
+  });
 });

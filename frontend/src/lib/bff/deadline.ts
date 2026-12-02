@@ -153,6 +153,8 @@ export const ACTION_DEADLINES_MS = {
   lineSave: 30_000,
   /** Ship from the pick list (sales S-1b): the request + the pick list re-read after it (after a 201 and after a refusal). */
   fulfilmentCreate: 30_000,
+  /** Create sales order (sales S-3): the request alone; the new order's page reads after the navigation. */
+  salesOrderCreate: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

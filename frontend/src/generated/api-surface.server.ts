@@ -1851,6 +1851,6 @@ export const PROXY_ALLOWLIST: readonly ProxyRoute[] = [
 
 /** The sha256 of each contract input this module was generated from. */
 export const SOURCE_SHA256: Readonly<Record<string, string>> = {
-  'openapi.json': '62ba41febbdda8f0b339a22df53d8fba5aaea3cd2cdbdbd735a95337abb1d252',
+  'openapi.json': '73d321d5c23926d2a7bccc61533c0dcf2a33ffa9fb26b54adf984bd3767ab7b6',
   'api-surface.json': 'bed5d9755fe60f7a3f2eee9782080c4ffe4ecb541edd4b30d80e33fe54ba731d',
 };

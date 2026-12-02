@@ -4,7 +4,7 @@ import { SALES_ORDERS_LIST } from '@/copy/sales';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { addressedSalesView, loadSalesOrders } from '@/lib/sales/orders';
-import { ORDER_GATES } from '@/lib/sales/results';
+import { CREATE_ORDER_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
 import { SalesOrdersDenied } from './SalesOrderStates';
 import { SalesOrdersList } from './SalesOrdersList';
@@ -15,7 +15,9 @@ import { SalesOrdersList } from './SalesOrdersList';
 // and `q` are never in the address), run by the pure loader over the server transport. 401 → the session-ended notice;
 // 403 → ST-4b; any other failure renders the list's region error (first load) with Retry. A row's order number links to
 // the order page only for a viewer passing ORDER_GATES (GetSalesOrder and GetItem), computed here (§1c-1 M-2, N-12), so a
-// link never leads to ST-4b. No create action (S-3) and no sort control (D-5).
+// link never leads to ST-4b. No sort control (D-5). Sales S-3: the create action (header link, `noneYet` / `emptyDraft`
+// action) shows only for a viewer passing CREATE_ORDER_GATES — the create page's own gate set, GetSalesOrder first — computed
+// here and passed as `canCreate` (§1c-1 M-2: a link never leads to ST-4b).
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: SALES_ORDERS_LIST.heading(false) };
@@ -30,5 +32,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (first.kind === 'session-ended') redirect(sessionEndedPath('/sales-orders', query));
   if (first.kind === 'forbidden') return <SalesOrdersDenied />;
   const rowLinks = ORDER_GATES.every((operation) => viewerMay(operation, codes));
-  return <SalesOrdersList initial={first} initialArchived={archived} initialSegment={segment} rowLinks={rowLinks} />;
+  const canCreate = CREATE_ORDER_GATES.every((operation) => viewerMay(operation, codes));
+  return <SalesOrdersList initial={first} initialArchived={archived} initialSegment={segment} rowLinks={rowLinks} canCreate={canCreate} />;
 }

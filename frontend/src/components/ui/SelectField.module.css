@@ -49,3 +49,11 @@
   flex: none;
   margin-top: 2px;
 }
+
+/* aria-disabled (ST-4e): still focusable and readable, never the native disabled look (the Button/Checkbox `unavailable` twin). */
+.field select[aria-disabled='true'],
+.field select[aria-disabled='true']:hover {
+  background: var(--bg-disabled);
+  color: var(--fg-disabled);
+  cursor: not-allowed;
+}

@@ -142,7 +142,11 @@ export const DELETE_SUPPLIER = {
   body: "It moves to the archived suppliers. Until it's restored, it can't be chosen for new purchase orders or as an item's preferred supplier, its catalogue can't be changed, and reorder suggestions don't name it. Its catalogue entries are kept and come back with it. Items and purchase orders that already name it keep showing it.",
   confirm: 'Delete supplier',
   cancel: 'Cancel',
-  /** ST-9b: after a refusal other than P1, a 403 or an interrupted press, the Delete button is removed and only this remains. */
+  /**
+   * ST-9b: after a refusal other than P1 (BK-28's open purchase orders, R5, or already archived, S6) or a 404, the Delete
+   * button is removed and only this remains. P1, a 403 and an interrupted press keep Delete supplier (DeleteDialog's
+   * default). Never set `finalWhenInterrupted`, or `interrupted` becomes false.
+   */
   close: 'Close',
   after: (code: string) => `${code} was deleted. It's now in the archived suppliers.`,
   /** S-2: after a 204 whose re-read commits a LIVE supplier (restored in between). REPLACES `after` for that case only. */
