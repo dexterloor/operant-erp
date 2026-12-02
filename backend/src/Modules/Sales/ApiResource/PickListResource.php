@@ -11,6 +11,7 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use App\Modules\Sales\ApiResource\State\PickListProvider;
 use App\Modules\Sales\Application\PickListLineView;
 use App\Modules\Sales\Application\PickListView;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesNamedRef;
 use App\Platform\Security\PermissionGate;
 use Symfony\Component\Serializer\Attribute\SerializedName;
@@ -96,8 +97,8 @@ final class PickListResource
         public string $orderNumber,
         /** One of `SalesOrder::STATUS_*` — B1N-12: the actor who shipped sees the order's resulting status. */
         public string $status,
-        #[ApiProperty(schema: SalesReferenceSchema::NAMED)]
-        public SalesNamedRef $customer,
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
         #[ApiProperty(schema: SalesReferenceSchema::NAMED)]
         public SalesNamedRef $warehouse,
         #[SerializedName('ship_to_line')]

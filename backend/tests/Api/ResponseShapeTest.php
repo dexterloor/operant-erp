@@ -515,7 +515,10 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      * every reference to the one table the clause names — read from §4.4.3's text,
      * never written here — also carries `sku`, unless `sku` is already its display
      * field. It is keyed on that table's name, so another table with a `sku`
-     * column gains nothing.
+     * column gains nothing. **Clause (iii) is owner ruling Q-1(iii) (2026-12-02,
+     * BK-48):** every reference to the one table it names (read from the text the
+     * same way, never written here) also carries the one column it names — today
+     * `customer` and `code` — and no other table gains that column.
      *
      * **Clause (i) is owner ruling Q1(b) (2026-09-15):** a reference to a row of a
      * sub-listed line table displays `{id, line_number}` and nothing else, and it
@@ -530,7 +533,8 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      * expansion; clause (i)'s set contains `purchase_order_line`, and its
      * guardless mapping throws on a planted missing table and a planted
      * `line_number` column; clause (i)'s rule text is present; clause (ii)'s table is read from the document
-     * exactly once and has a `sku` column; the document-number indexes are
+     * exactly once and has a `sku` column; clause (iii)'s table and member are read from the document exactly once
+     * and the table has that column; the document-number indexes are
      * exactly six; and planted calls of the pure rule pin each branch.
      *
      * **What this does not check:** the display **values** and the key names (the
@@ -575,6 +579,18 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
         self::assertArrayHasKey($skuTable, SchemaManifest::TABLES, \sprintf('Clause (ii) names `%s`, which is not a table.', $skuTable));
         self::assertContains('sku', $this->columnsOf($skuTable), \sprintf('Clause (ii) names `%s`, which has no `sku` column.', $skuTable));
 
+        // Clause (iii)'s table and member (owner ruling Q-1(iii), 2026-12-02, BK-48), read the same way: the ruling's own
+        // text names both. This match is also clause (iii)'s rule-text assertion.
+        self::assertSame(1, preg_match_all('/\*\*\(iii\) Every reference to `([a-z_]+)` also carries `([a-z_]+)`/', $section, $clause),
+            '§4.4.3 does not state API-23b clause (iii) exactly once, so the table that carries its extra member cannot be read.');
+        [$clauseThreeTable, $clauseThreeMember] = [$clause[1][0], $clause[2][0]];
+        self::assertArrayHasKey($clauseThreeTable, SchemaManifest::TABLES, \sprintf('Clause (iii) names `%s`, which is not a table.', $clauseThreeTable));
+        self::assertContains($clauseThreeMember, $this->columnsOf($clauseThreeTable),
+            \sprintf('Clause (iii) names `%s`, which has no `%s` column.', $clauseThreeTable, $clauseThreeMember));
+        self::assertNotSame($skuTable, $clauseThreeTable, 'Clauses (ii) and (iii) name the same table; the map below would lose one.');
+        /** @var array<string, string> $ruledExtras table => the one member a ruling clause adds to every reference to it */
+        $ruledExtras = [$skuTable => 'sku', $clauseThreeTable => $clauseThreeMember];
+
         // Control — the document numbers are IA.md R-1's five plus the sales return's `RET-` (sales step 7 R1,
         // 2026-10-01: `sales_return_number_unique`, six digits like the rest). Moved deliberately from 5 in the commit
         // that created the sixth number; a reference to a return displays `{id, sales_return_number}`. And the credit
@@ -586,21 +602,23 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
             'The live-unique *_number indexes are not IA.md R-1\'s five document numbers plus the sales return\'s and the credit note\'s: '.json_encode($documentNumbers));
 
         // Planted controls — each branch of the pure rule, with clause (ii)'s
-        // table passed explicitly.
+        // and clause (iii)'s tables passed explicitly.
         $planted = [
             'no bare line_number display' => [['x', ['id', 'line_number'], false, null], null],
             'clause (i)' => [['x', ['id', 'line_number'], true, null], ['id', 'line_number']],
             'clause (ii) on the named table' => [['inventory_item', ['id', 'name', 'sku'], false, null], ['id', 'name', 'sku']],
             'a different table with a sku column does not gain sku' => [['supplier_product', ['id', 'name', 'sku'], false, null], ['id', 'name']],
             'the ruled table without sku is loud' => [['inventory_item', ['id', 'name'], false, null], null],
-            'no code member' => [['warehouse', ['id', 'name', 'code'], false, null], ['id', 'name']],
+            'a different table with a code column does not gain code' => [['warehouse', ['id', 'name', 'code'], false, null], ['id', 'name']],
+            'clause (iii) on customer' => [['customer', ['id', 'name', 'code'], false, null], ['code', 'id', 'name']],
+            'the ruled customer table without code is loud' => [['customer', ['id', 'name'], false, null], null],
             'clause (i) takes precedence over (ii)' => [['inventory_item', ['id', 'name', 'sku', 'line_number'], true, null], ['id', 'line_number']],
             'unless sku is already the display field' => [['inventory_item', ['id', 'sku'], false, null], ['id', 'sku']],
             'no *_number spread' => [['x', ['id', 'tax_number'], false, null], null],
             'document number' => [['purchase_order', ['id', 'order_number'], false, 'order_number'], ['id', 'order_number']],
         ];
         foreach ($planted as $label => [[$table, $columns, $subListed, $number], $expected]) {
-            self::assertSame($expected, self::displayMembers($table, $columns, $subListed, $number, 'inventory_item'),
+            self::assertSame($expected, self::displayMembers($table, $columns, $subListed, $number, ['inventory_item' => 'sku', 'customer' => 'code']),
                 'The display rule is wrong on a planted case: '.$label.'.');
         }
 
@@ -630,6 +648,7 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
         $defects = [];
         $examined = 0;
         $offeredExamined = [];
+        $clauseThreeExaminedBy = [];
 
         foreach ($this->drivenBodies() as $name => $body) {
             $found = [];
@@ -650,7 +669,7 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
                         $offeredExamined['margin_exposure_with[*]'] = true;
                     }
                 }
-                $want = $this->expectedMembers((string) $value['id'], $skuTable, $documentNumbers, $subListedLineTables);
+                $want = $this->expectedMembers((string) $value['id'], $ruledExtras, $documentNumbers, $subListedLineTables);
                 $members = array_keys($value);
                 sort($members);
                 if (null === $want && $this->isARuledShape((string) $value['id'], $members)) {
@@ -659,11 +678,25 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
                 if (null === $want || $want !== $members) {
                     $defects[] = \sprintf('%s: the expansion at %s carries [%s], not [%s]', $name, $where, implode(', ', $members),
                         null === $want ? 'id and a display field — no table holding that id has one' : implode(', ', $want));
+                } elseif (\in_array($clauseThreeMember, $want, true) && \in_array('name', $want, true)) {
+                    $clauseThreeExaminedBy[$name] = true;
                 }
             }
         }
 
         self::assertGreaterThan(0, $examined, 'No expansion was examined, so the display-field half had no subject.');
+        // Control — clause (iii) had a subject on each resource that serves a customer reference today (BK-48 M-6): at
+        // least one operation of each examined a `{id, code, name}` expansion. A recipe that stops driving one leaves
+        // that resource's clause unchecked, so it fails here rather than passing on nothing.
+        foreach ([
+            'SalesOrder' => ['GetSalesOrder', 'CreateSalesOrder', 'UpdateSalesOrder', 'RestoreSalesOrder', 'ConfirmSalesOrder', 'CancelSalesOrder', 'ListSalesOrders'],
+            'Invoice' => ['GetInvoice', 'IssueInvoice', 'PayInvoice', 'ReverseInvoicePayment', 'VoidInvoice', 'ListInvoices'],
+            'PickList' => ['GetPickList'],
+            'PickQueueEntry' => ['ListPickQueueEntries'],
+        ] as $resource => $operations) {
+            self::assertNotSame([], array_intersect($operations, array_keys($clauseThreeExaminedBy)),
+                \sprintf('No %s operation examined a clause (iii) customer expansion, so the clause had no subject there.', $resource));
+        }
         ksort($offeredExamined);
         self::assertSame(['conflicts_with[*].role' => true, 'margin_exposure_with[*]' => true], $offeredExamined,
             'ListOfferedRoles\' nested references were not examined: its recipe must seed a conflicting pair and a margin pair (RED M-1).');
@@ -1497,7 +1530,8 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
         return false;
     }
 
-    private function expectedMembers(string $id, string $skuTable, array $documentNumbers, array $subListedLineTables): ?array
+    /** @param array<string, string> $ruledExtras */
+    private function expectedMembers(string $id, array $ruledExtras, array $documentNumbers, array $subListedLineTables): ?array
     {
         foreach (SchemaManifest::tenantScopedTables() as $table) {
             $columns = $this->columnsOf($table);
@@ -1508,7 +1542,7 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
                 continue;
             }
 
-            return self::displayMembers($table, $columns, \in_array($table, $subListedLineTables, true), $documentNumbers[$table] ?? null, $skuTable);
+            return self::displayMembers($table, $columns, \in_array($table, $subListedLineTables, true), $documentNumbers[$table] ?? null, $ruledExtras);
         }
 
         return null;
@@ -1587,16 +1621,20 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      *   2. Otherwise the display is the first of `name`, `code`, `sku` present;
      *      else the table's document number (derived from its index, never from a
      *      `*_number` suffix); else `display_name`; else there is none.
-     *   3. Clause (ii), by table **name** (LEAD ruling D2): the one table the
-     *      clause names must have `sku` — null otherwise, so a ruled table that
-     *      lost its column is loud — and gains it unless it is already the display.
-     *      No other table gains `sku`, whatever its columns.
+     *   3. Clauses (ii) and (iii), by table **name** (LEAD ruling D2): the one
+     *      table each clause names must have the member that clause adds (`sku`;
+     *      `code` for `customer` since BK-48) — null otherwise, so a ruled table
+     *      that lost its column is loud — and gains it unless it is already the
+     *      display. No other table gains the member, whatever its columns. An
+     *      expansion carries the id and the display field, plus the one member each
+     *      ruling clause adds.
      *
-     * @param list<string> $columns
+     * @param list<string>          $columns
+     * @param array<string, string> $ruledExtras table => the one member a ruling clause adds
      *
      * @return list<string>|null
      */
-    private static function displayMembers(string $table, array $columns, bool $subListedLine, ?string $documentNumberColumn, string $skuTable): ?array
+    private static function displayMembers(string $table, array $columns, bool $subListedLine, ?string $documentNumberColumn, array $ruledExtras): ?array
     {
         if ($subListedLine) {
             return \in_array('line_number', $columns, true) ? ['id', 'line_number'] : null;
@@ -1620,12 +1658,13 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
         }
 
         $members = ['id', $display];
-        if ($table === $skuTable) {
-            if (!\in_array('sku', $columns, true)) {
+        if (isset($ruledExtras[$table])) {
+            $extra = $ruledExtras[$table];
+            if (!\in_array($extra, $columns, true)) {
                 return null;
             }
-            if ('sku' !== $display) {
-                $members[] = 'sku';
+            if ($extra !== $display) {
+                $members[] = $extra;
             }
         }
         sort($members);

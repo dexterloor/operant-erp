@@ -26,7 +26,7 @@ final readonly class InvoiceView
         public ?string $paidAt,
         public ?SalesActorRef $paidBy,
         public FulfilmentRef $fulfilment,
-        public SalesNamedRef $customer,
+        public SalesCustomerRef $customer,
         public string $amountCredited,
         public string $amountDue,
         public bool $creditedInFull,

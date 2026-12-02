@@ -387,6 +387,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `credited_in_full` | boolean | yes | no |  |  |
 | `currency_code` | string | yes | no |  |  |
 | `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
 | `customer.id` | string (`uuid`) | yes | no |  |  |
 | `customer.name` | string | yes | no |  |  |
 | `due_at` | string (`date-time`) | yes | no |  |  |
@@ -589,6 +590,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
 | `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
 | `customer.id` | string (`uuid`) | yes | no |  |  |
 | `customer.name` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
@@ -624,6 +626,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | --- | --- | --- | --- | --- | --- |
 | `items` | array of object | yes | no |  |  |
 | `items[].customer` | object | yes | no |  |  |
+| `items[].customer.code` | string | yes | no |  |  |
 | `items[].customer.id` | string (`uuid`) | yes | no |  |  |
 | `items[].customer.name` | string | yes | no |  |  |
 | `items[].id` | string (`uuid`) | yes | no |  |  |
@@ -913,7 +916,10 @@ One field defect.
 | `archived_at` | string (`date-time`) | yes | yes |  |  |
 | `created_by` | any | yes | no |  |  |
 | `currency_code` | string | yes | no |  |  |
-| `customer` | [SalesNamedReference](schemas.md#salesnamedreference) | yes | no |  |  |
+| `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
+| `customer.id` | string (`uuid`) | yes | no |  |  |
+| `customer.name` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `order_number` | string | yes | no |  |  |
 | `ordered_at` | string (`date-time`) | yes | yes |  |  |

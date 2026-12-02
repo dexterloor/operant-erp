@@ -18,6 +18,7 @@ use App\Modules\Sales\ApiResource\State\DeleteSalesOrderProcessor;
 use App\Modules\Sales\ApiResource\State\RestoreSalesOrderProcessor;
 use App\Modules\Sales\ApiResource\State\SalesOrderProvider;
 use App\Modules\Sales\ApiResource\State\UpdateSalesOrderProcessor;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
@@ -282,7 +283,8 @@ final class SalesOrderResource
     public function __construct(
         #[ApiProperty(schema: ['type' => 'string', 'format' => 'uuid'])]
         public string $id,
-        public SalesNamedReference $customer,
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
         public SalesNamedReference $warehouse,
         #[SerializedName('currency_code')]
         public string $currencyCode,

@@ -21,6 +21,9 @@ use PHPUnit\Framework\Attributes\Test;
  * - `everyRowHasExactlyTheHeadersColumns` — rendered row WIDTH (never the normalized key set): a null reference and a key
  *   the serializer omits (`SKIP_NULL_VALUES`, the `SalesReturnResource` shape) both render as empty cells, so every row is
  *   as wide as the header. *Mutation:* derive the header from the first row → the null reference shortens it → red.
+ * - BK-48 (owner ruling Q-1(iii), 2026-12-02; notices N-1/N-4): the sets compared above are sorted, so the ORDER of the
+ *   sales order and invoice headers' customer columns is pinned separately — `customer.id`, `customer.code`,
+ *   `customer.name`, adjacent, in the serializer's (property) order. The new column shifts every later column one place.
  */
 final class ExportCsvTest extends ApiTestCase
 {
@@ -34,6 +37,7 @@ final class ExportCsvTest extends ApiTestCase
         }
 
         $checked = 0;
+        $customerColumnsOrdered = [];
         foreach ($this->sources()->all() as $resource => $source) {
             $operation = $byOperationId[$source->listOperationName()] ?? null;
             self::assertNotNull($operation, $resource.': its List operation is not in the generated spec.');
@@ -49,10 +53,18 @@ final class ExportCsvTest extends ApiTestCase
 
             self::assertSame($leaves, $sortedHeader, $resource.': the export header and the List item schema\'s leaves differ.');
             self::assertSame(\count($header), \count(array_unique($header)), $resource.': the header names a column twice.');
+            if (\in_array($resource, ['sales_order', 'invoice'], true)) {
+                $at = array_search('customer.id', $header, true);
+                self::assertIsInt($at, $resource.': the export header has no customer.id column.');
+                self::assertSame(['customer.id', 'customer.code', 'customer.name'], \array_slice($header, $at, 3),
+                    $resource.': the customer columns are not id, code, name in that order (BK-48 N-4).');
+                $customerColumnsOrdered[] = $resource;
+            }
             ++$checked;
         }
 
         self::assertGreaterThanOrEqual(3, $checked, 'Fewer sources than the Inventory family were checked.');
+        self::assertSame(['invoice', 'sales_order'], $customerColumnsOrdered, 'The sales order and invoice exports were not both checked for the customer columns\' order.');
     }
 
     #[Test]

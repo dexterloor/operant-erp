@@ -102,7 +102,9 @@ final class SalesOrderReadTest extends PurchaseOrderTestCase
 
         self::assertSame(['id', 'display_name'], array_keys($body['created_by']));
         self::assertSame('Fixture Actor', $body['created_by']['display_name']);
-        self::assertSame(['id', 'name'], array_keys($body['customer']));
+        // API-23b clause (iii) (owner ruling Q-1(iii), 2026-12-02, BK-48): the customer carries its code beside its name.
+        // The warehouse does not, by the same ruling, and this line is that half's pin.
+        self::assertSame(['id', 'code', 'name'], array_keys($body['customer']));
         self::assertSame(['id', 'name'], array_keys($body['warehouse']));
 
         // No member of any response, at any depth, is named `tenant_id` (API-6, P-6, T-1).
@@ -192,12 +194,67 @@ final class SalesOrderReadTest extends PurchaseOrderTestCase
         self::assertSame(SalesOrder::STATUS_DRAFT, $this->json()['status']);
     }
 
+    /**
+     * **BK-48 — the customer reference carries its code beside its name** (API-23b clause (iii), owner ruling Q-1(iii) of
+     * 2026-12-02; `RESIDUAL_GAPS.md` G-48 D-3), on the item read and in the list, and still after the customer is archived
+     * (PC-15 condition 3: the join is inner and unfiltered). The warehouse stays `{id, name}`.
+     *
+     * The code is explicit, non-numeric and unlike the name, so a builder that passed the name as the code goes red here.
+     */
+    #[Test]
+    public function theCustomerReferenceCarriesItsCodeBesideItsName(): void
+    {
+        $c = $this->workspace('Acme Ltd', 'ACME-01');
+        $this->send('POST', '/sales-orders', $this->body($c), [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $order = (string) $this->json()['id'];
+        $expected = ['id' => $c['customer'], 'code' => 'ACME-01', 'name' => 'Acme Ltd'];
+
+        $this->send('GET', '/sales-orders/'.$order);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($expected, $this->json()['customer']);
+        self::assertSame(['id', 'name'], array_keys($this->json()['warehouse']));
+
+        $this->send('GET', '/sales-orders?status=draft&customer_id='.$c['customer']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $items = $this->json()['items'];
+        self::assertCount(1, $items);
+        self::assertSame($expected, $items[0]['customer']);
+        self::assertSame(['id', 'name'], array_keys($items[0]['warehouse']));
+
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid', [$c['customer']]);
+        $this->send('GET', '/sales-orders/'.$order);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($expected, $this->json()['customer'], 'An archived customer is no longer coded on its order.');
+    }
+
+    /**
+     * **BK-48 / N-3 — the code is the customer's CURRENT one**, read from the live row like the name (`RESIDUAL_GAPS.md`
+     * G-38, widened from names to codes): a code change relabels the orders already raised. This pins that as known
+     * behaviour, so a commit that snapshots the code on the document moves this pin deliberately.
+     */
+    #[Test]
+    public function aCodeChangeRelabelsTheOrder(): void
+    {
+        $c = $this->workspace('Acme Ltd', 'ACME-01');
+        $this->send('POST', '/sales-orders', $this->body($c), [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $order = (string) $this->json()['id'];
+
+        $this->send('PATCH', '/customers/'.$c['customer'], ['code' => 'ACME-02']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->send('GET', '/sales-orders/'.$order);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(['id' => $c['customer'], 'code' => 'ACME-02', 'name' => 'Acme Ltd'], $this->json()['customer']);
+    }
+
     // -----------------------------------------------------------------------
 
     /** @return array{customer: string, address: string, warehouse: string, item: string} */
-    private function workspace(): array
+    private function workspace(string $customerName = 'Acme Retail', ?string $customerCode = null): array
     {
-        $customer = $this->seedCustomer(self::TENANT_A, 'Acme Retail');
+        $customer = $this->seedCustomer(self::TENANT_A, $customerName, code: $customerCode);
 
         return [
             'customer' => $customer,

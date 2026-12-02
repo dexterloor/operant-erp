@@ -18,7 +18,7 @@ final readonly class PickListView
         public string $id,
         public string $orderNumber,
         public string $status,
-        public SalesNamedRef $customer,
+        public SalesCustomerRef $customer,
         public SalesNamedRef $warehouse,
         public string $shipToLine,
         public string $shipToCity,

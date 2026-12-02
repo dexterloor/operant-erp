@@ -141,7 +141,7 @@ final class SalesOrderCreateTest extends PurchaseOrderTestCase
         // change of it would next go unnoticed.
         self::assertSame(self::BASE.'/sales-orders/'.$body['id'].'.json', $this->client()->getResponse()->headers->get('Content-Location'));
 
-        self::assertSame(['id' => $c['customer'], 'name' => 'Acme Retail'], $body['customer']);
+        self::assertSame(['id' => $c['customer'], 'code' => $this->customerCodeOf($c['customer']), 'name' => 'Acme Retail'], $body['customer']);
         self::assertSame(['id' => $c['warehouse'], 'name' => 'WH SO'], $body['warehouse']);
         self::assertSame('SO-000001', $body['order_number']);
         self::assertSame(SalesOrder::STATUS_DRAFT, $body['status']);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sales\ApiResource;
 
 use App\Modules\Sales\Application\PickQueueEntryView;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesNamedRef;
 use App\Modules\Sales\Application\SalesOrderViews;
 use App\Platform\Http\Instant;
@@ -12,8 +13,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
  * **One row of the pick queue — `ListPickQueueEntries`' item** (BK-21; `API.md` §4.4.3's PickQueueEntry row). An open,
- * released sales order: its number, its raw status, the date it was confirmed, and its customer's and warehouse's
- * `{id, name}`. **Nothing else** — no money, quantity, bin or ship-to column (`SECURITY_MODEL.md` PC-9's fifth exception;
+ * released sales order: its number, its raw status, the date it was confirmed, its customer's `{id, code, name}` and its
+ * warehouse's `{id, name}`. **Nothing else** — no money, quantity, bin or ship-to column (`SECURITY_MODEL.md` PC-9's fifth exception;
  * `PickQueueReadTest` holds the member set).
  *
  * Not an `ApiResource` of its own: no §4.2 row reads one entry, so API Platform mints no component for it and
@@ -34,7 +35,7 @@ final readonly class PickQueueEntryResource
             'order_number' => ['type' => 'string'],
             'status' => ['type' => 'string', 'enum' => SalesOrderViews::SEGMENTS['open']],
             'ordered_at' => Instant::SCHEMA,
-            'customer' => SalesReferenceSchema::NAMED,
+            'customer' => SalesReferenceSchema::CUSTOMER,
             'warehouse' => SalesReferenceSchema::NAMED,
         ],
     ];
@@ -46,7 +47,7 @@ final readonly class PickQueueEntryResource
         public string $status,
         #[SerializedName('ordered_at')]
         public string $orderedAt,
-        public SalesNamedRef $customer,
+        public SalesCustomerRef $customer,
         public SalesNamedRef $warehouse,
     ) {
     }

@@ -1555,6 +1555,9 @@
                     },
                     "customer": {
                         "properties": {
+                            "code": {
+                                "type": "string"
+                            },
                             "id": {
                                 "format": "uuid",
                                 "type": "string"
@@ -1565,6 +1568,7 @@
                         },
                         "required": [
                             "id",
+                            "code",
                             "name"
                         ],
                         "type": "object"
@@ -2342,6 +2346,9 @@
                 "properties": {
                     "customer": {
                         "properties": {
+                            "code": {
+                                "type": "string"
+                            },
                             "id": {
                                 "format": "uuid",
                                 "type": "string"
@@ -2352,6 +2359,7 @@
                         },
                         "required": [
                             "id",
+                            "code",
                             "name"
                         ],
                         "type": "object"
@@ -2508,6 +2516,9 @@
                             "properties": {
                                 "customer": {
                                     "properties": {
+                                        "code": {
+                                            "type": "string"
+                                        },
                                         "id": {
                                             "format": "uuid",
                                             "type": "string"
@@ -2518,6 +2529,7 @@
                                     },
                                     "required": [
                                         "id",
+                                        "code",
                                         "name"
                                     ],
                                     "type": "object"
@@ -3548,7 +3560,24 @@
                         "type": "string"
                     },
                     "customer": {
-                        "$ref": "#/components/schemas/SalesNamedReference"
+                        "properties": {
+                            "code": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "code",
+                            "name"
+                        ],
+                        "type": "object"
                     },
                     "id": {
                         "format": "uuid",

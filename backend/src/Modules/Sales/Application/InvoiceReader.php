@@ -16,7 +16,7 @@ use Symfony\Component\Uid\Uuid;
  * `Location` names a route that answers (M-19).
  *
  * **The shape** is §4.4.3's Invoice row: `invoice_number`, `status`, `total_amount`, `issued_at`, `due_at`, `paid_at`,
- * plus `currency_code`, the billed shipment's `fulfilment = {id, fulfilment_number}` and `customer = {id, name}`
+ * plus `currency_code`, the billed shipment's `fulfilment = {id, fulfilment_number}` and `customer = {id, code, name}`
  * (V2-C-10's first half), and — since sales step 7 C0 — `amount_credited`, `amount_due` and `credited_in_full`
  * (V2-C-10's second half), all from {@see InvoiceCredit}, the one place "credited in full" is decided. Never
  * `issued_by` (`SEC` §2).
@@ -257,7 +257,7 @@ final readonly class InvoiceReader
                    %2$s AS amount_credited, %3$s AS amount_due, %1$s AS credited_in_full,
                    pu.id AS paid_by_id, pu.display_name AS paid_by_display_name,
                    f.id AS fulfilment_id, f.fulfilment_number,
-                   c.id AS customer_id, c.name AS customer_name
+                   c.id AS customer_id, c.code AS customer_code, c.name AS customer_name
               FROM invoice inv
               JOIN fulfilment f ON f.tenant_id = inv.tenant_id AND f.id = inv.fulfilment_id
               JOIN customer c ON c.tenant_id = inv.tenant_id AND c.id = inv.customer_id
@@ -288,7 +288,7 @@ final readonly class InvoiceReader
             // named (M-16). `invoice_paid_by_matches_status` makes a non-null payer on an unpaid invoice impossible.
             paidBy: null === $row['paid_by_id'] ? null : new SalesActorRef((string) $row['paid_by_id'], (string) $row['paid_by_display_name']),
             fulfilment: new FulfilmentRef((string) $row['fulfilment_id'], (string) $row['fulfilment_number']),
-            customer: new SalesNamedRef((string) $row['customer_id'], (string) $row['customer_name']),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
             amountCredited: (string) $row['amount_credited'],
             amountDue: (string) $row['amount_due'],
             creditedInFull: (bool) $row['credited_in_full'],
