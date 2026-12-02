@@ -5810,7 +5810,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
   });
 
-  // 60 s kept until timed at load below 3 and under four concurrent full suites (89 ms warm, 528 ms alone, at load ~7, 2026-12-02).
+  // 60 s kept, untimed: load stayed 5.3–12.0 through S-3's run phase, so S-3 went ahead unmeasured (FE-R18; 89 ms warm, 528 ms alone, load ~7, 2026-12-02).
   it('inward: no file outside the sales files reaches a lib/sales file; planted importers are red, an in-family one green', { timeout: 60_000 }, () => {
     const real = walk('src');
     expect(salesLibReachViolations(real)).toEqual([]);
