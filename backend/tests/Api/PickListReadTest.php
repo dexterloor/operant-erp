@@ -69,7 +69,7 @@ final class PickListReadTest extends PurchaseOrderTestCase
             'id' => $f['order'],
             'order_number' => 'SO-187000',
             'status' => SalesOrder::STATUS_CONFIRMED,
-            'customer' => ['id' => $f['customer'], 'name' => 'Customer SO-187000'],
+            'customer' => ['id' => $f['customer'], 'code' => $this->customerCodeOf($f['customer']), 'name' => 'Customer SO-187000'],
             'warehouse' => ['id' => $f['warehouse'], 'name' => 'WH SO-187000'],
             'ship_to_line' => '',
             'ship_to_city' => '',
@@ -263,6 +263,27 @@ final class PickListReadTest extends PurchaseOrderTestCase
         self::assertSame([], $this->json()['lines'][0]['candidate_bins']);
     }
 
+    /**
+     * **BK-48 T-3 — an archived customer is still named AND coded on the pick list** (PC-15 condition 3: the customer join
+     * is inner and unfiltered; API-23b clause (iii)). The code is explicit and unlike the name.
+     */
+    #[Test]
+    public function anArchivedCustomerIsStillNamedAndCodedOnThePickList(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A, 'Archived Ltd', code: 'ARCH-07');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH SO-188100');
+        $order = $this->seedSalesOrder(self::TENANT_A, 'SO-188100', $customer, $warehouse, SalesOrder::STATUS_CONFIRMED, '2026-09-20T10:00:00Z');
+        $this->seedSalesOrderLine(self::TENANT_A, $order, $this->seedItem(self::TENANT_A, 'SKU-SO-188100'));
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid', [$customer]);
+
+        $this->actAs(self::TENANT_A, ['fulfilment.view']);
+        $this->send('GET', '/sales-orders/'.$order.'/pick-list');
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(['id' => $customer, 'code' => 'ARCH-07', 'name' => 'Archived Ltd'], $this->json()['customer']);
+        self::assertSame(['id', 'name'], array_keys($this->json()['warehouse']), 'The warehouse gained a member (BK-48 keeps it {id, name}).');
+    }
+
     /** Only live lines: an archived line of the order is not on the pick list. */
     #[Test]
     public function anArchivedLineIsNotOnThePickList(): void
@@ -317,6 +338,12 @@ final class PickListReadTest extends PurchaseOrderTestCase
      * projects.** Every leaf member of a driven pick body must appear, backticked, in the exception's
      * column table, and the exception must name `GetPickList` and `fulfilment.view`. SKIPs where `docs/`
      * is absent (it is gitignored), disclosed — the money-free check above does not.
+     *
+     * **BK-48 T-6 — and each reference's members against its OWN row's column span.** The leaf check alone is
+     * source-blind: `storage_location`'s `code` already satisfied it, so serving `customer.code` with no change to the
+     * `customer` row stayed green (F-1, proven by mutation M5). Each of `customer`, `warehouse`, the lines'
+     * `inventory_item` and the candidate bins' `storage_location` is now held to the span before the row's ` — ` in its
+     * own table row ({@see SecurityModelDocument::missingReferenceMembers()}), so prose elsewhere cannot satisfy it.
      */
     #[Test]
     public function pc9sSecondExceptionNamesExactlyTheColumnsThisReadProjects(): void
@@ -353,6 +380,27 @@ final class PickListReadTest extends PurchaseOrderTestCase
             }
         }
         self::assertSame([], $missing, 'PC-9\'s second exception does not name every column the pick read projects.');
+
+        // BK-48 T-6: each reference, by its own row's column span. The source is the reference's last path segment.
+        $body = $this->json();
+        $references = ['customer' => array_keys($body['customer']), 'warehouse' => array_keys($body['warehouse']),
+            'inventory_item' => [], 'storage_location' => []];
+        foreach ($body['lines'] as $line) {
+            $references['inventory_item'] = array_values(array_unique([...$references['inventory_item'], ...array_keys($line['inventory_item'])]));
+            foreach ($line['candidate_bins'] as $bin) {
+                $references['storage_location'] = array_values(array_unique([...$references['storage_location'], ...array_keys($bin['storage_location'])]));
+            }
+        }
+        self::assertCount(4, array_filter($references), 'Fewer than four reference rows were checked, so the per-row half had no subject.');
+        self::assertSame([], SecurityModelDocument::missingReferenceMembers($exception, $references),
+            'PC-9\'s second exception does not name, in each reference\'s own row, every member the pick read serves for it.');
+
+        // Planted controls, through the same function: a `code` in the prose after ` — ` does not count, and a row with no
+        // ` — ` is read whole.
+        self::assertSame(['customer.code'], SecurityModelDocument::missingReferenceMembers(
+            "| `customer` | `id`, `name` — a reference; the `code` is unique |", ['customer' => ['id', 'code', 'name']]),
+            'The per-row check counted a backticked word in the row\'s prose.');
+        self::assertSame(['id', 'code'], SecurityModelDocument::columnSpanOf("| `sales_order` | `id`, `code` |", 'sales_order'));
     }
 
     // -----------------------------------------------------------------------

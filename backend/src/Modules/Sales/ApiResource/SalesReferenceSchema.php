@@ -6,7 +6,8 @@ namespace App\Modules\Sales\ApiResource;
 
 /**
  * BK-14: the published shape of each short reference the sales documents serve from an `Application` class
- * (`FulfilmentRef`, `InvoiceNumberRef`, `SalesActorRef`, `SalesNamedRef`, `SalesOrderRef`, `SalesReturnNumberRef`).
+ * (`FulfilmentRef`, `InvoiceNumberRef`, `SalesActorRef`, `SalesCustomerRef`, `SalesNamedRef`, `SalesOrderRef`,
+ * `SalesReturnNumberRef`).
  *
  * Those classes stay free of API Platform (A-7), so they cannot say themselves that every member is always present and
  * that `id` is a uuid. Each serving property says it instead, with `#[ApiProperty(schema: self::X)]`, and the reference is
@@ -39,6 +40,13 @@ final class SalesReferenceSchema
 
     public const NAMED = ['type' => 'object', 'required' => ['id', 'name'], 'properties' => [
         'id' => ['type' => 'string', 'format' => 'uuid'],
+        'name' => ['type' => 'string'],
+    ]];
+
+    /** API-23b clause (iii), BK-48: every customer reference carries the customer's code beside its name. */
+    public const CUSTOMER = ['type' => 'object', 'required' => ['id', 'code', 'name'], 'properties' => [
+        'id' => ['type' => 'string', 'format' => 'uuid'],
+        'code' => ['type' => 'string'],
         'name' => ['type' => 'string'],
     ]];
 

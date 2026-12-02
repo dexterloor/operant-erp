@@ -94,6 +94,7 @@ final class InvoiceIssueTest extends PurchaseOrderTestCase
         $issued = $body;
         $this->send('GET', '/invoices/'.$body['id']);
         self::assertSame(array_keys($this->json()), array_keys($issued), 'PC-17: the issue\'s 201 is not GetInvoice\'s shape.');
+        $read = $this->json();
         $this->actAsRole(DefaultRoles::SALES_REP);
         self::assertSame('INV-000001', $body['invoice_number']);
         self::assertSame('issued', $body['status']);
@@ -102,7 +103,10 @@ final class InvoiceIssueTest extends PurchaseOrderTestCase
         self::assertNull($body['paid_at']);
         self::assertNull($body['paid_by'], 'An unpaid invoice names no payer (sales step 6 C5, `SEC` §2).');
         self::assertSame(['id' => $s['fulfilment'], 'fulfilment_number' => $s['fulfilment_number']], $body['fulfilment']);
-        self::assertSame(['id' => $s['customer'], 'name' => 'Customer INV-A'], $body['customer']);
+        // API-23b clause (iii), BK-48: `{id, code, name}` on the issue's 201 and on GetInvoice alike.
+        $customer = ['id' => $s['customer'], 'code' => $this->customerCodeOf($s['customer']), 'name' => 'Customer INV-A'];
+        self::assertSame($customer, $body['customer']);
+        self::assertSame($customer, $read['customer'], 'GetInvoice does not serve the customer\'s code beside its name.');
         self::assertArrayNotHasKey('issued_by', $body);
         self::assertSame(30 * 86400, strtotime($body['due_at']) - strtotime($body['issued_at']), 'due_at is not issued_at + the customer\'s 30 days.');
 
@@ -368,6 +372,7 @@ final class InvoiceIssueTest extends PurchaseOrderTestCase
 
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame($s['customer'], $this->json()['customer']['id']);
+        self::assertSame($this->customerCodeOf($s['customer']), $this->json()['customer']['code'], 'An archived customer is no longer coded on its invoice (BK-48).');
     }
 
     /**

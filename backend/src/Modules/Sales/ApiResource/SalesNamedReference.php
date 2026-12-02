@@ -11,9 +11,11 @@ use ApiPlatform\Metadata\ApiProperty;
  * uuid.
  *
  * The display field is **derived, not chosen per resource**: the referenced table's `name` where it has
- * one, else `code`, else `sku`, else its document number. Both references this module returns through this
- * class resolve to `name` — `customer.name` and `warehouse.name` are both present in
- * `Version20260906000100` — so one class serves both.
+ * one, else `code`, else `sku`, else its document number. The one reference this module returns through this
+ * class is the sales order's `warehouse`, which resolves to `name` (`Version20260906000100`). It served the
+ * customer too until BK-48 (owner ruling Q-1(iii) of 2026-12-02): the customer now carries its code as well,
+ * API-23b clause (iii), through the `Application` class `SalesCustomerRef`, served inline. A warehouse stays
+ * `{id, name}` by the same ruling, so this class gains no `code`.
  *
  * **It is a third copy of a two-property DTO, and that is a boundary rather than taste.** `deptrac.yaml`
  * does not admit `PurchasingApiResource` or `InventoryApiResource` into `SalesApiResource`'s allowed list,
@@ -42,9 +44,10 @@ use ApiPlatform\Metadata\ApiProperty;
  * tripwire). The name here is the small honest answer, and this paragraph is what stops the next module
  * rediscovering the collision.
  *
- * **PC-12 stays out of this for the reason it stays out of the purchasing one:** expanding a customer on a
- * sales order discloses the customer's **name**, which `sales_order.view` already implies, and never
- * `credit_limit`, `payment_terms_days` or anything else `customer.view` gates.
+ * **PC-12 stays out of this for the reason it stays out of the purchasing one:** expanding a warehouse on a
+ * sales order discloses the warehouse's **name**, which `sales_order.view` already implies, and no other
+ * warehouse column. (The customer's reference, now `SalesCustomerRef`, discloses its code and
+ * name and never `credit_limit`, `payment_terms_days` or anything else `customer.view` gates.)
  *
  * **`created_by` does not come through here, and it is not withheld either** — since B1N-2 was ruled on
  * 2026-09-19 the sales order returns it through **`SalesActorReference`**, a separate class for a reason

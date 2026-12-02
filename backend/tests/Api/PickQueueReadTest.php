@@ -99,7 +99,7 @@ final class PickQueueReadTest extends PurchaseOrderTestCase
                 'order_number' => 'SO-870001',
                 'status' => 'confirmed',
                 'ordered_at' => '2026-03-01T09:00:00.000+00:00',
-                'customer' => ['id' => $this->customer, 'name' => 'Queue Customer'],
+                'customer' => ['id' => $this->customer, 'code' => 'QUEUE-01', 'name' => 'Queue Customer'],
                 'warehouse' => ['id' => $this->warehouse, 'name' => 'Queue WH'],
             ]],
             'next_cursor' => null,
@@ -291,10 +291,27 @@ final class PickQueueReadTest extends PurchaseOrderTestCase
         $this->send('GET', '/pick-queue');
         $leaves = array_values(array_unique(self::leafNames($this->json()['items'])));
         sort($leaves);
-        self::assertSame(['id', 'name', 'order_number', 'ordered_at', 'status'], $leaves);
+        self::assertSame(['code', 'id', 'name', 'order_number', 'ordered_at', 'status'], $leaves);
 
         $missing = array_values(array_filter($leaves, static fn (string $leaf): bool => !str_contains($exception, '`'.$leaf.'`')));
         self::assertSame([], $missing, 'PC-9\'s fifth exception does not name every column the pick queue projects.');
+
+        // BK-48 T-6: each reference by its OWN row's column span, so a backticked word in the prose cannot satisfy it.
+        $references = ['customer' => [], 'warehouse' => []];
+        foreach ($this->json()['items'] as $item) {
+            foreach (array_keys($references) as $source) {
+                $references[$source] = array_values(array_unique([...$references[$source], ...array_keys($item[$source])]));
+            }
+        }
+        self::assertCount(2, array_filter($references), 'Fewer than two reference rows were checked, so the per-row half had no subject.');
+        self::assertSame([], SecurityModelDocument::missingReferenceMembers($exception, $references),
+            'PC-9\'s fifth exception does not name, in each reference\'s own row, every member the pick queue serves for it.');
+
+        // Planted controls, through the same function: prose after ` — ` does not count; a row with no ` — ` is read whole.
+        self::assertSame(['customer.code'], SecurityModelDocument::missingReferenceMembers(
+            "| `customer` | `id`, `name` — a reference; the `code` is unique |", ['customer' => ['id', 'code', 'name']]),
+            'The per-row check counted a backticked word in the row\'s prose.');
+        self::assertSame(['id', 'code'], SecurityModelDocument::columnSpanOf("| `sales_order` | `id`, `code` |", 'sales_order'));
     }
 
     /** T-7: `fulfilment.create` alone, enforced before the read (E-1). `admin` does not hold it (SoD-4). */
@@ -388,7 +405,7 @@ final class PickQueueReadTest extends PurchaseOrderTestCase
         self::assertContains($pointer, array_column($this->json()['errors'] ?? [], 'pointer'), (string) $this->client()->getResponse()->getContent());
     }
 
-    /** T-12 (PC-9 condition 3): an archived customer's open order is still queued, and still named. */
+    /** T-12 (PC-9 condition 3): an archived customer's open order is still queued, and still named and coded (BK-48). */
     #[Test]
     public function anArchivedCustomersOrderIsStillQueuedAndNamed(): void
     {
@@ -399,14 +416,15 @@ final class PickQueueReadTest extends PurchaseOrderTestCase
         $this->send('GET', '/pick-queue');
 
         self::assertSame([$id], $this->ids());
-        self::assertSame(['id' => $this->customer, 'name' => 'Queue Customer'], $this->json()['items'][0]['customer']);
+        self::assertSame(['id' => $this->customer, 'code' => 'QUEUE-01', 'name' => 'Queue Customer'], $this->json()['items'][0]['customer']);
     }
 
     // -----------------------------------------------------------------------
 
     private function world(): void
     {
-        $this->customer = $this->seedCustomer(self::TENANT_A, 'Queue Customer');
+        // An explicit code, unlike the name (BK-48): a reader that served the name as the code goes red on the pins.
+        $this->customer = $this->seedCustomer(self::TENANT_A, 'Queue Customer', code: 'QUEUE-01');
         $this->warehouse = $this->seedWarehouse(self::TENANT_A, 'Queue WH');
     }
 

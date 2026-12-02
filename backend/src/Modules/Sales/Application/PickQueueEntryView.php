@@ -16,7 +16,7 @@ final readonly class PickQueueEntryView
         public string $orderNumber,
         public string $status,
         public string $orderedAt,
-        public SalesNamedRef $customer,
+        public SalesCustomerRef $customer,
         public SalesNamedRef $warehouse,
     ) {
     }

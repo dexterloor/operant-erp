@@ -18,7 +18,7 @@ use App\Modules\Sales\ApiResource\State\VoidInvoiceProcessor;
 use App\Modules\Sales\Application\FulfilmentRef;
 use App\Modules\Sales\Application\InvoiceView;
 use App\Modules\Sales\Application\SalesActorRef;
-use App\Modules\Sales\Application\SalesNamedRef;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
@@ -31,7 +31,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * `invoice_number`, `status` (**derived** — `overdue` once `due_at` has passed on an issued invoice, owner ruling Q2),
  * `total_amount` (numeric(19,4), a string), `currency_code`, `issued_at`, `due_at`, `paid_at`, **`paid_by = {id, display_name}`** (null unless paid; sales step 6 C5, `SEC` §2 —
  * Q7, PC-11 (4a): who recorded the payment, A2.3's input), and the references
- * `fulfilment = {id, fulfilment_number}` (the billed shipment, D-A) and `customer = {id, name}` (V2-C-10). **Never
+ * `fulfilment = {id, fulfilment_number}` (the billed shipment, D-A) and `customer = {id, code, name}` (V2-C-10; `code`
+ * by API-23b clause (iii), BK-48). **Never
  * `issued_by`** (`SEC` §2). Since sales step 7 C0: `amount_credited` and `amount_due` (scale 4, derived from
  * `credit_note`; `amount_due` is 0 once paid — V2-C-10's second half) and `credited_in_full` (boolean, never null:
  * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³). Every write here returns this same
@@ -168,8 +169,8 @@ final class InvoiceResource
         public ?SalesActorRef $paidBy,
         #[ApiProperty(schema: SalesReferenceSchema::FULFILMENT)]
         public FulfilmentRef $fulfilment,
-        #[ApiProperty(schema: SalesReferenceSchema::NAMED)]
-        public SalesNamedRef $customer,
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
         #[SerializedName('amount_credited')]
         public string $amountCredited,
         #[SerializedName('amount_due')]

@@ -131,9 +131,12 @@ abstract class PurchaseOrderTestCase extends ApiTestCase
      * As the owner, not `erp_app`: no `src/` path writes `customer` or `customer_address`, so after
      * ADR-002 Amendment 4 `erp_app` holds SELECT on both and nothing else.
      *
+     * `$code` (BK-48) lets a test seed an explicit customer code it can assert on the wire beside the name; left null, the
+     * code is the `C-` default below, which a test reads back with {@see self::customerCodeOf()} rather than re-typing.
+     *
      * @return string the new row's id
      */
-    protected function seedCustomer(string $tenantId, string $name = 'Acme Retail', string $countryCode = 'GB'): string
+    protected function seedCustomer(string $tenantId, string $name = 'Acme Retail', string $countryCode = 'GB', ?string $code = null): string
     {
         $id = Uuid::v4()->toRfc4122();
         // `code`, `country_code` (customers slice 1 C0) and `currency_code` are NOT NULL with no usable default.
@@ -149,9 +152,21 @@ abstract class PurchaseOrderTestCase extends ApiTestCase
         $this->insertAsOwnerForTenant($tenantId, <<<'SQL'
             INSERT INTO customer (id, tenant_id, code, name, country_code, currency_code)
             VALUES (?::uuid, ?::uuid, ?, ?, ?, 'EUR')
-            SQL, [$id, $tenantId, 'C-'.strtoupper(str_replace('-', '', $id)), $name, $countryCode]);
+            SQL, [$id, $tenantId, $code ?? 'C-'.strtoupper(str_replace('-', '', $id)), $name, $countryCode]);
 
         return $id;
+    }
+
+    /**
+     * A customer's current code, read as the owner (BK-48): every customer reference on the wire is `{id, code, name}`
+     * (API-23b clause (iii)), and a test asserting one reads the seeded code back instead of re-typing the fixture formula.
+     */
+    protected function customerCodeOf(string $customerId, string $tenantId = self::TENANT_A): string
+    {
+        $rows = $this->fetchAsOwnerForTenant($tenantId, 'SELECT code FROM customer WHERE id = ?::uuid', [$customerId]);
+        self::assertCount(1, $rows, 'No customer row holds that id, so its code cannot be read back.');
+
+        return (string) $rows[0]['code'];
     }
 
     /**

@@ -37,7 +37,7 @@ final class SalesOrderRow
         so.id, so.order_number, so.status, so.currency_code, so.total_amount, so.ordered_at,
         so.ship_to_line, so.ship_to_city, so.ship_to_postal_code, so.ship_to_country_code,
         so.deleted_at,
-        c.id AS customer_id, c.name AS customer_name,
+        c.id AS customer_id, c.code AS customer_code, c.name AS customer_name,
         w.id AS warehouse_id, w.name AS warehouse_name,
         u.id AS created_by_id, u.display_name AS created_by_display_name
         SQL;
@@ -57,7 +57,7 @@ final class SalesOrderRow
             // Every expansion is joined in the same statement, inside the tenancy transaction. P-7 forbids
             // reaching for one later: after the commit there is no tenant context, so the lookup would
             // return nothing and the serializer would raise.
-            customer: new SalesNamedReference((string) $row['customer_id'], (string) $row['customer_name']),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
             warehouse: new SalesNamedReference((string) $row['warehouse_id'], (string) $row['warehouse_name']),
             currencyCode: (string) $row['currency_code'],
             orderNumber: (string) $row['order_number'],

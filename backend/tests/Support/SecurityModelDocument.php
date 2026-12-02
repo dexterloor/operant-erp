@@ -331,4 +331,60 @@ final class SecurityModelDocument
 
         return null;
     }
+
+    /**
+     * **BK-48 T-6 — a PC-9 exception's column span for one source row.** The row whose first cell's leading backticked
+     * token is `$source` (so `` `sales_order_line` (live lines of this order) `` is `sales_order_line`); its second cell up
+     * to the first ` — ` (the whole cell when there is none); the backticked tokens in that span.
+     *
+     * Why the span and not the whole text: a backticked word anywhere else in the exception, its prose included, would
+     * satisfy a whole-text search, and the shipped second-exception check was already satisfied by `storage_location`'s
+     * `code` before the customer carried one (BK-48 F-1; RED H-2). A source with no row fails loudly; it never returns an
+     * empty span.
+     *
+     * @return list<string>
+     */
+    public static function columnSpanOf(string $exception, string $source): array
+    {
+        $rows = [];
+        foreach (explode("\n", $exception) as $line) {
+            if (1 !== preg_match('/^\|\s*`([a-z_]+)`[^|]*\|([^|]*)\|/', $line, $cells)) {
+                continue;
+            }
+            if ($cells[1] === $source) {
+                $rows[] = $cells[2];
+            }
+        }
+        if (1 !== \count($rows)) {
+            throw new \LogicException(\sprintf('The exception has %d table rows for `%s`, not exactly one.', \count($rows), $source));
+        }
+        $span = explode(' — ', $rows[0], 2)[0];
+        preg_match_all('/`([a-z_]+)`/', $span, $tokens);
+
+        return $tokens[1];
+    }
+
+    /**
+     * **BK-48 T-6 — each reference's members against its own row's column span.** `$references` maps a source table to
+     * the member keys the wire serves for it; the result lists every `<source>.<member>` its row's span does not name.
+     * Both PC-9 exception tests and their planted controls run through this one function.
+     *
+     * @param array<string, list<string>> $references
+     *
+     * @return list<string>
+     */
+    public static function missingReferenceMembers(string $exception, array $references): array
+    {
+        $missing = [];
+        foreach ($references as $source => $members) {
+            $span = self::columnSpanOf($exception, $source);
+            foreach ($members as $member) {
+                if (!\in_array($member, $span, true)) {
+                    $missing[] = $source.'.'.$member;
+                }
+            }
+        }
+
+        return $missing;
+    }
 }

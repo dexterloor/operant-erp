@@ -40,10 +40,10 @@ use Symfony\Component\Uid\Uuid;
  * ---------------------------------------------------------------------------
  *  - the order's `id`, `order_number`, `status`, and its four `ship_to_*`
  *    snapshot columns;
- *  - `customer = {id, name}` from the live row, joined as `SalesOrderRow` joins
+ *  - `customer = {id, code, name}` (API-23b clause (iii), BK-48) from the live row, joined as `SalesOrderRow` joins
  *    it — **inner and unfiltered**, so an archived customer is still named and
  *    never drops the order (PC-15 condition 3; `-sec-red.md` F-7). The snapshot
- *    has no name column, so the live name is the only one there is;
+ *    has no name or code column, so the live ones are the only ones there are;
  *  - `warehouse = {id, name}`, joined the same way;
  *  - live lines only, with `quantity`, `quantity_fulfilled` and
  *    `quantity_outstanding` — the last from
@@ -87,7 +87,7 @@ final readonly class PickListReader
         $order = $connection->fetchAssociative(<<<'SQL'
             SELECT so.id, so.order_number, so.status, so.warehouse_id,
                    so.ship_to_line, so.ship_to_city, so.ship_to_postal_code, so.ship_to_country_code,
-                   c.id AS customer_id, c.name AS customer_name, w.name AS warehouse_name
+                   c.id AS customer_id, c.code AS customer_code, c.name AS customer_name, w.name AS warehouse_name
               FROM sales_order so
               JOIN customer  c ON c.tenant_id = so.tenant_id AND c.id = so.customer_id
               JOIN warehouse w ON w.tenant_id = so.tenant_id AND w.id = so.warehouse_id
@@ -125,7 +125,7 @@ final readonly class PickListReader
             id: (string) $order['id'],
             orderNumber: (string) $order['order_number'],
             status: (string) $order['status'],
-            customer: new SalesNamedRef((string) $order['customer_id'], (string) $order['customer_name']),
+            customer: new SalesCustomerRef((string) $order['customer_id'], (string) $order['customer_code'], (string) $order['customer_name']),
             warehouse: new SalesNamedRef((string) $order['warehouse_id'], (string) $order['warehouse_name']),
             shipToLine: (string) $order['ship_to_line'],
             shipToCity: (string) $order['ship_to_city'],

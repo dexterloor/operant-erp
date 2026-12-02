@@ -1276,15 +1276,16 @@ final class OpenApiContractTest extends ApiTestCase
 
     /**
      * BK-14 T-14a (b)'s derived set, pinned two-way: the 19 references first served as components of their own (9 still
-     * are; the 10 `Application` ones are served inline since BK-14), plus 8 only ever served inline. Re-derive on a
-     * difference from the printed set; a new member is a new reference to check, not a pin to move by hand.
+     * are; the 10 `Application` ones are served inline since BK-14), plus 9 only ever served inline (`SalesCustomerRef`
+     * joined them with BK-48). Re-derive on a difference from the printed set; a new member is a new reference to check,
+     * not a pin to move by hand.
      */
     private const REFERENCE_CLASSES = [
         'ActorReference', 'AuditActorReference', 'CreditNoteNumberRef', 'FulfilmentRef', 'InvoiceNumberRef', 'ItemReference',
         'LocationReference', 'NamedReference', 'OrderReference', 'ReorderItemReference', 'ReorderSupplierReference',
-        'RoleReference', 'SalesActorRef', 'SalesActorReference', 'SalesItemRef', 'SalesItemReference', 'SalesLocationRef',
-        'SalesNamedRef', 'SalesNamedReference', 'SalesOrderRef', 'SalesReturnNumberRef', 'StockItemRef', 'StockLocationRef',
-        'StockWarehouseRef', 'SupplierItemReference', 'SupplierReference', 'UserDisplayReference',
+        'RoleReference', 'SalesActorRef', 'SalesActorReference', 'SalesCustomerRef', 'SalesItemRef', 'SalesItemReference',
+        'SalesLocationRef', 'SalesNamedRef', 'SalesNamedReference', 'SalesOrderRef', 'SalesReturnNumberRef', 'StockItemRef',
+        'StockLocationRef', 'StockWarehouseRef', 'SupplierItemReference', 'SupplierReference', 'UserDisplayReference',
     ];
 
     /** BK-14 T-14b. The minted `RoleReference` component is `RoleReference::WIRE_SCHEMA`, the inline `roles[]` item shape. */

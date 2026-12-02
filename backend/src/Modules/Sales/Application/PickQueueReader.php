@@ -15,7 +15,7 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * The rows are the open segment (`SalesOrderViews::SEGMENTS['open']`: confirmed or partially fulfilled), live, with
  * `ordered_at` set, oldest first by `(ordered_at, id)`. Each carries only the order's number, status and date and its
- * customer's and warehouse's `{id, name}` — `SECURITY_MODEL.md` PC-9's fifth exception.
+ * customer's `{id, code, name}` and warehouse's `{id, name}` — `SECURITY_MODEL.md` PC-9's fifth exception.
  *
  * **Four things about the `ordered_at IS NOT NULL` predicate:**
  *  1. It guards against rows only owner SQL can write. `sales_order` has no `ordered_at` CHECK; `confirm()` is the only
@@ -115,7 +115,7 @@ final readonly class PickQueueReader
 
         $direction = $criteria->isBackwards() ? 'DESC' : 'ASC';
         $sql = 'SELECT p.id, p.order_number, p.status, p.ordered_at,'
-            .' c.id AS customer_id, c.name AS customer_name, w.id AS warehouse_id, w.name AS warehouse_name'
+            .' c.id AS customer_id, c.code AS customer_code, c.name AS customer_name, w.id AS warehouse_id, w.name AS warehouse_name'
             .' FROM (SELECT so.id, so.tenant_id, so.order_number, so.status, so.ordered_at, so.customer_id, so.warehouse_id'
             .' FROM sales_order so'
             .' WHERE '.implode(' AND ', $where)
@@ -163,7 +163,7 @@ final readonly class PickQueueReader
             orderNumber: (string) $row['order_number'],
             status: (string) $row['status'],
             orderedAt: (string) SalesOrderRow::timestamp($row['ordered_at']),
-            customer: new SalesNamedRef((string) $row['customer_id'], (string) $row['customer_name']),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
             warehouse: new SalesNamedRef((string) $row['warehouse_id'], (string) $row['warehouse_name']),
         );
     }
