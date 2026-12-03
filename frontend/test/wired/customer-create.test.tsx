@@ -45,7 +45,7 @@ const TERMS_OUT = 'Payment terms must be a whole number of days from 0 to 3650.'
 // The client's sentences (customers-c3-design.md §2 as amended; ST-9a), exact.
 const CODE_HINT = "A short code people will recognise, for example ACME. Two customers can't share a code unless one of them is archived, and capitals and spaces count.";
 const COUNTRY_HINT = 'Two letters, for example GB. Each address added later keeps its own country.';
-const CURRENCY_HINT = 'Three letters, for example GBP. The currency this customer is usually invoiced in. For your records only: nothing else in the app uses it.';
+const CURRENCY_HINT = "Three letters, for example GBP. The currency this customer is usually invoiced in. New sales orders for this customer use it. Changing it later doesn't change orders already made, or their invoices.";
 const TERMS_HINT = "Days after the invoice date that payment is due. 0 means due on the invoice date. Leave it empty to use the default; the customer's page shows the days once it's created.";
 const HEADING = (name: string) => `Another customer is already called “${name}”.`;
 const BODY = "Check it isn't the same customer. Two customers can share a name; their codes tell them apart.";
@@ -112,6 +112,9 @@ describe('/customers/new — the form (T-12, D-11; NEW_CUSTOMER)', () => {
     expect(field('Name')).not.toHaveAccessibleDescription();
     expect(field('Country')).toHaveAccessibleDescription(COUNTRY_HINT);
     expect(field('Currency')).toHaveAccessibleDescription(CURRENCY_HINT);
+    // currency-hint-ux.md F-4: new sales orders take the customer's currency, so the customer hint never says it is unused
+    // (scoped to the customer hint: the supplier terms hint keeps that phrase, and it is still true there).
+    expect(field('Currency')).not.toHaveAccessibleDescription(expect.stringContaining('nothing else in the app uses it'));
     expect(field(TERMS)).toHaveAccessibleDescription(TERMS_HINT);
     expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/customers');
     // T-12: the record page's hints speak of addresses below and invoices already issued; neither exists here.

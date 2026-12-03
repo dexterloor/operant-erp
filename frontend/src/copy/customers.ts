@@ -127,11 +127,15 @@ export const CUSTOMER_PAGE = {
   codeHint: "A short code people will recognise, for example ACME. Two customers can't share a code unless one of them is archived, and capitals and spaces count.",
   countryHint: 'Two letters, for example GB. Each address below keeps its own country.',
   /**
-   * Sentence 3 holds while nothing reads `customer.currency_code` (`CustomerWriter.php:58`; `CreateSalesOrderInput.php:90-92`).
-   * The commit that pre-fills an order's currency from the customer (`customers-s1-ux.md` §3.3 item 4, `FLOWS.md` F-5
-   * step 1) must replace it in the same commit.
+   * Sentence 3 is true because the New sales order form sends the chosen customer's code
+   * (`components/sales/NewSalesOrderForm.tsx`, the create call's `currency_code: chosen.currency_code`; `lib/sales/wired.ts`
+   * `salesOrderCreate`; PO D-6). The server's own fallback is the workspace's currency (E4-3,
+   * `CreateSalesOrderInput.currency_code`), so orders made through the API may differ. That is why sentence 2 says "usually".
+   * Sentence 4: an order's currency is fixed at create (`UpdateSalesOrderInput` has no currency) and each invoice copies its
+   * order's (`InvoiceIssuer`). Change this hint in the same commit as a change to either
+   * (currency-hint-ux.md Revision 1 — FINAL).
    */
-  currencyHint: 'Three letters, for example GBP. The currency this customer is usually invoiced in. For your records only: nothing else in the app uses it.',
+  currencyHint: "Three letters, for example GBP. The currency this customer is usually invoiced in. New sales orders for this customer use it. Changing it later doesn't change orders already made, or their invoices.",
   termsHint: 'Days after the invoice date that payment is due. 0 means due on the invoice date. Invoices already issued keep their due date.',
   /** An emptied field, caught on the press; no request is sent (copy D-7: only an emptied field, never spaces or a range). */
   codeRequired: 'Enter a code.',
