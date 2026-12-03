@@ -200,6 +200,9 @@ export type SalesOrderSaveAction = (changes: OrderHeaderChange) => Promise<Sales
  */
 export const LINE_ADD_GATES = ['CreateSalesOrderLine', 'ListItems'] as const;
 export const LINE_EDIT_GATES = ['UpdateSalesOrderLine'] as const;
+/** S-4b2: Delete line and Restore line (with the Deleted lines section), decided on the server like the two above. */
+export const LINE_DELETE_GATES = ['DeleteSalesOrderLine'] as const;
+export const LINE_RESTORE_GATES = ['RestoreSalesOrderLine'] as const;
 
 /** What Add line sends: the chosen item's id, the quantity and the unit price as typed (never trimmed). */
 export interface AddSalesLineValues {
@@ -250,7 +253,7 @@ export type SalesLineChange = Partial<Record<LineBox, string>>;
 export type SaveSalesLineResult =
   | { kind: 'saved'; line: SalesOrderLine; asOf: number; orderStale: boolean }
   | { kind: 'line-changed' }
-  | { kind: 'line-gone' }
+  | { kind: 'line-gone'; restorable: boolean }
   | { kind: 'invalid'; fields: RefusedLineBox[]; formErrors: boolean }
   | { kind: 'refused'; message: string | null }
   | LineStaleResult
@@ -259,3 +262,35 @@ export type SaveSalesLineResult =
   | Unreachable
   | ServerError;
 export type SaveSalesLineAction = (line: { id: string }, changes: SalesLineChange) => Promise<SaveSalesLineResult>;
+
+/**
+ * S-4b2 Delete line (F-3 item 2). `restorable` (never hard-coded true): the Deleted lines reading sent with this outcome is
+ * ok and holds the line, and the page shows that section. `listStale`: the order read or the live lines read failed (a
+ * deleted-lines failure alone keeps the plain sentence; that section shows its own failed state).
+ */
+export type SalesLineDeleteResult =
+  | { kind: 'deleted'; restorable: boolean; listStale: boolean }
+  | { kind: 'already-deleted'; restorable: boolean; listStale: boolean }
+  | { kind: 'line-changed' }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SalesLineDeleteAction = (line: { id: string }) => Promise<SalesLineDeleteResult>;
+
+/** S-4b2 Restore line (F-3 item 4). */
+export type SalesLineRestoreResult =
+  | { kind: 'restored'; listStale: boolean }
+  | { kind: 'already-restored'; listStale: boolean }
+  | { kind: 'number-taken' }
+  | { kind: 'key-taken' }
+  | { kind: 'total-too-large' }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SalesLineRestoreAction = (line: { id: string }) => Promise<SalesLineRestoreResult>;

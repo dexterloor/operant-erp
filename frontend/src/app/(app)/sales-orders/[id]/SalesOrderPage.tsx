@@ -18,9 +18,9 @@ import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import type { ItemUnits } from '@/lib/sales/load';
-import { loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import type { AddSalesLineValues, OrderHeaderChange, SalesLineChange } from '@/lib/sales/results';
-import { salesOrderLineCreate, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
+import { salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -96,21 +96,32 @@ export interface SalesOrderPageProps {
   canEditLine?: boolean;
   /** The editor's first-render loads; absent when `canEdit` is false. */
   edit?: SalesOrderEdit | null;
+  /** S-4b2: `LINE_DELETE_GATES.every(viewerMay)`, decided on the server only (the edit rows' three conditions). */
+  canDeleteLine?: boolean;
+  /** S-4b2: `LINE_RESTORE_GATES.every(viewerMay)`, decided on the server only: Restore and the Deleted lines section. */
+  canRestoreLine?: boolean;
+  /** S-4b2: the live draft's deleted lines with their units, read on the server while `canRestoreLine` and the lines are read; else null. */
+  deletedLines?: OrderLinesLoad | null;
 }
 
 interface Shown {
   order: SalesOrder;
   lines: { gen: number; value: OrderLinesLoad; asOf: number } | null;
+  /** S-4b2: the committed Deleted lines reading, or null (not read, or not a live draft). */
+  deleted: { gen: number; value: OrderLinesLoad } | null;
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddLine = false, canEditLine = false, edit = null }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null }: SalesOrderPageProps) {
   const caller = useApiCaller();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
   // A deleted order never carries lines, from the first render on (the server reads none for it; `commit` keeps the rule).
   const firstLines: Shown['lines'] = initial.archived_at === null && initialLines !== null ? { gen: 0, value: initialLines, asOf: 0 } : null;
-  const [shown, setShown] = useCommittedState<Shown>({ order: initial, lines: firstLines });
+  const firstDeleted: Shown['deleted'] = firstLines !== null && deletedLines !== null ? { gen: 0, value: deletedLines } : null;
+  const [shown, setShown] = useCommittedState<Shown>({ order: initial, lines: firstLines, deleted: firstDeleted });
+  // S-4b2: the deleted lines are read with every commit that carries live lines, only while the page can show them.
+  const readDeleted = canRestoreLine && canReadLines;
   const [swap, setSwap] = useState<'forbidden' | 'not-found' | null>(null);
   const [rereadError, setRereadError] = useState<{ gen: number; cause: Cause } | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -127,6 +138,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
   const stamps = useRef(0);
   const committedAsOf = useRef(0);
   const committedLines = useRef<Shown['lines']>(firstLines);
+  const committedDeleted = useRef<Shown['deleted']>(firstDeleted);
+  const deletedReads = useRef(0);
   const linesReads = useRef(0);
   // Whether the reading last committed is an editable draft, for the stale-refusal rule: decided from what was committed,
   // never from the render the Save was pressed in.
@@ -148,7 +161,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
    * one read without lines keeps what is shown.
    */
   const commit = useCallback(
-    async (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number) => {
+    async (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deletedRead?: OrderLinesLoad) => {
       if (asOf < committedAsOf.current) return;
       committedAsOf.current = asOf;
       committedEditable.current = order.archived_at === null && order.status === 'draft';
@@ -156,13 +169,17 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
       if (committedEditable.current) setStaleRefusal(null);
       const next = order.archived_at !== null ? null : lines !== null ? { gen: ++linesReads.current, value: lines, asOf } : committedLines.current;
       committedLines.current = next;
-      await setShown({ order, lines: next });
+      // A reading that is not a live draft shows no Deleted lines; a live draft read with them replaces them; else kept.
+      const liveDraftRead = order.archived_at === null && order.status === 'draft';
+      const nextDeleted = !liveDraftRead ? null : deletedRead !== undefined ? { gen: ++deletedReads.current, value: deletedRead } : committedDeleted.current;
+      committedDeleted.current = nextDeleted;
+      await setShown({ order, lines: next, deleted: nextDeleted });
     },
     [setShown],
   );
 
   // The wiring is built when the action runs, not during render: `commit` writes the stamp refs (react-hooks/refs).
-  const save = useCallback((changes: OrderHeaderChange) => salesOrderSave({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })(changes), [caller, id, stamp, canReadLines, commit, failed]);
+  const save = useCallback((changes: OrderHeaderChange) => salesOrderSave({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed })(changes), [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
   const onRefusedStale = useCallback((text: string, heading: string = NOT_SAVED) => {
     // A newer reading made the page an editable draft again: the refusal describes nothing on screen and is not kept.
     if (committedEditable.current) return;
@@ -189,9 +206,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
     return v !== undefined && v.kind === 'ok' ? v.units : {};
   }, []);
   // The line actions' wiring, built when the action runs (react-hooks/refs).
-  const lineWiring = useCallback((): SalesLineWiring => ({ caller, id, stamp, readLines: true, setOrder: commit, onRereadFailed: failed, units: knownUnits }), [caller, id, stamp, commit, failed, knownUnits]);
+  const lineWiring = useCallback((): SalesLineWiring => ({ caller, id, stamp, readLines: true, readDeleted, setOrder: commit, onRereadFailed: failed, units: knownUnits }), [caller, id, stamp, readDeleted, commit, failed, knownUnits]);
   const addLine = useCallback((values: AddSalesLineValues) => salesOrderLineCreate(lineWiring(), addKey)(values), [lineWiring, addKey]);
   const saveLine = useCallback((line: { id: string }, changes: SalesLineChange) => salesOrderLineSave(lineWiring())(line, changes), [lineWiring]);
+  const deleteLine = useCallback((line: { id: string }) => salesOrderLineDelete(lineWiring())(line), [lineWiring]);
+  const restoreLine = useCallback((line: { id: string }) => salesOrderLineRestore(lineWiring())(line), [lineWiring]);
   const readItems = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     try {
@@ -237,11 +256,16 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
     const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    // S-4b2 (R3-L-1): key 45's Retry carries the deleted lines too, while they can be shown.
+    const deletedRead =
+      readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal, lines.units).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        : undefined;
     d.cancel();
     setRetrying(false);
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
-      await commit(r.order, lines, mine);
+      await commit(r.order, lines, mine, deletedRead);
       h1.current?.focus();
     } else failed(r.kind, mine);
   };
@@ -386,6 +410,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
           edit={canEditLine && liveDraft ? { save: saveLine, editCode: gateCode('UpdateSalesOrderLine') } : null}
           lineWrites={lineWrites}
           onRefusedStale={onRefusedStale}
+          remove={canDeleteLine && liveDraft ? { action: deleteLine, deleteCode: gateCode('DeleteSalesOrderLine') } : null}
+          restore={canRestoreLine && liveDraft ? { action: restoreLine, restoreCode: gateCode('RestoreSalesOrderLine') } : null}
+          deleted={shown.deleted}
         />
       ) : null}
     </section>

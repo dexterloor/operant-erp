@@ -164,6 +164,8 @@ export const ACTION_DEADLINES_MS = {
   salesLineCreate: 30_000,
   /** Save line on a draft sales order (sales S-4b1): the PATCH + the header-only GetSalesOrder re-read; after a 409 the order and its lines read again. */
   salesLineSave: 30_000,
+  salesLineDelete: 30_000,
+  salesLineRestore: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

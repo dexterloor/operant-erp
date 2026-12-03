@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_EDIT_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -218,4 +218,41 @@ describe('S-4b1: the S-5 Confirm tripwire (G-16, T-26, D-12)', () => {
     expect(confirmTripwire(planted, page)).toHaveLength(CONFIRM_GUARDS.length);
     expect(confirmTripwire(planted, `${page}\nconst dirtyLines = 1; const linesHiddenDirty = 2;`)).toEqual([]);
   });
+});
+
+// Sales S-4b2 (s4b-fe-lead-confirms.md FINAL F-3 item 1; G-15; T-1′): Delete line and Restore line (with Deleted lines) decide
+// from LINE_DELETE_GATES / LINE_RESTORE_GATES alone, each pinned as a literal; each flag's initialiser names its own constant.
+describe('S-4b2: the delete and restore gate constants are the literal arrays, and each flag reads its own (T-1′, G-15)', () => {
+  const FLAGS = [
+    ['canDeleteLine', 'LINE_DELETE_GATES'],
+    ['canRestoreLine', 'LINE_RESTORE_GATES'],
+  ] as const;
+  const defects = (source: string): string[] =>
+    FLAGS.flatMap(([flag, own]) => {
+      const m = new RegExp(`const ${flag}\\s*=([^;]*);`).exec(source);
+      if (m === null) return [`${flag}: no initialiser`];
+      const init = m[1]!;
+      return [...(new RegExp(`\\b${own}\\b`).test(init) ? [] : [`${flag}: does not name ${own}`]), ...(init.match(/\bLINE_[A-Z]+_GATES\b/g) ?? []).filter((o) => o !== own).map((o) => `${flag}: names ${o}`)];
+    });
+
+  it('LINE_DELETE_GATES and LINE_RESTORE_GATES equal their literal arrays', () => {
+    expect([...LINE_DELETE_GATES]).toEqual(['DeleteSalesOrderLine']);
+    expect([...LINE_RESTORE_GATES]).toEqual(['RestoreSalesOrderLine']);
+  });
+
+  it('canDeleteLine / canRestoreLine name exactly their own constants (M-1c canRestoreLine from LINE_DELETE_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canRestoreLine\s*=\s*LINE_RESTORE_GATES/, 'const canRestoreLine = LINE_DELETE_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canRestoreLine: does not name LINE_RESTORE_GATES', 'canRestoreLine: names LINE_DELETE_GATES']);
+  });
+
+  for (const operation of [...LINE_DELETE_GATES, ...LINE_RESTORE_GATES]) {
+    it(`viewerMay('${operation}') and gateCode('${operation}') answer, gated on sales_order.edit alone`, () => {
+      expect(gateCode(operation)).toBe('sales_order.edit');
+      expect(viewerMay(operation, ['sales_order.edit'])).toBe(true);
+      expect(viewerMay(operation, ['sales_order.view'])).toBe(false);
+    });
+  }
 });

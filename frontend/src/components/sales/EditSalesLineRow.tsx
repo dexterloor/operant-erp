@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { ADD_SALES_LINE, EDIT_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_PAGE } from '@/copy/sales';
+import { ADD_SALES_LINE, DELETE_SALES_LINE, EDIT_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_PAGE } from '@/copy/sales';
 import { unitPerSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { SalesOrderLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
@@ -48,6 +48,8 @@ export interface EditSalesLineRowProps {
   /** The row's typed text, held by the section keyed by line id (F-2 item 7), and its updater. `{}` = nothing typed. */
   typed: SalesLineChange;
   setTyped: (update: (cur: SalesLineChange) => SalesLineChange) => void;
+  /** S-4b2: Delete, while LINE_DELETE_GATES held (no dialog, row p); the section runs it and says its outcome. Absent: no Delete. */
+  remove?: { onPress: () => void; busy: boolean } | null;
 }
 
 interface Notice {
@@ -81,7 +83,7 @@ const boxErrors = (fields: readonly RefusedLineBox[]): FieldErrors<LineBox> => {
  * first focused). `line-changed` and every other refusal or failure show under **Not saved** in a row below, focused, typed
  * text kept; `line-gone` goes to the section; the order kinds go to the page.
  */
-export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber, currency, item, save, editCode, columns, announce, fallbackFocusRef, onRefusedStale, onGone, lineWrites, typed, setTyped }: EditSalesLineRowProps) {
+export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber, currency, item, save, editCode, columns, announce, fallbackFocusRef, onRefusedStale, onGone, lineWrites, typed, setTyped, remove = null }: EditSalesLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
   const [saved, setSaved] = useState<{ line: SalesOrderLine; asOf: number } | null>(null);
@@ -175,7 +177,7 @@ export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber,
         show(NOT_SAVED, EDIT_SALES_LINE.lineChanged(n));
         return;
       case 'line-gone':
-        onGone(EDIT_SALES_LINE.lineGone(n));
+        onGone(EDIT_SALES_LINE.lineGone(n, r.restorable));
         return;
       case 'no-longer-draft':
         onRefusedStale(SALES_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status));
@@ -291,6 +293,11 @@ export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber,
               {EDIT_SALES_LINE.save}
             </Button>
           </form>
+          {remove !== null ? (
+            <Button type="button" size="sm" variant="secondary" aria-label={DELETE_SALES_LINE.deleteName(n)} loading={remove.busy} onClick={remove.onPress}>
+              {DELETE_SALES_LINE.action}
+            </Button>
+          ) : null}
         </td>
       </tr>
       {notice !== null && notice.from === linesGen ? (

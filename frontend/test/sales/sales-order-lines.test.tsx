@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: nav.refresh, replace: nav.replace }), usePathname: () => '/sales-orders/5a1b2c3d-0000-4000-8000-0000000000a1', useSearchParams: () => new URLSearchParams() }));
 import { SalesOrderPage, type SalesOrderEdit, type SalesOrderPageProps } from '@/app/(app)/sales-orders/[id]/SalesOrderPage';
-import { COULD_NOT_REACH, NOT_ADDED, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, NOT_ADDED, NOT_DELETED, NOT_RESTORED, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { ADD_SALES_LINE, EDIT_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
+import { ADD_SALES_LINE, DELETE_SALES_LINE, EDIT_SALES_LINE, RESTORE_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { pageTitle } from '@/copy/shell';
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import type { OrderLinesLoad } from '@/lib/sales/orders';
-import { held, json, page, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
+import { empty, held, json, page, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
 
 // Sales S-4b1, a draft order's lines on /sales-orders/[id] (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 1–14,
 // tests T-2…T-36; s4b-ux-copy.md Revision 1 — FINAL F-3, F-5). Rendered under the real providers with a stubbed fetch: the
@@ -483,7 +483,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
     await u.clear(qty(1));
     await u.type(qty(1), '9');
     await u.click(saveLine(1));
-    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1))).toBeInTheDocument();
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, false))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: EDIT_SALES_LINE.quantityName(1) })).toBeNull();
     expect(screen.getByText(NOT_SAVED)).toBeInTheDocument();
   });
@@ -495,7 +495,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
     await u.clear(qty(1));
     await u.type(qty(1), '9');
     await u.click(saveLine(1));
-    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1))).toBeInTheDocument();
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, false))).toBeInTheDocument();
   });
 
   it('T-12c — a lost Save: `interrupted(n)`, typed kept, Save line not aria-disabled, no re-read (mut: clear typed values on a lost answer → red)', async () => {
@@ -518,7 +518,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
     await u.clear(qty(1));
     await u.type(qty(1), '9');
     await u.click(saveLine(1));
-    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1))).toBeInTheDocument();
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, false))).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(EDIT_SALES_LINE.lineChanged(1));
     expect((qty(1) as HTMLInputElement).value).toBe('9');
   });
@@ -672,11 +672,16 @@ describe('S-4b1 — R10-6 rows (T-20)', () => {
     expect(posts(calls)).toHaveLength(0);
   });
 
-  it('T-34 — S-4b1 renders no item note and names no Delete in the lines section (mut: render a note naming Delete when Add and Edit are shown → red)', () => {
-    show();
-    const section = heading().closest('section')!;
-    expect(section.textContent).not.toMatch(/\bDelete\b/);
-    expect(section.textContent).not.toContain('Deleted lines');
+  it('T-34b — itemNote renders only while Add, Edit and Delete are all shown (mut: render it on Edit alone → red)', () => {
+    const note = () => screen.queryByText(EDIT_SALES_LINE.itemNote);
+    const a = show({ canDeleteLine: false });
+    expect(note()).toBeNull();
+    a.unmount();
+    const b = show({ canAddLine: false, canDeleteLine: true });
+    expect(note()).toBeNull();
+    b.unmount();
+    show({ canDeleteLine: true });
+    expect(note()).not.toBeNull();
   });
 });
 
@@ -698,5 +703,387 @@ describe('S-4b1 — the held key outlives the Add row (T-4b)', () => {
     await u.click(addButton());
     await waitFor(() => expect(posts(calls)).toHaveLength(2));
     expect(keys(calls)[1]).toBe(keys(calls)[0]);
+  });
+});
+
+// ---- Sales S-4b2: Delete line, Deleted lines, Restore line (s4b-fe-lead-confirms.md FINAL F-3; s4b-ux-copy.md F-4) ----
+// A routing stub (by method and path, query included): each re-read here reads the order, the live lines, the deleted lines
+// and only the units it lacks, so a queue would encode the read order rather than the behaviour.
+type Routes = Record<string, Reply[] | Reply>;
+function route(routes: Routes): Recorded[] {
+  const calls: Recorded[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const req: Recorded = { url: String(input), method: init.method ?? 'GET', headers: new Headers(init.headers), body: typeof init.body === 'string' ? init.body : null };
+      calls.push(req);
+      const u = new URL(req.url, 'http://localhost');
+      const key = `${req.method} ${u.pathname}${u.search}`;
+      const entry = routes[key];
+      const next = Array.isArray(entry) ? (entry.length > 1 ? entry.shift()! : entry[0]!) : entry;
+      if (next === undefined) return json(500, { unrouted: key });
+      const r = typeof next === 'function' ? await next(req) : next;
+      if (r === 'hang') return new Promise<Response>(() => undefined);
+      return r.clone();
+    }),
+  );
+  return calls;
+}
+const O = `/bff/api/sales-orders/${ORDER}`;
+const DELETED_1 = line(1, { archived_at: '2026-03-05T09:00:00Z' });
+const DELETED_C = line(3, { archived_at: '2026-03-05T09:00:00Z', quantity: '2.000000' });
+const deletedReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
+const showAll = (over: Partial<SalesOrderPageProps> = {}) => show({ canDeleteLine: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [DELETED_C], units: { [ITEM_C]: 'BOX' } }, ...over });
+const deleteButton = (n: number) => screen.getByRole('button', { name: DELETE_SALES_LINE.deleteName(n) });
+const restoreButton = (n: number, sku: string) => screen.getByRole('button', { name: RESTORE_SALES_LINE.name(n, sku) });
+const deletedSection = () => screen.queryByRole('region', { name: SALES_ORDER_LINES.deletedLines });
+
+describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
+  it('T-2′ — no Delete and no Deleted lines without the flags; both with them (mut: decide Delete from ORDER_GATES → red, server half)', () => {
+    const a = show({ deletedLines: { kind: 'ok', lines: [DELETED_C], units: { [ITEM_C]: 'BOX' } } });
+    expect(screen.queryByRole('button', { name: DELETE_SALES_LINE.deleteName(1) })).toBeNull();
+    expect(deletedSection()).toBeNull();
+    a.unmount();
+    showAll();
+    expect(deleteButton(1)).toBeInTheDocument();
+    expect(within(deletedSection()!).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Line', 'Item', 'Quantity', 'Unit price (GBP)', 'Restore']);
+    expect(restoreButton(3, 'SKU-C')).toBeInTheDocument();
+    expect(within(deletedSection()!).getByText(SALES_ORDER_LINES.deletedLinesNote)).toBeInTheDocument();
+  });
+
+  it('T-23 — key 45’s Retry also reads the deleted lines (R3-L-1): a Delete whose re-read fails, then Retry, shows the line in Deleted lines (mut: drop the deleted read from key 45’s Retry → red)', async () => {
+    route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: [json(500, {}), json(200, draft())],
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+      [`GET /bff/api/items/${ITEM_B}`]: getItem(ITEM_B, 'KG'),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.rereadFailed));
+    expect(screen.queryByRole('button', { name: RESTORE_SALES_LINE.name(1, 'SKU-A') })).toBeNull();
+    const retryButtons = screen.getAllByRole('button', { name: 'Retry' });
+    await u.click(retryButtons[0]!);
+    await waitFor(() => expect(restoreButton(1, 'SKU-A')).toBeInTheDocument());
+  });
+
+  it('T-25 — no deleted-lines read for a viewer without RestoreSalesOrderLine, even on a line write (mut: read on canReadLines alone → red)', async () => {
+    const calls = route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: json(200, draft()),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+    });
+    show({ canDeleteLine: true, canRestoreLine: false });
+    expect(deletedSection()).toBeNull();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.after(1, 'SKU-A', false)));
+    expect(screen.getByRole('status').textContent).not.toContain('Deleted lines');
+    expect(calls.some((c) => c.url.includes('archived=true'))).toBe(false);
+    expect(deletedSection()).toBeNull();
+  });
+
+  it('T-25b — the deleted lines’ units failing on a re-read → deletedLinesLoadFailed in that section; the live lines show (mut: throw on it → red)', async () => {
+    route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: json(200, draft()),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: json(500, {}),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    expect(await within(deletedSection()!).findByText(SALES_ORDER_LINES.deletedLinesLoadFailed)).toBeInTheDocument();
+    expect(qty(2)).toBeInTheDocument();
+  });
+
+  it('T-25b — a failed deleted-lines reading is that section’s own state (deletedLinesLoadFailed, Retry); the live lines show; its Retry answering ok shows the rows', async () => {
+    route({ [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]), [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX') });
+    showAll({ deletedLines: { kind: 'server-error' } });
+    expect(qty(1)).toBeInTheDocument();
+    expect(within(deletedSection()!).getByText(SALES_ORDER_LINES.deletedLinesLoadFailed)).toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.click(within(deletedSection()!).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(restoreButton(3, 'SKU-C')).toBeInTheDocument());
+  });
+});
+
+describe('S-4b2 — Delete line (T-22…T-22e, T-23)', () => {
+  it('T-22 — 204: re-reads order, lines and deleted lines; the line moves to Deleted lines; `after(…, true)`; Lines heading focused (mut: commit the deleted reading without the new row → red)', async () => {
+    const calls = route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: json(200, draft({ total_amount: '100.0000' })),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.after(1, 'SKU-A', true)));
+    expect(screen.queryByRole('textbox', { name: EDIT_SALES_LINE.quantityName(1) })).toBeNull();
+    expect(restoreButton(1, 'SKU-A')).toBeInTheDocument();
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost').pathname + new URL(c.url, 'http://localhost').search)).toContain(`${O}/lines?archived=true`);
+  });
+
+  it('T-22 — 204 with the deleted reading failing → `after(…, false)`, no restore clause (mut: restorable hard-coded true → red)', async () => {
+    route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: json(200, draft({ total_amount: '100.0000' })),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: json(500, {}),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.after(1, 'SKU-A', false)));
+    expect(screen.getByRole('status').textContent).not.toContain('Deleted lines');
+  });
+
+  it('T-22b — 409 is_archived, the line not live in the re-read → `alreadyDeleted(…, true)`; a failed re-read → `alreadyDeletedListStale` (mut: treat it as generic → red)', async () => {
+    route({
+      [`DELETE ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'This line is already archived.'),
+      [`GET ${O}`]: [json(200, draft()), json(500, {})],
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    const first = showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.alreadyDeleted(1, 'SKU-A', true)));
+    expect(document.body.textContent).not.toContain('This line is already archived.');
+    first.unmount();
+    showAll();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.alreadyDeletedListStale(1, 'SKU-A')));
+  });
+
+  it('T-22c — 409 is_archived with the line live in the re-read → `lineChanged` above the table under Not deleted; the row and Delete stay (mut: alreadyDeleted regardless → red)', async () => {
+    route({
+      [`DELETE ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'This line is already archived.'),
+      [`GET ${O}`]: json(200, draft()),
+      [`GET ${O}/lines`]: linesReply(),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    expect(await screen.findByText(DELETE_SALES_LINE.lineChanged(1, 'SKU-A'))).toBeInTheDocument();
+    expect(screen.getByText(NOT_DELETED)).toBeInTheDocument();
+    expect(deleteButton(1)).toBeInTheDocument();
+  });
+
+  it('T-22d — 204 with a failed re-read → `afterListStale` (mut: drop the re-read result, the purchasing shape → red)', async () => {
+    route({ [`DELETE ${O}/lines/${L1}`]: empty(204), [`GET ${O}`]: json(500, {}) });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.afterListStale(1, 'SKU-A')));
+  });
+
+  it('T-22e — a lost answer: `interrupted(n)` under Could not reach; the row and Delete stay; no re-read (mut: re-read on a lost answer → red)', async () => {
+    const calls = route({ [`DELETE ${O}/lines/${L1}`]: lost });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    expect(await screen.findByText(DELETE_SALES_LINE.interrupted(1))).toBeInTheDocument();
+    expect(screen.getByText(COULD_NOT_REACH)).toBeInTheDocument();
+    expect(deleteButton(1)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(0);
+  });
+
+  it('T-23 — a header Save’s re-read also reads the deleted lines while they are shown (mut: skip the deleted read on a header Save → red)', async () => {
+    const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
+    const calls = route({
+      [`PATCH ${O}`]: json(200, north),
+      [`GET ${O}`]: json(200, north),
+      [`GET ${O}/lines`]: linesReply(),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+      [`GET /bff/api/items/${ITEM_B}`]: getItem(ITEM_B, 'KG'),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll({ canEdit: true, edit: EDIT });
+    const u = userEvent.setup();
+    await u.selectOptions(warehouseSelect(), NORTH_ID);
+    await u.click(headerSave());
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
+    expect(calls.some((c) => c.method === 'GET' && c.url.includes('archived=true'))).toBe(true);
+  });
+});
+
+describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gone (T-37)', () => {
+  it('T-24 — 409 numberTaken / keyTaken / restore total → their sentences under Not restored; the served text never renders (mut: render problem.detail → red)', async () => {
+    route({
+      [`POST ${O}/lines/${L3}/restoration`]: [
+        refused('sales_order_line.line_number_is_taken_by_a_live_line', 'SERVED R9a'),
+        refused('sales_order_line.retry_key_is_held_by_a_live_line', 'SERVED R9b'),
+        refused('sales_order.total_would_exceed_the_limit_on_restore', 'SERVED TOTAL'),
+      ],
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText(RESTORE_SALES_LINE.numberTaken(3, 'SKU-C'))).toBeInTheDocument();
+    expect(screen.getByText(NOT_RESTORED)).toBeInTheDocument();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText(RESTORE_SALES_LINE.keyTaken(3, 'SKU-C'))).toBeInTheDocument();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText(RESTORE_SALES_LINE.totalTooLarge(3, 'SKU-C'))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/SERVED/);
+  });
+
+  it('T-24 / UX F-5 — numberTaken by the reverse order: two deleted "Line 2" rows; restore A (200), then B → numberTaken(2, …) saying "another line"', async () => {
+    const A = { ...line(2), id: L3, archived_at: '2026-03-05T09:00:00Z' };
+    const B = { ...line(3, { line_number: 2 }), archived_at: '2026-03-05T10:00:00Z' };
+    const L4 = '8c1d2e3f-0000-4000-8000-0000000000e4';
+    const Bb = { ...B, id: L4 };
+    route({
+      [`POST ${O}/lines/${L3}/restoration`]: json(200, A),
+      [`POST ${O}/lines/${L4}/restoration`]: refused('sales_order_line.line_number_is_taken_by_a_live_line', 'SERVED'),
+      [`GET ${O}`]: json(200, draft()),
+      [`GET ${O}/lines`]: linesReply([line(1), { ...A, archived_at: null }]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([Bb]),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll({ lines: { kind: 'ok', lines: [line(1)], units: UNITS }, deletedLines: { kind: 'ok', lines: [A, Bb], units: UNITS } });
+    const u = userEvent.setup();
+    expect(screen.getAllByRole('button', { name: /^Restore line 2 / })).toHaveLength(2);
+    await u.click(restoreButton(2, 'SKU-B'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.after(2, 'SKU-B')));
+    await u.click(restoreButton(2, 'SKU-C'));
+    const sentence = await screen.findByText(RESTORE_SALES_LINE.numberTaken(2, 'SKU-C'));
+    expect(sentence.textContent).toContain('another line');
+  });
+
+  it('T-25r — Restore 200: re-reads; the line is back in the live rows and gone from Deleted lines; `after(n, sku)` spoken, Lines heading focused (mut: drop the re-read → red)', async () => {
+    const back = { ...DELETED_C, archived_at: null };
+    route({
+      [`POST ${O}/lines/${L3}/restoration`]: json(200, back),
+      [`GET ${O}`]: json(200, draft({ total_amount: '260.0000' })),
+      [`GET ${O}/lines`]: linesReply([line(1), line(2), back]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([]),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.after(3, 'SKU-C')));
+    expect(qty(3)).toBeInTheDocument();
+    expect(within(deletedSection()!).getByText(SALES_ORDER_LINES.deletedLinesEmpty)).toBeInTheDocument();
+    await waitFor(() => expect(heading()).toHaveFocus());
+  });
+
+  it('T-25r — contention on Restore shows the served sentence under Not restored (mut: drop the served contention message → red)', async () => {
+    route({ [`POST ${O}/lines/${L3}/restoration`]: refused('transaction.contention', 'Someone else is changing this order. Try again.') });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText('Someone else is changing this order. Try again.')).toBeInTheDocument();
+    expect(screen.getByText(NOT_RESTORED)).toBeInTheDocument();
+  });
+
+  it('M-1 — Delete 204, then the re-read shows a confirmed order: `after(…, false)` is announced, no Not deleted (mut: return the order kind after a successful write → red)', async () => {
+    const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-06T09:00:00Z' });
+    route({
+      [`DELETE ${O}/lines/${L1}`]: empty(204),
+      [`GET ${O}`]: json(200, confirmed),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(deleteButton(1));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(DELETE_SALES_LINE.after(1, 'SKU-A', false)));
+    expect(screen.queryByText(NOT_DELETED)).toBeNull();
+  });
+
+  it('M-1 — Restore 200, then the re-read shows a confirmed order: `after(n, sku)` is announced, no Not restored (mut: return the order kind after a successful write → red)', async () => {
+    const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-06T09:00:00Z' });
+    route({
+      [`POST ${O}/lines/${L1}/restoration`]: json(200, line(1)),
+      [`GET ${O}`]: json(200, confirmed),
+      [`GET ${O}/lines`]: linesReply(),
+    });
+    showAll({ lines: { kind: 'ok', lines: [line(2)], units: UNITS }, deletedLines: { kind: 'ok', lines: [DELETED_1], units: UNITS } });
+    const u = userEvent.setup();
+    await u.click(restoreButton(1, 'SKU-A'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.after(1, 'SKU-A')));
+    expect(screen.queryByText(NOT_RESTORED)).toBeNull();
+  });
+
+  it('T-24b — 409 is_not_archived → `alreadyRestored`; a failed re-read → `alreadyRestoredListStale` (mut: map it to generic → red)', async () => {
+    route({
+      [`POST ${O}/lines/${L3}/restoration`]: refused('sales_order_line.is_not_archived', 'This line is not archived, so there is nothing to restore.'),
+      [`GET ${O}`]: [json(200, draft()), json(500, {})],
+      [`GET ${O}/lines`]: linesReply(),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]),
+    });
+    const first = showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.alreadyRestored(3, 'SKU-C')));
+    first.unmount();
+    showAll();
+    await u.click(restoreButton(3, 'SKU-C'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.alreadyRestoredListStale(3, 'SKU-C')));
+    expect(document.body.textContent).not.toContain('nothing to restore');
+  });
+
+  it('T-24c — a lost answer: `interrupted(n, sku)`; the Deleted lines row and Restore stay; no re-read (mut: re-read on a lost answer → red)', async () => {
+    const calls = route({ [`POST ${O}/lines/${L3}/restoration`]: lost });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText(RESTORE_SALES_LINE.interrupted(3, 'SKU-C'))).toBeInTheDocument();
+    expect(restoreButton(3, 'SKU-C')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(0);
+  });
+
+  it('T-37 — Save line 409 is_archived: an ok re-read whose Deleted lines hold the line → `lineGone(n, true)` (mut: always pass false → red)', async () => {
+    route({
+      [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x'),
+      [`GET ${O}`]: json(200, draft()),
+      [`GET ${O}/lines`]: linesReply([line(2)]),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
+      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
+      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+    });
+    showAll();
+    const u = userEvent.setup();
+    await u.clear(qty(1));
+    await u.type(qty(1), '9');
+    await u.click(saveLine(1));
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, true))).toBeInTheDocument();
+  });
+
+  it('T-37 — a failed re-read → `lineGone(n, false)`, typed values kept; order ok but live lines failed → `lineGone(n, false)` (S-4b1 commit RED L-3) (mut: pass true on a failed re-read → red)', async () => {
+    route({ [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x'), [`GET ${O}`]: json(500, {}) });
+    const first = showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1], units: { [ITEM_C]: 'BOX', [ITEM_A]: 'EA' } } });
+    const u = userEvent.setup();
+    await u.clear(qty(1));
+    await u.type(qty(1), '9');
+    await u.click(saveLine(1));
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, false))).toBeInTheDocument();
+    expect((qty(1) as HTMLInputElement).value).toBe('9');
+    first.unmount();
+    vi.unstubAllGlobals();
+    route({ [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x'), [`GET ${O}`]: json(200, draft()), [`GET ${O}/lines`]: json(500, {}) });
+    showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1], units: { [ITEM_C]: 'BOX', [ITEM_A]: 'EA' } } });
+    await u.clear(qty(1));
+    await u.type(qty(1), '9');
+    await u.click(saveLine(1));
+    expect(await screen.findByText(EDIT_SALES_LINE.lineGone(1, false))).toBeInTheDocument();
   });
 });

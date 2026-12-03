@@ -279,4 +279,9 @@ export interface SalesItemChoice {
 export const SALES_ORDER_LINE_REFUSAL = {
   lineArchived: 'sales_order_line.is_archived',
   numberRace: 'sales_order_line.line_number_is_unique_per_order',
+  /** S-4b2 (Restore line): the line is live, so there is nothing to restore. */
+  lineNotArchived: 'sales_order_line.is_not_archived',
+  numberTaken: 'sales_order_line.line_number_is_taken_by_a_live_line',
+  keyTaken: 'sales_order_line.retry_key_is_held_by_a_live_line',
+  restoreTotal: 'sales_order.total_would_exceed_the_limit_on_restore',
 } as const;

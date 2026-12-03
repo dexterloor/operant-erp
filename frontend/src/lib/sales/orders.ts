@@ -119,6 +119,22 @@ export async function loadSalesOrderLinesWithUnits(read: Read, orderId: string, 
 }
 
 /**
+ * S-4b2: a live draft's DELETED lines (`ListSalesOrderLines?archived=true`), unpaged like the live read (a non-null cursor is a
+ * server error), then each distinct item's unit, read only for ids missing from `known` (the live lines' units: the deleted
+ * join runs after the live one). Read only while the page shows Deleted lines (`canRestoreLine`, a live draft, the live lines
+ * readable). A failure of either read is the Deleted lines section's own failed state; it never throws the page.
+ */
+export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal, known?: ItemUnits): Promise<OrderLinesLoad> {
+  const a = await read('ListSalesOrderLines', { params: { id: orderId }, query: new URLSearchParams({ archived: 'true' }), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isSalesOrderLine) || (body?.next_cursor !== undefined && body.next_cursor !== null)) return { kind: 'server-error' };
+  const units = await loadItemUnits(read, items.map((line) => line.inventory_item.id), signal, known);
+  return units.kind === 'ok' ? { kind: 'ok', lines: items, units: units.units } : units;
+}
+
+/**
  * The address names the view (IA TB-9): exactly `?archived=true` is the Archived view (and wins over a `status`, which the
  * address writer never writes beside it); otherwise `?status=` naming a served segment opens that segment, and anything
  * else opens the default one (Open).

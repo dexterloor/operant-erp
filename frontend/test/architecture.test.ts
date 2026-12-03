@@ -335,7 +335,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // `salesOrderSave` only (with P1). sales_order.is_archived appears twice: SALES_ORDER_REFUSAL.archived repeats FULFILMENT_REFUSAL.orderArchived's code (the list is compared in source order).
   // Sales S-4b1 (s4b-fe-lead-confirms.md F-2 item 17, G-14): the line writes' two rules, `SALES_ORDER_LINE_REFUSAL`, compared in
   // lib/sales/wired.ts `salesOrderLineSave` (lineArchived) and `salesOrderLineCreate` (numberRace, served with P1) only.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order'],
+  // Sales S-4b2 (F-3 item 7, G-14): Restore line's four rules, in source order.
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */

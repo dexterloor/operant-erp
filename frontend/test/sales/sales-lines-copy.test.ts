@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADD_SALES_LINE, EDIT_SALES_LINE, SALES_ITEM_CHOICES, SALES_ORDER_HEADER, SALES_ORDER_LINES } from '@/copy/sales';
+import { ADD_SALES_LINE, DELETE_SALES_LINE, EDIT_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES, SALES_ORDER_HEADER, SALES_ORDER_LINES } from '@/copy/sales';
 
 // Sales S-4b1's line copy reads as UX wrote it (s4b-ux-copy.md Revision 1 — FINAL F-3, F-5, and "Final-check fixes applied":
 // keys 54c, 56, 56b, 57–59, 59b, 59c). Every literal is pinned exactly; the words are UX's, so a change here is a UX change.
-// T-34 (scoped by UX to S-4b1's LINE copy only: ADD_SALES_LINE, EDIT_SALES_LINE, the three SALES_ORDER_LINES additions and
-// 54c): no "Deleted lines", no "restored from", and `lineGone` takes one argument (S-4b2 replaces it).
+// S-4b2 (keys 56–60, 59c; F-4): DELETE_SALES_LINE, RESTORE_SALES_LINE, Deleted lines (key 60), `itemNote`, and `lineGone`'s
+// two-argument form (it replaced S-4b1's one-argument form, whose T-34 pin moved here as T-34b's copy half).
 
 const SALES_FILE = join(process.cwd(), 'src', 'copy', 'sales.ts');
 
@@ -16,7 +16,8 @@ function strings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (typeof value === 'function') {
     const f = value as (...a: unknown[]) => unknown;
-    return [strings(f(3, 'SKU-C', 'S3')), strings(f('SKU-C', 'Crates', 'S3'))].flat();
+    // Both boolean branches of `restorable` (F-5: "functions called with sample arguments, both boolean branches").
+    return [strings(f(3, 'SKU-C', true)), strings(f(3, 'SKU-C', false)), strings(f(3, false)), strings(f(3, true)), strings(f('SKU-C', 'Crates', 'S3'))].flat();
   }
   if (value !== null && typeof value === 'object') return Object.values(value).flatMap(strings);
   return [];
@@ -71,11 +72,13 @@ describe('S-4b1 line copy reads as written', () => {
     expect(EDIT_SALES_LINE.saved(2)).toBe('Line 2 was saved.');
     expect(EDIT_SALES_LINE.savedListStale(2)).toBe("Line 2 was saved. We couldn't load this order again, so the total may be out of date.");
     expect(EDIT_SALES_LINE.interrupted(2)).toBe("We can't tell whether your changes to line 2 were saved. Press Save line to try again.");
-    expect(EDIT_SALES_LINE.lineGone(2)).toBe("Line 2 has been deleted, so your changes weren't saved.");
+    expect(EDIT_SALES_LINE.lineGone(2, false)).toBe("Line 2 has been deleted, so your changes weren't saved.");
+    expect(EDIT_SALES_LINE.lineGone(2, true)).toBe("Line 2 has been deleted, so your changes weren't saved. It can be restored from Deleted lines.");
+    expect(EDIT_SALES_LINE.itemNote).toBe('To change the item on a line, delete the line and add a new one.');
     expect(EDIT_SALES_LINE.lineChanged(2)).toBe(
       "Line 2 was deleted and restored somewhere else while you were editing it, so your changes weren't saved. What you typed is still in its boxes.",
     );
-    expect(Object.keys(EDIT_SALES_LINE)).toHaveLength(9);
+    expect(Object.keys(EDIT_SALES_LINE)).toHaveLength(10);
   });
 
   it('SALES_ITEM_CHOICES (key 56b)', () => {
@@ -117,7 +120,7 @@ describe('S-4b1 line copy reads as written', () => {
     const source = readFileSync(SALES_FILE, 'utf8');
     const lines = source.split('\n');
     expect(lines).toContain(
-      "// Sales S-4b1: adding and editing a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, SALES_ITEM_CHOICES; SALES_ORDER_LINES additions; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56, 56b, 57–59, 59b, 59c).",
+      "// Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).",
     );
     expect(lines).toContain(
       '// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b). Every other refusal, and every served sentence that carries a quantity, is said in these words.',
@@ -170,12 +173,64 @@ describe('S-4b1 line copy rules', () => {
     expect(ADD_SALES_LINE.earlierAdded).toContain('still in the row with Add line');
   });
 
-  it('T-34 — no "Deleted lines" and no "restored from" in S-4b1’s line copy; lineGone takes one argument (mut: ship the two-argument lineGone → red)', () => {
-    for (const s of lineCopy) {
-      expect(s, s).not.toContain('Deleted lines');
-      expect(s, s).not.toContain('restored from');
-    }
-    expect(EDIT_SALES_LINE.lineGone.length).toBe(1);
-    expect('itemNote' in ADD_SALES_LINE || 'itemNote' in EDIT_SALES_LINE).toBe(false);
+  it('T-34b (copy half) — lineGone takes two arguments; its restore clause only on true; restorable=false names no Deleted lines (mut: ship the one-argument lineGone → red)', () => {
+    expect(EDIT_SALES_LINE.lineGone.length).toBe(2);
+    expect(EDIT_SALES_LINE.lineGone(3, false)).not.toContain('Deleted lines');
+    expect(EDIT_SALES_LINE.lineGone(3, true)).toContain('Deleted lines');
+    expect(DELETE_SALES_LINE.after(3, 'SKU-C', false)).not.toContain('Deleted lines');
+    expect(DELETE_SALES_LINE.alreadyDeleted(3, 'SKU-C', false)).not.toContain('Deleted lines');
   });
 });
+
+describe('S-4b2 line copy reads as written (F-4)', () => {
+  it('DELETE_SALES_LINE (key 59, 59c)', () => {
+    expect(DELETE_SALES_LINE.action).toBe('Delete');
+    expect(DELETE_SALES_LINE.deleteName(3)).toBe('Delete line 3');
+    expect(DELETE_SALES_LINE.after(3, 'SKU-C', true)).toBe('Line 3 (SKU-C) was deleted. It can be restored from Deleted lines.');
+    expect(DELETE_SALES_LINE.after(3, 'SKU-C', false)).toBe('Line 3 (SKU-C) was deleted.');
+    expect(DELETE_SALES_LINE.afterListStale(3, 'SKU-C')).toBe("Line 3 (SKU-C) was deleted. We couldn't load this order again, so its lines and total may be out of date.");
+    expect(DELETE_SALES_LINE.alreadyDeleted(3, 'SKU-C', true)).toBe('Line 3 (SKU-C) was already deleted. It can be restored from Deleted lines.');
+    expect(DELETE_SALES_LINE.alreadyDeleted(3, 'SKU-C', false)).toBe('Line 3 (SKU-C) was already deleted.');
+    expect(DELETE_SALES_LINE.alreadyDeletedListStale(3, 'SKU-C')).toBe("Line 3 (SKU-C) was already deleted. We couldn't load this order again, so its lines and total may be out of date.");
+    expect(DELETE_SALES_LINE.lineChanged(3, 'SKU-C')).toBe("Line 3 (SKU-C) was deleted and restored somewhere else just now, so it's still on this order. Press Delete again to delete it.");
+    expect(DELETE_SALES_LINE.interrupted(3)).toBe("We can't tell whether line 3 was deleted. Press Delete to try again.");
+    expect(Object.keys(DELETE_SALES_LINE)).toHaveLength(8);
+  });
+
+  it('RESTORE_SALES_LINE (key 59)', () => {
+    expect(RESTORE_SALES_LINE.action).toBe('Restore');
+    expect(RESTORE_SALES_LINE.name(3, 'SKU-C')).toBe('Restore line 3 (SKU-C)');
+    expect(RESTORE_SALES_LINE.after(3, 'SKU-C')).toBe('Line 3 (SKU-C) was restored and counts in the total again.');
+    expect(RESTORE_SALES_LINE.afterListStale(3, 'SKU-C')).toBe("Line 3 (SKU-C) was restored. We couldn't load this order again, so its lines and total may be out of date.");
+    expect(RESTORE_SALES_LINE.alreadyRestored(3, 'SKU-C')).toBe('Line 3 (SKU-C) was already restored.');
+    expect(RESTORE_SALES_LINE.alreadyRestoredListStale(3, 'SKU-C')).toBe("Line 3 (SKU-C) was already restored. We couldn't load this order again, so its lines and total may be out of date.");
+    expect(RESTORE_SALES_LINE.interrupted(3, 'SKU-C')).toBe("We can't tell whether line 3 (SKU-C) was restored. Press Restore to try again.");
+    expect(RESTORE_SALES_LINE.numberTaken(2, 'SKU-C')).toBe("Line 2 (SKU-C) can't be restored, because another line now has number 2. Delete that line first, or add SKU-C again as a new line.");
+    expect(RESTORE_SALES_LINE.keyTaken(2, 'SKU-C')).toBe("Line 2 (SKU-C) can't be restored, because another line on this order came from the same attempt to add it. Check this order's lines before you add SKU-C again.");
+    expect(RESTORE_SALES_LINE.totalTooLarge(2, 'SKU-C')).toBe("Line 2 (SKU-C) can't be restored, because the order's total would then be too large to store. Lower another line's quantity or unit price first.");
+    expect(Object.keys(RESTORE_SALES_LINE)).toHaveLength(10);
+  });
+
+  it('key 60: the Deleted lines section', () => {
+    expect(SALES_ORDER_LINES.deletedLines).toBe('Deleted lines');
+    expect(SALES_ORDER_LINES.deletedLinesEmpty).toBe('No deleted lines.');
+    expect(SALES_ORDER_LINES.deletedLinesNote).toBe("Lines deleted from this draft can be restored while it's still a draft.");
+    expect(SALES_ORDER_LINES.deletedLinesLoadFailed).toBe("This draft's deleted lines couldn't be loaded.");
+  });
+
+  it('rules: no "archived"/"retry key" in Delete or Restore; no reload in their interrupted; names contain visible text; numberTaken and keyTaken say "another line", never "newer" or "above"', () => {
+    for (const s of [...strings(DELETE_SALES_LINE), ...strings(RESTORE_SALES_LINE)]) {
+      expect(s, s).not.toMatch(/archived/i);
+      expect(s, s).not.toMatch(/retry key|idempotency/i);
+    }
+    expect(DELETE_SALES_LINE.interrupted(3)).not.toMatch(/reload/i);
+    expect(RESTORE_SALES_LINE.interrupted(3, 'SKU-C')).not.toMatch(/reload/i);
+    expect(DELETE_SALES_LINE.deleteName(3)).toContain(DELETE_SALES_LINE.action);
+    expect(RESTORE_SALES_LINE.name(3, 'SKU-C')).toContain(RESTORE_SALES_LINE.action);
+    for (const s of [RESTORE_SALES_LINE.numberTaken(2, 'SKU-C'), RESTORE_SALES_LINE.keyTaken(2, 'SKU-C')]) {
+      expect(s).toContain('another line');
+      expect(s).not.toMatch(/newer|above/);
+    }
+  });
+});
+

@@ -283,6 +283,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.edit'],
     },
   },
+  DeleteSalesOrderLine: {
+    method: 'DELETE',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   DeleteStorageLocation: {
     method: 'DELETE',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -711,6 +721,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['role.delete'],
+    },
+  },
+  RestoreSalesOrderLine: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}/restoration',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
     },
   },
   RestoreStorageLocation: {
