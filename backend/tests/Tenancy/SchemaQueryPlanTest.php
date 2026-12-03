@@ -23,6 +23,7 @@ use App\Modules\Purchasing\Application\ItemPurchaseLinesAnswer;
 use App\Modules\Purchasing\Application\PurchaseOrderListCriteria;
 use App\Modules\Purchasing\Application\PurchaseOrderReader;
 use App\Modules\Purchasing\Application\PurchaseOrderViews;
+use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Application\WarehouseOpenPurchaseOrdersCount;
 use App\Modules\Sales\Application\ItemSalesLinesAnswer;
 use App\Modules\Sales\Application\PickQueueCriteria;
@@ -863,6 +864,69 @@ final class SchemaQueryPlanTest extends TenancyTestCase
         $this->assertPlan('Inventory — does any row name this item (UpdateItem unit rule, BK-24)', $plan, $index);
         self::assertMatchesRegularExpression('/Index Cond:[^\n]*inventory_item_id = /', $plan,
             "The item is not an index condition, so every row of the workspace is read:\n$plan");
+    }
+
+    /**
+     * **BK-36's two supplier-move probes each seek their own partial index** (`Version20261203000100`; `docs/design/bk7-bk36/
+     * red.md` FL-2; DATA's bar, `confirms.md` D-1). The statements are `PurchaseOrderWriter`'s public constants, never a
+     * transcription. **No planner accommodation:** this test seeds lines into both tenants' orders — four per order, none on
+     * orders whose number ends in 0, the first two deleted on orders whose number ends in 5 — and ANALYZEs, so a sequential
+     * scan is a real alternative the planner turns down. Probed on a line-less order of tenant A (the probe's worst case: it
+     * must prove an absence). Asserted, per probe: the named index, `tenant_id` and `purchase_order_id` both `Index Cond`
+     * (the tenant from RLS), no `Filter` on `purchase_order_id`; and, from the catalogue, that the new index is still partial
+     * on deleted rows — a non-partial index under the same name would still serve probe two, so the plan alone cannot see
+     * its `WHERE` removed.
+     *
+     * **Mutations, run (2026-12-03, migration executed down/up):** the index dropped → red (probe two becomes a bitmap scan
+     * of `purchase_order_line_tenant_item_all_idx`, filtered); its `WHERE` removed → red, first on probe ONE, which the
+     * planner moved onto the now non-partial index (`Filter: (deleted_at IS NULL)`). That first red depends on a planner
+     * choice, so the catalogue assertion stays as the backstop that does not.
+     */
+    #[Test]
+    public function theSupplierMoveLineProbesUseTheirPartialIndexes(): void
+    {
+        $this->seedWorld();
+        foreach ([self::TENANT_A, self::TENANT_B] as $tenant) {
+            $this->tenantContext()->run($tenant, function () use ($tenant): void {
+                $this->app()->executeStatement(<<<'SQL'
+                    INSERT INTO purchase_order_line
+                        (id, tenant_id, purchase_order_id, inventory_item_id, line_number, quantity_ordered, unit_cost, lead_time_days, deleted_at)
+                    SELECT gen_random_uuid(), ?::uuid, po.id, (SELECT id FROM inventory_item ORDER BY sku LIMIT 1), l, 1, 1, 7,
+                           CASE WHEN po.order_number LIKE '%5' AND l <= 2 THEN now() END
+                      FROM purchase_order po CROSS JOIN generate_series(1, 4) l
+                     WHERE po.order_number NOT LIKE '%0'
+                    SQL, [$tenant]);
+            });
+        }
+        $this->owner()->executeStatement('ANALYZE purchase_order_line');
+
+        $lineless = $this->tenantContext()->run(self::TENANT_A, fn (): string => (string) $this->app()->fetchOne(
+            "SELECT id FROM purchase_order WHERE order_number LIKE '%0' ORDER BY order_number LIMIT 1"));
+        // Per tenant: nine orders in ten carry four lines; one in ten (number ending in 5) has two of them deleted.
+        // Read per tenant, through RLS: the owner sees no row of a forced-RLS table outside a tenant context.
+        foreach ([self::TENANT_A, self::TENANT_B] as $tenant) {
+            $counts = $this->tenantContext()->run($tenant, fn (): array => (array) $this->app()->fetchAssociative(
+                'SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS live, count(*) FILTER (WHERE deleted_at IS NOT NULL) AS deleted FROM purchase_order_line'));
+            self::assertSame(['live' => self::ORDERS / 10 * 9 * 4 - self::ORDERS / 10 * 2, 'deleted' => self::ORDERS / 10 * 2],
+                array_map(intval(...), $counts), 'The seed did not produce the lines this plan is measured against.');
+        }
+
+        foreach ([
+            'live' => [PurchaseOrderWriter::LIVE_LINE_PROBE, 'purchase_order_line_unique'],
+            'deleted' => [PurchaseOrderWriter::DELETED_LINE_PROBE, 'purchase_order_line_tenant_order_deleted_idx'],
+        ] as $which => [$statement, $index]) {
+            $plan = $this->plan($statement, [$lineless]);
+            $this->assertPlan('Purchasing — has this draft had a '.$which.' line (UpdatePurchaseOrder supplier move, BK-36)', $plan, $index);
+            self::assertMatchesRegularExpression(
+                '/Index (?:Only )?Scan using '.$index.' on purchase_order_line\b[^\n]*\n\s+Index Cond: \(\(tenant_id = [^\n]*\bAND \(purchase_order_id = /',
+                $plan, "The $which probe does not seek $index on (tenant_id, purchase_order_id):\n$plan");
+            self::assertDoesNotMatchRegularExpression('/Filter:[^\n]*purchase_order_id/', $plan,
+                "The $which probe filters on the order after reading, so it is not sought:\n$plan");
+        }
+
+        self::assertStringEndsWith('WHERE (deleted_at IS NOT NULL)', (string) $this->owner()->fetchOne(
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'purchase_order_line_tenant_order_deleted_idx'"),
+            'purchase_order_line_tenant_order_deleted_idx is no longer partial on deleted lines: it now indexes every line.');
     }
 
     /** @param list<string> $statuses */

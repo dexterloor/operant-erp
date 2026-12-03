@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\Purchasing\Application\PurchaseOrderRowLock;
+use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrderLine;
 use App\Modules\Purchasing\Infrastructure\OrmPurchaseOrderReceiptStatus;
@@ -254,6 +255,41 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
         $this->assertOrderStatus($draft['order'], PurchaseOrder::STATUS_ORDERED);
         self::assertSame($before, $this->contentOf($draft['order']),
             'A refused write changed the order or its lines.');
+    }
+
+    /**
+     * **BK-36 — a supplier move waits for a line create on the same draft, then is refused.** A holds the order's lock and adds
+     * the draft's first line (what `insertLineInside()` does under `CreatePurchaseOrderLine`). The request moves the draft to
+     * ANOTHER live supplier, so it reaches the line probes (`docs/design/bk7-bk36/red.md` FL-1: the probes run only when the
+     * submitted supplier differs). It must wait on the order lock, then see A's line and answer
+     * `purchase_order.supplier_is_fixed_once_lines_exist`, the order still on its supplier.
+     *
+     * Without the lock first, the request reads no line (A has not committed), passes, waits only at its own `UPDATE`, then
+     * moves the draft: 200, and A's line — checked against the old supplier's catalogue — sits on an order of a supplier that
+     * was never asked. **Mutation, run:** the line probes moved above `PurchaseOrderRowLock::holdInside()` in
+     * `PurchaseOrderWriter::update()` → red here (200). The position check (`theOrderRowLockIsTheFirstStatementToTouchTheOrder`)
+     * stays green under it: its `UpdatePurchaseOrder` case sends only `expected_at`, which never reaches the probes (RED L-3).
+     */
+    #[Test]
+    public function aSupplierMoveWaitsForALineCreateAndThenRefuses(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001', $this->seedPrincipal(self::TENANT_A, []));
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+        $line = Uuid::v4()->toRfc4122();
+
+        $holder = $this->raceAgainstAHolder($draft['order'], before: [
+            [<<<'SQL'
+                INSERT INTO purchase_order_line
+                    (id, tenant_id, purchase_order_id, inventory_item_id, line_number, quantity_ordered, unit_cost, lead_time_days)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 1, 1, 1, 7)
+                SQL, [$line, self::TENANT_A, $draft['order'], $draft['item']]],
+        ], request: fn () => $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $other]));
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(PurchaseOrderWriter::SUPPLIER_FIXED_RULE, $this->json()['rule']);
+        self::assertSame([['supplier_id' => $draft['supplier']]], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT supplier_id FROM purchase_order WHERE id = ?::uuid', [$draft['order']]), 'The refused move still moved the order.');
     }
 
     /**
