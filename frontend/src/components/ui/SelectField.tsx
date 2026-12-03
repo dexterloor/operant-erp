@@ -20,7 +20,8 @@ export interface SelectFieldProps {
   error?: string | undefined;
   /**
    * The unselected state: a first `<option value="">` with this prompt and NO `disabled` attribute (no preselection for
-   * a required picker). Absent, the select has no empty option.
+   * a required picker). Absent, the select has no empty option. Sales S-4a: the empty option may instead be a value-less keep
+   * (Keep this address), when the field already holds a copy and `''` means 'not changed'.
    */
   prompt?: string;
   /**

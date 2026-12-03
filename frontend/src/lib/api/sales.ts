@@ -1,6 +1,6 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
 // (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment), and from S-2 `SalesOrder` and
-// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
 // them (R14-4, PC-9). Sales S-2 reads the orders and their lines, which DO carry money (a total, a unit price), rendered
@@ -219,4 +219,28 @@ export interface SalesWarehouseChoice {
 export const SALES_ORDER_CREATE_REFUSAL = {
   numberRace: 'sales_order.order_number_is_unique_per_workspace',
   numbersExhausted: 'sales_order.number_series_is_exhausted',
+} as const;
+
+// ---- Sales S-4a: the draft order's header editor ----
+
+/**
+ * `UpdateSalesOrder`'s body (served `SalesOrder.UpdateSalesOrderInput.jsonMergePatch`, a merge patch of three uuid strings,
+ * `additionalProperties: false`). The editor sends only the changed members (`changedFields`); the kept ship-to copy is never
+ * sent, neither as `''` nor as `null` (s4a-fe-lead-confirms.md D-8).
+ */
+export interface UpdateSalesOrderInput {
+  customer_id?: string;
+  ship_to_address_id?: string;
+  warehouse_id?: string;
+}
+
+/**
+ * The `UpdateSalesOrder` refusal rules the Save compares (s4a-ux-copy.md Revision 1 — FINAL F-E; s4a-fe-lead-confirms.md
+ * D-3), chosen by code, never by text, and only after the re-read: a failed re-read turns either into the changed-since
+ * sentence. `archived` repeats `FULFILMENT_REFUSAL.orderArchived`'s served code on purpose (two names, one code). The
+ * platform's contention rule is compared through `PLATFORM_REFUSAL`.
+ */
+export const SALES_ORDER_REFUSAL = {
+  notDraft: 'sales_order.is_editable_only_while_draft',
+  archived: 'sales_order.is_archived',
 } as const;

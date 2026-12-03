@@ -1,4 +1,4 @@
-import type { PickList } from '../api/sales';
+import type { PickList, SalesOrder, UpdateSalesOrderInput } from '../api/sales';
 import type { Forbidden, NotFound, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
@@ -141,3 +141,50 @@ export type NewSalesOrderResult =
   | Unreachable
   | ServerError;
 export type NewSalesOrderAction = (values: NewSalesOrderValues) => Promise<NewSalesOrderResult>;
+
+// ---- Sales S-4a: the draft order's header editor (s4a-fe-lead-confirms.md Revision 1 — FINAL; s4a-ux-copy.md Revision 1 —
+// FINAL F-A…F-E) ----
+
+/**
+ * The editor's gate set (D-1): the write, then the three reads its fields need (S-3's create page uses the same reads). The
+ * order page checks it only after ORDER_GATES passed and the first GetSalesOrder read says the order is a live draft. A
+ * viewer failing it gets the S-2 read-only page, with no ST-4b (the editor is an extra on a page the viewer may already see).
+ */
+export const ORDER_EDIT_GATES = ['UpdateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses'] as const;
+
+/** The editor's three fields in screen order after Customer (a 422's focus goes to the first refused: Change, Ship to, Warehouse). */
+export const ORDER_HEADER_FIELDS = ['customer_id', 'ship_to_address_id', 'warehouse_id'] as const satisfies readonly (keyof UpdateSalesOrderInput & string)[];
+export type OrderHeaderField = (typeof ORDER_HEADER_FIELDS)[number];
+/** What the editor hands to Save: only the changed members (`changedFields`), never the kept ship-to copy (D-8). */
+export type OrderHeaderChange = Pick<UpdateSalesOrderInput, OrderHeaderField>;
+
+/**
+ * One field a 422 refused, for a field the Save SENT (D-9; F-D): `unknown_reference` (the field's "gone" sentence), or
+ * `required` at `/ship_to_address_id` when the body held `customer_id` (the server's rule; unreachable behind the client check).
+ */
+export interface RefusedHeaderField {
+  field: OrderHeaderField;
+  code: 'unknown_reference' | 'required';
+}
+
+/**
+ * The answer to one press of Save (F-D, F-E; D-3, D-9). `saved` carries the 200 body (the page already committed the re-read,
+ * or the body with its lines read again). `invalid` names the refused sent fields in field order; `formErrors` is set only
+ * by a violation that names no field (a violation at an UNSENT field is dropped and sets nothing). `refused`: the editor's
+ * banner under Not saved, choices kept — the served contention sentence, or `null` (REFUSED_WITHOUT_MESSAGE). After a 409:
+ * `no-longer-draft` (a live non-draft reading, committed), `deleted-elsewhere` (a deleted reading, committed, whatever the
+ * rule), `changed-since-loaded` (the not-draft or archived rule with a failed re-read; key 45 shows too).
+ */
+export type SalesOrderSaveResult =
+  | { kind: 'saved'; order: SalesOrder }
+  | { kind: 'invalid'; fields: RefusedHeaderField[]; formErrors: boolean }
+  | { kind: 'refused'; message: string | null }
+  | { kind: 'no-longer-draft'; order: SalesOrder }
+  | { kind: 'deleted-elsewhere'; order: SalesOrder }
+  | { kind: 'changed-since-loaded' }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SalesOrderSaveAction = (changes: OrderHeaderChange) => Promise<SalesOrderSaveResult>;

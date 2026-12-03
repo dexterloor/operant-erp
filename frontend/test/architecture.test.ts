@@ -331,7 +331,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Sales S-3 (s3-s2c-ux-copy.md Revision 1 — FINAL F-3): Create sales order's two shown rules, `SALES_ORDER_CREATE_REFUSAL`,
   // compared in lib/sales/wired.ts `salesOrderCreate` only (with P1); their served sentences are shown, every other refusal
   // is the generic sentence.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted'],
+  // Sales S-4a (s4a-ux-copy.md F-E): the Save's two stale rules, `SALES_ORDER_REFUSAL`, compared in lib/sales/wired.ts
+  // `salesOrderSave` only (with P1). sales_order.is_archived appears twice: SALES_ORDER_REFUSAL.archived repeats FULFILMENT_REFUSAL.orderArchived's code (the list is compared in source order).
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -446,7 +448,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-3 added: components/customers/CustomerCreateForm.tsx (New customer's form).
   // Sales S-1b added: components/sales/FulfilForm.tsx (the Ship form).
   // Sales S-3 added: components/sales/NewSalesOrderForm.tsx (New sales order's form).
-  'src/components': 83,
+  // Sales S-4a added: components/sales/OrderHeaderForm.tsx (the draft order's header editor).
+  'src/components': 84,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -485,10 +488,12 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
   // Sales S-2 (L-1) added: orders.ts (ListSalesOrders, GetSalesOrder, ListSalesOrderLines; outside load.ts, R14-4).
   // Sales S-3 added no file: the create page's three choice loaders are in orders.ts, Create sales order in wired.ts.
+  // Sales S-4a added no file: the save is in wired.ts, the lines-with-units read in orders.ts.
   'src/lib/sales': 5,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
-  'src/components/sales': 2,
+  // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
+  'src/components/sales': 3,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -581,7 +586,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-2 added: app/(app)/sales-orders/{page,SalesOrdersList,SalesOrderStates}.tsx and
   // app/(app)/sales-orders/[id]/{page,SalesOrderPage,LinesSection,not-found}.tsx (SalesOrder.module.css is not counted).
   // Sales S-3 added: app/(app)/sales-orders/new/{page,NewSalesOrderPage}.tsx.
-  'src/app': 127,
+  // Sales S-4a added: app/(app)/sales-orders/CustomerChoiceList.tsx (S-3's customer choice list, moved out of new/ and shared).
+  'src/app': 128,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1952,6 +1958,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/sales/FulfilForm.tsx',
       // Sales S-3 (G-F2 row): the create page's form (its customer dialog is a sibling after it, never in it).
       'src/components/sales/NewSalesOrderForm.tsx',
+      // Sales S-4a (G-F2 row): the draft order's header editor (its customer dialog is a sibling after it, never in it).
+      'src/components/sales/OrderHeaderForm.tsx',
       // Suppliers S-5 (G-F2 row): Add to catalogue's dialog is a <form> (its item list sits before it, never in it).
       'src/components/suppliers/AddEntryForm.tsx',
       // Suppliers S-4 (G-F2 row): the catalogue entry's Edit dialog is a <form>, so it joins here.
@@ -2504,9 +2512,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // orders.ts (counted by EXPECTED_COUNTS) and the sales-order route dir gains the list's 3 files and the order page's 4
     // → 13; the list, the order page and its lines (a served total, served quantities and prices) are in the control.
     // Sales S-3: the sales-order route dir gains new/{page,NewSalesOrderPage}.tsx → 15; components/sales gains
-    // NewSalesOrderForm.tsx (counted by EXPECTED_COUNTS). The form and its page are in the control.
+    // NewSalesOrderForm.tsx (counted by EXPECTED_COUNTS). The form and its page are in the control. Sales S-4a: the
+    // sales-order route dir gains CustomerChoiceList.tsx → 16; components/sales gains OrderHeaderForm.tsx (counted by
+    // EXPECTED_COUNTS).
     expect(files).toEqual(expect.arrayContaining(['src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 15);
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 16);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -5824,6 +5834,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/pick-queue/PickQueueList.tsx',
       'src/app/(app)/pick-queue/PickQueueStates.tsx',
       'src/app/(app)/pick-queue/page.tsx',
+      // Sales S-4a: S-3's customer choice list, moved to the folder root and shared by new/ and [id]/.
+      'src/app/(app)/sales-orders/CustomerChoiceList.tsx',
       // Sales S-2: the list and the order page (L-11: they land together).
       'src/app/(app)/sales-orders/SalesOrderStates.tsx',
       'src/app/(app)/sales-orders/SalesOrdersList.tsx',
@@ -5843,6 +5855,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/sales-orders/page.tsx',
       'src/components/sales/FulfilForm.tsx',
       'src/components/sales/NewSalesOrderForm.tsx',
+      // Sales S-4a: the draft order's header editor.
+      'src/components/sales/OrderHeaderForm.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
       'src/lib/sales/load.ts',

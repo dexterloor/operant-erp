@@ -4,11 +4,13 @@
 // entry names its key. Sales S-1a: the pick queue (`/pick-queue`) and one order's pick list (`/sales-orders/[id]/fulfil`).
 // Sales S-1b: Ship from that pick list, for a viewer the server lets ship (`FULFIL` keys 20b–31 and the form's labels).
 // Sales S-2: the sales orders list (`/sales-orders`) and the read-only order page (`/sales-orders/[id]`), from s2-ux-copy.md
-// Revision 1 — FINAL (keys 33–44 and 42b; key 45 waits for S-4a).
+// Revision 1 — FINAL (keys 33–44 and 42b; key 45 arrives with S-4a).
 // Sales S-2c: the customer is `{code} — {name}` on every sales screen (salesCustomerRef; s3-s2c-ux-copy.md §3, BK-48),
 // superseding N-11 (name only).
 // Sales S-3: the new sales order page (`/sales-orders/new`: NEW_SALES_ORDER, CUSTOMER_CHOICES) and the list's create action
 // (`newOrder`, `createOrder`, `noneYet` final, `emptyDraft` S-3 form), from s3-s2c-ux-copy.md Revision 1 — FINAL (keys 38, 46–52, 52b).
+// Sales S-4a: a draft order's header editor on its own page (SALES_ORDER_PAGE editor keys, key 45; SALES_ORDER_HEADER), from
+// sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages). From S-1b (s1b final RED L-8)
@@ -307,8 +309,8 @@ export const SALES_ORDERS_PAGING = {
 } as const;
 
 /**
- * `SALES_ORDER_PAGE` (`/sales-orders/[id]`, read-only in S-2): S-2 keys 40–42, 42b and 44. ST-4b uses
- * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes are S-2's forms: none names an action.
+ * `SALES_ORDER_PAGE` (`/sales-orders/[id]`; from S-4a a live draft's page is its editor, IA L-5): S-2 keys 40–42, 42b and 44; S-4a keys 45 and 53. ST-4b uses
+ * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes name no action; draftNote is S-4a's form.
  */
 export const SALES_ORDER_PAGE = {
   /** Key 40 `title(number, code, name)`: h1 and `<title>` (S-2c). */
@@ -330,8 +332,9 @@ export const SALES_ORDER_PAGE = {
   /**
    * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). `confirmedNote` covers
    * confirmed and partly shipped. S-4…S-6 replace them as actions ship.
+   * draftNote is the S-4a form (the PO-4a twin): Save ships here.
    */
-  draftNote: 'This is a draft.',
+  draftNote: 'This is a draft. It can be changed.',
   confirmedNote: "This order has been confirmed, so it can't be changed.",
   closedFulfilled: 'This order is closed: it was shipped in full.',
   closedCancelled: 'This order is closed: it was cancelled.',
@@ -345,6 +348,24 @@ export const SALES_ORDER_PAGE = {
   /** Key 44: the ST-9 banner on a deleted draft, "This draft was deleted on {date}." (DT-1). No button until S-6. */
   deletedBefore: 'This draft was deleted on ',
   deletedAfter: '.',
+  /** Key 53 `save` · `saveNothing` (Save's visible reason while nothing differs) · `saved(number)` (the page's status region, focus on the h1). */
+  save: 'Save',
+  saveNothing: 'Nothing to save.',
+  saved: (number: string) => `${number} was saved.`,
+  /** Key 53 `interrupted(number)`: a Save whose answer was lost (purchasing twin). */
+  interrupted: (number: string) => `We can't tell whether your changes to ${number} were saved. Reload the page to check.`,
+  /**
+   * Key 53 `noLongerDraft(number, status)`: after any refused Save whose re-read finds a live order that is not a draft (R4
+   * replacement); the page then shows that reading. `status` is spoken from SALES_STATUS; an unknown one as served.
+   */
+  noLongerDraft: (number: string, status: string) =>
+    `${number} is no longer a draft: it's ${Object.hasOwn(SALES_STATUS, status) ? SALES_STATUS[status]!.spoken : status}, so it can't be changed.`,
+  /** Key 53 `changedSinceLoaded(number)`: a not-draft or deleted refusal whose re-read failed. */
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+  /** `deletedElsewhere(number)`: a refused Save whose re-read finds the draft deleted (key 44's banner shows). Never the served "archived". */
+  deletedElsewhere: (number: string) => `${number} has been deleted, so it can't be changed.`,
+  /** Key 45 `rereadFailed`: the page's region error, with Retry, when a re-read after a Save (refused, or 200 under F-A (a)) did not answer. */
+  rereadFailed: "We couldn't load this sales order again, so what's shown may be out of date.",
 } as const;
 
 /**
@@ -369,6 +390,42 @@ export const SALES_ORDER_LINES = {
   /** Under the table, draft only (names no action). */
   totalNote: 'The total is worked out from the lines.',
   loadFailed: "This order's lines couldn't be loaded.",
+} as const;
+
+// ---- S-4a: the draft order's header editor (sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL) ----
+
+/**
+ * `SALES_ORDER_HEADER`: a live draft's header editor on `/sales-orders/[id]` (keys 54, 55, L-13), for a viewer passing
+ * UpdateSalesOrder, ListCustomers, ListCustomerAddresses and ListWarehouses. Labels, prompts, options and the dialog are
+ * NEW_SALES_ORDER's and CUSTOMER_CHOICES'. A refusal at a field is chosen by its pointer, only for a field the Save sent; none
+ * renders a served sentence.
+ */
+export const SALES_ORDER_HEADER = {
+  /** Customer's second hint (the first is NEW_SALES_ORDER.customerHint), tied to Change (key 54). */
+  customerChangeHint: "Changing the customer means choosing one of the new customer's shipping addresses too.",
+  /** Key 55: the read-only Currency field's note. */
+  currencyFixed: "The currency can't be changed after the order is created.",
+  /** L-13 / PO P-1: under Customer, tied to Change and Save, while the chosen customer's served currency differs from the order's. A warning, never a refusal. */
+  currencyDiffers: (customerCurrency: string, orderCurrency: string) => `This customer's currency is ${customerCurrency}, but the order stays in ${orderCurrency}: an order's currency can't be changed.`,
+  /** Ship to with the customer unchanged: the copy the order holds (no address id is served), then how it changes. */
+  shipToNow: (line: string, city: string, postalCode: string, countryCode: string) => `The order ships to ${line}, ${city} ${postalCode}, ${countryCode}.`,
+  shipToChangeHint: "It can be changed to another of the customer's shipping addresses. The order keeps a copy, so changing the customer's address later doesn't change this order.",
+  /** The select's first option: keep the copy (value '', not sent). */
+  shipToKeep: 'Keep this address',
+  /** Customer unchanged, none on file now; followed by NEW_SALES_ORDER.addShippingAddress (link) or .shippingAddressesWhere. */
+  noOtherShippingAddress: 'This customer has no shipping address on file now, so there is no other address of theirs to change to.',
+  /** Customer changed (unsaved): the copy is the previous customer's (key 54), then NEW_SALES_ORDER.shipToHint or .noShippingAddress. */
+  shipToCleared: "The order's address is the previous customer's, so it can't stay.",
+  /** Key 54, on Save (client; or a served `required` at /ship_to_address_id). A statement: the new customer may have none (H-1). */
+  shipToRequiredNewCustomer: "The order needs one of the new customer's shipping addresses.",
+  /** Rendered only while something differs; puts every field back to the order as last committed on the page. */
+  undo: 'Undo changes',
+  /** By pointer, for a field the Save sent (never the served text). Customer: the choice stays shown, focus on Change. */
+  customerGone: "The customer you chose has since been deleted, so the order can't use it. Press Change to choose another.",
+  /** The warehouse list is re-read once. */
+  warehouseGone: "The warehouse you chose has since been deleted, so the order can't use it.",
+  /** The customer's addresses are re-read once. */
+  addressGone: "The address you chose is no longer one of this customer's shipping addresses, so the order can't use it.",
 } as const;
 
 // ---- S-3: the new sales order page (s3-s2c-ux-copy.md Revision 1 — FINAL) ----

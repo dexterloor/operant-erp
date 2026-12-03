@@ -823,6 +823,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.edit'],
     },
   },
+  UpdateSalesOrder: {
+    method: 'PATCH',
+    template: '/api/v1/sales-orders/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   UpdateStorageLocation: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -966,6 +976,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   SalesOrder: ['archived_at', 'created_by', 'currency_code', 'customer', 'id', 'order_number', 'ordered_at', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'total_amount', 'warehouse'],
   'SalesOrder.CreateSalesOrderInput': ['currency_code', 'customer_id', 'lines', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.CreateSalesOrderInput.lines[]': ['inventory_item_id', 'quantity', 'unit_price'],
+  'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['customer_id', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.customer': ['code', 'id', 'name'],
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
   SodRowRef: ['half', 'id'],

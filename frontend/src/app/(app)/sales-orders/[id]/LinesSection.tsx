@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { RegionError } from '@/components/states/PageStates';
@@ -13,12 +13,10 @@ import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
-import { loadItemUnits } from '@/lib/sales/load';
-import { loadSalesOrderLines } from '@/lib/sales/orders';
+import { loadSalesOrderLinesWithUnits, type OrderLinesLoad } from '@/lib/sales/orders';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
-import type { OrderLinesLoad } from './SalesOrderPage';
 
 // The order page's lines, read-only (sales S-2; s2-ux-copy.md §3 key 43; sales-plan.md R1-6 "the unit join on lines").
 // Line · Item · Ordered · Shipped so far · Still to ship · Unit price ({currency}). Each quantity is `renderQuantity` then
@@ -29,6 +27,10 @@ import type { OrderLinesLoad } from './SalesOrderPage';
 // each distinct item's unit (R14-1's bounded join) in the browser, with the viewer's own session; it focuses the heading if
 // the Retry button took focus with it, then speaks the count (or the empty sentence). A 403 says which permission is
 // missing. The count is never spoken on first paint.
+// Sales S-4a (s4a-fe-lead-confirms.md F-1 D-2 3, M-2): the section shows the page's COMMITTED lines `{gen, value}` (the first
+// render's, a Save's re-read, key 45's Retry). Its own Retry reads through `loadSalesOrderLinesWithUnits` (the one browser
+// copy of the join) and records the page generation it was pressed under: its answer is shown, focused and announced only
+// while that generation is still the page's (purchasing's `retried.from === lines.gen`). A page commit always wins.
 
 /** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word. */
 function Qty({ served, unit }: { served: string; unit: string }) {
@@ -40,31 +42,36 @@ function Qty({ served, unit }: { served: string; unit: string }) {
   );
 }
 
-export function LinesSection({ orderId, status, currency, initial, announce }: { orderId: string; status: string; currency: string; initial: OrderLinesLoad; announce: (text: string) => void }) {
+export function LinesSection({ orderId, status, currency, lines, announce }: { orderId: string; status: string; currency: string; lines: { gen: number; value: OrderLinesLoad }; announce: (text: string) => void }) {
   const caller = useApiCaller();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const [shown, setShown] = useState<{ gen: number; value: OrderLinesLoad }>({ gen: 0, value: initial });
+  // The section's own Retry answer, kept only while it belongs to the page generation it was pressed under (derived: a newer
+  // commit from the page simply wins, and a Retry answer arriving after it is not shown).
+  const [retried, setRetried] = useState<{ from: number; gen: number; value: OrderLinesLoad } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  // The page generation on screen, read after the awaited Retry (a Save's re-read may have committed a newer one meanwhile).
+  const pageGen = useRef(lines.gen);
+  useLayoutEffect(() => {
+    pageGen.current = lines.gen;
+  }, [lines.gen]);
+  const ownRetry = retried !== null && retried.from === lines.gen ? retried : null;
   const draft = status === 'draft';
-  const v = shown.value;
+  const v = ownRetry !== null ? ownRetry.value : lines.value;
 
   const retry = async () => {
     if (retrying) return;
     announce('');
     setRetrying(true);
+    const from = lines.gen;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const l = await loadSalesOrderLines(readOf(caller), orderId, d.signal);
-    let next: OrderLinesLoad;
-    if (l.kind !== 'ok') next = l;
-    else {
-      const units = await loadItemUnits(readOf(caller), l.lines.map((line) => line.inventory_item.id), d.signal);
-      next = units.kind === 'ok' ? { kind: 'ok', lines: l.lines, units: units.units } : units;
-    }
+    const next = await loadSalesOrderLinesWithUnits(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     d.cancel();
     setRetrying(false);
     if (next.kind === 'session-ended') return;
-    flushSync(() => setShown((cur) => ({ gen: cur.gen + 1, value: next })));
+    // M-2: a page commit made while the Retry was out wins; this answer is not shown, focused or announced.
+    if (pageGen.current !== from) return;
+    flushSync(() => setRetried((cur) => ({ from, gen: (cur?.gen ?? 0) + 1, value: next })));
     // FE-D1: focus first (the Retry button is gone from under it, whatever the answer), then speak. A failure's own region
     // error takes focus itself (autoFocus); a 403 announces nothing new.
     if (focusWasLost()) heading.current?.focus();
@@ -85,7 +92,7 @@ export function LinesSection({ orderId, status, currency, initial, announce }: {
           {SALES_FORBIDDEN.after}
         </p>
       ) : v.kind !== 'ok' ? (
-        <RegionError key={`lines-${shown.gen}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={SALES_ORDER_LINES.loadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={shown.gen > 0} />
+        <RegionError key={`lines-${lines.gen}-${ownRetry?.gen ?? 0}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={SALES_ORDER_LINES.loadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={ownRetry !== null} />
       ) : v.lines.length === 0 ? (
         <p>{draft ? SALES_ORDER_LINES.empty : SALES_ORDER_LINES.emptyNotDraft}</p>
       ) : (
