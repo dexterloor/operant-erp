@@ -48,6 +48,9 @@ use Symfony\Component\Uid\Uuid;
 // BK-24 (items batch C3, `Version20261110000100`): "does any line, deleted ones included, name this item?" — the unit-in-use
 // check. Non-partial on purpose: the partial index above cannot answer a question with no `deleted_at` predicate.
 #[ORM\Index(name: 'purchase_order_line_tenant_item_all_idx', columns: ['tenant_id', 'inventory_item_id'])]
+// BK-36 (`Version20261203000100`): "has this draft ever had a line that is now deleted?" — the second of
+// `PurchaseOrderWriter`'s two supplier-move probes. Partial on DELETED rows: the live probe rides `purchase_order_line_unique`.
+#[ORM\Index(name: 'purchase_order_line_tenant_order_deleted_idx', columns: ['tenant_id', 'purchase_order_id'], options: ['where' => '(deleted_at IS NOT NULL)'])]
 class PurchaseOrderLine
 {
     #[ORM\Id]

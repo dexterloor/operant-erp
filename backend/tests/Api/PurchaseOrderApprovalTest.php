@@ -455,6 +455,10 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
      * (nothing reads `$order->getSupplier()`).
      *
      * **Mutation:** drop `s.deleted_at IS NULL` from the approval's supplier read; red here (200).
+     *
+     * **BK-36 (2026-12-03, RED M-2):** the sentence no longer offers "another supplier is chosen for it". `place()` refuses a
+     * line-less order first, so every order reaching this branch has a line, and BK-36 fixes such an order's supplier.
+     * **Mutation:** the old sentence put back in `PurchaseOrder::place()` → red here.
      */
     #[Test]
     public function anOrderWhoseSupplierWasArchivedAfterItWasRaisedCannotBeApproved(): void
@@ -471,7 +475,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
         self::assertSame('purchase_order.supplier_is_live', $this->json()['rule']);
-        self::assertSame('This order\'s supplier has been archived, so the order can\'t be placed. It can be placed once the supplier is restored or another supplier is chosen for it, or the order can be deleted.', $this->json()['detail']);
+        self::assertSame('This order\'s supplier has been archived, so the order can\'t be placed. It can be placed once the supplier is restored, or the order can be deleted.', $this->json()['detail']);
 
         $this->assertStillAnUnplacedDraft($draft['order']);
     }

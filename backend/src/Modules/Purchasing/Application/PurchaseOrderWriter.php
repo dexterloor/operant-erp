@@ -180,6 +180,37 @@ final readonly class PurchaseOrderWriter
      */
     public const MAXIMUM_LINES = 200;
 
+    /**
+     * **BK-36 (2026-12-03; `docs/design/bk7-bk36/recommendation.md` Revision 1 FINAL, owner's standing decision rule): a draft's
+     * supplier is fixed once the draft has had a line, live or deleted.** A line's item was checked against the supplier's
+     * catalogue when it was added (`insertLineInside()`), and nothing re-checks it at approval (rejected alternative (e):
+     * that would refuse placements after a legitimate `DeleteSupplierProduct`). So moving a lined draft to another supplier
+     * would leave it ordering items that supplier may not list. **Deleted lines count too:** a deleted line can be restored
+     * (`RestorePurchaseOrderLine`), so a live-only rule is bypassed by delete → move → restore
+     * (`PurchaseOrderWriteTest::aDeleteMoveRestoreCannotCarryALineToAnotherSupplier`, measured red under a live-only rule).
+     * A draft that has never had a line may still be moved; it keeps its own currency (`update()` never writes
+     * `currency_code`), `RESIDUAL_GAPS.md` G-108, the purchasing twin of G-107
+     * (pinned as accepted by `PurchaseOrderWriteTest::aLinelessDraftMovedToASupplierWithAnotherCurrencyKeepsItsCurrency`).
+     *
+     * Sentence: UX's (`docs/design/bk7-bk36/confirms.md` U-1; matches the web app's draft hint). Public so the tests pin it.
+     */
+    public const SUPPLIER_FIXED_ONCE_LINES_EXIST = 'Lines have been added to this order, so its supplier can\'t be changed. To order from another supplier, this draft can be deleted and a new one created.';
+
+    /** BK-36's rule code, `business-rule-violated` (409). */
+    public const SUPPLIER_FIXED_RULE = 'purchase_order.supplier_is_fixed_once_lines_exist';
+
+    /**
+     * BK-36's two probes, in this order, the second only when the first finds nothing (option (a), measured by EXPLAIN on
+     * a seeded table under forced RLS as `erp_app`, `docs/session13/bk36-bk7-build-progress.md`). The tenant comes from RLS
+     * (an `Index Cond` either way, measured). The live probe is served by `purchase_order_line_unique` (partial on
+     * `deleted_at IS NULL`); the deleted probe by `purchase_order_line_tenant_order_deleted_idx` (partial on
+     * `deleted_at IS NOT NULL`, `Version20261203000100`). One statement with no `deleted_at` predicate could use neither and
+     * reads the workspace's whole line table. `SchemaQueryPlanTest::theSupplierMoveLineProbesUseTheirPartialIndexes` pins both.
+     * Public so that test reads the statements it pins.
+     */
+    public const LIVE_LINE_PROBE = 'SELECT EXISTS (SELECT 1 FROM purchase_order_line WHERE purchase_order_id = ?::uuid AND deleted_at IS NULL)';
+    public const DELETED_LINE_PROBE = 'SELECT EXISTS (SELECT 1 FROM purchase_order_line WHERE purchase_order_id = ?::uuid AND deleted_at IS NOT NULL)';
+
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
@@ -501,6 +532,9 @@ final readonly class PurchaseOrderWriter
                 // without this a draft could be moved onto a closed site or a
                 // retired supplier (five-calls follow-up review, 2026-09-13).
                 $this->refuseParentsThatAreNotLive($em, $submitted);
+
+                // BK-36, after the liveness read (an archived target is a field defect first, test (f)) and before the UPDATE.
+                $this->refuseASupplierMoveOnceLinesExist($em, $current, $submitted);
 
                 if ([] !== $submitted) {
                     $em->getConnection()->executeStatement(
@@ -2007,6 +2041,41 @@ final readonly class PurchaseOrderWriter
             ? null
             : (self::parseTimestamp($value) ?? throw new \LogicException('expected_at is validated before it is bound'))
                 ->format(\DateTimeInterface::RFC3339_EXTENDED);
+    }
+
+    /**
+     * BK-36: refuse moving a draft that has had a line to another supplier (see {@see self::SUPPLIER_FIXED_ONCE_LINES_EXIST}).
+     *
+     * **Order, and why (`docs/design/bk7-bk36/red.md` FL-1):** the lines are read ONLY when a supplier id is submitted AND it
+     * differs from the order's — never unconditionally — and always after `PurchaseOrderRowLock::holdInside()`, the caller's
+     * first statement. The lock is what makes the read hold: a line create waits on it, so a concurrent create either
+     * committed first and is seen here, or waits and then meets the moved order's supplier in its own catalogue check
+     * (`PurchaseOrderRowLockTest::aSupplierMoveWaitsForALineCreateAndThenRefuses`). Reading the lines outside the "differs"
+     * branch would also put a `purchase_order_line` statement into every `UpdatePurchaseOrder`, which the position check reads.
+     *
+     * **"Differs" compares normalised ids (RED M-1):** `refuseMalformedOrderFields()` accepts an upper-case uuid and the
+     * stored id is lower-case, so a raw comparison would refuse a client re-sending the order's own supplier (a shipped 200).
+     *
+     * @param array<string, string|null> $submitted
+     */
+    private function refuseASupplierMoveOnceLinesExist(EntityManagerInterface $em, PurchaseOrderResource $current, array $submitted): void
+    {
+        if (!\array_key_exists('supplierId', $submitted) || null === $submitted['supplierId']) {
+            return;
+        }
+
+        if (Uuid::fromString($submitted['supplierId'])->toRfc4122() === $current->supplier->id) {
+            return;
+        }
+
+        // The deleted probe runs only when the live one finds nothing (option (a)): each is served by its own partial index.
+        $connection = $em->getConnection();
+        if (true !== $connection->fetchOne(self::LIVE_LINE_PROBE, [$current->id])
+            && true !== $connection->fetchOne(self::DELETED_LINE_PROBE, [$current->id])) {
+            return;
+        }
+
+        throw ApiProblem::businessRuleViolated(self::SUPPLIER_FIXED_RULE, self::SUPPLIER_FIXED_ONCE_LINES_EXIST);
     }
 
     private function refuseIfArchived(PurchaseOrderResource $order): void

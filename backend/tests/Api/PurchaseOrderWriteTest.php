@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
@@ -143,6 +144,237 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
     {
         yield 'warehouse' => ['warehouse_id', 'warehouse'];
         yield 'supplier' => ['supplier_id', 'supplier'];
+    }
+
+    // -----------------------------------------------------------------------
+    // BK-36 — a draft's supplier is fixed once it has had a line
+    // -----------------------------------------------------------------------
+
+    /**
+     * **BK-36 (a): a live line → moving to another live supplier is 409, and nothing moves.** `PurchaseOrderWriter::
+     * SUPPLIER_FIXED_ONCE_LINES_EXIST`'s rule and sentence, the order's supplier, expected date and lines unchanged.
+     *
+     * **Mutations:** the check removed → red here, (b), (h), (i); `refuseASupplierMoveOnceLinesExist()` called before
+     * `refuseParentsThatAreNotLive()` → (f) red.
+     */
+    #[Test]
+    public function aDraftWithALiveLineCannotBeMovedToAnotherSupplier(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+        $before = $this->orderAndLines($draft['order']);
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $other]);
+
+        $this->assertSupplierFixed();
+        self::assertSame($before, $this->orderAndLines($draft['order']), 'A refused move changed the order or its lines.');
+        self::assertSame([$line], array_column($this->orderAndLines($draft['order']), 'line_id'));
+    }
+
+    /**
+     * **BK-36 (b): only a deleted line → still 409.** A deleted line can be restored, so it counts.
+     * **Mutation:** the live-only predicate (the deleted probe removed) → red here and in (i).
+     */
+    #[Test]
+    public function aDraftWhoseOnlyLineWasDeletedCannotBeMovedToAnotherSupplier(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $this->send('DELETE', '/purchase-orders/'.$draft['order'].'/lines/'.$line);
+        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $other]);
+
+        $this->assertSupplierFixed();
+        $this->assertSupplierIs($draft['order'], $draft['supplier']);
+    }
+
+    /**
+     * **BK-36 (d): re-sending the order's own supplier, with lines, is still the shipped 200 no-op.**
+     * **Mutation:** the "differs" comparison removed → red here.
+     */
+    #[Test]
+    public function reSendingTheSameSupplierOnALinedDraftIsAccepted(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $draft['supplier']]);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($draft['supplier'], $this->json()['supplier']['id']);
+    }
+
+    /**
+     * **BK-36 (e): `supplier_id` with `expected_at`, on a lined draft → 409, and the date is NOT written either.** The refusal
+     * is the whole request's.
+     */
+    #[Test]
+    public function aRefusedSupplierMoveWritesNoOtherFieldOfTheRequest(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Acme');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $order = $this->seedOrder(self::TENANT_A, 'PO-000001', $supplier, $warehouse, expectedAt: '2026-03-01T00:00:00+00:00');
+        $this->seedLine(self::TENANT_A, $order, $this->seedItem(self::TENANT_A, 'SKU-1'));
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+
+        $this->send('PATCH', '/purchase-orders/'.$order, [
+            'supplier_id' => $other,
+            'expected_at' => '2026-04-02T00:00:00+00:00',
+        ]);
+
+        $this->assertSupplierFixed();
+        $this->send('GET', '/purchase-orders/'.$order);
+        self::assertSame('2026-03-01T00:00:00.000+00:00', $this->json()['expected_at'], 'The refused request still wrote expected_at.');
+        self::assertSame($supplier, $this->json()['supplier']['id']);
+    }
+
+    /**
+     * **BK-36 (f): an archived target, on a lined draft → 422 `unknown_reference`, not 409.** The liveness read comes first:
+     * the caller is told the id names no live supplier, which is the more basic defect.
+     * **Mutation:** the BK-36 check moved before the liveness read → red here (409).
+     */
+    #[Test]
+    public function anArchivedTargetSupplierIsAFieldDefectBeforeTheLineRule(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $archived = $this->seedSupplier(self::TENANT_A, 'Retired');
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE supplier SET deleted_at = now() WHERE id = ?::uuid', [$archived]);
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $archived]);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(['/supplier_id' => 'unknown_reference'], array_column($this->json()['errors'], 'code', 'pointer'));
+        $this->assertSupplierIs($draft['order'], $draft['supplier']);
+    }
+
+    /**
+     * **BK-36 (g), RED M-1: the order's own supplier id in upper case, on a lined draft → 200.** `refuseMalformedOrderFields()`
+     * accepts an upper-case uuid and the stored id is lower-case, so the "differs" comparison must normalise.
+     * **Mutation:** a raw string comparison → red here (409).
+     */
+    #[Test]
+    public function theSameSupplierInUpperCaseIsNotAMove(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => strtoupper($draft['supplier'])]);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($draft['supplier'], $this->json()['supplier']['id']);
+    }
+
+    /**
+     * **BK-36 (h), RED L-2: a draft whose lines arrived through `CreatePurchaseOrder`'s nested `lines[]` (the other insert
+     * path, `insertLineInside()` with an index) → a move is 409.**
+     */
+    #[Test]
+    public function aDraftCreatedWithNestedLinesCannotBeMovedToAnotherSupplier(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Acme');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-1');
+        $this->seedSupplierProduct(self::TENANT_A, $supplier, $item);
+
+        $this->send('POST', '/purchase-orders', [
+            'supplier_id' => $supplier,
+            'warehouse_id' => $warehouse,
+            'lines' => [['inventory_item_id' => $item, 'quantity' => '2', 'unit_cost' => '3.0000']],
+        ], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $order = $this->json()['id'];
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+
+        $this->send('PATCH', '/purchase-orders/'.$order, ['supplier_id' => $other]);
+
+        $this->assertSupplierFixed();
+        $this->assertSupplierIs($order, $supplier);
+    }
+
+    /**
+     * **BK-36 (i), RED L-1 / build item 0: delete → move → restore cannot carry a line to another supplier.** Under a
+     * live-only rule the move was 200 and the restored line then sat on an order of a supplier that was never asked whether
+     * it lists the item — measured red under a live-only predicate before the deleted probe was added (progress note).
+     * Now the move is refused, the line restores, and the supplier is the one the line was added under.
+     * **Mutation:** the live-only predicate → red here.
+     */
+    #[Test]
+    public function aDeleteMoveRestoreCannotCarryALineToAnotherSupplier(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $other = $this->seedSupplier(self::TENANT_A, 'Other');
+
+        $this->send('DELETE', '/purchase-orders/'.$draft['order'].'/lines/'.$line);
+        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $other]);
+        $this->assertSupplierFixed();
+
+        $this->send('POST', '/purchase-orders/'.$draft['order'].'/lines/'.$line.'/restoration');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->assertSupplierIs($draft['order'], $draft['supplier']);
+        $this->send('GET', '/purchase-orders/'.$draft['order'].'/lines');
+        self::assertSame([$line], array_column($this->json()['items'], 'id'));
+    }
+
+    /**
+     * **BK-36 (j): a line-less draft may still be moved, and to a supplier with another currency it keeps its own — pinned as
+     * accepted, `RESIDUAL_GAPS.md` G-108** (Low; the purchasing twin of G-107; `docs/design/bk7-bk36/confirms.md` P-2/P-3).
+     * `update()` never writes `currency_code` (`ORDER_COLUMNS`), so the order stays in EUR after moving to a GBP supplier, and
+     * nothing says they differ. When G-108's closing work lands (refuse a currency-changing move, or warn as S-4a does), this
+     * test is the one that must change, deliberately.
+     *
+     * **Mutation, run:** `currency_code` written from the target supplier in `update()` (an `UPDATE purchase_order SET
+     * currency_code = (SELECT currency_code FROM supplier …)` planted after the write) → red here (GBP).
+     */
+    #[Test]
+    public function aLinelessDraftMovedToASupplierWithAnotherCurrencyKeepsItsCurrency(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001');
+        $other = $this->seedSupplier(self::TENANT_A, 'Pound Supplier');
+        $this->insertAsOwnerForTenant(self::TENANT_A, "UPDATE supplier SET currency_code = 'GBP' WHERE id = ?::uuid", [$other]);
+        self::assertSame([['currency_code' => 'EUR']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT currency_code FROM purchase_order WHERE id = ?::uuid', [$draft['order']]), 'Premise: the draft is in EUR.');
+
+        $this->send('PATCH', '/purchase-orders/'.$draft['order'], ['supplier_id' => $other]);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($other, $this->json()['supplier']['id']);
+        self::assertSame('EUR', $this->json()['currency_code'], 'G-108: the moved draft no longer keeps its own currency.');
+        self::assertSame([['currency_code' => 'EUR']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT currency_code FROM purchase_order WHERE id = ?::uuid', [$draft['order']]));
+    }
+
+    private function assertSupplierFixed(): void
+    {
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
+        self::assertSame(PurchaseOrderWriter::SUPPLIER_FIXED_RULE, $this->json()['rule']);
+        self::assertSame('purchase_order.supplier_is_fixed_once_lines_exist', $this->json()['rule']);
+        self::assertSame(PurchaseOrderWriter::SUPPLIER_FIXED_ONCE_LINES_EXIST, $this->json()['detail']);
+    }
+
+    private function assertSupplierIs(string $order, string $supplier): void
+    {
+        self::assertSame([['supplier_id' => $supplier]], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT supplier_id FROM purchase_order WHERE id = ?::uuid', [$order]), 'The order moved to another supplier.');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function orderAndLines(string $order): array
+    {
+        return $this->fetchAsOwnerForTenant(self::TENANT_A, <<<'SQL'
+            SELECT po.supplier_id, po.expected_at, po.total_amount, po.updated_at,
+                   pol.id AS line_id, pol.inventory_item_id, pol.quantity_ordered, pol.unit_cost, pol.deleted_at
+              FROM purchase_order po LEFT JOIN purchase_order_line pol ON pol.purchase_order_id = po.id
+             WHERE po.id = ?::uuid ORDER BY pol.line_number
+            SQL, [$order]);
     }
 
     /**
