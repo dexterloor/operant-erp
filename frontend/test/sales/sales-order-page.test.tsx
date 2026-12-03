@@ -56,6 +56,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
 const { default: OrderRoute, generateMetadata } = await import('@/app/(app)/sales-orders/[id]/page');
 const { SalesOrderPage } = await import('@/app/(app)/sales-orders/[id]/SalesOrderPage');
 const { SalesOrderDenied } = await import('@/app/(app)/sales-orders/SalesOrderStates');
+const { gateCode } = await import('@/lib/bff/surface');
 
 const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   id: ORDER,
@@ -310,5 +311,66 @@ describe('S-2c — the order page title', () => {
     v.codes = codesOf('owner');
     const meta = await generateMetadata({ params: Promise.resolve({ id: ORDER }) });
     expect(meta.title).toBe('SO-000123 — NW-01 — Northwind');
+  });
+});
+
+// Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10 L-4; s4a-ux-copy.md F-A, T-1, T-2, T-32, T-33): the server
+// computes `canEdit` on the first render (a live draft and ORDER_EDIT_GATES.every(viewerMay)), and only then reads the
+// editor's two loads, AFTER the lines and units: the live warehouses, then the order's customer's shipping addresses.
+describe('S-4a — the editor’s server half (canEdit, the two editor reads)', () => {
+  const editAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+    if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
+    if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [{ id: 'a1', kind: 'shipping', line: '1 High Street', city: 'Leeds', postal_code: 'LS1 1AA', country_code: 'GB' }], next_cursor: null, previous_cursor: null } };
+    return defaultAnswer(o)(op, params);
+  };
+  const draftOrder = () => order({ status: 'draft', ordered_at: null });
+
+  it('T-1 — a live draft and all four gates: canEdit, and the editor reads run after the lines and units, warehouses first (mut: read before the lines → red)', async () => {
+    v.answer = editAnswer(draftOrder());
+    const el = await route(codesOf('owner'));
+    const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string }; canAddAddress: boolean } | null; canReadLines: boolean };
+    expect(props.canEdit).toBe(true);
+    expect(props.canReadLines).toBe(true);
+    expect(props.edit!.warehouses.kind).toBe('ok');
+    expect(props.edit!.addresses.kind).toBe('ok');
+    expect(props.edit!.canAddAddress).toBe(true);
+    const order_ = v.recorded.map((r) => r.op);
+    expect(order_.slice(-2)).toEqual(['ListWarehouses', 'ListCustomerAddresses']);
+    expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('GetItem'));
+    expect(v.recorded.find((r) => r.op === 'ListCustomerAddresses')!.params).toEqual(expect.objectContaining({ id: 'c1b2c3d4-0000-4000-8000-0000000000c1' }));
+  });
+
+  it('T-1/T-33 — missing any one of ORDER_EDIT_GATES: the read-only page, no editor read, no ST-4b (mut: drop a gate from the page\'s check → red; dropping ListCustomers from the constant is equivalent here, caught by order-save-wired\'s literal pin)', async () => {
+    // The D-1 set as a literal, not ORDER_EDIT_GATES itself: a gate dropped from the constant must still be tested here.
+    for (const operation of ['UpdateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses']) {
+      v.recorded = [];
+      v.answer = editAnswer(draftOrder());
+      const code = gateCode(operation);
+      const el = await route(codesOf('owner').filter((c) => c !== code));
+      expect(el.type, operation).not.toBe(SalesOrderDenied);
+      expect((el.props as { canEdit: boolean }).canEdit, operation).toBe(false);
+      expect((el.props as { edit: unknown }).edit, operation).toBeNull();
+      expect(ops().has('ListWarehouses') || ops().has('ListCustomerAddresses'), operation).toBe(false);
+    }
+  });
+
+  it('T-2/T-32 — a confirmed order or a deleted draft: no editor and no editor read, whatever the viewer holds (mut: read unconditionally → red)', async () => {
+    for (const o of [order({ status: 'confirmed' }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })]) {
+      v.recorded = [];
+      v.answer = editAnswer(o);
+      const el = await route(codesOf('owner'));
+      expect((el.props as { canEdit: boolean }).canEdit).toBe(false);
+      expect(ops().has('ListWarehouses') || ops().has('ListCustomerAddresses')).toBe(false);
+    }
+  });
+
+  it('a 401 on an editor read → the session-ended notice (the page’s rule); any other failure crosses as that field’s load (F-C)', async () => {
+    v.answer = (op, params) => (op === 'ListCustomerAddresses' ? { kind: 'forbidden' } : op === 'ListWarehouses' ? { kind: 'server-error' } : editAnswer(draftOrder())(op, params));
+    const el = await route(codesOf('owner'));
+    const edit = (el.props as { edit: { warehouses: { kind: string }; addresses: { kind: string } } }).edit;
+    expect([edit.warehouses.kind, edit.addresses.kind]).toEqual(['server-error', 'forbidden']);
+    v.recorded = [];
+    v.answer = (op, params) => (op === 'ListWarehouses' ? { kind: 'session-ended' } : editAnswer(draftOrder())(op, params));
+    await expect(route(codesOf('owner'))).rejects.toBeInstanceOf(Redirected);
   });
 });

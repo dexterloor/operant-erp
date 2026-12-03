@@ -79,6 +79,7 @@
   "UpdatePurchaseOrder",
   "UpdatePurchaseOrderLine",
   "UpdateRole",
+  "UpdateSalesOrder",
   "UpdateStorageLocation",
   "UpdateSupplier",
   "UpdateSupplierProduct",

@@ -1,5 +1,6 @@
 import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesCustomerReference, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
+import { loadItemUnits, type ItemUnits } from './load';
 
 // Sales S-2: the order loaders, kept apart from `load.ts` (fe-next-build recommendation Revision 1 — FINAL, L-1): the order
 // pages' reads, which carry money, stay out of the file R14-4's money check covers as a whole, so the pick surfaces' check
@@ -94,6 +95,27 @@ export async function loadSalesOrderLines(read: Read, orderId: string, signal?: 
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isSalesOrderLine) || (body?.next_cursor !== undefined && body.next_cursor !== null)) return { kind: 'server-error' };
   return { kind: 'ok', lines: items };
+}
+
+/**
+ * The order's lines with each item's unit (the server's first read, a Save's re-read, key 45's Retry, or the section's
+ * Retry), or the read's failure. Moved here from `SalesOrderPage.tsx` at S-4a (s4a-fe-lead-confirms.md F-1 D-2 1, L-9): the
+ * page imports `renderMoney`, and a lib type imported from it would put the money helper on the fulfil folder's path.
+ */
+export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[]; readonly units: ItemUnits } | { readonly kind: ReadFailure };
+
+/**
+ * Browser-only (S-4a D-2 1): the order's live lines (`loadSalesOrderLines`), then each distinct item's unit (`loadItemUnits`,
+ * R14-1's bounded join), under the caller's signal. `session-ended` from either read is returned as itself; every other
+ * failure of either read becomes the section's own failure. Used by the Save's re-reads, key 45's Retry and the lines
+ * section's Retry — the one copy of the join in the browser. The server page keeps its own two-step code (M-4: it redirects
+ * on `session-ended` and throws on a units failure, which one merged kind cannot express).
+ */
+export async function loadSalesOrderLinesWithUnits(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
+  const l = await loadSalesOrderLines(read, orderId, signal);
+  if (l.kind !== 'ok') return l;
+  const units = await loadItemUnits(read, l.lines.map((line) => line.inventory_item.id), signal);
+  return units.kind === 'ok' ? { kind: 'ok', lines: l.lines, units: units.units } : units;
 }
 
 /**

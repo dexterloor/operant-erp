@@ -155,6 +155,11 @@ export const ACTION_DEADLINES_MS = {
   fulfilmentCreate: 30_000,
   /** Create sales order (sales S-3): the request alone; the new order's page reads after the navigation. */
   salesOrderCreate: 30_000,
+  /**
+   * Save a draft sales order's header (sales S-4a): the request + the GetSalesOrder re-read and, for a ListSalesOrderLines
+   * holder, its lines and their units (also after a 409).
+   */
+  salesOrderSave: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

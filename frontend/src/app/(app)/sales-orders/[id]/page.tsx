@@ -6,11 +6,11 @@ import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
-import { loadSalesOrder, loadSalesOrderLines } from '@/lib/sales/orders';
-import { FULFIL_GATES, isShippable, ORDER_GATES } from '@/lib/sales/results';
+import { loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
+import { FULFIL_GATES, isShippable, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
-import { SalesOrderPage, type OrderLinesLoad } from './SalesOrderPage';
+import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
 
 // `/sales-orders/[id]`, read-only in S-2 (sales-plan.md §2.4, §1c-1 M-2; s2-ux-copy.md Revision 1 — FINAL §3; b4-architecture.md
 // Revision 14 R14-1, R14-5). The gates, in order, before `isRecordId` and before any read: ORDER_GATES — GetSalesOrder,
@@ -25,6 +25,13 @@ import { SalesOrderPage, type OrderLinesLoad } from './SalesOrderPage';
 // (keys 42 / 42b) is computed HERE and only its kind crosses: shown only while the order is live and confirmed or partly
 // shipped, for a viewer passing FULFIL_GATES; it reads Ship when the viewer may also record a shipment (CreateFulfilment),
 // else Pick list (§1c-1 M-2, M-6). The customer and warehouse links follow GetCustomer and GetWarehouse.
+// Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10; s4a-ux-copy.md F-A): `canEdit` is computed here, on the
+// first render only: the first reading is a live draft and the viewer passes ORDER_EDIT_GATES (UpdateSalesOrder, then the
+// three reads the fields need). Only then, AFTER the lines and units, the editor's two reads run over the server transport,
+// in this order: the live warehouses, then the order's customer's shipping addresses. A 401 on either → the session-ended
+// notice; any other failure, 403 included, crosses as that field's own load (F-C). Key 48's tail (`canAddAddress`) needs
+// CreateCustomerAddress and GetCustomer. A viewer failing the set, or a non-draft or deleted order, gets the read-only
+// page with no editor read and no ST-4b.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -72,5 +79,26 @@ export default async function Page({ params }: Params) {
   }
   const mayPick = order.archived_at === null && isShippable(order.status) && FULFIL_GATES.every((operation) => viewerMay(operation, codes));
   const fulfilLink = !mayPick ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
-  return <SalesOrderPage order={order} lines={lines} fulfilLink={fulfilLink} viewerId={viewer.id} canOpenCustomer={viewerMay('GetCustomer', codes)} canOpenWarehouse={viewerMay('GetWarehouse', codes)} />;
+  const canEdit = order.archived_at === null && order.status === 'draft' && ORDER_EDIT_GATES.every((operation) => viewerMay(operation, codes));
+  let edit: SalesOrderEdit | null = null;
+  if (canEdit) {
+    const warehouses = await loadSalesWarehouseChoices(serverRead(session));
+    if (warehouses.kind === 'session-ended') redirect(back);
+    const addresses = await loadSalesShippingAddresses(serverRead(session), order.customer.id);
+    if (addresses.kind === 'session-ended') redirect(back);
+    edit = { warehouses, addresses, canAddAddress: viewerMay('CreateCustomerAddress', codes) && viewerMay('GetCustomer', codes) };
+  }
+  return (
+    <SalesOrderPage
+      order={order}
+      lines={lines}
+      fulfilLink={fulfilLink}
+      viewerId={viewer.id}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
+      canOpenWarehouse={viewerMay('GetWarehouse', codes)}
+      canReadLines={viewerMay('ListSalesOrderLines', codes)}
+      canEdit={canEdit}
+      edit={edit}
+    />
+  );
 }

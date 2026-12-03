@@ -115,6 +115,8 @@ const MIRRORED = {
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).
   'SalesOrder.CreateSalesOrderInput': ['SalesOrder.CreateSalesOrderInput'],
   'SalesOrder.CreateSalesOrderInput.lines[]': ['SalesOrder.CreateSalesOrderInput', 'properties', 'lines', 'items'],
+  // Sales S-4a: the draft order header editor's merge-patch body (UpdateSalesOrder).
+  'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['SalesOrder.UpdateSalesOrderInput.jsonMergePatch'],
   SalesOrderLine: ['SalesOrderLine'],
   // Sales S-2c (BK-48): the customer reference `{id, code, name}` on the order, the pick list and the queue row.
   'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],

@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest';
 
 // Sales S-1b, SEC s1b-sec.md F-1 (a), (b), (d), (e), F-2 (b) (with sales-s1b-dev10-sec.md C-1…C-4), F-3 (d) and C-1a as source checks over the Ship files (the behaviour is pinned by
 // test/sales/fulfil-wired.test.ts and fulfil-ship.test.tsx, which record every request). The Ship files read the pick list
-// only through `loadPickList` and write only `CreateFulfilment`: no other operation id appears in them, no server action,
-// and no server re-render (`router.refresh()`), which would re-run the server read and drop the in-page state M-1/M-2 need.
+// only through `loadPickList` and write only `CreateFulfilment` (in lib/sales/wired.ts: the Ship action and every helper it
+// can call; the create and the header Save beside it are cut out and pinned to their own writes, S-3 D-13 and S-4a D-A):
+// no other operation id appears in them, no order read by loader name (any import shape, specifier or dynamic import of
+// `lib/sales/orders`; wired.ts re-exports nothing), no order action named in another Ship file, no server action, and no
+// server re-render (`router.refresh()`), which would re-run the server read and drop the in-page state M-1/M-2 need.
 
 const SRC = path.resolve(__dirname, '../../src');
 const SHIP_FILES = [
@@ -37,12 +40,57 @@ function functionOf(source: string, name: string): ts.FunctionDeclaration & { bo
   return fn as ts.FunctionDeclaration & { body: ts.Block };
 }
 const functionText = (source: string, name: string) => functionOf(source, name).getText();
-/** wired.ts without `salesOrderCreate`'s declaration and with its import lines cut to everything but `CreateSalesOrderInput` (D-13). */
+/** The order actions cut out of wired.ts's scan (S-3 D-13, S-4a D-A). Adding one fires FE-R19 (docs/design/frontend-residuals.md): build the per-file AST import pin in the same commit. */
+const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave'] as const;
+/**
+ * wired.ts without `salesOrderCreate`'s declaration and, from S-4a, without `salesOrderSave`'s (each with its leading
+ * comment), and with its import lines cut to everything but `CreateSalesOrderInput` and `UpdateSalesOrderInput` (D-13; S-4a
+ * F-6: the header Save lives beside the Ship action in the family's one problems importer, and the Ship action still names
+ * only its two operations). The S-4a wiring interface and helpers outside the function are scanned like the Ship action's.
+ */
 function outsideCreate(source: string): string {
-  const fn = functionOf(source, 'salesOrderCreate');
-  const rest = source.slice(0, fn.getFullStart()) + source.slice(fn.getEnd());
-  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype CreateSalesOrderInput\b/g, ''));
+  const cuts = ORDER_ACTION_CUTS.map((name) => functionOf(source, name)).sort((a, b) => b.getFullStart() - a.getFullStart());
+  let rest = source;
+  for (const fn of cuts) rest = rest.slice(0, fn.getFullStart()) + rest.slice(fn.getEnd());
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput)\b/g, ''));
 }
+/** `source` with every import declaration removed by its syntax span (code sharing a line with an import stays scanned; S-4a SEC C-1). */
+function withoutImports(source: string): string {
+  const decls = parse('wired.ts', source).statements.filter(ts.isImportDeclaration).sort((a, b) => b.getStart() - a.getStart());
+  let rest = source;
+  for (const d of decls) rest = rest.slice(0, d.getStart()) + rest.slice(d.getEnd());
+  return rest;
+}
+const ORDERS_MODULE = path.join(SRC, 'lib/sales/orders');
+/** True when `spec`, imported from `fromDir` (relative to src/), names src/lib/sales/orders (any TS/JS extension or /index). */
+function resolvesToOrders(spec: string, fromDir: string): boolean {
+  const p = spec.startsWith('@/') ? path.join(SRC, spec.slice(2)) : spec.startsWith('.') ? path.resolve(SRC, fromDir, spec) : null;
+  return p !== null && p.replace(/\.(?:[cm]?[jt]sx?)$/, '').replace(/[\\/]index$/, '') === ORDERS_MODULE;
+}
+/** The local value names `file` (a path under src/) imports from the orders module: named (aliases included), default and namespace; type-only excluded. */
+function ordersValueImports(source: string, file = 'lib/sales/wired.ts'): string[] {
+  return parse(file, source).statements.flatMap((s) => {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier) || !resolvesToOrders(s.moduleSpecifier.text, path.dirname(file))) return [];
+    const c = s.importClause;
+    if (c === undefined || c.isTypeOnly) return [];
+    const nb = c.namedBindings;
+    const named = nb !== undefined && ts.isNamedImports(nb) ? nb.elements.filter((e) => !e.isTypeOnly).map((e) => e.name.text) : [];
+    return [...(c.name ? [c.name.text] : []), ...(nb !== undefined && ts.isNamespaceImport(nb) ? [nb.name.text] : []), ...named];
+  });
+}
+/** What the Ship side of wired.ts can reach beyond its two operations: imported order names used outside the order actions, any dynamic import there, and any re-export (wired.ts re-exports nothing, from any module; RED M-1). */
+function orderReadsOutside(source: string): string[] {
+  const rest = outsideCreate(withoutImports(source));
+  const used = ordersValueImports(source).filter((name) => new RegExp(`\\b${name}\\b`).test(rest));
+  const dynamic = /\bimport\s*\(/.test(rest);
+  const reexports = parse('wired.ts', source).statements.flatMap((s) => (ts.isExportDeclaration(s) && s.moduleSpecifier !== undefined ? [`export from ${s.moduleSpecifier.getText()}`] : []));
+  return [...used, ...(dynamic ? ['import()'] : []), ...reexports];
+}
+/** A Ship file other than wired.ts: it names no order action and imports no value from the orders module (S-4a SEC C-1 (c)). */
+const siblingShipDefects = (file: string, source: string): string[] => [
+  ...(new RegExp(`\\b(?:${ORDER_ACTION_CUTS.join('|')})\\b`).test(source) ? ['names an order action'] : []),
+  ...ordersValueImports(source, file),
+];
 /** `source` with `text` planted as the first statement of the named function's body. */
 function plantInto(source: string, name: string, text: string): string {
   const at = functionOf(source, name).body.getStart() + 1;
@@ -56,12 +104,24 @@ function foreignOperations(source: string): string[] {
 }
 
 describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-read, and nothing else', () => {
-  it('F-1 (a), (b): no GetSalesOrder, ListFulfilments, GetFulfilment, ListStockLevels, GetItem or any other operation in a Ship file', () => {
+  it('F-1 (a), (b): no GetSalesOrder, ListFulfilments, GetFulfilment, ListStockLevels, GetItem or any other operation in a Ship file, or, in lib/sales/wired.ts, in the Ship action or a helper it can call', () => {
     for (const file of SHIP_FILES) expect(foreignOperations(file === 'lib/sales/wired.ts' ? outsideCreate(read(file)) : read(file)), file).toEqual([]);
     // Sales S-3 (D-13): the Ship action names only its two operations; the create names only its own write.
     expect(foreignOperations(functionText(read('lib/sales/wired.ts'), 'fulfilmentCreate'))).toEqual([]);
     expect(foreignOperations(functionText(read('lib/sales/wired.ts'), 'salesOrderCreate')).sort()).toEqual(['CreateSalesOrder', 'CreateSalesOrderInput']);
     expect(outsideCreate(read('lib/sales/wired.ts'))).not.toMatch(/\bsalesOrderCreate\b/);
+    // Sales S-4a (F-6): the header Save names only its own write and input; nothing outside the two order actions names it.
+    expect(foreignOperations(functionText(read('lib/sales/wired.ts'), 'salesOrderSave')).sort()).toEqual(['UpdateSalesOrder', 'UpdateSalesOrderInput']);
+    expect(outsideCreate(read('lib/sales/wired.ts'))).not.toMatch(/\bsalesOrderSave\b/);
+    // S-4a: the order reads the Save imports are used only inside the two order actions, never by the Ship action or a helper it can call.
+    const wired = read('lib/sales/wired.ts');
+    const orderReads = ordersValueImports(wired);
+    expect(orderReads).toEqual(expect.arrayContaining(['loadSalesOrder', 'loadSalesOrderLinesWithUnits']));
+    expect(orderReadsOutside(wired)).toEqual([]);
+    // S-4a SEC C-1 (c): the create and the header Save are reachable only from their own pages, never from another Ship file.
+    for (const file of SHIP_FILES.filter((f) => f !== 'lib/sales/wired.ts')) expect(siblingShipDefects(file, read(file)), file).toEqual([]);
+    // FE-R19's tripwire (RED M-2): a new order action in wired.ts owes the per-file AST import pin in the same commit.
+    expect(ORDER_ACTION_CUTS, 'FE-R19 fires: a new order action in wired.ts owes the per-file AST import pin in this commit (docs/design/frontend-residuals.md FE-R19)').toEqual(['salesOrderCreate', 'salesOrderSave']);
     // Not vacuous: the action names both operations it uses.
     expect(read('lib/sales/wired.ts')).toMatch(/caller\.call\('CreateFulfilment'/);
     expect(read('lib/sales/wired.ts')).toMatch(/loadPickList\(readOf\(caller\)/);
@@ -76,6 +136,35 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     expect(foreignOperations(outsideCreate(helper))).toEqual(['CreateSalesOrder']);
     const byName = plantInto(wired, 'fulfilmentCreate', 'void salesOrderCreate(caller);');
     expect(outsideCreate(byName)).toMatch(/\bsalesOrderCreate\b/);
+    // S-4a: a reference to the header Save from the Ship action is caught, and so is its write in a Ship file.
+    expect(outsideCreate(plantInto(wired, 'fulfilmentCreate', 'void salesOrderSave;'))).toMatch(/\bsalesOrderSave\b/);
+    expect(foreignOperations(outsideCreate(`${wired}\nconst z = (c: ApiCaller) => c.call('UpdateSalesOrder', { id: '1' }, {});`))).toEqual(['UpdateSalesOrder']);
+    // S-4a (deviations RED D-A-1): an order read by loader name, from the Ship action or a helper, is caught.
+    const readsOrder = plantInto(wired, 'fulfilmentCreate', "void loadSalesOrder(readOf(caller), '1');");
+    expect(orderReadsOutside(readsOrder)).toEqual(['loadSalesOrder']);
+    const helperReads = `${wired}\nconst lines = (c: ApiCaller) => loadSalesOrderLinesWithUnits(readOf(c), '1');`;
+    expect(orderReadsOutside(helperReads)).toEqual(['loadSalesOrderLinesWithUnits']);
+    // S-4a SEC C-1: each shape the loader rule must refuse.
+    // 1. a call sharing an import's line
+    expect(orderReadsOutside(`${wired}\nimport { loadPickList as lp } from './load'; const peek = (c: ApiCaller) => loadSalesOrder(readOf(c), '1');`)).toEqual(['loadSalesOrder']);
+    // 2. a namespace import
+    expect(orderReadsOutside(`${wired}\nimport * as o from './orders';\nconst all = (c: ApiCaller) => o.loadSalesOrders(readOf(c), false, null);`)).toEqual(['o']);
+    // 3. another specifier for the same module
+    expect(orderReadsOutside(`${wired}\nimport { loadSalesOrders } from '@/lib/sales/orders';\nconst all = (c: ApiCaller) => loadSalesOrders(readOf(c), false, null);`)).toEqual(['loadSalesOrders']);
+    // 4. a dynamic import
+    expect(orderReadsOutside(plantInto(wired, 'fulfilmentCreate', "void import('./orders');"))).toEqual(['import()']);
+    // 5. a sibling Ship file naming an order action (through the real predicate; RED L-1)
+    const ship = 'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx';
+    const withSave = read(ship).replace('{ fulfilmentCreate }', '{ fulfilmentCreate, salesOrderSave }');
+    expect(withSave).not.toBe(read(ship));
+    expect(siblingShipDefects(ship, withSave)).toEqual(['names an order action']);
+    // 6. a sibling Ship file importing an order read
+    expect(siblingShipDefects(ship, `${read(ship)}\nimport { loadSalesOrder } from '@/lib/sales/orders';`)).toEqual(['loadSalesOrder']);
+    // 7. a re-export through wired.ts (RED M-1)
+    expect(orderReadsOutside(`${wired}\nexport { loadSalesOrders } from './orders';`)).toEqual(["export from './orders'"]);
+    // 8. the resolver neither over-collects (RED L-2) nor misses a .js specifier (RED L-3)
+    expect(ordersValueImports("import { loadPickList } from './load';\nimport { x } from './orders.test';\nimport { y } from './ordersView';\nimport type { SalesOrdersLoad } from './orders';")).toEqual([]);
+    expect(ordersValueImports("import { z } from './orders.js';")).toEqual(['z']);
     // S-3 (D-13): the create's write is caught in any other Ship file, and inside the Ship action itself.
     const form = 'components/sales/FulfilForm.tsx';
     expect(foreignOperations(`${read(form)}\nvoid caller.call('CreateSalesOrder', {}, {});`)).toEqual(['CreateSalesOrder']);
