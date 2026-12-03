@@ -351,6 +351,8 @@ export function NewSalesOrderForm({ create, createCode, warehouses: firstWarehou
     setBusy(true);
     let r: NewSalesOrderResult;
     try {
+      // `CUSTOMER_PAGE.currencyHint` (copy/customers.ts) tells people new orders use the customer's currency: change that hint
+      // in the same commit if this stops sending `chosen.currency_code`.
       r = await create({ customer_id: chosen.id, ship_to_address_id: shipToId, warehouse_id: warehouseId, currency_code: chosen.currency_code });
     } catch {
       r = { kind: 'unreachable' };
