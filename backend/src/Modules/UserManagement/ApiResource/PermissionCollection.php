@@ -46,7 +46,7 @@ final class PermissionCollection
         // theInlineItemSchemaIsTheDtosShape` holds these property names equal to the DTO's.
         #[ApiProperty(schema: ['type' => 'array', 'items' => [
             'type' => 'object',
-            'required' => ['code', 'module', 'description', 'sod_rows'],
+            'required' => ['code', 'module', 'description', 'sod_rows', 'margin_side'],
             'properties' => [
                 'code' => ['type' => 'string'],
                 'module' => ['type' => 'string'],
@@ -60,6 +60,8 @@ final class PermissionCollection
                         'half' => ['type' => 'string', 'enum' => ['preparing', 'controlled']],
                     ],
                 ]],
+                // BK-7: the code's side of PC-12's single-code margin sources (`MarginSources::sideOf()`); a label, never the warning.
+                'margin_side' => ['type' => 'string', 'enum' => ['cost', 'sale', 'none']],
             ],
         ]])]
         public array $items,
