@@ -224,9 +224,29 @@ final class MarginSourcesDerivationTest extends TenancyTestCase
         self::assertNotSame([], $sources, 'No margin source, so the pin has no subject.');
         foreach ($sources as $source) {
             self::assertCount(1, $source, \sprintf(
-                'A margin source now needs more than one code (`%s`). PC-12 clause 4\'s pair warning (`ListOfferedRoles.margin_exposure_with[]`) is no longer complete: a union of three or more roles can expose with no exposing pair, and only `User.margin_exposure` catches it, after the grant. Re-open G-28 item 1 with `SEC` before moving this pin.',
+                'A margin source now needs more than one code (`%s`). PC-12 clause 4\'s pair warning (`ListOfferedRoles.margin_exposure_with[]`) is no longer complete: a union of three or more roles can expose with no exposing pair, and only `User.margin_exposure` catches it, after the grant. Re-open G-28 item 1 with `SEC` before moving this pin. And `ListPermissions.margin_side` (BK-7) is no longer a per-code fact: withdraw it or make it a list (`margin_sides`), with `SEC`.',
                 implode(' + ', $source)));
         }
+    }
+
+    /**
+     * **BK-7: no code is both a cost and a sale source.** While that holds (with P-4 above), a code has one side, and
+     * `ListPermissions.margin_side` (`MarginSources::sideOf()`) is a per-code fact.
+     * **Mutation, run:** a code planted in both source tables → red here.
+     */
+    #[Test]
+    public function noCodeIsBothACostAndASaleSource(): void
+    {
+        $cost = array_merge(...MarginSources::costSources());
+        $sale = array_merge(...MarginSources::saleSources());
+        self::assertNotSame([], $cost, 'No cost source, so the pin has no subject.');
+        self::assertNotSame([], $sale, 'No sale source, so the pin has no subject.');
+        foreach (array_values(array_intersect($cost, $sale)) as $code) {
+            self::fail(\sprintf(
+                '`%s` is now both a cost and a sale source. `ListPermissions.margin_side` (BK-7, `MarginSources::sideOf()`) can name only one side: withdraw the field or make it a list (`margin_sides`), with `SEC`.',
+                $code));
+        }
+        self::assertSame([], array_values(array_intersect($cost, $sale)));
     }
 
     /** @return array{cost: list<list<string>>, sale: list<list<string>>} */

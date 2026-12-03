@@ -973,7 +973,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'Item.UpdateItemInput.jsonMergePatch': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],
   NamedReference: ['id', 'name'],
   OfferedRole: ['conflicts_with', 'id', 'margin_exposure_with', 'name', 'refusal', 'requires_owner_confirmation'],
-  Permission: ['code', 'description', 'module', 'sod_rows'],
+  Permission: ['code', 'description', 'margin_side', 'module', 'sod_rows'],
   PickList: ['customer', 'id', 'lines', 'order_number', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'warehouse'],
   'PickList.customer': ['code', 'id', 'name'],
   'PickList.lines[]': ['candidate_bins', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'sales_order_line'],
@@ -1047,6 +1047,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   'Item.UpdateItemInput.jsonMergePatch': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  Permission: {
+    margin_side: ['cost', 'sale', 'none'],
   },
   PickQueueEntry: {
     status: ['confirmed', 'partially_fulfilled'],

@@ -2282,6 +2282,14 @@
                                 "description": {
                                     "type": "string"
                                 },
+                                "margin_side": {
+                                    "enum": [
+                                        "cost",
+                                        "sale",
+                                        "none"
+                                    ],
+                                    "type": "string"
+                                },
                                 "module": {
                                     "type": "string"
                                 },
@@ -2312,7 +2320,8 @@
                                 "code",
                                 "module",
                                 "description",
-                                "sod_rows"
+                                "sod_rows",
+                                "margin_side"
                             ],
                             "type": "object"
                         },

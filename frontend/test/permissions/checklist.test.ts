@@ -21,7 +21,7 @@ describe('groupPermissions', () => {
   });
 
   it('an unknown module and an unlabelled code are kept, after the known ones, in served order', () => {
-    const extra: Permission = { code: 'zz.view', module: 'Modules\\Unknown', description: 'zz: view', sod_rows: [] };
+    const extra: Permission = { code: 'zz.view', module: 'Modules\\Unknown', description: 'zz: view', sod_rows: [], margin_side: 'none' };
     const groups = groupPermissions([extra, UNLABELLED_PERMISSION, ...PERMISSIONS], MODULE_ORDER, CODE_ORDER);
     expect(groups.at(-1)!.module).toBe('Modules\\Unknown');
     expect(groups.find((g) => g.module === 'Modules\\Analytics')!.permissions.map((p) => p.code)).toEqual(['forecast.view', 'example_report.view']);

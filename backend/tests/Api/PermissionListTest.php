@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\UserManagement\ApiResource\PermissionResource;
+use App\Modules\UserManagement\Domain\MarginSources;
 use App\Modules\UserManagement\Domain\PermissionCatalogue;
 use App\Modules\UserManagement\Domain\SeparationOfDuty;
 use App\Tests\Support\GeneratedSpec;
@@ -86,8 +87,9 @@ final class PermissionListTest extends ApiTestCase
 
         $table = $this->owner()->fetchAllAssociative('SELECT code, module, description FROM permission ORDER BY code');
         self::assertNotSame([], $table, 'The permission table is empty, so the comparison has no subject.');
-        // The three stored columns, row for row; `sod_rows` is derived, not stored, and is held by its own test below.
-        self::assertSame($table, array_map(static fn (array $item): array => array_diff_key($item, ['sod_rows' => true]), $body['items']));
+        // The three stored columns, row for row; `sod_rows` and `margin_side` (BK-7) are derived, not stored, and each is held
+        // by its own test below.
+        self::assertSame($table, array_map(static fn (array $item): array => array_diff_key($item, ['sod_rows' => true, 'margin_side' => true]), $body['items']));
         self::assertCount(\count(PermissionCatalogue::codes()), $body['items'], 'The list is not the whole seeded catalogue.');
         foreach ($body['items'] as $row) {
             self::assertSame(PermissionCatalogue::moduleOf($row['code']), $row['module'], $row['code'].'\'s module is not the catalogue\'s.');
@@ -190,6 +192,39 @@ final class PermissionListTest extends ApiTestCase
         }
         self::assertSame([['id' => 'SoD-1', 'half' => 'controlled'], ['id' => 'SoD-2', 'half' => 'preparing']], $served['purchase_order.approve']);
         self::assertSame([], $served['warehouse.view']);
+    }
+
+    /**
+     * **BK-7's `margin_side`, equal to PC-12's single-code sources for every code** (2026-12-03). The expectation is rebuilt
+     * here from `MarginSources::costSources()`/`saleSources()`, **never** from `sideOf()`, so a defect in the function the
+     * reader calls is a red diff, not an agreement. Controls: the served count is the catalogue's; one known code per side;
+     * and the number of `cost` and `sale` items equals the number of distinct codes in each source table (derived, never
+     * typed).
+     *
+     * **Mutations, run:** `sideOf()` returning `'none'` always → red here; cost and sale swapped → red here.
+     */
+    #[Test]
+    public function marginSideIsMarginSourcesForEveryCode(): void
+    {
+        $this->send('GET', '/permissions');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $served = array_column($this->json()['items'], 'margin_side', 'code');
+        self::assertCount(\count(PermissionCatalogue::codes()), $served);
+
+        $costCodes = array_values(array_unique(array_merge(...MarginSources::costSources())));
+        $saleCodes = array_values(array_unique(array_merge(...MarginSources::saleSources())));
+        foreach ($served as $code => $side) {
+            $expected = \in_array($code, $costCodes, true) ? 'cost' : (\in_array($code, $saleCodes, true) ? 'sale' : 'none');
+            self::assertSame($expected, $side, $code.'\'s margin_side is not its side of PC-12\'s margin sources.');
+        }
+
+        self::assertSame('cost', $served['purchase_order.view']);
+        self::assertSame('sale', $served['invoice.view']);
+        self::assertSame('none', $served['warehouse.view']);
+        $counts = array_count_values($served);
+        self::assertSame(\count($costCodes), $counts['cost'] ?? 0, 'Not every cost-source code is served as cost.');
+        self::assertSame(\count($saleCodes), $counts['sale'] ?? 0, 'Not every sale-source code is served as sale.');
     }
 
     /**

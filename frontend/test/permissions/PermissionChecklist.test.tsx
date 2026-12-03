@@ -445,8 +445,8 @@ describe('PermissionChecklist — dirty bar and save', () => {
 // ux-confirm-b4.md), with one dev warning per id. `SoD-9` is a test-only row: today it is never served (version-skew guard).
 describe('PermissionChecklist — an SoD id with no clause (G-c)', () => {
   const SKEW: Permission[] = [
-    { code: 'zz_prep.create', module: 'Modules\\Inventory', description: 'zz prep: create', sod_rows: [{ id: 'SoD-9', half: 'preparing' }] },
-    { code: 'zz_ctl.approve', module: 'Modules\\Inventory', description: 'zz ctl: approve', sod_rows: [{ id: 'SoD-9', half: 'controlled' }] },
+    { code: 'zz_prep.create', module: 'Modules\\Inventory', description: 'zz prep: create', sod_rows: [{ id: 'SoD-9', half: 'preparing' }], margin_side: 'none' },
+    { code: 'zz_ctl.approve', module: 'Modules\\Inventory', description: 'zz ctl: approve', sod_rows: [{ id: 'SoD-9', half: 'controlled' }], margin_side: 'none' },
   ];
   const withSkew = [...PERMISSIONS, ...SKEW];
   const fallback = "Can't be in the same role as zz prep: create: together they would complete a separation-of-duty split (SoD-9).";

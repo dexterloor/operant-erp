@@ -24,4 +24,9 @@ export interface Permission {
   description: string;
   /** `[]` for a code on no split. */
   sod_rows: SodRowRef[];
+  /**
+   * Which side of a margin the code reads (BK-7): `cost` (a cost source), `sale` (a sale source) or `none`. The server derives it
+   * from its own margin-source lists; the tag that shows it is a later frontend commit.
+   */
+  margin_side: 'cost' | 'sale' | 'none';
 }

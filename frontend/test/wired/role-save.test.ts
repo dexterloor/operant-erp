@@ -15,7 +15,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const PERM = { code: 'role.view', module: 'Modules\\UserManagement', description: 'role: view', sod_rows: [] };
+const PERM = { code: 'role.view', module: 'Modules\\UserManagement', description: 'role: view', sod_rows: [], margin_side: 'none' };
 
 const wiring = () => {
   const order: string[] = [];

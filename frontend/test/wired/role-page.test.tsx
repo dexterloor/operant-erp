@@ -7,6 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: nav.refresh }) 
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { RolePage } from '@/app/(app)/admin/roles/[id]/RolePage';
 import type { Role } from '@/lib/api/roles';
+import type { Permission } from '@/lib/api/permissions';
 import { PAGE_STATES } from '@/copy/shell';
 import { formatDate } from '@/lib/format/dates';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -20,9 +21,9 @@ afterEach(() => {
   nav.refresh.mockClear();
 });
 
-const PERMS = [
-  { code: 'role.view', module: 'Modules\\UserManagement', description: 'role: view', sod_rows: [] },
-  { code: 'role.edit', module: 'Modules\\UserManagement', description: 'role: edit', sod_rows: [] },
+const PERMS: Permission[] = [
+  { code: 'role.view', module: 'Modules\\UserManagement', description: 'role: view', sod_rows: [], margin_side: 'none' },
+  { code: 'role.edit', module: 'Modules\\UserManagement', description: 'role: edit', sod_rows: [], margin_side: 'none' },
 ];
 const BUYER = role(ROLE_A, 'Buyer', ['role.view']);
 const show = (canEdit = true, r: Role = BUYER, canRestore = false) =>

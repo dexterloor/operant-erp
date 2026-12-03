@@ -577,6 +577,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `items` | array of object | yes | no |  |  |
 | `items[].code` | string | yes | no |  |  |
 | `items[].description` | string | yes | no |  |  |
+| `items[].margin_side` | string: `cost`, `sale`, `none` | yes | no |  |  |
 | `items[].module` | string | yes | no |  |  |
 | `items[].sod_rows` | array of object | yes | no |  |  |
 | `items[].sod_rows[].half` | string: `preparing`, `controlled` | yes | no |  |  |

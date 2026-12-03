@@ -55,7 +55,7 @@ const MIRRORED: Record<string, string[]> = {
     lapse_reason: true,
   }),
   UserDisplayReference: keysOf<UserDisplayReference>()({ id: true, display_name: true }),
-  Permission: keysOf<Permission>()({ code: true, module: true, description: true, sod_rows: true }),
+  Permission: keysOf<Permission>()({ code: true, module: true, description: true, sod_rows: true, margin_side: true }),
   SodRowRef: keysOf<SodRowRef>()({ id: true, half: true }),
   OfferedRole: keysOf<OfferedRole>()({
     id: true,

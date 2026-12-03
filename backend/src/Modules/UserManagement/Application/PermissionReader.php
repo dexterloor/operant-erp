@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\UserManagement\Application;
 
+use App\Modules\UserManagement\Domain\MarginSources;
 use App\Modules\UserManagement\Domain\SeparationOfDuty;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
@@ -30,6 +31,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * **`sod_rows` is derived, not stored** (V2-C-5, roles slice 4 C0): `SeparationOfDuty::placementsOf()` per row — the
  * committed SoD home the server refuses a split from, so the composition screen and the refusal cannot disagree. A code the
  * table does not name (a planted row, or any code on no split) carries `[]`.
+ *
+ * **`margin_side` is derived too** (BK-7): `MarginSources::sideOf()` per row — a code's side of PC-12 clause 2's single-code
+ * sources, `none` for a code that is neither (a planted row included).
  */
 final readonly class PermissionReader
 {
@@ -66,6 +70,7 @@ final readonly class PermissionReader
                     (string) $row['module'],
                     (string) $row['description'],
                     SeparationOfDuty::placementsOf((string) $row['code']),
+                    MarginSources::sideOf((string) $row['code']),
                 ), $rows),
                 'tenantHasRows' => $tenantHasRows,
             ];

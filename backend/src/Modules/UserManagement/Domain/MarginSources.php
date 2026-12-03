@@ -17,6 +17,8 @@ namespace App\Modules\UserManagement\Domain;
  *  - {@see COLUMNS}: PC-12 clause 1 — every `numeric(19,4)` column the server holds, classified `cost`, `sale` or
  *    `neither`. The test reads the domain from `pg_attribute`; an unclassified column fails, and so does a classification
  *    naming a column the server does not have.
+ *  - {@see sideOf()} (BK-7): a code's side, `cost` | `sale` | `none`, served per code by `ListPermissions.margin_side`; a
+ *    pure function of the two source tables, never a verdict ({@see MarginExposure} keeps that).
  *  - {@see COST} / {@see SALE}: the sources. Each is a CODE SET (a conjunction; a role holds a source only if it holds every
  *    code in it). Today every built operation is gated on one code, so every set has one member; a five-code
  *    `ListReorderSuggestions` would be one five-member set.
@@ -117,5 +119,33 @@ final class MarginSources
     public static function saleSources(): array
     {
         return self::SALE_SOURCES;
+    }
+
+    /**
+     * **A code's side: `'cost'` if the code is on its own a cost source, `'sale'` if a sale source, otherwise `'none'`**
+     * (BK-7, 2026-12-03; `docs/design/bk7-bk36/recommendation.md` Revision 1 — FINAL; served as `ListPermissions.margin_side`).
+     *
+     *  - **A code's side, not a column's class.** `'none'` means "this code alone reaches no classified money column"; it is
+     *    a different word from {@see NEITHER} on purpose, which classifies a COLUMN (`customer.credit_limit`).
+     *  - **Sound only while every source is one code (P-4, `MarginSourcesDerivationTest::everyMarginSourceIsOneCode`) and no
+     *    code is on both sides (`MarginSourcesDerivationTest::noCodeIsBothACostAndASaleSource`).** A code inside a
+     *    multi-code source has no side of its own, and a code on both sides has two.
+     *  - **The successors, when either fails:** withdraw the field, or replace it with a list-valued `margin_sides`, decided
+     *    with `SEC`. It is a label, never the warning: the verdict is `MarginExposure`'s alone.
+     */
+    public static function sideOf(string $code): string
+    {
+        foreach (self::COST_SOURCES as $source) {
+            if ([$code] === $source) {
+                return self::COST;
+            }
+        }
+        foreach (self::SALE_SOURCES as $source) {
+            if ([$code] === $source) {
+                return self::SALE;
+            }
+        }
+
+        return 'none';
     }
 }
