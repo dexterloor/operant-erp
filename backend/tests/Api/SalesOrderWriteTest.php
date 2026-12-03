@@ -136,6 +136,35 @@ final class SalesOrderWriteTest extends PurchaseOrderTestCase
     }
 
     /**
+     * **A draft moved to a customer with another currency keeps its own — pinned as accepted, `RESIDUAL_GAPS.md` G-107**
+     * (Low; P-1, shipped behaviour since 2026-09-21; the purchasing twin is G-108,
+     * `PurchaseOrderWriteTest::aLinelessDraftMovedToASupplierWithAnotherCurrencyKeepsItsCurrency`). `UpdateSalesOrder` has
+     * no `currency_code` field and never writes the column, so the order stays in EUR after moving to a GBP customer, and
+     * nothing on the order read says they differ. When G-107's closing work lands (refuse a currency-changing move, or
+     * serve the customer's currency on the read), this test is the one that must change, deliberately.
+     */
+    #[Test]
+    public function aDraftMovedToACustomerWithAnotherCurrencyKeepsItsCurrency(): void
+    {
+        $c = $this->workspace('CURRENCY');
+        $other = $this->seedCustomer(self::TENANT_A, 'Pound Customer');
+        $this->insertAsOwnerForTenant(self::TENANT_A, "UPDATE customer SET currency_code = 'GBP' WHERE id = ?::uuid", [$other]);
+        $theirs = $this->seedCustomerAddress(self::TENANT_A, $other, 'shipping', '12 Deansgate', 'Manchester', 'M3 2BW', 'GB');
+        self::assertSame([['currency_code' => 'EUR']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT currency_code FROM sales_order WHERE id = ?::uuid', [$c['order']]), 'Premise: the draft is in EUR.');
+        self::assertSame([['currency_code' => 'GBP']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT currency_code FROM customer WHERE id = ?::uuid', [$other]), 'Premise: the new customer is in GBP.');
+
+        $this->send('PATCH', '/sales-orders/'.$c['order'], ['customer_id' => $other, 'ship_to_address_id' => $theirs]);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($other, $this->json()['customer']['id']);
+        self::assertSame('EUR', $this->json()['currency_code'], 'G-107: the moved draft no longer keeps its own currency.');
+        self::assertSame([['currency_code' => 'EUR']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT currency_code FROM sales_order WHERE id = ?::uuid', [$c['order']]));
+    }
+
+    /**
      * **The ownership rule, reached by the SECOND writer — G-6 option (a) in one test.**
      *
      * Three different failures answer with **one** refusal, which is ST-5 rather than laziness: an
