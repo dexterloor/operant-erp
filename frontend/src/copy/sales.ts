@@ -5,6 +5,8 @@
 // Sales S-1b: Ship from that pick list, for a viewer the server lets ship (`FULFIL` keys 20b–31 and the form's labels).
 // Sales S-2: the sales orders list (`/sales-orders`) and the read-only order page (`/sales-orders/[id]`), from s2-ux-copy.md
 // Revision 1 — FINAL (keys 33–44 and 42b; key 45 waits for S-4a).
+// Sales S-2c: the customer is `{code} — {name}` on every sales screen (salesCustomerRef; s3-s2c-ux-copy.md §3, BK-48),
+// superseding N-11 (name only).
 // Sales S-3: the new sales order page (`/sales-orders/new`: NEW_SALES_ORDER, CUSTOMER_CHOICES) and the list's create action
 // (`newOrder`, `createOrder`, `noneYet` final, `emptyDraft` S-3 form), from s3-s2c-ux-copy.md Revision 1 — FINAL (keys 38, 46–52, 52b).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
@@ -69,8 +71,8 @@ export const PICK_QUEUE = {
   noMore: { heading: 'There are no more orders to pick here.', body: 'The list changed after the page you were on was loaded.', action: 'Back to the first page' },
   /** Key 8 `loadFailed` (under the core's heading by cause, with Retry). */
   loadFailed: "The list of orders to pick couldn't be loaded.",
-  /** Key 10 `rowLinkName(orderNumber, customer)`: the order-number link's accessible name, only when the row is a link. */
-  rowLinkName: (orderNumber: string, customer: string) => `${orderNumber}, ${customer}`,
+  /** Key 10 `rowLinkName(orderNumber, code, name)`: the order-number link's accessible name, only when the row is a link; the code is in it (S-2c §3.3). */
+  rowLinkName: (orderNumber: string, code: string, name: string) => `${orderNumber}, ${salesCustomerRef(code, name)}`,
   /** ST-2c: an unknown warehouse's name. */
   chosenWarehouse: 'the chosen warehouse',
   /** ST-2c, no filter. No action in S-1a (View fulfilments waits for `/fulfilments`). */
@@ -95,7 +97,7 @@ export const FULFIL = {
   resourcePlural: 'pick lists',
   /** Key 12 `heading` · `title` (the title goes through `pageTitle()`). */
   heading: (orderNumber: string) => `Pick list for ${orderNumber}`,
-  title: (orderNumber: string, customer: string) => `Pick list for ${orderNumber} — ${customer}`,
+  title: (orderNumber: string, code: string, name: string) => `Pick list for ${orderNumber} — ${salesCustomerRef(code, name)}`,
   /** Key 13 `labels`. */
   customer: 'Customer',
   warehouse: 'Warehouse',
@@ -237,7 +239,7 @@ export const SALES_ORDERS_LIST = {
   /**
    * Key 35 columns. Open: Order · Customer · Warehouse · Status · Ordered on · Total. Draft: Order · Customer · Warehouse · Total.
    * Fully shipped, Cancelled: Order · Customer · Warehouse · Ordered on · Total. Archived: Order · Customer · Deleted on.
-   * Customer is `customer.name`, never a code (N-11); Total is `renderMoney` in the order's currency (R14-5).
+   * Customer is `salesCustomerRef(code, name)`, the code first (S-2c; BK-48; supersedes N-11); Total is `renderMoney` in the order's currency (R14-5).
    */
   order: 'Order',
   customer: 'Customer',
@@ -248,8 +250,8 @@ export const SALES_ORDERS_LIST = {
   deletedOn: 'Deleted on',
   /** Key 35: an Ordered on cell with no `ordered_at` (an order cancelled before it was confirmed). A word, never a dash. */
   notConfirmed: 'Not confirmed',
-  /** The order-number link's accessible name, only when the row is a link (`ORDER_GATES.every`); the `PICK_QUEUE.rowLinkName` shape. */
-  rowLinkName: (orderNumber: string, customer: string) => `${orderNumber}, ${customer}`,
+  /** The order-number link's accessible name, only when the row is a link (`ORDER_GATES.every`); the `PICK_QUEUE.rowLinkName` shape (S-2c §3.3). */
+  rowLinkName: (orderNumber: string, code: string, name: string) => `${orderNumber}, ${salesCustomerRef(code, name)}`,
   /** Key 36: the search box (R14-2 sends it trimmed, in capitals and cut to 20, so no "use capitals" hint; `maxLength={20}`). */
   searchFor: (archived: boolean) => (archived ? 'Search archived orders by order number' : 'Search by order number'),
   searchPlaceholder: 'Order number, e.g. SO-000123',
@@ -309,8 +311,8 @@ export const SALES_ORDERS_PAGING = {
  * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes are S-2's forms: none names an action.
  */
 export const SALES_ORDER_PAGE = {
-  /** Key 40 `title(number, customer)`: h1 and `<title>`. */
-  title: (number: string, customer: string) => `${number} — ${customer}`,
+  /** Key 40 `title(number, code, name)`: h1 and `<title>` (S-2c). */
+  title: (number: string, code: string, name: string) => `${number} — ${salesCustomerRef(code, name)}`,
   /**
    * Key 40 labels, in order. Ship to is three lines: line / city and postal code / country code. Ordered on renders only when
    * `ordered_at` is set (DT date and time). Total is `renderMoney` in the order's currency.

@@ -1,7 +1,7 @@
 'use client';
 
 import type { Ref } from 'react';
-import { FULFIL, salesStatusLabel } from '@/copy/sales';
+import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { unitSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
@@ -39,7 +39,7 @@ export function PickListHeader({ list, statusText }: { list: PickList; statusTex
   return (
     <dl>
       <dt>{FULFIL.customer}</dt>
-      <dd>{list.customer.name}</dd>
+      <dd>{salesCustomerRef(list.customer.code, list.customer.name)}</dd>
       <dt>{FULFIL.warehouse}</dt>
       <dd>{list.warehouse.name}</dd>
       <dt>{FULFIL.shipTo}</dt>

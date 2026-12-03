@@ -20,7 +20,7 @@ const LIST: PickList = {
   id: ORDER,
   order_number: 'SO-000123',
   status: 'partially_fulfilled',
-  customer: { id: 'c', name: 'Northwind' },
+  customer: { id: 'c', code: 'NW-01', name: 'Northwind' },
   warehouse: { id: 'w', name: 'Main' },
   ship_to_line: '1 High Street',
   ship_to_city: 'Leeds',

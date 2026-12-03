@@ -5,7 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
-import { SALES_ORDER_PAGE, salesStatusLabel } from '@/copy/sales';
+import { SALES_ORDER_PAGE, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import type { ReadFailure } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
@@ -46,13 +46,14 @@ export function SalesOrderPage({ order, lines, fulfilLink, viewerId, canOpenCust
   useArrivalMessage(`/sales-orders/${order.id}`, announce);
   const s = order.status;
   const fulfilHref = `/sales-orders/${order.id}/fulfil`;
-  const customer = canOpenCustomer ? <Link href={`/customers/${order.customer.id}`}>{order.customer.name}</Link> : order.customer.name;
+  const customerText = salesCustomerRef(order.customer.code, order.customer.name);
+  const customer = canOpenCustomer ? <Link href={`/customers/${order.customer.id}`}>{customerText}</Link> : customerText;
   const warehouse = canOpenWarehouse ? <Link href={`/warehouses/${order.warehouse.id}`}>{order.warehouse.name}</Link> : order.warehouse.name;
   const raisedBy = order.created_by === null ? SALES_ORDER_PAGE.raisedByUnknown : order.created_by.id === viewerId ? SALES_ORDER_PAGE.raisedByYou(order.created_by.display_name) : order.created_by.display_name;
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>
-        <h1 tabIndex={-1}>{SALES_ORDER_PAGE.title(order.order_number, order.customer.name)}</h1>
+        <h1 tabIndex={-1}>{SALES_ORDER_PAGE.title(order.order_number, order.customer.code, order.customer.name)}</h1>
         <Chip>{salesStatusLabel(s)}</Chip>
         {fulfilLink !== null ? (
           <Link

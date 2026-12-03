@@ -53,7 +53,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
   },
 }));
 
-const { default: OrderRoute } = await import('@/app/(app)/sales-orders/[id]/page');
+const { default: OrderRoute, generateMetadata } = await import('@/app/(app)/sales-orders/[id]/page');
 const { SalesOrderPage } = await import('@/app/(app)/sales-orders/[id]/SalesOrderPage');
 const { SalesOrderDenied } = await import('@/app/(app)/sales-orders/SalesOrderStates');
 
@@ -61,7 +61,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   id: ORDER,
   order_number: 'SO-000123',
   status: 'confirmed',
-  customer: { id: 'c1b2c3d4-0000-4000-8000-0000000000c1', name: 'Northwind' },
+  customer: { id: 'c1b2c3d4-0000-4000-8000-0000000000c1', code: 'NW-01', name: 'Northwind' },
   warehouse: { id: 'c1b2c3d4-0000-4000-8000-0000000000d1', name: 'Main warehouse' },
   currency_code: 'GBP',
   total_amount: '1234.5000',
@@ -206,8 +206,8 @@ const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).quer
 describe('the order page renders (keys 40–44)', () => {
   it('title, facts, total via renderMoney; the status chip and the confirmed note', () => {
     page(order());
-    expect(screen.getByRole('heading', { level: 1, name: 'SO-000123 — Northwind' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Northwind' })).toHaveAttribute('href', '/customers/c1b2c3d4-0000-4000-8000-0000000000c1');
+    expect(screen.getByRole('heading', { level: 1, name: 'SO-000123 — NW-01 — Northwind' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' })).toHaveAttribute('href', '/customers/c1b2c3d4-0000-4000-8000-0000000000c1');
     expect(screen.getByRole('link', { name: 'Main warehouse' })).toHaveAttribute('href', '/warehouses/c1b2c3d4-0000-4000-8000-0000000000d1');
     expect(screen.getByText('1234.50 GBP')).toBeInTheDocument();
     expect(screen.getByText(SALES_ORDER_PAGE.confirmedNote)).toBeInTheDocument();
@@ -228,7 +228,9 @@ describe('the order page renders (keys 40–44)', () => {
     expect(screen.queryByText(SALES_ORDER_PAGE.orderedOn)).toBeNull();
     expect(screen.getByText(SALES_ORDER_PAGE.draftNote)).toBeInTheDocument();
     expect(screen.getByText(SALES_ORDER_LINES.totalNote)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Northwind' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    // S-2c: without GetCustomer the Customer field is the same "{code} — {name}", as plain text.
+    expect(screen.getByText('NW-01 — Northwind', { selector: 'dd' })).toBeInTheDocument();
   });
 
   it('key 44 — a deleted draft: the banner with its date, no note, no lines section', () => {
@@ -299,5 +301,14 @@ describe('the order page renders (keys 40–44)', () => {
     await waitFor(() => expect(within(row(1)).getAllByRole('cell')[2]!.textContent).toContain('5'));
     expect(calls.map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/sales-orders/${ORDER}/lines`, `/bff/api/items/${ITEM_A}`]);
     await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_LINES.count(1)));
+  });
+});
+
+// S-2c (s3-s2c-ux-copy.md §3.2): the order page's <title> carries the customer as "{code} — {name}", like its h1.
+describe('S-2c — the order page title', () => {
+  it('generateMetadata titles the page "{number} — {code} — {name}"', async () => {
+    v.codes = codesOf('owner');
+    const meta = await generateMetadata({ params: Promise.resolve({ id: ORDER }) });
+    expect(meta.title).toBe('SO-000123 — NW-01 — Northwind');
   });
 });

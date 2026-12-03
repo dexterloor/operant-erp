@@ -9,9 +9,16 @@
 // `SalesWarehouseChoice`; R14-1: a sales file imports no other family's type). They are not in C-1: each loader validates
 // exactly the members it reads.
 
-/** A reference served inline by id and name (customer, warehouse). */
+/** A reference served inline by id and name: the warehouse on a sales document (BK-48 N-5). */
 export interface SalesNamedReference {
   id: string;
+  name: string;
+}
+
+/** The customer on a sales document, served inline by id, code and name (BK-48); shown as `{code} — {name}` (S-2c). */
+export interface SalesCustomerReference {
+  id: string;
+  code: string;
   name: string;
 }
 
@@ -22,7 +29,7 @@ export interface PickQueueEntry {
   /** `confirmed` or `partially_fulfilled` (the served enum). */
   status: string;
   ordered_at: string;
-  customer: SalesNamedReference;
+  customer: SalesCustomerReference;
   warehouse: SalesNamedReference;
 }
 
@@ -48,7 +55,7 @@ export interface PickList {
   id: string;
   order_number: string;
   status: string;
-  customer: SalesNamedReference;
+  customer: SalesCustomerReference;
   warehouse: SalesNamedReference;
   ship_to_line: string;
   ship_to_city: string;
@@ -117,7 +124,7 @@ export interface SalesOrder {
   order_number: string;
   /** `draft`, `confirmed`, `partially_fulfilled`, `fulfilled` or `cancelled` (rendered through `salesStatusLabel`). */
   status: string;
-  customer: SalesNamedReference;
+  customer: SalesCustomerReference;
   warehouse: SalesNamedReference;
   currency_code: string;
   /** A decimal string, as served (QR-1: never a double); rendered only through `renderMoney` (R14-5). */

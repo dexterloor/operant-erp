@@ -54,7 +54,7 @@ const CREATED: SalesOrder = {
   id: NEW_ID,
   order_number: 'SO-000123',
   status: 'draft',
-  customer: { id: NW_ID, name: 'Northwind' },
+  customer: { id: NW_ID, code: 'NW', name: 'Northwind' },
   warehouse: { id: MAIN_ID, name: 'Main warehouse' },
   currency_code: 'GBP',
   total_amount: '0.0000',

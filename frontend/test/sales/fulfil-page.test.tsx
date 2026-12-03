@@ -55,7 +55,7 @@ const pickList = (over: Record<string, unknown> = {}) => ({
   id: ORDER,
   order_number: 'SO-000123',
   status: 'confirmed',
-  customer: { id: 'c', name: 'Northwind' },
+  customer: { id: 'c', code: 'NW-01', name: 'Northwind' },
   warehouse: { id: WAREHOUSE, name: 'Main' },
   ship_to_line: '1 High Street',
   ship_to_city: 'Leeds',
@@ -158,7 +158,7 @@ describe('T9 — the fulfil gate order: GetPickList, then GetItem, then the id, 
 describe('C-1a — the fulfil render reads GetPickList and GetItem, and nothing else (recorded transport)', () => {
   it('C-1a generateMetadata and the page, together, record only {GetPickList, GetItem}; GetItem once per distinct item', async () => {
     const meta = await generateMetadata({ params: Promise.resolve({ id: ORDER }) });
-    expect(meta.title).toBe(FULFIL.title('SO-000123', 'Northwind'));
+    expect(meta.title).toBe('Pick list for SO-000123 — NW-01 — Northwind');
     await fulfil(PICKER);
     expect(ops()).toEqual(new Set(['GetPickList', 'GetItem']));
     const itemReads = v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id);

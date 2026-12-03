@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { SALES_ORDERS_LIST, SALES_ORDERS_PAGING, salesStatusLabel } from '@/copy/sales';
+import { SALES_ORDERS_LIST, SALES_ORDERS_PAGING, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesOrder, type SalesOrderSegment } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
@@ -140,14 +140,14 @@ export function SalesOrdersList({ initial, initialArchived = false, initialSegme
     header: SALES_ORDERS_LIST.order,
     cell: (o) =>
       rowLinks ? (
-        <Link href={`/sales-orders/${o.id}`} aria-label={SALES_ORDERS_LIST.rowLinkName(o.order_number, o.customer.name)}>
+        <Link href={`/sales-orders/${o.id}`} aria-label={SALES_ORDERS_LIST.rowLinkName(o.order_number, o.customer.code, o.customer.name)}>
           {o.order_number}
         </Link>
       ) : (
         o.order_number
       ),
   };
-  const customer: Column<SalesOrder> = { header: SALES_ORDERS_LIST.customer, cell: (o) => o.customer.name };
+  const customer: Column<SalesOrder> = { header: SALES_ORDERS_LIST.customer, cell: (o) => salesCustomerRef(o.customer.code, o.customer.name) };
   const warehouse: Column<SalesOrder> = { header: SALES_ORDERS_LIST.warehouse, cell: (o) => o.warehouse.name };
   const status: Column<SalesOrder> = { header: SALES_ORDERS_LIST.status, cell: (o) => salesStatusLabel(o.status) };
   const orderedOn: Column<SalesOrder> = { header: SALES_ORDERS_LIST.orderedOn, cell: (o) => date(o.ordered_at, SALES_ORDERS_LIST.notConfirmed) };

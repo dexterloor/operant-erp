@@ -23,7 +23,7 @@ afterEach(() => {
   nav.replace.mockReset();
 });
 
-const CUS = { id: 'c1b2c3d4-0000-4000-8000-0000000000a1', name: 'Northwind' };
+const CUS = { id: 'c1b2c3d4-0000-4000-8000-0000000000a1', code: 'NW-01', name: 'Northwind' };
 const WH = { id: 'c1b2c3d4-0000-4000-8000-0000000000b1', name: 'Main warehouse' };
 const so = (n: number, status: string, over: Partial<SalesOrder> = {}): SalesOrder => ({
   id: `d1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
@@ -94,11 +94,13 @@ describe('S-2 — the segments are the served ones', () => {
 });
 
 describe('/sales-orders — the Open segment (keys 33–35)', () => {
-  it('Order · Customer · Warehouse · Status · Ordered on · Total; with rowLinks the number links to /sales-orders/[id] named "{number}, {customer}"; Open is pressed and captioned', () => {
+  it('Order · Customer · Warehouse · Status · Ordered on · Total; with rowLinks the number links to /sales-orders/[id] named "{number}, {code} — {name}" (S-2c §3.3); Open is pressed and captioned', () => {
     renderWired(<SalesOrdersList initial={ok([O1, O2])} rowLinks />);
     expect(screen.getByRole('heading', { level: 1, name: 'Sales orders' })).toBeInTheDocument();
     expect(headers()).toEqual(['Order', 'Customer', 'Warehouse', 'Status', 'Ordered on', 'Total']);
-    expect(screen.getByRole('link', { name: 'SO-000001, Northwind' })).toHaveAttribute('href', `/sales-orders/${O1.id}`);
+    expect(screen.getByRole('link', { name: 'SO-000001, NW-01 — Northwind' })).toHaveAttribute('href', `/sales-orders/${O1.id}`);
+    // S-2c (s3-s2c-ux-copy.md §3.2): the Customer cell is the code first, then the name.
+    expect(cells('SO-000001')[1]).toBe('NW-01 — Northwind');
     expect(pressed()).toEqual(['Open']);
     expect(screen.getByText('Ordered longest ago first', { selector: 'p' })).toBeInTheDocument();
     expect(cells('SO-000001')[3]).toBe('Confirmed');
@@ -143,7 +145,7 @@ describe('/sales-orders — segment switches (test 1, R10-1)', () => {
     await u.click(segmentButton('Cancelled'));
     await waitFor(() => expect(pressed()).toEqual(['Cancelled']));
     // An order cancelled before it was confirmed has no ordered_at: a word, never a dash.
-    expect(cells('SO-000031')).toEqual(['SO-000031', 'Northwind', 'Main warehouse', 'Not confirmed', '0.00 GBP']);
+    expect(cells('SO-000031')).toEqual(['SO-000031', 'NW-01 — Northwind', 'Main warehouse', 'Not confirmed', '0.00 GBP']);
     await u.click(segmentButton('Open'));
     await waitFor(() => expect(pressed()).toEqual(['Open']));
     expect(nav.replace).toHaveBeenLastCalledWith('/sales-orders', { scroll: false });

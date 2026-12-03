@@ -1,4 +1,4 @@
-import type { ItemUnitRead, PickList, PickListBin, PickListLine, PickQueueEntry, SalesNamedReference } from '../api/sales';
+import type { ItemUnitRead, PickList, PickListBin, PickListLine, PickQueueEntry, SalesCustomerReference, SalesNamedReference } from '../api/sales';
 import { isRecordId } from '../bff/paths';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
@@ -12,9 +12,11 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isNamed = (x: unknown): x is SalesNamedReference => isObject(x) && typeof x.id === 'string' && typeof x.name === 'string';
+/** The customer reference must carry its served `code` (S-2c F-4): without it a row would read "undefined — {name}". */
+const isCustomer = (x: unknown): x is SalesCustomerReference => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 
 export const isPickQueueEntry = (x: unknown): x is PickQueueEntry =>
-  isObject(x) && typeof x.id === 'string' && typeof x.order_number === 'string' && typeof x.status === 'string' && typeof x.ordered_at === 'string' && isNamed(x.customer) && isNamed(x.warehouse);
+  isObject(x) && typeof x.id === 'string' && typeof x.order_number === 'string' && typeof x.status === 'string' && typeof x.ordered_at === 'string' && isCustomer(x.customer) && isNamed(x.warehouse);
 
 const isBin = (x: unknown): x is PickListBin =>
   isObject(x) && isObject(x.storage_location) && typeof x.storage_location.id === 'string' && typeof x.storage_location.code === 'string' && typeof x.qty_on_hand === 'string';
@@ -37,7 +39,7 @@ export const isPickList = (x: unknown): x is PickList =>
   typeof x.id === 'string' &&
   typeof x.order_number === 'string' &&
   typeof x.status === 'string' &&
-  isNamed(x.customer) &&
+  isCustomer(x.customer) &&
   isNamed(x.warehouse) &&
   typeof x.ship_to_line === 'string' &&
   typeof x.ship_to_city === 'string' &&
