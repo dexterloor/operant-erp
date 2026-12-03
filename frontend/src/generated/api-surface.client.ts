@@ -173,6 +173,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.create'],
     },
   },
+  CreateSalesOrderLine: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/lines',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',
@@ -833,6 +843,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  UpdateSalesOrderLine: {
+    method: 'PATCH',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   UpdateStorageLocation: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -979,6 +999,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['customer_id', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.customer': ['code', 'id', 'name'],
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
+  'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
+  'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],

@@ -1,13 +1,13 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_REFUSAL, type CreateFulfilmentInput, type CreateSalesOrderInput, type SalesOrder, type UpdateSalesOrderInput } from '../api/sales';
+import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
-import { heldKey } from '../bff/heldKey';
+import { heldKey, type HeldKey } from '../bff/heldKey';
 import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
-import { loadPickList } from './load';
-import { isSalesOrder, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
-import { NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type SalesOrderSaveAction, type SalesOrderSaveResult } from './results';
+import { loadPickList, type ItemUnits } from './load';
+import { isSalesOrder, isSalesOrderLine, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
+import { NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
 // §R1-6; s1b-sec.md F-1, F-3, F-4). `CreateFulfilment` under ONE held Idempotency-Key per page (R10-7, the GR-2 H-1 rule:
@@ -305,6 +305,205 @@ export function salesOrderSave(w: SalesOrderWiring): SalesOrderSaveAction {
         }
         case 'forbidden':
         case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Sales S-4b1: the draft order's line actions (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 4, 12, 14; the
+// purchasing line actions' shape) ----
+
+/**
+ * What the page gives the line actions: Save's wiring, plus the item units it holds from its committed lines, so a re-read
+ * after a line write reads an item's unit only for an item not shown yet (FE-R20 (b)). The line actions always read the lines
+ * (their controls show only while the lines shown are `ok`). No operation is named here (the Ship files' source check).
+ */
+export interface SalesLineWiring extends SalesOrderWiring {
+  readonly units: () => ItemUnits;
+}
+
+/**
+ * Add line (S-4b1). `CreateSalesOrderLine` under the page's ONE held Idempotency-Key (`addKey`, made once per page instance;
+ * the `fulfilmentCreate` shape), never minted here. The key is consumed only after a well-formed 201 or a 409
+ * `idempotency-key-conflict`; every other answer keeps it, so a press after a lost answer replays or conflicts, never adds
+ * twice. The body (`CreateSalesOrderLineInput`) is the three members copied by name, the quantity and the unit price as typed.
+ * One deadline (`salesLineCreate`) covers the request and its re-read. Every re-read is stamped immediately before it is sent
+ * and committed with the lines and their units (only new items' units read): after a 201, after a key conflict, and after
+ * the order rules or a 404. A 422 is mapped by pointer and never re-reads; `numberRace` and contention render their served
+ * sentence; any other refusal says nothing of its own. Rules compared by code (`SALES_ORDER_LINE_REFUSAL`,
+ * `SALES_ORDER_REFUSAL`, `PLATFORM_REFUSAL.contention`).
+ */
+export function salesOrderLineCreate(w: SalesLineWiring, addKey: HeldKey): AddSalesLineAction {
+  const liveDraft = (o: SalesOrder) => o.archived_at === null && o.status === 'draft';
+  const stale = (o: SalesOrder): AddSalesLineResult => (o.archived_at !== null ? { kind: 'deleted-elsewhere', order: o } : { kind: 'no-longer-draft', order: o });
+  const shown = (lines: OrderLinesLoad | null) => lines !== null && lines.kind === 'ok';
+  /** Re-read the order (and, live, its lines with their new units), stamped before it is sent, and commit it. */
+  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null } | null> => {
+    const s = w.stamp();
+    const again = await loadSalesOrder(readOf(w.caller), w.id, signal).catch(() => ({ kind: 'server-error' as const }));
+    if (again.kind !== 'ok') {
+      w.onRereadFailed(again.kind, s);
+      return null;
+    }
+    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLinesWithUnits(readOf(w.caller), again.order.id, signal, w.units()).catch(() => ({ kind: 'server-error' as const }));
+    await w.setOrder(again.order, lines, s);
+    return { order: again.order, lines };
+  };
+  const fromViolations = (violations: readonly Violation[]): AddSalesLineResult => {
+    if (violations.some((v) => v.pointer === '/inventory_item_id' && v.code === 'unknown_reference')) return { kind: 'item-gone' };
+    const fields: RefusedLineBox[] = [];
+    let other = false;
+    for (const v of violations) {
+      const field = v.pointer === '/quantity' ? 'quantity' : v.pointer === '/unit_price' ? 'unit_price' : null;
+      if (field === null) other = true;
+      else if (!fields.some((x) => x.field === field)) fields.push({ field, code: field === 'unit_price' && v.code === 'total_out_of_range' ? 'total' : 'invalid' });
+    }
+    if (fields.length === 0) return { kind: 'refused', message: null };
+    return { kind: 'invalid', fields: (['quantity', 'unit_price'] as const).flatMap((f) => fields.filter((x) => x.field === f)), formErrors: other };
+  };
+
+  return async (values): Promise<AddSalesLineResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesLineCreate);
+    try {
+      const body: CreateSalesOrderLineInput = { inventory_item_id: values.inventory_item_id, quantity: values.quantity, unit_price: values.unit_price };
+      let r;
+      try {
+        r = await w.caller.call('CreateSalesOrderLine', { id: w.id }, body, { signal: deadline.signal, idempotencyKey: addKey.key() });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isSalesOrderLine(r.body)) return { kind: 'server-error' };
+          addKey.consumed();
+          const after = await rereadAndCommit(deadline.signal);
+          return { kind: 'added', lineNumber: r.body.line_number, sku: r.body.inventory_item.sku, listStale: after === null || !shown(after.lines) };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return fromViolations(r.violations);
+          if (r.problem === 'idempotency-key-conflict') {
+            addKey.consumed();
+            const after = await rereadAndCommit(deadline.signal);
+            if (after !== null && !liveDraft(after.order)) return stale(after.order);
+            return { kind: 'earlier-added', listStale: after === null || !shown(after.lines) };
+          }
+          if (r.rule === SALES_ORDER_LINE_REFUSAL.numberRace || r.rule === PLATFORM_REFUSAL.contention) return { kind: 'refused', message: r.message !== '' ? r.message : null };
+          if (r.rule !== SALES_ORDER_REFUSAL.notDraft && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused', message: null };
+          const after = await rereadAndCommit(deadline.signal);
+          if (after === null) return { kind: 'changed-since-loaded' };
+          return liveDraft(after.order) ? { kind: 'refused', message: null } : stale(after.order);
+        }
+        case 'not-found': {
+          const after = await rereadAndCommit(deadline.signal);
+          if (after === null) return { kind: 'changed-since-loaded' };
+          return liveDraft(after.order) ? { kind: 'refused', message: null } : stale(after.order);
+        }
+        case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * Save line (S-4b1). `UpdateSalesOrderLine`, no Idempotency-Key (a merge patch). The body (`UpdateSalesOrderLineInput`) holds
+ * only the changed boxes, copied by name, as typed. One deadline (`salesLineSave`). A 200 is followed by the header-only
+ * re-read (the order alone, for the Total), stamped before it is sent and committed with the lines kept as shown (read again
+ * only when that reading is no longer a live draft); `saved` carries the 200 body and that stamp, so the row shows its own
+ * body until a lines reading requested after it is on screen. A 422 is mapped by pointer and never re-reads; contention is
+ * served. `SALES_ORDER_LINE_REFUSAL.lineArchived` re-reads the order and its lines: live in it → `line-changed`, absent (or
+ * the lines not read) → `line-gone`, a failed re-read → `line-gone` with nothing committed (the server's code is the fact).
+ * A 404 re-reads too → `line-gone`. The order rules re-read → the S-4a kinds. Any other refusal says nothing of its own.
+ */
+export function salesOrderLineSave(w: SalesLineWiring): SaveSalesLineAction {
+  const liveDraft = (o: SalesOrder) => o.archived_at === null && o.status === 'draft';
+  const stale = (o: SalesOrder): SaveSalesLineResult => (o.archived_at !== null ? { kind: 'deleted-elsewhere', order: o } : { kind: 'no-longer-draft', order: o });
+  const linesFor = (o: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
+    o.archived_at !== null ? Promise.resolve(null) : loadSalesOrderLinesWithUnits(readOf(w.caller), o.id, signal, w.units()).catch(() => ({ kind: 'server-error' as const }));
+  const rereadOrder = (signal: AbortSignal) => loadSalesOrder(readOf(w.caller), w.id, signal).catch(() => ({ kind: 'server-error' as const }));
+  /** Re-read the order and its lines, stamped before it is sent, and commit it; `null` when the order did not answer. */
+  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null } | null> => {
+    const s = w.stamp();
+    const again = await rereadOrder(signal);
+    if (again.kind !== 'ok') {
+      w.onRereadFailed(again.kind, s);
+      return null;
+    }
+    const lines = await linesFor(again.order, signal);
+    await w.setOrder(again.order, lines, s);
+    return { order: again.order, lines };
+  };
+  const fromViolations = (violations: readonly Violation[]): SaveSalesLineResult => {
+    const fields: RefusedLineBox[] = [];
+    let other = false;
+    for (const v of violations) {
+      const field = v.pointer === '/quantity' ? 'quantity' : v.pointer === '/unit_price' ? 'unit_price' : null;
+      if (field === null) other = true;
+      else if (!fields.some((x) => x.field === field)) fields.push({ field, code: field === 'unit_price' && v.code === 'total_out_of_range' ? 'total' : 'invalid' });
+    }
+    if (fields.length === 0) return { kind: 'refused', message: null };
+    return { kind: 'invalid', fields: (['quantity', 'unit_price'] as const).flatMap((f) => fields.filter((x) => x.field === f)), formErrors: other };
+  };
+
+  return async (line, changes): Promise<SaveSalesLineResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesLineSave);
+    try {
+      const body: UpdateSalesOrderLineInput = {};
+      if (changes.quantity !== undefined) body.quantity = changes.quantity;
+      if (changes.unit_price !== undefined) body.unit_price = changes.unit_price;
+      let r;
+      try {
+        r = await w.caller.call('UpdateSalesOrderLine', { id: w.id, lineId: line.id }, body, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isSalesOrderLine(r.body)) return { kind: 'server-error' };
+          const s = w.stamp();
+          const again = await rereadOrder(deadline.signal);
+          if (again.kind !== 'ok') {
+            w.onRereadFailed(again.kind, s);
+            return { kind: 'saved', line: r.body, asOf: s, orderStale: true };
+          }
+          await w.setOrder(again.order, liveDraft(again.order) ? null : await linesFor(again.order, deadline.signal), s);
+          return { kind: 'saved', line: r.body, asOf: s, orderStale: false };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return fromViolations(r.violations);
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'refused', message: r.message !== '' ? r.message : null };
+          if (r.rule === SALES_ORDER_LINE_REFUSAL.lineArchived) {
+            const after = await rereadAndCommit(deadline.signal);
+            if (after === null) return { kind: 'line-gone' };
+            if (!liveDraft(after.order)) return stale(after.order);
+            return after.lines !== null && after.lines.kind === 'ok' && after.lines.lines.some((l) => l.id === line.id) ? { kind: 'line-changed' } : { kind: 'line-gone' };
+          }
+          if (r.rule !== SALES_ORDER_REFUSAL.notDraft && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused', message: null };
+          const after = await rereadAndCommit(deadline.signal);
+          if (after === null) return { kind: 'changed-since-loaded' };
+          return liveDraft(after.order) ? { kind: 'refused', message: null } : stale(after.order);
+        }
+        case 'not-found': {
+          const after = await rereadAndCommit(deadline.signal);
+          if (after !== null && !liveDraft(after.order)) return stale(after.order);
+          return { kind: 'line-gone' };
+        }
+        case 'forbidden':
         case 'session-ended':
         case 'unreachable':
         case 'server-error':

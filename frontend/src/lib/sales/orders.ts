@@ -1,4 +1,4 @@
-import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesCustomerReference, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
+import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesCustomerReference, type SalesItemChoice, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import { loadItemUnits, type ItemUnits } from './load';
 
@@ -111,10 +111,10 @@ export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLi
  * section's Retry — the one copy of the join in the browser. The server page keeps its own two-step code (M-4: it redirects
  * on `session-ended` and throws on a units failure, which one merged kind cannot express).
  */
-export async function loadSalesOrderLinesWithUnits(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
+export async function loadSalesOrderLinesWithUnits(read: Read, orderId: string, signal?: AbortSignal, known?: ItemUnits): Promise<OrderLinesLoad> {
   const l = await loadSalesOrderLines(read, orderId, signal);
   if (l.kind !== 'ok') return l;
-  const units = await loadItemUnits(read, l.lines.map((line) => line.inventory_item.id), signal);
+  const units = await loadItemUnits(read, l.lines.map((line) => line.inventory_item.id), signal, known);
   return units.kind === 'ok' ? { kind: 'ok', lines: l.lines, units: units.units } : units;
 }
 
@@ -197,4 +197,32 @@ export async function loadSalesWarehouseChoices(read: Read, signal?: AbortSignal
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isWarehouseChoice)) return { kind: 'server-error' };
   return { kind: 'ok', warehouses: items.map(({ id, code, name }) => ({ id, code, name })) };
+}
+
+// ---- Sales S-4b1: the new line's item choice (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 item 13) ----
+
+/** A `PagedLoad<SalesItemChoice>` for the paged list core (structurally; `lib` imports nothing from `app`). */
+export type SalesItemChoicesLoad =
+  | { readonly kind: 'ok'; readonly items: SalesItemChoice[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+const isItemChoice = (x: unknown): x is SalesItemChoice =>
+  isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string' && typeof x.unit_of_measure_code === 'string';
+
+/**
+ * `ListItems` for Add line's item choice (the `loadSalesCustomerChoices` shape): the LIVE view only, one page for a search and
+ * a cursor, its query built only by `pageQuery(false, …)` — never `archived`, `limit`, `sort`, at most one cursor, `q` AS TYPED
+ * (SKUs are matched as typed; never folded) only when not empty. Each row must carry the four members the dialog shows and the
+ * line sends, the answer both cursors and `tenant_has_rows`; nothing else of an item is kept. Browser transport only (the
+ * dialog opens on a press).
+ */
+export async function loadSalesItemChoices(read: Read, page: PageRequest, signal?: AbortSignal): Promise<SalesItemChoicesLoad> {
+  const a = await read('ListItems', { query: pageQuery(false, page), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isItemChoice) || !isCursor(body?.next_cursor) || !isCursor(body?.previous_cursor) || typeof body?.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(({ id, sku, name, unit_of_measure_code }) => ({ id, sku, name, unit_of_measure_code })), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }

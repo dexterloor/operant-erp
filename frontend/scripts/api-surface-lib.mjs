@@ -117,6 +117,9 @@ const MIRRORED = {
   'SalesOrder.CreateSalesOrderInput.lines[]': ['SalesOrder.CreateSalesOrderInput', 'properties', 'lines', 'items'],
   // Sales S-4a: the draft order header editor's merge-patch body (UpdateSalesOrder).
   'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['SalesOrder.UpdateSalesOrderInput.jsonMergePatch'],
+  // Sales S-4b1: Add line's body (CreateSalesOrderLine) and Save line's merge-patch body (UpdateSalesOrderLine).
+  'SalesOrderLine.CreateSalesOrderLineInput': ['SalesOrderLine.CreateSalesOrderLineInput'],
+  'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch'],
   SalesOrderLine: ['SalesOrderLine'],
   // Sales S-2c (BK-48): the customer reference `{id, code, name}` on the order, the pick list and the queue row.
   'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],

@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh:
 import { SalesOrderPage, type SalesOrderEdit } from '@/app/(app)/sales-orders/[id]/SalesOrderPage';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { NEW_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_HEADER, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
-import { PAGE_STATES } from '@/copy/shell';
+import { PAGE_STATES, pageTitle } from '@/copy/shell';
 import type { SalesCustomerAddress, SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import type { SalesShippingAddressesLoad, SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import { BffProvider } from '@/app/(app)/BffProvider';
@@ -122,7 +122,8 @@ describe('S-4a — the editor’s shape (F-A, F-B)', () => {
     for (const term of [SALES_ORDER_PAGE.customer, SALES_ORDER_PAGE.warehouse, SALES_ORDER_PAGE.shipTo, SALES_ORDER_PAGE.currency]) {
       expect(screen.queryByText(term, { selector: 'dt' })).toBeNull();
     }
-    expect(screen.getByText(SALES_ORDER_PAGE.raisedBy)).toBeInTheDocument();
+    // S-4a commit RED L-5 (carried into S-4b1): the dt-scoped absence check above has its positive control.
+    expect(screen.getByText(SALES_ORDER_PAGE.raisedBy, { selector: 'dt' })).toBeInTheDocument();
     expect(screen.getByText('100.00 GBP')).toBeInTheDocument();
   });
 
@@ -417,7 +418,8 @@ describe('S-4a — Undo changes (D-6, D-7)', () => {
 });
 
 describe('S-4a — a 200 (F-A (a), D-2, D-10)', () => {
-  it('T-13a/T-38 — saved once, focus on the h1, Total and lines from ONE reading, router.refresh once (mut: commit the body’s total alone → red; drop refresh → red)', async () => {
+  // S-4b1 (G-17): S-4a's T-38 (one router refresh per saved) is replaced by T-21: the page writes the tab title itself.
+  it('T-13a/T-21 — saved once, focus on the h1, Total and lines from ONE reading, no router refresh (mut: commit the body’s total alone → red; keep the refresh → red)', async () => {
     const body = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '999.0000' });
     const reading = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '150.0000' });
     stubFetch([json(200, body), json(200, reading), linesReply([line(1, { unit_price: '30.0000' })]), json(200, item(ITEM_A))]);
@@ -430,7 +432,7 @@ describe('S-4a — a 200 (F-A (a), D-2, D-10)', () => {
     expect(screen.queryByText('999.00 GBP')).toBeNull();
     expect(document.body.textContent).toContain('30.00 GBP');
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
-    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(nav.refresh).not.toHaveBeenCalled();
     // The editor resets to the committed order: Nothing to save, no Undo.
     expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(undoButton()).toBeNull();
@@ -560,6 +562,48 @@ describe('S-4a — a 422 (F-D, D-9)', () => {
     expect(await screen.findByText(SALES_ORDER_HEADER.addressGone)).toBeInTheDocument();
     await waitFor(() => expect(addressReads(calls)).toHaveLength(1));
     await waitFor(() => expect((shipTo() as HTMLSelectElement).value).toBe(''));
+  });
+
+  // Sales S-4b1 key 54c (FE-R20 (c); s4b-fe-lead-confirms.md F-2 item 11): one sentence, chosen after the one re-read.
+  it('T-32 — customer unsent and the re-read still lists the sent address → addressChangedElsewhere, never addressGone first (mut: drop the customer-sent condition → red in the next case)', async () => {
+    stubFetch([invalid(gone('/ship_to_address_id')), ADDRESSES([SHIP1, SHIP2])]);
+    show();
+    const u = userEvent.setup();
+    await u.selectOptions(shipTo(), SHIP2_ID);
+    await u.click(save());
+    expect(await screen.findByText(SALES_ORDER_HEADER.addressChangedElsewhere)).toBeInTheDocument();
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressGone)).toBeNull();
+    expect((shipTo() as HTMLSelectElement).value).toBe(SHIP2_ID);
+    expect(describedBy(shipTo())).toContain(SALES_ORDER_HEADER.addressChangedElsewhere);
+  });
+
+  it('T-32 — customer SENT and the re-read lists the chosen address → addressGone (mut: drop the customer-sent condition → red)', async () => {
+    stubFetch([CUSTOMERS(), ADDRESSES([ACME_SHIP]), invalid(gone('/ship_to_address_id')), ADDRESSES([ACME_SHIP])]);
+    show();
+    const u = userEvent.setup();
+    await choose(u, 'ACME');
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    await u.selectOptions(shipTo(), ACME_SHIP_ID);
+    await u.click(save());
+    expect(await screen.findByText(SALES_ORDER_HEADER.addressGone)).toBeInTheDocument();
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressChangedElsewhere)).toBeNull();
+  });
+
+  it('T-32 — customer unsent, the address not listed → addressGone; the re-read failed → addressGone', async () => {
+    stubFetch([invalid(gone('/ship_to_address_id')), ADDRESSES([SHIP1])]);
+    const first = show();
+    const u = userEvent.setup();
+    await u.selectOptions(shipTo(), SHIP2_ID);
+    await u.click(save());
+    expect(await screen.findByText(SALES_ORDER_HEADER.addressGone)).toBeInTheDocument();
+    first.unmount();
+    vi.unstubAllGlobals();
+    stubFetch([invalid(gone('/ship_to_address_id')), json(500, {})]);
+    show();
+    await u.selectOptions(shipTo(), SHIP2_ID);
+    await u.click(save());
+    expect(await screen.findByText(SALES_ORDER_HEADER.addressGone)).toBeInTheDocument();
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressChangedElsewhere)).toBeNull();
   });
 
   it('T-17 — the FK fallback on a warehouse-only Save: only warehouseGone; nothing beside the untouched customer (mut: map every pointer → red)', async () => {
@@ -728,12 +772,14 @@ describe('S-4a — every other answer (F-E, T-23a–d, T-25)', () => {
 
   it('T-23d — 401: nothing rendered by the editor (mut: render a banner → red)', async () => {
     // The BFF's own 401 (the session ended), as item-create.test.tsx's 401 case sends it.
-    stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    const calls = stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
     await u.click(save());
     await waitFor(() => expect(save()).not.toHaveAttribute('aria-busy'));
+    // S-4a commit RED L-6 (carried into S-4b1): the PATCH was sent, so the absence below is an answer's, not a press never made.
+    expect(patches(calls)).toHaveLength(1);
     expect(screen.queryByText(NOT_SAVED)).toBeNull();
     expect(screen.queryByText(SALES_ORDER_PAGE.interrupted('SO-000123'))).toBeNull();
   });
@@ -753,13 +799,34 @@ describe('S-4a — every other answer (F-E, T-23a–d, T-25)', () => {
     expect(patches(calls)).toHaveLength(1);
   });
 
-  it('T-38 — a refusal never refreshes the router (mut: refresh on every answer → red)', async () => {
-    stubFetch([refused('transaction.contention', CONTENTION), json(200, draft())]);
+  it('T-21 — a Save committing another customer sets the tab title in the pageTitle form, no refresh (mut: keep the refresh → red; write the title without pageTitle → red)', async () => {
+    const saved = draft({ customer: { id: ACME_ID, code: 'ACME', name: 'Acme Corp' }, ship_to_line: '5 Bay Street', ship_to_city: 'Boston', ship_to_postal_code: '02101', ship_to_country_code: 'US' });
+    stubFetch([CUSTOMERS(), ADDRESSES([ACME_SHIP]), json(200, saved), ...reread(saved)]);
+    document.title = 'sentinel';
+    show();
+    const u = userEvent.setup();
+    await choose(u, 'ACME');
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    await u.selectOptions(shipTo(), ACME_SHIP_ID);
+    await u.click(save());
+    await waitFor(() => expect(document.title).toBe(pageTitle(SALES_ORDER_PAGE.title('SO-000123', 'ACME', 'Acme Corp'))));
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it('T-21 — a warehouse-only Save leaves the tab title as it was; a refusal never refreshes (mut: write the title on every commit → red)', async () => {
+    const reading = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
+    stubFetch([json(200, reading), ...reread(reading), refused('transaction.contention', CONTENTION), json(200, reading)]);
+    document.title = 'sentinel';
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
     await u.click(save());
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
+    expect(document.title).toBe('sentinel');
+    await u.selectOptions(warehouse(), MAIN_ID);
+    await u.click(save());
     await screen.findByText(CONTENTION);
+    expect(document.title).toBe('sentinel');
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
