@@ -172,6 +172,12 @@ export const ACTION_DEADLINES_MS = {
    * refusal, to say what the order is now. The page's re-read after the dialog closes runs under `reread`.
    */
   salesOrderCancel: 30_000,
+  /**
+   * Confirm a draft sales order (sales S-5a): the request + the GetSalesOrder re-read and, for a ListSalesOrderLines holder,
+   * its lines and their units; also that re-read after the status guard's or the archived rule's refusal, to say what the
+   * order is now. The page's re-read after the dialog closes runs under `reread`.
+   */
+  salesOrderConfirm: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

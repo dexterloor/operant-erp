@@ -63,6 +63,11 @@ export interface OrderHeaderFormProps {
   onSaveStarted?: () => void;
   /** A refused Save whose reading removed the editor (F-E rows 1–2): the page shows the sentence under Not saved. */
   onRefusedStale: (message: string) => void;
+  /**
+   * Sales S-5a (s5-fe-lead-design.md F-3): the unsaved-change fact the page's Confirm order reads (`unsavedHeader`), reported
+   * after the commit that shows it: something differs from the served order and no Save is in flight; `false` on unmount.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface Notice {
@@ -119,7 +124,7 @@ const dropping =
  * fields by pointer (the action keeps only sent fields, D-9); a refused Save whose reading removed the editor goes to the page
  * (`onRefusedStale`); every other refusal is a banner here, choices kept. A 401 renders nothing.
  */
-export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstWarehouses, addresses: firstAddresses, canAddAddress, readCustomers, customerList, readAddresses, reloadWarehouses, save, editCode, warehousesViewCode, addressesViewCode, announce, fallbackFocusRef, onSaved, onSaveStarted, onRefusedStale }: OrderHeaderFormProps) {
+export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstWarehouses, addresses: firstAddresses, canAddAddress, readCustomers, customerList, readAddresses, reloadWarehouses, save, editCode, warehousesViewCode, addressesViewCode, announce, fallbackFocusRef, onSaved, onSaveStarted, onRefusedStale, onDirtyChange }: OrderHeaderFormProps) {
   const [loadedKey, setLoadedKey] = useState(order);
   // The chosen customer, null while the order's own customer stands (unchanged).
   const [chosen, setChosen] = useState<SalesCustomerChoice | null>(null);
@@ -398,6 +403,12 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     { customer_id: chosen?.id ?? order.customer.id, ship_to_address_id: shipToId, warehouse_id: warehouseId },
   );
   const nothing = Object.keys(changes).length === 0;
+  // S-5a (the purchasing PO-8 M-1 (b) twin): the unsaved-change fact the page's Confirm order reads, after the commit that shows it.
+  const dirty = !nothing && !busy;
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useLayoutEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const currencyDiffers = chosen !== null && chosen.currency_code !== order.currency_code;
 
   /** A 422's sentences beside the refused fields (the first focused), `shipToGone` for a ship-to `unknown_reference`. */

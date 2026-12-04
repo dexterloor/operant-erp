@@ -83,6 +83,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.assign'],
     },
   },
+  ConfirmSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/confirmation',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.confirm'],
+    },
+  },
   CreateCustomer: {
     method: 'POST',
     template: '/api/v1/customers',

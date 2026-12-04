@@ -12,11 +12,11 @@
 // Sales S-4a: a draft order's header editor on its own page (SALES_ORDER_PAGE editor keys, key 45; SALES_ORDER_HEADER), from
 // sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
-// Sales S-5: cancelling an order on its page (CANCEL_SALES_ORDER; the S-5 forms of confirmedNote and partlyShippedNote), from sales-wip/s5/s5-ux-copy.md (keys 41, 62, 62b).
+// Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Cancel order, contention (S-5). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -276,8 +276,8 @@ export const SALES_ORDERS_LIST = {
   createOrder: 'Create sales order',
   /** Key 38: each segment's empty state with no search. `noneArchived` is S-2's form (S-6 extends it). */
   emptyOpen: "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled.",
-  /** Key 38 `emptyDraft`, S-3 form (the purchasing PO-3 twin); its final form arrives with Confirm (S-5). Action `createOrder`. */
-  emptyDraft: 'No drafts. A new sales order starts as a draft.',
+  /** Key 38 `emptyDraft`, S-5 form (Confirm order ships on the order page). Action `createOrder`. */
+  emptyDraft: "No drafts. A new sales order stays a draft until it's confirmed.",
   emptyFulfilled: 'No orders have been shipped in full yet.',
   emptyCancelled: 'No cancelled orders.',
   noneArchived: 'No archived sales orders.',
@@ -311,7 +311,7 @@ export const SALES_ORDERS_PAGING = {
 
 /**
  * `SALES_ORDER_PAGE` (`/sales-orders/[id]`; from S-4a a live draft's page is its editor, IA L-5): S-2 keys 40–42, 42b and 44; S-4a keys 45 and 53. ST-4b uses
- * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes name no action; draftNote is S-4a's form.
+ * `SALES_ORDERS_LIST.resourcePlural` with View sales orders or View items. The notes name no action; each is its S-5 form.
  */
 export const SALES_ORDER_PAGE = {
   /** Key 40 `title(number, code, name)`: h1 and `<title>` (S-2c). */
@@ -332,10 +332,10 @@ export const SALES_ORDER_PAGE = {
   raisedByUnknown: 'Not recorded',
   /**
    * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). S-4…S-6 replace them as
-   * actions ship. draftNote is the S-4a form (the PO-4a twin): Save ships here. confirmedNote (confirmed) and
+   * actions ship. draftNote is the S-5 form: Confirm order ships on a live draft. confirmedNote (confirmed) and
    * partlyShippedNote (partly shipped) are the S-5 forms: Cancel order ships on both.
    */
-  draftNote: 'This is a draft. It can be changed.',
+  draftNote: "This is a draft. It can be changed until it's confirmed.",
   confirmedNote: "This order has been confirmed, so it can't be changed. It can still be cancelled.",
   partlyShippedNote: "This order is partly shipped, so it can't be changed. What hasn't been shipped yet can still be cancelled.",
   closedFulfilled: 'This order is closed: it was shipped in full.',
@@ -666,7 +666,52 @@ export const CUSTOMER_CHOICES = {
   loadFailed: "The customers couldn't be loaded.",
 } as const;
 
-// ---- S-5: Cancel order on the order page (sales-wip/s5/s5-ux-copy.md Revision 1 — FINAL F-3, keys 62 and 62b) ----
+// ---- S-5: Confirm order and Cancel order on the order page (sales-wip/s5/s5-ux-copy.md Revision 1 — FINAL F-3, keys 61, 61b,
+// 61c, 62 and 62b, with its final-check fixes) ----
+
+/** `CONFIRM_SALES_ORDER` (keys 61, 61b, 61c): Confirm order on a live draft's page, through its dialog. Heading on a refusal: NOT_CONFIRMED. */
+export const CONFIRM_SALES_ORDER = {
+  action: 'Confirm order',
+  confirm: 'Confirm order',
+  dismiss: 'Go back',
+  title: (number: string) => `Confirm ${number}?`,
+  summaryCustomer: (code: string, name: string) => `Customer: ${salesCustomerRef(code, name)}`,
+  summaryShipTo: (line: string, city: string, postalCode: string, countryCode: string) => `Ship to: ${line}, ${city} ${postalCode}, ${countryCode}`,
+  summaryWarehouse: (name: string) => `Warehouse: ${name}`,
+  summaryTotal: (total: string) => `Total: ${total}`,
+  body: "Once it's confirmed it can't be changed or deleted; until it's fully shipped it can still be cancelled. Its customer, address, warehouse, lines and prices can no longer be changed on it.",
+  bodyStock: "It then waits to be picked and shipped. Confirming doesn't set any stock aside for it: another order shipped first can use the same stock, and if there isn't enough when this one is shipped, the shipment is refused.",
+  bodyRecord: "You're recorded as the person who confirmed it. The app doesn't tell the customer: let them know yourself.",
+  /** R-2: first in the Confirm dialog's description, for the Add row's 'entries' state; Confirm order stays pressable. */
+  unaddedLine: "The new line you started isn't on this order yet. To include it, go back and press Add line first.",
+  /** R-2 / RED M-1: the same place, for the Add row's 'interrupted' state, instead of unaddedLine. */
+  unaddedLineInterrupted: "We can't tell whether your new line was added. To be sure it's on this order, go back and press Add line again first: it won't be added twice.",
+  /** Confirm order's visible reasons, in this precedence: header, hidden lines, lines. */
+  unsavedHeader: 'Save or undo your changes to Customer, Ship to or Warehouse before confirming.',
+  unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before confirming.",
+  unsavedLines: 'Save or undo your changes to the lines before confirming.',
+  after: (number: string, warehouse: string) => `${number} is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from ${warehouse}.`,
+  /** R-7 success path only: the re-read after a lost answer shows partly or fully shipped. `status` is SALES_STATUS[...].spoken. */
+  afterMovedOn: (number: string, status: string) => `${number} was confirmed, and it's now ${status}.`,
+  /** Key 61c: after `after`, each whose condition holds: customer (or the combined note), ship-to, total, warehouse. */
+  customerChanged: (code: string, name: string) => `It was confirmed for ${salesCustomerRef(code, name)}: its customer changed after this page last read it.`,
+  shipToChanged: (line: string, city: string, postalCode: string, countryCode: string) => `It was confirmed to ship to ${line}, ${city} ${postalCode}, ${countryCode}: its address changed after this page last read it.`,
+  totalChanged: (total: string) => `It was confirmed with a total of ${total}: its lines changed after this page last read them.`,
+  warehouseChanged: (name: string) => `It was confirmed to ship from ${name}: its warehouse changed after this page last read it.`,
+  /** L-5: replaces customerChanged + shipToChanged when both hold. */
+  customerAndShipToChanged: (code: string, name: string, line: string, city: string, postalCode: string, countryCode: string) =>
+    `It was confirmed for ${salesCustomerRef(code, name)}, to ship to ${line}, ${city} ${postalCode}, ${countryCode}: its customer changed after this page last read it.`,
+  /** Key 61b: by rule code, never the served text. */
+  noLines: (number: string) => `${number} has no lines, so it can't be confirmed. Add at least one line under Lines, then confirm it.`,
+  noLinesPassive: (number: string) => `${number} has no lines, so it can't be confirmed until a line is added.`,
+  customerDeleted: (number: string) => `${number} can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored.`,
+  /** M-2: only when no earlier press of Confirm order lost its answer (the page holds that); otherwise the dialog closes as on a 200. */
+  alreadyConfirmed: (number: string) => `${number} had already been confirmed elsewhere, so this press changed nothing.`,
+  cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be confirmed.`,
+  deletedMeanwhile: (number: string) => `${number} has been deleted, so it can't be confirmed.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open. */
+  interrupted: (number: string) => `We can't tell whether ${number} was confirmed. Press Confirm order to try again.`,
+} as const;
 
 /** `CANCEL_SALES_ORDER` (keys 62, 62b): Cancel order on a confirmed or partly shipped order's page, through its reason dialog. Heading on a refusal: NOT_CANCELLED. Never a bare "Cancel". */
 export const CANCEL_SALES_ORDER = {

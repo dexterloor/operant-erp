@@ -341,3 +341,58 @@ export type SalesOrderCancelAction = (reason: string) => Promise<SalesOrderCance
  * a flag). `forbidden` and an interrupted request keep Cancel order.
  */
 export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+
+// ---- Sales S-5a: Confirm order on a live draft's page (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-3, F-4, F-6, with its
+// "Final-check fixes applied" A-1…A-5; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Confirm order's gate set, decided on the server as `CONFIRM_GATES.every(viewerMay)` only (permission-only); the browser adds
+ * the committed status (a live draft).
+ */
+export const CONFIRM_GATES = ['ConfirmSalesOrder'] as const;
+
+/**
+ * What the Add line row tells the page, for the Confirm dialog's first note (F-3 as amended by A-4, A-5): `'interrupted'`
+ * from a lost Add answer until the row's next answer or an entry change; `'entries'` while an item is chosen or a box holds
+ * text (not after an earlier-added answer until an entry changes); `'empty'` otherwise, and on unmount. It never blocks.
+ */
+export type AddLineState = 'empty' | 'entries' | 'interrupted';
+
+/** A live order that Confirm order answers as landed (A-1's target): confirmed, partly shipped or fully shipped. */
+export const isConfirmTarget = (order: { archived_at: string | null; status: string }): boolean => order.archived_at === null && (order.status === 'confirmed' || order.status === 'partially_fulfilled' || order.status === 'fulfilled');
+
+/**
+ * What `salesOrderConfirm` answers (F-4; A-1's Confirm rows). `confirmed`: a 200, with its body (61c compares the body, never
+ * the re-read), after the stamped re-read was committed (or the 200 body with a lines read for it). After the status guard's
+ * 409 the cut re-reads and commits whatever it read: `already-confirmed` (a live confirmed, partly or fully shipped reading,
+ * carried: the page decides between the repeat-press success path and the banner), `cancelled-meanwhile` (a live cancelled
+ * reading), `deleted-meanwhile` (a deleted reading, after the status guard or the archived rule), `source-status` (a live
+ * draft: nothing tells why, the press may be repeated), `changed-since-loaded` (the re-read failed, the archived rule with a
+ * live reading, or any reading not named). `no-lines` and `customer-deleted` are Confirm's two preconditions (no re-read in
+ * the cut). `contention` carries the served sentence (the only one shown). `refused`: any other refusal or a 422.
+ */
+export type SalesOrderConfirmResult =
+  | { kind: 'confirmed'; order: SalesOrder }
+  | { kind: 'already-confirmed'; order: SalesOrder }
+  | { kind: 'cancelled-meanwhile' }
+  | { kind: 'deleted-meanwhile' }
+  | { kind: 'source-status' }
+  | { kind: 'changed-since-loaded' }
+  | { kind: 'no-lines' }
+  | { kind: 'customer-deleted' }
+  | { kind: 'contention'; message: string }
+  | { kind: 'refused' }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** Confirm order (no body). */
+export type SalesOrderConfirmAction = () => Promise<SalesOrderConfirmResult>;
+
+/**
+ * What `components/sales/ConfirmSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
+ * `refused` with its sentence and whether it is final (Go back only). `forbidden` and an interrupted request keep Confirm order.
+ */
+export type SalesOrderConfirmDialogResult = { kind: 'confirmed' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;

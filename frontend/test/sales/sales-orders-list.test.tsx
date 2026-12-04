@@ -197,8 +197,8 @@ describe('/sales-orders — search (test 8, R14-2)', () => {
 describe('/sales-orders — empty states (key 38)', () => {
   it.each([
     ['open', "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled."],
-    // S-3: emptyDraft's S-3 form (it names the draft a new order starts as; its action needs canCreate).
-    ['draft', 'No drafts. A new sales order starts as a draft.'],
+    // S-5a: emptyDraft's S-5 form (it names confirming, which ships there; its action needs canCreate).
+    ['draft', "No drafts. A new sales order stays a draft until it's confirmed."],
     ['fulfilled', 'No orders have been shipped in full yet.'],
     ['cancelled', 'No cancelled orders.'],
   ] as const)('%s, no search, orders elsewhere: "%s"', (segment, sentence) => {

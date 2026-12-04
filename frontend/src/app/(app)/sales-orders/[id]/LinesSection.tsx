@@ -18,7 +18,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
 import { loadDeletedSalesOrderLines, loadSalesOrderLinesWithUnits, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
-import type { AddSalesLineAction, SalesLineDeleteAction, SalesLineDeleteResult, SalesLineRestoreAction, SalesLineRestoreResult, SalesLineChange, SaveSalesLineAction } from '@/lib/sales/results';
+import type { AddLineState, AddSalesLineAction, SalesLineDeleteAction, SalesLineDeleteResult, SalesLineRestoreAction, SalesLineRestoreResult, SalesLineChange, SaveSalesLineAction } from '@/lib/sales/results';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
@@ -67,10 +67,17 @@ export interface LinesSectionProps {
   currency: string;
   lines: { gen: number; value: OrderLinesLoad; asOf: number };
   announce: (text: string) => void;
-  /** Add line, while LINE_ADD_GATES held on the server and the committed order is a live draft; else null. */
-  add?: { action: AddSalesLineAction; readItems: () => Promise<SalesItemChoicesLoad>; addCode: string | null } | null;
-  /** Save line, while LINE_EDIT_GATES held on the server and the committed order is a live draft; else null. */
-  edit?: { save: SaveSalesLineAction; editCode: string | null } | null;
+  /**
+   * Add line, while LINE_ADD_GATES held on the server and the committed order is a live draft; else null. S-5a: `onStateChange`
+   * is the row's state for the page's Confirm order (passed through).
+   */
+  add?: { action: AddSalesLineAction; readItems: () => Promise<SalesItemChoicesLoad>; addCode: string | null; onStateChange?: (state: AddLineState) => void } | null;
+  /**
+   * Save line, while LINE_EDIT_GATES held on the server and the committed order is a live draft; else null. S-5a: each row's
+   * unsaved-change fact (`onDirtyChange`, passed through) and this section's own, typed text a failed reading hides
+   * (`onHiddenDirtyChange`), for the page's Confirm order.
+   */
+  edit?: { save: SaveSalesLineAction; editCode: string | null; onDirtyChange?: (lineId: string, dirty: boolean) => void; onHiddenDirtyChange?: (hidden: boolean) => void } | null;
   /** One line write at a time in the section (F-2 item 5). */
   lineWrites?: { begin: () => boolean; end: () => void };
   /** A line write whose re-read found the order no longer a live draft: the page's banner, under the action's heading. */
@@ -304,6 +311,14 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
   const stale = (headingText: string) => (message: string) => onRefusedStale?.(message, headingText);
 
   const ok = v.kind === 'ok' ? v : null;
+  // S-5a (the purchasing S-2 twin): typed text the failed reading hides is still a change not saved (Confirm order's
+  // `unsavedLinesHidden`), reported after the commit that shows it.
+  const hiddenTyped = edit !== null && ok === null && typedById.size > 0;
+  const onHidden = edit?.onHiddenDirtyChange ?? null;
+  useLayoutEffect(() => {
+    onHidden?.(hiddenTyped);
+  }, [hiddenTyped, onHidden]);
+  useLayoutEffect(() => () => onHidden?.(false), [onHidden]);
   // F-2 item 1: each control shows only while the lines shown are `ok` (the page already required the flag and a live draft).
   const addRow = ok !== null ? add : null;
   const editRows = ok !== null ? edit : null;
@@ -383,6 +398,7 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                         typed={typedById.get(l.id) ?? NOTHING_TYPED}
                         setTyped={setTypedFor(l.id)}
                         remove={removeRows !== null ? { onPress: () => void deleteLine(l.line_number, l.inventory_item.sku, l.id), busy: busyLine === l.id } : null}
+                        onDirtyChange={editRows.onDirtyChange}
                       />
                     );
                   }
@@ -427,6 +443,7 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                     onRefusedStale={stale(NOT_ADDED)}
                     linesGen={lines.gen}
                     lineWrites={lineWrites}
+                    onStateChange={addRow.onStateChange}
                   />
                 ) : null}
               </tbody>

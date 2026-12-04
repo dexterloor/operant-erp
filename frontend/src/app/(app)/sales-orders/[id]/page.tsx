@@ -7,7 +7,7 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
-import { CANCEL_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
 import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
@@ -28,6 +28,8 @@ import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
 // a cancel must hide the link without a server render). The customer and warehouse links follow GetCustomer and GetWarehouse.
 // Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-1): `canCancel` is CANCEL_GATES.every(viewerMay) alone; the page
 // offers Cancel order only while the committed order is live and confirmed or partly shipped.
+// Sales S-5a (the same F-1): `canConfirm` is CONFIRM_GATES.every(viewerMay) alone; the page offers Confirm order only while the
+// committed order is a live draft.
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10; s4a-ux-copy.md F-A): `canEdit` is computed here, on the
 // first render only: the first reading is a live draft and the viewer passes ORDER_EDIT_GATES (UpdateSalesOrder, then the
 // three reads the fields need). Only then, AFTER the lines and units, the editor's two reads run over the server transport,
@@ -82,6 +84,7 @@ export default async function Page({ params }: Params) {
   }
   const fulfilAccess = !FULFIL_GATES.every((operation) => viewerMay(operation, codes)) ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
   const canCancel = CANCEL_GATES.every((operation) => viewerMay(operation, codes));
+  const canConfirm = CONFIRM_GATES.every((operation) => viewerMay(operation, codes));
   const canEdit = order.archived_at === null && order.status === 'draft' && ORDER_EDIT_GATES.every((operation) => viewerMay(operation, codes));
   // S-4b1 (F-2 item 1): each line flag is its gate set alone, never the lines read; the browser adds a live draft and ok lines.
   const canAddLine = LINE_ADD_GATES.every((operation) => viewerMay(operation, codes));
@@ -120,6 +123,7 @@ export default async function Page({ params }: Params) {
       canRestoreLine={canRestoreLine}
       deletedLines={deletedLines}
       canCancel={canCancel}
+      canConfirm={canConfirm}
     />
   );
 }

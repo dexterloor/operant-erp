@@ -299,10 +299,14 @@ export interface CancelSalesOrderInput {
 }
 
 /**
- * The status guard's rule the transitions compare (`SalesOrder::cancel()`'s guard, `guard:sales_order.status`), by code, never
- * by text, and only in `lib/sales/wired.ts` (`salesOrderCancel`). After it the cut re-reads and commits whatever it read, and
- * the reading decides what is said; the served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
+ * The rules the transitions compare, by code, never by text, and only in `lib/sales/wired.ts` (`salesOrderCancel`,
+ * `salesOrderConfirm`). `illegalTransition` is the status guard (`SalesOrder::cancel()` / `confirm()`,
+ * `guard:sales_order.status`): after it the cut re-reads and commits whatever it read, and the reading decides what is said.
+ * Sales S-5a adds Confirm's two preconditions (`SalesOrder::confirm()`): `noLiveLine` (an empty draft) and `customerArchived`
+ * (the customer was deleted). The served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
  */
 export const SALES_ORDER_TRANSITION_REFUSAL = {
   illegalTransition: 'sales_order.status_transition_is_legal',
+  noLiveLine: 'sales_order.has_a_live_line',
+  customerArchived: 'sales_order.customer_is_live',
 } as const;

@@ -7,7 +7,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { loadPickList, type ItemUnits } from './load';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
-import { isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
+import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
 // §R1-6; s1b-sec.md F-1, F-3, F-4). `CreateFulfilment` under ONE held Idempotency-Key per page (R10-7, the GR-2 H-1 rule:
@@ -764,6 +764,93 @@ export function salesOrderCancel(w: SalesOrderTransitionWiring): SalesOrderCance
           if (status === 'cancelled') return { kind: 'already-cancelled', shipped: shippedIn(lines) };
           if (status === 'fulfilled') return { kind: 'shipped-in-full' };
           if (status === 'confirmed' || status === 'partially_fulfilled') return { kind: 'source-status' };
+          return { kind: 'changed-since-loaded' };
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Sales S-5a: Confirm order (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-4, with its "Final-check fixes applied" A-1;
+// s5-ux-copy.md Revision 1 — FINAL F-4; the purchasing `orderApprove` shape) ----
+
+/**
+ * Confirm order (S-5a). `ConfirmSalesOrder`, with no body, no Idempotency-Key and off the stock-or-money list
+ * (`guard:sales_order.status`: a repeat is refused by the status guard). One deadline (`salesOrderConfirm`) covers the request
+ * and its re-read. Each re-read is stamped immediately before it is sent; the lines are read only when `readLines`; the
+ * deleted lines are never read by this cut (a reading after a transition is not a draft; a refusal's live-draft reading keeps
+ * the Deleted lines shown).
+ *
+ * - **200:** re-read the order and commit it with its lines; the 200 body is returned (61c compares it, never the re-read). If
+ *   the order re-read fails, commit the 200 body with a lines read for it, then `onRereadFailed` (key 45). A lines read that
+ *   fails is committed as that failure: the lines shown before the press are never kept across a transition.
+ * - **409, the status guard (`SALES_ORDER_TRANSITION_REFUSAL.illegalTransition`) or the archived rule
+ *   (`SALES_ORDER_REFUSAL.archived`):** re-read and commit whatever it read, then name it (A-1's Confirm rows): a failed re-read
+ *   → `changed-since-loaded`; a deleted reading → `deleted-meanwhile`; the archived rule with a live reading →
+ *   `changed-since-loaded`; after the status guard, a live confirmed / partly / fully shipped reading → `already-confirmed`, a
+ *   live cancelled one → `cancelled-meanwhile`, a live draft → `source-status`, anything else → `changed-since-loaded`.
+ * - **409, Confirm's preconditions** (`noLiveLine`, `customerArchived`): `no-lines` / `customer-deleted`, no re-read here (the
+ *   page re-reads on dismiss).
+ * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence, the only one passed on. Any other refusal, and a
+ *   422, say nothing of their own (`refused`). 403, 404 and a lost answer come back as answered, with no re-read.
+ */
+export function salesOrderConfirm(w: SalesOrderTransitionWiring): SalesOrderConfirmAction {
+  /** A live reading's lines with their units, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
+  const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLinesWithUnits(readOf(w.caller), order.id, signal, w.units()).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+
+  return async (): Promise<SalesOrderConfirmResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderConfirm);
+    const reread = () => loadSalesOrder(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+    try {
+      let r;
+      try {
+        r = await w.caller.call('ConfirmSalesOrder', { id: w.id }, undefined, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isSalesOrder(r.body)) return { kind: 'server-error' };
+          const body = r.body;
+          const s = w.stamp();
+          const again = await reread();
+          const reading = again.kind === 'ok' ? again.order : body;
+          const lines = await linesFor(reading, deadline.signal);
+          await w.setOrder(reading, lines, s);
+          if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+          return { kind: 'confirmed', order: body };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return { kind: 'refused' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.noLiveLine) return { kind: 'no-lines' };
+          if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.customerArchived) return { kind: 'customer-deleted' };
+          const statusGuard = r.rule === SALES_ORDER_TRANSITION_REFUSAL.illegalTransition;
+          if (!statusGuard && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused' };
+          const s = w.stamp();
+          const again = await reread();
+          if (again.kind !== 'ok') {
+            w.onRereadFailed(again.kind, s);
+            return { kind: 'changed-since-loaded' };
+          }
+          const lines = await linesFor(again.order, deadline.signal);
+          await w.setOrder(again.order, lines, s);
+          if (again.order.archived_at !== null) return { kind: 'deleted-meanwhile' };
+          if (!statusGuard) return { kind: 'changed-since-loaded' };
+          if (isConfirmTarget(again.order)) return { kind: 'already-confirmed', order: again.order };
+          if (again.order.status === 'cancelled') return { kind: 'cancelled-meanwhile' };
+          if (again.order.status === 'draft') return { kind: 'source-status' };
           return { kind: 'changed-since-loaded' };
         }
         case 'forbidden':

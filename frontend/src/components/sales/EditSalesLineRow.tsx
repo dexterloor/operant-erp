@@ -50,6 +50,11 @@ export interface EditSalesLineRowProps {
   setTyped: (update: (cur: SalesLineChange) => SalesLineChange) => void;
   /** S-4b2: Delete, while LINE_DELETE_GATES held (no dialog, row p); the section runs it and says its outcome. Absent: no Delete. */
   remove?: { onPress: () => void; busy: boolean } | null;
+  /**
+   * Sales S-5a (s5-fe-lead-design.md F-3; the purchasing `EditLineRow` H-1 twin): the unsaved-change fact the page's Confirm
+   * order reads (`unsavedLines`), after the commit that shows it: a box differs and no Save is in flight; `false` on unmount.
+   */
+  onDirtyChange?: (lineId: string, dirty: boolean) => void;
 }
 
 interface Notice {
@@ -83,7 +88,7 @@ const boxErrors = (fields: readonly RefusedLineBox[]): FieldErrors<LineBox> => {
  * first focused). `line-changed` and every other refusal or failure show under **Not saved** in a row below, focused, typed
  * text kept; `line-gone` goes to the section; the order kinds go to the page.
  */
-export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber, currency, item, save, editCode, columns, announce, fallbackFocusRef, onRefusedStale, onGone, lineWrites, typed, setTyped, remove = null }: EditSalesLineRowProps) {
+export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber, currency, item, save, editCode, columns, announce, fallbackFocusRef, onRefusedStale, onGone, lineWrites, typed, setTyped, remove = null, onDirtyChange }: EditSalesLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
   const [saved, setSaved] = useState<{ line: SalesOrderLine; asOf: number } | null>(null);
@@ -126,6 +131,13 @@ export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber,
   for (const f of BOXES) if (value(f) !== served[f]) changes[f] = value(f);
   const nothing = Object.keys(changes).length === 0;
   const n = current.line_number;
+  // S-5a: silent while its Save is in flight (the page's one-write-at-a-time block refuses the Confirm press then).
+  const dirty = !nothing && !busy;
+  const lineId = line.id;
+  useLayoutEffect(() => {
+    onDirtyChange?.(lineId, dirty);
+  }, [lineId, dirty, onDirtyChange]);
+  useLayoutEffect(() => () => onDirtyChange?.(lineId, false), [lineId, onDirtyChange]);
 
   const type = (f: LineBox, v: string) => {
     setTyped((cur) => ({ ...cur, [f]: v }));

@@ -13,7 +13,7 @@ import { unitPerSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { SalesItemChoice } from '@/lib/api/sales';
 import type { FieldErrors } from '@/lib/results';
 import type { SalesItemChoicesLoad } from '@/lib/sales/orders';
-import type { AddSalesLineAction, AddSalesLineResult, LineBox, RefusedLineBox } from '@/lib/sales/results';
+import type { AddLineState, AddSalesLineAction, AddSalesLineResult, LineBox, RefusedLineBox } from '@/lib/sales/results';
 import styles from './Sales.module.css';
 
 type AddField = 'item' | LineBox;
@@ -42,6 +42,13 @@ export interface AddSalesLineRowProps {
   linesGen: number;
   /** One line write at a time in the lines section (F-2 item 5). */
   lineWrites: { begin: () => boolean; end: () => void };
+  /**
+   * Sales S-5a (s5-fe-lead-design.md F-3 with A-4, A-5): what the row holds, for the Confirm dialog's first note, reported
+   * after the commit that shows it: `'interrupted'` from a lost Add answer until the row's next answer or an entry change
+   * (whatever the banner shows); `'entries'` while an item is chosen or a box holds text, except after an earlier-added
+   * answer until an entry changes; `'empty'` otherwise, and on unmount.
+   */
+  onStateChange?: (state: AddLineState) => void;
 }
 
 interface Notice {
@@ -76,7 +83,7 @@ const boxErrors = (fields: readonly RefusedLineBox[]): FieldErrors<AddField> => 
  * `itemGone` beside Item, focus on Change. Every other refusal and failure shows under **Not added** in a row below, focused,
  * the entries kept; the order kinds go to the page. The unit the dialog showed is the suffixes' only (never the page's units).
  */
-export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemList, addCode, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddSalesLineRowProps) {
+export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemList, addCode, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites, onStateChange }: AddSalesLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
   const itemErrorId = `${base}-item-error`;
@@ -89,6 +96,10 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
   const [opening, setOpening] = useState(false);
   const [dialog, setDialog] = useState<{ gen: number; load: SalesItemChoicesLoad } | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ gen: number; to: Target } | null>(null);
+  // S-5a A-5: a lost Add answer, held until the row's next answer or an entry change (never the banner's visibility).
+  const [interrupted, setInterrupted] = useState(false);
+  // S-5a A-4: an earlier-added answer: the entries stay but are on the order, so the row reports 'empty' until one changes.
+  const [earlierAdded, setEarlierAdded] = useState(false);
   const gen = useRef(0);
   // The dialog's generation guard (F-2 item 13): an open whose read answers after a newer open, a close or a cleared row is dropped.
   const reads = useRef(0);
@@ -168,6 +179,8 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
   const choose = (item: SalesItemChoice) => {
     setDialog(null);
     setChosen(item);
+    setInterrupted(false);
+    setEarlierAdded(false);
     setNotice(null);
     setFieldErrors((cur) => {
       const next = { ...cur };
@@ -178,6 +191,9 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
   };
 
   const settle = (r: AddSalesLineResult, sku: string) => {
+    // S-5a: every answer ends the interrupted state; only a lost one starts it again, only earlier-added sets its own flag.
+    setInterrupted(r.kind === 'unreachable' || r.kind === 'server-error');
+    setEarlierAdded(r.kind === 'earlier-added');
     switch (r.kind) {
       case 'added': {
         // FE-D1: commit the emptied row, focus its Choose an item (else the Lines heading), then speak once.
@@ -303,6 +319,12 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
 
   const unit = chosen?.unit_of_measure_code ?? null;
   const itemError = fieldErrors.item;
+  // S-5a: the row's state for the page's Confirm order (after the commit that shows it; 'empty' on unmount).
+  const state: AddLineState = interrupted ? 'interrupted' : earlierAdded ? 'empty' : chosen !== null || quantity !== '' || unitPrice !== '' ? 'entries' : 'empty';
+  useLayoutEffect(() => {
+    onStateChange?.(state);
+  }, [state, onStateChange]);
+  useLayoutEffect(() => () => onStateChange?.('empty'), [onStateChange]);
   return (
     <>
       <tr aria-label={ADD_SALES_LINE.rowName}>
@@ -356,7 +378,11 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
             hint={ADD_SALES_LINE.quantityHint}
             error={fieldErrors.quantity}
             value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+            onChange={(e) => {
+              setQuantity(e.target.value);
+              setInterrupted(false);
+              setEarlierAdded(false);
+            }}
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
@@ -374,7 +400,11 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
             hint={ADD_SALES_LINE.unitPriceHint}
             error={fieldErrors.unit_price}
             value={unitPrice}
-            onChange={(e) => setUnitPrice(e.target.value)}
+            onChange={(e) => {
+              setUnitPrice(e.target.value);
+              setInterrupted(false);
+              setEarlierAdded(false);
+            }}
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}

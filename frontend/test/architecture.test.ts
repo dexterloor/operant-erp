@@ -338,7 +338,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Sales S-4b2 (F-3 item 7, G-14): Restore line's four rules, in source order.
   // Sales S-5b (s5-fe-lead-design.md A-11): the status guard's rule, `SALES_ORDER_TRANSITION_REFUSAL.illegalTransition`,
   // compared in lib/sales/wired.ts `salesOrderCancel` only (with SALES_ORDER_REFUSAL.archived and P1).
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal'],
+  // Sales S-5a (A-11, T-29a): Confirm's two preconditions, `SALES_ORDER_TRANSITION_REFUSAL.noLiveLine` and `.customerArchived`,
+  // in source order; compared in lib/sales/wired.ts `salesOrderConfirm` only (with the status guard, the archived rule and P1).
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -456,7 +458,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-4a added: components/sales/OrderHeaderForm.tsx (the draft order's header editor).
   // Sales S-4b1 added: components/sales/AddSalesLineRow.tsx and EditSalesLineRow.tsx (the draft lines' rows, R10-6).
   // Sales S-5b added: components/sales/CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
-  'src/components': 87,
+  // Sales S-5a added: components/sales/ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
+  'src/components': 88,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -502,7 +505,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
   // Sales S-4b1 added: AddSalesLineRow.tsx (the new line row) and EditSalesLineRow.tsx (a live line's edit row).
   // Sales S-5b added: CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
-  'src/components/sales': 6,
+  // Sales S-5a added: ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
+  'src/components/sales': 7,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -5876,6 +5880,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/AddSalesLineRow.tsx',
       // Sales S-5b: Cancel order's reason dialog.
       'src/components/sales/CancelSalesOrderDialog.tsx',
+      // Sales S-5a: Confirm order's dialog.
+      'src/components/sales/ConfirmSalesOrderDialog.tsx',
       'src/components/sales/EditSalesLineRow.tsx',
       'src/components/sales/FulfilForm.tsx',
       'src/components/sales/NewSalesOrderForm.tsx',

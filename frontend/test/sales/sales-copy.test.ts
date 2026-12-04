@@ -117,3 +117,46 @@ describe('sales S-5b T-20b — Cancel order says nothing about reserved or avail
     expect(Object.keys(C)).toHaveLength(14);
   });
 });
+
+// Sales S-5a T-20a (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 40, with A-16: `afterMovedOn` included; G-7: confirming
+// sets nothing aside): no string a `CONFIRM_SALES_ORDER` value produces speaks of stock set aside, nor says "available" (the
+// S-1a ban, whole word), except `bodyStock`, which says confirming sets nothing aside and is pinned byte for byte instead
+// (UX F-5 item 1).
+describe('sales S-5a T-20a — Confirm order says nothing about reserved or available stock (bodyStock pinned instead)', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const C = SALES.CONFIRM_SALES_ORDER;
+
+  it('every CONFIRM_SALES_ORDER string but bodyStock is clean (walker not vacuous; afterMovedOn walked)', () => {
+    const rest = Object.fromEntries(Object.entries(C).filter(([key]) => key !== 'bodyStock'));
+    expect(Object.keys(rest)).toHaveLength(29);
+    const all = strings(rest);
+    expect(all.length).toBeGreaterThanOrEqual(29);
+    expect(all).toEqual(expect.arrayContaining([C.after('S1', 'S2'), C.afterMovedOn('S1', 'S2'), C.body, C.bodyRecord]));
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 is confirmed: its stock is reserved.')).toBe(true);
+    expect(banned('SO-1 is confirmed; stock is set aside for it.')).toBe(true);
+  });
+
+  it('the S-5a keys read as written (UX F-3 keys 61, 61b, 61c; F-5 item 1 bodyStock byte for byte; F-2 keys 38, 41)', () => {
+    expect([C.action, C.confirm, C.dismiss]).toEqual(['Confirm order', 'Confirm order', 'Go back']);
+    expect(C.title('SO-000123')).toBe('Confirm SO-000123?');
+    expect(C.bodyStock).toBe("It then waits to be picked and shipped. Confirming doesn't set any stock aside for it: another order shipped first can use the same stock, and if there isn't enough when this one is shipped, the shipment is refused.");
+    expect(C.body).toBe("Once it's confirmed it can't be changed or deleted; until it's fully shipped it can still be cancelled. Its customer, address, warehouse, lines and prices can no longer be changed on it.");
+    expect(C.bodyRecord).toBe("You're recorded as the person who confirmed it. The app doesn't tell the customer: let them know yourself.");
+    expect(C.after('SO-000123', 'Main')).toBe("SO-000123 is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from Main.");
+    expect(C.afterMovedOn('SO-000123', 'fully shipped')).toBe("SO-000123 was confirmed, and it's now fully shipped.");
+    expect(C.unsavedHeader).toBe('Save or undo your changes to Customer, Ship to or Warehouse before confirming.');
+    expect(C.unsavedLines).toBe('Save or undo your changes to the lines before confirming.');
+    expect(C.unaddedLine).toBe("The new line you started isn't on this order yet. To include it, go back and press Add line first.");
+    expect(C.totalChanged('120.00 GBP')).toBe('It was confirmed with a total of 120.00 GBP: its lines changed after this page last read them.');
+    expect(C.warehouseChanged('North')).toBe('It was confirmed to ship from North: its warehouse changed after this page last read it.');
+    expect(C.customerChanged('AC', 'Acme')).toBe('It was confirmed for AC — Acme: its customer changed after this page last read it.');
+    expect(Object.keys(C)).toHaveLength(30);
+    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed until it's confirmed.");
+    expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");
+  });
+});
