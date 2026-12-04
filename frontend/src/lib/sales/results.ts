@@ -294,3 +294,50 @@ export type SalesLineRestoreResult =
   | Unreachable
   | ServerError;
 export type SalesLineRestoreAction = (line: { id: string }) => Promise<SalesLineRestoreResult>;
+
+// ---- Sales S-5b: Cancel order on a confirmed or partly shipped order's page (s5-fe-lead-design.md Revision 1 — FINAL F-1,
+// F-4, F-6, with its "Final-check fixes applied" A-1, A-3; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Cancel order's gate set, decided on the server as `CANCEL_GATES.every(viewerMay)` only (permission-only); the browser adds
+ * the committed status (a live confirmed or partly shipped order). Never on a draft: a draft is deleted, never cancelled
+ * (UX D-1, IA L-8).
+ */
+export const CANCEL_GATES = ['CancelSalesOrder'] as const;
+
+/** A live order that Cancel order is offered on: confirmed, or partly shipped (the purchasing `cancellable` twin). */
+export const isCancellable = (order: { archived_at: string | null; status: string }): boolean => order.archived_at === null && (order.status === 'confirmed' || order.status === 'partially_fulfilled');
+
+/**
+ * What `salesOrderCancel` answers (F-4; A-1's Cancel rows). `cancelled`: a 200, after its stamped re-read was committed (or the
+ * 200 body with a lines read for it); `shipped` is what the committed lines say — any non-zero shipped quantity → true, none →
+ * false, no lines read ok → null (the page then falls back on the status held before the press). After the status guard's
+ * 409 the cut re-reads and commits whatever it read: `already-cancelled` (a live cancelled reading, `shipped` as above; the
+ * page decides between the repeat-press success path and the banner), `shipped-in-full` (a live fully shipped reading),
+ * `source-status` (a live confirmed or partly shipped reading: nothing tells why, the press may be repeated),
+ * `changed-since-loaded` (the re-read failed, a deleted reading, any other reading, or the archived rule). `contention`
+ * carries the served sentence (the only one shown). `refused`: any other refusal or a 422, said in no words of its own.
+ */
+export type SalesOrderCancelResult =
+  | { kind: 'cancelled'; shipped: boolean | null }
+  | { kind: 'already-cancelled'; shipped: boolean | null }
+  | { kind: 'shipped-in-full' }
+  | { kind: 'source-status' }
+  | { kind: 'changed-since-loaded' }
+  | { kind: 'contention'; message: string }
+  | { kind: 'refused' }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** Cancel order with the Reason box's text as typed (`''` = none: the body is then `{}`). */
+export type SalesOrderCancelAction = (reason: string) => Promise<SalesOrderCancelResult>;
+
+/**
+ * What `components/sales/CancelSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
+ * `refused` with its sentence and whether it is final (Close only; the purchasing `refused` / `contention` split, carried as
+ * a flag). `forbidden` and an interrupted request keep Cancel order.
+ */
+export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;

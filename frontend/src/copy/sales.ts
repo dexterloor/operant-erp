@@ -12,10 +12,11 @@
 // Sales S-4a: a draft order's header editor on its own page (SALES_ORDER_PAGE editor keys, key 45; SALES_ORDER_HEADER), from
 // sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
+// Sales S-5: cancelling an order on its page (CANCEL_SALES_ORDER; the S-5 forms of confirmedNote and partlyShippedNote), from sales-wip/s5/s5-ux-copy.md (keys 41, 62, 62b).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Cancel order, contention (S-5). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -330,12 +331,13 @@ export const SALES_ORDER_PAGE = {
   raisedByYou: (name: string) => `${name} (you)`,
   raisedByUnknown: 'Not recorded',
   /**
-   * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). `confirmedNote` covers
-   * confirmed and partly shipped. S-4…S-6 replace them as actions ship.
-   * draftNote is the S-4a form (the PO-4a twin): Save ships here.
+   * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). S-4…S-6 replace them as
+   * actions ship. draftNote is the S-4a form (the PO-4a twin): Save ships here. confirmedNote (confirmed) and
+   * partlyShippedNote (partly shipped) are the S-5 forms: Cancel order ships on both.
    */
   draftNote: 'This is a draft. It can be changed.',
-  confirmedNote: "This order has been confirmed, so it can't be changed.",
+  confirmedNote: "This order has been confirmed, so it can't be changed. It can still be cancelled.",
+  partlyShippedNote: "This order is partly shipped, so it can't be changed. What hasn't been shipped yet can still be cancelled.",
   closedFulfilled: 'This order is closed: it was shipped in full.',
   closedCancelled: 'This order is closed: it was cancelled.',
   /**
@@ -662,4 +664,26 @@ export const CUSTOMER_CHOICES = {
   noMatch: (q: string) => `No customer's name or code starts with “${q}”.`,
   clearSearch: 'Clear search',
   loadFailed: "The customers couldn't be loaded.",
+} as const;
+
+// ---- S-5: Cancel order on the order page (sales-wip/s5/s5-ux-copy.md Revision 1 — FINAL F-3, keys 62 and 62b) ----
+
+/** `CANCEL_SALES_ORDER` (keys 62, 62b): Cancel order on a confirmed or partly shipped order's page, through its reason dialog. Heading on a refusal: NOT_CANCELLED. Never a bare "Cancel". */
+export const CANCEL_SALES_ORDER = {
+  action: 'Cancel order',
+  confirm: 'Cancel order',
+  dismiss: 'Keep order',
+  close: 'Close',
+  title: (number: string) => `Cancel ${number}?`,
+  bodyConfirmed: "Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.",
+  bodyPartly: "What has already been shipped stays shipped, and its shipments stay as they are. Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.",
+  reason: 'Reason (optional)',
+  reasonHint: 'Kept with the record of the cancellation. Nothing in the app shows it yet.',
+  after: (number: string) => `${number} was cancelled. Nothing more will be shipped on it.`,
+  afterPartly: (number: string) => `${number} was cancelled. What was already shipped stays shipped, and nothing more will be.`,
+  /** M-2: only when no earlier press of Cancel order lost its answer; otherwise the dialog closes as on a 200. */
+  alreadyCancelled: (number: string) => `${number} had already been cancelled elsewhere, so this press changed nothing.`,
+  shippedInFull: (number: string) => `${number} was shipped in full meanwhile, so there's nothing left to cancel.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
+  interrupted: (number: string) => `We can't tell whether ${number} was cancelled. Press Cancel order to try again.`,
 } as const;

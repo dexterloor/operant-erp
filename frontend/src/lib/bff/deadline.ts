@@ -166,6 +166,12 @@ export const ACTION_DEADLINES_MS = {
   salesLineSave: 30_000,
   salesLineDelete: 30_000,
   salesLineRestore: 30_000,
+  /**
+   * Cancel a confirmed or partly shipped sales order (sales S-5b): the request + the GetSalesOrder re-read and, for a
+   * ListSalesOrderLines holder, its lines and their units; also that re-read after the status guard's or the archived rule's
+   * refusal, to say what the order is now. The page's re-read after the dialog closes runs under `reread`.
+   */
+  salesOrderCancel: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

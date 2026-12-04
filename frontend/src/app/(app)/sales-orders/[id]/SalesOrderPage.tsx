@@ -1,15 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { CancelSalesOrderDialog } from '@/components/sales/CancelSalesOrderDialog';
 import { OrderHeaderForm } from '@/components/sales/OrderHeaderForm';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
-import { COULD_NOT_REACH, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
-import { SALES_ORDER_PAGE, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
+import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANCEL_SALES_ORDER, SALES_ORDER_PAGE, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { pageTitle } from '@/copy/shell';
 import type { SalesOrder } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
@@ -19,8 +22,8 @@ import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import type { ItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
-import type { AddSalesLineValues, OrderHeaderChange, SalesLineChange } from '@/lib/sales/results';
-import { salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
+import { isCancellable, isShippable, type AddSalesLineValues, type SalesOrderCancelDialogResult, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
+import { salesOrderCancel, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -33,9 +36,10 @@ import styles from './SalesOrder.module.css';
 
 // The order page (sales S-2; s2-ux-copy.md Revision 1 — FINAL §3; b4-architecture.md Revision 14 R14-1, R14-3, R14-5).
 // Every total and price goes through `renderMoney` only (R14-5); every quantity is `renderQuantity` then the line item's
-// unit (the unit join, in `LinesSection.tsx`). The header link to the fulfil page is the server's ONE decision
-// (`fulfilLink`: Ship, Pick list or none; the codes never reach this component); a plain primary click on it leaves the
-// arrival target `order`, so the fulfil page offers the way back here (R14-3). A deleted draft shows the ST-9 banner
+// unit (the unit join, in `LinesSection.tsx`). The header link to the fulfil page: the server decides its kind from
+// permissions alone (`fulfilAccess`: Ship, Pick list or none; the codes never reach this component) and this page shows it
+// only while the COMMITTED order is live and confirmed or partly shipped (S-5b D-4: a cancel hides it with no server render);
+// a plain primary click on it leaves the arrival target `order`, so the fulfil page offers the way back here (R14-3). A deleted draft shows the ST-9 banner
 // (no button until S-6) and the facts, and no note and no lines.
 //
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-2, D-10; s4a-ux-copy.md Revision 1 — FINAL F-A, F-E, F-F): a live
@@ -56,6 +60,17 @@ import styles from './SalesOrder.module.css';
 // every per-call wiring. A line write's re-read reads an item's unit only for an item not shown yet (`units`). The tab title
 // follows every commit: `document.title` is written from the committed order whenever its `pageTitle(…)` string changes (no
 // router refresh: D-13 reversed, FE-R20 (a)).
+//
+// Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-2, F-4, F-6, with its "Final-check fixes applied" A-1, A-3): a live
+// confirmed or partly shipped order offers **Cancel order** in the header for a viewer the server found passing CANCEL_GATES
+// (`canCancel`, permission-only), through `components/sales/CancelSalesOrderDialog` (one optional Reason, dismiss Keep
+// order). The press opens nothing while a line write is in flight. `salesOrderCancel` commits its re-read (never the lines
+// shown before the press); after a 200 the dialog closes, the h1 takes focus and the after-sentence is spoken (`afterPartly`
+// when the committed lines show anything shipped, `after` when they show nothing; with no lines read, the status held
+// before the press decides). The repeat-press flag (`cancelInterrupted`) is held HERE, never by the dialog: set when the
+// dialog shows `interrupted`, cleared by any definite answer and by any reading committed after the lost answer, so a
+// status refusal whose re-read is cancelled closes as a success only when an earlier press lost its answer. A dismiss after
+// any answer re-reads the order (no router refresh).
 
 /** The first page of live customers, no search (every Change reads it afresh). */
 const FIRST_CUSTOMERS: PageRequest = { q: '', cursor: null };
@@ -77,8 +92,11 @@ export interface SalesOrderPageProps {
   order: SalesOrder;
   /** Null: no lines section (a deleted draft, or a viewer who may not read the lines). */
   lines: OrderLinesLoad | null;
-  /** Keys 42 / 42b, decided on the server (status, FULFIL_GATES and the shipping write's gate). */
-  fulfilLink: 'ship' | 'pick-list' | null;
+  /**
+   * Keys 42 / 42b: the link's kind, decided on the server from permissions alone (FULFIL_GATES, then the shipping write's
+   * gate); shown only while the committed order is live and confirmed or partly shipped.
+   */
+  fulfilAccess: 'ship' | 'pick-list' | null;
   /** The viewer's id, for Raised by's "(you)". */
   viewerId: string;
   canOpenCustomer: boolean;
@@ -102,6 +120,8 @@ export interface SalesOrderPageProps {
   canRestoreLine?: boolean;
   /** S-4b2: the live draft's deleted lines with their units, read on the server while `canRestoreLine` and the lines are read; else null. */
   deletedLines?: OrderLinesLoad | null;
+  /** S-5b: `CANCEL_GATES.every(viewerMay)`, decided on the server only; Cancel order shows while the committed order is cancellable. */
+  canCancel?: boolean;
 }
 
 interface Shown {
@@ -112,7 +132,7 @@ interface Shown {
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false }: SalesOrderPageProps) {
   const caller = useApiCaller();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
@@ -145,6 +165,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
   // never from the render the Save was pressed in.
   const committedEditable = useRef(initial.archived_at === null && initial.status === 'draft');
   const stamp = useCallback(() => ++stamps.current, []);
+  // S-5b A-3: Cancel order's repeat-press flag, held by the page (a reopened dialog keeps it): the stamp at the moment the
+  // dialog showed `interrupted`, or null. Any reading committed with a later stamp clears it.
+  const cancelInterrupted = useRef<number | null>(null);
+  // The status of the reading last committed, read at each Cancel order press (D-12: "the status before the press").
+  const committedStatus = useRef(initial.status);
 
   const failed = useCallback((f: ReadFailure, asOf: number) => {
     if (asOf < committedAsOf.current) return;
@@ -164,6 +189,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
     async (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deletedRead?: OrderLinesLoad) => {
       if (asOf < committedAsOf.current) return;
       committedAsOf.current = asOf;
+      committedStatus.current = order.status;
+      if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current) cancelInterrupted.current = null;
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       setRereadError(null);
       if (committedEditable.current) setStaleRefusal(null);
@@ -211,6 +238,85 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
   const saveLine = useCallback((line: { id: string }, changes: SalesLineChange) => salesOrderLineSave(lineWiring())(line, changes), [lineWiring]);
   const deleteLine = useCallback((line: { id: string }) => salesOrderLineDelete(lineWiring())(line), [lineWiring]);
   const restoreLine = useCallback((line: { id: string }) => salesOrderLineRestore(lineWiring())(line), [lineWiring]);
+
+  // S-5b: Cancel order. The dialog renders on `cancelling` alone, never on what the page shows under it.
+  const [cancelling, setCancelling] = useState(false);
+  // The status the page held at the press, for the after-sentence when no lines were read (D-12; commit RED L-1: taken at
+  // each press, not at open, since a refused press may commit a newer reading under the dialog).
+  const cancelFrom = useRef<string>(initial.status);
+  // Whether the after-sentence says something was shipped, decided by the cut's committed lines (null: decide by `cancelFrom`).
+  const cancelShipped = useRef<boolean | null>(null);
+  const cancelRun = useCallback(
+    async (reason: string): Promise<SalesOrderCancelDialogResult> => {
+      const number = initial.order_number;
+      cancelFrom.current = committedStatus.current;
+      // Read before the cut commits its reading (which clears the flag): the press itself came after the lost answer.
+      const prior = cancelInterrupted.current !== null;
+      const r = await salesOrderCancel({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed, units: knownUnits })(reason);
+      if (r.kind === 'unreachable' || r.kind === 'server-error') {
+        cancelInterrupted.current = stamps.current;
+        return r;
+      }
+      if (r.kind === 'session-ended') return r;
+      cancelInterrupted.current = null;
+      switch (r.kind) {
+        case 'cancelled':
+          cancelShipped.current = r.shipped;
+          return { kind: 'cancelled' };
+        case 'already-cancelled':
+          if (prior) {
+            cancelShipped.current = r.shipped;
+            return { kind: 'cancelled' };
+          }
+          return { kind: 'refused', message: CANCEL_SALES_ORDER.alreadyCancelled(number), final: true };
+        case 'shipped-in-full':
+          return { kind: 'refused', message: CANCEL_SALES_ORDER.shippedInFull(number), final: true };
+        case 'source-status':
+          return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+        case 'changed-since-loaded':
+        case 'not-found':
+          return { kind: 'refused', message: SALES_ORDER_PAGE.changedSinceLoaded(number), final: true };
+        case 'contention':
+          return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
+        case 'refused':
+          return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+        case 'forbidden':
+          return r;
+      }
+    },
+    [caller, id, stamp, canReadLines, commit, failed, knownUnits, initial.order_number],
+  );
+  const openCancel = () => {
+    // One write at a time: while a line write is in flight the press opens nothing.
+    // S-5a carry (s5b-commit-red.md L-2; F-3): S-5a adds `headerSaving.current` to this guard.
+    if (lineBusy.current) return;
+    cancelShipped.current = null;
+    setCancelling(true);
+  };
+  // After a 200 (or the repeat-press success path): close, focus the h1, speak. After a dismiss that followed any answer, re-read
+  // the order (and, live, its lines), so what is under the dialog is the server's: an interrupted press may have landed.
+  const closeCancel = async ({ cancelled, reread }: { cancelled: boolean; reread: boolean }) => {
+    flushSync(() => setCancelling(false));
+    if (cancelled) {
+      h1.current?.focus();
+      const shipped = cancelShipped.current ?? cancelFrom.current === 'partially_fulfilled';
+      announce(shipped ? CANCEL_SALES_ORDER.afterPartly(initial.order_number) : CANCEL_SALES_ORDER.after(initial.order_number));
+      return;
+    }
+    if (!reread) return;
+    const mine = ++stamps.current;
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal, knownUnits()).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    d.cancel();
+    if (committedAsOf.current > mine) return;
+    if (r.kind !== 'ok') {
+      failed(r.kind, mine);
+      return;
+    }
+    await commit(r.order, lines, mine);
+    if (!isCancellable(r.order)) h1.current?.focus();
+  };
   const readItems = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     try {
@@ -303,15 +409,20 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
           {SALES_ORDER_PAGE.title(order.order_number, order.customer.code, order.customer.name)}
         </h1>
         <Chip>{salesStatusLabel(s)}</Chip>
-        {fulfilLink !== null ? (
+        {fulfilAccess !== null && order.archived_at === null && isShippable(s) ? (
           <Link
             href={fulfilHref}
             onClick={(e) => {
               if (isPlainPrimaryClick(e)) leaveArrivalTarget(fulfilHref, { kind: 'order' });
             }}
           >
-            {fulfilLink === 'ship' ? SALES_ORDER_PAGE.ship : SALES_ORDER_PAGE.pickList}
+            {fulfilAccess === 'ship' ? SALES_ORDER_PAGE.ship : SALES_ORDER_PAGE.pickList}
           </Link>
+        ) : null}
+        {canCancel && isCancellable(order) ? (
+          <Button variant="destructive" onClick={openCancel}>
+            {CANCEL_SALES_ORDER.action}
+          </Button>
         ) : null}
       </header>
       {/* Mounted from first render, above every branch below, so it never arrives already speaking. */}
@@ -393,7 +504,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
       {order.archived_at === null ? (
         <div className={styles.notes}>
           {s === 'draft' ? <p>{SALES_ORDER_PAGE.draftNote}</p> : null}
-          {s === 'confirmed' || s === 'partially_fulfilled' ? <p>{SALES_ORDER_PAGE.confirmedNote}</p> : null}
+          {s === 'confirmed' ? <p>{SALES_ORDER_PAGE.confirmedNote}</p> : null}
+          {s === 'partially_fulfilled' ? <p>{SALES_ORDER_PAGE.partlyShippedNote}</p> : null}
           {s === 'fulfilled' ? <p>{SALES_ORDER_PAGE.closedFulfilled}</p> : null}
           {s === 'cancelled' ? <p>{SALES_ORDER_PAGE.closedCancelled}</p> : null}
         </div>
@@ -415,6 +527,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilLink
           deleted={shown.deleted}
         />
       ) : null}
+      {cancelling ? <CancelSalesOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelSalesOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
     </section>
   );
 }

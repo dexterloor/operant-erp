@@ -154,12 +154,12 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     expect(props.lines.units).toEqual(UNITS);
   });
 
-  it('a deleted draft: no lines read, no lines section, no fulfil link', async () => {
+  // S-5b (A-6): the fulfil link's null on a deleted draft is the component's (T-5), no longer the route's.
+  it('a deleted draft: no lines read, no lines section', async () => {
     v.answer = defaultAnswer(order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }));
     const el = await route(codesOf('owner'));
     expect(ops()).toEqual(new Set(['GetSalesOrder']));
-    expect((el.props as { lines: unknown; fulfilLink: unknown }).lines).toBeNull();
-    expect((el.props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+    expect((el.props as { lines: unknown }).lines).toBeNull();
   });
 
   it('a failed GetItem → the page throws (no quantity renders without its unit)', async () => {
@@ -170,23 +170,24 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
 
 describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick list or none (keys 42, 42b; test 6)', () => {
   it('M-6 — an owner (CreateFulfilment) gets Ship; a sales_rep (no fulfilment.create) gets Pick list', async () => {
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    expect(((await route(codesOf('sales_rep'))).props as { fulfilLink: unknown }).fulfilLink).toBe('pick-list');
+    expect(((await route(codesOf('owner'))).props as { fulfilAccess: unknown }).fulfilAccess).toBe('ship');
+    expect(((await route(codesOf('sales_rep'))).props as { fulfilAccess: unknown }).fulfilAccess).toBe('pick-list');
   });
 
-  it('test 6 — only while confirmed or partly shipped: none on a draft, a fully shipped or a cancelled order', async () => {
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    v.answer = defaultAnswer(order({ status: 'partially_fulfilled' }));
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    for (const status of ['draft', 'fulfilled', 'cancelled']) {
-      v.answer = defaultAnswer(order({ status }));
-      expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink, status).toBeNull();
+  // S-5b (s5-fe-lead-design.md "Final-check fixes applied" A-6, D-4): the route decides from permissions alone; the page adds
+  // the committed status (T-5). Plant: restore `isShippable` in the initialiser → red.
+  it('test 6 — the route decides from permissions alone: an owner gets Ship on a draft, a fully shipped, a cancelled and a deleted order; a sales_rep gets Pick list', async () => {
+    const readings = [order({ status: 'draft', ordered_at: null }), order({ status: 'fulfilled' }), order({ status: 'cancelled' }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })];
+    for (const o of readings) {
+      v.answer = defaultAnswer(o);
+      expect(((await route(codesOf('owner'))).props as { fulfilAccess: unknown }).fulfilAccess, `${o.status} ${o.archived_at}`).toBe('ship');
+      expect(((await route(codesOf('sales_rep'))).props as { fulfilAccess: unknown }).fulfilAccess, `${o.status} ${o.archived_at}`).toBe('pick-list');
     }
   });
 
   it('M-2 — a seat without the pick list’s view code sees neither; a seat without inventory_item.view never reaches the page', async () => {
     // sales_order.view + inventory_item.view, no fulfilment.view: FULFIL_GATES fail (GetPickList), so no link.
-    expect(((await route(['sales_order.view', 'inventory_item.view', 'fulfilment.create'])).props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+    expect(((await route(['sales_order.view', 'inventory_item.view', 'fulfilment.create'])).props as { fulfilAccess: unknown }).fulfilAccess).toBeNull();
     // fulfilment.view + fulfilment.create + sales_order.view, no inventory_item.view: ORDER_GATES fail first (ST-4b, View items).
     const el = await route(['sales_order.view', 'fulfilment.view', 'fulfilment.create']);
     expect(el.type).toBe(SalesOrderDenied);
@@ -201,7 +202,7 @@ describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick lis
 });
 
 const page = (o: SalesOrder, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilLink={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
 const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).queryAllByRole('cell')[0]?.textContent === String(n))!;
 
 describe('the order page renders (keys 40–44)', () => {
@@ -268,11 +269,11 @@ describe('the order page renders (keys 40–44)', () => {
 
   it('test 6 — Ship / Pick list link to the fulfil page; a plain click leaves the arrival target `order`', async () => {
     const href = `/sales-orders/${ORDER}/fulfil`;
-    const { unmount } = page(order(), { fulfilLink: 'pick-list' });
+    const { unmount } = page(order(), { fulfilAccess: 'pick-list' });
     expect(screen.getByRole('link', { name: 'Pick list' })).toHaveAttribute('href', href);
     expect(screen.queryByRole('link', { name: 'Ship' })).toBeNull();
     unmount();
-    page(order(), { fulfilLink: 'ship' });
+    page(order(), { fulfilAccess: 'ship' });
     const ship = screen.getByRole('link', { name: 'Ship' });
     expect(screen.queryByRole('link', { name: 'Pick list' })).toBeNull();
     ship.addEventListener('click', (e) => e.preventDefault());

@@ -650,7 +650,7 @@ describe.each([
     }, []);
     return (
       <>
-        <main id="main-content">{path === '/sales-orders/new' ? <h1 tabIndex={-1}>New sales order</h1> : <SalesOrderPage order={CREATED} lines={null} fulfilLink={null} viewerId="u1" canOpenCustomer={false} canOpenWarehouse={false} />}</main>
+        <main id="main-content">{path === '/sales-orders/new' ? <h1 tabIndex={-1}>New sales order</h1> : <SalesOrderPage order={CREATED} lines={null} fulfilAccess={null} viewerId="u1" canOpenCustomer={false} canOpenWarehouse={false} />}</main>
         <RouteFocus routeKey={path} />
       </>
     );

@@ -285,3 +285,24 @@ export const SALES_ORDER_LINE_REFUSAL = {
   keyTaken: 'sales_order_line.retry_key_is_held_by_a_live_line',
   restoreTotal: 'sales_order.total_would_exceed_the_limit_on_restore',
 } as const;
+
+// ---- Sales S-5: the order's transitions on its page (s5-fe-lead-design.md Revision 1 — FINAL F-4; "Final-check fixes applied" A-1) ----
+
+/**
+ * `CancelSalesOrder`'s body (served `SalesOrder.CancelSalesOrderInput`; S-5b; the body is required). The reason dialog sends
+ * `{}` when the Reason box is empty and `{ reason }` exactly as typed otherwise (the server trims, and a blank reason is none
+ * there: `SalesOrderCancellation`). `null` is never sent. No length is served (SEC's cap is owed). The purchasing
+ * `CancelPurchaseOrderInput` twin.
+ */
+export interface CancelSalesOrderInput {
+  reason?: string | null;
+}
+
+/**
+ * The status guard's rule the transitions compare (`SalesOrder::cancel()`'s guard, `guard:sales_order.status`), by code, never
+ * by text, and only in `lib/sales/wired.ts` (`salesOrderCancel`). After it the cut re-reads and commits whatever it read, and
+ * the reading decides what is said; the served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
+ */
+export const SALES_ORDER_TRANSITION_REFUSAL = {
+  illegalTransition: 'sales_order.status_transition_is_legal',
+} as const;

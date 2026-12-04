@@ -98,7 +98,7 @@ const addressReads = (calls: Recorded[]) => gets(calls).filter((c) => /\/bff\/ap
 const describedBy = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
 
 const show = (o: SalesOrder = draft(), edit: Partial<SalesOrderEdit> = {}, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilLink={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false, ...edit }} {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false, ...edit }} {...over} />);
 
 /** Opens the dialog (its first read answered by the queue) and chooses `code`. */
 async function choose(u: ReturnType<typeof userEvent.setup>, code: string) {
@@ -854,7 +854,7 @@ describe('S-4a — committed state (D-10)', () => {
     rerender(
       <TooltipProvider>
         <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilLink={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false }} />
+          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false }} />
         </BffProvider>
       </TooltipProvider>,
     );

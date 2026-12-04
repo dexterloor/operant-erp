@@ -120,6 +120,8 @@ const MIRRORED = {
   // Sales S-4b1: Add line's body (CreateSalesOrderLine) and Save line's merge-patch body (UpdateSalesOrderLine).
   'SalesOrderLine.CreateSalesOrderLineInput': ['SalesOrderLine.CreateSalesOrderLineInput'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch'],
+  // Sales S-5b: Cancel order's body (CancelSalesOrder; the purchasing CancelPurchaseOrderInput twin).
+  'SalesOrder.CancelSalesOrderInput': ['SalesOrder.CancelSalesOrderInput'],
   SalesOrderLine: ['SalesOrderLine'],
   // Sales S-2c (BK-48): the customer reference `{id, code, name}` on the order, the pick list and the queue row.
   'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],

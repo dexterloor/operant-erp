@@ -83,3 +83,37 @@ describe('sales S-1a — the placeholder back-link labels stay unreachable (comm
     expect(BUILT_PAGE_HREFS, 'UX owes FULFIL.backToFulfilments before /fulfilments is built').not.toContain('/fulfilments');
   });
 });
+
+// Sales S-5b T-20b (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 17; G-7: no reservation at confirm or cancel): no string
+// a `CANCEL_SALES_ORDER` value produces speaks of stock set aside, nor says "available" (the S-1a ban, whole word).
+describe('sales S-5b T-20b — Cancel order says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+
+  it('every CANCEL_SALES_ORDER string is clean (walker not vacuous)', () => {
+    const all = strings(SALES.CANCEL_SALES_ORDER);
+    expect(all.length).toBeGreaterThanOrEqual(14);
+    expect(all).toEqual(expect.arrayContaining([SALES.CANCEL_SALES_ORDER.bodyPartly, SALES.CANCEL_SALES_ORDER.after('S1')]));
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 was cancelled. Its reserved stock is released.')).toBe(true);
+    expect(banned('Stock allocated to it is freed.')).toBe(true);
+    expect(banned('2 available')).toBe(true);
+    expect(banned('unavailable')).toBe(false);
+  });
+
+  it('the S-5b keys read as written (UX F-3 keys 62, 62b; F-2 key 41)', () => {
+    const C = SALES.CANCEL_SALES_ORDER;
+    expect([C.action, C.confirm, C.dismiss, C.close, C.reason]).toEqual(['Cancel order', 'Cancel order', 'Keep order', 'Close', 'Reason (optional)']);
+    expect(C.title('SO-000123')).toBe('Cancel SO-000123?');
+    expect(C.reasonHint).toBe('Kept with the record of the cancellation. Nothing in the app shows it yet.');
+    expect(C.after('SO-000123')).toBe('SO-000123 was cancelled. Nothing more will be shipped on it.');
+    expect(C.afterPartly('SO-000123')).toBe('SO-000123 was cancelled. What was already shipped stays shipped, and nothing more will be.');
+    expect(C.alreadyCancelled('SO-000123')).toBe('SO-000123 had already been cancelled elsewhere, so this press changed nothing.');
+    expect(C.shippedInFull('SO-000123')).toBe("SO-000123 was shipped in full meanwhile, so there's nothing left to cancel.");
+    expect(C.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was cancelled. Press Cancel order to try again.");
+    expect(Object.keys(C)).toHaveLength(14);
+  });
+});

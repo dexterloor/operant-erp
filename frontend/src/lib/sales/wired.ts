@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
+import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -7,7 +7,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { loadPickList, type ItemUnits } from './load';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
-import { NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
+import { isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
 // §R1-6; s1b-sec.md F-1, F-3, F-4). `CreateFulfilment` under ONE held Idempotency-Key per page (R10-7, the GR-2 H-1 rule:
@@ -673,6 +673,101 @@ export function salesOrderLineRestore(w: SalesLineWiring): SalesLineRestoreActio
           return liveDraft(after.order) ? { kind: 'refused', message: null } : stale(after.order);
         }
         case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Sales S-5b: Cancel order (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-4, with its "Final-check fixes applied" A-1;
+// s5-ux-copy.md Revision 1 — FINAL F-4; the purchasing `orderCancel` shape) ----
+
+/**
+ * What the page gives an order transition: Save's wiring, plus the item units its committed lines hold, so a re-read reads an
+ * item's unit only for an item not shown yet (FE-R20 (b)). `readLines` is whether the viewer may read the lines. No
+ * operation is named here (the Ship files' source check).
+ */
+export interface SalesOrderTransitionWiring extends SalesOrderWiring {
+  readonly units: () => ItemUnits;
+}
+
+/** What committed lines say about shipping: any non-zero shipped quantity → true, none → false, lines not read ok → null. */
+const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (lines !== null && lines.kind === 'ok' ? lines.lines.some((l) => !isZeroQuantity(l.quantity_fulfilled)) : null);
+
+/**
+ * Cancel order (S-5b). `CancelSalesOrder`, no Idempotency-Key and off the stock-or-money list (`guard:sales_order.status`: a
+ * repeat is refused by the status guard). The body is `{}` for an empty Reason box and `{ reason }` exactly as typed otherwise
+ * (spaces kept: the server trims, and a blank reason is none there); `null` is never sent; no client cap until SEC sets one.
+ * One deadline (`salesOrderCancel`) covers the request and its re-read. Each re-read is stamped immediately before it is
+ * sent; the lines are read only when `readLines`; the deleted lines are never read (no reading after a transition is a draft).
+ *
+ * - **200:** re-read the order and commit it with its lines. If the order re-read fails, commit the 200 body with a lines read
+ *   for it, then `onRereadFailed` (key 45). A lines read that fails is committed as that failure: the lines shown before the
+ *   press are never kept across a transition.
+ * - **409, the status guard (`SALES_ORDER_TRANSITION_REFUSAL.illegalTransition`) or the archived rule
+ *   (`SALES_ORDER_REFUSAL.archived`):** re-read and commit whatever it read, then name it (A-1's Cancel rows): a failed
+ *   re-read, the archived rule, a deleted reading or any reading not named here → `changed-since-loaded`; after the status
+ *   guard, a live cancelled reading → `already-cancelled`, fully shipped → `shipped-in-full`, still confirmed or partly
+ *   shipped → `source-status`.
+ * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence, the only one passed on. Any other refusal, and a
+ *   422, say nothing of their own (`refused`). 403, 404 and a lost answer come back as answered, with no re-read.
+ */
+export function salesOrderCancel(w: SalesOrderTransitionWiring): SalesOrderCancelAction {
+  /** A live reading's lines with their units, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
+  const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLinesWithUnits(readOf(w.caller), order.id, signal, w.units()).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+
+  return async (reason): Promise<SalesOrderCancelResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderCancel);
+    const reread = () => loadSalesOrder(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+    try {
+      const body: CancelSalesOrderInput = reason === '' ? {} : { reason };
+      let r;
+      try {
+        r = await w.caller.call('CancelSalesOrder', { id: w.id }, body, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isSalesOrder(r.body)) return { kind: 'server-error' };
+          const s = w.stamp();
+          const again = await reread();
+          const reading = again.kind === 'ok' ? again.order : r.body;
+          const lines = await linesFor(reading, deadline.signal);
+          await w.setOrder(reading, lines, s);
+          if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+          return { kind: 'cancelled', shipped: shippedIn(lines) };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return { kind: 'refused' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          const statusGuard = r.rule === SALES_ORDER_TRANSITION_REFUSAL.illegalTransition;
+          if (!statusGuard && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused' };
+          const s = w.stamp();
+          const again = await reread();
+          if (again.kind !== 'ok') {
+            w.onRereadFailed(again.kind, s);
+            return { kind: 'changed-since-loaded' };
+          }
+          const lines = await linesFor(again.order, deadline.signal);
+          await w.setOrder(again.order, lines, s);
+          if (!statusGuard || again.order.archived_at !== null) return { kind: 'changed-since-loaded' };
+          const status = again.order.status;
+          if (status === 'cancelled') return { kind: 'already-cancelled', shipped: shippedIn(lines) };
+          if (status === 'fulfilled') return { kind: 'shipped-in-full' };
+          if (status === 'confirmed' || status === 'partially_fulfilled') return { kind: 'source-status' };
+          return { kind: 'changed-since-loaded' };
+        }
+        case 'forbidden':
+        case 'not-found':
         case 'session-ended':
         case 'unreachable':
         case 'server-error':

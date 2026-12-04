@@ -3,6 +3,7 @@
   "AssignRole",
   "CancelPurchaseOrder",
   "CancelRoleGrantProposal",
+  "CancelSalesOrder",
   "ConfirmRoleGrantProposal",
   "CreateCustomer",
   "CreateCustomerAddress",

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -255,4 +255,54 @@ describe('S-4b2: the delete and restore gate constants are the literal arrays, a
       expect(viewerMay(operation, ['sales_order.view'])).toBe(false);
     });
   }
+});
+
+// Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-7 tests 1–2): Cancel order decides from CANCEL_GATES alone, on
+// the server (`canCancel`, permission-only; the browser adds the committed status). The constant is pinned as a literal; the
+// flag's initialiser names exactly its own constant and no other `*_GATES` (T-1b). The operation is wired for the browser
+// (the dialog's `gateCode`) and gated on sales_order.cancel alone in the served contract (T-2b).
+describe('S-5b: CANCEL_GATES is the literal array, and canCancel reads it alone (T-1b)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canCancel\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canCancel: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bCANCEL_GATES\b/.test(init) ? [] : ['canCancel: does not name CANCEL_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'CANCEL_GATES').map((o) => `canCancel: names ${o}`)];
+  };
+
+  it('CANCEL_GATES equals its literal array', () => {
+    expect([...CANCEL_GATES]).toEqual(['CancelSalesOrder']);
+  });
+
+  it('canCancel names exactly CANCEL_GATES (plant: canCancel from LINE_EDIT_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canCancel\s*=\s*CANCEL_GATES/, 'const canCancel = LINE_EDIT_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canCancel: does not name CANCEL_GATES', 'canCancel: names LINE_EDIT_GATES']);
+  });
+});
+
+type CancelSurface = { operations: Record<string, { permission: { kind: string; codes: string[] }; idempotency_key_required?: boolean }> };
+/** What is wrong with CancelSalesOrder's served gate: anything other than all_of [sales_order.cancel]. */
+function cancelCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.CancelSalesOrder?.permission;
+  if (p === undefined) return ['CancelSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.cancel' ? [] : [`CancelSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-5b: CancelSalesOrder is wired and gated on sales_order.cancel alone (T-2b)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.cancel]; the browser helpers agree; a view-only seat may not', () => {
+    expect(cancelCodeDefects(surface)).toEqual([]);
+    expect(gateCode('CancelSalesOrder')).toBe('sales_order.cancel');
+    expect(viewerMay('CancelSalesOrder', ['sales_order.cancel'])).toBe(true);
+    expect(viewerMay('CancelSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('CancelSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.confirm'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.CancelSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(cancelCodeDefects(copy)).toEqual(['CancelSalesOrder: all_of:sales_order.edit']);
+  });
 });

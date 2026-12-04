@@ -7,7 +7,7 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
-import { FULFIL_GATES, isShippable, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
 import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
@@ -22,9 +22,12 @@ import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
 // a Retry in the browser. Then GetItem once per DISTINCT line item, bounded (R14-1's unit join, `loadItemUnits`): 401 →
 // the session-ended notice; any other failure throws to the page error (no quantity renders without its unit). This
 // render reads nothing else, besides the viewer read every (app) page makes. The header link to the order's fulfil page
-// (keys 42 / 42b) is computed HERE and only its kind crosses: shown only while the order is live and confirmed or partly
-// shipped, for a viewer passing FULFIL_GATES; it reads Ship when the viewer may also record a shipment (CreateFulfilment),
-// else Pick list (§1c-1 M-2, M-6). The customer and warehouse links follow GetCustomer and GetWarehouse.
+// (keys 42 / 42b): HERE the server decides from permissions only, and only its kind crosses (`fulfilAccess`): none for a
+// viewer failing FULFIL_GATES, else Ship when the viewer may also record a shipment (CreateFulfilment), else Pick list
+// (§1c-1 M-2, M-6). The page adds the condition that the committed order is live and confirmed or partly shipped (S-5b D-4:
+// a cancel must hide the link without a server render). The customer and warehouse links follow GetCustomer and GetWarehouse.
+// Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-1): `canCancel` is CANCEL_GATES.every(viewerMay) alone; the page
+// offers Cancel order only while the committed order is live and confirmed or partly shipped.
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10; s4a-ux-copy.md F-A): `canEdit` is computed here, on the
 // first render only: the first reading is a live draft and the viewer passes ORDER_EDIT_GATES (UpdateSalesOrder, then the
 // three reads the fields need). Only then, AFTER the lines and units, the editor's two reads run over the server transport,
@@ -77,8 +80,8 @@ export default async function Page({ params }: Params) {
       lines = { kind: 'ok', lines: l.lines, units: units.units };
     }
   }
-  const mayPick = order.archived_at === null && isShippable(order.status) && FULFIL_GATES.every((operation) => viewerMay(operation, codes));
-  const fulfilLink = !mayPick ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
+  const fulfilAccess = !FULFIL_GATES.every((operation) => viewerMay(operation, codes)) ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
+  const canCancel = CANCEL_GATES.every((operation) => viewerMay(operation, codes));
   const canEdit = order.archived_at === null && order.status === 'draft' && ORDER_EDIT_GATES.every((operation) => viewerMay(operation, codes));
   // S-4b1 (F-2 item 1): each line flag is its gate set alone, never the lines read; the browser adds a live draft and ok lines.
   const canAddLine = LINE_ADD_GATES.every((operation) => viewerMay(operation, codes));
@@ -104,7 +107,7 @@ export default async function Page({ params }: Params) {
     <SalesOrderPage
       order={order}
       lines={lines}
-      fulfilLink={fulfilLink}
+      fulfilAccess={fulfilAccess}
       viewerId={viewer.id}
       canOpenCustomer={viewerMay('GetCustomer', codes)}
       canOpenWarehouse={viewerMay('GetWarehouse', codes)}
@@ -116,6 +119,7 @@ export default async function Page({ params }: Params) {
       canDeleteLine={canDeleteLine}
       canRestoreLine={canRestoreLine}
       deletedLines={deletedLines}
+      canCancel={canCancel}
     />
   );
 }
