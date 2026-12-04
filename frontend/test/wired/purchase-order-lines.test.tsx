@@ -332,7 +332,7 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
     stubFetch([problem(403, 'permission-denied')]);
     show({ add: { catalogue: { kind: 'unreachable' } } });
     await u.click(within(newRow()).getByRole('button', { name: /Try again|Retry/ }));
-    await waitFor(() => expect(within(newRow()).getByText('View supplier catalogues, including what goods cost')).toBeInTheDocument());
+    await waitFor(() => expect(within(newRow()).getByText('View supplier catalogues')).toBeInTheDocument());
     expect(within(newRow()).queryByRole('button', { name: /Try again|Retry/ })).toBeNull();
   });
 });

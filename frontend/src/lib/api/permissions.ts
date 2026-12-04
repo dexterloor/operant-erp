@@ -1,5 +1,6 @@
 // Hand-mirrored from `backend/src/Modules/UserManagement/ApiResource/PermissionResource.php` and its list envelope
-// `PermissionCollection.php` at `e2180dd` (main checkout, 2026-10-27; RED H-4). When BK-5 lands, this becomes
+// `PermissionCollection.php` at `a374e82` (main, 2026-12-03: five fields, `margin_side` added by BK-7; first mirrored at
+// `e2180dd`, RED H-4). When BK-5 lands, this becomes
 // `export type Permission = paths['/api/v1/permissions']['get']['responses']['200']['content']['application/json']
 // ['items'][number]` — OfferedRole and Permission are inline schemas, not components (`PermissionCollection.php`: "mints
 // no `Permission` component").
@@ -25,8 +26,11 @@ export interface Permission {
   /** `[]` for a code on no split. */
   sod_rows: SodRowRef[];
   /**
-   * Which side of a margin the code reads (BK-7): `cost` (a cost source), `sale` (a sale source) or `none`. The server derives it
-   * from its own margin-source lists; the tag that shows it is a later frontend commit.
+   * Which side of a margin the code reads (BK-7): `cost` if the code on its own is a cost source, `sale` if a sale source,
+   * otherwise `none`. The server derives it from its own margin-source lists (`MarginSources::sideOf()`). A label, never
+   * the warning: the role's verdict is `margin_exposure`. The client renders it only as one box's tag
+   * (`components/permissions/PermissionGroup.tsx` `marginTag`) and never combines several (architecture.test.ts, F-3).
+   * The union is held equal to the served enum by test/contract/wireParity.test.ts.
    */
   margin_side: 'cost' | 'sale' | 'none';
 }

@@ -98,6 +98,14 @@
   gap: var(--space-2);
 }
 
+/* BK-7 margin tag (confirms.md U-4): plain secondary text on the box's row, after the label. No icon and no warning
+   colour: it is a label, never the warning. */
+.sideTag {
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+  color: var(--fg-muted);
+}
+
 .help,
 .reason {
   flex-basis: 100%;

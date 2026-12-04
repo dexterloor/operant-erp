@@ -11,7 +11,7 @@ import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInpu
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
-import { mirroredSchemas, wireFields } from '@/lib/bff/surface';
+import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
 // C-1 (b3b §14): every hand-written wire type in lib/api has exactly the served property names. The literal is a
 // `Record<keyof T, true>`, so typecheck fails when the type gains or loses a member the literal does not list, and this
@@ -181,5 +181,17 @@ describe('C-1 — wire parity of the hand-written lib/api types', () => {
 
   it('an unknown name is an error, not an empty list', () => {
     expect(() => wireFields('NoSuchSchema')).toThrow(/NoSuchSchema/);
+  });
+});
+
+// fe-mergeback-red.md L-4: `Permission.margin_side` is typed as a literal union, not `string` + `wireEnum()` (the LANDED note
+// prescribed the union). The literal below is a `Record<union, true>`, so typecheck fails when the union gains or loses a
+// member the literal does not list, and this test fails when the served enum and the union disagree. The tag's sentence map
+// (`MARGIN_TAGS`) is held to the same served values in test/permissions/PermissionChecklist.test.tsx.
+const MARGIN_SIDES: Record<Permission['margin_side'], true> = { cost: true, sale: true, none: true };
+
+describe('C-1 — the literal unions of the hand-written lib/api types equal the served enums', () => {
+  it('Permission.margin_side has exactly the served values', () => {
+    expect(Object.keys(MARGIN_SIDES).sort()).toEqual(wireEnum('Permission', 'margin_side').sort());
   });
 });

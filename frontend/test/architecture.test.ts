@@ -6243,3 +6243,250 @@ describe('architecture — R10-8 record-page delete close (customers C-6, R1-3)'
     expect(close(pageOk.replace('  const closeDelete = async ({ deleted }) => {', '  const settle = async ({ deleted }) => {'))).toEqual(['closeDelete: 0 `const closeDelete = async (` lines, not exactly one.']);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// BK-7 (docs/design/bk7-bk36/confirms.md F-3; recommendation.md Revision 1 FINAL item 10; Principle 2 — the client never
+// decides margin): the served `margin_side` renders ONE row's tag and nothing else. The role's warning is the served
+// `margin_exposure`, whose every-`.view` exemption no set of sides can express, so no code may combine the sides of several
+// permissions into a verdict. Fail-closed over the forms a name-keyed scan can see: every place `src` names the field is one
+// of the three forms below, and every other syntactic form is red.
+//   (a) the one `PropertySignature` of the type, in src/lib/api/permissions.ts;
+//   (b) data: an object-literal `margin_side: 'cost' | 'sale' | 'none'` (the fixture copy), never a computed value;
+//   (c) the one read, `permission.margin_side`, inside the non-exported one-parameter `marginTag` of
+//       components/permissions/PermissionGroup.tsx, on that parameter.
+// `marginTag` is called exactly twice (the box rows and the read list, N-BK7-1), each as `const <tag> = marginTag(<row>)`
+// inside a `.map(` callback, on that callback's first parameter. `<tag>` is used there only (tag-commit-red.md M-2):
+//   - as `<tag> !== null` / `<tag> === null` that is the condition of a `?:` whose two branches are JSX or `null`, or the
+//     condition of the FIRST element of the `describedBy` array literal (`<tag> !== null ? <id> : null`);
+//   - as a JSX child `{<tag>}` of an intrinsic (lower-case) element, so no component can collect it.
+// The tag sentences (`MARGIN_TAGS`) are declared in copy/permissionLabels.ts, imported only by PermissionGroup.tsx and read
+// only inside `marginTag`. A string or JSX text holding `margin_side` (`p['margin_side']`, `wireEnum('Permission',
+// 'margin_side')`), a destructuring, a JSX attribute or any non-TS file under src naming it is red. src/generated is not
+// scanned (G-2 holds how it is read).
+// NOT COVERED — static limits of a name-keyed scan (tag-commit-red.md M-3): a field name built at run time
+// (`p['margin' + '_side']`, a template literal `` `margin_${'side'}` ``); reading every value of a permission without naming
+// the field (`Object.values(p)`, `Object.entries(p)`, `JSON.stringify(p).includes('"cost"')`); and a verdict read back from
+// the DOM (`querySelectorAll('[id$="-side"]')`). The behavioural backstop is test/permissions/PermissionChecklist.test.tsx
+// ("the every-.view exemption…" and "the banner follows the served flag, never the tags…"), which covers the checklist's
+// banner only; a verdict elsewhere (people page, role picker) would rest on review.
+// ---------------------------------------------------------------------------------------------------------------------
+const MARGIN_SIDE = 'margin_side';
+const MARGIN_SIDE_TYPE_FILE = 'src/lib/api/permissions.ts';
+const MARGIN_TAG_FILE = 'src/components/permissions/PermissionGroup.tsx';
+const MARGIN_TAG_READER = 'marginTag';
+const MARGIN_TAG_COPY = 'MARGIN_TAGS';
+const MARGIN_TAG_COPY_FILE = 'src/copy/permissionLabels.ts';
+const SERVED_MARGIN_SIDES: ReadonlySet<string> = new Set(['cost', 'sale', 'none']);
+
+interface MarginSideCensus {
+  signature: number;
+  data: number;
+  read: number;
+  call: number;
+  copyRead: number;
+}
+
+const enclosingFunction = (node: ts.Node): ts.SignatureDeclaration | undefined => {
+  for (let n = node.parent; n !== undefined; n = n.parent) if (ts.isFunctionLike(n)) return n;
+  return undefined;
+};
+const isMarginTagReader = (fn: ts.Node | undefined): fn is ts.FunctionDeclaration =>
+  fn !== undefined && ts.isFunctionDeclaration(fn) && fn.name?.text === MARGIN_TAG_READER;
+const firstParameterName = (fn: ts.SignatureDeclaration): string | null => {
+  const first = fn.parameters[0];
+  return first !== undefined && ts.isIdentifier(first.name) ? first.name.text : null;
+};
+
+/** The row-render callback a reader call must sit in: an arrow passed first to `.map(`, whose first parameter is `arg`. */
+function inRowRenderCallback(call: ts.CallExpression): ts.ArrowFunction | null {
+  const fn = enclosingFunction(call);
+  if (fn === undefined || !ts.isArrowFunction(fn)) return null;
+  const outer = fn.parent;
+  if (!ts.isCallExpression(outer) || outer.arguments[0] !== fn) return null;
+  if (!ts.isPropertyAccessExpression(outer.expression) || outer.expression.name.text !== 'map') return null;
+  return fn;
+}
+
+const unparen = (n: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(n) ? unparen(n.expression) : n);
+const isJsxOrNull = (n: ts.Expression): boolean => {
+  const e = unparen(n);
+  return ts.isJsxElement(e) || ts.isJsxSelfClosingElement(e) || ts.isJsxFragment(e) || e.kind === ts.SyntaxKind.NullKeyword;
+};
+/** `<tag> !== null ? <id> : null` as element 0 of an array literal inside the initializer of `const describedBy`. */
+function isDescribedByHead(cond: ts.ConditionalExpression): boolean {
+  const arr = cond.parent;
+  if (!ts.isArrayLiteralExpression(arr) || arr.elements[0] !== cond) return false;
+  if (!ts.isIdentifier(unparen(cond.whenTrue)) || unparen(cond.whenFalse).kind !== ts.SyntaxKind.NullKeyword) return false;
+  for (let n: ts.Node = arr; n.parent !== undefined; n = n.parent) {
+    if (ts.isVariableDeclaration(n.parent)) return ts.isIdentifier(n.parent.name) && n.parent.name.text === 'describedBy' && n.parent.initializer === n;
+    if (ts.isBlock(n.parent) || ts.isFunctionLike(n.parent)) return false;
+  }
+  return false;
+}
+
+/** Every use of the tag variable in the callback renders it (tag-commit-red.md M-2); nothing counts or forwards it. */
+function tagUsesAreRenderOnly(callback: ts.ArrowFunction, name: string, decl: ts.Identifier): string[] {
+  const out: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && node.text === name && node !== decl) {
+      const p = node.parent;
+      let ok = false;
+      if (
+        ts.isBinaryExpression(p) &&
+        (p.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken || p.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) &&
+        (p.left === node ? p.right : p.left).kind === ts.SyntaxKind.NullKeyword
+      ) {
+        const cond = p.parent;
+        ok = ts.isConditionalExpression(cond) && cond.condition === p && ((isJsxOrNull(cond.whenTrue) && isJsxOrNull(cond.whenFalse)) || isDescribedByHead(cond));
+      } else if (ts.isJsxExpression(p) && p.expression === node) {
+        const el = p.parent;
+        ok = ts.isJsxElement(el) && ts.isIdentifier(el.openingElement.tagName) && /^[a-z]/.test(el.openingElement.tagName.text);
+      }
+      // The context shown: the null-check's parent for a comparison, else the node using the tag.
+      if (!ok) out.push(`the tag \`${name}\` is used other than to render it (in \`${(ts.isBinaryExpression(p) ? p.parent : p).getText()}\`)`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(callback.body);
+  return out;
+}
+
+function marginSideScan(files: readonly SourceFile[], entries: readonly DiskEntry[]): { violations: string[]; census: MarginSideCensus } {
+  const out: string[] = [];
+  const census: MarginSideCensus = { signature: 0, data: 0, read: 0, call: 0, copyRead: 0 };
+  for (const e of entries) {
+    const tsSource = /\.(ts|tsx)$/.test(e.file) && !e.file.endsWith('.d.ts');
+    if (e.source !== null && !tsSource && !under(e.file, 'src/generated') && e.source.includes(MARGIN_SIDE)) out.push(`${e.file}: a non-TypeScript file names ${MARGIN_SIDE}`);
+  }
+  for (const sf of files) {
+    if (!under(sf.file, 'src') || under(sf.file, 'src/generated')) continue;
+    // Every check below keys on one of these three names appearing in the source text (an identifier, a string or JSX text
+    // holding it), so a file naming none of them cannot produce a violation or a census entry: skip it unparsed. This keeps
+    // the 20 planted scans inside vitest's 5 s limit (measured: walking every src tree 20 times took >5 s).
+    if (!sf.source.includes(MARGIN_SIDE) && !sf.source.includes(MARGIN_TAG_READER) && !sf.source.includes(MARGIN_TAG_COPY)) continue;
+    const bad = (node: ts.Node, detail: string) => out.push(`${sf.file}:${parse(sf).getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${detail}`);
+    const visit = (node: ts.Node) => {
+      if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) && node.text.includes(MARGIN_SIDE)) {
+        bad(node, `a string names ${MARGIN_SIDE}`);
+      } else if (ts.isIdentifier(node) && node.text === MARGIN_SIDE) {
+        const p = node.parent;
+        if (ts.isPropertySignature(p) && p.name === node) {
+          if (sf.file === MARGIN_SIDE_TYPE_FILE) census.signature += 1;
+          else bad(node, `${MARGIN_SIDE} is declared outside ${MARGIN_SIDE_TYPE_FILE}`);
+        } else if (ts.isPropertyAssignment(p) && p.name === node) {
+          if (ts.isStringLiteral(p.initializer) && SERVED_MARGIN_SIDES.has(p.initializer.text)) census.data += 1;
+          else bad(node, `${MARGIN_SIDE} is given a computed value (only a served literal is data)`);
+        } else if (ts.isPropertyAccessExpression(p) && p.name === node) {
+          const fn = enclosingFunction(p);
+          const param = fn !== undefined ? firstParameterName(fn) : null;
+          if (sf.file === MARGIN_TAG_FILE && isMarginTagReader(fn) && fn.parameters.length === 1 && ts.isIdentifier(p.expression) && p.expression.text === param) census.read += 1;
+          else bad(node, `${MARGIN_SIDE} is read outside ${MARGIN_TAG_READER}(permission) in ${MARGIN_TAG_FILE}`);
+        } else {
+          bad(node, `${MARGIN_SIDE} appears in a form the rule does not allow (${ts.SyntaxKind[p.kind]})`);
+        }
+      } else if (ts.isIdentifier(node) && node.text === MARGIN_TAG_READER) {
+        const p = node.parent;
+        if (ts.isFunctionDeclaration(p) && p.name === node) {
+          const exported = p.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+          if (sf.file !== MARGIN_TAG_FILE || exported || p.parameters.length !== 1) bad(node, `${MARGIN_TAG_READER} is declared outside ${MARGIN_TAG_FILE}, exported, or not on exactly one permission`);
+        } else if (ts.isCallExpression(p) && p.expression === node) {
+          const callback = inRowRenderCallback(p);
+          const arg = p.arguments[0];
+          const decl = ts.isVariableDeclaration(p.parent) && p.parent.initializer === p && ts.isIdentifier(p.parent.name) ? p.parent.name : null;
+          if (sf.file !== MARGIN_TAG_FILE || callback === null || p.arguments.length !== 1 || arg === undefined || !ts.isIdentifier(arg) || arg.text !== firstParameterName(callback) || decl === null) {
+            bad(node, `${MARGIN_TAG_READER} is called other than as \`const <tag> = ${MARGIN_TAG_READER}(<row>)\` in the rows' .map( callback`);
+          } else {
+            census.call += 1;
+            for (const d of tagUsesAreRenderOnly(callback, decl.text, decl)) bad(node, d);
+          }
+        } else {
+          bad(node, `${MARGIN_TAG_READER} is referenced other than by its declaration or a call (${ts.SyntaxKind[p.kind]})`);
+        }
+      } else if (ts.isIdentifier(node) && node.text === MARGIN_TAG_COPY) {
+        const p = node.parent;
+        const declared = ts.isVariableDeclaration(p) && p.name === node && sf.file === MARGIN_TAG_COPY_FILE;
+        const imported = ts.isImportSpecifier(p) && sf.file === MARGIN_TAG_FILE;
+        const readInReader = sf.file === MARGIN_TAG_FILE && isMarginTagReader(enclosingFunction(node)) && ts.isElementAccessExpression(p) && p.expression === node;
+        if (readInReader) census.copyRead += 1;
+        else if (!declared && !imported) bad(node, `${MARGIN_TAG_COPY} is used outside ${MARGIN_TAG_READER}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(parse(sf));
+  }
+  for (const [key, want] of [['signature', 1], ['read', 1], ['call', 2], ['copyRead', 1]] as const) {
+    if (census[key] !== want) out.push(`census: ${census[key]} ${key} site(s) of ${MARGIN_SIDE}, not exactly ${want}`);
+  }
+  return { violations: out.sort(), census };
+}
+
+describe('architecture — BK-7: the margin side renders one row’s tag, never a verdict (confirms.md F-3)', () => {
+  it('the real tree: one type member, one read in marginTag, two render calls, and the fixture’s data — nothing else', () => {
+    const { violations, census } = marginSideScan(walk('src'), ALL_SRC_ENTRIES);
+    expect(violations).toEqual([]);
+    // Not an empty domain: the fixture names the side of every one of its 65 permissions (64 + UNLABELLED_PERMISSION), and the
+    // two calls are the box rows and the read list (N-BK7-1).
+    expect(census).toEqual({ signature: 1, data: 65, read: 1, call: 2, copyRead: 1 });
+  });
+
+  // 20 planted controls in 11 numbered groups.
+  it('planted controls: every way of combining sides, or reading one elsewhere, is red', () => {
+    const real = walk('src');
+    const group = real.find((f) => f.file === MARGIN_TAG_FILE)!;
+    const withGroup = (from: string, to: string) => {
+      expect(group.source.split(from).length - 1, from).toBe(1);
+      return real.map((f) => (f === group ? { file: f.file, source: f.source.replace(from, to) } : f));
+    };
+    const plus = (extra: SourceFile) => [...real, extra];
+    const scan = (files: SourceFile[], entries: readonly DiskEntry[] = ALL_SRC_ENTRIES) => marginSideScan(files, entries).violations;
+    // A leading newline anchors the indent: the read list's line (14 spaces) contains the box row's 10-space text.
+    const ROW = '\n          const tag = marginTag(p);';
+    const READ_ROW = '\n              const tag = marginTag(p);';
+    const BUILT_IN = "  const builtIn = mode === 'built-in';";
+    const rendered = /the tag `tag` is used other than to render it/;
+    const called = /is called other than as `const <tag> = marginTag\(<row>\)`/;
+
+    // (1) a verdict in lib: some() over sides.
+    expect(scan(plus({ file: 'src/lib/roles/sides.ts', source: "import type { Permission } from '@/lib/api/permissions';\nexport const anyCost = (ps: Permission[]) => ps.some((p) => p.margin_side === 'cost');" }))).toEqual([
+      `src/lib/roles/sides.ts:2: ${MARGIN_SIDE} is read outside ${MARGIN_TAG_READER}(permission) in ${MARGIN_TAG_FILE}`,
+    ]);
+    // (2) destructuring, (3) a string key, (4) a computed data value.
+    expect(scan(plus({ file: 'src/lib/x.ts', source: 'export const f = ({ margin_side }: { margin_side: string }) => margin_side;' })).some((v) => v.startsWith('src/lib/x.ts:1:'))).toBe(true);
+    expect(scan(plus({ file: 'src/lib/x.ts', source: "export const f = (p: Record<string, string>) => p['margin_side'];" }))).toEqual([`src/lib/x.ts:1: a string names ${MARGIN_SIDE}`]);
+    expect(scan(plus({ file: 'src/lib/x.ts', source: "const s = 'cost';\nexport const p = { margin_side: s };" }))).toEqual([`src/lib/x.ts:2: ${MARGIN_SIDE} is given a computed value (only a served literal is data)`]);
+    // (5) the served enum read from the contract, (6) a non-TS file.
+    expect(scan(plus({ file: 'src/lib/x.ts', source: "import { wireEnum } from '@/lib/bff/surface';\nexport const s = wireEnum('Permission', 'margin_side');" }))).toEqual([`src/lib/x.ts:2: a string names ${MARGIN_SIDE}`]);
+    expect(scan(real, [...ALL_SRC_ENTRIES, { file: 'src/lib/x.mjs', source: 'export const f = (p) => p.margin_side;', link: false, dir: false }])).toEqual([`src/lib/x.mjs: a non-TypeScript file names ${MARGIN_SIDE}`]);
+    // (7) a second read inside marginTag, on another value (matched by text, not by line: tag-commit-red.md L-2).
+    expect(scan(withGroup('  const side = permission.margin_side;', '  const side = permission.margin_side;\n  const other = ({} as Permission).margin_side;'))).toEqual([
+      expect.stringMatching(new RegExp(`^${MARGIN_TAG_FILE}:\\d+: ${MARGIN_SIDE} is read outside ${MARGIN_TAG_READER}\\(permission\\) in `)),
+    ]);
+    // (8) the group combining tags: some() over the reader, map(marginTag), a third call in a .map(, an argument that is
+    // not the row.
+    expect(scan(withGroup(BUILT_IN, `${BUILT_IN}\n  const both = permissions.some((p) => marginTag(p) !== null);`))).toEqual([expect.stringMatching(called)]);
+    expect(scan(withGroup(BUILT_IN, `${BUILT_IN}\n  const tags = permissions.map(marginTag);`))).toEqual([
+      expect.stringMatching(/marginTag is referenced other than by its declaration or a call \(CallExpression\)$/),
+    ]);
+    expect(scan(withGroup(BUILT_IN, `${BUILT_IN}\n  const tagged = permissions.map((q) => {\n    const t = marginTag(q);\n    return t;\n  });`))).toEqual([
+      `census: 3 call site(s) of ${MARGIN_SIDE}, not exactly 2`,
+      expect.stringMatching(/the tag `t` is used other than to render it \(in `return t;`\)$/),
+    ]);
+    expect(scan(withGroup(ROW, '\n          const tag = marginTag(permissions[0]!);'))).toEqual([`census: 1 call site(s) of ${MARGIN_SIDE}, not exactly 2`, expect.stringMatching(called)]);
+    // (9) the tag forwarded or counted (tag-commit-red.md M-2): pushed, a null-check pushed, a null-check counted, a
+    // null-check passed as a prop, the tag a child of a component, and the read list's tag pushed.
+    expect(scan(withGroup(ROW, `${ROW}\n          seen.push(tag);`))).toEqual([expect.stringMatching(rendered)]);
+    expect(scan(withGroup(ROW, `${ROW}\n          seen.push(tag !== null);`))).toEqual([expect.stringMatching(rendered)]);
+    expect(scan(withGroup(ROW, `${ROW}\n          if (tag !== null) taggedHeld += 1;`))).toEqual([expect.stringMatching(rendered)]);
+    expect(scan(withGroup('                describedBy={describedBy}\n              />', '                describedBy={describedBy}\n                data-tagged={tag !== null}\n              />'))).toEqual([expect.stringMatching(rendered)]);
+    expect(scan(withGroup('<span id={tagId} className={styles.sideTag}>\n                  {tag}\n                </span>', '<Collector id={tagId}>\n                  {tag}\n                </Collector>'))).toEqual([expect.stringMatching(rendered)]);
+    expect(scan(withGroup(READ_ROW, `${READ_ROW}\n              seen.push(tag);`))).toEqual([expect.stringMatching(rendered)]);
+    // (10) the reader exported, or the tag copy read outside it.
+    expect(scan(withGroup('function marginTag(', 'export function marginTag('))).toEqual([expect.stringMatching(/marginTag is declared outside .*, exported, or not on exactly one permission$/)]);
+    expect(scan(plus({ file: 'src/components/roles/T.tsx', source: "import { MARGIN_TAGS } from '@/copy/permissionLabels';\nexport const t = MARGIN_TAGS.cost;" }))).toEqual([
+      `src/components/roles/T.tsx:1: ${MARGIN_TAG_COPY} is used outside ${MARGIN_TAG_READER}`,
+      `src/components/roles/T.tsx:2: ${MARGIN_TAG_COPY} is used outside ${MARGIN_TAG_READER}`,
+    ]);
+    // (11) the read removed (the reader typed its own rule): fail-closed on the census.
+    expect(scan(withGroup("  return side === 'none' ? null : MARGIN_TAGS[side];", '  return null;'))).toEqual(expect.arrayContaining([`census: 0 copyRead site(s) of ${MARGIN_SIDE}, not exactly 1`]));
+  });
+});
