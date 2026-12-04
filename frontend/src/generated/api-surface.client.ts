@@ -173,6 +173,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.create'],
     },
   },
+  CreateSalesOrderLine: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/lines',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',
@@ -271,6 +281,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['purchase_order.edit'],
+    },
+  },
+  DeleteSalesOrderLine: {
+    method: 'DELETE',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
     },
   },
   DeleteStorageLocation: {
@@ -703,6 +723,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.delete'],
     },
   },
+  RestoreSalesOrderLine: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}/restoration',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   RestoreStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations/{locationId}/restoration',
@@ -833,6 +863,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  UpdateSalesOrderLine: {
+    method: 'PATCH',
+    template: '/api/v1/sales-orders/{id}/lines/{lineId}',
+    pathParams: ['id', 'lineId'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.edit'],
+    },
+  },
   UpdateStorageLocation: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -953,7 +993,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'Item.UpdateItemInput.jsonMergePatch': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],
   NamedReference: ['id', 'name'],
   OfferedRole: ['conflicts_with', 'id', 'margin_exposure_with', 'name', 'refusal', 'requires_owner_confirmation'],
-  Permission: ['code', 'description', 'module', 'sod_rows'],
+  Permission: ['code', 'description', 'margin_side', 'module', 'sod_rows'],
   PickList: ['customer', 'id', 'lines', 'order_number', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'warehouse'],
   'PickList.customer': ['code', 'id', 'name'],
   'PickList.lines[]': ['candidate_bins', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'sales_order_line'],
@@ -979,6 +1019,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['customer_id', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.customer': ['code', 'id', 'name'],
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
+  'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
+  'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],
@@ -1025,6 +1067,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   'Item.UpdateItemInput.jsonMergePatch': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  Permission: {
+    margin_side: ['cost', 'sale', 'none'],
   },
   PickQueueEntry: {
     status: ['confirmed', 'partially_fulfilled'],

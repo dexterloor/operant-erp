@@ -15,7 +15,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import type { SalesCustomerChoice, SalesOrder, UpdateSalesOrderInput } from '@/lib/api/sales';
 import { changedFields } from '@/lib/forms/fieldErrors';
 import type { SalesCustomerChoicesLoad, SalesShippingAddressesLoad, SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
-import { ORDER_HEADER_FIELDS, type OrderHeaderField, type SalesOrderSaveAction, type SalesOrderSaveResult } from '@/lib/sales/results';
+import { ORDER_HEADER_FIELDS, type OrderHeaderChange, type OrderHeaderField, type SalesOrderSaveAction, type SalesOrderSaveResult } from '@/lib/sales/results';
 import type { FieldErrors } from '@/lib/results';
 import styles from './Sales.module.css';
 
@@ -57,7 +57,7 @@ export interface OrderHeaderFormProps {
   announce: (text: string) => void;
   /** The page's `<h1>`: focus goes there after a save. */
   fallbackFocusRef: RefObject<HTMLElement | null>;
-  /** Called once per Save answered `saved`, after the message is written (the page refreshes the router once, D-10). */
+  /** Called once per Save answered `saved`, after the message is written. Optional; the order page passes none (S-4b1: no router refresh, the tab title follows the committed order). */
   onSaved?: () => void;
   /** Called once per Save press that will send a request, just before it (the page empties its region). */
   onSaveStarted?: () => void;
@@ -355,10 +355,15 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     setRetryingAddresses(false);
     if (r?.kind === 'ok') focusTo('ship_to_address_id');
   };
-  /** After a refusal at `/ship_to_address_id`: one re-read of the shown customer's addresses; only `ok` replaces them. */
-  const rereadAddressesAfterRefusal = async () => {
+  /**
+   * After a refusal at `/ship_to_address_id`: one re-read of the shown customer's addresses; only `ok` replaces them. Resolves
+   * whether that `ok` answer still lists `sentId` (S-4b1 key 54c: false for any failed re-read).
+   */
+  const rereadAddressesAfterRefusal = async (sentId: string | undefined): Promise<boolean> => {
     const r = chosen !== null ? await readChosen(chosen.id, true, false) : await readOwn(order.customer.id, true, false);
-    if (r?.kind === 'ok') setShipToId((cur) => (r.addresses.some((a) => a.id === cur) ? cur : ''));
+    if (r?.kind !== 'ok') return false;
+    setShipToId((cur) => (r.addresses.some((a) => a.id === cur) ? cur : ''));
+    return sentId !== undefined && r.addresses.some((a) => a.id === sentId);
   };
 
   const retryWarehouses = async () => {
@@ -395,7 +400,32 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   const nothing = Object.keys(changes).length === 0;
   const currencyDiffers = chosen !== null && chosen.currency_code !== order.currency_code;
 
-  const settle = (r: SalesOrderSaveResult, number: string) => {
+  /** A 422's sentences beside the refused fields (the first focused), `shipToGone` for a ship-to `unknown_reference`. */
+  const settleInvalid = (r: Extract<SalesOrderSaveResult, { kind: 'invalid' }>, shipToGone: string) => {
+    const errors: FieldErrors<OrderHeaderField> = {};
+    for (const f of r.fields) {
+      if (f.field === 'customer_id') errors.customer_id = SALES_ORDER_HEADER.customerGone;
+      else if (f.field === 'warehouse_id') errors.warehouse_id = SALES_ORDER_HEADER.warehouseGone;
+      else errors.ship_to_address_id = f.code === 'required' ? SALES_ORDER_HEADER.shipToRequiredNewCustomer : shipToGone;
+    }
+    if (r.formErrors) {
+      show(
+        NOT_SAVED,
+        <>
+          <p>{REFUSED_WITHOUT_MESSAGE}</p>
+          <p key="mixed">{MIXED_FIELDS_TOO}</p>
+        </>,
+      );
+      setFieldErrors(errors);
+      return;
+    }
+    setFieldErrors(errors);
+    setNotice(null);
+    const first = ORDER_HEADER_FIELDS.find((f) => errors[f] !== undefined);
+    if (first) focusTo(first);
+  };
+
+  const settle = (r: SalesOrderSaveResult, number: string, sent: OrderHeaderChange) => {
     switch (r.kind) {
       case 'saved': {
         // F-E 200 row, L-9: everything back to the committed order, explicitly (the ship-to id is never served back, so a
@@ -414,29 +444,16 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
         return;
       }
       case 'invalid': {
-        const errors: FieldErrors<OrderHeaderField> = {};
-        for (const f of r.fields) {
-          if (f.field === 'customer_id') errors.customer_id = SALES_ORDER_HEADER.customerGone;
-          else if (f.field === 'warehouse_id') errors.warehouse_id = SALES_ORDER_HEADER.warehouseGone;
-          else errors.ship_to_address_id = f.code === 'required' ? SALES_ORDER_HEADER.shipToRequiredNewCustomer : SALES_ORDER_HEADER.addressGone;
-        }
-        if (r.fields.some((f) => f.field === 'ship_to_address_id' && f.code === 'unknown_reference')) void rereadAddressesAfterRefusal();
-        if (errors.warehouse_id !== undefined) void rereadWarehousesAfterRefusal();
-        if (r.formErrors) {
-          show(
-            NOT_SAVED,
-            <>
-              <p>{REFUSED_WITHOUT_MESSAGE}</p>
-              <p key="mixed">{MIXED_FIELDS_TOO}</p>
-            </>,
-          );
-          setFieldErrors(errors);
+        // S-4b1 key 54c (FE-R20 (c)): a ship-to `unknown_reference` waits for the one addresses re-read, then ONE sentence:
+        // `addressChangedElsewhere` only when this Save sent no customer and the re-read still lists the sent address;
+        // `addressGone` otherwise (a failed re-read included). No sentence is shown before and swapped after.
+        const shipToGone = r.fields.some((f) => f.field === 'ship_to_address_id' && f.code === 'unknown_reference');
+        if (r.fields.some((f) => f.field === 'warehouse_id')) void rereadWarehousesAfterRefusal();
+        if (!shipToGone) {
+          settleInvalid(r, SALES_ORDER_HEADER.addressGone);
           return;
         }
-        setFieldErrors(errors);
-        setNotice(null);
-        const first = ORDER_HEADER_FIELDS.find((f) => errors[f] !== undefined);
-        if (first) focusTo(first);
+        void rereadAddressesAfterRefusal(sent.ship_to_address_id).then((listed) => settleInvalid(r, sent.customer_id === undefined && listed ? SALES_ORDER_HEADER.addressChangedElsewhere : SALES_ORDER_HEADER.addressGone));
         return;
       }
       case 'no-longer-draft':
@@ -489,14 +506,15 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     }
     onSaveStarted?.();
     setBusy(true);
+    const sent = changes;
     let r: SalesOrderSaveResult;
     try {
-      r = await save(changes);
+      r = await save(sent);
     } catch {
       r = { kind: 'unreachable' };
     }
     setBusy(false);
-    settle(r, order.order_number);
+    settle(r, order.order_number, sent);
   };
 
   const customerError = fieldErrors.customer_id;

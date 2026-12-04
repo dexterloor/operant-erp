@@ -374,3 +374,57 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     await expect(route(codesOf('owner'))).rejects.toBeInstanceOf(Redirected);
   });
 });
+
+// Sales S-4b1 T-2's server half (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 item 2): `canAddLine` / `canEditLine` are
+// decided on the server from LINE_ADD_GATES / LINE_EDIT_GATES alone (never from ORDER_GATES, never from the lines read).
+describe('S-4b1 — the line flags’ server half (T-2)', () => {
+  const lineAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+    if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
+    if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [], next_cursor: null, previous_cursor: null } };
+    return defaultAnswer(o)(op, params);
+  };
+  const flags = (el: ReactElement) => {
+    const p = el.props as { canAddLine: boolean; canEditLine: boolean };
+    return { canAddLine: p.canAddLine, canEditLine: p.canEditLine };
+  };
+
+  it('T-2 — a full editor gets both flags; a role lacking only sales_order.edit gets neither (mut: decide from ORDER_GATES → red)', async () => {
+    v.answer = lineAnswer(order({ status: 'draft', ordered_at: null }));
+    expect(flags(await route(codesOf('owner')))).toEqual({ canAddLine: true, canEditLine: true });
+    const noEdit = codesOf('owner').filter((c) => c !== 'sales_order.edit');
+    expect(flags(await route(noEdit))).toEqual({ canAddLine: false, canEditLine: false });
+  });
+
+  it('T-2 — the flags do not depend on the lines read (mut: decide the flag on lines-read success → red)', async () => {
+    const o = order({ status: 'draft', ordered_at: null });
+    v.answer = (op, params) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op, params));
+    expect(flags(await route(codesOf('owner')))).toEqual({ canAddLine: true, canEditLine: true });
+  });
+});
+
+// Sales S-4b2 T-2′'s server half (s4b-fe-lead-confirms.md FINAL F-3 items 1, 3): `canDeleteLine` / `canRestoreLine` come from
+// LINE_DELETE_GATES / LINE_RESTORE_GATES alone; the Deleted lines reading is made only for a Restore holder whose live lines read ok.
+describe('S-4b2 — the delete/restore flags’ server half and the deleted read (T-2′)', () => {
+  const lineAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+    if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
+    if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [], next_cursor: null, previous_cursor: null } };
+    return defaultAnswer(o)(op, params);
+  };
+  const flags = (el: ReactElement) => {
+    const p = el.props as { canDeleteLine: boolean; canRestoreLine: boolean; deletedLines: unknown };
+    return { canDeleteLine: p.canDeleteLine, canRestoreLine: p.canRestoreLine, read: p.deletedLines !== null };
+  };
+
+  it('T-2′ — a full editor gets both flags and a deleted reading; without sales_order.edit, neither and no reading (mut: decide Delete from ORDER_GATES → red)', async () => {
+    v.answer = lineAnswer(order({ status: 'draft', ordered_at: null }));
+    expect(flags(await route(codesOf('owner')))).toEqual({ canDeleteLine: true, canRestoreLine: true, read: true });
+    const noEdit = codesOf('owner').filter((c) => c !== 'sales_order.edit');
+    expect(flags(await route(noEdit))).toEqual({ canDeleteLine: false, canRestoreLine: false, read: false });
+  });
+
+  it('T-2′ — the flags do not depend on the lines read; a failed live lines read makes no deleted read (mut: read deleted lines on failed live lines → red)', async () => {
+    const o = order({ status: 'draft', ordered_at: null });
+    v.answer = (op, params) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op, params));
+    expect(flags(await route(codesOf('owner')))).toEqual({ canDeleteLine: true, canRestoreLine: true, read: false });
+  });
+});

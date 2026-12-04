@@ -11,11 +11,11 @@
 // (`newOrder`, `createOrder`, `noneYet` final, `emptyDraft` S-3 form), from s3-s2c-ux-copy.md Revision 1 — FINAL (keys 38, 46–52, 52b).
 // Sales S-4a: a draft order's header editor on its own page (SALES_ORDER_PAGE editor keys, key 45; SALES_ORDER_HEADER), from
 // sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
+// Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
-// the S-2 objects carry money through renderMoney, rendered by their pages). From S-1b (s1b final RED L-8)
-// only three server sentences render, as served, under `NOT_SHIPPED`: an archived order (F5) and the two numbering
-// refusals (F7a, F7b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// the S-2 objects carry money through renderMoney, rendered by their pages).
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -376,6 +376,10 @@ export const SALES_ORDER_LINES = {
   heading: 'Lines',
   line: 'Line',
   item: 'Item',
+  /** S-4b1 (key 56, D-1): a draft's one quantity column, for every viewer of a draft. */
+  quantity: 'Quantity',
+  /** S-4b1: the draft table's last column, only while a line action is shown. */
+  actions: 'Actions',
   ordered: 'Ordered',
   shippedSoFar: 'Shipped so far',
   stillToShip: 'Still to ship',
@@ -387,9 +391,17 @@ export const SALES_ORDER_LINES = {
   /** No live lines: a draft · any other status (in practice a draft cancelled with no lines). */
   empty: 'This draft has no lines yet.',
   emptyNotDraft: 'This order has no lines.',
+  /** S-4b1 (key 56): under `empty`, only while the Add row is shown. */
+  emptyNote: "Add what the customer is ordering, one item per line.",
   /** Under the table, draft only (names no action). */
   totalNote: 'The total is worked out from the lines.',
   loadFailed: "This order's lines couldn't be loaded.",
+  /** S-4b2 key 60: the Deleted lines section (a RestoreSalesOrderLine holder, a live draft whose lines are read). */
+  deletedLines: 'Deleted lines',
+  deletedLinesEmpty: 'No deleted lines.',
+  deletedLinesNote: "Lines deleted from this draft can be restored while it's still a draft.",
+  /** Also a units failure for deleted lines (UX row z). */
+  deletedLinesLoadFailed: "This draft's deleted lines couldn't be loaded.",
 } as const;
 
 // ---- S-4a: the draft order's header editor (sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL) ----
@@ -426,6 +438,134 @@ export const SALES_ORDER_HEADER = {
   warehouseGone: "The warehouse you chose has since been deleted, so the order can't use it.",
   /** The customer's addresses are re-read once. */
   addressGone: "The address you chose is no longer one of this customer's shipping addresses, so the order can't use it.",
+  /**
+   * Key 54c (FE-R20 (c)): only when the Save sent no customer_id AND the one addresses re-read after a /ship_to_address_id
+   * unknown_reference still lists the chosen address; otherwise addressGone.
+   */
+  addressChangedElsewhere: "The address you chose can't be used, because this order or that address was changed somewhere else after this page was loaded. Reload the page to see the order as it is now.",
+} as const;
+
+// ---- S-4b1: a draft order's lines (sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL F-3) ----
+
+/** `ADD_SALES_LINE` (keys 56–59, 59b): the new line, the table's last row. Heading on a refusal: NOT_ADDED. */
+export const ADD_SALES_LINE = {
+  rowName: 'New line',
+  chooseItem: 'Choose an item',
+  chooseItemName: 'Choose an item for the new line',
+  chosenItem: (sku: string, name: string) => `${sku} — ${name}`,
+  change: 'Change',
+  changeName: 'Change item, new line',
+  quantityName: 'Quantity, new line',
+  unitPriceName: 'Unit price, new line',
+  quantity: 'Quantity',
+  quantityHint: "In the item's unit. Use a point for decimals and no commas, for example 2.5.",
+  unitPrice: (currency: string) => `Unit price (${currency})`,
+  unitPriceHint: "The price of one of the item's units on this order. It can be changed while the order is a draft.",
+  perUnit: (code: string) => `per ${code}`,
+  itemRequired: 'Choose an item for this line.',
+  quantityRequired: 'Enter a quantity greater than 0.',
+  unitPriceRequired: 'Enter the unit price, or 0.',
+  /** Keys 57, 58: by code at the pointer, never the served text. Shared with EDIT_SALES_LINE's boxes. */
+  quantityInvalid: 'Enter a number greater than 0, like 2 or 2.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.',
+  unitPriceInvalid: 'Enter a price of 0 or more, like 12 or 12.50. Use a point for decimals and no commas, with at most 15 digits before the point and 4 after it.',
+  totalTooLarge: "This would make the order's total too large to store: a total can have at most 15 digits before the point. Lower the quantity or the unit price.",
+  /** By pointer /inventory_item_id: the choice stays, focus on Change; a new choice or Change drops it (the S-3 key 52b shape). */
+  itemGone: "The item you chose has since been deleted, so it can't go on this order. Press Change to choose another.",
+  submit: 'Add line',
+  after: (n: number, sku: string) => `Line ${n} added: ${sku}.`,
+  afterListStale: (n: number, sku: string) => `Line ${n} added: ${sku}. We couldn't load the lines again, so they may be out of date.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG: true because the row holds one key until a 201 or a conflict (the Ship twin, key 26). */
+  interrupted: (sku: string) => `We can't tell whether ${sku} was added. Stay on this page and press Add line again: it won't be added twice.`,
+  /** Key 59b: a 409 idempotency-key-conflict, after the re-read, only while the re-read's order is a live draft; status region, focus stays on Add line. */
+  earlierAdded: "Your earlier press of Add line was recorded, so this one wasn't. The line it added now shows above, and your entries are still in the row with Add line, so check them before you press Add line again.",
+  /** Key 59b: the same conflict when the re-read failed. */
+  earlierAddedReload: "Your earlier press of Add line was recorded, so this one wasn't. Before you add anything else, reload the page to see the lines as they are now.",
+} as const;
+
+/**
+ * `EDIT_SALES_LINE` (key 59, 59c): each live line of a live draft. Heading on a refusal: NOT_SAVED. Labels, hints and the
+ * field sentences are ADD_SALES_LINE's; Save line's aria-disabled reason is SALES_ORDER_PAGE.saveNothing (reused).
+ */
+export const EDIT_SALES_LINE = {
+  quantityName: (n: number) => `Quantity, line ${n}`,
+  unitPriceName: (n: number) => `Unit price, line ${n}`,
+  save: 'Save line',
+  saveName: (n: number) => `Save line ${n}`,
+  saved: (n: number) => `Line ${n} was saved.`,
+  savedListStale: (n: number) => `Line ${n} was saved. We couldn't load this order again, so the total may be out of date.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG: no re-read, typed values kept, Save line stays enabled. */
+  interrupted: (n: number) => `We can't tell whether your changes to line ${n} were saved. Press Save line to try again.`,
+  /** Key 56: only while Add, Edit and Delete are all shown. */
+  itemNote: 'To change the item on a line, delete the line and add a new one.',
+  /**
+   * S-4b2 form (replaces S-4b1's one-argument form). restorable = the re-read that followed this 409 is ok and its Deleted lines
+   * reading holds the line; a failed re-read, or a line 404 → false.
+   */
+  lineGone: (n: number, restorable: boolean) =>
+    restorable ? `Line ${n} has been deleted, so your changes weren't saved. It can be restored from Deleted lines.` : `Line ${n} has been deleted, so your changes weren't saved.`,
+  /** Key 59c: 409 is_archived with the line live in the re-read (deleted and restored elsewhere); row banner, typed values kept. */
+  lineChanged: (n: number) => `Line ${n} was deleted and restored somewhere else while you were editing it, so your changes weren't saved. What you typed is still in its boxes.`,
+} as const;
+
+/** `DELETE_SALES_LINE` (key 59, 59c): a direct row action, no dialog. Heading on a refusal: NOT_DELETED. */
+export const DELETE_SALES_LINE = {
+  action: 'Delete',
+  deleteName: (n: number) => `Delete line ${n}`,
+  after: (n: number, sku: string, restorable: boolean) => (restorable ? `Line ${n} (${sku}) was deleted. It can be restored from Deleted lines.` : `Line ${n} (${sku}) was deleted.`),
+  afterListStale: (n: number, sku: string) => `Line ${n} (${sku}) was deleted. We couldn't load this order again, so its lines and total may be out of date.`,
+  /** 409 is_archived with the re-read not holding the line live (or the re-read failed: use the stale form). */
+  alreadyDeleted: (n: number, sku: string, restorable: boolean) =>
+    restorable ? `Line ${n} (${sku}) was already deleted. It can be restored from Deleted lines.` : `Line ${n} (${sku}) was already deleted.`,
+  alreadyDeletedListStale: (n: number, sku: string) => `Line ${n} (${sku}) was already deleted. We couldn't load this order again, so its lines and total may be out of date.`,
+  /** Key 59c: 409 is_archived with the line live in the re-read; above the table; the row and Delete stay. */
+  lineChanged: (n: number, sku: string) => `Line ${n} (${sku}) was deleted and restored somewhere else just now, so it's still on this order. Press Delete again to delete it.`,
+  /** True because there is no re-read after a lost answer: the row and Delete stay, and a repeat answers "already deleted". */
+  interrupted: (n: number) => `We can't tell whether line ${n} was deleted. Press Delete to try again.`,
+} as const;
+
+/** `RESTORE_SALES_LINE` (key 59): Restore in each Deleted lines row, no dialog. Heading on a refusal: NOT_RESTORED. */
+export const RESTORE_SALES_LINE = {
+  action: 'Restore',
+  /** Two deleted lines can share number and SKU; recorded, not solved (purchasing has the same limit). */
+  name: (n: number, sku: string) => `Restore line ${n} (${sku})`,
+  after: (n: number, sku: string) => `Line ${n} (${sku}) was restored and counts in the total again.`,
+  afterListStale: (n: number, sku: string) => `Line ${n} (${sku}) was restored. We couldn't load this order again, so its lines and total may be out of date.`,
+  alreadyRestored: (n: number, sku: string) => `Line ${n} (${sku}) was already restored.`,
+  alreadyRestoredListStale: (n: number, sku: string) => `Line ${n} (${sku}) was already restored. We couldn't load this order again, so its lines and total may be out of date.`,
+  /** True because there is no re-read after a lost answer: the row and Restore stay, and a repeat answers "already restored". */
+  interrupted: (n: number, sku: string) => `We can't tell whether line ${n} (${sku}) was restored. Press Restore to try again.`,
+  /** R9a replacement; "another", never "newer": the colliding live line can be older. */
+  numberTaken: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored, because another line now has number ${n}. Delete that line first, or add ${sku} again as a new line.`,
+  /** R9b replacement; "another", never "newer" (the colliding live line can be older); reachable after one lost Add answer, a delete and another press under the held key, and through the API. */
+  keyTaken: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored, because another line on this order came from the same attempt to add it. Check this order's lines before you add ${sku} again.`,
+  totalTooLarge: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored, because the order's total would then be too large to store. Lower another line's quantity or unit price first.`,
+} as const;
+
+/** `SALES_ITEM_CHOICES` (key 56b): the new line's item choice dialog over ListItems, live items only. Unit cell: unitLabel(code). 403: SALES_FORBIDDEN + ListItems' label. */
+export const SALES_ITEM_CHOICES = {
+  title: 'Choose an item',
+  heading: 'Items',
+  dismiss: 'Go back',
+  archivedNote: "Deleted items aren't listed.",
+  search: 'Search by SKU',
+  placeholder: 'Start of a SKU',
+  hint: "Item names can't be searched. SKUs are matched as typed, so capitals and spaces count.",
+  sku: 'SKU',
+  name: 'Name',
+  unit: 'Unit',
+  choose: 'Choose',
+  chooseItem: (sku: string) => `Choose ${sku}`,
+  shown: (n: number, q: string) => [n === 1 ? '1 item shown.' : `${n} items shown.`, q !== '' ? `SKU starts with “${q}”.` : null].filter(Boolean).join(' '),
+  pageShown: (n: number, first: string, last: string) => (n === 1 ? `1 item shown, ${first}.` : `${n} items shown, ${first} to ${last}.`),
+  searched: (q: string) => `SKU starts with “${q}”.`,
+  pager: { previous: 'Previous', next: 'Next' },
+  noMore: { heading: 'There are no more items here.', body: 'The list changed after the page you were on was loaded.', action: 'Back to the first page' },
+  noneYet: 'No items yet. A sales order line needs an item, and items are added on the Items page.',
+  allArchived: 'No items to choose from. Every item here has been deleted, and a deleted item can be restored from the archived items.',
+  noMatch: (q: string) => `No item's SKU starts with “${q}”.`,
+  clearSearch: 'Clear search',
+  loadFailed: "The items couldn't be loaded.",
+  loading: 'Loading items',
 } as const;
 
 // ---- S-3: the new sales order page (s3-s2c-ux-copy.md Revision 1 — FINAL) ----

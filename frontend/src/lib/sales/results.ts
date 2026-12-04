@@ -1,4 +1,4 @@
-import type { PickList, SalesOrder, UpdateSalesOrderInput } from '../api/sales';
+import type { PickList, SalesOrder, SalesOrderLine, UpdateSalesOrderInput } from '../api/sales';
 import type { Forbidden, NotFound, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
@@ -188,3 +188,109 @@ export type SalesOrderSaveResult =
   | Unreachable
   | ServerError;
 export type SalesOrderSaveAction = (changes: OrderHeaderChange) => Promise<SalesOrderSaveResult>;
+
+// ---- Sales S-4b1: adding and editing a draft order's lines (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2; s4b-ux-copy.md
+// Revision 1 — FINAL keys 56–59c) ----
+
+/**
+ * The line actions' gate sets (F-2 item 1), each decided on the server as `LINE_*_GATES.every(viewerMay)` only, never from
+ * the lines read and never widened in the browser. Add line needs the item list its dialog reads; Save line needs only the
+ * write. Independent of `ORDER_EDIT_GATES`. The browser shows each control while its flag holds, the committed order is a
+ * live draft and the lines the section shows are `ok`.
+ */
+export const LINE_ADD_GATES = ['CreateSalesOrderLine', 'ListItems'] as const;
+export const LINE_EDIT_GATES = ['UpdateSalesOrderLine'] as const;
+/** S-4b2: Delete line and Restore line (with the Deleted lines section), decided on the server like the two above. */
+export const LINE_DELETE_GATES = ['DeleteSalesOrderLine'] as const;
+export const LINE_RESTORE_GATES = ['RestoreSalesOrderLine'] as const;
+
+/** What Add line sends: the chosen item's id, the quantity and the unit price as typed (never trimmed). */
+export interface AddSalesLineValues {
+  inventory_item_id: string;
+  quantity: string;
+  unit_price: string;
+}
+
+/** A line box a 422 can point at (`/quantity`, `/unit_price`); `total` is `total_out_of_range` (said as `totalTooLarge`). */
+export type LineBox = 'quantity' | 'unit_price';
+export interface RefusedLineBox {
+  field: LineBox;
+  code: 'invalid' | 'total';
+}
+
+/** The S-4a kinds a line write's order re-read can answer with (F-0.1): the reading committed, named as Save's. */
+export type LineStaleResult = { kind: 'no-longer-draft'; order: SalesOrder } | { kind: 'deleted-elsewhere'; order: SalesOrder } | { kind: 'changed-since-loaded' };
+
+/**
+ * The answer to one press of Add line (F-2 item 12's table). `added`: the 201's line number and SKU, with `listStale` when the
+ * lines re-read failed. `earlier-added`: a key conflict on a live draft (`listStale` = the re-read failed). `item-gone`: a 422
+ * `unknown_reference` at `/inventory_item_id`. `invalid`: the refused boxes by pointer, `formErrors` for any other violation.
+ * `refused`: the served sentence for `numberRace` or contention, `null` otherwise. The lost answers (`unreachable`,
+ * `server-error`) keep the key and re-read nothing.
+ */
+export type AddSalesLineResult =
+  | { kind: 'added'; lineNumber: number; sku: string; listStale: boolean }
+  | { kind: 'earlier-added'; listStale: boolean }
+  | { kind: 'item-gone' }
+  | { kind: 'invalid'; fields: RefusedLineBox[]; formErrors: boolean }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type AddSalesLineAction = (values: AddSalesLineValues) => Promise<AddSalesLineResult>;
+
+/** Save line's merge patch: only the changed boxes, as typed. */
+export type SalesLineChange = Partial<Record<LineBox, string>>;
+
+/**
+ * The answer to one press of Save line (F-2 item 14's table). `saved`: the 200 body with the stamp of its header re-read
+ * (`asOf`), `orderStale` when that re-read failed. `line-changed`: the line was deleted when the PATCH arrived and is live in
+ * the re-read. `line-gone`: absent from an ok re-read, a failed re-read after the archived rule, or a 404. `invalid`: by
+ * pointer. `refused`: contention's served sentence, `null` otherwise.
+ */
+export type SaveSalesLineResult =
+  | { kind: 'saved'; line: SalesOrderLine; asOf: number; orderStale: boolean }
+  | { kind: 'line-changed' }
+  | { kind: 'line-gone'; restorable: boolean }
+  | { kind: 'invalid'; fields: RefusedLineBox[]; formErrors: boolean }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SaveSalesLineAction = (line: { id: string }, changes: SalesLineChange) => Promise<SaveSalesLineResult>;
+
+/**
+ * S-4b2 Delete line (F-3 item 2). `restorable` (never hard-coded true): the Deleted lines reading sent with this outcome is
+ * ok and holds the line, and the page shows that section. `listStale`: the order read or the live lines read failed (a
+ * deleted-lines failure alone keeps the plain sentence; that section shows its own failed state).
+ */
+export type SalesLineDeleteResult =
+  | { kind: 'deleted'; restorable: boolean; listStale: boolean }
+  | { kind: 'already-deleted'; restorable: boolean; listStale: boolean }
+  | { kind: 'line-changed' }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SalesLineDeleteAction = (line: { id: string }) => Promise<SalesLineDeleteResult>;
+
+/** S-4b2 Restore line (F-3 item 4). */
+export type SalesLineRestoreResult =
+  | { kind: 'restored'; listStale: boolean }
+  | { kind: 'already-restored'; listStale: boolean }
+  | { kind: 'number-taken' }
+  | { kind: 'key-taken' }
+  | { kind: 'total-too-large' }
+  | { kind: 'refused'; message: string | null }
+  | LineStaleResult
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+export type SalesLineRestoreAction = (line: { id: string }) => Promise<SalesLineRestoreResult>;

@@ -6,8 +6,8 @@ import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
-import { loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
-import { FULFIL_GATES, isShippable, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
+import { FULFIL_GATES, isShippable, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
 import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
@@ -80,6 +80,18 @@ export default async function Page({ params }: Params) {
   const mayPick = order.archived_at === null && isShippable(order.status) && FULFIL_GATES.every((operation) => viewerMay(operation, codes));
   const fulfilLink = !mayPick ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
   const canEdit = order.archived_at === null && order.status === 'draft' && ORDER_EDIT_GATES.every((operation) => viewerMay(operation, codes));
+  // S-4b1 (F-2 item 1): each line flag is its gate set alone, never the lines read; the browser adds a live draft and ok lines.
+  const canAddLine = LINE_ADD_GATES.every((operation) => viewerMay(operation, codes));
+  const canEditLine = LINE_EDIT_GATES.every((operation) => viewerMay(operation, codes));
+  // S-4b2 (F-3 items 1, 3): the same rule for Delete and Restore; Deleted lines is read only for a Restore holder on a live
+  // draft whose live lines were read ok, after their units (as `known`); any failure is that section's own (never a throw).
+  const canDeleteLine = LINE_DELETE_GATES.every((operation) => viewerMay(operation, codes));
+  const canRestoreLine = LINE_RESTORE_GATES.every((operation) => viewerMay(operation, codes));
+  let deletedLines: OrderLinesLoad | null = null;
+  if (canRestoreLine && order.archived_at === null && order.status === 'draft' && lines !== null && lines.kind === 'ok') {
+    deletedLines = await loadDeletedSalesOrderLines(serverRead(session), id, undefined, lines.units);
+    if (deletedLines.kind === 'session-ended') redirect(back);
+  }
   let edit: SalesOrderEdit | null = null;
   if (canEdit) {
     const warehouses = await loadSalesWarehouseChoices(serverRead(session));
@@ -98,7 +110,12 @@ export default async function Page({ params }: Params) {
       canOpenWarehouse={viewerMay('GetWarehouse', codes)}
       canReadLines={viewerMay('ListSalesOrderLines', codes)}
       canEdit={canEdit}
+      canAddLine={canAddLine}
+      canEditLine={canEditLine}
       edit={edit}
+      canDeleteLine={canDeleteLine}
+      canRestoreLine={canRestoreLine}
+      deletedLines={deletedLines}
     />
   );
 }

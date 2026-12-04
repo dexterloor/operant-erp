@@ -165,7 +165,11 @@ export const isSalesOrderSegment = (x: unknown): x is SalesOrderSegment => typeo
 
 // ---- Sales S-3: the new sales order page ----
 
-/** One line of `CreateSalesOrder`'s optional nested lines (served `SalesOrder.CreateSalesOrderInput.lines[]`). Never sent from the app. */
+/**
+ * One line of `CreateSalesOrder`'s optional nested lines (served `SalesOrder.CreateSalesOrderInput.lines[]`), never sent there
+ * from the app; from S-4b1 also Add line's body (served `SalesOrderLine.CreateSalesOrderLineInput`, the same three members),
+ * the quantity and the unit price as typed.
+ */
 export interface CreateSalesOrderLineInput {
   inventory_item_id: string;
   quantity: string;
@@ -243,4 +247,41 @@ export interface UpdateSalesOrderInput {
 export const SALES_ORDER_REFUSAL = {
   notDraft: 'sales_order.is_editable_only_while_draft',
   archived: 'sales_order.is_archived',
+} as const;
+
+// ---- Sales S-4b1: adding and editing a draft order's lines ----
+
+/**
+ * `UpdateSalesOrderLine`'s body (served `SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch`): only the changed boxes,
+ * as typed. The item is never sent (a line's item cannot change).
+ */
+export interface UpdateSalesOrderLineInput {
+  quantity?: string;
+  unit_price?: string;
+}
+
+/**
+ * An item as the new line's item choice dialog reads it (`ListItems` items, live view): the four members the dialog shows
+ * and the line sends. A sales subset type (R14-1: the suppliers `ItemChoice` is not reused); the loader validates it.
+ */
+export interface SalesItemChoice {
+  id: string;
+  sku: string;
+  name: string;
+  unit_of_measure_code: string;
+}
+
+/**
+ * The line write refusal rules the line actions compare (s4b-fe-lead-confirms.md F-2 item 17), by code, never by text, and
+ * only in `lib/sales/wired.ts`. `lineArchived`: the line was deleted when the write arrived (Save line re-reads to tell
+ * deleted from deleted-and-restored). `numberRace`: Add line lost the line-number race; its served sentence renders.
+ */
+export const SALES_ORDER_LINE_REFUSAL = {
+  lineArchived: 'sales_order_line.is_archived',
+  numberRace: 'sales_order_line.line_number_is_unique_per_order',
+  /** S-4b2 (Restore line): the line is live, so there is nothing to restore. */
+  lineNotArchived: 'sales_order_line.is_not_archived',
+  numberTaken: 'sales_order_line.line_number_is_taken_by_a_live_line',
+  keyTaken: 'sales_order_line.retry_key_is_held_by_a_live_line',
+  restoreTotal: 'sales_order.total_would_exceed_the_limit_on_restore',
 } as const;

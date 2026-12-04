@@ -46,15 +46,23 @@ const functionText = (source: string, name: string) => functionOf(source, name).
  * exact import list (`SHIP_IMPORTS`) deliberately. The scan reads comments as well as code, so no operation-id-shaped word
  * may sit in a comment of wired.ts outside the cuts.
  */
-const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave'] as const;
+const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore'] as const;
 /** Each order action, to exactly the operation and input names it spells (the F-1 (a)/(b) pins below, gathered; S-4b0). */
 const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderCreate: ['CreateSalesOrder', 'CreateSalesOrderInput'],
   salesOrderSave: ['UpdateSalesOrder', 'UpdateSalesOrderInput'],
+  // S-4b1 (G-12): Add line and Save line, each to its own write and input.
+  salesOrderLineCreate: ['CreateSalesOrderLine', 'CreateSalesOrderLineInput'],
+  salesOrderLineSave: ['UpdateSalesOrderLine', 'UpdateSalesOrderLineInput'],
+  // S-4b2 (G-12): no body, so each is pinned to its operation alone.
+  salesOrderLineDelete: ['DeleteSalesOrderLine'],
+  salesOrderLineRestore: ['RestoreSalesOrderLine'],
 };
 /**
- * wired.ts without `salesOrderCreate`'s declaration and, from S-4a, without `salesOrderSave`'s (each with its leading
- * comment), and with its import lines cut to everything but `CreateSalesOrderInput` and `UpdateSalesOrderInput` (D-13; S-4a
+ * wired.ts without `salesOrderCreate`'s declaration and, from S-4a, without `salesOrderSave`'s, and from S-4b1 without
+ * `salesOrderLineCreate`'s and `salesOrderLineSave`'s (each with its leading comment), and with its import lines cut to
+ * everything but the four cuts' input types (`CreateSalesOrderInput`, `UpdateSalesOrderInput`, `CreateSalesOrderLineInput`,
+ * `UpdateSalesOrderLineInput`) (D-13; S-4a
  * F-6: the header Save lives beside the Ship action in the family's one problems importer, and the Ship action still names
  * only its two operations). The S-4a wiring interface and helpers outside the function are scanned like the Ship action's.
  */
@@ -62,7 +70,7 @@ function outsideCreate(source: string): string {
   const cuts = ORDER_ACTION_CUTS.map((name) => functionOf(source, name)).sort((a, b) => b.getFullStart() - a.getFullStart());
   let rest = source;
   for (const fn of cuts) rest = rest.slice(0, fn.getFullStart()) + rest.slice(fn.getEnd());
-  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput)\b/g, ''));
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput)\b/g, ''));
 }
 /** `source` with every import declaration removed by its syntax span (code sharing a line with an import stays scanned; S-4a SEC C-1). */
 function withoutImports(source: string): string {
@@ -74,8 +82,12 @@ function withoutImports(source: string): string {
 const ORDERS_MODULE = path.join(SRC, 'lib/sales/orders');
 /** True when `spec`, imported from `fromDir` (relative to src/), names src/lib/sales/orders (any TS/JS extension or /index). */
 function resolvesToOrders(spec: string, fromDir: string): boolean {
+  return resolvedModule(spec, fromDir) === ORDERS_MODULE;
+}
+/** The src/ path `spec` names when imported from `fromDir` (relative to src/), without extension or /index; null for a package. The one home of the path logic (S-4b0 review L-6). */
+function resolvedModule(spec: string, fromDir: string): string | null {
   const p = spec.startsWith('@/') ? path.join(SRC, spec.slice(2)) : spec.startsWith('.') ? path.resolve(SRC, fromDir, spec) : null;
-  return p !== null && p.replace(/\.(?:[cm]?[jt]sx?)$/, '').replace(/[\\/]index$/, '') === ORDERS_MODULE;
+  return p === null ? null : p.replace(/\.(?:[cm]?[jt]sx?)$/, '').replace(/[\\/]index$/, '');
 }
 /** The local value names `file` (a path under src/) imports from the orders module: named (aliases included), default and namespace; type-only excluded. */
 function ordersValueImports(source: string, file = 'lib/sales/wired.ts'): string[] {
@@ -199,19 +211,23 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
  * - `SHIP_IMPORTS`: each Ship file's exact module edges, from the AST, in four forms (import declarations with type-only
  *   ones included, `export … from`, `import(…)`, `require(…)` and `import x = require(…)`). Any new edge from a Ship file,
  *   to a reader or not, goes red and is reviewed. A sales slice that adds an order action moves wired.ts's list on purpose.
- * Still not seen here (FE-R19's residue): transitive edges through a non-reader module, and constructed operation ids; the
- * behaviour tests see those.
+ * Still not seen here (FE-R19's residue): transitive edges through a non-reader module, constructed operation ids, and a helper
+ * outside the cuts that runs a reader handed to it as a value (`deletedFor`; the name scan sees only the name inside the cut);
+ * the behaviour tests see those.
  */
 const READER_MODULES = ['lib/sales/load', 'lib/sales/orders', 'lib/bff/reads'].map((m) => path.join(SRC, m));
-/** The reader names the Ship action itself uses (`loadPickList(readOf(caller), …)`, wired.ts). */
-const SHIP_READERS = ['loadPickList', 'readOf'] as const;
-/** The src/ path `spec` names when imported from `fromDir` (relative to src/), without extension or /index; null for a package. */
-function resolvedModule(spec: string, fromDir: string): string | null {
-  const p = spec.startsWith('@/') ? path.join(SRC, spec.slice(2)) : spec.startsWith('.') ? path.resolve(SRC, fromDir, spec) : null;
-  return p === null ? null : p.replace(/\.(?:[cm]?[jt]sx?)$/, '').replace(/[\\/]index$/, '');
-}
-/** The local value names `file` imports from a reader module: named (aliases included), default and namespace; type-only excluded. */
-function readerValueImports(source: string, file = 'lib/sales/wired.ts'): string[] {
+/**
+ * The readers the Ship action itself uses (`loadPickList(readOf(caller), …)`, wired.ts), each by its module AND the name it is
+ * imported under there (S-4b0 review L-3): another reader imported under one of these local names (`loadPickQueue as
+ * loadPickList`) is not exempt.
+ */
+const SHIP_READERS = [
+  { module: 'lib/sales/load', name: 'loadPickList' },
+  { module: 'lib/bff/reads', name: 'readOf' },
+] as const;
+const isShipReader = (b: { module: string; imported: string }) => SHIP_READERS.some((r) => path.join(SRC, r.module) === b.module && r.name === b.imported);
+/** The value bindings `file` imports from a reader module: local name, the name it has in its module (`*`/`default` for a namespace or default import), the module; type-only excluded. */
+function readerBindings(source: string, file = 'lib/sales/wired.ts'): { local: string; imported: string; module: string }[] {
   return parse(file, source).statements.flatMap((s) => {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) return [];
     const target = resolvedModule(s.moduleSpecifier.text, path.dirname(file));
@@ -219,18 +235,25 @@ function readerValueImports(source: string, file = 'lib/sales/wired.ts'): string
     const c = s.importClause;
     if (c === undefined || c.isTypeOnly) return [];
     const nb = c.namedBindings;
-    const named = nb !== undefined && ts.isNamedImports(nb) ? nb.elements.filter((e) => !e.isTypeOnly).map((e) => e.name.text) : [];
-    return [...(c.name ? [c.name.text] : []), ...(nb !== undefined && ts.isNamespaceImport(nb) ? [nb.name.text] : []), ...named];
+    const named = nb !== undefined && ts.isNamedImports(nb) ? nb.elements.filter((e) => !e.isTypeOnly).map((e) => ({ local: e.name.text, imported: (e.propertyName ?? e.name).text, module: target })) : [];
+    return [...(c.name ? [{ local: c.name.text, imported: 'default', module: target }] : []), ...(nb !== undefined && ts.isNamespaceImport(nb) ? [{ local: nb.name.text, imported: '*', module: target }] : []), ...named];
   });
 }
+/** The local value names `file` imports from a reader module: named (aliases included), default and namespace; type-only excluded. */
+const readerValueImports = (source: string, file = 'lib/sales/wired.ts'): string[] => readerBindings(source, file).map((b) => b.local);
 /** The reader value names wired.ts uses outside the order action cuts, beyond the Ship action's own two (T-27a). */
 function readerNamesOutside(source: string): string[] {
   const rest = outsideCreate(withoutImports(source));
-  return [...new Set(readerValueImports(source))].filter((name) => !(SHIP_READERS as readonly string[]).includes(name) && new RegExp(`\\b${name}\\b`).test(rest));
+  return [...new Set(readerBindings(source).filter((b) => !isShipReader(b)).map((b) => b.local))].filter((name) => new RegExp(`\\b${name}\\b`).test(rest));
 }
 
 type ModuleEdges = { imports: string[]; exports: string[]; dynamicImports: string[]; requires: string[] };
-const bindingOrder = (a: string, b: string) => a.replace(/^type /, '').localeCompare(b.replace(/^type /, ''));
+/** Code-unit order with any `type ` mark ignored (S-4b0 review L-4: not the host's locale). */
+const bindingOrder = (a: string, b: string) => {
+  const x = a.replace(/^type /, '');
+  const y = b.replace(/^type /, '');
+  return x < y ? -1 : x > y ? 1 : 0;
+};
 /** Every module edge of a source, each form sorted: written as TypeScript would spell it, aliases and type-only marks kept. */
 function moduleEdges(file: string, source: string): ModuleEdges {
   const out: ModuleEdges = { imports: [], exports: [], dynamicImports: [], requires: [] };
@@ -272,16 +295,21 @@ function moduleEdges(file: string, source: string): ModuleEdges {
 
 /** Each Ship file's exact import declarations (T-27b). The other three forms are empty in every Ship file (T-27c–e). */
 const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string[]>> = {
+  // S-4b1 (G-13) moved this list deliberately: the line actions' result types and input types, the refusal constant, the held
+  // key's type, the units type and the line guard. FE-R19's residue re-checked by hand (s4b1-progress.md).
+  // Sales S-4b2 moved it again deliberately (G-13): the four Delete/Restore result types and `loadDeletedSalesOrderLines`, used
+  // only inside the two new cuts (passed into `deletedFor` as a loader, so no reader name sits outside a cut). FE-R19's residue
+  // re-checked by hand (s4b2-progress.md).
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
     "import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
-    "import { heldKey } from '../bff/heldKey'",
-    "import { isSalesOrder, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders'",
-    "import { loadPickList } from './load'",
-    "import { type CreateFulfilmentInput, type CreateSalesOrderInput, FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_REFUSAL, type SalesOrder, type UpdateSalesOrderInput } from '../api/sales'",
-    "import { type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type SalesOrderSaveAction, type SalesOrderSaveResult } from './results'",
+    "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results'",
+    "import { type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales'",
+    "import { type HeldKey, heldKey } from '../bff/heldKey'",
+    "import { type ItemUnits, loadPickList } from './load'",
+    "import { type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits } from './orders'",
     "import { type ReadFailure, readOf } from '../bff/reads'",
   ],
   'components/sales/FulfilForm.tsx': [
@@ -302,15 +330,15 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { Banner } from '@/components/ui/Banner'",
     "import { COULD_NOT_REACH, NOT_SHIPPED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings'",
     "import { FULFIL, SALES_FORBIDDEN, SALES_STATUS } from '@/copy/sales'",
-    "import { FulfilForm, type ShipEntry, shipFieldId, type ShipRowErrors } from '@/components/sales/FulfilForm'",
+    "import { FulfilForm, type ShipEntry, type ShipRowErrors, shipFieldId } from '@/components/sales/FulfilForm'",
+    "import { LineCells, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, binOption, nothingHere, unitIn } from './PickListParts'",
     "import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion'",
     "import { PAGE_STATES } from '@/copy/shell'",
     "import { PERMISSION_LABELS } from '@/copy/permissionLabels'",
-    "import { binOption, LineCells, nothingHere, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, unitIn } from './PickListParts'",
     "import { formatList } from '@/lib/format/lists'",
     "import { fulfilmentCreate } from '@/lib/sales/wired'",
     "import { gateCode } from '@/lib/bff/surface'",
-    "import { type FulfilAction, type FulfilLineValues, type FulfilResult, isNotShipped, isShippable, isZeroQuantity, MAXIMUM_FULFILMENT_LINES, type PickListReread, SHIP_QUANTITY } from '@/lib/sales/results'",
+    "import { type FulfilAction, type FulfilLineValues, type FulfilResult, MAXIMUM_FULFILMENT_LINES, type PickListReread, SHIP_QUANTITY, isNotShipped, isShippable, isZeroQuantity } from '@/lib/sales/results'",
     "import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'",
     "import { useApiCaller } from '../../../BffProvider'",
   ],
@@ -347,7 +375,10 @@ const FULFIL_FORM = 'components/sales/FulfilForm.tsx';
 describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the names and edges pinned here', () => {
   it('T-27a: wired.ts uses no reader name outside the order actions but the Ship action’s own two', () => {
     const wired = read('lib/sales/wired.ts');
-    expect(SHIP_READERS).toEqual(['loadPickList', 'readOf']);
+    expect(SHIP_READERS).toEqual([
+      { module: 'lib/sales/load', name: 'loadPickList' },
+      { module: 'lib/bff/reads', name: 'readOf' },
+    ]);
     // Not vacuous: the reader names wired.ts imports today, from all three modules.
     expect(readerValueImports(wired)).toEqual(expect.arrayContaining(['loadPickList', 'readOf', 'loadSalesOrder', 'loadSalesOrderLinesWithUnits']));
     expect(readerNamesOutside(wired)).toEqual([]);
@@ -356,6 +387,10 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     expect(readerNamesOutside(plantInto(imported, 'fulfilmentCreate', 'void loadItemUnits;'))).toEqual(['loadItemUnits']);
     // Control (not over-broad): the same name used only inside an order action is not.
     expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadItemUnits;'))).toEqual([]);
+    // S-4b0 review L-3: another reader imported under the Ship action's own local name is not exempt.
+    const aliased = wired.replace("import { loadPickList, type ItemUnits } from './load';", "import { loadPickQueue as loadPickList, type ItemUnits } from './load';");
+    expect(aliased).not.toBe(wired);
+    expect(readerNamesOutside(aliased)).toEqual(['loadPickList']);
   });
 
   it('T-27b: each Ship file’s import declarations are exactly the pinned list, type-only imports included', () => {
@@ -364,7 +399,7 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     const planted = moduleEdges(FULFIL_FORM, plantedLast(read(FULFIL_FORM), "import { formatList } from '@/lib/format/lists';")).imports;
     expect(planted.filter((e) => !SHIP_IMPORTS[FULFIL_FORM].includes(e))).toEqual(["import { formatList } from '@/lib/format/lists'"]);
     // The pin's own reading: a namespace, a default, an alias and a type-only element are each written out.
-    expect(moduleEdges('x.ts', "import D, * as N from './a';\nimport { b as c, type T } from './b';\nimport './c';").imports).toEqual(["import './c'", "import D, * as N from './a'", "import { b as c, type T } from './b'"]);
+    expect(moduleEdges('x.ts', "import D, * as N from './a';\nimport { b as c, type T } from './b';\nimport './c';").imports).toEqual(["import './c'", "import D, * as N from './a'", "import { type T, b as c } from './b'"]);
   });
 
   it('T-27c: no Ship file re-exports from any module', () => {
@@ -393,13 +428,15 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
 
   it('T-27f: every order action cut is pinned to exactly its own operation and input names', () => {
     const wired = read('lib/sales/wired.ts');
-    expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, wired), 'an order action cut out of wired.ts\'s scan has no pin in CUT_PINS, or names more than its pin: add the pin with the cut, and move SHIP_IMPORTS deliberately').toEqual([]);
-    expect([...ORDER_ACTION_CUTS]).toEqual(['salesOrderCreate', 'salesOrderSave']);
-    // M-17: a third cut without its pin is named, and so is a cut naming another operation.
-    const third = `${wired}\nexport function salesOrderLineCreate(caller: ApiCaller) { return caller.call('CreateSalesOrderLine', {}, {}, {}); }`;
-    expect(cutPinDefects([...ORDER_ACTION_CUTS, 'salesOrderLineCreate'], CUT_PINS, third)).toEqual(['salesOrderLineCreate: no pin']);
+    const message = 'an order action cut out of wired.ts\'s scan has no pin in CUT_PINS, or names more than its pin: add the pin with the cut, and move SHIP_IMPORTS deliberately';
+    expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, wired), message).toEqual([]);
+    // S-4b1 moved this list (G-12): Add line and Save line joined, each with its pin.
+    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore']);
+    // M-17: a further cut without its pin is named, and so is a cut naming another operation.
+    const further = `${wired}\nexport function salesOrderLineArchive(caller: ApiCaller) { return caller.call('DeleteSalesOrderLine', {}, {}, {}); }`;
+    expect(cutPinDefects([...ORDER_ACTION_CUTS, 'salesOrderLineArchive'], CUT_PINS, further)).toEqual(['salesOrderLineArchive: no pin']);
     expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, plantInto(wired, 'salesOrderSave', "void read('GetSalesOrder', {});"))).toEqual(['salesOrderSave: names GetSalesOrder, UpdateSalesOrder, UpdateSalesOrderInput; pinned UpdateSalesOrder, UpdateSalesOrderInput']);
-    expect(cutPinDefects(['salesOrderCreate'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
+    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
   });
 });
 
