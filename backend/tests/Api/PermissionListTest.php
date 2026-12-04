@@ -17,8 +17,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * (`docs/session13/roles-s1-design.md` §2.1, owner rulings Q2 and Q3+Q4).
  *
  * The permission vocabulary is **global** (IA §6.2): `permission` has no `tenant_id` and no RLS, so
- * every tenant sees the same rows. The wire shape is `{code, module, description, sod_rows}` (`sod_rows` since roles
- * slice 4 C0) — no `id`, because
+ * every tenant sees the same rows. The wire shape is `{code, module, description, sod_rows, margin_side}` (`sod_rows`
+ * since roles slice 4 C0, `margin_side` since BK-7) — no `id`, because
  * the table has none (its primary key is `code`), ruled 2026-09-23 and pinned in
  * `ResponseShapeTest::NO_ID_RESOURCES`; `module` is the stored, namespace-shaped value.
  *

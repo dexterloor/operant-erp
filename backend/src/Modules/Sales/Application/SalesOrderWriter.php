@@ -728,9 +728,10 @@ final readonly class SalesOrderWriter
 
                 $line = $this->readLineInside($em, $orderId, $lineId) ?? throw ApiProblem::notFound();
 
-                // A line whose order is a draft cannot itself be archived -- the trigger only ever
-                // archives lines with their order -- but the check is written rather than argued, because
-                // it is one `UPDATE` away from being false and §5.2a requires the refusal either way.
+                // A line of a draft can be archived on its own (`DeleteSalesOrderLine` sets its `deleted_at`),
+                // and `readLineInside()` finds archived lines too, so this refusal is reachable: an archived
+                // line is not edited until it is restored (§5.2a). Pinned by
+                // `SalesOrderLineWriteTest::deletingALineArchivesItAndLowersTheOrdersTotal`.
                 if (null !== $line->archivedAt) {
                     throw self::lineArchived();
                 }

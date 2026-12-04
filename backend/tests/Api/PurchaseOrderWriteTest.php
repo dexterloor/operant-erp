@@ -358,6 +358,10 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
         self::assertSame(PurchaseOrderWriter::SUPPLIER_FIXED_RULE, $this->json()['rule']);
         self::assertSame('purchase_order.supplier_is_fixed_once_lines_exist', $this->json()['rule']);
         self::assertSame(PurchaseOrderWriter::SUPPLIER_FIXED_ONCE_LINES_EXIST, $this->json()['detail']);
+        // The sentence UX confirmed, byte for byte, so the constant cannot drift from it unseen (as Approve's is pinned,
+        // `PurchaseOrderApprovalTest`).
+        self::assertSame('Lines have been added to this order, so its supplier can\'t be changed. To order from another '
+            .'supplier, this draft can be deleted and a new one created.', $this->json()['detail']);
     }
 
     private function assertSupplierIs(string $order, string $supplier): void
