@@ -121,7 +121,8 @@ const CANCELLED_MEANWHILE = "SO-000123 was cancelled meanwhile, so it can't be c
 const DELETED_MEANWHILE = "SO-000123 has been deleted, so it can't be confirmed.";
 const NO_LINES = "SO-000123 has no lines, so it can't be confirmed. Add at least one line under Lines, then confirm it.";
 const NO_LINES_PASSIVE = "SO-000123 has no lines, so it can't be confirmed until a line is added.";
-const CUSTOMER_DELETED = "SO-000123 can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored.";
+// Moved at S-6b (s6-ux-copy.md key 61b): the S-6 form names deleting, which ships there.
+const CUSTOMER_DELETED = "SO-000123 can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.";
 const INTERRUPTED = "We can't tell whether SO-000123 was confirmed. Press Confirm order to try again.";
 const CHANGED = "SO-000123 changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.";
 
@@ -196,9 +197,9 @@ describe('S-5a — where Confirm order is offered (T-3)', () => {
     expect(confirmOrder()).toBeInTheDocument();
   });
 
-  it('the draft note is its S-5 form (key 41)', () => {
+  it('the draft note is its S-6 form (key 41; moved at S-6b)', () => {
     show();
-    expect(screen.getByText("This is a draft. It can be changed until it's confirmed.")).toBeInTheDocument();
+    expect(screen.getByText("This is a draft. It can be changed or deleted until it's confirmed.")).toBeInTheDocument();
   });
 });
 

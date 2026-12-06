@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CancelSalesOrderDialog } from '@/components/sales/CancelSalesOrderDialog';
 import { ConfirmSalesOrderDialog } from '@/components/sales/ConfirmSalesOrderDialog';
+import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { RestoreActions } from '@/components/records/RestoreActions';
 import { OrderHeaderForm } from '@/components/sales/OrderHeaderForm';
 import { RegionError } from '@/components/states/PageStates';
@@ -14,7 +16,7 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, RESTORE_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
+import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, DELETE_SALES_ORDER, RESTORE_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { pageTitle } from '@/copy/shell';
 import { SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
@@ -22,10 +24,11 @@ import { heldKey } from '@/lib/bff/heldKey';
 import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
+import type { DeleteResult } from '@/lib/results';
 import type { ItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
-import { salesOrderCancel, salesOrderConfirm, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
+import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -47,12 +50,12 @@ import styles from './SalesOrder.module.css';
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-2, D-10; s4a-ux-copy.md Revision 1 — FINAL F-A, F-E, F-F): a live
 // draft's page is its header editor (`OrderHeaderForm`) for a viewer the server found passing ORDER_EDIT_GATES on the first
 // render (`canEdit`, decided there and never because `edit` props arrived). The page holds COMMITTED state
-// (`useCommittedState`: the props are the first render's only; nothing refreshes the router, and later props never replace it) under the stamp rule
+// (`useCommittedState`: the props are the first render's only; nothing refreshes the router except Delete's close (R10-8's shape; S-6 D-1), and later props never replace it) under the stamp rule
 // (items-i3-design.md §0a: a commit older than the one shown is dropped), with the lines as `{gen, value}`. Every reading
 // Save commits arrives with its live lines and units (one reading: the Total and the rows agree, po-4a-red M-2); a deleted
 // reading carries none. A re-read that failed is key 45's region error with Retry, below the status region; its Retry
 // reads the order and, live, its lines and units, and commits them together. A refused Save whose reading removed the editor
-// shows its sentence under Not saved at the page. No 204 floor: Delete arrives at S-6.
+// shows its sentence under Not saved at the page.
 //
 // Sales S-4b1 (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 3–5, 8–10, 12): the lines are `{gen, value, asOf}` and
 // their units live beside them in the committed reading. Every write's re-read is stamped immediately before it is sent; a
@@ -95,7 +98,20 @@ import styles from './SalesOrder.module.css';
 // sentences are chosen here by rule code from the committed order (D-5); only contention's served sentence passes. The
 // repeat-press flag (`restoreInterrupted`) is held HERE, like Cancel's and Confirm's, and captured before the press. D-2:
 // `canEdit` is permission-only; the editor's two loads are page state (`editLoads`, the props' on the first render only),
-// read again after a restore (`onRestored`) under `editGen`, which only a Restore press moves. Nothing refreshes the router.
+// read again after a restore (`onRestored`) under `editGen`, which only a Restore press moves. Restore refreshes no router.
+//
+// Sales S-6b (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, R1-6, with its "Final-check fixes applied"; s6-ux-copy.md
+// Revision 1 — FINAL F-3, F-4): a live draft offers **Delete order** in the header after Confirm order for a viewer the server
+// found passing DELETE_GATES (`canDelete`, permission-only), through the shared `components/records/DeleteDialog` (dismiss Go
+// back). The press opens nothing while a line write or a header Save is in flight; Delete is never unavailable for unsaved work:
+// the dialog warns instead, from a snapshot taken at open, and its body says what moves from the lines shown. A 204 raises the
+// page's floor to the delete's re-read stamp (`onDeleted`, no `editGen` move), and `salesOrderDelete` commits that re-read.
+// The close (R10-8's shape): the dialog closes, the h1 takes focus, the region says "… was deleted." (or "…and has since
+// been restored." when the committed reading is live), and the router cache is refreshed once. A 204 whose re-read failed
+// (`deletedHere`) hides every action, the editor, the line actions, the Deleted lines and the note until a commit that is not
+// dropped clears it. Every refusal is final and named here from the cut's re-read (the order number never changes); only
+// contention's served sentence passes. The repeat-press flag (`deleteInterrupted`) is held HERE, captured before the press.
+// Any other close after an answer re-reads the order; a reading that is not a live draft moves focus to the h1.
 
 /** The first page of live customers, no search (every Change reads it afresh). */
 const FIRST_CUSTOMERS: PageRequest = { q: '', cursor: null };
@@ -168,6 +184,8 @@ export interface SalesOrderPageProps {
   canConfirm?: boolean;
   /** S-6a: `RESTORE_GATES.every(viewerMay)`, decided on the server only; Restore order shows in a deleted draft's banner. */
   canRestore?: boolean;
+  /** S-6b: `DELETE_GATES.every(viewerMay)`, decided on the server only; Delete order shows while the committed order is a live draft not deleted here. */
+  canDelete?: boolean;
 }
 
 interface Shown {
@@ -178,8 +196,9 @@ interface Shown {
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false, canDelete = false }: SalesOrderPageProps) {
   const caller = useApiCaller();
+  const router = useRouter();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
   // A deleted order never carries lines, from the first render on (the server reads none for it; `commit` keeps the rule).
@@ -227,6 +246,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const [editLoads, setEditLoads] = useState<SalesOrderEdit | null>(edit);
   // S-6a H-1: moved only by a Restore press, so the reads of an older restore never land over a newer one's.
   const editGen = useRef(0);
+  // S-6b: Delete order's repeat-press flag, held like the others (the stamp at the lost answer, or null).
+  const deleteInterrupted = useRef<number | null>(null);
+  // S-6b: a 204 seen here whose re-read has not been committed (it failed): every action and the note are hidden until a
+  // commit that is not dropped, which is newer than the 204, clears it.
+  const [deletedHere, setDeletedHere] = useState(false);
 
   const failed = useCallback((f: ReadFailure, asOf: number) => {
     if (asOf < committedAsOf.current) return;
@@ -252,6 +276,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current) cancelInterrupted.current = null;
       if (confirmInterrupted.current !== null && asOf > confirmInterrupted.current) confirmInterrupted.current = null;
       if (restoreInterrupted.current !== null && asOf > restoreInterrupted.current) restoreInterrupted.current = null;
+      if (deleteInterrupted.current !== null && asOf > deleteInterrupted.current) deleteInterrupted.current = null;
+      // S-6b (L-F2): a commit that is not dropped is newer than a 204 seen here: it clears that fact (a restore then turns the page live).
+      setDeletedHere(false);
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       setRereadError(null);
       if (committedEditable.current) setStaleRefusal(null);
@@ -594,13 +621,104 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     })();
   }, [canEdit, caller]);
 
+  // S-6b: Delete order. The dialog renders on `deleting` alone, with the warning and body taken at open (R1-6).
+  const [deleting, setDeleting] = useState(false);
+  const [deleteText, setDeleteText] = useState<{ warning: string; body: string }>({ warning: '', body: DELETE_SALES_ORDER.bodyUnknown });
+  // S-6b (R1-4): the 204 floor, raised before the delete's re-read is sent, so a reading requested earlier is dropped even when
+  // that re-read fails. No `editGen` move (M-F2): only a Restore press moves it.
+  const onDeleted = useCallback((s: number) => {
+    // Not `Math.max`: this route dir is in the quantity scan (QR-2 backstop), which reads the token, not its meaning.
+    if (s > committedAsOf.current) committedAsOf.current = s;
+    committedArchived.current = true;
+    setDeletedHere(true);
+    // The draft is deleted by the person's own act: a stale Save refusal describes an edit they can no longer make.
+    setStaleRefusal(null);
+  }, []);
+  // S-6b (R1-4): Delete order. The flag is read before the cut commits (which clears it). Every refusal the dialog gets is final
+  // and is named here from the cut's re-read; only contention's served sentence passes, and it keeps Delete order.
+  const remove = useCallback(async (): Promise<DeleteResult> => {
+    const n = initial.order_number;
+    const prior = deleteInterrupted.current !== null;
+    const r = await salesOrderDelete({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, units: knownUnits, prior, onDeleted })();
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      deleteInterrupted.current = stamps.current;
+      return r;
+    }
+    deleteInterrupted.current = null;
+    switch (r.kind) {
+      case 'already-deleted':
+        return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.alreadyDeleted(n) };
+      case 'deleted-and-restored':
+        return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.restoredMeanwhile(n) };
+      case 'no-longer-draft': {
+        const status = r.order.status;
+        // An unknown status as served: `noLongerDraft` with the status as it is (the `salesStatusLabel` fallback rule).
+        const known = Object.hasOwn(SALES_STATUS, status) ? SALES_STATUS[status]! : null;
+        if (status === 'confirmed' && known !== null) return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.noLongerDraftCancellable(n, known.spoken) };
+        if (status === 'partially_fulfilled') return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.noLongerDraftPartly(n) };
+        if (status === 'cancelled') return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.cancelledMeanwhile(n) };
+        return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.noLongerDraft(n, known !== null ? known.spoken : status) };
+      }
+      case 'changed-since-loaded':
+        return { kind: 'refused', rule: '', message: SALES_ORDER_PAGE.changedSinceLoaded(n) };
+      case 'refused':
+        return { ...r, message: '' };
+      default:
+        return r;
+    }
+  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, knownUnits, onDeleted, initial.order_number]);
+  // After a 204 (or the repeat-press success path): close, focus the h1, speak, refresh the router cache once (R10-8; S-6 D-1).
+  // After a Go back / Close that followed any answer, re-read the order (and, live, its lines; a live draft's Deleted lines),
+  // so what is under the dialog is the server's. A reading that is not a live draft removed the Delete order button the dialog
+  // returns focus to, so the h1 takes it (X-1); a live draft keeps it. Nothing is said.
+  const closeDelete = async ({ deleted, reread }: { deleted: boolean; reread: boolean }) => {
+    flushSync(() => setDeleting(false));
+    if (deleted) {
+      h1.current?.focus();
+      announce(committedArchived.current ? DELETE_SALES_ORDER.after(initial.order_number) : DELETE_SALES_ORDER.afterRestored(initial.order_number));
+      router.refresh();
+      return;
+    }
+    if (!reread) return;
+    const mine = ++stamps.current;
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal, knownUnits()).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const deletedRead =
+      readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal, lines.units).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        : undefined;
+    d.cancel();
+    if (committedAsOf.current > mine) return;
+    if (r.kind !== 'ok') {
+      failed(r.kind, mine);
+      return;
+    }
+    await commit(r.order, lines, mine, deletedRead);
+    if (r.order.archived_at !== null || r.order.status !== 'draft') h1.current?.focus();
+  };
+
   const order = shown.order;
   const liveDraft = order.archived_at === null && order.status === 'draft';
-  const editorShown = canEdit && editLoads !== null && liveDraft;
+  // S-6b (L-F2): a live draft that may be acted on: not after a 204 seen here whose re-read failed (`deletedHere`).
+  const actionable = liveDraft && !deletedHere;
+  const editorShown = canEdit && editLoads !== null && actionable;
   // S-5a F-3: the line rows are editable (the lines section adds that the lines shown are ok, and reports only then).
-  const lineEditShown = canEditLine && liveDraft;
-  const addShown = canAddLine && liveDraft;
+  const lineEditShown = canEditLine && actionable;
+  const addShown = canAddLine && actionable;
   const confirmReason = headerDirty && editorShown ? CONFIRM_SALES_ORDER.unsavedHeader : linesHiddenDirty && lineEditShown ? CONFIRM_SALES_ORDER.unsavedLinesHidden : dirtyLines.size > 0 && lineEditShown ? CONFIRM_SALES_ORDER.unsavedLines : undefined;
+  // S-6b (R1-6): one write at a time, as Confirm and Cancel; the warning and the body are a snapshot at open. Delete order is
+  // never unavailable for unsaved work: what would be lost is said in the dialog instead.
+  const openDelete = () => {
+    if (lineBusy.current || headerSaving.current) return;
+    const unsaved = (headerDirty && editorShown) || (linesHiddenDirty && lineEditShown) || (dirtyLines.size > 0 && lineEditShown) || (addShown && addState === 'entries');
+    const addLost = addShown && addState === 'interrupted';
+    const warning = [unsaved ? DELETE_SALES_ORDER.unsavedLost : '', addLost ? DELETE_SALES_ORDER.addInterruptedLost : ''].filter((w) => w !== '').join(' ');
+    const v = shown.lines?.value;
+    const body = v === undefined || v.kind !== 'ok' ? DELETE_SALES_ORDER.bodyUnknown : v.lines.length > 0 ? DELETE_SALES_ORDER.bodyLines : DELETE_SALES_ORDER.bodyEmpty;
+    setDeleteText({ warning, body });
+    setDeleting(true);
+  };
   // F-2 item 10: the tab follows every commit, written only when the `pageTitle(…)` string changes (initially the first render's).
   const title = pageTitle(SALES_ORDER_PAGE.title(order.order_number, order.customer.code, order.customer.name));
   const lastTitle = useRef(title);
@@ -631,12 +749,17 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           {SALES_ORDER_PAGE.title(order.order_number, order.customer.code, order.customer.name)}
         </h1>
         <Chip>{salesStatusLabel(s)}</Chip>
-        {canConfirm && liveDraft ? (
+        {canConfirm && actionable ? (
           <Button variant="primary" unavailableReason={confirmReason} onClick={openConfirm}>
             {CONFIRM_SALES_ORDER.action}
           </Button>
         ) : null}
-        {fulfilAccess !== null && order.archived_at === null && isShippable(s) ? (
+        {canDelete && actionable ? (
+          <Button variant="destructive" onClick={openDelete}>
+            {DELETE_SALES_ORDER.action}
+          </Button>
+        ) : null}
+        {fulfilAccess !== null && order.archived_at === null && !deletedHere && isShippable(s) ? (
           <Link
             href={fulfilHref}
             onClick={(e) => {
@@ -646,7 +769,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
             {fulfilAccess === 'ship' ? SALES_ORDER_PAGE.ship : SALES_ORDER_PAGE.pickList}
           </Link>
         ) : null}
-        {canCancel && isCancellable(order) ? (
+        {canCancel && !deletedHere && isCancellable(order) ? (
           <Button variant="destructive" onClick={openCancel}>
             {CANCEL_SALES_ORDER.action}
           </Button>
@@ -738,7 +861,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         <dt>{SALES_ORDER_PAGE.total}</dt>
         <dd>{renderMoney(order.total_amount, order.currency_code)}</dd>
       </dl>
-      {order.archived_at === null ? (
+      {order.archived_at === null && !deletedHere ? (
         <div className={styles.notes}>
           {s === 'draft' ? <p>{SALES_ORDER_PAGE.draftNote}</p> : null}
           {s === 'confirmed' ? <p>{SALES_ORDER_PAGE.confirmedNote}</p> : null}
@@ -759,12 +882,31 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           edit={lineEditShown ? { save: saveLine, editCode: gateCode('UpdateSalesOrderLine'), onDirtyChange: onLineDirty, onHiddenDirtyChange: setLinesHiddenDirty } : null}
           lineWrites={lineWrites}
           onRefusedStale={onRefusedStale}
-          remove={canDeleteLine && liveDraft ? { action: deleteLine, deleteCode: gateCode('DeleteSalesOrderLine') } : null}
-          restore={canRestoreLine && liveDraft ? { action: restoreLine, restoreCode: gateCode('RestoreSalesOrderLine') } : null}
-          deleted={shown.deleted}
+          remove={canDeleteLine && actionable ? { action: deleteLine, deleteCode: gateCode('DeleteSalesOrderLine') } : null}
+          restore={canRestoreLine && actionable ? { action: restoreLine, restoreCode: gateCode('RestoreSalesOrderLine') } : null}
+          deleted={deletedHere ? null : shown.deleted}
         />
       ) : null}
       {confirming ? <ConfirmSalesOrderDialog order={order} addState={addShown ? addState : 'empty'} run={confirmRun} confirmCode={gateCode('ConfirmSalesOrder')} onConfirmStarted={clear} onClose={(o) => void closeConfirm(o)} fallbackFocusRef={h1} /> : null}
+      {deleting ? (
+        <DeleteDialog
+          copy={{
+            title: DELETE_SALES_ORDER.title(order.order_number),
+            body: deleteText.body,
+            warning: deleteText.warning,
+            confirm: DELETE_SALES_ORDER.confirm,
+            cancel: DELETE_SALES_ORDER.dismiss,
+            close: DELETE_SALES_ORDER.close,
+            interrupted: DELETE_SALES_ORDER.interrupted(order.order_number),
+            forbidden: SALES_FORBIDDEN,
+          }}
+          run={remove}
+          onDeleteStarted={clear}
+          deleteCode={gateCode('DeleteSalesOrder')}
+          onClose={(o) => void closeDelete(o)}
+          fallbackFocusRef={h1}
+        />
+      ) : null}
       {cancelling ? <CancelSalesOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelSalesOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
     </section>
   );

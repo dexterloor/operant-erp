@@ -46,7 +46,7 @@ const functionText = (source: string, name: string) => functionOf(source, name).
  * exact import list (`SHIP_IMPORTS`) deliberately. The scan reads comments as well as code, so no operation-id-shaped word
  * may sit in a comment of wired.ts outside the cuts.
  */
-const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore'] as const;
+const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete'] as const;
 /** Each order action, to exactly the operation and input names it spells (the F-1 (a)/(b) pins below, gathered; S-4b0). */
 const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderCreate: ['CreateSalesOrder', 'CreateSalesOrderInput'],
@@ -63,6 +63,8 @@ const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderConfirm: ['ConfirmSalesOrder'],
   // S-6a (R1-3, T-A21): Restore order, no body, so pinned to its operation alone.
   salesOrderRestore: ['RestoreSalesOrder'],
+  // S-6b (R1-3, T-B22): Delete order, no body, so pinned to its operation alone.
+  salesOrderDelete: ['DeleteSalesOrder'],
 };
 /**
  * S-5a carry (s5b-commit-red.md "Check of 276194d" L-6): every order action cut named in `source` outside the cuts. No code of
@@ -327,12 +329,16 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // name; the order, lines and deleted-lines readers it calls sit inside the `salesOrderRestore` cut (the deleted-lines reader
   // passed into `deletedFor` as a loader, the S-4b2 shape). FE-R19's four residue items re-checked by hand and named clear
   // (s6a-progress.md).
+  // Sales S-6b moved it again deliberately (T-B22): Delete order's action/outcome types. No new reader name and no new rule
+  // constant (it reuses `SALES_ORDER_REFUSAL`); the order, lines and deleted-lines readers it calls sit inside the
+  // `salesOrderDelete` cut (the deleted-lines reader passed into `deletedFor` as a loader). FE-R19's four residue items
+  // re-checked by hand and named clear (s6b-progress.md).
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
     "import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
-    "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
+    "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
     "import { type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales'",
     "import { type HeldKey, heldKey } from '../bff/heldKey'",
     "import { type ItemUnits, loadPickList } from './load'",
@@ -461,15 +467,21 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     // S-5b moved it again (G-12): Cancel order joined, with its pin.
     // S-5a moved it again (G-12): Confirm order joined, with its pin.
     // S-6a moved it again (T-A21): Restore order joined, with its pin.
-    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore']);
-    // S-6a T-A21 (R1-3, RED L-2): the Restore cut speaks only in its family's outcome type, never the shared result types.
-    expect(functionText(wired, 'salesOrderRestore')).not.toMatch(/\b(?:RestoreResult|DeleteResult)\b/);
-    expect(functionText(plantInto(wired, 'salesOrderRestore', 'const planted: RestoreResult<never> | null = null; void planted;'), 'salesOrderRestore')).toMatch(/\bRestoreResult\b/);
+    // S-6b moved it again (T-B22): Delete order joined, with its pin.
+    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete']);
+    // S-6a T-A21 / S-6b T-B22 (R1-3, RED L-2): the Restore and Delete cuts speak only in their family's outcome types, never the
+    // shared result types.
+    for (const cut of ['salesOrderRestore', 'salesOrderDelete']) {
+      expect(functionText(wired, cut), cut).not.toMatch(/\b(?:RestoreResult|DeleteResult)\b/);
+      for (const t of ['RestoreResult<never>', 'DeleteResult']) {
+        expect(functionText(plantInto(wired, cut, `const planted: ${t} | null = null; void planted;`), cut), `${cut}: ${t}`).toMatch(/\b(?:RestoreResult|DeleteResult)\b/);
+      }
+    }
     // M-17: a further cut without its pin is named, and so is a cut naming another operation.
     const further = `${wired}\nexport function salesOrderLineArchive(caller: ApiCaller) { return caller.call('DeleteSalesOrderLine', {}, {}, {}); }`;
     expect(cutPinDefects([...ORDER_ACTION_CUTS, 'salesOrderLineArchive'], CUT_PINS, further)).toEqual(['salesOrderLineArchive: no pin']);
     expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, plantInto(wired, 'salesOrderSave', "void read('GetSalesOrder', {});"))).toEqual(['salesOrderSave: names GetSalesOrder, UpdateSalesOrder, UpdateSalesOrderInput; pinned UpdateSalesOrder, UpdateSalesOrderInput']);
-    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
+    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
   });
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -378,5 +378,54 @@ describe('S-6a: RestoreSalesOrder is wired and gated on sales_order.delete alone
     const copy = structuredClone(surface);
     copy.operations.RestoreSalesOrder!.permission.codes = ['sales_order.edit'];
     expect(restoreCodeDefects(copy)).toEqual(['RestoreSalesOrder: all_of:sales_order.edit']);
+  });
+});
+
+// Sales S-6b (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-9 T-B1, T-B2): Delete order decides from DELETE_GATES alone, on the
+// server (`canDelete`, permission-only; the browser adds the committed state: a live draft not deleted here). The constant is
+// pinned as a literal and the flag's initialiser names exactly its own constant (own assertion, the T-A1 shape). The operation is
+// wired for the browser and gated on sales_order.delete alone in the served contract.
+describe('S-6b: DELETE_GATES is the literal array, and canDelete reads it alone (T-B1)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canDelete\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canDelete: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bDELETE_GATES\b/.test(init) ? [] : ['canDelete: does not name DELETE_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'DELETE_GATES').map((o) => `canDelete: names ${o}`)];
+  };
+
+  it('DELETE_GATES equals its literal array', () => {
+    expect([...DELETE_GATES]).toEqual(['DeleteSalesOrder']);
+  });
+
+  it('canDelete names exactly DELETE_GATES (plant: canDelete from RESTORE_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canDelete\s*=\s*DELETE_GATES/, 'const canDelete = RESTORE_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canDelete: does not name DELETE_GATES', 'canDelete: names RESTORE_GATES']);
+  });
+});
+
+/** What is wrong with DeleteSalesOrder's served gate: anything other than all_of [sales_order.delete]. */
+function deleteCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.DeleteSalesOrder?.permission;
+  if (p === undefined) return ['DeleteSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.delete' ? [] : [`DeleteSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-6b: DeleteSalesOrder is wired and gated on sales_order.delete alone (T-B2)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.delete]; the browser helpers agree; a view-only or edit-only seat may not', () => {
+    expect(deleteCodeDefects(surface)).toEqual([]);
+    expect(gateCode('DeleteSalesOrder')).toBe('sales_order.delete');
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.delete'])).toBe(true);
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.cancel', 'sales_order.confirm'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.DeleteSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(deleteCodeDefects(copy)).toEqual(['DeleteSalesOrder: all_of:sales_order.edit']);
   });
 });

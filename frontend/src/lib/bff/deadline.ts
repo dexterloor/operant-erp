@@ -184,6 +184,12 @@ export const ACTION_DEADLINES_MS = {
    * a refusal, to say whether the order is live now. The editor's two choice reads after a restore run under `reread`.
    */
   salesOrderRestore: 30_000,
+  /**
+   * Delete a draft sales order (sales S-6b): the request + the GetSalesOrder re-read (a live draft's lines, their units and
+   * deleted lines when it reads live); also that re-read after the stale refusals. The page's re-read after the dialog
+   * closes runs under `reread`.
+   */
+  salesOrderDelete: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

@@ -1,5 +1,5 @@
 import type { PickList, SalesOrder, SalesOrderLine, UpdateSalesOrderInput } from '../api/sales';
-import type { Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
+import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
 // write, nothing kept between calls.
@@ -426,3 +426,25 @@ export type SalesOrderRestoreOutcome = RestoreResult<SalesOrderRestored>;
 
 /** Restore order (no body). */
 export type SalesOrderRestoreAction = () => Promise<SalesOrderRestoreOutcome>;
+
+// ---- Sales S-6b: Delete order on a live draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, R1-6, with its
+// "Final-check fixes applied"; s6-ux-copy.md Revision 1 — FINAL F-3, F-4) ----
+
+/**
+ * Delete order's gate set, decided on the server as `DELETE_GATES.every(viewerMay)` only (permission-only, the code
+ * `sales_order.delete`, the same as Restore order's); the browser adds the committed state (a live draft, not deleted here).
+ */
+export const DELETE_GATES = ['DeleteSalesOrder'] as const;
+
+/**
+ * What `salesOrderDelete` answers (R1-4): the shared dialog's kinds, plus four the page turns into a final refusal in its own
+ * words. `already-deleted`: a 409 "archived" whose re-read reads deleted, with no earlier lost answer on this page (with
+ * one, the cut answers `deleted`). `deleted-and-restored`: a 409 "archived" whose re-read reads a live draft.
+ * `no-longer-draft`: a refusal whose re-read reads a live order that is not a draft (its status names the sentence).
+ * `changed-since-loaded`: a stale refusal whose re-read failed: "not a draft" whatever the flag, "archived" with no earlier
+ * lost answer.
+ */
+export type SalesOrderDeleteOutcome = DeleteResult | { kind: 'already-deleted' } | { kind: 'deleted-and-restored' } | { kind: 'no-longer-draft'; order: SalesOrder } | { kind: 'changed-since-loaded' };
+
+/** Delete order (no body). */
+export type SalesOrderDeleteAction = () => Promise<SalesOrderDeleteOutcome>;

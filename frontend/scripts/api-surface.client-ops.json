@@ -27,6 +27,7 @@
   "DeleteItem",
   "DeletePurchaseOrder",
   "DeletePurchaseOrderLine",
+  "DeleteSalesOrder",
   "DeleteSalesOrderLine",
   "DeleteStorageLocation",
   "DeleteSupplier",

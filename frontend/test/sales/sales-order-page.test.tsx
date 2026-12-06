@@ -390,6 +390,16 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     }
   });
 
+  it('T-B1 (server half) — canDelete is DELETE_GATES alone: a sales_order.delete holder gets it on any order; a seat without the code does not', async () => {
+    expect(gateCode('DeleteSalesOrder')).toBe('sales_order.delete');
+    for (const o of [order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }), draftOrder(), order()]) {
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('sales_rep'))).props).toEqual(expect.objectContaining({ canDelete: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== 'sales_order.delete'))).props).toEqual(expect.objectContaining({ canDelete: false }));
+    }
+  });
+
   it('a 401 on an editor read → the session-ended notice (the page’s rule); any other failure crosses as that field’s load (F-C)', async () => {
     v.answer = (op, params) => (op === 'ListCustomerAddresses' ? { kind: 'forbidden' } : op === 'ListWarehouses' ? { kind: 'server-error' } : editAnswer(draftOrder())(op, params));
     const el = await route(codesOf('owner'));

@@ -7,7 +7,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { loadPickList, type ItemUnits } from './load';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
-import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
+import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
 // §R1-6; s1b-sec.md F-1, F-3, F-4). `CreateFulfilment` under ONE held Idempotency-Key per page (R10-7, the GR-2 H-1 rule:
@@ -939,6 +939,108 @@ export function salesOrderRestore(w: SalesOrderRestoreWiring): SalesOrderRestore
           const number = again.order.order_number;
           if (r.rule === SALES_ORDER_RESTORE_REFUSAL.notArchived && w.prior) return { kind: 'restored', number, deletedLines };
           return { kind: 'already-live', message: '', number, deletedLines };
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Sales S-6b: Delete order (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, with its "Final-check fixes applied"; the
+// purchasing `orderDelete` shape over this family's stale rules) ----
+
+/** Delete order's wiring (S-6b): the transition wiring, the earlier lost answer, and the 204 floor. */
+export interface SalesOrderDeleteWiring extends SalesOrderTransitionWiring {
+  /**
+   * Captured by the page before this press (its commit clears the flag): only then does a 409 "archived" whose re-read reads
+   * deleted, or fails, mean this page's earlier press did it (`deleted`, row 3; final check L-F1).
+   */
+  readonly prior: boolean;
+  /**
+   * The 204 floor: raises what the page shows to the stamp of the delete's re-read, before that re-read is sent, so a reading
+   * asked for before the delete (a Retry or a Save's re-read still in flight) cannot undo it, even when this re-read fails.
+   */
+  readonly onDeleted: (asOf: number) => void;
+}
+
+/**
+ * Delete order (S-6b; s6-fe-lead-design.md Revision 1 — FINAL R1-4). `DeleteSalesOrder`, no body, no Idempotency-Key, off the
+ * stock-or-money list (a repeat is refused "archived"). One deadline (`salesOrderDelete`) covers the request and its re-read:
+ * the GetSalesOrder reading and, for a live reading, its lines with their units (`readLines`) and a live draft's deleted lines
+ * (`deletedFor`). The cut imports no copy: the page builds every sentence.
+ *
+ * - **204:** `onDeleted` at a fresh stamp, then re-read and commit it (deleted: no lines; a live draft, restored in between: its
+ *   lines and deleted lines). A failed re-read is `onRereadFailed` (a 403 or 404 swaps the page). `deleted` either way.
+ * - **409 "archived" (`SALES_ORDER_REFUSAL.archived`):** re-read under a fresh stamp and commit what it reads. With `prior`, a
+ *   deleted or failed reading means the earlier lost press did it: `onDeleted`, `onRereadFailed` when failed, and `deleted`. A
+ *   live draft (flag or not) → `deleted-and-restored`; no flag: deleted → `already-deleted`, failed → `changed-since-loaded`.
+ * - **409 "not a draft" (`SALES_ORDER_REFUSAL.notDraft`):** the same re-read. A live order that is not a draft →
+ *   `no-longer-draft` with it; deleted → as "archived"; failed → `changed-since-loaded`, whatever the flag; a live draft →
+ *   `refused` with no message.
+ * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence, the only one passed on. Any other refusal, and a 422,
+ *   say nothing of their own (`refused`, no message). 403, 404, 401 and a lost answer come back as answered, with no re-read.
+ */
+export function salesOrderDelete(w: SalesOrderDeleteWiring): SalesOrderDeleteAction {
+  /** A live reading's lines with their units, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
+  const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLinesWithUnits(readOf(w.caller), order.id, signal, w.units()).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+  /** Commits a reading with its lines (and a live draft's deleted lines). */
+  const commitReading = async (order: SalesOrder, s: number, signal: AbortSignal): Promise<void> => {
+    const lines = await linesFor(order, signal);
+    await w.setOrder(order, lines, s, await deletedFor(w, order, lines, signal, loadDeletedSalesOrderLines));
+  };
+
+  return async (): Promise<SalesOrderDeleteOutcome> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderDelete);
+    const reread = () => loadSalesOrder(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+    try {
+      let r;
+      try {
+        r = await w.caller.call('DeleteSalesOrder', { id: w.id }, undefined, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          const s = w.stamp();
+          w.onDeleted(s);
+          const again = await reread();
+          if (again.kind === 'ok') await commitReading(again.order, s, deadline.signal);
+          else w.onRereadFailed(again.kind, s);
+          return { kind: 'deleted' };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return { kind: 'refused', rule: r.rule, message: '' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          const notDraft = r.rule === SALES_ORDER_REFUSAL.notDraft;
+          if (!notDraft && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused', rule: r.rule, message: '' };
+          const s = w.stamp();
+          const again = await reread();
+          if (again.kind !== 'ok') {
+            if (w.prior && !notDraft) {
+              w.onDeleted(s);
+              w.onRereadFailed(again.kind, s);
+              return { kind: 'deleted' };
+            }
+            w.onRereadFailed(again.kind, s);
+            return { kind: 'changed-since-loaded' };
+          }
+          // The floor goes up before the commit, as after a 204: the commit then clears `deletedHere` over a good reading.
+          const deleted = again.order.archived_at !== null;
+          if (deleted && w.prior) w.onDeleted(s);
+          await commitReading(again.order, s, deadline.signal);
+          if (deleted) return w.prior ? { kind: 'deleted' } : { kind: 'already-deleted' };
+          if (again.order.status === 'draft') return notDraft ? { kind: 'refused', rule: r.rule, message: '' } : { kind: 'deleted-and-restored' };
+          return { kind: 'no-longer-draft', order: again.order };
         }
         case 'forbidden':
         case 'not-found':

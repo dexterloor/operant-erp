@@ -7,7 +7,7 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
-import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
 import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
@@ -39,7 +39,8 @@ import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
 // both after a restore. Key 48's tail (`canAddAddress`, permission-only, its own prop) needs CreateCustomerAddress and
 // GetCustomer. A viewer failing the set gets the read-only page with no editor read and no ST-4b.
 // Sales S-6a (R1-3): `canRestore` is RESTORE_GATES.every(viewerMay) alone; the page offers Restore order only in a deleted
-// draft's banner.
+// draft's banner. Sales S-6b (R1-3): `canDelete` is DELETE_GATES.every(viewerMay) alone; the page offers Delete order only on a
+// live draft it has not deleted itself.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -90,6 +91,7 @@ export default async function Page({ params }: Params) {
   const canConfirm = CONFIRM_GATES.every((operation) => viewerMay(operation, codes));
   const canEdit = ORDER_EDIT_GATES.every((operation) => viewerMay(operation, codes));
   const canRestore = RESTORE_GATES.every((operation) => viewerMay(operation, codes));
+  const canDelete = DELETE_GATES.every((operation) => viewerMay(operation, codes));
   // S-4b1 (F-2 item 1): each line flag is its gate set alone, never the lines read; the browser adds a live draft and ok lines.
   const canAddLine = LINE_ADD_GATES.every((operation) => viewerMay(operation, codes));
   const canEditLine = LINE_EDIT_GATES.every((operation) => viewerMay(operation, codes));
@@ -130,6 +132,7 @@ export default async function Page({ params }: Params) {
       canCancel={canCancel}
       canConfirm={canConfirm}
       canRestore={canRestore}
+      canDelete={canDelete}
     />
   );
 }

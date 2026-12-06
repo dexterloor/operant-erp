@@ -303,6 +303,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.edit'],
     },
   },
+  DeleteSalesOrder: {
+    method: 'DELETE',
+    template: '/api/v1/sales-orders/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.delete'],
+    },
+  },
   DeleteSalesOrderLine: {
     method: 'DELETE',
     template: '/api/v1/sales-orders/{id}/lines/{lineId}',

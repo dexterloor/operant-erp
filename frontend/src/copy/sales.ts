@@ -13,11 +13,11 @@
 // sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
 // Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).
-// Sales S-6a: restoring a deleted draft (RESTORE_SALES_ORDER; noneArchived's final form), from sales-wip/s6/s6-ux-copy.md (keys 38, 64–67).
+// Sales S-6: deleting a draft and restoring it (DELETE_SALES_ORDER, RESTORE_SALES_ORDER; the S-6 forms of draftNote, noneArchived and CONFIRM_SALES_ORDER.customerDeleted), from sales-wip/s6/s6-ux-copy.md (keys 38, 41, 61b, 63, 63b, 64–67).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -333,10 +333,10 @@ export const SALES_ORDER_PAGE = {
   raisedByUnknown: 'Not recorded',
   /**
    * Key 41: the status's note, never on a deleted draft (`archived_at` set: key 44's banner only). S-4…S-6 replace them as
-   * actions ship. draftNote is the S-5 form: Confirm order ships on a live draft. confirmedNote (confirmed) and
+   * actions ship. draftNote is the S-6 form: Confirm order and Delete order ship on a live draft. confirmedNote (confirmed) and
    * partlyShippedNote (partly shipped) are the S-5 forms: Cancel order ships on both.
    */
-  draftNote: "This is a draft. It can be changed until it's confirmed.",
+  draftNote: "This is a draft. It can be changed or deleted until it's confirmed.",
   confirmedNote: "This order has been confirmed, so it can't be changed. It can still be cancelled.",
   partlyShippedNote: "This order is partly shipped, so it can't be changed. What hasn't been shipped yet can still be cancelled.",
   closedFulfilled: 'This order is closed: it was shipped in full.',
@@ -705,7 +705,7 @@ export const CONFIRM_SALES_ORDER = {
   /** Key 61b: by rule code, never the served text. */
   noLines: (number: string) => `${number} has no lines, so it can't be confirmed. Add at least one line under Lines, then confirm it.`,
   noLinesPassive: (number: string) => `${number} has no lines, so it can't be confirmed until a line is added.`,
-  customerDeleted: (number: string) => `${number} can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored.`,
+  customerDeleted: (number: string) => `${number} can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.`,
   /** M-2: only when no earlier press of Confirm order lost its answer (the page holds that); otherwise the dialog closes as on a 200. */
   alreadyConfirmed: (number: string) => `${number} had already been confirmed elsewhere, so this press changed nothing.`,
   cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be confirmed.`,
@@ -754,4 +754,29 @@ export const RESTORE_SALES_ORDER = {
   warehouseDeleted: (number: string, warehouse: string) => `${number} can't be restored while its warehouse, ${warehouse}, is deleted: ${warehouse} has to be restored first.`,
   customerDeleted: (number: string, code: string, name: string) => `${number} can't be restored while its customer, ${salesCustomerRef(code, name)}, is deleted: that customer has to be restored first.`,
   clashes: (number: string) => `${number} can't be restored, because an order or line created since it was deleted clashes with it. Nothing was changed.`,
+} as const;
+
+/** `DELETE_SALES_ORDER` (keys 63, 63b; S-6b): Delete order on a live draft's page, through DeleteDialog. Every refusal is final. Heading on a refusal: NOT_DELETED. */
+export const DELETE_SALES_ORDER = {
+  action: 'Delete order',
+  confirm: 'Delete order',
+  dismiss: 'Go back',
+  close: 'Close',
+  title: (number: string) => `Delete ${number}?`,
+  bodyLines: "It moves to the archived sales orders with its lines. Until it's restored from there, it can't be changed or confirmed.",
+  bodyEmpty: "It moves to the archived sales orders. Until it's restored from there, it can't be changed or confirmed.",
+  bodyUnknown: "It moves to the archived sales orders with any lines it has. Until it's restored from there, it can't be changed or confirmed.",
+  unsavedLost: "Your unsaved changes to this draft will be lost. If it's restored, it comes back as it was last saved.",
+  addInterruptedLost: "We can't tell whether your new line was added. If it wasn't, what you typed will be lost.",
+  after: (number: string) => `${number} was deleted. It's now in the archived sales orders.`,
+  afterRestored: (number: string) => `${number} was deleted, and has since been restored.`,
+  interrupted: (number: string) => `We can't tell whether ${number} was deleted. Press Delete order to try again.`,
+  /** Key 63b. alreadyDeleted only with no earlier lost answer to Delete on this page. */
+  alreadyDeleted: (number: string) => `${number} had already been deleted somewhere else, so there was nothing to delete. It's in the archived sales orders.`,
+  restoredMeanwhile: (number: string) => `${number} was deleted and restored somewhere else just now, so it's still a draft. To delete it, close this and press Delete order again.`,
+  /** status = SALES_STATUS[...].spoken; an unknown status as served -> noLongerDraft. */
+  noLongerDraftCancellable: (number: string, status: string) => `${number} is no longer a draft: it's ${status}, so it can't be deleted. It can still be cancelled.`,
+  noLongerDraftPartly: (number: string) => `${number} is no longer a draft: it's partly shipped, so it can't be deleted. What hasn't been shipped yet can still be cancelled.`,
+  noLongerDraft: (number: string, status: string) => `${number} is no longer a draft: it's ${status}, so it can't be deleted.`,
+  cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be deleted.`,
 } as const;

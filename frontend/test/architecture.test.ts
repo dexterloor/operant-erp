@@ -6145,6 +6145,7 @@ const R10_8_RECORD_PAGES = {
   'src/app/(app)/suppliers/[id]/SupplierPage.tsx': 'test/wired/supplier-delete.test.tsx',
   'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx': 'test/wired/purchase-order-delete.test.tsx',
   'src/app/(app)/customers/[id]/CustomerPage.tsx': 'test/wired/customer-delete.test.tsx',
+  'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx': 'test/sales/sales-order-delete.test.tsx',
 } as const;
 const R10_8_DESCRIBE = /\bdescribe\(\s*(['"`])[^'"`]*its own re-read hides the record/;
 const R10_8_IMPORT = /from\s+['"]@\/components\/records\/DeleteDialog['"]/;

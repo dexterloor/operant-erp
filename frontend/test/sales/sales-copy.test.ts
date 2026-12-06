@@ -156,7 +156,8 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
     expect(C.warehouseChanged('North')).toBe('It was confirmed to ship from North: its warehouse changed after this page last read it.');
     expect(C.customerChanged('AC', 'Acme')).toBe('It was confirmed for AC — Acme: its customer changed after this page last read it.');
     expect(Object.keys(C)).toHaveLength(30);
-    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed until it's confirmed.");
+    // Moved at S-6b (s6-ux-copy.md key 41): draftNote names deleting, which ships there.
+    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
     expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");
   });
 });
@@ -193,5 +194,45 @@ describe('sales S-6a T-A23 — Restore order reads as UX wrote it, and says noth
   it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
     expect(banned('SO-1 was restored as a draft; its stock is reserved again.')).toBe(true);
     expect(banned('2 available')).toBe(true);
+  });
+});
+
+// Sales S-6b T-B23 (s6-fe-lead-design.md Revision 1 — FINAL R1-9; s6-ux-copy.md F-3, F-5 "T-B-copy", with its final-check fixes):
+// every DELETE_SALES_ORDER member byte for byte (all 19, alreadyDeleted at UX FINAL's current string), the S-6 forms of draftNote
+// and CONFIRM_SALES_ORDER.customerDeleted, and no string it produces speaks of stock set aside or says "available".
+describe('sales S-6b T-B23 — Delete order reads as UX wrote it, and says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const D = SALES.DELETE_SALES_ORDER;
+
+  it('the S-6b keys read as written (UX F-3 keys 63, 63b), all 19 members, plus the two S-6 forms', () => {
+    expect(D.action).toBe('Delete order');
+    expect(D.confirm).toBe('Delete order');
+    expect(D.dismiss).toBe('Go back');
+    expect(D.close).toBe('Close');
+    expect(D.title('SO-000123')).toBe('Delete SO-000123?');
+    expect(D.bodyLines).toBe("It moves to the archived sales orders with its lines. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.bodyEmpty).toBe("It moves to the archived sales orders. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.bodyUnknown).toBe("It moves to the archived sales orders with any lines it has. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.unsavedLost).toBe("Your unsaved changes to this draft will be lost. If it's restored, it comes back as it was last saved.");
+    expect(D.addInterruptedLost).toBe("We can't tell whether your new line was added. If it wasn't, what you typed will be lost.");
+    expect(D.after('SO-000123')).toBe("SO-000123 was deleted. It's now in the archived sales orders.");
+    expect(D.afterRestored('SO-000123')).toBe('SO-000123 was deleted, and has since been restored.');
+    expect(D.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was deleted. Press Delete order to try again.");
+    expect(D.alreadyDeleted('SO-000123')).toBe("SO-000123 had already been deleted somewhere else, so there was nothing to delete. It's in the archived sales orders.");
+    expect(D.restoredMeanwhile('SO-000123')).toBe("SO-000123 was deleted and restored somewhere else just now, so it's still a draft. To delete it, close this and press Delete order again.");
+    expect(D.noLongerDraftCancellable('SO-000123', 'confirmed')).toBe("SO-000123 is no longer a draft: it's confirmed, so it can't be deleted. It can still be cancelled.");
+    expect(D.noLongerDraftPartly('SO-000123')).toBe("SO-000123 is no longer a draft: it's partly shipped, so it can't be deleted. What hasn't been shipped yet can still be cancelled.");
+    expect(D.noLongerDraft('SO-000123', 'fully shipped')).toBe("SO-000123 is no longer a draft: it's fully shipped, so it can't be deleted.");
+    expect(D.cancelledMeanwhile('SO-000123')).toBe("SO-000123 was cancelled meanwhile, so it can't be deleted.");
+    expect(Object.keys(D)).toHaveLength(19);
+    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
+    expect(SALES.CONFIRM_SALES_ORDER.customerDeleted('SO-000123')).toBe("SO-000123 can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.");
+  });
+
+  it('every DELETE_SALES_ORDER string is clean (walker not vacuous; every function form walked)', () => {
+    const all = [...strings(D), D.title('S1'), D.after('S1'), D.afterRestored('S1'), D.interrupted('S1'), D.alreadyDeleted('S1'), D.restoredMeanwhile('S1'), D.noLongerDraftCancellable('S1', 'confirmed'), D.noLongerDraftPartly('S1'), D.noLongerDraft('S1', 'fully shipped'), D.cancelledMeanwhile('S1')];
+    expect(all.length).toBeGreaterThanOrEqual(19);
+    expect(all.filter(banned)).toEqual([]);
   });
 });

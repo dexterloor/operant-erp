@@ -127,10 +127,10 @@ describe('S-4a — the editor’s shape (F-A, F-B)', () => {
     expect(screen.getByText('100.00 GBP')).toBeInTheDocument();
   });
 
-  // Moved at S-5a (s5-ux-copy.md key 41): draftNote names confirming, which ships there.
-  it('D-11 — the draft note is the literal sentence "This is a draft. It can be changed until it\'s confirmed." (S-5 form; mut: keep the S-4a form → red)', () => {
+  // Moved at S-5a (s5-ux-copy.md key 41): draftNote names confirming, which ships there. Moved at S-6b: it names deleting too.
+  it('D-11 — the draft note is the literal sentence "This is a draft. It can be changed or deleted until it\'s confirmed." (S-6 form; mut: keep the S-5 form → red)', () => {
     show();
-    expect(screen.getByText("This is a draft. It can be changed until it's confirmed.")).toBeInTheDocument();
+    expect(screen.getByText("This is a draft. It can be changed or deleted until it's confirmed.")).toBeInTheDocument();
   });
 
   it('T-2 — no editor on a confirmed order or a deleted draft, even with canEdit (mut: show it on canEdit alone → red)', () => {
