@@ -299,8 +299,8 @@ export interface CancelSalesOrderInput {
 }
 
 /**
- * The rules the transitions compare, by code, never by text, and only in `lib/sales/wired.ts` (`salesOrderCancel`,
- * `salesOrderConfirm`). `illegalTransition` is the status guard (`SalesOrder::cancel()` / `confirm()`,
+ * The rules the transitions compare, by code, never by text, in `lib/sales/wired.ts` (`salesOrderCancel`,
+ * `salesOrderConfirm`) and, for `customerArchived` only, by the order page's Restore wrapper (S-6a, its sentence chosen by operation). `illegalTransition` is the status guard (`SalesOrder::cancel()` / `confirm()`,
  * `guard:sales_order.status`): after it the cut re-reads and commits whatever it read, and the reading decides what is said.
  * Sales S-5a adds Confirm's two preconditions (`SalesOrder::confirm()`): `noLiveLine` (an empty draft) and `customerArchived`
  * (the customer was deleted). The served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
@@ -309,4 +309,20 @@ export const SALES_ORDER_TRANSITION_REFUSAL = {
   illegalTransition: 'sales_order.status_transition_is_legal',
   noLiveLine: 'sales_order.has_a_live_line',
   customerArchived: 'sales_order.customer_is_live',
+} as const;
+
+// ---- Sales S-6a: Restore order (s6-fe-lead-design.md Revision 1 — FINAL R1-3) ----
+
+/**
+ * The `RestoreSalesOrder` refusal rules the page names by code, never by text (`SalesOrderWriter`'s restore path), in source
+ * order: the order is live (`notArchived`, after which the cut re-reads), its warehouse is deleted (`warehouseArchived`),
+ * and the three collisions a restore can meet. The customer rule is `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`,
+ * reused, not repeated: one code from two operations, so its sentence is chosen by operation. The served sentence is never shown.
+ */
+export const SALES_ORDER_RESTORE_REFUSAL = {
+  notArchived: 'sales_order.is_not_archived',
+  warehouseArchived: 'sales_order.warehouse_is_live',
+  orderKeyHeld: 'sales_order.retry_key_is_held_by_a_live_order',
+  lineKeyHeld: 'sales_order.line_retry_key_is_held_by_another_order',
+  lineNumberTaken: 'sales_order.line_number_is_taken_on_this_order',
 } as const;

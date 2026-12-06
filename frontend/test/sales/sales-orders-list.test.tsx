@@ -179,6 +179,20 @@ describe('/sales-orders — the Archived view (test 2)', () => {
     expect(screen.getByRole('button', { name: 'Older' })).toBeInTheDocument();
     expect(screen.queryByText('Ordered longest ago first')).toBeNull();
   });
+
+  // Sales S-6a T-A22 (s6-fe-lead-design.md R1-9; s6-ux-copy.md F-3, R1-5 last row): no row action in the Archived view; a row's
+  // number links to the order page, whose banner offers Restore order.
+  it('T-A22 — Archived: a row links to its page and offers no action (no button in any row); noneArchived reads as UX wrote it (mut: Restore order in a row → red)', () => {
+    const { unmount } = renderWired(<SalesOrdersList initial={ok([X1])} initialArchived rowLinks />);
+    const row = screen.getByText('SO-000041').closest('tr')!;
+    expect(within(row).getByRole('link', { name: 'SO-000041, NW-01 — Northwind' })).toHaveAttribute('href', `/sales-orders/${X1.id}`);
+    expect(within(row).queryAllByRole('button')).toEqual([]);
+    expect(document.querySelectorAll('tbody button')).toHaveLength(0);
+    expect(screen.queryByText('Restore order')).toBeNull();
+    unmount();
+    renderWired(<SalesOrdersList initial={ok([], { tenantHasRows: true })} initialArchived rowLinks />);
+    expect(screen.getByText('No archived sales orders. Drafts that are deleted appear here and can be restored from here.')).toBeInTheDocument();
+  });
 });
 
 describe('/sales-orders — search (test 8, R14-2)', () => {
@@ -207,13 +221,14 @@ describe('/sales-orders — empty states (key 38)', () => {
   });
 
   // S-3: noneYet's final form; without canCreate no action is offered (the action is tested in sales-order-create.test.tsx).
-  it('a workspace with no order at all: noneYet (no action without canCreate); Archived: "No archived sales orders."', () => {
+  // S-6a: noneArchived's final form (UX F-3, the purchasing twin word for word).
+  it('a workspace with no order at all: noneYet (no action without canCreate); Archived: noneArchived (S-6a final form)', () => {
     const { unmount } = renderWired(<SalesOrdersList initial={ok([], { tenantHasRows: false })} rowLinks />);
     expect(screen.getByText('No sales orders yet. A sales order is what a customer asks you for: it appears here as a draft when someone creates it.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Create sales order' })).toBeNull();
     unmount();
     renderWired(<SalesOrdersList initial={ok([], { tenantHasRows: true })} initialArchived rowLinks />);
-    expect(screen.getByText('No archived sales orders.')).toBeInTheDocument();
+    expect(screen.getByText('No archived sales orders. Drafts that are deleted appear here and can be restored from here.')).toBeInTheDocument();
   });
 
   it('a search with no match names its segment and offers Clear search; the body shows only when the search does not start with SO-', async () => {

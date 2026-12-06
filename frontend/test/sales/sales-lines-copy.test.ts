@@ -123,7 +123,7 @@ describe('S-4b1 line copy reads as written', () => {
       "// Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).",
     );
     expect(lines).toContain(
-      '// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5). Every other refusal, and every served sentence that carries a quantity, is said in these words.',
+      '// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.',
     );
     // Sales S-5a (s5-fe-lead-design.md A-17; s5-ux-copy.md F-3): the rule line names Confirm order's contention as well as Cancel
     // order's, and the S-5 header line names both slices' keys (S-5b's forms replaced).
@@ -131,6 +131,10 @@ describe('S-4b1 line copy reads as written', () => {
       '// Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).',
     );
     expect(source).not.toContain('// Sales S-5: cancelling an order on its page');
+    // Sales S-6a (s6-ux-copy.md F-3): the rule line gains Restore order's contention, and the S-6a header line follows the S-5 one.
+    expect(lines).toContain(
+      "// Sales S-6a: restoring a deleted draft (RESTORE_SALES_ORDER; noneArchived's final form), from sales-wip/s6/s6-ux-copy.md (keys 38, 64–67).",
+    );
     expect(source).not.toContain('only three server sentences render');
   });
 });

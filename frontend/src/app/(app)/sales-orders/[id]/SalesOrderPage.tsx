@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { CancelSalesOrderDialog } from '@/components/sales/CancelSalesOrderDialog';
 import { ConfirmSalesOrderDialog } from '@/components/sales/ConfirmSalesOrderDialog';
+import { RestoreActions } from '@/components/records/RestoreActions';
 import { OrderHeaderForm } from '@/components/sales/OrderHeaderForm';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
@@ -13,9 +14,9 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
+import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, RESTORE_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { pageTitle } from '@/copy/shell';
-import type { SalesOrder } from '@/lib/api/sales';
+import { SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { heldKey } from '@/lib/bff/heldKey';
 import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
@@ -23,8 +24,8 @@ import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import type { ItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
-import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
-import { salesOrderCancel, salesOrderConfirm, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
+import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
+import { salesOrderCancel, salesOrderConfirm, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -41,7 +42,7 @@ import styles from './SalesOrder.module.css';
 // permissions alone (`fulfilAccess`: Ship, Pick list or none; the codes never reach this component) and this page shows it
 // only while the COMMITTED order is live and confirmed or partly shipped (S-5b D-4: a cancel hides it with no server render);
 // a plain primary click on it leaves the arrival target `order`, so the fulfil page offers the way back here (R14-3). A deleted draft shows the ST-9 banner
-// (no button until S-6) and the facts, and no note and no lines.
+// (with Restore order since S-6a, below) and the facts, and no note and no lines.
 //
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-2, D-10; s4a-ux-copy.md Revision 1 — FINAL F-A, F-E, F-F): a live
 // draft's page is its header editor (`OrderHeaderForm`) for a viewer the server found passing ORDER_EDIT_GATES on the first
@@ -85,6 +86,16 @@ import styles from './SalesOrder.module.css';
 // the dialog opened. The repeat-press flag (`confirmInterrupted`) is held HERE, like Cancel's: a status refusal whose re-read
 // shows the order confirmed or further on closes as a success (`after` or `afterMovedOn`, notes against the re-read) only
 // when an earlier press lost its answer.
+//
+// Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, D-2, with its "Final-check fixes applied"; s6-ux-copy.md
+// Revision 1 — FINAL F-4): a deleted draft's key-44 banner is the shared `RestoreActions`, with **Restore order** for a viewer
+// the server found passing RESTORE_GATES (`canRestore`, permission-only), no dialog. `salesOrderRestore` commits its re-read
+// (the order, its lines and units, a live draft's deleted lines); the banner then focuses the h1 and speaks the
+// after-sentence. Its wiring's `onRereadFailed` is `flushSync`'d, so key 45 mounts before that focus (M-F1). The refusal
+// sentences are chosen here by rule code from the committed order (D-5); only contention's served sentence passes. The
+// repeat-press flag (`restoreInterrupted`) is held HERE, like Cancel's and Confirm's, and captured before the press. D-2:
+// `canEdit` is permission-only; the editor's two loads are page state (`editLoads`, the props' on the first render only),
+// read again after a restore (`onRestored`) under `editGen`, which only a Restore press moves. Nothing refreshes the router.
 
 /** The first page of live customers, no search (every Change reads it afresh). */
 const FIRST_CUSTOMERS: PageRequest = { q: '', cursor: null };
@@ -115,8 +126,6 @@ export interface SalesOrderEdit {
   warehouses: SalesWarehouseChoicesLoad;
   /** The order's customer's shipping addresses, read on the server for the first render. */
   addresses: SalesShippingAddressesLoad;
-  /** Key 48's tail: the viewer may add an address (`CreateCustomerAddress` and `GetCustomer`). */
-  canAddAddress: boolean;
 }
 
 export interface SalesOrderPageProps {
@@ -135,15 +144,17 @@ export interface SalesOrderPageProps {
   /** The viewer may read the order's lines (ListSalesOrderLines): a re-read then reads them with the order. */
   canReadLines?: boolean;
   /**
-   * D-10: computed on the first render as a live draft plus `ORDER_EDIT_GATES.every(viewerMay)`. The editor shows while this
-   * holds and the COMMITTED order is a live draft.
+   * S-6a D-2: `ORDER_EDIT_GATES.every(viewerMay)` alone, decided on the server. The editor shows while this holds, its loads
+   * are held (`edit` on the first render, or read after a restore) and the COMMITTED order is a live draft.
    */
   canEdit?: boolean;
+  /** Key 48's tail, permission-only (S-6a D-2): the viewer may add an address (`CreateCustomerAddress` and `GetCustomer`). */
+  canAddAddress?: boolean;
   /** S-4b1: `LINE_ADD_GATES.every(viewerMay)`, decided on the server only. Add line shows while it holds, the committed order is a live draft and the lines shown are ok. */
   canAddLine?: boolean;
   /** S-4b1: `LINE_EDIT_GATES.every(viewerMay)`, decided on the server only (the same three conditions for the edit rows). */
   canEditLine?: boolean;
-  /** The editor's first-render loads; absent when `canEdit` is false. */
+  /** The editor's first-render loads, read on the server only for a live draft and `canEdit`; else null (read after a restore). */
   edit?: SalesOrderEdit | null;
   /** S-4b2: `LINE_DELETE_GATES.every(viewerMay)`, decided on the server only (the edit rows' three conditions). */
   canDeleteLine?: boolean;
@@ -155,6 +166,8 @@ export interface SalesOrderPageProps {
   canCancel?: boolean;
   /** S-5a: `CONFIRM_GATES.every(viewerMay)`, decided on the server only; Confirm order shows while the committed order is a live draft. */
   canConfirm?: boolean;
+  /** S-6a: `RESTORE_GATES.every(viewerMay)`, decided on the server only; Restore order shows in a deleted draft's banner. */
+  canRestore?: boolean;
 }
 
 interface Shown {
@@ -165,7 +178,7 @@ interface Shown {
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false }: SalesOrderPageProps) {
   const caller = useApiCaller();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
@@ -205,6 +218,15 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const confirmInterrupted = useRef<number | null>(null);
   // The status of the reading last committed, read at each Cancel order press (D-12: "the status before the press").
   const committedStatus = useRef(initial.status);
+  // S-6a: the reading last committed (the refusal sentences' names, `onRestored`'s customer), and whether it is deleted.
+  const committedOrder = useRef(initial);
+  const committedArchived = useRef(initial.archived_at !== null);
+  // S-6a: Restore order's repeat-press flag, held like Cancel's and Confirm's (the stamp at the lost answer, or null).
+  const restoreInterrupted = useRef<number | null>(null);
+  // S-6a D-2: the editor's loads, the props' on the first render only; set again only by `onRestored`'s reads.
+  const [editLoads, setEditLoads] = useState<SalesOrderEdit | null>(edit);
+  // S-6a H-1: moved only by a Restore press, so the reads of an older restore never land over a newer one's.
+  const editGen = useRef(0);
 
   const failed = useCallback((f: ReadFailure, asOf: number) => {
     if (asOf < committedAsOf.current) return;
@@ -225,8 +247,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       if (asOf < committedAsOf.current) return;
       committedAsOf.current = asOf;
       committedStatus.current = order.status;
+      committedOrder.current = order;
+      committedArchived.current = order.archived_at !== null;
       if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current) cancelInterrupted.current = null;
       if (confirmInterrupted.current !== null && asOf > confirmInterrupted.current) confirmInterrupted.current = null;
+      if (restoreInterrupted.current !== null && asOf > restoreInterrupted.current) restoreInterrupted.current = null;
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       setRereadError(null);
       if (committedEditable.current) setStaleRefusal(null);
@@ -527,9 +552,51 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     } else failed(r.kind, mine);
   };
 
+  // S-6a: Restore order (R1-4, the page's wrapper). The flag is read before the cut commits (which clears it); the cut's
+  // re-read failure mounts key 45 synchronously (M-F1). A refusal's sentence is chosen by rule from the committed order;
+  // the cut passes on only contention's served sentence, kept as it is. Returns at once: the banner speaks and focuses.
+  const restore = useCallback(async (): Promise<SalesOrderRestoreOutcome> => {
+    editGen.current += 1;
+    // A Restore press drops the editor's loads held so far (a page that loaded live keeps its first render's otherwise, which
+    // the header form would mount with); `onRestored` refills them for this press.
+    if (canEdit) setEditLoads(null);
+    const prior = restoreInterrupted.current !== null;
+    const r = await salesOrderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: (f, s) => flushSync(() => failed(f, s)), units: knownUnits, prior })();
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      restoreInterrupted.current = stamps.current;
+      return r;
+    }
+    restoreInterrupted.current = null;
+    if (r.kind !== 'refused') return r;
+    const o = committedOrder.current;
+    const n = o.order_number;
+    if (r.rule === SALES_ORDER_RESTORE_REFUSAL.warehouseArchived) return { ...r, message: RESTORE_SALES_ORDER.warehouseDeleted(n, o.warehouse.name) };
+    if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.customerArchived) return { ...r, message: RESTORE_SALES_ORDER.customerDeleted(n, o.customer.code, o.customer.name) };
+    if (r.rule === SALES_ORDER_RESTORE_REFUSAL.orderKeyHeld || r.rule === SALES_ORDER_RESTORE_REFUSAL.lineKeyHeld || r.rule === SALES_ORDER_RESTORE_REFUSAL.lineNumberTaken) return { ...r, message: RESTORE_SALES_ORDER.clashes(n) };
+    return r;
+  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, knownUnits, canEdit]);
+  // S-6a D-2 (H-1, L-F3): after a restore, for an editor holder, the editor's two loads are read again in the browser and
+  // set only while no newer Restore press, a reading that is no longer an editable draft, or another customer intervened.
+  // Each failure is that field's own load; nothing throws; never a router refresh.
+  const onRestored = useCallback(() => {
+    if (!canEdit) return;
+    const g = editGen.current;
+    const customerId = committedOrder.current.customer.id;
+    void (async () => {
+      const d = startDeadline(ACTION_DEADLINES_MS.reread);
+      try {
+        const warehouses = await loadSalesWarehouseChoices(readOf(caller), d.signal).catch((): SalesWarehouseChoicesLoad => ({ kind: 'server-error' }));
+        const addresses = await loadSalesShippingAddresses(readOf(caller), customerId, d.signal).catch((): SalesShippingAddressesLoad => ({ kind: 'server-error' }));
+        if (editGen.current === g && committedEditable.current && committedOrder.current.customer.id === customerId) setEditLoads({ warehouses, addresses });
+      } finally {
+        d.cancel();
+      }
+    })();
+  }, [canEdit, caller]);
+
   const order = shown.order;
   const liveDraft = order.archived_at === null && order.status === 'draft';
-  const editorShown = canEdit && edit !== null && liveDraft;
+  const editorShown = canEdit && editLoads !== null && liveDraft;
   // S-5a F-3: the line rows are editable (the lines section adds that the lines shown are ok, and reports only then).
   const lineEditShown = canEditLine && liveDraft;
   const addShown = canAddLine && liveDraft;
@@ -596,15 +663,24 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         </Banner>
       ) : null}
       {order.archived_at !== null ? (
-        <Banner
-          tone="neutral"
-          heading={
-            <>
-              {SALES_ORDER_PAGE.deletedBefore}
-              <DateTime value={order.archived_at} form="date" timeZone={timeZone} />
-              {SALES_ORDER_PAGE.deletedAfter}
-            </>
-          }
+        <RestoreActions
+          archivedAt={order.archived_at}
+          copy={{
+            archivedBefore: SALES_ORDER_PAGE.deletedBefore,
+            archivedAfter: SALES_ORDER_PAGE.deletedAfter,
+            action: RESTORE_SALES_ORDER.action,
+            after: (r) => RESTORE_SALES_ORDER.after(r.number, r.deletedLines),
+            alreadyLive: (r) => RESTORE_SALES_ORDER.alreadyRestored(r.number),
+            interrupted: RESTORE_SALES_ORDER.interrupted(order.order_number),
+            forbidden: SALES_FORBIDDEN,
+          }}
+          canRestore={canRestore}
+          restore={restore}
+          restoreCode={gateCode('RestoreSalesOrder')}
+          timeZone={timeZone}
+          announce={announce}
+          fallbackFocusRef={h1}
+          onRestored={onRestored}
         />
       ) : null}
       {editorShown ? (
@@ -612,9 +688,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           order={order}
           customer={customer}
           warehouse={warehouse}
-          warehouses={edit.warehouses}
-          addresses={edit.addresses}
-          canAddAddress={edit.canAddAddress}
+          warehouses={editLoads.warehouses}
+          addresses={editLoads.addresses}
+          canAddAddress={canAddAddress}
           readCustomers={readCustomers}
           customerList={(load, onChoose) => <CustomerChoiceList initial={load} onChoose={onChoose} headingId={CHOICES_HEADING_ID} />}
           readAddresses={readAddresses}

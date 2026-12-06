@@ -743,6 +743,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.delete'],
     },
   },
+  RestoreSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/restoration',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.delete'],
+    },
+  },
   RestoreSalesOrderLine: {
     method: 'POST',
     template: '/api/v1/sales-orders/{id}/lines/{lineId}/restoration',

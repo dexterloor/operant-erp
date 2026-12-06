@@ -71,6 +71,7 @@
   "RestorePurchaseOrder",
   "RestorePurchaseOrderLine",
   "RestoreRole",
+  "RestoreSalesOrder",
   "RestoreSalesOrderLine",
   "RestoreStorageLocation",
   "RestoreSupplier",

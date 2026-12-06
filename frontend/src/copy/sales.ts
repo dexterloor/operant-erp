@@ -13,10 +13,11 @@
 // sales-wip/s4a/s4a-ux-copy.md Revision 1 — FINAL (keys 45, 53–55, the currency warning L-13 / PO P-1).
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
 // Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).
+// Sales S-6a: restoring a deleted draft (RESTORE_SALES_ORDER; noneArchived's final form), from sales-wip/s6/s6-ux-copy.md (keys 38, 64–67).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -274,13 +275,13 @@ export const SALES_ORDERS_LIST = {
   /** `newOrder` (the live header's link) · `createOrder` (the `noneYet` and `emptyDraft` action); both only with the full create gate set, live view only. */
   newOrder: 'New sales order',
   createOrder: 'Create sales order',
-  /** Key 38: each segment's empty state with no search. `noneArchived` is S-2's form (S-6 extends it). */
+  /** Key 38: each segment's empty state with no search. `noneArchived` is the final form from S-6a (the purchasing twin). */
   emptyOpen: "No open sales orders. Open orders are confirmed orders that haven't been shipped in full or cancelled.",
   /** Key 38 `emptyDraft`, S-5 form (Confirm order ships on the order page). Action `createOrder`. */
   emptyDraft: "No drafts. A new sales order stays a draft until it's confirmed.",
   emptyFulfilled: 'No orders have been shipped in full yet.',
   emptyCancelled: 'No cancelled orders.',
-  noneArchived: 'No archived sales orders.',
+  noneArchived: 'No archived sales orders. Drafts that are deleted appear here and can be restored from here.',
   /** Key 38: a search with no match names its segment (the search is sent with it); `{q}` is the search as sent. */
   noMatch: (q: string, segment: string) => `No ${segmentWord(segment)} order's number starts with “${q}”.`,
   noArchivedMatch: (q: string) => `No archived order's number starts with “${q}”.`,
@@ -347,7 +348,7 @@ export const SALES_ORDER_PAGE = {
    */
   ship: 'Ship',
   pickList: 'Pick list',
-  /** Key 44: the ST-9 banner on a deleted draft, "This draft was deleted on {date}." (DT-1). No button until S-6. */
+  /** Key 44: the ST-9 banner on a deleted draft, "This draft was deleted on {date}." (DT-1). Its action is RESTORE_SALES_ORDER.action (S-6a). */
   deletedBefore: 'This draft was deleted on ',
   deletedAfter: '.',
   /** Key 53 `save` · `saveNothing` (Save's visible reason while nothing differs) · `saved(number)` (the page's status region, focus on the h1). */
@@ -731,4 +732,26 @@ export const CANCEL_SALES_ORDER = {
   shippedInFull: (number: string) => `${number} was shipped in full meanwhile, so there's nothing left to cancel.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
   interrupted: (number: string) => `We can't tell whether ${number} was cancelled. Press Cancel order to try again.`,
+} as const;
+
+/** `RESTORE_SALES_ORDER` (keys 64–67; S-6a): Restore order in a deleted draft's banner, no dialog (RestoreActions). Heading on a refusal: NOT_RESTORED. */
+export const RESTORE_SALES_ORDER = {
+  action: 'Restore order',
+  /**
+   * deletedLines: the count in the Deleted lines reading the committed re-read shows this viewer (a RestoreSalesOrderLine holder,
+   * live draft, reading ok); null when there is no such reading. Also the repeat-press success path (flag set, 409 is_not_archived, re-read live).
+   */
+  after: (number: string, deletedLines: number | null) =>
+    deletedLines === null
+      ? `${number} was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted.`
+      : deletedLines > 0
+        ? `${number} was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted: they can be restored from Deleted lines.`
+        : `${number} was restored as a draft, with the lines it had when it was deleted.`,
+  /** 409 is_not_archived, re-read live, no earlier lost answer to Restore on this page. */
+  alreadyRestored: (number: string) => `${number} was already restored.`,
+  interrupted: (number: string) => `We can't tell whether ${number} was restored. Press Restore order to try again.`,
+  /** Keys 65–67: by rule code, built by the page from the committed order (reconcile row 11). No promise (RED L-4). */
+  warehouseDeleted: (number: string, warehouse: string) => `${number} can't be restored while its warehouse, ${warehouse}, is deleted: ${warehouse} has to be restored first.`,
+  customerDeleted: (number: string, code: string, name: string) => `${number} can't be restored while its customer, ${salesCustomerRef(code, name)}, is deleted: that customer has to be restored first.`,
+  clashes: (number: string) => `${number} can't be restored, because an order or line created since it was deleted clashes with it. Nothing was changed.`,
 } as const;

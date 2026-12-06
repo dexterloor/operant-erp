@@ -160,3 +160,38 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
     expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");
   });
 });
+
+// Sales S-6a T-A23 (s6-fe-lead-design.md Revision 1 — FINAL R1-9; s6-ux-copy.md F-3, F-5): every RESTORE_SALES_ORDER member
+// byte for byte (the three `after` forms included), and no string it produces speaks of stock set aside or says "available".
+// T-A41's three `after` forms are pinned here too (null, 0, 2).
+describe('sales S-6a T-A23 — Restore order reads as UX wrote it, and says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const R = SALES.RESTORE_SALES_ORDER;
+
+  it('the S-6a keys read as written (UX F-3 keys 64–67), all 7 members', () => {
+    expect(R.action).toBe('Restore order');
+    expect(R.after('SO-000123', null)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted.');
+    expect(R.after('SO-000123', 2)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted: they can be restored from Deleted lines.');
+    expect(R.after('SO-000123', 0)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted.');
+    expect(R.alreadyRestored('SO-000123')).toBe('SO-000123 was already restored.');
+    expect(R.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was restored. Press Restore order to try again.");
+    expect(R.warehouseDeleted('SO-000123', 'North')).toBe("SO-000123 can't be restored while its warehouse, North, is deleted: North has to be restored first.");
+    expect(R.customerDeleted('SO-000123', 'NW-01', 'Northwind')).toBe("SO-000123 can't be restored while its customer, NW-01 — Northwind, is deleted: that customer has to be restored first.");
+    expect(R.clashes('SO-000123')).toBe("SO-000123 can't be restored, because an order or line created since it was deleted clashes with it. Nothing was changed.");
+    expect(Object.keys(R)).toHaveLength(7);
+    expect(SALES.SALES_ORDERS_LIST.noneArchived).toBe('No archived sales orders. Drafts that are deleted appear here and can be restored from here.');
+    expect(SALES.SALES_ORDER_PAGE.deletedBefore + '4 Mar 2026' + SALES.SALES_ORDER_PAGE.deletedAfter).toBe('This draft was deleted on 4 Mar 2026.');
+  });
+
+  it('every RESTORE_SALES_ORDER string is clean (walker not vacuous; the three after forms walked)', () => {
+    const all = [...strings(R), R.after('S1', null), R.after('S1', 0), R.after('S1', 2)];
+    expect(all.length).toBeGreaterThanOrEqual(9);
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 was restored as a draft; its stock is reserved again.')).toBe(true);
+    expect(banned('2 available')).toBe(true);
+  });
+});

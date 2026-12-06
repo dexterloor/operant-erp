@@ -1,5 +1,5 @@
 import type { PickList, SalesOrder, SalesOrderLine, UpdateSalesOrderInput } from '../api/sales';
-import type { Forbidden, NotFound, ServerError, SessionEnded, Unreachable } from '../results';
+import type { Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
 // write, nothing kept between calls.
@@ -396,3 +396,33 @@ export type SalesOrderConfirmAction = () => Promise<SalesOrderConfirmResult>;
  * `refused` with its sentence and whether it is final (Go back only). `forbidden` and an interrupted request keep Confirm order.
  */
 export type SalesOrderConfirmDialogResult = { kind: 'confirmed' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+
+// ---- Sales S-6a: Restore order on a deleted draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, with its
+// "Final-check fixes applied"; s6-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Restore order's gate set, decided on the server as `RESTORE_GATES.every(viewerMay)` only (permission-only, the code
+ * `sales_order.delete`); the browser adds the committed state (a deleted draft), and the shared banner shows no button without it.
+ */
+export const RESTORE_GATES = ['RestoreSalesOrder'] as const;
+
+/**
+ * What the after-sentence needs (the shared banner's payload): the order number and, for a viewer shown Deleted lines, how
+ * many lines that reading holds (a Restore line holder, a live draft, the reading ok); `null` when there is no such reading.
+ */
+export interface SalesOrderRestored {
+  number: string;
+  deletedLines: number | null;
+}
+
+/**
+ * What `salesOrderRestore` answers (R1-4), in the shared banner's kinds. `restored`: a 200, after the stamped re-read was
+ * committed (or the 200 body with a lines read for it); also a 409 "not archived" whose re-read reads live when an earlier
+ * press on this page lost its answer. `already-live`: any other refusal whose re-read reads live (its message is always
+ * empty: the family's own sentence is spoken). `refused`: the order is still deleted, or its re-read failed; its served
+ * message is never passed on, except contention's (the page builds the sentence by rule). 403, 404 and a lost answer as answered.
+ */
+export type SalesOrderRestoreOutcome = RestoreResult<SalesOrderRestored>;
+
+/** Restore order (no body). */
+export type SalesOrderRestoreAction = () => Promise<SalesOrderRestoreOutcome>;

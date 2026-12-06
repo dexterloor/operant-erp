@@ -316,8 +316,10 @@ describe('S-2c — the order page title', () => {
 });
 
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10 L-4; s4a-ux-copy.md F-A, T-1, T-2, T-32, T-33): the server
-// computes `canEdit` on the first render (a live draft and ORDER_EDIT_GATES.every(viewerMay)), and only then reads the
-// editor's two loads, AFTER the lines and units: the live warehouses, then the order's customer's shipping addresses.
+// computes `canEdit` on the first render and reads the editor's two loads, AFTER the lines and units: the live warehouses, then
+// the order's customer's shipping addresses. Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3 D-2, R1-9 T-A37, T-A38;
+// FE-R20): `canEdit` is now ORDER_EDIT_GATES alone and `canAddAddress` its own permission-only prop, so S-4a's T-2/T-32 and
+// T-1's `canAddAddress` assertion moved on purpose (the reads still run only for a live draft).
 describe('S-4a — the editor’s server half (canEdit, the two editor reads)', () => {
   const editAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
     if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
@@ -329,12 +331,11 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
   it('T-1 — a live draft and all four gates: canEdit, and the editor reads run after the lines and units, warehouses first (mut: read before the lines → red)', async () => {
     v.answer = editAnswer(draftOrder());
     const el = await route(codesOf('owner'));
-    const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string }; canAddAddress: boolean } | null; canReadLines: boolean };
+    const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string } } | null; canReadLines: boolean };
     expect(props.canEdit).toBe(true);
     expect(props.canReadLines).toBe(true);
     expect(props.edit!.warehouses.kind).toBe('ok');
     expect(props.edit!.addresses.kind).toBe('ok');
-    expect(props.edit!.canAddAddress).toBe(true);
     const order_ = v.recorded.map((r) => r.op);
     expect(order_.slice(-2)).toEqual(['ListWarehouses', 'ListCustomerAddresses']);
     expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('GetItem'));
@@ -355,13 +356,37 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     }
   });
 
-  it('T-2/T-32 — a confirmed order or a deleted draft: no editor and no editor read, whatever the viewer holds (mut: read unconditionally → red)', async () => {
+  it('T-A37 (S-4a T-2/T-32 moved, D-2) — canEdit is ORDER_EDIT_GATES alone: a confirmed order and a deleted draft get canEdit true, edit null and no editor read (mut: re-add the status half → red)', async () => {
     for (const o of [order({ status: 'confirmed' }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })]) {
       v.recorded = [];
       v.answer = editAnswer(o);
       const el = await route(codesOf('owner'));
-      expect((el.props as { canEdit: boolean }).canEdit).toBe(false);
+      expect((el.props as { canEdit: boolean }).canEdit).toBe(true);
+      expect((el.props as { edit: unknown }).edit).toBeNull();
       expect(ops().has('ListWarehouses') || ops().has('ListCustomerAddresses')).toBe(false);
+    }
+  });
+
+  it('T-A38 (S-4a T-1’s canAddAddress moved) — canAddAddress is permission-only, its own prop, present on a deleted draft (mut: compute it inside edit only → red)', async () => {
+    const deleted = order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' });
+    for (const o of [draftOrder(), deleted]) {
+      v.recorded = [];
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner'))).props).toEqual(expect.objectContaining({ canAddAddress: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== gateCode('CreateCustomerAddress')))).props).toEqual(expect.objectContaining({ canAddAddress: false }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== gateCode('GetCustomer')))).props).toEqual(expect.objectContaining({ canAddAddress: false }));
+    }
+  });
+
+  it('T-A2 (server half) — canRestore is RESTORE_GATES alone: a sales_order.delete holder gets it on any order; a view-only seat does not', async () => {
+    expect(gateCode('RestoreSalesOrder')).toBe('sales_order.delete');
+    for (const o of [order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }), order()]) {
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('sales_rep'))).props).toEqual(expect.objectContaining({ canRestore: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== 'sales_order.delete'))).props).toEqual(expect.objectContaining({ canRestore: false }));
     }
   });
 

@@ -20,7 +20,7 @@ import { SalesOrdersDenied } from './SalesOrderStates';
 // `/sales-orders`'s list (sales S-2; sales-plan.md §2.3; s2-ux-copy.md Revision 1 — FINAL §2; b4-architecture.md Revision 8
 // R8-1, Revision 10 R10-1, Revision 14 R14-2, R14-5). Paged and searched by the server, one live segment at a time — Open
 // (the default) · Draft · Fully shipped · Cancelled, sent as `status` — or the Archived view (`archived=true`, no
-// `status`; Restore arrives with S-6). The segment and the view live in the address (`useSegmentAddress`), never a cursor
+// `status`; no row action: a row opens the order page, whose banner offers Restore order, S-6a). The segment and the view live in the address (`useSegmentAddress`), never a cursor
 // or `q`. The search is sent trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`). No sort control (D-5): each
 // view's served order, named by its caption. The total goes through `renderMoney` only (R14-5). A row's order number is a
 // link only when the server said the viewer may open the order page (`rowLinks`, ORDER_GATES); otherwise it is plain text.

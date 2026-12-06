@@ -98,7 +98,7 @@ const addressReads = (calls: Recorded[]) => gets(calls).filter((c) => /\/bff\/ap
 const describedBy = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
 
 const show = (o: SalesOrder = draft(), edit: Partial<SalesOrderEdit> = {}, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false, ...edit }} {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, ...edit }} {...over} />);
 
 /** Opens the dialog (its first read answered by the queue) and chooses `code`. */
 async function choose(u: ReturnType<typeof userEvent.setup>, code: string) {
@@ -190,7 +190,7 @@ describe('S-4a — Ship to with the customer unchanged (F-B, D-8)', () => {
     expect(describedBy(shipTo()).join(' ')).toContain(NEW_SALES_ORDER.shippingAddressesWhere);
     expect(screen.queryByRole('link', { name: NEW_SALES_ORDER.addShippingAddress })).toBeNull();
     unmount();
-    show(draft(), { addresses: { kind: 'ok', addresses: [] }, canAddAddress: true });
+    show(draft(), { addresses: { kind: 'ok', addresses: [] } }, { canAddAddress: true });
     expect(screen.getByRole('link', { name: NEW_SALES_ORDER.addShippingAddress })).toHaveAttribute('href', `/customers/${NW_ID}`);
   });
 
@@ -855,7 +855,7 @@ describe('S-4a — committed state (D-10)', () => {
     rerender(
       <TooltipProvider>
         <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, canAddAddress: false }} />
+          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN }} />
         </BffProvider>
       </TooltipProvider>,
     );
