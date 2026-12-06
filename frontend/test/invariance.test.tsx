@@ -92,6 +92,8 @@ function renamedRun(): Run {
   const sod = new Map(ids.map((id) => [id, `Q-${randomCode(used).replace('.', '')}`]));
   return {
     role: { ...CUSTOM_ROLE, permission_codes: CUSTOM_ROLE.permission_codes.map((c) => map.get(c)!) },
+    // Each item keeps its own served `margin_side` under its renamed code (fe-mergeback-red.md L-4): a side, and so the box's
+    // margin tag, follows the served item, never the code string, so the snapshot's `tag` must come out identical too.
     permissions: PERMISSIONS.map((p) => ({ ...p, code: map.get(p.code)!, sod_rows: p.sod_rows.map((r) => ({ ...r, id: sod.get(r.id)! })) })),
     nameToCode: new Map(PERMISSIONS.map((p) => [p.description, p.code])),
   };
@@ -107,14 +109,16 @@ function snapshot(run: Run) {
     const leftOut = [...run.nameToCode.entries()].filter(([name]) => line.includes(name)).map(([, code]) => code).sort();
     return { heading, group: nameOf(groupBox), state: groupBox.indeterminate ? 'mixed' : groupBox.checked, leftOut, lineEmpty: line === '' };
   });
-  const boxes: Record<string, { checked: boolean; disabled: boolean; reasons: number; markers: number }> = {};
+  const boxes: Record<string, { checked: boolean; disabled: boolean; reasons: number; markers: number; tag: string }> = {};
   for (const input of document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
     const code = run.nameToCode.get(nameOf(input));
     if (code === undefined) continue; // a group box
     const ids = (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
     const reasons = ids.filter((id) => /^Can't be in the same role as /.test(document.getElementById(id)?.textContent ?? '')).length;
     const markers = input.closest('li')?.querySelectorAll('[id$="-m0"], [id$="-m1"]').length ?? 0;
-    boxes[code] = { checked: input.checked, disabled: input.getAttribute('aria-disabled') === 'true', reasons, markers };
+    // BK-7: the box's margin tag, the describing element whose id ends `-side` ('' when the box has none).
+    const tag = ids.map((id) => document.getElementById(id)).find((el) => el?.id.endsWith('-side'))?.textContent ?? '';
+    boxes[code] = { checked: input.checked, disabled: input.getAttribute('aria-disabled') === 'true', reasons, markers, tag };
   }
   expect(Object.keys(boxes)).toHaveLength(PERMISSIONS.length);
   expect(groups).toHaveLength(MODULE_HEADINGS.length);
@@ -143,6 +147,7 @@ describe('invariance — the checklist decides nothing from a permission code (R
     warn.mockRestore();
     expect(b).toEqual(a);
     expect(Object.values(a[0]!.boxes).some((x) => x.markers > 0)).toBe(true);
+    expect(Object.values(a[0]!.boxes).some((x) => x.tag !== '')).toBe(true); // BK-7: some box carries a margin tag
     // Non-vacuous: the script reaches refused boxes, reason lines, a Left-out set and a mixed group.
     expect(a[0]!.groups.some((g) => g.state === 'mixed')).toBe(true);
     expect(Object.values(a[0]!.boxes).some((x) => x.disabled && x.reasons > 0)).toBe(true);

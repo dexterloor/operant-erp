@@ -57,9 +57,9 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'supplier.create': { label: 'Create suppliers' },
   'supplier.edit': { label: 'Edit suppliers' },
   'supplier.delete': { label: 'Delete and restore suppliers' },
-  'supplier_product.view': { label: 'View supplier catalogues, including what goods cost' },
+  'supplier_product.view': { label: 'View supplier catalogues' },
   'supplier_product.edit': { label: 'Edit supplier catalogues' },
-  'purchase_order.view': { label: 'View purchase orders, including what goods cost' },
+  'purchase_order.view': { label: 'View purchase orders' },
   'purchase_order.create': { label: 'Create purchase orders' },
   'purchase_order.edit': { label: 'Edit draft purchase orders' },
   'purchase_order.delete': { label: 'Delete and restore draft purchase orders' },
@@ -102,6 +102,18 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'ai_assistant.use': { label: 'Use the assistant' },
   'tenant_settings.view': { label: 'View workspace settings' },
   'tenant_settings.edit': { label: 'Edit workspace settings, and count as an owner', help: "Anyone with this counts as an owner. Wherever they also have the permission for an action, they get an owner's exceptions: for example confirming role proposals, approving their own purchase orders, or releasing held stock. Only an owner can give, change or restore a role with this, and only an owner can switch off or delete someone who has it." },
+};
+
+/**
+ * The per-box margin tag (BK-7; docs/design/bk7-bk36/confirms.md U-3, U-4): the served side of ONE permission, as plain
+ * secondary text on its box's row. A side of `none` shows no tag, so it has no sentence here. A tag is a label, never the
+ * warning: it does not say "margin", "can" or "risk", and the role's warning stays `CHECKLIST.margin`, shown only from the
+ * served `margin_exposure` (whose every-`.view` exemption no set of tags can express). The two "including what goods
+ * cost" label suffixes were dropped in the same commit (U-4).
+ */
+export const MARGIN_TAGS: Readonly<Record<'cost' | 'sale', string>> = {
+  cost: 'Shows what goods cost',
+  sale: 'Shows what goods sell for',
 };
 
 /** R4-1 "Checklist page" + round-6 §2b + R4-4 L-7, L-10. */

@@ -77,7 +77,7 @@ const conflict = () => problem(409, 'idempotency-key-conflict', { detail: 'This 
 const invalid = (...errors: { pointer: string; code: string }[]) => problem(422, 'validation-failed', { errors: errors.map((e) => ({ ...e, message: 'served words' })) });
 
 const show = (over: Partial<SalesOrderPageProps> = {}) =>
-  renderWired(<SalesOrderPage order={draft()} lines={OK_LINES} fulfilLink={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canAddLine canEditLine {...over} />);
+  renderWired(<SalesOrderPage order={draft()} lines={OK_LINES} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canAddLine canEditLine {...over} />);
 
 const posts = (calls: Recorded[]) => calls.filter((c) => c.method === 'POST');
 const patches = (calls: Recorded[]) => calls.filter((c) => c.method === 'PATCH');
@@ -99,7 +99,6 @@ const NORTH_ID = 'c1b2c3d4-0000-4000-8000-0000000000d2';
 const EDIT: SalesOrderEdit = {
   warehouses: { kind: 'ok', warehouses: [{ id: MAIN_ID, code: 'MAIN', name: 'Main warehouse' }, { id: NORTH_ID, code: 'NTH', name: 'North' }] },
   addresses: { kind: 'ok', addresses: [{ id: '9d1e2f30-0000-4000-8000-00000000d001', kind: 'shipping', line: '1 High Street', city: 'Leeds', postal_code: 'LS1 1AA', country_code: 'GB' }] },
-  canAddAddress: false,
 };
 /** The page with the header editor too (the header Save runs outside lineWrites). */
 const showEditor = () => show({ canEdit: true, edit: EDIT });

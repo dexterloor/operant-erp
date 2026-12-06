@@ -63,6 +63,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.assign'],
     },
   },
+  CancelSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/cancellation',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.cancel'],
+    },
+  },
   ConfirmRoleGrantProposal: {
     method: 'POST',
     template: '/api/v1/role-grant-proposals/{id}/confirmation',
@@ -71,6 +81,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['role.assign'],
+    },
+  },
+  ConfirmSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/confirmation',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.confirm'],
     },
   },
   CreateCustomer: {
@@ -281,6 +301,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['purchase_order.edit'],
+    },
+  },
+  DeleteSalesOrder: {
+    method: 'DELETE',
+    template: '/api/v1/sales-orders/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.delete'],
     },
   },
   DeleteSalesOrderLine: {
@@ -723,6 +753,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['role.delete'],
     },
   },
+  RestoreSalesOrder: {
+    method: 'POST',
+    template: '/api/v1/sales-orders/{id}/restoration',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_order.delete'],
+    },
+  },
   RestoreSalesOrderLine: {
     method: 'POST',
     template: '/api/v1/sales-orders/{id}/lines/{lineId}/restoration',
@@ -1014,6 +1054,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],
   RoleReference: ['id', 'name'],
   SalesOrder: ['archived_at', 'created_by', 'currency_code', 'customer', 'id', 'order_number', 'ordered_at', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'total_amount', 'warehouse'],
+  'SalesOrder.CancelSalesOrderInput': ['reason'],
   'SalesOrder.CreateSalesOrderInput': ['currency_code', 'customer_id', 'lines', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.CreateSalesOrderInput.lines[]': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['customer_id', 'ship_to_address_id', 'warehouse_id'],

@@ -80,3 +80,9 @@
   gap: var(--space-3);
   min-width: 0;
 }
+
+/* S-5b: Cancel order's Reason box, a full row above its two buttons (the purchasing `.dialogField` twin). */
+.dialogField {
+  flex: 1 1 100%;
+  min-width: 0;
+}

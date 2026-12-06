@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/lib/api/permissions';
 import type { Role } from '@/lib/api/roles';
-import { MODULE_HEADINGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { MARGIN_TAGS, MODULE_HEADINGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { wireEnum } from '@/lib/bff/surface';
 import { CUSTOM_ROLE, MARGIN_ROLE, OWNER_ROLE, PERMISSIONS, PURCHASING_MANAGER_ROLE, SAVE_REFUSALS, UNLABELLED_PERMISSION } from '@/components/preview/fixtures/permissions';
 import { ChecklistHarness } from './harness';
 
@@ -97,10 +98,10 @@ describe('PermissionChecklist — separation of duty from served sod_rows', () =
     const approve = box('Approve and place purchase orders');
     expect(approve).toHaveAttribute('aria-disabled', 'true');
     expect(approve).toHaveAccessibleDescription(
-    "SoD-1 SoD-2 Can't be in the same role as Create purchase orders: one person could then raise purchase orders and also approve or cancel them (SoD-1).",
+    "Shows what goods cost SoD-1 SoD-2 Can't be in the same role as Create purchase orders: one person could then raise purchase orders and also approve or cancel them (SoD-1).",
     );
     expect(box('Record and reverse payments')).toHaveAccessibleDescription(
-      "SoD-3 Can't be in the same role as Issue invoices: one person could then issue invoices and also record their payment, void them or credit them (SoD-3).",
+      "Shows what goods sell for SoD-3 Can't be in the same role as Issue invoices: one person could then issue invoices and also record their payment, void them or credit them (SoD-3).",
     );
     await userEvent.setup().click(approve);
     expect(approve).not.toBeChecked();
@@ -178,7 +179,7 @@ describe('PermissionChecklist — built-in and read-only', () => {
     }
     expect(box('Approve and place purchase orders')).toBeChecked();
     expect(box('Create purchase orders')).toBeChecked();
-    expect(box('Approve and place purchase orders')).toHaveAccessibleDescription("SoD-1 SoD-2 Built-in role. It can't be changed or deleted.");
+    expect(box('Approve and place purchase orders')).toHaveAccessibleDescription("Shows what goods cost SoD-1 SoD-2 Built-in role. It can't be changed or deleted.");
     expect(screen.queryByText(/Can't be in the same role/)).toBeNull();
     const user = userEvent.setup();
     await user.click(box('Approve and place purchase orders'));
@@ -198,7 +199,18 @@ describe('PermissionChecklist — built-in and read-only', () => {
   it('without role.edit no box is offered: each group lists the role\'s permissions', () => {
     render(<ChecklistHarness role={CUSTOM_ROLE} canEdit={false} />);
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    expect(within(groupOf('Purchasing')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['View purchase orders, including what goods cost', 'Create purchase orders']);
+    // Label and BK-7 tag read separately (the tag is its own span, never joined into the label string; N-BK7-1).
+    const row = (li: HTMLElement) => ({ label: li.firstChild?.textContent, tag: li.querySelector('span')?.textContent?.trim() ?? null });
+    expect(within(groupOf('Purchasing')).getAllByRole('listitem').map(row)).toEqual([
+      { label: 'View purchase orders', tag: 'Shows what goods cost' },
+      { label: 'Create purchase orders', tag: 'Shows what goods cost' },
+    ]);
+    expect(within(groupOf('Sales')).getAllByRole('listitem').map(row)).toEqual([
+      { label: 'View invoices and credit notes', tag: 'Shows what goods sell for' },
+      { label: 'Issue invoices', tag: 'Shows what goods sell for' },
+    ]);
+    // A `none` code has no tag.
+    expect(within(groupOf('Inventory')).getAllByRole('listitem').map(row)).toEqual([{ label: 'View items', tag: null }]);
     // The after-save region is mounted in every mode (restore-role-design.md R1 M-5: a restore turns this list editable
     // without a new node), and stays empty while nothing can be saved.
     expect(savedRegion()).toHaveTextContent('');
@@ -512,5 +524,95 @@ describe('PermissionChecklist — R-15, the report after a save', () => {
       v.unmount();
     }
     expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+// BK-7: the per-box margin tag from the served `margin_side` (docs/design/bk7-bk36/confirms.md U-3, U-4; recommendation.md
+// Revision 1 FINAL item 10). Plain secondary text on the box's row after the label, read as the box's description, never as
+// part of its name. It is a label, never the warning: the banner still follows only the served `margin_exposure`.
+describe('PermissionChecklist — the margin tag (BK-7)', () => {
+  const COST = 'Shows what goods cost';
+  const SALE = 'Shows what goods sell for';
+  const codeOfLabel = new Map(Object.entries(PERMISSION_LABELS).map(([code, l]) => [l.label, code]));
+  const sideOf = new Map(PERMISSIONS.map((p) => [p.code, p.margin_side]));
+
+  it('the two sentences, word for word, cover exactly the served sides other than none', () => {
+    expect(MARGIN_TAGS).toEqual({ cost: COST, sale: SALE });
+    expect(Object.keys(MARGIN_TAGS).sort()).toEqual(wireEnum('Permission', 'margin_side').filter((s) => s !== 'none').sort());
+  });
+
+  it('every box: its name is its label alone; a cost or sale box is described first by its tag, a none box has no tag', () => {
+    render(<ChecklistHarness role={CUSTOM_ROLE} />);
+    const seen = { cost: 0, sale: 0, none: 0 };
+    const boxes = screen.getAllByRole('checkbox', { name: (n) => !n.startsWith('All ') });
+    expect(boxes).toHaveLength(PERMISSIONS.length);
+    for (const b of boxes) {
+      const name = b.closest('label')!.textContent!;
+      const code = codeOfLabel.get(name)!;
+      const side = sideOf.get(code)!;
+      expect(b, code).toHaveAccessibleName(PERMISSION_LABELS[code]!.label);
+      seen[side] += 1;
+      if (side === 'none') expect(b, code).not.toHaveAccessibleDescription(/Shows what goods/);
+      else expect(b, code).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`^${side === 'cost' ? COST : SALE}( |$)`)));
+    }
+    // Not an empty domain: the fixture's sides as served (8 cost, 12 sale; fe-mergeback-red.md item 1).
+    expect(seen).toEqual({ cost: 8, sale: 12, none: PERMISSIONS.length - 20 });
+  });
+
+  it('the tag is plain text on the box row after the label: no icon, no alert or status role, inside no label', () => {
+    render(<ChecklistHarness role={CUSTOM_ROLE} />);
+    const tags = [...screen.getAllByText(COST), ...screen.getAllByText(SALE)];
+    expect(tags).toHaveLength(20);
+    for (const t of tags) {
+      expect(t.tagName).toBe('SPAN');
+      expect(t.children).toHaveLength(0);
+      expect(t.closest('label')).toBeNull();
+      expect(t.closest('[role="alert"], [role="status"], [aria-live]')).toBeNull();
+      // After the box's label in the same row.
+      const row = t.closest('li')!;
+      const label = row.querySelector('label')!;
+      expect(label.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(box('View purchase orders')).toHaveAccessibleDescription(COST);
+    expect(box('View invoices and credit notes')).toHaveAccessibleDescription(SALE);
+    expect(box('View customers')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('the every-.view exemption: a role holding every view code is tagged on both sides and served false, so no banner (U-4)', () => {
+    // OWNER_ROLE holds the whole catalogue; MarginExposure::of() answers false for it (MarginExposure.php: every catalogue
+    // view code held), a state the server really serves. Both sides are tagged and ticked, and the page shows no banner.
+    render(<ChecklistHarness role={OWNER_ROLE} />);
+    expect(box('View purchase orders')).toBeChecked();
+    expect(box('View purchase orders')).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`^${COST} `)));
+    expect(box('View invoices and credit notes')).toBeChecked();
+    expect(box('View invoices and credit notes')).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`^${SALE} `)));
+    expect(screen.queryByText(MARGIN)).toBeNull();
+  });
+
+  it('the banner follows the served flag, never the tags: tagged boxes on both sides ticked with a served false show none, before or after a save', async () => {
+    // A counterfactual, like the served-true case below: CUSTOM_ROLE holds purchase_order.view (cost) and invoice.view
+    // (sale). Its `margin_exposure: false` is a TEST CHOICE, not the served answer (the server would serve true: it holds a
+    // cost and a sale source and not every view code; tag-commit-red.md M-1). The point is only that tags never raise it.
+    render(<ChecklistHarness role={CUSTOM_ROLE} />);
+    expect(box('View purchase orders')).toBeChecked();
+    expect(box('View invoices and credit notes')).toBeChecked();
+    expect(screen.queryByText(MARGIN)).toBeNull();
+    const user = userEvent.setup();
+    await user.click(box('View supplier catalogues'));
+    await save(user);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    expect(savedRegion().textContent).toBe(SAVED);
+    expect(screen.queryByText(MARGIN)).toBeNull();
+  });
+
+  it('no tagged box held, served margin_exposure true: the banner shows (it follows the served flag, not the tags)', () => {
+    render(<ChecklistHarness role={role(['customer.view'], { margin_exposure: true })} />);
+    expect(screen.getByText(MARGIN)).toBeInTheDocument();
+  });
+
+  it('a built-in role keeps the tag as the first description, before the built-in line', () => {
+    render(<ChecklistHarness role={OWNER_ROLE} />);
+    expect(box('View purchase orders')).toHaveAccessibleDescription(`${COST} Built-in role. It can't be changed or deleted.`);
+    expect(box('Issue invoices')).toHaveAccessibleDescription(`${SALE} SoD-3 SoD-4 Built-in role. It can't be changed or deleted.`);
   });
 });

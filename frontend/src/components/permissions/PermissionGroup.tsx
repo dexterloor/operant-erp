@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import type { Permission } from '@/lib/api/permissions';
 import { completesSplit, groupState } from '@/lib/permissions/checklist';
-import { CHECKLIST, PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { CHECKLIST, MARGIN_TAGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { checklistConflict, checklistConflictUnknown, SOD_CLAUSES } from '@/copy/sod';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Chip } from '@/components/ui/Chip';
@@ -28,6 +28,18 @@ function conflictSentence(label: string, sodId: string): string {
     return checklistConflictUnknown(label, sodId);
   }
   return checklistConflict(label, clause, sodId);
+}
+
+/**
+ * The margin tag of ONE permission (BK-7; confirms.md U-3): its served side as a sentence, or null for `none`. This is the
+ * only place in `src` that reads `margin_side` (architecture.test.ts, "BK-7: the margin side renders one box's tag", F-3):
+ * it takes one permission and answers for that row alone (a box row, or a read-list row: N-BK7-1). It never combines the sides of several boxes into a verdict —
+ * the role's warning is the served `margin_exposure`, which has an exemption (every `.view` code held) no set of tags can
+ * express, so "both sides tagged, no banner" is a state this page shows on purpose (U-4).
+ */
+function marginTag(permission: Permission): string | null {
+  const side = permission.margin_side;
+  return side === 'none' ? null : MARGIN_TAGS[side];
 }
 
 export type GroupMode =
@@ -80,9 +92,21 @@ export function PermissionGroup({ heading, permissions, catalogue, ticked, mode,
         </div>
         {heldPermissions.length > 0 ? (
           <ul className={styles.readList}>
-            {heldPermissions.map((p) => (
-              <li key={p.code}>{labelOf(p.code)}</li>
-            ))}
+            {heldPermissions.map((p) => {
+              // N-BK7-1: every `role.view` holder sees the tag, so the read list carries it too (no control, so no describedby).
+              const tag = marginTag(p);
+              return (
+                <li key={p.code}>
+                  {labelOf(p.code)}
+                  {tag !== null ? (
+                    <span className={styles.sideTag}>
+                      {' '}
+                      {tag}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         ) : null}
       </section>
@@ -114,9 +138,12 @@ export function PermissionGroup({ heading, permissions, catalogue, ticked, mode,
           // irrelevant cause (nothing can be ticked there), so none is shown.
           const conflicts = builtIn ? [] : completesSplit(p.code, ticked, catalogue);
           const help = PERMISSION_LABELS[p.code]?.help;
+          // U-4: the tag sits on the row after the label and is the box's first description, never part of its name.
+          const tag = marginTag(p);
+          const tagId = `${rowId}-side`;
           const markerIds = p.sod_rows.map((_, j) => `${rowId}-m${j}`);
           const reasonIds = conflicts.map((_, j) => `${rowId}-r${j}`);
-          const describedBy = [...markerIds, help ? `${rowId}-help` : null, ...reasonIds, builtIn ? builtInLineId : null].filter(Boolean).join(' ');
+          const describedBy = [tag !== null ? tagId : null, ...markerIds, help ? `${rowId}-help` : null, ...reasonIds, builtIn ? builtInLineId : null].filter(Boolean).join(' ');
           return (
             <li key={p.code} className={styles.row}>
               <Checkbox
@@ -126,6 +153,11 @@ export function PermissionGroup({ heading, permissions, catalogue, ticked, mode,
                 unavailable={builtIn || conflicts.length > 0}
                 describedBy={describedBy}
               />
+              {tag !== null ? (
+                <span id={tagId} className={styles.sideTag}>
+                  {tag}
+                </span>
+              ) : null}
               {p.sod_rows.length > 0 ? (
                 <span className={styles.markers}>
                   {p.sod_rows.map((r, j) => (

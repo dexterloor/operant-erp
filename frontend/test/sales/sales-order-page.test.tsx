@@ -154,12 +154,12 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     expect(props.lines.units).toEqual(UNITS);
   });
 
-  it('a deleted draft: no lines read, no lines section, no fulfil link', async () => {
+  // S-5b (A-6): the fulfil link's null on a deleted draft is the component's (T-5), no longer the route's.
+  it('a deleted draft: no lines read, no lines section', async () => {
     v.answer = defaultAnswer(order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }));
     const el = await route(codesOf('owner'));
     expect(ops()).toEqual(new Set(['GetSalesOrder']));
-    expect((el.props as { lines: unknown; fulfilLink: unknown }).lines).toBeNull();
-    expect((el.props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+    expect((el.props as { lines: unknown }).lines).toBeNull();
   });
 
   it('a failed GetItem → the page throws (no quantity renders without its unit)', async () => {
@@ -170,23 +170,24 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
 
 describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick list or none (keys 42, 42b; test 6)', () => {
   it('M-6 — an owner (CreateFulfilment) gets Ship; a sales_rep (no fulfilment.create) gets Pick list', async () => {
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    expect(((await route(codesOf('sales_rep'))).props as { fulfilLink: unknown }).fulfilLink).toBe('pick-list');
+    expect(((await route(codesOf('owner'))).props as { fulfilAccess: unknown }).fulfilAccess).toBe('ship');
+    expect(((await route(codesOf('sales_rep'))).props as { fulfilAccess: unknown }).fulfilAccess).toBe('pick-list');
   });
 
-  it('test 6 — only while confirmed or partly shipped: none on a draft, a fully shipped or a cancelled order', async () => {
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    v.answer = defaultAnswer(order({ status: 'partially_fulfilled' }));
-    expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink).toBe('ship');
-    for (const status of ['draft', 'fulfilled', 'cancelled']) {
-      v.answer = defaultAnswer(order({ status }));
-      expect(((await route(codesOf('owner'))).props as { fulfilLink: unknown }).fulfilLink, status).toBeNull();
+  // S-5b (s5-fe-lead-design.md "Final-check fixes applied" A-6, D-4): the route decides from permissions alone; the page adds
+  // the committed status (T-5). Plant: restore `isShippable` in the initialiser → red.
+  it('test 6 — the route decides from permissions alone: an owner gets Ship on a draft, a fully shipped, a cancelled and a deleted order; a sales_rep gets Pick list', async () => {
+    const readings = [order({ status: 'draft', ordered_at: null }), order({ status: 'fulfilled' }), order({ status: 'cancelled' }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })];
+    for (const o of readings) {
+      v.answer = defaultAnswer(o);
+      expect(((await route(codesOf('owner'))).props as { fulfilAccess: unknown }).fulfilAccess, `${o.status} ${o.archived_at}`).toBe('ship');
+      expect(((await route(codesOf('sales_rep'))).props as { fulfilAccess: unknown }).fulfilAccess, `${o.status} ${o.archived_at}`).toBe('pick-list');
     }
   });
 
   it('M-2 — a seat without the pick list’s view code sees neither; a seat without inventory_item.view never reaches the page', async () => {
     // sales_order.view + inventory_item.view, no fulfilment.view: FULFIL_GATES fail (GetPickList), so no link.
-    expect(((await route(['sales_order.view', 'inventory_item.view', 'fulfilment.create'])).props as { fulfilLink: unknown }).fulfilLink).toBeNull();
+    expect(((await route(['sales_order.view', 'inventory_item.view', 'fulfilment.create'])).props as { fulfilAccess: unknown }).fulfilAccess).toBeNull();
     // fulfilment.view + fulfilment.create + sales_order.view, no inventory_item.view: ORDER_GATES fail first (ST-4b, View items).
     const el = await route(['sales_order.view', 'fulfilment.view', 'fulfilment.create']);
     expect(el.type).toBe(SalesOrderDenied);
@@ -201,7 +202,7 @@ describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick lis
 });
 
 const page = (o: SalesOrder, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilLink={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
 const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).queryAllByRole('cell')[0]?.textContent === String(n))!;
 
 describe('the order page renders (keys 40–44)', () => {
@@ -268,11 +269,11 @@ describe('the order page renders (keys 40–44)', () => {
 
   it('test 6 — Ship / Pick list link to the fulfil page; a plain click leaves the arrival target `order`', async () => {
     const href = `/sales-orders/${ORDER}/fulfil`;
-    const { unmount } = page(order(), { fulfilLink: 'pick-list' });
+    const { unmount } = page(order(), { fulfilAccess: 'pick-list' });
     expect(screen.getByRole('link', { name: 'Pick list' })).toHaveAttribute('href', href);
     expect(screen.queryByRole('link', { name: 'Ship' })).toBeNull();
     unmount();
-    page(order(), { fulfilLink: 'ship' });
+    page(order(), { fulfilAccess: 'ship' });
     const ship = screen.getByRole('link', { name: 'Ship' });
     expect(screen.queryByRole('link', { name: 'Pick list' })).toBeNull();
     ship.addEventListener('click', (e) => e.preventDefault());
@@ -315,8 +316,10 @@ describe('S-2c — the order page title', () => {
 });
 
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10 L-4; s4a-ux-copy.md F-A, T-1, T-2, T-32, T-33): the server
-// computes `canEdit` on the first render (a live draft and ORDER_EDIT_GATES.every(viewerMay)), and only then reads the
-// editor's two loads, AFTER the lines and units: the live warehouses, then the order's customer's shipping addresses.
+// computes `canEdit` on the first render and reads the editor's two loads, AFTER the lines and units: the live warehouses, then
+// the order's customer's shipping addresses. Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3 D-2, R1-9 T-A37, T-A38;
+// FE-R20): `canEdit` is now ORDER_EDIT_GATES alone and `canAddAddress` its own permission-only prop, so S-4a's T-2/T-32 and
+// T-1's `canAddAddress` assertion moved on purpose (the reads still run only for a live draft).
 describe('S-4a — the editor’s server half (canEdit, the two editor reads)', () => {
   const editAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
     if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
@@ -328,12 +331,11 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
   it('T-1 — a live draft and all four gates: canEdit, and the editor reads run after the lines and units, warehouses first (mut: read before the lines → red)', async () => {
     v.answer = editAnswer(draftOrder());
     const el = await route(codesOf('owner'));
-    const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string }; canAddAddress: boolean } | null; canReadLines: boolean };
+    const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string } } | null; canReadLines: boolean };
     expect(props.canEdit).toBe(true);
     expect(props.canReadLines).toBe(true);
     expect(props.edit!.warehouses.kind).toBe('ok');
     expect(props.edit!.addresses.kind).toBe('ok');
-    expect(props.edit!.canAddAddress).toBe(true);
     const order_ = v.recorded.map((r) => r.op);
     expect(order_.slice(-2)).toEqual(['ListWarehouses', 'ListCustomerAddresses']);
     expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('GetItem'));
@@ -354,13 +356,47 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     }
   });
 
-  it('T-2/T-32 — a confirmed order or a deleted draft: no editor and no editor read, whatever the viewer holds (mut: read unconditionally → red)', async () => {
+  it('T-A37 (S-4a T-2/T-32 moved, D-2) — canEdit is ORDER_EDIT_GATES alone: a confirmed order and a deleted draft get canEdit true, edit null and no editor read (mut: re-add the status half → red)', async () => {
     for (const o of [order({ status: 'confirmed' }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })]) {
       v.recorded = [];
       v.answer = editAnswer(o);
       const el = await route(codesOf('owner'));
-      expect((el.props as { canEdit: boolean }).canEdit).toBe(false);
+      expect((el.props as { canEdit: boolean }).canEdit).toBe(true);
+      expect((el.props as { edit: unknown }).edit).toBeNull();
       expect(ops().has('ListWarehouses') || ops().has('ListCustomerAddresses')).toBe(false);
+    }
+  });
+
+  it('T-A38 (S-4a T-1’s canAddAddress moved) — canAddAddress is permission-only, its own prop, present on a deleted draft (mut: compute it inside edit only → red)', async () => {
+    const deleted = order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' });
+    for (const o of [draftOrder(), deleted]) {
+      v.recorded = [];
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner'))).props).toEqual(expect.objectContaining({ canAddAddress: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== gateCode('CreateCustomerAddress')))).props).toEqual(expect.objectContaining({ canAddAddress: false }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== gateCode('GetCustomer')))).props).toEqual(expect.objectContaining({ canAddAddress: false }));
+    }
+  });
+
+  it('T-A2 (server half) — canRestore is RESTORE_GATES alone: a sales_order.delete holder gets it on any order; a view-only seat does not', async () => {
+    expect(gateCode('RestoreSalesOrder')).toBe('sales_order.delete');
+    for (const o of [order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }), order()]) {
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('sales_rep'))).props).toEqual(expect.objectContaining({ canRestore: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== 'sales_order.delete'))).props).toEqual(expect.objectContaining({ canRestore: false }));
+    }
+  });
+
+  it('T-B1 (server half) — canDelete is DELETE_GATES alone: a sales_order.delete holder gets it on any order; a seat without the code does not', async () => {
+    expect(gateCode('DeleteSalesOrder')).toBe('sales_order.delete');
+    for (const o of [order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }), draftOrder(), order()]) {
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('sales_rep'))).props).toEqual(expect.objectContaining({ canDelete: true }));
+      v.answer = editAnswer(o);
+      expect((await route(codesOf('owner').filter((c) => c !== 'sales_order.delete'))).props).toEqual(expect.objectContaining({ canDelete: false }));
     }
   });
 

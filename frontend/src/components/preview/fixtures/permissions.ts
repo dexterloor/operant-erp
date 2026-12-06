@@ -5,13 +5,16 @@ export const FIXTURE_ONLY = '__FIXTURE_ONLY__'; // BUILT_IN_ROLE_NAMES: owner, a
 //
 // THE ONE FIXTURE COPY (RED L-1) for the permission checklist, for the dev-only component preview and for tests. Props
 // only: no fetch interception, no fake endpoint, so not "mock API data". Facts true of the served API today:
-//  - `PERMISSIONS` is what `ListPermissions` serves at `e2180dd`: the 64 seeded rows (`code, module, description` from
+//  - `PERMISSIONS` is what `ListPermissions` serves at `a374e82`: the 64 seeded rows (`code, module, description` from
 //    the `permission` seed migrations, `Version20260918000100` + `…20261001000300/000700/000800`), in the reader's
 //    `ORDER BY code` (`PermissionReader.php:54`), each with `sod_rows` as `PermissionView` derives them from
-//    `SeparationOfDuty::ROWS` (`SeparationOfDuty.php:66-90`). Nothing in `src` reads this list's size.
+//    `SeparationOfDuty::ROWS` (`SeparationOfDuty.php:66-90`), and `margin_side` as `MarginSources::sideOf()` answers
+//    (`MarginSources.php`). Nothing in `src` reads this list's size.
 //  - Built-in roles: `owner` holds the whole catalogue (`DefaultRoles.php:231`), `purchasing_manager` its listed codes
 //    (`DefaultRoles.php:91-110`) — the two built-ins that hold both halves of a split (round-6 §2b). `margin_exposure` is
-//    set as `MarginExposure::of()` answers for each code set (owner holds every view code, so false).
+//    set as `MarginExposure::of()` answers for each code set (owner holds every view code, so false) — EXCEPT `CUSTOM_ROLE`,
+//    whose `false` is a test choice: the server would answer true (it holds a cost and a sale source and not every view
+//    code; tag-commit-red.md M-1). Correcting it is owed in its own commit, after checking which tests assume no banner.
 //  - Refusal sentences quoted from `backend/src/Modules/UserManagement/Application/RoleUpdate.php` / `RoleCreation.php`
 //    with file:line; the client keeps no copy of them.
 // Custom roles, their names and ids are neutral placeholders (G-37). Only `components/preview` and `test/` may import

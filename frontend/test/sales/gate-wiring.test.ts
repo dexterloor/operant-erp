@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, ORDER_EDIT_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -106,7 +106,6 @@ const LINE_GATE_FLAGS = [
   ['canEditLine', 'LINE_EDIT_GATES'],
 ] as const;
 const ORDER_PAGE_FILE = 'src/app/(app)/sales-orders/[id]/page.tsx';
-const ORDER_CLIENT_FILE = 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx';
 
 /** Each `const <flag> = …;` initialiser in `source`, by flag name. */
 function flagInitialisers(source: string): Map<string, string> {
@@ -191,34 +190,11 @@ describe('S-4b1: the four line writes carry equal codes in contracts/api-surface
   });
 });
 
-// G-16 / T-26 (D-12): S-4b does not build Confirm. Purchasing blocks Approve while a line holds a change not yet saved, or
-// while lines are hidden with such a change (po-4b H-1/S-2; `PurchaseOrderPage.tsx` `dirtyLines`, `linesHiddenDirty`). The
-// carry must not live only in prose: once `ConfirmSalesOrder` is wired for the browser, the sales order page must name the
-// same two guards, or this goes red with the whole obligation in its message.
-const CONFIRM_GUARDS = ['dirtyLines', 'linesHiddenDirty'] as const;
-const CONFIRM_OBLIGATION =
-  'ConfirmSalesOrder is wired for the browser, so the sales order page must block Confirm while a line holds a change not yet ' +
-  'saved (`dirtyLines`, from each Edit row’s dirty state) or while the lines are hidden with such a change (`linesHiddenDirty`), ' +
-  'and say why Confirm is unavailable, as purchasing blocks Approve (po-4b H-1/S-2, PurchaseOrderPage.tsx). S-4b D-12 carried it to S-5.';
-function confirmTripwire(clientOps: readonly string[], pageSource: string): string[] {
-  if (!clientOps.includes('ConfirmSalesOrder')) return [];
-  return CONFIRM_GUARDS.filter((g) => !new RegExp(`\\b${g}\\b`).test(pageSource)).map((g) => `${g}: ${CONFIRM_OBLIGATION}`);
-}
-describe('S-4b1: the S-5 Confirm tripwire (G-16, T-26, D-12)', () => {
-  const clientOps = JSON.parse(readFileSync(join(process.cwd(), 'scripts', 'api-surface.client-ops.json'), 'utf8')) as string[];
-  const page = readFileSync(join(process.cwd(), ORDER_CLIENT_FILE), 'utf8');
-
-  it('holds today: Confirm is not wired, or the page names both guards', () => {
-    expect(clientOps.length, 'client-ops read (not vacuous)').toBeGreaterThan(80);
-    expect(confirmTripwire(clientOps, page), CONFIRM_OBLIGATION).toEqual([]);
-  });
-
-  it('a copy of client-ops with ConfirmSalesOrder goes red against today’s page; a page naming both guards passes', () => {
-    const planted = [...clientOps, 'ConfirmSalesOrder'];
-    expect(confirmTripwire(planted, page)).toHaveLength(CONFIRM_GUARDS.length);
-    expect(confirmTripwire(planted, `${page}\nconst dirtyLines = 1; const linesHiddenDirty = 2;`)).toEqual([]);
-  });
-});
+// G-16 / T-26 (D-12) was a tripwire: once ConfirmSalesOrder was wired for the browser, the sales order page had to name the
+// two purchasing guards (`dirtyLines`, `linesHiddenDirty`). Sales S-5a wired it and built both guards, so the tripwire is
+// REMOVED as designed (s5-fe-lead-design.md F-7, R-12): the behaviour is now held by `test/sales/sales-order-confirm.test.tsx`
+// T-8, T-8b and T-9a…T-9d (Confirm order unavailable with its reason while a line row, the hidden lines or the header hold a
+// change not saved), which a name check could never prove.
 
 // Sales S-4b2 (s4b-fe-lead-confirms.md FINAL F-3 item 1; G-15; T-1′): Delete line and Restore line (with Deleted lines) decide
 // from LINE_DELETE_GATES / LINE_RESTORE_GATES alone, each pinned as a literal; each flag's initialiser names its own constant.
@@ -255,4 +231,201 @@ describe('S-4b2: the delete and restore gate constants are the literal arrays, a
       expect(viewerMay(operation, ['sales_order.view'])).toBe(false);
     });
   }
+});
+
+// Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-7 tests 1–2): Cancel order decides from CANCEL_GATES alone, on
+// the server (`canCancel`, permission-only; the browser adds the committed status). The constant is pinned as a literal; the
+// flag's initialiser names exactly its own constant and no other `*_GATES` (T-1b). The operation is wired for the browser
+// (the dialog's `gateCode`) and gated on sales_order.cancel alone in the served contract (T-2b).
+describe('S-5b: CANCEL_GATES is the literal array, and canCancel reads it alone (T-1b)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canCancel\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canCancel: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bCANCEL_GATES\b/.test(init) ? [] : ['canCancel: does not name CANCEL_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'CANCEL_GATES').map((o) => `canCancel: names ${o}`)];
+  };
+
+  it('CANCEL_GATES equals its literal array', () => {
+    expect([...CANCEL_GATES]).toEqual(['CancelSalesOrder']);
+  });
+
+  it('canCancel names exactly CANCEL_GATES (plant: canCancel from LINE_EDIT_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canCancel\s*=\s*CANCEL_GATES/, 'const canCancel = LINE_EDIT_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canCancel: does not name CANCEL_GATES', 'canCancel: names LINE_EDIT_GATES']);
+  });
+});
+
+type CancelSurface = { operations: Record<string, { permission: { kind: string; codes: string[] }; idempotency_key_required?: boolean }> };
+/** What is wrong with CancelSalesOrder's served gate: anything other than all_of [sales_order.cancel]. */
+function cancelCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.CancelSalesOrder?.permission;
+  if (p === undefined) return ['CancelSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.cancel' ? [] : [`CancelSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-5b: CancelSalesOrder is wired and gated on sales_order.cancel alone (T-2b)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.cancel]; the browser helpers agree; a view-only seat may not', () => {
+    expect(cancelCodeDefects(surface)).toEqual([]);
+    expect(gateCode('CancelSalesOrder')).toBe('sales_order.cancel');
+    expect(viewerMay('CancelSalesOrder', ['sales_order.cancel'])).toBe(true);
+    expect(viewerMay('CancelSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('CancelSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.confirm'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.CancelSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(cancelCodeDefects(copy)).toEqual(['CancelSalesOrder: all_of:sales_order.edit']);
+  });
+});
+
+// Sales S-5a (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-7 tests 1–2): Confirm order decides from CONFIRM_GATES alone, on
+// the server (`canConfirm`, permission-only; the browser adds the committed status: a live draft). The constant is pinned as a
+// literal; the flag's initialiser names exactly its own constant and no other `*_GATES` (T-1a). The operation is wired for the
+// browser and gated on sales_order.confirm alone in the served contract (T-2a).
+describe('S-5a: CONFIRM_GATES is the literal array, and canConfirm reads it alone (T-1a)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canConfirm\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canConfirm: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bCONFIRM_GATES\b/.test(init) ? [] : ['canConfirm: does not name CONFIRM_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'CONFIRM_GATES').map((o) => `canConfirm: names ${o}`)];
+  };
+
+  it('CONFIRM_GATES equals its literal array', () => {
+    expect([...CONFIRM_GATES]).toEqual(['ConfirmSalesOrder']);
+  });
+
+  it('canConfirm names exactly CONFIRM_GATES (plant: canConfirm from LINE_EDIT_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canConfirm\s*=\s*CONFIRM_GATES/, 'const canConfirm = LINE_EDIT_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canConfirm: does not name CONFIRM_GATES', 'canConfirm: names LINE_EDIT_GATES']);
+  });
+});
+
+/** What is wrong with ConfirmSalesOrder's served gate: anything other than all_of [sales_order.confirm]. */
+function confirmCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.ConfirmSalesOrder?.permission;
+  if (p === undefined) return ['ConfirmSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.confirm' ? [] : [`ConfirmSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-5a: ConfirmSalesOrder is wired and gated on sales_order.confirm alone (T-2a)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.confirm]; the browser helpers agree; a view-only or edit-only seat may not', () => {
+    expect(confirmCodeDefects(surface)).toEqual([]);
+    expect(gateCode('ConfirmSalesOrder')).toBe('sales_order.confirm');
+    expect(viewerMay('ConfirmSalesOrder', ['sales_order.confirm'])).toBe(true);
+    expect(viewerMay('ConfirmSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('ConfirmSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.cancel'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.ConfirmSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(confirmCodeDefects(copy)).toEqual(['ConfirmSalesOrder: all_of:sales_order.edit']);
+  });
+});
+
+// Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-9 T-A1, T-A2): Restore order decides from RESTORE_GATES alone, on
+// the server (`canRestore`, permission-only; the browser adds the committed state: a deleted draft). The constant is pinned as a
+// literal and the flag's initialiser names exactly its own constant (own assertion; the shipped LINE_*_GATES check is not
+// widened, RED L-6). The operation is wired for the browser and gated on sales_order.delete alone in the served contract.
+describe('S-6a: RESTORE_GATES is the literal array, and canRestore reads it alone (T-A1)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canRestore\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canRestore: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bRESTORE_GATES\b/.test(init) ? [] : ['canRestore: does not name RESTORE_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'RESTORE_GATES').map((o) => `canRestore: names ${o}`)];
+  };
+
+  it('RESTORE_GATES equals its literal array', () => {
+    expect([...RESTORE_GATES]).toEqual(['RestoreSalesOrder']);
+  });
+
+  it('canRestore names exactly RESTORE_GATES (plant: canRestore from CANCEL_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canRestore\s*=\s*RESTORE_GATES/, 'const canRestore = CANCEL_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canRestore: does not name RESTORE_GATES', 'canRestore: names CANCEL_GATES']);
+  });
+});
+
+/** What is wrong with RestoreSalesOrder's served gate: anything other than all_of [sales_order.delete]. */
+function restoreCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.RestoreSalesOrder?.permission;
+  if (p === undefined) return ['RestoreSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.delete' ? [] : [`RestoreSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-6a: RestoreSalesOrder is wired and gated on sales_order.delete alone (T-A2)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.delete]; the browser helpers agree; a view-only or edit-only seat may not', () => {
+    expect(restoreCodeDefects(surface)).toEqual([]);
+    expect(gateCode('RestoreSalesOrder')).toBe('sales_order.delete');
+    expect(viewerMay('RestoreSalesOrder', ['sales_order.delete'])).toBe(true);
+    expect(viewerMay('RestoreSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('RestoreSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.cancel', 'sales_order.confirm'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.RestoreSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(restoreCodeDefects(copy)).toEqual(['RestoreSalesOrder: all_of:sales_order.edit']);
+  });
+});
+
+// Sales S-6b (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-9 T-B1, T-B2): Delete order decides from DELETE_GATES alone, on the
+// server (`canDelete`, permission-only; the browser adds the committed state: a live draft not deleted here). The constant is
+// pinned as a literal and the flag's initialiser names exactly its own constant (own assertion, the T-A1 shape). The operation is
+// wired for the browser and gated on sales_order.delete alone in the served contract.
+describe('S-6b: DELETE_GATES is the literal array, and canDelete reads it alone (T-B1)', () => {
+  const defects = (source: string): string[] => {
+    const m = /const canDelete\s*=([^;]*);/.exec(source);
+    if (m === null) return ['canDelete: no initialiser'];
+    const init = m[1]!;
+    return [...(/\bDELETE_GATES\b/.test(init) ? [] : ['canDelete: does not name DELETE_GATES']), ...(init.match(/\b[A-Z_]+_GATES\b/g) ?? []).filter((o) => o !== 'DELETE_GATES').map((o) => `canDelete: names ${o}`)];
+  };
+
+  it('DELETE_GATES equals its literal array', () => {
+    expect([...DELETE_GATES]).toEqual(['DeleteSalesOrder']);
+  });
+
+  it('canDelete names exactly DELETE_GATES (plant: canDelete from RESTORE_GATES → red)', () => {
+    const source = readFileSync(join(process.cwd(), ORDER_PAGE_FILE), 'utf8');
+    expect(defects(source)).toEqual([]);
+    const swapped = source.replace(/const canDelete\s*=\s*DELETE_GATES/, 'const canDelete = RESTORE_GATES');
+    expect(swapped).not.toBe(source);
+    expect(defects(swapped)).toEqual(['canDelete: does not name DELETE_GATES', 'canDelete: names RESTORE_GATES']);
+  });
+});
+
+/** What is wrong with DeleteSalesOrder's served gate: anything other than all_of [sales_order.delete]. */
+function deleteCodeDefects(surface: CancelSurface): string[] {
+  const p = surface.operations.DeleteSalesOrder?.permission;
+  if (p === undefined) return ['DeleteSalesOrder: missing'];
+  return p.kind === 'all_of' && p.codes.length === 1 && p.codes[0] === 'sales_order.delete' ? [] : [`DeleteSalesOrder: ${p.kind}:${p.codes.join(',')}`];
+}
+describe('S-6b: DeleteSalesOrder is wired and gated on sales_order.delete alone (T-B2)', () => {
+  const surface = JSON.parse(readFileSync(join(process.cwd(), '..', 'contracts', 'api-surface.json'), 'utf8')) as CancelSurface;
+
+  it('the served contract says all_of [sales_order.delete]; the browser helpers agree; a view-only or edit-only seat may not', () => {
+    expect(deleteCodeDefects(surface)).toEqual([]);
+    expect(gateCode('DeleteSalesOrder')).toBe('sales_order.delete');
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.delete'])).toBe(true);
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.view'])).toBe(false);
+    expect(viewerMay('DeleteSalesOrder', ['sales_order.view', 'sales_order.edit', 'sales_order.cancel', 'sales_order.confirm'])).toBe(false);
+  });
+
+  it('a copy of the surface with the code changed goes red (the planted control)', () => {
+    const copy = structuredClone(surface);
+    copy.operations.DeleteSalesOrder!.permission.codes = ['sales_order.edit'];
+    expect(deleteCodeDefects(copy)).toEqual(['DeleteSalesOrder: all_of:sales_order.edit']);
+  });
 });

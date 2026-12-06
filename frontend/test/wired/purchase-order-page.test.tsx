@@ -214,7 +214,7 @@ describe('/purchase-orders/[id] — the lines (UX B-4)', () => {
     stubFetch([problem(403, 'permission-denied')]);
     show({ lines: { kind: 'server-error' } });
     await u.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.getByText('This needs the View purchase orders, including what goods cost permission, which you no longer have. Your workspace administrator can grant it.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('This needs the View purchase orders permission, which you no longer have. Your workspace administrator can grant it.')).toBeInTheDocument());
     // po-1-red.md L-6: the Retry button is gone from under focus; the section heading takes it.
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Lines' }));
   });

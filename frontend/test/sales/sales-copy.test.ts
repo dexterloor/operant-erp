@@ -83,3 +83,156 @@ describe('sales S-1a — the placeholder back-link labels stay unreachable (comm
     expect(BUILT_PAGE_HREFS, 'UX owes FULFIL.backToFulfilments before /fulfilments is built').not.toContain('/fulfilments');
   });
 });
+
+// Sales S-5b T-20b (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 17; G-7: no reservation at confirm or cancel): no string
+// a `CANCEL_SALES_ORDER` value produces speaks of stock set aside, nor says "available" (the S-1a ban, whole word).
+describe('sales S-5b T-20b — Cancel order says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+
+  it('every CANCEL_SALES_ORDER string is clean (walker not vacuous)', () => {
+    const all = strings(SALES.CANCEL_SALES_ORDER);
+    expect(all.length).toBeGreaterThanOrEqual(14);
+    expect(all).toEqual(expect.arrayContaining([SALES.CANCEL_SALES_ORDER.bodyPartly, SALES.CANCEL_SALES_ORDER.after('S1')]));
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 was cancelled. Its reserved stock is released.')).toBe(true);
+    expect(banned('Stock allocated to it is freed.')).toBe(true);
+    expect(banned('2 available')).toBe(true);
+    expect(banned('unavailable')).toBe(false);
+  });
+
+  it('the S-5b keys read as written (UX F-3 keys 62, 62b; F-2 key 41)', () => {
+    const C = SALES.CANCEL_SALES_ORDER;
+    expect([C.action, C.confirm, C.dismiss, C.close, C.reason]).toEqual(['Cancel order', 'Cancel order', 'Keep order', 'Close', 'Reason (optional)']);
+    expect(C.title('SO-000123')).toBe('Cancel SO-000123?');
+    expect(C.reasonHint).toBe('Kept with the record of the cancellation. Nothing in the app shows it yet.');
+    expect(C.after('SO-000123')).toBe('SO-000123 was cancelled. Nothing more will be shipped on it.');
+    expect(C.afterPartly('SO-000123')).toBe('SO-000123 was cancelled. What was already shipped stays shipped, and nothing more will be.');
+    expect(C.alreadyCancelled('SO-000123')).toBe('SO-000123 had already been cancelled elsewhere, so this press changed nothing.');
+    expect(C.shippedInFull('SO-000123')).toBe("SO-000123 was shipped in full meanwhile, so there's nothing left to cancel.");
+    expect(C.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was cancelled. Press Cancel order to try again.");
+    expect(Object.keys(C)).toHaveLength(14);
+  });
+});
+
+// Sales S-5a T-20a (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 40, with A-16: `afterMovedOn` included; G-7: confirming
+// sets nothing aside): no string a `CONFIRM_SALES_ORDER` value produces speaks of stock set aside, nor says "available" (the
+// S-1a ban, whole word), except `bodyStock`, which says confirming sets nothing aside and is pinned byte for byte instead
+// (UX F-5 item 1).
+describe('sales S-5a T-20a — Confirm order says nothing about reserved or available stock (bodyStock pinned instead)', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const C = SALES.CONFIRM_SALES_ORDER;
+
+  it('every CONFIRM_SALES_ORDER string but bodyStock is clean (walker not vacuous; afterMovedOn walked)', () => {
+    const rest = Object.fromEntries(Object.entries(C).filter(([key]) => key !== 'bodyStock'));
+    expect(Object.keys(rest)).toHaveLength(29);
+    const all = strings(rest);
+    expect(all.length).toBeGreaterThanOrEqual(29);
+    expect(all).toEqual(expect.arrayContaining([C.after('S1', 'S2'), C.afterMovedOn('S1', 'S2'), C.body, C.bodyRecord]));
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 is confirmed: its stock is reserved.')).toBe(true);
+    expect(banned('SO-1 is confirmed; stock is set aside for it.')).toBe(true);
+  });
+
+  it('the S-5a keys read as written (UX F-3 keys 61, 61b, 61c; F-5 item 1 bodyStock byte for byte; F-2 keys 38, 41)', () => {
+    expect([C.action, C.confirm, C.dismiss]).toEqual(['Confirm order', 'Confirm order', 'Go back']);
+    expect(C.title('SO-000123')).toBe('Confirm SO-000123?');
+    expect(C.bodyStock).toBe("It then waits to be picked and shipped. Confirming doesn't set any stock aside for it: another order shipped first can use the same stock, and if there isn't enough when this one is shipped, the shipment is refused.");
+    expect(C.body).toBe("Once it's confirmed it can't be changed or deleted; until it's fully shipped it can still be cancelled. Its customer, address, warehouse, lines and prices can no longer be changed on it.");
+    expect(C.bodyRecord).toBe("You're recorded as the person who confirmed it. The app doesn't tell the customer: let them know yourself.");
+    expect(C.after('SO-000123', 'Main')).toBe("SO-000123 is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from Main.");
+    expect(C.afterMovedOn('SO-000123', 'fully shipped')).toBe("SO-000123 was confirmed, and it's now fully shipped.");
+    expect(C.unsavedHeader).toBe('Save or undo your changes to Customer, Ship to or Warehouse before confirming.');
+    expect(C.unsavedLines).toBe('Save or undo your changes to the lines before confirming.');
+    expect(C.unaddedLine).toBe("The new line you started isn't on this order yet. To include it, go back and press Add line first.");
+    expect(C.totalChanged('120.00 GBP')).toBe('It was confirmed with a total of 120.00 GBP: its lines changed after this page last read them.');
+    expect(C.warehouseChanged('North')).toBe('It was confirmed to ship from North: its warehouse changed after this page last read it.');
+    expect(C.customerChanged('AC', 'Acme')).toBe('It was confirmed for AC — Acme: its customer changed after this page last read it.');
+    expect(Object.keys(C)).toHaveLength(30);
+    // Moved at S-6b (s6-ux-copy.md key 41): draftNote names deleting, which ships there.
+    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
+    expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");
+  });
+});
+
+// Sales S-6a T-A23 (s6-fe-lead-design.md Revision 1 — FINAL R1-9; s6-ux-copy.md F-3, F-5): every RESTORE_SALES_ORDER member
+// byte for byte (the three `after` forms included), and no string it produces speaks of stock set aside or says "available".
+// T-A41's three `after` forms are pinned here too (null, 0, 2).
+describe('sales S-6a T-A23 — Restore order reads as UX wrote it, and says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const R = SALES.RESTORE_SALES_ORDER;
+
+  it('the S-6a keys read as written (UX F-3 keys 64–67), all 7 members', () => {
+    expect(R.action).toBe('Restore order');
+    expect(R.after('SO-000123', null)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted.');
+    expect(R.after('SO-000123', 2)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted. Lines deleted on their own before then stay deleted: they can be restored from Deleted lines.');
+    expect(R.after('SO-000123', 0)).toBe('SO-000123 was restored as a draft, with the lines it had when it was deleted.');
+    expect(R.alreadyRestored('SO-000123')).toBe('SO-000123 was already restored.');
+    expect(R.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was restored. Press Restore order to try again.");
+    expect(R.warehouseDeleted('SO-000123', 'North')).toBe("SO-000123 can't be restored while its warehouse, North, is deleted: North has to be restored first.");
+    expect(R.customerDeleted('SO-000123', 'NW-01', 'Northwind')).toBe("SO-000123 can't be restored while its customer, NW-01 — Northwind, is deleted: that customer has to be restored first.");
+    expect(R.clashes('SO-000123')).toBe("SO-000123 can't be restored, because an order or line created since it was deleted clashes with it. Nothing was changed.");
+    expect(Object.keys(R)).toHaveLength(7);
+    expect(SALES.SALES_ORDERS_LIST.noneArchived).toBe('No archived sales orders. Drafts that are deleted appear here and can be restored from here.');
+    expect(SALES.SALES_ORDER_PAGE.deletedBefore + '4 Mar 2026' + SALES.SALES_ORDER_PAGE.deletedAfter).toBe('This draft was deleted on 4 Mar 2026.');
+  });
+
+  it('every RESTORE_SALES_ORDER string is clean (walker not vacuous; the three after forms walked)', () => {
+    const all = [...strings(R), R.after('S1', null), R.after('S1', 0), R.after('S1', 2)];
+    expect(all.length).toBeGreaterThanOrEqual(9);
+    expect(all.filter(banned)).toEqual([]);
+  });
+
+  it('the pattern catches the words it bans (plant: "reserved" in after → red)', () => {
+    expect(banned('SO-1 was restored as a draft; its stock is reserved again.')).toBe(true);
+    expect(banned('2 available')).toBe(true);
+  });
+});
+
+// Sales S-6b T-B23 (s6-fe-lead-design.md Revision 1 — FINAL R1-9; s6-ux-copy.md F-3, F-5 "T-B-copy", with its final-check fixes):
+// every DELETE_SALES_ORDER member byte for byte (all 19, alreadyDeleted at UX FINAL's current string), the S-6 forms of draftNote
+// and CONFIRM_SALES_ORDER.customerDeleted, and no string it produces speaks of stock set aside or says "available".
+describe('sales S-6b T-B23 — Delete order reads as UX wrote it, and says nothing about reserved or available stock', () => {
+  const BANNED = /reserv|allocat|set aside|secured|guarantee/i;
+  const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
+  const D = SALES.DELETE_SALES_ORDER;
+
+  it('the S-6b keys read as written (UX F-3 keys 63, 63b), all 19 members, plus the two S-6 forms', () => {
+    expect(D.action).toBe('Delete order');
+    expect(D.confirm).toBe('Delete order');
+    expect(D.dismiss).toBe('Go back');
+    expect(D.close).toBe('Close');
+    expect(D.title('SO-000123')).toBe('Delete SO-000123?');
+    expect(D.bodyLines).toBe("It moves to the archived sales orders with its lines. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.bodyEmpty).toBe("It moves to the archived sales orders. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.bodyUnknown).toBe("It moves to the archived sales orders with any lines it has. Until it's restored from there, it can't be changed or confirmed.");
+    expect(D.unsavedLost).toBe("Your unsaved changes to this draft will be lost. If it's restored, it comes back as it was last saved.");
+    expect(D.addInterruptedLost).toBe("We can't tell whether your new line was added. If it wasn't, what you typed will be lost.");
+    expect(D.after('SO-000123')).toBe("SO-000123 was deleted. It's now in the archived sales orders.");
+    expect(D.afterRestored('SO-000123')).toBe('SO-000123 was deleted, and has since been restored.');
+    expect(D.interrupted('SO-000123')).toBe("We can't tell whether SO-000123 was deleted. Press Delete order to try again.");
+    expect(D.alreadyDeleted('SO-000123')).toBe("SO-000123 had already been deleted somewhere else, so there was nothing to delete. It's in the archived sales orders.");
+    expect(D.restoredMeanwhile('SO-000123')).toBe("SO-000123 was deleted and restored somewhere else just now, so it's still a draft. To delete it, close this and press Delete order again.");
+    expect(D.noLongerDraftCancellable('SO-000123', 'confirmed')).toBe("SO-000123 is no longer a draft: it's confirmed, so it can't be deleted. It can still be cancelled.");
+    expect(D.noLongerDraftPartly('SO-000123')).toBe("SO-000123 is no longer a draft: it's partly shipped, so it can't be deleted. What hasn't been shipped yet can still be cancelled.");
+    expect(D.noLongerDraft('SO-000123', 'fully shipped')).toBe("SO-000123 is no longer a draft: it's fully shipped, so it can't be deleted.");
+    expect(D.cancelledMeanwhile('SO-000123')).toBe("SO-000123 was cancelled meanwhile, so it can't be deleted.");
+    expect(Object.keys(D)).toHaveLength(19);
+    expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
+    expect(SALES.CONFIRM_SALES_ORDER.customerDeleted('SO-000123')).toBe("SO-000123 can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.");
+  });
+
+  it('every DELETE_SALES_ORDER string is clean (walker not vacuous; every function form walked)', () => {
+    const all = [...strings(D), D.title('S1'), D.after('S1'), D.afterRestored('S1'), D.interrupted('S1'), D.alreadyDeleted('S1'), D.restoredMeanwhile('S1'), D.noLongerDraftCancellable('S1', 'confirmed'), D.noLongerDraftPartly('S1'), D.noLongerDraft('S1', 'fully shipped'), D.cancelledMeanwhile('S1')];
+    expect(all.length).toBeGreaterThanOrEqual(19);
+    expect(all.filter(banned)).toEqual([]);
+  });
+});

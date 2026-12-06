@@ -1,5 +1,5 @@
 import type { PickList, SalesOrder, SalesOrderLine, UpdateSalesOrderInput } from '../api/sales';
-import type { Forbidden, NotFound, ServerError, SessionEnded, Unreachable } from '../results';
+import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
 // write, nothing kept between calls.
@@ -294,3 +294,157 @@ export type SalesLineRestoreResult =
   | Unreachable
   | ServerError;
 export type SalesLineRestoreAction = (line: { id: string }) => Promise<SalesLineRestoreResult>;
+
+// ---- Sales S-5b: Cancel order on a confirmed or partly shipped order's page (s5-fe-lead-design.md Revision 1 — FINAL F-1,
+// F-4, F-6, with its "Final-check fixes applied" A-1, A-3; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Cancel order's gate set, decided on the server as `CANCEL_GATES.every(viewerMay)` only (permission-only); the browser adds
+ * the committed status (a live confirmed or partly shipped order). Never on a draft: a draft is deleted, never cancelled
+ * (UX D-1, IA L-8).
+ */
+export const CANCEL_GATES = ['CancelSalesOrder'] as const;
+
+/** A live order that Cancel order is offered on: confirmed, or partly shipped (the purchasing `cancellable` twin). */
+export const isCancellable = (order: { archived_at: string | null; status: string }): boolean => order.archived_at === null && (order.status === 'confirmed' || order.status === 'partially_fulfilled');
+
+/**
+ * What `salesOrderCancel` answers (F-4; A-1's Cancel rows). `cancelled`: a 200, after its stamped re-read was committed (or the
+ * 200 body with a lines read for it); `shipped` is what the committed lines say — any non-zero shipped quantity → true, none →
+ * false, no lines read ok → null (the page then falls back on the status held before the press). After the status guard's
+ * 409 the cut re-reads and commits whatever it read: `already-cancelled` (a live cancelled reading, `shipped` as above; the
+ * page decides between the repeat-press success path and the banner), `shipped-in-full` (a live fully shipped reading),
+ * `source-status` (a live confirmed or partly shipped reading: nothing tells why, the press may be repeated),
+ * `changed-since-loaded` (the re-read failed, a deleted reading, any other reading, or the archived rule). `contention`
+ * carries the served sentence (the only one shown). `refused`: any other refusal or a 422, said in no words of its own.
+ */
+export type SalesOrderCancelResult =
+  | { kind: 'cancelled'; shipped: boolean | null }
+  | { kind: 'already-cancelled'; shipped: boolean | null }
+  | { kind: 'shipped-in-full' }
+  | { kind: 'source-status' }
+  | { kind: 'changed-since-loaded' }
+  | { kind: 'contention'; message: string }
+  | { kind: 'refused' }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** Cancel order with the Reason box's text as typed (`''` = none: the body is then `{}`). */
+export type SalesOrderCancelAction = (reason: string) => Promise<SalesOrderCancelResult>;
+
+/**
+ * What `components/sales/CancelSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
+ * `refused` with its sentence and whether it is final (Close only; the purchasing `refused` / `contention` split, carried as
+ * a flag). `forbidden` and an interrupted request keep Cancel order.
+ */
+export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+
+// ---- Sales S-5a: Confirm order on a live draft's page (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-3, F-4, F-6, with its
+// "Final-check fixes applied" A-1…A-5; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Confirm order's gate set, decided on the server as `CONFIRM_GATES.every(viewerMay)` only (permission-only); the browser adds
+ * the committed status (a live draft).
+ */
+export const CONFIRM_GATES = ['ConfirmSalesOrder'] as const;
+
+/**
+ * What the Add line row tells the page, for the Confirm dialog's first note (F-3 as amended by A-4, A-5): `'interrupted'`
+ * from a lost Add answer until the row's next answer or an entry change; `'entries'` while an item is chosen or a box holds
+ * text (not after an earlier-added answer until an entry changes); `'empty'` otherwise, and on unmount. It never blocks.
+ */
+export type AddLineState = 'empty' | 'entries' | 'interrupted';
+
+/** A live order that Confirm order answers as landed (A-1's target): confirmed, partly shipped or fully shipped. */
+export const isConfirmTarget = (order: { archived_at: string | null; status: string }): boolean => order.archived_at === null && (order.status === 'confirmed' || order.status === 'partially_fulfilled' || order.status === 'fulfilled');
+
+/**
+ * What `salesOrderConfirm` answers (F-4; A-1's Confirm rows). `confirmed`: a 200, with its body (61c compares the body, never
+ * the re-read), after the stamped re-read was committed (or the 200 body with a lines read for it). After the status guard's
+ * 409 the cut re-reads and commits whatever it read: `already-confirmed` (a live confirmed, partly or fully shipped reading,
+ * carried: the page decides between the repeat-press success path and the banner), `cancelled-meanwhile` (a live cancelled
+ * reading), `deleted-meanwhile` (a deleted reading, after the status guard or the archived rule), `source-status` (a live
+ * draft: nothing tells why, the press may be repeated), `changed-since-loaded` (the re-read failed, the archived rule with a
+ * live reading, or any reading not named). `no-lines` and `customer-deleted` are Confirm's two preconditions (no re-read in
+ * the cut). `contention` carries the served sentence (the only one shown). `refused`: any other refusal or a 422.
+ */
+export type SalesOrderConfirmResult =
+  | { kind: 'confirmed'; order: SalesOrder }
+  | { kind: 'already-confirmed'; order: SalesOrder }
+  | { kind: 'cancelled-meanwhile' }
+  | { kind: 'deleted-meanwhile' }
+  | { kind: 'source-status' }
+  | { kind: 'changed-since-loaded' }
+  | { kind: 'no-lines' }
+  | { kind: 'customer-deleted' }
+  | { kind: 'contention'; message: string }
+  | { kind: 'refused' }
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** Confirm order (no body). */
+export type SalesOrderConfirmAction = () => Promise<SalesOrderConfirmResult>;
+
+/**
+ * What `components/sales/ConfirmSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
+ * `refused` with its sentence and whether it is final (Go back only). `forbidden` and an interrupted request keep Confirm order.
+ */
+export type SalesOrderConfirmDialogResult = { kind: 'confirmed' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+
+// ---- Sales S-6a: Restore order on a deleted draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, with its
+// "Final-check fixes applied"; s6-ux-copy.md Revision 1 — FINAL F-2, F-4) ----
+
+/**
+ * Restore order's gate set, decided on the server as `RESTORE_GATES.every(viewerMay)` only (permission-only, the code
+ * `sales_order.delete`); the browser adds the committed state (a deleted draft), and the shared banner shows no button without it.
+ */
+export const RESTORE_GATES = ['RestoreSalesOrder'] as const;
+
+/**
+ * What the after-sentence needs (the shared banner's payload): the order number and, for a viewer shown Deleted lines, how
+ * many lines that reading holds (a Restore line holder, a live draft, the reading ok); `null` when there is no such reading.
+ */
+export interface SalesOrderRestored {
+  number: string;
+  deletedLines: number | null;
+}
+
+/**
+ * What `salesOrderRestore` answers (R1-4), in the shared banner's kinds. `restored`: a 200, after the stamped re-read was
+ * committed (or the 200 body with a lines read for it); also a 409 "not archived" whose re-read reads live when an earlier
+ * press on this page lost its answer. `already-live`: any other refusal whose re-read reads live (its message is always
+ * empty: the family's own sentence is spoken). `refused`: the order is still deleted, or its re-read failed; its served
+ * message is never passed on, except contention's (the page builds the sentence by rule). 403, 404 and a lost answer as answered.
+ */
+export type SalesOrderRestoreOutcome = RestoreResult<SalesOrderRestored>;
+
+/** Restore order (no body). */
+export type SalesOrderRestoreAction = () => Promise<SalesOrderRestoreOutcome>;
+
+// ---- Sales S-6b: Delete order on a live draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, R1-6, with its
+// "Final-check fixes applied"; s6-ux-copy.md Revision 1 — FINAL F-3, F-4) ----
+
+/**
+ * Delete order's gate set, decided on the server as `DELETE_GATES.every(viewerMay)` only (permission-only, the code
+ * `sales_order.delete`, the same as Restore order's); the browser adds the committed state (a live draft, not deleted here).
+ */
+export const DELETE_GATES = ['DeleteSalesOrder'] as const;
+
+/**
+ * What `salesOrderDelete` answers (R1-4): the shared dialog's kinds, plus four the page turns into a final refusal in its own
+ * words. `already-deleted`: a 409 "archived" whose re-read reads deleted, with no earlier lost answer on this page (with
+ * one, the cut answers `deleted`). `deleted-and-restored`: a 409 "archived" whose re-read reads a live draft.
+ * `no-longer-draft`: a refusal whose re-read reads a live order that is not a draft (its status names the sentence).
+ * `changed-since-loaded`: a stale refusal whose re-read failed: "not a draft" whatever the flag, "archived" with no earlier
+ * lost answer.
+ */
+export type SalesOrderDeleteOutcome = DeleteResult | { kind: 'already-deleted' } | { kind: 'deleted-and-restored' } | { kind: 'no-longer-draft'; order: SalesOrder } | { kind: 'changed-since-loaded' };
+
+/** Delete order (no body). */
+export type SalesOrderDeleteAction = () => Promise<SalesOrderDeleteOutcome>;

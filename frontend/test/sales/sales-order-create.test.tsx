@@ -650,7 +650,7 @@ describe.each([
     }, []);
     return (
       <>
-        <main id="main-content">{path === '/sales-orders/new' ? <h1 tabIndex={-1}>New sales order</h1> : <SalesOrderPage order={CREATED} lines={null} fulfilLink={null} viewerId="u1" canOpenCustomer={false} canOpenWarehouse={false} />}</main>
+        <main id="main-content">{path === '/sales-orders/new' ? <h1 tabIndex={-1}>New sales order</h1> : <SalesOrderPage order={CREATED} lines={null} fulfilAccess={null} viewerId="u1" canOpenCustomer={false} canOpenWarehouse={false} />}</main>
         <RouteFocus routeKey={path} />
       </>
     );
@@ -714,9 +714,11 @@ describe('/sales-orders — New sales order and Create sales order (key 38, newO
     expect(screen.queryByRole('link', { name: 'Create sales order' })).toBeNull();
   });
 
-  it('emptyDraft in its S-3 form, with Create sales order for a creator only', () => {
+  // Moved at S-5a (s5-ux-copy.md key 38): emptyDraft names confirming, which ships there.
+  it('emptyDraft in its S-5 form, with Create sales order for a creator only', () => {
     const { unmount } = renderWired(<SalesOrdersList initial={EMPTY(true)} initialSegment="draft" rowLinks canCreate />);
-    expect(screen.getByText('No drafts. A new sales order starts as a draft.')).toBeInTheDocument();
+    expect(screen.getByText("No drafts. A new sales order stays a draft until it's confirmed.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('starts as a draft');
     expect(screen.getByRole('link', { name: 'Create sales order' })).toHaveAttribute('href', '/sales-orders/new');
     unmount();
     renderWired(<SalesOrdersList initial={EMPTY(true)} initialSegment="draft" rowLinks />);

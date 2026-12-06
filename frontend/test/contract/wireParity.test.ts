@@ -9,9 +9,9 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
-import { mirroredSchemas, wireFields } from '@/lib/bff/surface';
+import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
 // C-1 (b3b §14): every hand-written wire type in lib/api has exactly the served property names. The literal is a
 // `Record<keyof T, true>`, so typecheck fails when the type gains or loses a member the literal does not list, and this
@@ -162,6 +162,8 @@ const MIRRORED: Record<string, string[]> = {
   // Sales S-4b1 (s4b-fe-lead-confirms.md F-2 G-2): Add line's body (the nested create line's type, reused) and Save line's merge patch.
   'SalesOrderLine.CreateSalesOrderLineInput': keysOf<CreateSalesOrderLineInput>()({ inventory_item_id: true, quantity: true, unit_price: true }),
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': keysOf<UpdateSalesOrderLineInput>()({ quantity: true, unit_price: true }),
+  // Sales S-5b (s5b-commit-red.md M-3): Cancel order's body, the purchasing CancelPurchaseOrderInput twin.
+  'SalesOrder.CancelSalesOrderInput': keysOf<CancelSalesOrderInput>()({ reason: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
@@ -181,5 +183,17 @@ describe('C-1 — wire parity of the hand-written lib/api types', () => {
 
   it('an unknown name is an error, not an empty list', () => {
     expect(() => wireFields('NoSuchSchema')).toThrow(/NoSuchSchema/);
+  });
+});
+
+// fe-mergeback-red.md L-4: `Permission.margin_side` is typed as a literal union, not `string` + `wireEnum()` (the LANDED note
+// prescribed the union). The literal below is a `Record<union, true>`, so typecheck fails when the union gains or loses a
+// member the literal does not list, and this test fails when the served enum and the union disagree. The tag's sentence map
+// (`MARGIN_TAGS`) is held to the same served values in test/permissions/PermissionChecklist.test.tsx.
+const MARGIN_SIDES: Record<Permission['margin_side'], true> = { cost: true, sale: true, none: true };
+
+describe('C-1 — the literal unions of the hand-written lib/api types equal the served enums', () => {
+  it('Permission.margin_side has exactly the served values', () => {
+    expect(Object.keys(MARGIN_SIDES).sort()).toEqual(wireEnum('Permission', 'margin_side').sort());
   });
 });
