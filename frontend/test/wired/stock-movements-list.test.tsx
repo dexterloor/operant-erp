@@ -74,6 +74,7 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     // D-1: no Unit column until BK-41.
     expect(headers()).not.toContain('Unit');
     expect(cellsOf(rowOf(M3))).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'Goods receipt']);
+    // Shipments F-1a test 5c (UX key 74) moved this pin: the last cell reads Shipment.
     expect(cellsOf(rowOf(M2))).toEqual([formatDateTime(M2.occurred_at, TZ), 'Shipped', 'GAD-002 — Gadget', 'B-02', '−2.5', 'Shipment']);
     expect(cellsOf(rowOf(M1))).toEqual([formatDateTime(M1.occurred_at, TZ), 'Count correction', 'WID-001 — Widget', 'A-01', '−0.5', 'None']);
     // Commit RED L-3 (M37): the footer counts the rows on this page, never a total (TB-2b).

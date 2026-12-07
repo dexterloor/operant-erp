@@ -7,7 +7,8 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
-import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
+import { loadShipments, type ShipmentsLoad } from '@/lib/sales/shipments';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { SalesOrderDenied } from '../SalesOrderStates';
 import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
@@ -41,6 +42,11 @@ import { SalesOrderPage, type SalesOrderEdit } from './SalesOrderPage';
 // Sales S-6a (R1-3): `canRestore` is RESTORE_GATES.every(viewerMay) alone; the page offers Restore order only in a deleted
 // draft's banner. Sales S-6b (R1-3): `canDelete` is DELETE_GATES.every(viewerMay) alone; the page offers Delete order only on a
 // live draft it has not deleted itself.
+// Shipments F-1b (f1-fe-lead-design.md D-7, §5.2; UX key 71): the Shipments section's first page, read LAST and only when the
+// first reading is live and not a draft and the viewer may use ListFulfilments (A-20: absent, not fetched, otherwise): page 1
+// of ListFulfilments with this order's id as its one fixed filter (`sales_order_id`, R10-4), over the server transport. A 401
+// → the session-ended notice; any other failure crosses as the section's own load, never a page throw: a 403 shows the
+// lost-permission sentence under the section heading, anything else its region error with Retry. `canOpenShipment` is SHIPMENT_GATES.every(viewerMay), so a shipment number links only where its page would open.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -112,6 +118,11 @@ export default async function Page({ params }: Params) {
     if (addresses.kind === 'session-ended') redirect(back);
     edit = { warehouses, addresses };
   }
+  let shipments: ShipmentsLoad | null = null;
+  if (order.archived_at === null && order.status !== 'draft' && viewerMay('ListFulfilments', codes)) {
+    shipments = await loadShipments(serverRead(session), { q: '', cursor: null }, undefined, { name: 'sales_order_id', value: id });
+    if (shipments.kind === 'session-ended') redirect(back);
+  }
   return (
     <SalesOrderPage
       order={order}
@@ -133,6 +144,8 @@ export default async function Page({ params }: Params) {
       canConfirm={canConfirm}
       canRestore={canRestore}
       canDelete={canDelete}
+      shipments={shipments}
+      canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
     />
   );
 }

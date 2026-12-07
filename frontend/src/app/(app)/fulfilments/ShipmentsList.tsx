@@ -12,7 +12,7 @@ import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Pagi
 import listStyles from '../Lists.module.css';
 import { ShipmentsDenied } from './ShipmentStates';
 
-// `/fulfilments`'s list (Shipments F-1a, f1-fe-lead-design.md D-2; UX key 68; the goods-receipt register transposed). Paged
+// `/fulfilments`'s list (Shipments F-1a, f1-fe-lead-design.md D-2; UX keys 68–69; the goods-receipt register transposed). Paged
 // and searched by the server (R8-1), with no Archived view (R10-3), no fixed filter (R10-4) and no sort control: the served
 // order, shipment number highest first, named by the caption. The search is sent trimmed, upper-cased and cut to 20
 // characters (R14-2 `searchSent`, extended to this list by R15-2), because the prefix match is case-sensitive. Rows are
@@ -27,16 +27,17 @@ const SEARCH = { label: SHIPMENTS_LIST.searchFor, placeholder: SHIPMENTS_LIST.se
  * One shipment row's columns (UX key 68): Shipment (its number, a link to `/fulfilments/[id]` only for a viewer passing
  * SHIPMENT_GATES, so no link leads to ST-4b) · Sales order (its number, a link to the order only for one passing
  * ORDER_GATES) · Shipped (date and time, the viewer's zone) · Shipped by (never null on a shipment) · Lines (the row's
- * count, never a quantity or a sum). No money: a shipment serves none.
+ * count, never a quantity or a sum). No money: a shipment serves none. Shared with the order page's Shipments section
+ * (Shipments F-1b, R15-1 (b); `receiptColumns`' twin), which passes `withOrder: false`: the Sales order column would repeat
+ * the page (UX key 71).
  */
-export function shipmentColumns({ timeZone, canOpenShipment, canOpenOrder }: { timeZone: string; canOpenShipment: boolean; canOpenOrder: boolean }): Column<ShipmentRow>[] {
-  return [
-    { header: SHIPMENTS_LIST.shipment, cell: (r) => (canOpenShipment ? <Link href={`/fulfilments/${r.id}`}>{r.fulfilment_number}</Link> : r.fulfilment_number) },
-    { header: SHIPMENTS_LIST.salesOrder, cell: (r) => (canOpenOrder ? <Link href={`/sales-orders/${r.sales_order.id}`}>{r.sales_order.order_number}</Link> : r.sales_order.order_number) },
-    { header: SHIPMENTS_LIST.shipped, cell: (r) => <DateTime value={r.shipped_at} form="date-time" timeZone={timeZone} /> },
-    { header: SHIPMENTS_LIST.shippedBy, cell: (r) => r.shipped_by.display_name },
-    { header: SHIPMENTS_LIST.lines, cell: (r) => String(r.line_count) },
-  ];
+export function shipmentColumns({ timeZone, canOpenShipment, canOpenOrder, withOrder }: { timeZone: string; canOpenShipment: boolean; canOpenOrder: boolean; withOrder: boolean }): Column<ShipmentRow>[] {
+  const shipment: Column<ShipmentRow> = { header: SHIPMENTS_LIST.shipment, cell: (r) => (canOpenShipment ? <Link href={`/fulfilments/${r.id}`}>{r.fulfilment_number}</Link> : r.fulfilment_number) };
+  const order: Column<ShipmentRow> = { header: SHIPMENTS_LIST.salesOrder, cell: (r) => (canOpenOrder ? <Link href={`/sales-orders/${r.sales_order.id}`}>{r.sales_order.order_number}</Link> : r.sales_order.order_number) };
+  const shipped: Column<ShipmentRow> = { header: SHIPMENTS_LIST.shipped, cell: (r) => <DateTime value={r.shipped_at} form="date-time" timeZone={timeZone} /> };
+  const shippedBy: Column<ShipmentRow> = { header: SHIPMENTS_LIST.shippedBy, cell: (r) => r.shipped_by.display_name };
+  const lines: Column<ShipmentRow> = { header: SHIPMENTS_LIST.lines, cell: (r) => String(r.line_count) };
+  return withOrder ? [shipment, order, shipped, shippedBy, lines] : [shipment, shipped, shippedBy, lines];
 }
 
 /**
@@ -89,7 +90,7 @@ export const registerEmpty =
  */
 export function ShipmentsList({ initial, canOpenShipment, canOpenOrder, canPickQueue, canListOrders }: { initial: ShipmentsLoad; canOpenShipment: boolean; canOpenOrder: boolean; canPickQueue: boolean; canListOrders: boolean }) {
   const timeZone = useViewerTimeZone();
-  const columns = () => shipmentColumns({ timeZone, canOpenShipment, canOpenOrder });
+  const columns = () => shipmentColumns({ timeZone, canOpenShipment, canOpenOrder, withOrder: true });
   return (
     <ArchivableList<ShipmentRow>
       paging={SHIPMENTS_LIST_PAGING}

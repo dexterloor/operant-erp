@@ -24,7 +24,7 @@ export interface ShipmentPageProps {
 }
 
 /**
- * The shipment page (UX keys 69–70; IA L-5a: read-only, no action — a shipment is never changed or deleted, which
+ * The shipment page (UX key 70; IA L-5a: read-only, no action — a shipment is never changed or deleted, which
  * `readOnlyNote` says). The h1 is the shipment number; the facts are Sales order (its number, a link only for a viewer
  * passing ORDER_GATES), Shipped (date and time, the viewer's zone) and Shipped by. Under them, for a viewer who cannot open
  * the order but can open its pick list (a warehouse operator), the Pick list link: a plain primary click leaves this

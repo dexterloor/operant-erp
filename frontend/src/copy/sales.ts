@@ -18,6 +18,7 @@
 // (`/fulfilments/[id]`: SHIPMENT_PAGE), the queue's View shipments, and the fulfil page's two back-link labels made final, from
 // fulfilments-wip/f1-ux-copy.md Revision 1 — FINAL (keys 68–70, 72, 73). On screen the thing is a shipment; the address stays
 // `/fulfilments`.
+// Shipments F-1b: the order page's Shipments section (SHIPMENTS_FOR_ORDER), from the same Revision 1 — FINAL (key 71).
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
@@ -790,7 +791,7 @@ export const DELETE_SALES_ORDER = {
 
 // ---- Shipments F-1a: the shipments register and the shipment page (f1-ux-copy.md Revision 1 — FINAL, R1-3) ----
 
-/** Keys 68: the shipments register (`/fulfilments`), the goods-receipt register's twin. */
+/** Key 68: the shipments register (`/fulfilments`), the goods-receipt register's twin. */
 export const SHIPMENTS_LIST = {
   heading: 'Shipments',
   resourcePlural: 'shipments',
@@ -817,14 +818,14 @@ export const SHIPMENTS_LIST = {
   loadFailed: "The list of shipments couldn't be loaded.",
 } as const;
 
-/** Key 68's pager: ordered by a number, so Previous · Next (A-4). */
+/** Key 69: the register's pager. Ordered by a number, so Previous · Next (A-4). */
 export const SHIPMENTS_PAGING = {
   pager: { previous: 'Previous', next: 'Next' },
   liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, ${first} to ${last}.`),
   noMore: { heading: 'There are no more shipments here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
 } as const;
 
-/** Keys 69–70: the shipment page (`/fulfilments/[id]`), read-only. */
+/** Key 70: the shipment page (`/fulfilments/[id]`), read-only. */
 export const SHIPMENT_PAGE = {
   title: (number: string) => number,
   salesOrder: 'Sales order',
@@ -839,4 +840,22 @@ export const SHIPMENT_PAGE = {
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
   /** FINAL in F-1a (RED M-1; FE-LEAD D-5′, reconcile X-1′ 2026-12-07): only a viewer who passes FULFIL_GATES but not ORDER_GATES; leaves {kind: 'shipment', id}. */
   pickListLink: (orderNumber: string) => `Pick list for ${orderNumber}`,
+} as const;
+
+// ---- Shipments F-1b: the order page's Shipments section (f1-ux-copy.md Revision 1 — FINAL, R1-1, R1-3) ----
+
+/**
+ * Key 71: the sales order page's Shipments section (ListFulfilments?sales_order_id=; newest shipped first: Newer · Older).
+ * `shown`: reuse SHIPMENTS_LIST.shown(n, '') (RED L-10). The 403 sentence: SALES_FORBIDDEN around the fulfilment.view label
+ * (RED M-2). Its four column headers reuse key 68's members.
+ */
+export const SHIPMENTS_FOR_ORDER = {
+  heading: (number: string) => `Shipments for ${number}`,
+  caption: 'Most recently shipped first',
+  empty: 'Nothing has been shipped on this order yet.',
+  emptyCancelled: 'Nothing was shipped on this order.',
+  loadFailed: "This order's shipments couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, newest shipped ${first}, oldest ${last}.`),
+  noMore: { heading: 'There are no more shipments for this order here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
 } as const;

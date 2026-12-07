@@ -12,7 +12,7 @@ import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { ShipmentsDenied } from '../ShipmentStates';
 import { ShipmentPage } from './ShipmentPage';
 
-// `/fulfilments/[id]`: one shipment, read-only (Shipments F-1a, f1-fe-lead-design.md D-3, D-4, D-5′; UX keys 69–70). The
+// `/fulfilments/[id]`: one shipment, read-only (Shipments F-1a, f1-fe-lead-design.md D-3, D-4, D-5′; UX key 70). The
 // gates, in order, before `isRecordId` and before any read: SHIPMENT_GATES — GetFulfilment, then GetItem (ST-4b naming
 // each one's permission; every quantity shows its unit, and the item read is the unit's only source). Then GetFulfilment
 // over the server transport, once per request (shared with the title): 401 → the session-ended notice; 403 → ST-4b; 404

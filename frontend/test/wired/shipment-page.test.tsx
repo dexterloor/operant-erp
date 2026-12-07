@@ -7,7 +7,7 @@ import type { Fulfilment } from '@/lib/api/sales';
 import { formatDateTime } from '@/lib/format/dates';
 import { renderWired, shownText, TZ } from './harness';
 
-// Shipments F-1a, the shipment page's client half (f1-fe-lead-design.md D-4, D-5′; R-7 tests 32, 33, 34c; UX keys 69–70). h1
+// Shipments F-1a, the shipment page's client half (f1-fe-lead-design.md D-4, D-5′; R-7 tests 32, 33, 34c; UX key 70). h1
 // = the number; Sales order (a link only with canOpenOrder) · Shipped (date and time) · Shipped by; the Pick list link only
 // with showPickListLink, leaving `{kind: 'shipment', id}` on a plain primary click; the read-only note; the lines in served
 // order with each quantity's unit spoken (R15-4); no button, no money, no "available".
@@ -40,7 +40,7 @@ afterEach(() => {
   takeArrivalTarget(PICK);
 });
 
-describe('/fulfilments/[id] — the shipment page (UX key 69)', () => {
+describe('/fulfilments/[id] — the shipment page (UX key 70)', () => {
   it('32 h1 is the shipment number; Sales order · Shipped (date and time) · Shipped by; the read-only note; no button, no input', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'FUL-000003' })).toBeInTheDocument();
