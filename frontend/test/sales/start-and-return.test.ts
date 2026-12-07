@@ -30,6 +30,34 @@ describe('T18 — Orders to pick and Sales orders move no default role\'s start 
   });
 });
 
+// Shipments F-1a test 13′ (f1-fe-lead-design.md R-7): building /fulfilments (Shipments, after Orders to pick in Sales) moves
+// no default role's start page. Each default fulfilment.view holder (owner, admin, warehouse_operator, sales_rep, viewer)
+// holds an earlier page's code. The expected pages are written out, never derived, so a navigation edit that puts
+// Shipments earlier (before Goods receipts, say) turns the viewer's row red.
+describe('Shipments F-1a test 13′ — Shipments moves no default role\'s start page', () => {
+  const START: Readonly<Record<string, string | null>> = {
+    owner: '/purchase-orders',
+    admin: '/purchase-orders',
+    warehouse_operator: '/purchase-orders',
+    buyer: '/purchase-orders',
+    purchasing_manager: '/purchase-orders',
+    viewer: '/goods-receipts',
+    sales_rep: '/items',
+    finance: null,
+  };
+  it('13′ the eight default roles start on the pages written here, with /fulfilments built', () => {
+    expect(BUILT_PAGE_HREFS).toContain('/fulfilments');
+    const defaults = ROLES.filter((r) => r.is_system);
+    expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    // And the same as before /fulfilments was built.
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, BUILT_PAGE_HREFS.filter((h) => h !== '/fulfilments'))]).toEqual([r.name, START[r.name]]);
+  });
+  it('13′ a composed fulfilment.view-only seat starts on /fulfilments', () => {
+    expect(startDestination(['fulfilment.view'])).toBe('/fulfilments');
+  });
+});
+
 describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page or the order page is kept', () => {
   it('safeReturnPath keeps /sales-orders/x/fulfil and /sales-orders/x (the segment is declared by the built list)', () => {
     expect(DECLARED_ROUTES).toContain('sales-orders');

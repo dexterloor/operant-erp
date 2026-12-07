@@ -74,7 +74,7 @@ async function queue(codes: string[], query: Record<string, string | string[] | 
   return el as ReactElement;
 }
 const ops = () => new Set(v.recorded.map((r) => r.op));
-type ListProps = { rowLinks: boolean; warehouseId: string | null; links: { id: string; name: string }[] | null };
+type ListProps = { rowLinks: boolean; warehouseId: string | null; links: { id: string; name: string }[] | null; canViewShipments: boolean };
 const propsOf = (el: ReactElement) => el.props as ListProps;
 
 describe('T1 — the queue page gates on ListPickQueueEntries in its own file', () => {
@@ -188,6 +188,16 @@ describe('C-3c — the queue render reads ListPickQueueEntries (and ListWarehous
     renderWired(await queue([...PICKER, 'warehouse.view']));
     expect(ops()).toEqual(new Set(['ListPickQueueEntries', 'ListWarehouses']));
     expect(screen.getByText(PICK_QUEUE.noneWaiting)).toBeInTheDocument();
+  });
+});
+
+describe('Shipments F-1a test 38′ (server half) — canViewShipments is a boolean, and the read set is unchanged', () => {
+  it('38′ true for fulfilment.create + fulfilment.view, false for fulfilment.create alone; ListFulfilments is never read', async () => {
+    expect(propsOf(await queue(['fulfilment.create', 'fulfilment.view'])).canViewShipments).toBe(true);
+    expect(ops()).toEqual(new Set(['ListPickQueueEntries']));
+    v.recorded = [];
+    expect(propsOf(await queue(['fulfilment.create'])).canViewShipments).toBe(false);
+    expect(ops()).toEqual(new Set(['ListPickQueueEntries']));
   });
 });
 

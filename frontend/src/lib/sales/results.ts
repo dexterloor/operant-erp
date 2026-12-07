@@ -14,6 +14,13 @@ export const FULFIL_GATES = ['GetPickList', 'GetItem'] as const;
 /** The order page's gate set (built from S-2): the back link's `order` target needs it AND the order page on disk (R14-3). */
 export const ORDER_GATES = ['GetSalesOrder', 'GetItem'] as const;
 
+/**
+ * The shipment page's gate set (Shipments F-1a, D-3), checked in this order before `isRecordId` and before any read: the
+ * shipment read, then the item read every quantity's unit needs (ST-4b "View items"). Every link to a shipment page is
+ * computed on the server as `SHIPMENT_GATES.every(viewerMay)`, so no link leads to ST-4b.
+ */
+export const SHIPMENT_GATES = ['GetFulfilment', 'GetItem'] as const;
+
 /** A served decimal that is zero (`0`, `0.000000`): the family's zero helper, `isNotReceived`'s twin. Nothing is computed. */
 export function isZeroQuantity(served: string): boolean {
   return /^0+(\.0+)?$/.test(served.trim());

@@ -425,7 +425,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1b (R14-6) added: lib/sales/wired.ts (Ship, `fulfilmentCreate`).
   // Sales S-2 (L-1) added: lib/sales/orders.ts (the order list, the order and its lines: the money-carrying reads, apart).
   // Sales S-3 added no lib file (orders.ts and wired.ts grew).
-  'src/lib': 93,
+  // Shipments F-1a (f1-fe-lead-design.md D-8) added: lib/sales/shipments.ts (the register's and shipment page's reads).
+  'src/lib': 94,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -502,7 +503,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-2 (L-1) added: orders.ts (ListSalesOrders, GetSalesOrder, ListSalesOrderLines; outside load.ts, R14-4).
   // Sales S-3 added no file: the create page's three choice loaders are in orders.ts, Create sales order in wired.ts.
   // Sales S-4a added no file: the save is in wired.ts, the lines-with-units read in orders.ts.
-  'src/lib/sales': 5,
+  // Shipments F-1a added: shipments.ts (ListFulfilments, GetFulfilment and the row map; a shipment surface, R15-3).
+  'src/lib/sales': 6,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -605,7 +607,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-3 added: app/(app)/sales-orders/new/{page,NewSalesOrderPage}.tsx.
   // Sales S-4a added: app/(app)/sales-orders/CustomerChoiceList.tsx (S-3's customer choice list, moved out of new/ and shared).
   // Sales S-4b1 added: app/(app)/sales-orders/ItemChoiceList.tsx (Add line's item choice list, beside the customer one).
-  'src/app': 129,
+  // Shipments F-1a added: app/(app)/fulfilments/{page,ShipmentsList,ShipmentStates}.tsx and
+  // app/(app)/fulfilments/[id]/{page,ShipmentPage,not-found}.tsx, the goods-receipts twin's six (Shipments.module.css is not counted).
+  'src/app': 135,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2466,8 +2470,10 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // served signed decimal).
 // Customers C-2a (customers-plan.md Revision 0 §6.2, Revision 1c R1c-4): the three customer dirs, from the first commit that
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders'] as const;
-const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts'] as const;
+// Shipments F-1a (test 9): the shipments route dir (a shipment line's quantity is a served decimal).
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments'] as const;
+// Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
+const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
 const QUANTITY_NAME = /quantity|reorder_point|safety_stock|reorderPoint|safetyStock|served|amount|unit_cost|unitCost/i;
 
@@ -2510,16 +2516,17 @@ function quantityNumberViolations(files: readonly SourceFile[]): Violation[] {
 
 /**
  * Shipments F-0 (b4-architecture.md Revision 15 R15-4; FE-R5's trigger, crossed and answered): a quantity said with its
- * unit is one `components/ui` component. Nothing outside it and `src/copy/` calls `unitSpoken(`, comments included, so a
- * hand-written copy of the shown-code, spoken-word markup is red. The limit: a copy that inlines the vocabulary lookup
- * (`UNIT_LABELS[code].spoken`) instead of calling `unitSpoken` is not seen.
+ * unit is one `components/ui` component. Nothing outside it and `src/copy/` names `unitSpoken` (the bare word, comments
+ * included, so an import rename or alias is seen too; F-0 commit RED L-2), so a hand-written copy of the shown-code,
+ * spoken-word markup is red. The limit: a copy that inlines the vocabulary lookup (`UNIT_LABELS[code].spoken`) instead of
+ * naming `unitSpoken` is not seen.
  */
 const SPOKEN_QUANTITY_FILE = 'src/components/ui/SpokenQuantity.tsx';
 const spokenUnitCopies = (files: readonly SourceFile[]) =>
-  files.filter((f) => f.file !== SPOKEN_QUANTITY_FILE && !under(f.file, 'src/copy') && !under(f.file, 'src/generated') && /\bunitSpoken\s*\(/.test(f.source)).map((f) => f.file);
+  files.filter((f) => f.file !== SPOKEN_QUANTITY_FILE && !under(f.file, 'src/copy') && !under(f.file, 'src/generated') && /\bunitSpoken\b/.test(f.source)).map((f) => f.file);
 
 describe('architecture — shipments F-0: one spoken-quantity component (R15-4)', () => {
-  it('no file outside the component and src/copy calls unitSpoken; the component does (positive control)', () => {
+  it('no file outside the component and src/copy names unitSpoken; the component does (positive control)', () => {
     const real = walk('src');
     expect(spokenUnitCopies(real)).toEqual([]);
     expect(real.find((f) => f.file === SPOKEN_QUANTITY_FILE)!.source).toMatch(/\bunitSpoken\s*\(/);
@@ -2531,17 +2538,19 @@ describe('architecture — shipments F-0: one spoken-quantity component (R15-4)'
     const handCopy = 'const own = (served: string, code: string) => (<>{served} <span aria-hidden="true">{code}</span><span className="visually-hidden">{unitSpoken(code)}</span></>);';
     expect(spokenUnitCopies([...real.filter((f) => f.file !== item.file), { file: item.file, source: `${item.source}\n${handCopy}` }])).toEqual([item.file]);
     expect(spokenUnitCopies([...real, { file: 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', source: handCopy }])).toEqual(['src/app/(app)/fulfilments/[id]/ShipmentPage.tsx']);
+    // F-0 commit RED L-2: a renamed import is a hand copy too.
+    expect(spokenUnitCopies([{ file: 'src/app/(app)/x/Y.tsx', source: "import { unitSpoken as say } from '@/copy/units';\nexport const y = (c: string) => say(c);" }])).toEqual(['src/app/(app)/x/Y.tsx']);
     expect(spokenUnitCopies([{ file: 'src/copy/units.ts', source: 'export const unitSpoken = (code: string) => code;\nexport const again = (c: string) => unitSpoken(c);' }])).toEqual([]);
   });
 });
 
 describe('architecture — items I-1: no quantity goes through a number (QR-2 backstop, R8-2)', () => {
-  const scanned = () => [...QUANTITY_SCAN_DIRS.flatMap((d) => walk(d)), ...walk('src/lib/format').filter((f) => (QUANTITY_SCAN_FILES as readonly string[]).includes(f.file))];
+  const scanned = () => [...QUANTITY_SCAN_DIRS.flatMap((d) => walk(d)), ...[...walk('src/lib/format'), ...walk('src/components/ui')].filter((f) => (QUANTITY_SCAN_FILES as readonly string[]).includes(f.file))];
 
   it('the item dirs and the renderer hold no such token', () => {
     const files = scanned();
     // Positive control: the scan reads the item family and the renderer, not an empty set.
-    expect(files.map((f) => f.file)).toEqual(expect.arrayContaining(['src/lib/format/quantity.ts', 'src/lib/items/load.ts', 'src/components/items/ItemForm.tsx', 'src/app/(app)/items/[id]/ItemPage.tsx', 'src/components/items/ItemCreateForm.tsx', 'src/app/(app)/items/new/NewItemPage.tsx', 'src/lib/format/money.ts', 'src/lib/suppliers/load.ts', 'src/app/(app)/suppliers/[id]/CatalogueSection.tsx', 'src/components/suppliers/EntryForm.tsx', 'src/components/suppliers/AddEntryForm.tsx', 'src/lib/purchasing/load.ts', 'src/app/(app)/purchase-orders/PurchaseOrdersList.tsx', 'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx', 'src/app/(app)/purchase-orders/[id]/LinesSection.tsx', 'src/components/purchasing/NewOrderForm.tsx', 'src/app/(app)/purchase-orders/new/NewPurchaseOrderPage.tsx', 'src/components/purchasing/OrderHeaderForm.tsx', 'src/components/purchasing/AddLineRow.tsx', 'src/app/(app)/goods-receipts/GoodsReceiptsList.tsx', 'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx', 'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx', 'src/components/purchasing/ReceiveForm.tsx', 'src/app/(app)/purchase-orders/[id]/receive/ReceivePage.tsx', 'src/lib/purchasing/results.ts']));
+    expect(files.map((f) => f.file)).toEqual(expect.arrayContaining(['src/lib/format/quantity.ts', 'src/components/ui/SpokenQuantity.tsx', 'src/lib/items/load.ts', 'src/components/items/ItemForm.tsx', 'src/app/(app)/items/[id]/ItemPage.tsx', 'src/components/items/ItemCreateForm.tsx', 'src/app/(app)/items/new/NewItemPage.tsx', 'src/lib/format/money.ts', 'src/lib/suppliers/load.ts', 'src/app/(app)/suppliers/[id]/CatalogueSection.tsx', 'src/components/suppliers/EntryForm.tsx', 'src/components/suppliers/AddEntryForm.tsx', 'src/lib/purchasing/load.ts', 'src/app/(app)/purchase-orders/PurchaseOrdersList.tsx', 'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx', 'src/app/(app)/purchase-orders/[id]/LinesSection.tsx', 'src/components/purchasing/NewOrderForm.tsx', 'src/app/(app)/purchase-orders/new/NewPurchaseOrderPage.tsx', 'src/components/purchasing/OrderHeaderForm.tsx', 'src/components/purchasing/AddLineRow.tsx', 'src/app/(app)/goods-receipts/GoodsReceiptsList.tsx', 'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx', 'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx', 'src/components/purchasing/ReceiveForm.tsx', 'src/app/(app)/purchase-orders/[id]/receive/ReceivePage.tsx', 'src/lib/purchasing/results.ts']));
     // src/app/(app)/items: 6 at I-1; Items I-2 added new/{page,NewItemPage}.tsx → 8. Suppliers S-3 added the supplier
     // dirs (src/app/(app)/suppliers: 9 files at S-3) and lib/format/money.ts (+1). Suppliers S-4: EntryForm.tsx (the Edit
     // dialog, which holds a cost and a minimum order) is in the positive control; it is counted by EXPECTED_COUNTS.
@@ -2568,9 +2577,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // sales-order route dir gains CustomerChoiceList.tsx → 16; components/sales gains OrderHeaderForm.tsx (counted by
     // EXPECTED_COUNTS). Sales S-4b1: the sales-order route dir gains ItemChoiceList.tsx → 17; components/sales gains
     // AddSalesLineRow.tsx and EditSalesLineRow.tsx (counted by EXPECTED_COUNTS; typed quantities and prices sent as text),
-    // which join the control.
-    expect(files).toEqual(expect.arrayContaining(['src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 17);
+    // which join the control. Shipments F-1a: the shipments route dir joins with its 6 files (lib/sales/shipments.ts is
+    // counted by EXPECTED_COUNTS['src/lib/sales']); the shipment page and the loaders are in the control.
+    // Shipments F-0: the shared spoken-quantity component (+1, F-0 commit RED L-1).
+    expect(files).toEqual(expect.arrayContaining(['src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 17 + 6 + 1);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2815,8 +2826,10 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   customers: 'customers',
   'components/customers': 'customers',
   // Sales S-1a (Revision 14 R14-1): the two route folders (no ROUTE_FAMILIES entry) and, once it exists, components/sales.
+  // Shipments F-1a (R14-1 [final RED L-5], pre-authorised): `fulfilments` joins, edited with SALES_ROUTE_DIRS.
   'sales-orders': 'sales',
   'pick-queue': 'sales',
+  fulfilments: 'sales',
   'components/sales': 'sales',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
@@ -5616,7 +5629,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
 // scans read comments: sales docblocks cite these rules by number, never by a banned word (L-6).
 // ---------------------------------------------------------------------------------------------------------------------
 
-const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue'] as const;
+// Shipments F-1a: + src/app/(app)/fulfilments (R14-1 [final RED L-5]: the slice that builds it edits this and GROUP_OF_FOLDER together).
+const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments'] as const;
 const SALES_LIB_DIR = 'src/lib/sales';
 const SALES_COMPONENTS_DIR = 'src/components/sales';
 const SALES_API_FILE = 'src/lib/api/sales.ts';
@@ -5878,6 +5892,14 @@ const SALES_LOAD_FILE = 'src/lib/sales/load.ts';
 const PICK_SURFACES = (files: readonly SourceFile[]) =>
   files.filter((f) => under(f.file, 'src/app/(app)/pick-queue') || under(f.file, 'src/app/(app)/sales-orders/[id]/fulfil') || f.file === SALES_LOAD_FILE || f.file === ARRIVAL_TARGET_FILE || f.file === FULFIL_FORM_FILE);
 const moneyOnPick = (files: readonly SourceFile[]) => PICK_SURFACES(files).filter((f) => reachableFrom(files, f).has(MONEY)).map((f) => f.file);
+/**
+ * R15-3 (Shipments F-1a, test 8): the shipment surfaces the money check covers, with their own count pin — every file under
+ * `src/app/(app)/fulfilments/` and `lib/sales/shipments.ts` (from F-1b also the order page's Shipments section). A shipment
+ * serves no money, so no shipment surface may reach the money helper, directly or through any hop.
+ */
+const SHIPMENTS_LIB_FILE = 'src/lib/sales/shipments.ts';
+const SHIPMENT_SURFACES = (files: readonly SourceFile[]) => files.filter((f) => under(f.file, 'src/app/(app)/fulfilments') || f.file === SHIPMENTS_LIB_FILE);
+const moneyOnShipment = (files: readonly SourceFile[]) => SHIPMENT_SURFACES(files).filter((f) => reachableFrom(files, f).has(MONEY)).map((f) => f.file);
 /** R14-4 "Named surfaces": FulfilForm.tsx must exist whenever a src file outside src/generated/ names CreateFulfilment. */
 const fulfilFormOwed = (files: readonly SourceFile[]) => files.some((f) => !under(f.file, 'src/generated') && /\bCreateFulfilment\b/.test(f.source)) && !files.some((f) => f.file === FULFIL_FORM_FILE);
 
@@ -5885,6 +5907,13 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
   it('outward: the real sales files import only the sales family and the shared components and lib; lib/api/sales.ts imports nothing; ROUTE_FAMILIES is unchanged', () => {
     const files = walk('src');
     expect(files.filter((f) => isSalesFile(f.file)).map((f) => f.file)).toEqual([
+      // Shipments F-1a: the register and the shipment page.
+      'src/app/(app)/fulfilments/ShipmentStates.tsx',
+      'src/app/(app)/fulfilments/ShipmentsList.tsx',
+      'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
+      'src/app/(app)/fulfilments/[id]/not-found.tsx',
+      'src/app/(app)/fulfilments/[id]/page.tsx',
+      'src/app/(app)/fulfilments/page.tsx',
       'src/app/(app)/pick-queue/PickQueueList.tsx',
       'src/app/(app)/pick-queue/PickQueueStates.tsx',
       'src/app/(app)/pick-queue/page.tsx',
@@ -5925,6 +5954,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/lib/sales/load.ts',
       'src/lib/sales/orders.ts',
       'src/lib/sales/results.ts',
+      // Shipments F-1a: the register's and shipment page's reads.
+      'src/lib/sales/shipments.ts',
       'src/lib/sales/wired.ts',
     ]);
     expect(salesFamilyViolations(files)).toEqual([]);
@@ -5946,6 +5977,12 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { FulfilPage } from '../sales-orders/[id]/fulfil/FulfilPage';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
     // Green: a route file importing the server transport (reads.ts) and the shared components.
     expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
+    // Shipments F-1a test 5: `fulfilments/` is a sales route dir and a sales copy group; each plant is red with its check.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/fulfilments/X.tsx', source: "import { loadReceipts } from '@/lib/purchasing/load';" }]).map((v) => v.file)).toEqual(['src/app/(app)/fulfilments/X.tsx']);
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/fulfilments/page.tsx', source: "import { apiFetch } from '@/lib/bff/server/apiClient';" }]).map((v) => v.file)).toEqual(['src/app/(app)/fulfilments/page.tsx']);
+    expect(copyViolations([{ file: 'src/app/(app)/fulfilments/X.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/app/(app)/fulfilments/X.tsx']);
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/fulfilments/X.tsx', source: "import { PickQueueList } from '../pick-queue/PickQueueList';" }]).map((v) => v.file)).toContain('src/app/(app)/fulfilments/X.tsx');
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/fulfilments/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { loadShipments } from '@/lib/sales/shipments';\nimport { SHIPMENTS_LIST } from '@/copy/sales';" }])).toEqual([]);
     // Sales S-3 (deviations RED L-7): the family list admits `problems` for lib/sales/wired.ts's sake (R8-4); the global pin
     // (PROBLEMS_IMPORTERS) still refuses any other sales file, so a sales component importing it stays red.
     expect(importViolations([{ file: 'src/components/sales/Z.tsx', source: "import { PLATFORM_REFUSAL } from '@/lib/api/problems';" }])).not.toEqual([]);
@@ -5960,6 +5997,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       expect(salesLibReachViolations([...real, { file, source: "import { loadPickQueue } from '@/lib/sales/load';" }]).map((v) => v.file), file).toEqual([file]);
     }
     expect(salesLibReachViolations([...real, { file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
+    // Shipments F-1a test 6: the new folder is inside the sales files, so an importer there stays green.
+    expect(salesLibReachViolations([...real, { file: 'src/app/(app)/fulfilments/Ok.tsx', source: "import { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
   });
 
   it('the BFF (final RED H-1): no BFF route reaches a sales file or a file naming a sales operation, the navigation map exempt and pinned', () => {
@@ -6102,12 +6141,16 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
   it('R14-3: the arrival carrier is imported only by client files; the built-page table matches the files on disk', () => {
     const real = walk('src');
     const importers = (files: readonly SourceFile[]) => files.filter((f) => specifiersOf(f).some((s) => targetOf(f.file, s).replace(/\.tsx?$/, '') === ARRIVAL_TARGET_FILE.replace(/\.ts$/, '')));
-    // Sales S-2: the order page's Ship / Pick list link leaves the `order` target (a client file).
-    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
+    // Sales S-2: the order page's Ship / Pick list link leaves the `order` target (a client file). Shipments F-1a (R15-5, test
+    // 34d): the shipment page's Pick list link leaves the `shipment` target (a client file).
+    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
     expect(importers(real).filter((f) => !isClientFile(f))).toEqual([]);
     expect(isClientFile(real.find((f) => f.file === ARRIVAL_TARGET_FILE)!)).toBe(true);
     const plantedServer = { file: 'src/app/(app)/pick-queue/page.tsx', source: "import { peekArrivalTarget } from '../arrivalTarget';\nexport default function P() { return null; }" };
     expect(importers([plantedServer]).filter((f) => !isClientFile(f)).map((f) => f.file)).toEqual(['src/app/(app)/pick-queue/page.tsx']);
+    // Test 34d's plant: the shipment page's server file importing the carrier is red the same way.
+    const plantedShipment = { file: 'src/app/(app)/fulfilments/[id]/page.tsx', source: "import { leaveArrivalTarget } from '../../arrivalTarget';\nexport default function P() { return null; }" };
+    expect(importers([plantedShipment]).filter((f) => !isClientFile(f)).map((f) => f.file)).toEqual(['src/app/(app)/fulfilments/[id]/page.tsx']);
     // The closed table, held to disk (never read from the file system at run time).
     const table = real.find((f) => f.file === 'src/lib/sales/arrival.ts')!.source;
     expect(table).not.toMatch(/node:fs|readFileSync|existsSync/);
@@ -6143,6 +6186,36 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     const formless = real.filter((f) => f.file !== FULFIL_FORM_FILE);
     expect(fulfilFormOwed([...formless, { file: 'src/lib/sales/wired.ts', source: "export const s = (caller: any) => caller.call('CreateFulfilment', {}, {});" }])).toBe(true);
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
+  });
+
+  it('R15-3: no shipment surface reaches the money helper (7 surfaces); a direct import, a component hop and a two-hop are each red', () => {
+    const real = walk('src');
+    // F-1a: the six files of src/app/(app)/fulfilments and lib/sales/shipments.ts. F-1b adds the order page's section.
+    expect(SHIPMENT_SURFACES(real).map((f) => f.file)).toEqual([
+      'src/app/(app)/fulfilments/ShipmentStates.tsx',
+      'src/app/(app)/fulfilments/ShipmentsList.tsx',
+      'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
+      'src/app/(app)/fulfilments/[id]/not-found.tsx',
+      'src/app/(app)/fulfilments/[id]/page.tsx',
+      'src/app/(app)/fulfilments/page.tsx',
+      SHIPMENTS_LIB_FILE,
+    ]);
+    expect(SHIPMENT_SURFACES(real).length).toBe(7);
+    expect(moneyOnShipment(real)).toEqual([]);
+    const page = real.find((f) => f.file === 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx')!;
+    const lib = real.find((f) => f.file === SHIPMENTS_LIB_FILE)!;
+    // Positive control: the scan follows the page's imports (it reaches the quantity renderer through the shared component).
+    expect([...reachableFrom(real, page)]).toEqual(expect.arrayContaining(['src/components/ui/SpokenQuantity.tsx', 'src/lib/format/quantity.ts']));
+    const without = (...drop: string[]) => real.filter((f) => !drop.includes(f.file));
+    expect(moneyOnShipment([...without(page.file), { file: page.file, source: `${page.source}\nimport { renderMoney } from '@/lib/format/money';` }]).sort()).toEqual([page.file.replace('ShipmentPage.tsx', 'page.tsx'), page.file].sort());
+    expect(moneyOnShipment([...without(page.file), { file: 'src/components/sales/Cost.tsx', source: "import { renderMoney } from '@/lib/format/money';" }, { file: page.file, source: `${page.source}\nimport { Cost } from '@/components/sales/Cost';` }]).sort()).toEqual([page.file.replace('ShipmentPage.tsx', 'page.tsx'), page.file].sort());
+    const twoHop = moneyOnShipment([
+      ...without(lib.file),
+      { file: 'src/lib/sales/costText.ts', source: "import { renderMoney } from '../format/money';" },
+      { file: 'src/lib/sales/twoHop.ts', source: "import { x } from './costText';" },
+      { file: lib.file, source: `${lib.source}\nimport { y } from './twoHop';` },
+    ]);
+    expect(twoHop).toEqual(expect.arrayContaining([lib.file, 'src/app/(app)/fulfilments/ShipmentsList.tsx', 'src/app/(app)/fulfilments/[id]/page.tsx']));
   });
 });
 

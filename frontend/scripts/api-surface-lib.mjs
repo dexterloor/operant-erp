@@ -110,6 +110,15 @@ const MIRRORED = {
   Fulfilment: ['Fulfilment'],
   'Fulfilment.CreateFulfilmentInput': ['Fulfilment.CreateFulfilmentInput'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
+  // Shipments F-1a (f1-fe-lead-design.md D-8): the shipment's nested members, read by the register and the shipment page,
+  // and the register's collection (ListFulfilments).
+  'Fulfilment.sales_order': ['Fulfilment', 'properties', 'sales_order'],
+  'Fulfilment.shipped_by': ['Fulfilment', 'properties', 'shipped_by'],
+  'Fulfilment.lines[]': ['Fulfilment', 'properties', 'lines', 'items'],
+  'Fulfilment.lines[].sales_order_line': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'sales_order_line'],
+  'Fulfilment.lines[].inventory_item': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'inventory_item'],
+  'Fulfilment.lines[].storage_location': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  FulfilmentCollection: ['FulfilmentCollection'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).

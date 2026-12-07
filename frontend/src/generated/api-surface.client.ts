@@ -383,6 +383,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['customer.view'],
     },
   },
+  GetFulfilment: {
+    method: 'GET',
+    template: '/api/v1/fulfilments/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.view'],
+    },
+  },
   GetGoodsReceipt: {
     method: 'GET',
     template: '/api/v1/goods-receipts/{id}',
@@ -511,6 +521,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['customer.view'],
+    },
+  },
+  ListFulfilments: {
+    method: 'GET',
+    template: '/api/v1/fulfilments',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.view'],
     },
   },
   ListGoodsReceipts: {
@@ -1020,6 +1040,13 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Fulfilment: ['fulfilment_number', 'id', 'lines', 'sales_order', 'shipped_at', 'shipped_by'],
   'Fulfilment.CreateFulfilmentInput': ['lines', 'shipped_at'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['quantity', 'sales_order_line_id', 'storage_location_id'],
+  'Fulfilment.lines[]': ['id', 'inventory_item', 'quantity', 'sales_order_line', 'storage_location'],
+  'Fulfilment.lines[].inventory_item': ['id', 'name', 'sku'],
+  'Fulfilment.lines[].sales_order_line': ['id', 'line_number'],
+  'Fulfilment.lines[].storage_location': ['code', 'id'],
+  'Fulfilment.sales_order': ['id', 'order_number'],
+  'Fulfilment.shipped_by': ['display_name', 'id'],
+  FulfilmentCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   GoodsReceipt: ['id', 'lines', 'purchase_order', 'receipt_number', 'received_at', 'received_by'],
   'GoodsReceipt.CreateGoodsReceiptInput': ['lines', 'received_at'],
   'GoodsReceipt.CreateGoodsReceiptInput.lines[]': ['purchase_order_line_id', 'quantity', 'storage_location_id'],

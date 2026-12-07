@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
-import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES } from '@/lib/sales/results';
+import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -42,6 +42,28 @@ describe('the back link’s target gates are wired whenever their target is buil
       if (built) for (const operation of operations) expect(() => viewerMay(operation, [])).not.toThrow();
     });
   }
+});
+
+// Shipments F-1a test 4 (f1-fe-lead-design.md D-8): both shipment targets are built from this slice, so ListFulfilments and
+// GetFulfilment are wired (the cases above then run with their flags true), and SHIPMENT_GATES is readable.
+describe('Shipments F-1a test 4 — the shipment targets are built and their gates wired', () => {
+  it('both flags are true, and ListFulfilments and every SHIPMENT_GATES operation answer viewerMay and gateCode', () => {
+    expect(BUILT_TARGET_PAGES.shipment).toBe(true);
+    expect(BUILT_PAGE_HREFS).toContain('/fulfilments');
+    for (const operation of ['ListFulfilments', ...SHIPMENT_GATES]) {
+      expect(isWired(operation), operation).toBe(true);
+      expect(gateCode(operation), operation).not.toBeNull();
+    }
+  });
+});
+
+// Shipments F-1a test 34a (D-5′): the shipment page's Pick list link shows for `!canOpenOrder && FULFIL_GATES.every`, and that
+// is only safe as written while every viewer the shipment page admits is one the pick page would also admit.
+describe('Shipments F-1a test 34a — FULFIL_GATES and SHIPMENT_GATES require the same permission codes', () => {
+  it('the two gate sets name the same codes', () => {
+    const codes = (ops: readonly string[]) => [...new Set(ops.map((o) => gateCode(o)))].sort();
+    expect(codes(SHIPMENT_GATES), 'the shipment page now admits a viewer the pick page refuses: give 34b a seat that passes SHIPMENT_GATES but fails FULFIL_GATES and assert showPickListLink is false for it').toEqual(codes(FULFIL_GATES));
+  });
 });
 
 // Sales S-2 (final check F-2: wire exactly what the browser calls or a gate names, `surface.ts:9-11`): one case per wired

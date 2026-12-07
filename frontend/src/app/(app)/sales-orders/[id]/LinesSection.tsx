@@ -49,7 +49,7 @@ import { ItemChoiceList } from '../ItemChoiceList';
 // lines and their units, the live units as known), Line · Item · Quantity · Unit price · Restore; Restore's outcome is spoken
 // or said above the table under Not restored. `itemNote` shows only while Add, Edit and Delete are all shown.
 
-/** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word (R15-4). */
+/** A quantity with its spoken unit (R15-4). */
 const Qty = SpokenQuantity;
 
 export interface LinesSectionProps {

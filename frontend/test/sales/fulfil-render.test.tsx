@@ -225,6 +225,31 @@ describe('T16 — the back link (R14-3)', () => {
   });
 });
 
+const SHIPMENT = 'f1a2b3c4-0000-4000-8000-0000000000f1';
+
+describe('Shipments F-1a — the shipment and shipments targets are live (tests 35′, 37)', () => {
+  it('35′ a shipment target with canShipment → "Back to the shipment" → /fulfilments/{id}, ahead of the order and the queue', () => {
+    leaveArrivalTarget(HREF, { kind: 'shipment', id: SHIPMENT });
+    render(<FulfilPage list={list()} units={UNITS} {...QUEUE} canOrder canShipment />);
+    const a = backLink()!;
+    expect(a).toHaveTextContent('Back to the shipment');
+    expect(a).toHaveAttribute('href', `/fulfilments/${SHIPMENT}`);
+  });
+
+  it('35′ a shipment target without canShipment falls back (D-5 order: the order, then the queue)', () => {
+    leaveArrivalTarget(HREF, { kind: 'shipment', id: SHIPMENT });
+    render(<FulfilPage list={list()} units={UNITS} {...QUEUE} canFulfilments />);
+    expect(backLink()).toHaveAttribute('href', '/pick-queue');
+  });
+
+  it('37 no carrier, neither the order nor the queue, but canFulfilments → "Back to shipments" → /fulfilments', () => {
+    render(<FulfilPage list={list()} units={UNITS} {...NO_BACK} canFulfilments />);
+    const a = backLink()!;
+    expect(a).toHaveTextContent('Back to shipments');
+    expect(a).toHaveAttribute('href', '/fulfilments');
+  });
+});
+
 describe('T17 — the target is captured once', () => {
   it('T17 after the effect takes the target, a re-render keeps the same back link; a second mount shows the fallback', () => {
     leaveArrivalTarget(HREF, { kind: 'queue', warehouseId: W });

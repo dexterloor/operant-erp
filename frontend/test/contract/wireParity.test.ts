@@ -9,7 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, PickList, PickListBin, PickListLine, PickQueueEntry, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, PickList, PickListBin, PickListLine, PickQueueEntry, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
@@ -152,6 +152,15 @@ const MIRRORED: Record<string, string[]> = {
   Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
   'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
   'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
+  // Shipments F-1a (f1-fe-lead-design.md D-8, test 10): the shipment's typed members and the register's collection. No money
+  // and no unit on any of them (a unit would come from GetItem, N-12).
+  'Fulfilment.sales_order': keysOf<FulfilmentOrderReference>()({ id: true, order_number: true }),
+  'Fulfilment.shipped_by': keysOf<SalesActorReference>()({ id: true, display_name: true }),
+  'Fulfilment.lines[]': keysOf<FulfilmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true, storage_location: true }),
+  'Fulfilment.lines[].sales_order_line': keysOf<FulfilmentLine['sales_order_line']>()({ id: true, line_number: true }),
+  'Fulfilment.lines[].inventory_item': keysOf<FulfilmentLine['inventory_item']>()({ id: true, sku: true, name: true }),
+  'Fulfilment.lines[].storage_location': keysOf<FulfilmentLine['storage_location']>()({ id: true, code: true }),
+  FulfilmentCollection: keysOf<FulfilmentCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Sales S-2 (sales-plan.md §5.2): the order and its line, read by the list and the read-only order page.
   SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true }),
   // Sales S-3 (sales-plan.md §1.3 R16): Create sales order's body and its optional nested lines.

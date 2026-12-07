@@ -44,7 +44,7 @@ export function reasonWords(reason: string): ReasonWords {
  */
 export const STOCK_MOVEMENT_SOURCE = {
   goodsReceipt: 'Goods receipt',
-  fulfilment: 'Fulfilment',
+  fulfilment: 'Shipment',
   customerReturn: 'Customer return',
   matchingMoveIn: 'Matching move in',
   matchingMoveOut: 'Matching move out',

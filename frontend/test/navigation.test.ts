@@ -14,7 +14,8 @@ describe('sidebar derivation from permission codes (L-5)', () => {
       [null, ['Overview']],
       ['Purchasing', ['Purchase orders', 'Goods receipts', 'Suppliers']],
       ['Inventory', ['Items', 'Stock on hand', 'Stock movements', 'Warehouses']],
-      ['Sales', ['Sales orders', 'Orders to pick', 'Fulfilments', 'Invoices', 'Customers']],
+      // Shipments F-1a (UX key 76): the item reads Shipments; its address stays /fulfilments.
+      ['Sales', ['Sales orders', 'Orders to pick', 'Shipments', 'Invoices', 'Customers']],
       ['Administration', ['Users', 'Roles', 'Audit log', 'Settings']],
     ]);
   });
@@ -99,8 +100,11 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
     // Sales S-2 moved it again: Sales orders, first in the group, joins for the default sales_order.view holders.
     const orders = codes.includes('sales_order.view') ? ['/sales-orders'] : [];
     const pick = codes.includes('fulfilment.create') ? ['/pick-queue'] : [];
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, '/customers']]);
-    else if (pick.length > 0) expect(sales).toEqual(['Sales', pick]);
+    // Shipments F-1a moved it again: Shipments (/fulfilments), after Orders to pick, joins for the default fulfilment.view
+    // holders (owner, admin, warehouse_operator, sales_rep, viewer).
+    const shipments = codes.includes('fulfilment.view') ? ['/fulfilments'] : [];
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, '/customers']]);
+    else if (pick.length + shipments.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments]]);
     else expect(sales).toBeUndefined();
   });
 });

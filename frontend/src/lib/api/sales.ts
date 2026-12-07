@@ -1,5 +1,6 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
-// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment), and from S-2 `SalesOrder` and
+// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment; from Shipments F-1a also
+// GetFulfilment, and `FulfilmentCollection` for ListFulfilments), and from S-2 `SalesOrder` and
 // `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
@@ -84,17 +85,42 @@ export interface CreateFulfilmentInput {
   shipped_at?: string | null;
 }
 
+/** `Fulfilment.sales_order`: the order a shipment was made against, by id and number. */
+export interface FulfilmentOrderReference {
+  id: string;
+  order_number: string;
+}
+
+/** `Fulfilment.lines[]`: one row of a shipment, one per order line and location. `quantity` is a decimal string (QR-1). */
+export interface FulfilmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  storage_location: { id: string; code: string };
+}
+
 /**
- * `CreateFulfilment`'s 201 (`Fulfilment`), top level. Mirrored for the parity check only: the Ship action keeps
- * `fulfilment_number` and drops the rest (SEC s1b F-3), so the nested shapes are not typed here.
+ * A shipment (`Fulfilment`): `CreateFulfilment`'s 201, `GetFulfilment`, and the item of `ListFulfilments`. Shipments F-1a types
+ * its members for the register and the shipment page; the Ship action still keeps `fulfilment_number` alone and drops the
+ * rest (SEC s1b F-3, held by `ship-sec.test.ts`'s own text). No money and no unit are served on it.
  */
 export interface Fulfilment {
   id: string;
   fulfilment_number: string;
   shipped_at: string;
-  sales_order: unknown;
-  shipped_by: unknown;
-  lines: unknown[];
+  sales_order: FulfilmentOrderReference;
+  /** Who recorded the shipment; never null (unlike a goods receipt's `received_by`). */
+  shipped_by: SalesActorReference;
+  lines: FulfilmentLine[];
+}
+
+/** `ListFulfilments`' answer: one page of shipments. */
+export interface FulfilmentCollection {
+  items: Fulfilment[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
 }
 
 /**

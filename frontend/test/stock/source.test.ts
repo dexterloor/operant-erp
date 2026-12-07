@@ -72,8 +72,11 @@ describe('6.2-3 (RED L-5) — every linked kind opens a record page that is buil
     expect(unbuilt(LINKED_SOURCES)).toEqual([]);
   });
 
-  it('planted control: a shipment row linking to /fulfilments/<id> is red (no such record page)', () => {
-    expect(unbuilt({ ...LINKED_SOURCES, fulfilment: { segment: 'fulfilments' } })).toEqual(['fulfilment']);
+  // Shipments F-1a moved this plant on purpose: `/fulfilments/[id]` is now built, so a shipment row would no longer be red
+  // here (the shipment source still does not link, residual F1-R5: LINKED_SOURCES is unchanged above). A customer-return row
+  // names a record page that does not exist.
+  it('planted control: a customer-return row linking to /sales-returns/<id> is red (no such record page)', () => {
+    expect(unbuilt({ ...LINKED_SOURCES, sales_return: { segment: 'sales-returns' } })).toEqual(['sales_return']);
   });
 });
 

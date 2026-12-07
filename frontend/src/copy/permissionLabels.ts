@@ -77,7 +77,7 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'sales_order.delete': { label: 'Delete and restore draft sales orders' },
   'sales_order.confirm': { label: 'Confirm sales orders' },
   'sales_order.cancel': { label: 'Cancel sales orders' },
-  'fulfilment.view': { label: 'View fulfilments and pick lists' },
+  'fulfilment.view': { label: 'View shipments and pick lists' },
   'fulfilment.create': { label: 'Pick and ship orders' },
   'invoice.view': { label: 'View invoices and credit notes' },
   'invoice.issue': { label: 'Issue invoices' },

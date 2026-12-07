@@ -2,8 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import * as SALES from '@/copy/sales';
 import { FULFIL, PICK_QUEUE } from '@/copy/sales';
-import { BUILT_PAGE_HREFS } from '@/lib/routes';
-import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
 
 // Sales S-1a T19 (b4-architecture.md Revision 14 R14-4 "The copy"; sales-plan.md Revision 1c §1c-5): no string producible
 // by any export of `copy/sales.ts` holds a whole-word, case-insensitive `available` (owner ruling R1: on hand, never a
@@ -73,14 +71,12 @@ describe('sales S-1b — the Ship sentences read as written', () => {
   });
 });
 
-// Commit RED L-2: three back-link labels were UX PLACEHOLDERS (`FULFIL.backToOrder`, `.backToFulfilments`, `.backToShipment`),
-// unreachable while their targets are unbuilt. This trips the day a target becomes reachable; the slice that writes the
-// label's final copy removes its line. S-2 wrote `backToOrder`'s FINAL copy (s2-ux-copy.md §4) and built the order page,
-// so its line is gone; the other two stay.
-describe('sales S-1a — the placeholder back-link labels stay unreachable (commit RED L-2)', () => {
-  it('no target of a placeholder label is built yet', () => {
-    expect(BUILT_TARGET_PAGES.shipment, 'UX owes FULFIL.backToShipment before the shipment page is built').toBe(false);
-    expect(BUILT_PAGE_HREFS, 'UX owes FULFIL.backToFulfilments before /fulfilments is built').not.toContain('/fulfilments');
+// Shipments F-1a test 39 (f1-ux-copy.md key 72): the commit RED L-2 placeholder describe is gone — the shipments register and
+// the shipment page are built, and both back-link labels are FINAL. Their words are pinned literally instead.
+describe('Shipments F-1a test 39 — the two shipment back-link labels are final copy', () => {
+  it('Back to shipments · Back to the shipment', () => {
+    expect(FULFIL.backToFulfilments).toBe('Back to shipments');
+    expect(FULFIL.backToShipment).toBe('Back to the shipment');
   });
 });
 

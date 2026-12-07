@@ -6,6 +6,6 @@
 export const BUILT_TARGET_PAGES = {
   /** `src/app/(app)/sales-orders/[id]/page.tsx` (built at S-2). */
   order: true,
-  /** `src/app/(app)/fulfilments/[id]/page.tsx` (a later family). */
-  shipment: false,
+  /** `src/app/(app)/fulfilments/[id]/page.tsx` (built at Shipments F-1a). */
+  shipment: true,
 } as const satisfies Readonly<Record<'order' | 'shipment', boolean>>;

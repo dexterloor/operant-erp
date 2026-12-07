@@ -14,6 +14,10 @@
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
 // Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).
 // Sales S-6: deleting a draft and restoring it (DELETE_SALES_ORDER, RESTORE_SALES_ORDER; the S-6 forms of draftNote, noneArchived and CONFIRM_SALES_ORDER.customerDeleted), from sales-wip/s6/s6-ux-copy.md (keys 38, 41, 61b, 63, 63b, 64–67).
+// Shipments F-1a: the shipments register (`/fulfilments`: SHIPMENTS_LIST, SHIPMENTS_PAGING), the shipment page
+// (`/fulfilments/[id]`: SHIPMENT_PAGE), the queue's View shipments, and the fulfil page's two back-link labels made final, from
+// fulfilments-wip/f1-ux-copy.md Revision 1 — FINAL (keys 68–70, 72, 73). On screen the thing is a shipment; the address stays
+// `/fulfilments`.
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
@@ -79,9 +83,11 @@ export const PICK_QUEUE = {
   rowLinkName: (orderNumber: string, code: string, name: string) => `${orderNumber}, ${salesCustomerRef(code, name)}`,
   /** ST-2c: an unknown warehouse's name. */
   chosenWarehouse: 'the chosen warehouse',
-  /** ST-2c, no filter. No action in S-1a (View fulfilments waits for `/fulfilments`). */
+  /** ST-2c, no filter. */
   noneWaiting: 'No orders are waiting to be picked.',
   noneWaitingBody: 'Orders appear here once they are confirmed, and leave once they are fully shipped or cancelled.',
+  /** Key 73: ST-2c's link on the unfiltered empty state, only when `/fulfilments` is built and the viewer may use `ListFulfilments`. */
+  viewShipments: 'View shipments',
   /** ST-2c, warehouse filter. */
   noneWaitingAt: (warehouse: string) => `No orders are waiting to be picked at ${warehouse}.`,
   showAllWarehouses: 'Show all warehouses',
@@ -142,10 +148,11 @@ export const FULFIL = {
   /** S-2 back link, FINAL (s2-ux-copy.md §4): the `order` target; the twin of `RECEIVE.backToOrder`. */
   backToOrder: (orderNumber: string) => `Back to ${orderNumber}`,
   /**
-   * The back link's two fulfilments targets (s2-ux-copy.md §4): decided, unreachable until `/fulfilments` and `/fulfilments/[id]`
-   * are built. The fulfilments family's copy pass re-checks them against those pages' headings.
+   * Key 72, FINAL from Shipments F-1a: the back link's two shipment targets. A back link names its page as the page names
+   * itself (Shipments). Still not "Back to {FUL-number}": the pick page holds only the carried id (R14-3, no extra read). The
+   * shipment target is reached from the shipment page's Pick list link; the list target only through D-5's fallback.
    */
-  backToFulfilments: 'Back to fulfilments',
+  backToFulfilments: 'Back to shipments',
   backToShipment: 'Back to the shipment',
   /** ST-5's fallback link when the viewer may not use the queue (M-2; `shell.ts`'s `deniedBack` words). */
   startPage: 'Go to your start page',
@@ -779,4 +786,57 @@ export const DELETE_SALES_ORDER = {
   noLongerDraftPartly: (number: string) => `${number} is no longer a draft: it's partly shipped, so it can't be deleted. What hasn't been shipped yet can still be cancelled.`,
   noLongerDraft: (number: string, status: string) => `${number} is no longer a draft: it's ${status}, so it can't be deleted.`,
   cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be deleted.`,
+} as const;
+
+// ---- Shipments F-1a: the shipments register and the shipment page (f1-ux-copy.md Revision 1 — FINAL, R1-3) ----
+
+/** Keys 68: the shipments register (`/fulfilments`), the goods-receipt register's twin. */
+export const SHIPMENTS_LIST = {
+  heading: 'Shipments',
+  resourcePlural: 'shipments',
+  shipment: 'Shipment',
+  salesOrder: 'Sales order',
+  shipped: 'Shipped',
+  shippedBy: 'Shipped by',
+  /** The shipment's row count: one per order line and location (L-9). */
+  lines: 'Lines',
+  caption: 'Highest shipment number first',
+  searchFor: 'Search by shipment number',
+  searchPlaceholder: 'Shipment number, e.g. FUL-000123',
+  searched: (q: string) => `Shipment number starts with “${q}”.`,
+  shown: (n: number, q: string) => {
+    const head = n === 1 ? '1 shipment shown.' : `${n} shipments shown.`;
+    return q !== '' ? `${head} Shipment number starts with “${q}”.` : head;
+  },
+  noMatch: (q: string) => `No shipment number starts with “${q}”.`,
+  searchBody: (q: string) => (q.startsWith('FUL-') ? null : 'Shipment numbers start with FUL-.'),
+  clearSearch: 'Clear search',
+  noneYet: 'No shipments recorded yet. A shipment appears here when an order is shipped from its pick list.',
+  noneYetQueue: 'Go to orders to pick',
+  noneYetOrders: 'Go to sales orders',
+  loadFailed: "The list of shipments couldn't be loaded.",
+} as const;
+
+/** Key 68's pager: ordered by a number, so Previous · Next (A-4). */
+export const SHIPMENTS_PAGING = {
+  pager: { previous: 'Previous', next: 'Next' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, ${first} to ${last}.`),
+  noMore: { heading: 'There are no more shipments here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
+} as const;
+
+/** Keys 69–70: the shipment page (`/fulfilments/[id]`), read-only. */
+export const SHIPMENT_PAGE = {
+  title: (number: string) => number,
+  salesOrder: 'Sales order',
+  shipped: 'Shipped',
+  shippedBy: 'Shipped by',
+  readOnlyNote: "A shipment can't be changed or deleted.",
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Quantity',
+  pickedFrom: 'Picked from',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** FINAL in F-1a (RED M-1; FE-LEAD D-5′, reconcile X-1′ 2026-12-07): only a viewer who passes FULFIL_GATES but not ORDER_GATES; leaves {kind: 'shipment', id}. */
+  pickListLink: (orderNumber: string) => `Pick list for ${orderNumber}`,
 } as const;
