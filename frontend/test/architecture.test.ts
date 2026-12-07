@@ -6292,6 +6292,8 @@ const MARGIN_TAG_READER = 'marginTag';
 const MARGIN_TAG_COPY = 'MARGIN_TAGS';
 const MARGIN_TAG_COPY_FILE = 'src/copy/permissionLabels.ts';
 const SERVED_MARGIN_SIDES: ReadonlySet<string> = new Set(['cost', 'sale', 'none']);
+/** The text a file must hold to be parsed by the scan: one of the three names, or an escape that may spell one. */
+const MARGIN_SIDE_PREFILTER = /margin_side|marginTag|MARGIN_TAGS|\\u|\\x/;
 
 interface MarginSideCensus {
   signature: number;
@@ -6377,8 +6379,10 @@ function marginSideScan(files: readonly SourceFile[], entries: readonly DiskEntr
     if (!under(sf.file, 'src') || under(sf.file, 'src/generated')) continue;
     // Every check below keys on one of these three names appearing in the source text (an identifier, a string or JSX text
     // holding it), so a file naming none of them cannot produce a violation or a census entry: skip it unparsed. This keeps
-    // the 20 planted scans inside vitest's 5 s limit (measured: walking every src tree 20 times took >5 s).
-    if (!sf.source.includes(MARGIN_SIDE) && !sf.source.includes(MARGIN_TAG_READER) && !sf.source.includes(MARGIN_TAG_COPY)) continue;
+    // the 21 planted scans inside vitest's 5 s limit (measured: walking every src tree 20 times took >5 s). TypeScript decodes
+    // `\u` and `\x` escapes in identifiers and strings (`p['margin\x5fside']` is read as `margin_side`) though the raw text
+    // never spells the name, so a file holding either escape is parsed too (tag-commit-red.md D5-L1).
+    if (!MARGIN_SIDE_PREFILTER.test(sf.source)) continue;
     const bad = (node: ts.Node, detail: string) => out.push(`${sf.file}:${parse(sf).getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${detail}`);
     const visit = (node: ts.Node) => {
       if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) && node.text.includes(MARGIN_SIDE)) {
@@ -6444,7 +6448,7 @@ describe('architecture — BK-7: the margin side renders one row’s tag, never 
     expect(census).toEqual({ signature: 1, data: 65, read: 1, call: 2, copyRead: 1 });
   });
 
-  // 20 planted controls in 11 numbered groups.
+  // 21 planted controls in 12 numbered groups.
   it('planted controls: every way of combining sides, or reading one elsewhere, is red', () => {
     const real = walk('src');
     const group = real.find((f) => f.file === MARGIN_TAG_FILE)!;
@@ -6503,5 +6507,8 @@ describe('architecture — BK-7: the margin side renders one row’s tag, never 
     ]);
     // (11) the read removed (the reader typed its own rule): fail-closed on the census.
     expect(scan(withGroup("  return side === 'none' ? null : MARGIN_TAGS[side];", '  return null;'))).toEqual(expect.arrayContaining([`census: 0 copyRead site(s) of ${MARGIN_SIDE}, not exactly 1`]));
+    // (12) an escaped spelling (tag-commit-red.md D5-L1): the raw text never names the field, but TypeScript reads the
+    // string as `margin_side`, so the prefilter must not skip the file.
+    expect(scan(plus({ file: 'src/lib/x.ts', source: "export const f = (p: { [k: string]: string }) => p['margin\\x5fside'];" }))).toEqual([`src/lib/x.ts:1: a string names ${MARGIN_SIDE}`]);
   });
 });

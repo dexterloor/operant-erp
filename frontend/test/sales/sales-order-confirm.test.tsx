@@ -383,7 +383,7 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
     expect(confirmOrder()).toHaveFocus();
   });
 
-  // T-11 (A-12: Confirm only). Plant: drop the `headerSaving` check in `openConfirm` → red.
+  // T-11, Confirm half. Plant: drop the `headerSaving` check in `openConfirm` → red.
   it('T-11 — Confirm order opens nothing while a header Save is in flight, and opens after it settles', async () => {
     const save = held();
     const north = order({ warehouse: { id: NORTH_ID, name: 'North' } });
@@ -400,6 +400,51 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
     await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
     await u.click(confirmOrder());
     expect(dialog()).toBeInTheDocument();
+  });
+
+  // T-11, Cancel half (the half A-12 left unbuilt; s5b-commit-red.md L-2). The order's reading flips to confirmed while a
+  // header Save is in flight: a key-45 Retry pressed mid-Save answers confirmed, so Cancel order shows before the Save has
+  // settled. Plant: drop the `headerSaving` check in `openCancel` → red.
+  it('T-11 — Cancel order opens nothing while a header Save is in flight, and opens after it settles', async () => {
+    const save = held();
+    const calls = stubFetch([
+      // A dismissed refusal whose re-read fails gives key 45.
+      refused('sales_order.something_else', 'x'),
+      problem(503, 'x'),
+      // The header Save, held.
+      save.reply,
+      // Key 45's Retry: the order now reads confirmed, with its lines and their units.
+      json(200, CONFIRMED),
+      linesReply(),
+      getItem(ITEM_A, 'EA'),
+      getItem(ITEM_B, 'KG'),
+      // The Save's answer once released: refused as no longer a draft, then its re-read with the lines and their units.
+      json(200, CONFIRMED),
+      linesReply(),
+      getItem(ITEM_A, 'EA'),
+      getItem(ITEM_B, 'KG'),
+    ]);
+    const u = userEvent.setup();
+    showEditor({ canCancel: true });
+    await confirmIt(u);
+    await refusedWith(NOT_CONFIRMED);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(screen.getByText(SALES_ORDER_PAGE.rereadFailed)).toBeInTheDocument());
+    await u.selectOptions(warehouseSelect(), NORTH_ID);
+    await u.click(headerSave());
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(chip('Confirmed')).toBeInTheDocument());
+    const cancelOrder = () => screen.getByRole('button', { name: CANCEL_SALES_ORDER.action });
+    await u.click(cancelOrder());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => save.release(refused('sales_order.is_editable_only_while_draft', 'x')));
+    // The Save settles once its re-read (order, lines and two units: the last four of the eleven requests) has been answered.
+    await waitFor(() => expect(calls).toHaveLength(11));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    await u.click(cancelOrder());
+    expect(dialog()).toHaveAccessibleName(CANCEL_SALES_ORDER.title('SO-000123'));
+    const unitsRead = [`GET /bff/api/items/${ITEM_A}`, `GET /bff/api/items/${ITEM_B}`];
+    expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `PATCH ${ORDER_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`, ...unitsRead, `GET ${ORDER_URL}`, `GET ${LINES_URL}`, ...unitsRead]);
   });
 
   it('T-11 — Confirm order opens nothing while a line write is in flight', async () => {
@@ -652,13 +697,24 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
     expect(dialogButtons()).toEqual(['Go back']);
   });
 
-  it('A-1 row 8 — status 409 whose re-read is fully shipped (any target reading is "already confirmed")', async () => {
+  it('A-1 row 2 — status 409 whose re-read is fully shipped (any target reading is "already confirmed")', async () => {
     stubFetch([refused(STATUS_RULE, STATUS_DECOY), json(200, FULFILLED), linesReply()]);
     const u = userEvent.setup();
     show();
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(ALREADY);
+  });
+
+  // A-1 row 8. Plant: map the cut's last fallback to `source-status` → red (the dialog offers Confirm order again).
+  it('A-1 row 8 — status 409 whose re-read is a status not named above: "changedSinceLoaded", final', async () => {
+    stubFetch([refused(STATUS_RULE, STATUS_DECOY), json(200, order({ status: 'on_hold' })), linesReply()]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(NOT_CONFIRMED);
+    expect(dialog()).toHaveTextContent(CHANGED);
+    expect(dialogButtons()).toEqual(['Go back']);
   });
 
   // T-17. Plant: always the active form → red on the no-Add-row case.
