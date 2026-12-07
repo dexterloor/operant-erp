@@ -461,7 +461,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-4b1 added: components/sales/AddSalesLineRow.tsx and EditSalesLineRow.tsx (the draft lines' rows, R10-6).
   // Sales S-5b added: components/sales/CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
   // Sales S-5a added: components/sales/ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
-  'src/components': 88,
+  // Shipments F-0 (R15-4) added: components/ui/SpokenQuantity.tsx (the one spoken-quantity markup).
+  'src/components': 89,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -543,7 +544,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Suppliers S-3 added: lib/format/money.ts (renderMoney, the QR-6 interim's one home; Revision 9 R9-2).
   'src/lib/format': 5,
   // Revision 7 step 3 (A-19 item 1) added: TextField.tsx. Items I-2 (Revision 8 R8-5) added: SelectField.tsx.
-  'src/components/ui': 13,
+  // Shipments F-0 (R15-4) added: SpokenQuantity.tsx.
+  'src/components/ui': 14,
   [FIXTURE_DIR]: 4,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,
@@ -2347,7 +2349,9 @@ const RECORDS_MAY_IMPORT: readonly string[] = ['src/components/ui', 'src/copy/he
  * sentence could reach a records dialog through a `ui` primitive. Every file in this closure may import only packages and
  * the closure itself (today `ui/DateTime` reads `lib/format`, and `ui/StatusMessages` reads `styles/tokens`).
  */
-const SHARED_CLOSURE: readonly string[] = [...RECORDS_MAY_IMPORT, 'src/lib/format', 'src/styles'];
+// Shipments F-0 (R15-4): + src/copy/units, which `ui/SpokenQuantity` reads for the spoken unit word. It imports nothing and
+// is one of SHARED_COPY (the unit vocabulary names no family). ARCH TO CONFIRM.
+const SHARED_CLOSURE: readonly string[] = [...RECORDS_MAY_IMPORT, 'src/copy/units', 'src/lib/format', 'src/styles'];
 
 function sharedClosureViolations(files: readonly SourceFile[]): Violation[] {
   const out: Violation[] = [];
@@ -2503,6 +2507,33 @@ function quantityNumberViolations(files: readonly SourceFile[]): Violation[] {
   }
   return out;
 }
+
+/**
+ * Shipments F-0 (b4-architecture.md Revision 15 R15-4; FE-R5's trigger, crossed and answered): a quantity said with its
+ * unit is one `components/ui` component. Nothing outside it and `src/copy/` calls `unitSpoken(`, comments included, so a
+ * hand-written copy of the shown-code, spoken-word markup is red. The limit: a copy that inlines the vocabulary lookup
+ * (`UNIT_LABELS[code].spoken`) instead of calling `unitSpoken` is not seen.
+ */
+const SPOKEN_QUANTITY_FILE = 'src/components/ui/SpokenQuantity.tsx';
+const spokenUnitCopies = (files: readonly SourceFile[]) =>
+  files.filter((f) => f.file !== SPOKEN_QUANTITY_FILE && !under(f.file, 'src/copy') && !under(f.file, 'src/generated') && /\bunitSpoken\s*\(/.test(f.source)).map((f) => f.file);
+
+describe('architecture — shipments F-0: one spoken-quantity component (R15-4)', () => {
+  it('no file outside the component and src/copy calls unitSpoken; the component does (positive control)', () => {
+    const real = walk('src');
+    expect(spokenUnitCopies(real)).toEqual([]);
+    expect(real.find((f) => f.file === SPOKEN_QUANTITY_FILE)!.source).toMatch(/\bunitSpoken\s*\(/);
+  });
+
+  it('planted: a hand copy in ItemPage.tsx, or in a new file, is red; the copy vocabulary itself is green', () => {
+    const real = walk('src');
+    const item = real.find((f) => f.file === 'src/app/(app)/items/[id]/ItemPage.tsx')!;
+    const handCopy = 'const own = (served: string, code: string) => (<>{served} <span aria-hidden="true">{code}</span><span className="visually-hidden">{unitSpoken(code)}</span></>);';
+    expect(spokenUnitCopies([...real.filter((f) => f.file !== item.file), { file: item.file, source: `${item.source}\n${handCopy}` }])).toEqual([item.file]);
+    expect(spokenUnitCopies([...real, { file: 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', source: handCopy }])).toEqual(['src/app/(app)/fulfilments/[id]/ShipmentPage.tsx']);
+    expect(spokenUnitCopies([{ file: 'src/copy/units.ts', source: 'export const unitSpoken = (code: string) => code;\nexport const again = (c: string) => unitSpoken(c);' }])).toEqual([]);
+  });
+});
 
 describe('architecture — items I-1: no quantity goes through a number (QR-2 backstop, R8-2)', () => {
   const scanned = () => [...QUANTITY_SCAN_DIRS.flatMap((d) => walk(d)), ...walk('src/lib/format').filter((f) => (QUANTITY_SCAN_FILES as readonly string[]).includes(f.file))];

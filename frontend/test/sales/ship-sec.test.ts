@@ -381,9 +381,11 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import type { PickList, PickListLine } from '@/lib/api/sales'",
     "import type { Ref } from 'react'",
     "import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales'",
+    // F-0 (R15-4, moved on purpose): the spoken unit comes from the shared component, so `unitSpoken` is no longer imported
+    // here; `renderQuantity` stays for the bin text.
+    "import { SpokenQuantity } from '@/components/ui/SpokenQuantity'",
     "import { isZeroQuantity, pickListState } from '@/lib/sales/results'",
     "import { renderQuantity } from '@/lib/format/quantity'",
-    "import { unitSpoken } from '@/copy/units'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx': [
     "import Link from 'next/link'",

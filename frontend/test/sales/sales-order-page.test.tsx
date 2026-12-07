@@ -249,6 +249,8 @@ describe('the order page renders (keys 40–44)', () => {
     const cells = within(row(3)).getAllByRole('cell');
     expect(cells.map((c) => shownText(c))).toEqual(['3', 'SKU-3 — Item 3', '5 KG', '2 KG', '3 KG', '19.99 GBP']);
     expect(within(row(1)).getAllByRole('cell')[2]!.querySelector('.visually-hidden')!.textContent).toBe('each');
+    // F-0 test 1′ (R15-4): the code is shown but hidden from assistive technology, through the shared component.
+    expect(within(row(1)).getAllByRole('cell')[2]!.querySelector('[aria-hidden="true"]')!.textContent).toBe('EA');
     expect(within(row(1)).getByRole('link', { name: 'SKU-1 — Item 1' })).toHaveAttribute('href', `/items/${ITEM_A}`);
   });
 
