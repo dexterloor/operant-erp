@@ -292,3 +292,55 @@ export type InvoiceTransitionDialogResult =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error' }
   | { readonly kind: 'session-ended' };
+// ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; R-5's Void
+// row; FA-2 one flag per operation; b4-architecture.md Revision 16 R16-5). Money-free like the rest of this file: the action
+// commits the served invoice through the page's callback, and nothing here reads an amount.
+
+/**
+ * Where Void invoice shows (D-8, UX R1-1's action table): served status `issued` or `overdue` and not credited in full. Two
+ * served fields, no arithmetic and no copy of a server rule: a partly credited invoice still shows Void and is refused after
+ * the click (`invoice.is_not_credited`), and a payment once reversed (B′) is refused after the click too (not served).
+ * Permission is the page's (`canVoid`), never decided here. Exactly the derived Not due yet / Overdue, as Record payment.
+ */
+export const showsVoid = (invoice: { status: string; credited_in_full: boolean }): boolean => showsAmountDue(invoice);
+
+/**
+ * What the Void action answers (D-8). `voided`: a 200 (re-read and committed). After the status guard the cut re-reads,
+ * commits and names what it read: `already-void`, `paid-meanwhile`, `source-status` (still unpaid or overdue), or
+ * `changed-since-loaded` (the re-read failed, or read something not named here). By rule, never by text: `credited`
+ * (V2-R-17), `payment-reversed` (B′), `reason-required` (a 422 at `/reason`), `contention` (its served sentence, the only one
+ * passed on). Any other refusal says nothing of its own. 403, 404, 401 and a lost answer come back as answered, unread.
+ */
+type Kind<K extends string> = { readonly kind: K };
+export type InvoiceVoidResult =
+  | Kind<'voided'>
+  | Kind<'already-void'>
+  | Kind<'paid-meanwhile'>
+  | Kind<'source-status'>
+  | Kind<'changed-since-loaded'>
+  | Kind<'credited'>
+  | Kind<'payment-reversed'>
+  | Kind<'reason-required'>
+  | { readonly kind: 'contention'; readonly message: string }
+  | Kind<'refused'>
+  | Kind<'forbidden'>
+  | Kind<'not-found'>
+  | Kind<'session-ended'>
+  | Kind<'unreachable'>
+  | Kind<'server-error'>;
+/** The Void action: the reason exactly as typed (never blank: the dialog refuses a blank one before any request). */
+export type InvoiceVoidAction = (reason: string) => Promise<InvoiceVoidResult>;
+
+/**
+ * What the Void dialog is told by the page (the page decides from the action's result and its `voidInterrupted` flag; the
+ * dialog branches on `kind` only, never on a code). `voided`: close, the page focuses its h1 and speaks. `refused`: under
+ * NOT_VOIDED, the page's sentence; `final` removes Void invoice and leaves Close. `reason-required`: the field's own error.
+ */
+export type VoidInvoiceDialogResult =
+  | { readonly kind: 'voided' }
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean }
+  | { readonly kind: 'reason-required' }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'session-ended' }
+  | { readonly kind: 'unreachable' }
+  | { readonly kind: 'server-error' };

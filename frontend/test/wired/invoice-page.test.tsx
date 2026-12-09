@@ -54,8 +54,9 @@ const LINES = [line(1, ITEM_A), line(2, ITEM_B, { quantity_billed: '7.000000', a
 const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const withUnits: InvoiceLinesWithUnits = { kind: 'ok', lines: LINES, units: UNITS };
 const noUnits: InvoiceLinesWithUnits = { kind: 'ok', lines: LINES, units: null };
-const show = (over: { invoice?: Partial<Invoice>; lines?: InvoiceLinesWithUnits; canReadUnits?: boolean; canOpenCustomer?: boolean; canOpenShipment?: boolean } = {}) =>
-  renderWired(<InvoicePage invoice={{ ...I, ...over.invoice }} lines={over.lines ?? withUnits} canReadUnits={over.canReadUnits ?? true} canOpenCustomer={over.canOpenCustomer ?? true} canOpenShipment={over.canOpenShipment ?? true} />);
+// Invoices F-2d: `canVoid` defaults to false on the page; these F-2a tests pass it explicitly (Void's own tests are invoice-void.test.tsx).
+const show = (over: { invoice?: Partial<Invoice>; lines?: InvoiceLinesWithUnits; canReadUnits?: boolean; canOpenCustomer?: boolean; canOpenShipment?: boolean; canVoid?: boolean } = {}) =>
+  renderWired(<InvoicePage invoice={{ ...I, ...over.invoice }} lines={over.lines ?? withUnits} canReadUnits={over.canReadUnits ?? true} canOpenCustomer={over.canOpenCustomer ?? true} canOpenShipment={over.canOpenShipment ?? true} canVoid={over.canVoid ?? false} />);
 const fact = (label: string) => {
   const dt = [...document.querySelectorAll('dt')].find((d) => d.textContent === label);
   return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;
@@ -104,8 +105,19 @@ describe('/invoices/[id] — the invoice page (UX key 80)', () => {
     expect(fact('Recorded by')).toBe('Fiona Finance');
     expect(fact('Amount due')).toBeNull();
     expect(screen.getByText(`Marked paid on ${formatDate('2026-03-20T09:00:00Z', TZ)} by Fiona Finance.`)).toBeInTheDocument();
-    // notePaidNoVoid is for a VoidInvoice holder only: F-2a wires no Void, so it shows to no one.
+    // Invoices F-2d (the F-2a D-1 carry, f2a-commit-red.md Info-2): notePaidNoVoid follows notePaid for a VoidInvoice holder
+    // only. Here the viewer may not void: absent. Its presence for a holder is asserted below and per seat in test 6's Void
+    // block (invoices-server.test.tsx). Plant: drop the note → the presence assertion below is red.
     expect(screen.queryByText(/A paid invoice can't be voided/)).toBeNull();
+  });
+
+  it('21′ (F-2d) a VoidInvoice holder on a paid invoice: notePaid, then notePaidNoVoid, and no Void invoice button (plant: drop the note → red)', () => {
+    show({ canVoid: true, invoice: { status: 'paid', paid_at: '2026-03-20T09:00:00Z', paid_by: { id: 'u', display_name: 'Fiona Finance' } } });
+    const notes = [...document.querySelectorAll('p')].map((p) => p.textContent);
+    const paidAt = notes.indexOf(`Marked paid on ${formatDate('2026-03-20T09:00:00Z', TZ)} by Fiona Finance.`);
+    expect(paidAt).toBeGreaterThanOrEqual(0);
+    expect(notes[paidAt + 1]).toBe("A paid invoice can't be voided. If its payment is reversed, only an owner can void it.");
+    expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull();
   });
 
   it('21′ Credited only when amount_credited is not zero, and the partly-credited note after the due note', () => {

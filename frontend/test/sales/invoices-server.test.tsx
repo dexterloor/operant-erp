@@ -1,8 +1,10 @@
+import { screen } from '@testing-library/react';
 import { isValidElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
 import { deriveNavigation } from '@/lib/navigation';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
+import { renderWired } from '../wired/harness';
 
 // Invoices F-2a, the server halves of `/invoices` and `/invoices/[id]` (f2-fe-lead-design.md D-3, D-4, D-5, D-10 as revised;
 // §9 tests 6, 9, 17, 18, 19, 20, 22–25). `@/lib/bff/server/reads` is mocked so `serverRead()` returns a RECORDING `Read` that
@@ -272,7 +274,47 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     expect(got).toEqual(want);
     // Every register viewer can open the page: the invoice-number link is never a way into ST-4b.
     if (reg.type === InvoicesList) expect(props(reg).canOpenInvoice).toBe(want.page);
-    // No role name reaches the client.
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCustomer', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'invoice', 'lines']);
+    // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCustomer', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'invoice', 'lines']);
+  });
+});
+
+// Invoices F-2d, test 6's Void column and the F-2a carry (f2a-commit-red.md Info-2): per seat, from the eight default roles'
+// real code sets, what the page hands the client (`canVoid`, owner alone among the defaults, B-9) and what the rendered page
+// shows — Void invoice on an unpaid invoice, `notePaidNoVoid` after `notePaid` on a paid one. Written out, never derived.
+// Plants: give `canVoid` from `invoice.view` (show Void to admin) → admin's row red; drop `notePaidNoVoid` → owner's row red.
+const VOID_SEATS: Readonly<Record<string, boolean>> = {
+  owner: true,
+  admin: false,
+  sales_rep: false,
+  finance: false,
+  viewer: false,
+  warehouse_operator: false,
+  buyer: false,
+  purchasing_manager: false,
+};
+const NOTE_PAID_NO_VOID = "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.";
+describe('test 6 — the per-seat matrix, Void (F-2d) and notePaidNoVoid (the F-2a D-1 carry)', () => {
+  it('the eight default roles are the seats written here', () => {
+    expect(Object.keys(VOID_SEATS).sort()).toEqual(Object.keys(SEATS).sort());
+  });
+  it.each(Object.keys(VOID_SEATS))('%s', async (name) => {
+    const want = VOID_SEATS[name]!;
+    const codes = roleCodes(name);
+    const unpaid = await invoicePage(codes);
+    if (unpaid.type !== InvoicePage) {
+      expect(want).toBe(false);
+      return;
+    }
+    expect(props(unpaid).canVoid).toBe(want);
+    const first = renderWired(unpaid);
+    expect(screen.queryByRole('button', { name: 'Void invoice' }) !== null).toBe(want);
+    first.unmount();
+    v.answer = (op, params) => (op === 'GetInvoice' ? { kind: 'ok', body: invoice({ status: 'paid', paid_at: '2026-03-20T09:00:00Z', paid_by: { id: 'u', display_name: 'Fiona Finance' }, amount_due: '0.0000' }) } : defaultAnswer(op, params));
+    const paid = await invoicePage(codes);
+    renderWired(paid);
+    expect(document.body.textContent).toContain('Marked paid on');
+    expect(document.body.textContent!.includes(NOTE_PAID_NO_VOID)).toBe(want);
+    expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull();
   });
 });

@@ -483,10 +483,12 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
       expect(gateCode(operation), operation).toBe('invoice.view');
     }
   });
-  // Invoices F-2c moved this plant: PayInvoice is wired from F-2c, so the unwired operation planted is VoidInvoice (F-2d).
-  it('plant: a page naming VoidInvoice (unwired until F-2d) through viewerMay is red', () => {
-    expect(unwiredOf([...appSources(), "export const canVoid = viewerMay('VoidInvoice', codes);"])).toEqual(['VoidInvoice']);
-    expect(isWired('VoidInvoice')).toBe(false);
+  // Invoices F-2c moved this plant: PayInvoice is wired from F-2c, so the unwired operation planted was VoidInvoice (F-2d).
+  // Invoices F-2d moved it again: VoidInvoice is wired from F-2d, so the unwired operation planted is IssueCreditNote (no
+  // client page uses it yet).
+  it('plant: a page naming IssueCreditNote (unwired) through viewerMay is red', () => {
+    expect(unwiredOf([...appSources(), "export const canCredit = viewerMay('IssueCreditNote', codes);"])).toEqual(['IssueCreditNote']);
+    expect(isWired('IssueCreditNote')).toBe(false);
   });
 });
 
@@ -514,5 +516,17 @@ describe('Invoices F-2c — PayInvoice and ReverseInvoicePayment are wired and g
       expect(viewerMay(operation, ['invoice.pay']), operation).toBe(true);
       expect(viewerMay(operation, ['invoice.view', 'invoice.issue', 'invoice.void', 'fulfilment.view']), operation).toBe(false);
     }
+  });
+});
+
+// Invoices F-2d (f2-fe-lead-design.md D-8 as replaced by R-3, D-10; R-13): the invoice page names VoidInvoice through
+// viewerMay; it is wired from this slice and gated on invoice.void alone (canVoid reads it, never a role or the owner marker,
+// R16-5). Plant: drop VoidInvoice from scripts/api-surface.client-ops.json (and regenerate) → red (the page's viewerMay throws).
+describe('Invoices F-2d — VoidInvoice is wired and gated on invoice.void alone', () => {
+  it('it answers viewerMay and gateCode; its code is invoice.void; only a holder of that code may use it', () => {
+    expect(isWired('VoidInvoice')).toBe(true);
+    expect(gateCode('VoidInvoice')).toBe('invoice.void');
+    expect(viewerMay('VoidInvoice', ['invoice.void'])).toBe(true);
+    expect(viewerMay('VoidInvoice', ['invoice.view', 'invoice.issue', 'invoice.pay', 'tenant_settings.view', 'fulfilment.view'])).toBe(false);
   });
 });

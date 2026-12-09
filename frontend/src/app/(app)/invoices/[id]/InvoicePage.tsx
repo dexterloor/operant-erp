@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { RecordPaymentDialog } from '@/components/sales/RecordPaymentDialog';
 import { ReversePaymentDialog } from '@/components/sales/ReversePaymentDialog';
+import { VoidInvoiceDialog } from '@/components/sales/VoidInvoiceDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -12,15 +13,15 @@ import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef } from '@/copy/sales';
+import { INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice, InvoiceLine } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
-import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, showsAmountDue, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult } from '@/lib/sales/invoices';
-import { invoicePay, invoiceReverse, type InvoiceTransitionWiring } from '@/lib/sales/wired';
+import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, showsAmountDue, showsVoid, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import type { ItemUnits } from '@/lib/sales/load';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
@@ -43,11 +44,17 @@ export interface InvoicePageProps {
   canPay?: boolean;
   /** Invoices F-2c: may use ReverseInvoicePayment (computed on the server): Reverse payment shows only then, on a Paid invoice. */
   canReverse?: boolean;
+  /**
+   * Invoices F-2d: may use VoidInvoice (computed on the server): Void invoice shows only then, on a Not due yet / Overdue
+   * invoice not credited in full (`showsVoid`), and `notePaidNoVoid` follows `notePaid` only then (the F-2a D-1 carry).
+   */
+  canVoid?: boolean;
 }
 
 /** A source status of each transition: a committed reading in another status clears that operation's flag (FA-2). */
 const PAY_SOURCES: readonly string[] = ['issued', 'overdue'];
 const REVERSE_SOURCES: readonly string[] = ['paid'];
+const VOID_SOURCES: readonly string[] = ['issued', 'overdue'];
 
 /**
  * The invoice page (UX key 80; IA L-5a: read-only — an invoice is never changed or deleted, which `readOnlyNote` says). The h1
@@ -72,8 +79,16 @@ const REVERSE_SOURCES: readonly string[] = ['paid'];
  * the region speaks UX's after-sentences; after a dismiss that followed any answer, the page re-reads the invoice. A re-read
  * after a 200 that fails shows `rereadFailed` with Retry (the 200 body is committed meanwhile). The lines are never re-read
  * by a payment (no payment changes them).
+ *
+ * Invoices F-2d (D-8 as replaced by Revision 1 R-3; R-5's Void row; FA-2; R16-5; UX key 85): **Void invoice** (a VoidInvoice
+ * holder; the committed invoice Not due yet / Overdue, not credited in full, `showsVoid`) in the header, through
+ * `components/sales/VoidInvoiceDialog` (Reason required; dismiss Keep invoice). It shares the committed invoice, the stamp
+ * rule, the re-read after a dismiss and the region error with Record / Reverse, and holds **its own** flag
+ * (`voidInterrupted`, source statuses `issued` / `overdue`): only Void's own earlier lost answer turns a status refusal whose
+ * re-read is void into a success — Record's flag never does (45d). V2-R-17 and the owner rule (B′) are said after the click,
+ * by rule code: nothing here reads the viewer's id, a role or the owner marker (R16-5).
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -85,6 +100,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
   // FA-2: one flag per operation, the stamp at its lost answer, or null.
   const payInterrupted = useRef<number | null>(null);
   const reverseInterrupted = useRef<number | null>(null);
+  const voidInterrupted = useRef<number | null>(null);
   const [rereadError, setRereadError] = useState<{ gen: number; cause: 'unreachable' | 'server-error' } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const stamp = useCallback(() => ++stamps.current, []);
@@ -93,6 +109,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
     committedAsOf.current = asOf;
     if (payInterrupted.current !== null && asOf > payInterrupted.current && !PAY_SOURCES.includes(next.status)) payInterrupted.current = null;
     if (reverseInterrupted.current !== null && asOf > reverseInterrupted.current && !REVERSE_SOURCES.includes(next.status)) reverseInterrupted.current = null;
+    if (voidInterrupted.current !== null && asOf > voidInterrupted.current && !VOID_SOURCES.includes(next.status)) voidInterrupted.current = null;
     setRereadError(null);
     flushSync(() => setShown(next));
   }, []);
@@ -106,10 +123,10 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
   const credited = !isZeroAmount(invoice.amount_credited);
   const customerText = salesCustomerRef(invoice.customer.code, invoice.customer.name);
   const shipment = invoice.fulfilment;
-  const note = statusNote(invoice, key, timeZone);
+  const note = statusNote(invoice, key, timeZone, canVoid);
   const { message, announce } = useLiveRegion();
   useArrivalMessage(`/invoices/${id}`, announce);
-  const [acting, setActing] = useState<'pay' | 'reverse' | null>(null);
+  const [acting, setActing] = useState<'pay' | 'reverse' | 'void' | null>(null);
   // The after-sentences of the press that succeeded, spoken once the dialog has closed.
   const said = useRef<string[]>([]);
 
@@ -168,6 +185,48 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
     const prior = reverseInterrupted.current !== null;
     return decide('reverse', await invoiceReverse(wiring())(reason), prior, reverseInterrupted);
   };
+  /** Void invoice (F-2d; UX key 85's refusal table; D-8; R-5): what its result tells its dialog, from Void's own flag only. */
+  const voidRun = async (reason: string): Promise<VoidInvoiceDialogResult> => {
+    const number = initial.invoice_number;
+    // Read before the action commits its reading (which may clear the flag): the press itself came after the lost answer.
+    const prior = voidInterrupted.current !== null;
+    const r = await invoiceVoid(wiring())(reason);
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      voidInterrupted.current = stamps.current;
+      return r;
+    }
+    if (r.kind === 'session-ended') return r;
+    voidInterrupted.current = null;
+    const success = [VOID_INVOICE.after(number, initial.fulfilment.fulfilment_number)];
+    switch (r.kind) {
+      case 'voided':
+        said.current = success;
+        return { kind: 'voided' };
+      case 'already-void':
+        if (prior) {
+          said.current = success;
+          return { kind: 'voided' };
+        }
+        return { kind: 'refused', message: VOID_INVOICE.alreadyVoided(number), final: true };
+      case 'paid-meanwhile':
+        return { kind: 'refused', message: VOID_INVOICE.paidMeanwhile(number), final: true };
+      case 'credited':
+        return { kind: 'refused', message: VOID_INVOICE.credited(number), final: true };
+      case 'payment-reversed':
+        return { kind: 'refused', message: VOID_INVOICE.onlyOwner(number), final: true };
+      case 'changed-since-loaded':
+      case 'not-found':
+        return { kind: 'refused', message: INVOICE_PAGE.changedSinceLoaded(number), final: true };
+      case 'contention':
+        return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
+      case 'source-status':
+      case 'refused':
+        return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+      case 'reason-required':
+      case 'forbidden':
+        return r;
+    }
+  };
   /** Re-reads the invoice (after a dismiss that followed an answer, or Retry): commits it, or shows the region error. */
   const rereadInvoice = async () => {
     const mine = stamp();
@@ -198,6 +257,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
   };
   const showPay = canPay && offersRecordPayment(invoice);
   const showReverse = canReverse && offersReversePayment(invoice);
+  const showVoid = canVoid && showsVoid(invoice);
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>
@@ -207,6 +267,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
         <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
         {showPay ? <Button onClick={() => setActing('pay')}>{RECORD_PAYMENT.action}</Button> : null}
         {showReverse ? <Button onClick={() => setActing('reverse')}>{REVERSE_PAYMENT.action}</Button> : null}
+        {showVoid ? (
+          <Button variant="destructive" onClick={() => setActing('void')}>
+            {VOID_INVOICE.action}
+          </Button>
+        ) : null}
       </header>
       {/* Mounted from first render, empty, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />
@@ -223,6 +288,16 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
           onClose={(o) => void closeAction(o)}
           fallbackFocusRef={h1}
           onPayStarted={() => announce('')}
+        />
+      ) : null}
+      {acting === 'void' ? (
+        <VoidInvoiceDialog
+          subject={{ invoiceNumber: invoice.invoice_number, customerCode: invoice.customer.code, customerName: invoice.customer.name, shipmentNumber: invoice.fulfilment.fulfilment_number }}
+          run={voidRun}
+          voidCode={gateCode('VoidInvoice')}
+          onClose={(o) => void closeAction(o)}
+          fallbackFocusRef={h1}
+          onVoidStarted={() => announce('')}
         />
       ) : null}
       {acting === 'reverse' ? <ReversePaymentDialog invoiceNumber={invoice.invoice_number} run={reverseRun} reverseCode={gateCode('ReverseInvoicePayment')} onClose={(o) => void closeAction(o)} fallbackFocusRef={h1} onReverseStarted={() => announce('')} /> : null}
@@ -278,15 +353,15 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
 /**
  * Key 80's status note, by derived status: Not due yet → `noteUnpaid`, Overdue → `noteOverdue` (each with DT-3's due date,
  * then `notePartlyCredited` when something has been credited), Credited in full → `noteCredited`, Paid → `notePaid` (DT-1
- * date and who recorded it), Void → `noteVoid`; an unknown served status → none. `notePaidNoVoid` is for a VoidInvoice holder
- * only and arrives with Void (F-2d).
+ * date and who recorded it, then `notePaidNoVoid` for a VoidInvoice holder only — F-2d, the F-2a D-1 carry), Void →
+ * `noteVoid`; an unknown served status → none.
  */
-function statusNote(invoice: Invoice, key: ReturnType<typeof invoiceStatusKey>, timeZone: string): string[] {
+function statusNote(invoice: Invoice, key: ReturnType<typeof invoiceStatusKey>, timeZone: string, canVoid: boolean): string[] {
   const partly = !isZeroAmount(invoice.amount_credited) ? [INVOICE_PAGE.notePartlyCredited(renderMoney(invoice.amount_credited, invoice.currency_code))] : [];
   if (key === 'unpaid') return [INVOICE_PAGE.noteUnpaid(formatDateTime(invoice.due_at, timeZone)), ...partly];
   if (key === 'overdue') return [INVOICE_PAGE.noteOverdue(formatDateTime(invoice.due_at, timeZone)), ...partly];
   if (key === 'credited') return [INVOICE_PAGE.noteCredited];
-  if (key === 'paid' && invoice.paid_at !== null && invoice.paid_by !== null) return [INVOICE_PAGE.notePaid(formatDate(invoice.paid_at, timeZone), invoice.paid_by.display_name)];
+  if (key === 'paid' && invoice.paid_at !== null && invoice.paid_by !== null) return [INVOICE_PAGE.notePaid(formatDate(invoice.paid_at, timeZone), invoice.paid_by.display_name), ...(canVoid ? [INVOICE_PAGE.notePaidNoVoid] : [])];
   if (key === 'void') return [INVOICE_PAGE.noteVoid];
   return [];
 }

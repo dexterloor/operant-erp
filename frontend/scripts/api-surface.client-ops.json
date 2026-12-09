@@ -99,5 +99,6 @@
   "UpdateStorageLocation",
   "UpdateSupplier",
   "UpdateSupplierProduct",
-  "UpdateWarehouse"
+  "UpdateWarehouse",
+  "VoidInvoice"
 ]

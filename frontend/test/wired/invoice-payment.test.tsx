@@ -412,8 +412,8 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
   });
 
   // Plant: clear Record's flag on any later reading (not only one leaving its source status) → red (the Go back re-read reads
-  // unpaid, and the second press would say `alreadyPaid`). FA-2's 45d (Record's flag never turns a VOID refusal into a success)
-  // lands with Void in F-2d: with Record and Reverse alone, every reading that offers Reverse is paid and so clears Record's flag.
+  // unpaid, and the second press would say `alreadyPaid`). FA-2's 45d (Record's flag never turns a Void refusal into a success)
+  // is in invoice-void.test.tsx (F-2d).
   it('45b with a dismiss between: Record interrupted, Go back re-reads still unpaid (the flag kept), a second press\'s status refusal reading paid is a success; Reverse after it has no flag of its own → `alreadyReversed`', async () => {
     stubFetch([lost, json(200, UNPAID), refused('invoice.status_transition_is_legal', 'x'), json(200, PAID), refused('invoice.status_transition_is_legal', 'x'), json(200, UNPAID)]);
     show(UNPAID);
@@ -451,14 +451,15 @@ const aliasFiles = (files: { file: string; source: string }[]) => files.filter((
 const markerFiles = (files: { file: string; source: string }[]) =>
   files.filter((f) => !f.file.startsWith('generated/') && !MARKER_HOMES.includes(f.file) && f.source.includes(OWNER_MARKER)).map((f) => f.file);
 const invoiceSurface = () =>
-  [...walk(join(SRC, 'app/(app)/invoices')), join(SRC, 'lib/sales/invoices.ts'), join(SRC, 'components/sales/RecordPaymentDialog.tsx'), join(SRC, 'components/sales/ReversePaymentDialog.tsx')].map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
+  [...walk(join(SRC, 'app/(app)/invoices')), join(SRC, 'lib/sales/invoices.ts'), join(SRC, 'components/sales/RecordPaymentDialog.tsx'), join(SRC, 'components/sales/ReversePaymentDialog.tsx'), join(SRC, 'components/sales/VoidInvoiceDialog.tsx')].map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
 
 describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
   // Plant: a `viewerId` prop on the invoice page → red.
-  it('no viewer id in invoices/**, lib/sales/invoices.ts or the two dialogs; the owner marker code only in generated/ and permissionLabels.ts', () => {
+  it('no viewer id in invoices/**, lib/sales/invoices.ts or the three dialogs; the owner marker code only in generated/ and its measured homes', () => {
     const files = invoiceSurface();
-    // The invoices route dir's 7 files (its stylesheet included) + lib/sales/invoices.ts + the two dialogs.
-    expect(files.length).toBe(10);
+    // The invoices route dir's 7 files (its stylesheet included) + lib/sales/invoices.ts + the two dialogs. Invoices F-2d adds
+    // components/sales/VoidInvoiceDialog.tsx (R16-5 covers Void too: its owner rule, B′, is said after the click).
+    expect(files.length).toBe(11);
     expect(viewerIdFiles(files)).toEqual([]);
     expect(aliasFiles(files)).toEqual([]);
     const all = walk(SRC).map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));

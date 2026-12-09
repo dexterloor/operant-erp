@@ -475,3 +475,27 @@ export const INVOICE_PAYMENT_REFUSAL = {
   paidAfterIssue: 'invoice.paid_after_issue',
   notTheRecorder: 'invoice.reverser_is_not_the_recorder',
 } as const;
+
+// ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; FA-2) ----
+
+/**
+ * `VoidInvoice`'s body (served `Invoice.VoidInvoiceInput`; `reason` required, no length served — SEC's cap is owed). The
+ * dialog sends `{ reason }` exactly as typed, and only when it is not blank (the server trims and refuses a blank one with a
+ * 422 at `/reason`, `InvoiceVoiding.php` step 4). No Idempotency-Key: a repeat is refused by the status guard.
+ */
+export interface VoidInvoiceInput {
+  reason: string;
+}
+
+/**
+ * `VoidInvoice`'s 409 rules (backend `InvoiceVoiding.php`), compared by code, never by text, in `lib/sales/wired.ts`
+ * (`invoiceVoid`): `illegalTransition` is the status guard (`Invoice::void()`, the platform's `status_transition_is_legal`
+ * with the table prefix), after which the cut re-reads and the reading decides what is said; `credited` is V2-R-17 (any
+ * credit note); `paymentReversed` is B′ (a payment was ever reversed and the caller has no owner marker). The served
+ * sentences are never shown (UX key 85: the page's own words, by rule).
+ */
+export const INVOICE_VOID_REFUSAL = {
+  illegalTransition: 'invoice.status_transition_is_legal',
+  credited: 'invoice.is_not_credited',
+  paymentReversed: 'invoice.is_not_payment_reversed',
+} as const;

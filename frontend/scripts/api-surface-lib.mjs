@@ -135,6 +135,8 @@ const MIRRORED = {
   // Invoices F-2c: Record payment's body (PayInvoice; the app sends `{}`) and Reverse payment's (ReverseInvoicePayment).
   'Invoice.PayInvoiceInput': ['Invoice.PayInvoiceInput'],
   'Invoice.ReverseInvoicePaymentInput': ['Invoice.ReverseInvoicePaymentInput'],
+  // Invoices F-2d (D-14, R-13): VoidInvoice's body.
+  'Invoice.VoidInvoiceInput': ['Invoice.VoidInvoiceInput'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).

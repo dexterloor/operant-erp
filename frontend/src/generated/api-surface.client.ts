@@ -1033,6 +1033,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.edit'],
     },
   },
+  VoidInvoice: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/void',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.void'],
+    },
+  },
 };
 
 /** The resources that can be archived or restored in bulk. */
@@ -1118,6 +1128,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'status', 'total_amount'],
   'Invoice.PayInvoiceInput': ['acknowledged_return_ids', 'paid_at'],
   'Invoice.ReverseInvoicePaymentInput': ['reason'],
+  'Invoice.VoidInvoiceInput': ['reason'],
   'Invoice.customer': ['code', 'id', 'name'],
   'Invoice.fulfilment': ['fulfilment_number', 'id'],
   'Invoice.paid_by': ['display_name', 'id'],

@@ -946,7 +946,7 @@ export const INVOICE_PAGE = {
   notePartlyCredited: (credited: string) => `${credited} of it has been credited, so less is now due.`,
   noteCredited: "It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.",
   notePaid: (date: string, name: string) => `Marked paid on ${date} by ${name}.`,
-  /** Only for a `VoidInvoice` holder (R1-1): rendered from F-2d, when Void is wired; F-2a shows it to no one. */
+  /** Only for a `VoidInvoice` holder (R1-1), after `notePaid` (F-2d; F-2a held it back, its D-1). */
   notePaidNoVoid: "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.",
   noteVoid: "This invoice was voided. It no longer bills anything, and its number isn't used again.",
   linesHeading: 'Lines',
@@ -1075,4 +1075,36 @@ export const REVERSE_PAYMENT = {
   notTheRecorder: 'You recorded this payment, so someone else needs to reverse it.',
   voidedMeanwhile: (number: string) => `${number} has been voided, so there's no payment to reverse.`,
   interrupted: (number: string) => `We can't tell whether the payment on ${number} was reversed. Press Reverse payment to try again: it won't be reversed twice.`,
+} as const;
+
+// ---- Invoices F-2d: Void invoice on the invoice page (f2-ux-copy.md key 85 as changed by Revision 1 R1-1; §4.1, UX-2) ----
+
+/**
+ * Key 85: Void invoice (the invoice page's action, on an unpaid or overdue invoice not credited in full; its reason dialog;
+ * refusals under NOT_VOIDED). `creditedReason` is deleted (R1-1: nothing on the page decides a server-owned refusal; a partly
+ * credited invoice is refused after the click with `credited`). The dismiss is Keep invoice, never a bare "Cancel"; a final
+ * refusal leaves Close. `after` goes to the page's status region with focus on the h1 (X-19); its durable twin is the Void
+ * badge and `noteVoid`. `credited` and `onlyOwner` replace the served sentences (never shown).
+ */
+export const VOID_INVOICE = {
+  action: 'Void invoice',
+  confirm: 'Void invoice',
+  cancel: 'Keep invoice',
+  close: 'Close',
+  title: (number: string) => `Void ${number}?`,
+  body: (number: string, code: string, name: string, shipment: string) =>
+    `${number} will no longer bill ${code} — ${name}, and nothing will be owed on it. ${shipment} can then be invoiced again, under a new number.`,
+  bodyFinal: (number: string) => `Voiding can't be undone, and ${number}'s number isn't used again.`,
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  reason: 'Reason',
+  reasonHint: 'Kept with the record of the void.',
+  reasonRequired: 'Enter a reason for voiding the invoice.',
+  after: (number: string, shipment: string) => `${number} was voided. Nothing is owed on it, and ${shipment} can be invoiced again.`,
+  /** Only when no earlier Void press on this page lost its answer; otherwise the dialog closes as on a 200 (§4.1). */
+  alreadyVoided: (number: string) => `${number} had already been voided elsewhere, so this press changed nothing.`,
+  paidMeanwhile: (number: string) => `${number} was marked paid meanwhile, so it can't be voided.`,
+  credited: (number: string) => `Credit notes have been issued against ${number}, so it can no longer be voided. It can be corrected only with a further credit note.`,
+  onlyOwner: (number: string) => `A payment on ${number} was reversed, so only an owner can void it.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
+  interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
 } as const;

@@ -21,7 +21,8 @@ import { InvoicePage } from './InvoicePage';
 // booleans reach the client: `canOpenCustomer` (GetCustomer), `canOpenShipment` (SHIPMENT_GATES), `canReadUnits` (GetItem)
 // and nothing that names a role. Invoices F-2c adds two more booleans, `canPay` (PayInvoice) and `canReverse`
 // (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). No
-// viewer id crosses (R16-5): who recorded a payment is the server's to compare.
+// viewer id crosses (R16-5): who recorded a payment is the server's to compare. Invoices F-2d adds `canVoid` (VoidInvoice):
+// Void invoice and `notePaidNoVoid` show only for its holders; the owner rule (B′) is said after the click, never computed here.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -66,6 +67,7 @@ export default async function Page({ params }: Params) {
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canPay={viewerMay('PayInvoice', codes)}
       canReverse={viewerMay('ReverseInvoicePayment', codes)}
+      canVoid={viewerMay('VoidInvoice', codes)}
     />
   );
 }

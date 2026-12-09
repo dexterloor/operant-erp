@@ -199,6 +199,11 @@ export const ACTION_DEADLINES_MS = {
   invoicePay: 30_000,
   /** Reverse payment (Invoices F-2c): `ReverseInvoicePayment` and its one `GetInvoice` re-read. */
   invoiceReverse: 30_000,
+  /**
+   * Void an unpaid or overdue invoice (Invoices F-2d, D-8): the request + the GetInvoice re-read; also that re-read after the
+   * status guard's refusal, to say what the invoice is now. The page's re-read after the dialog closes runs under `reread`.
+   */
+  invoiceVoid: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */
