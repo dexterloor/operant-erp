@@ -342,7 +342,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // in source order; compared in lib/sales/wired.ts `salesOrderConfirm` only (with the status guard, the archived rule and P1); S-6a: also by the order page's Restore wrapper.
   // Sales S-6a (s6-fe-lead-design.md R1-3, T-A20): Restore order's five rules, `SALES_ORDER_RESTORE_REFUSAL`, in source order;
   // `notArchived` compared in lib/sales/wired.ts `salesOrderRestore`, the other four, with `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`, by the order page (by code, never text).
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order'],
+  // Invoices F-2b (f2-fe-lead-design.md D-6, Revision 1 H-3): Issue invoice's seven 409 rules, `INVOICE_ISSUE_REFUSAL`, in source
+  // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -464,7 +466,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-5b added: components/sales/CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
   // Sales S-5a added: components/sales/ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
   // Shipments F-0 (R15-4) added: components/ui/SpokenQuantity.tsx (the one spoken-quantity markup).
-  'src/components': 89,
+  // Invoices F-2b (FA-6) added: components/sales/IssueInvoiceDialog.tsx (Issue invoice's dialog).
+  'src/components': 90,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -513,7 +516,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-4b1 added: AddSalesLineRow.tsx (the new line row) and EditSalesLineRow.tsx (a live line's edit row).
   // Sales S-5b added: CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
   // Sales S-5a added: ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
-  'src/components/sales': 7,
+  // Invoices F-2b added: IssueInvoiceDialog.tsx (Issue invoice's dialog).
+  'src/components/sales': 8,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -614,7 +618,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Shipments F-1b (test 40′) moved this pin: app/(app)/sales-orders/[id]/ShipmentsSection.tsx (the order page's Shipments section).
   // Invoices F-2a added: app/(app)/invoices/{page,InvoicesList,InvoiceStates}.tsx and app/(app)/invoices/[id]/{page,InvoicePage,not-found}.tsx
   // (Invoices.module.css is not counted).
-  'src/app': 142,
+  // Invoices F-2b added: app/(app)/fulfilments/[id]/InvoicesSection.tsx (the shipment page's Invoices section).
+  'src/app': 143,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2589,8 +2594,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // dir's count: [id]/ShipmentsSection.tsx → 18 (served line counts only, never a quantity; in the control).
     // Invoices F-2a: the invoices route dir joins with its 6 files (lib/sales/invoices.ts is counted by
     // EXPECTED_COUNTS['src/lib/sales']); the invoice page and the register are in the control.
-    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 6 + 1 + 6);
+    // Invoices F-2b moved the shipments route dir's count: [id]/InvoicesSection.tsx → 7 (an invoice's number, status and issue
+    // date only, never an amount or a quantity; in the control); components/sales gains IssueInvoiceDialog.tsx (counted by
+    // EXPECTED_COUNTS['src/components/sales']).
+    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 6);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -4611,8 +4619,9 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     // Membership pinned (gr-2-round3-red.md L-1): a removal or an addition is a deliberate edit in two places, never a silent one.
     expect([...STOCK_OR_MONEY_OPERATIONS].sort()).toEqual(['CreateFulfilment', 'CreateGoodsReceipt', 'CreateSalesReturn', 'CreateStockAdjustment', 'CreateStockTransfer', 'IssueAdjustmentCreditNote', 'IssueCreditNote', 'IssueInvoice']);
     const { violations, inspected } = heldKeyViolations(walk('src'));
-    // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key.
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment']);
+    // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key. Invoices F-2b (f2-fe-lead-design.md
+    // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key.
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice']);
     expect(violations).toEqual([]);
   });
 
@@ -5958,6 +5967,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       // Shipments F-1a: the register and the shipment page.
       'src/app/(app)/fulfilments/ShipmentStates.tsx',
       'src/app/(app)/fulfilments/ShipmentsList.tsx',
+      // Invoices F-2b (R16-4): the shipment page's Invoices section.
+      'src/app/(app)/fulfilments/[id]/InvoicesSection.tsx',
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
@@ -6003,6 +6014,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/ConfirmSalesOrderDialog.tsx',
       'src/components/sales/EditSalesLineRow.tsx',
       'src/components/sales/FulfilForm.tsx',
+      // Invoices F-2b: Issue invoice's dialog (props only, no money).
+      'src/components/sales/IssueInvoiceDialog.tsx',
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a: the draft order's header editor.
       'src/components/sales/OrderHeaderForm.tsx',
@@ -6254,13 +6267,15 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 
-  it('R15-3: no shipment surface reaches the money helper (8 surfaces); a direct import, a component hop and a two-hop are each red', () => {
+  it('R15-3: no shipment surface reaches the money helper (9 surfaces); a direct import, a component hop and a two-hop are each red', () => {
     const real = walk('src');
     // F-1a: the six files of src/app/(app)/fulfilments and lib/sales/shipments.ts. Shipments F-1b (test 45′) moved this pin:
     // the order page's Shipments section joins (R15-3, F-1b half).
     expect(SHIPMENT_SURFACES(real).map((f) => f.file)).toEqual([
       'src/app/(app)/fulfilments/ShipmentStates.tsx',
       'src/app/(app)/fulfilments/ShipmentsList.tsx',
+      // Invoices F-2b (R16-4, test 30′) moved this pin: the shipment page's Invoices section joins (8 → 9).
+      'src/app/(app)/fulfilments/[id]/InvoicesSection.tsx',
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
@@ -6268,12 +6283,22 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       SHIPMENTS_SECTION_FILE,
       SHIPMENTS_LIB_FILE,
     ]);
-    expect(SHIPMENT_SURFACES(real).length).toBe(8);
+    expect(SHIPMENT_SURFACES(real).length).toBe(9);
     expect(moneyOnShipment(real)).toEqual([]);
     // Shipments F-1b test 45′: `renderMoney` imported in the section is red, for the section alone (nothing imports it but the
     // order page, which is not a shipment surface).
     const section = real.find((f) => f.file === SHIPMENTS_SECTION_FILE)!;
     expect(moneyOnShipment([...real.filter((f) => f.file !== section.file), { file: section.file, source: `${section.source}\nimport { renderMoney } from '@/lib/format/money';` }])).toEqual([section.file]);
+    // Invoices F-2b test 30′ (R16-4): `renderMoney` imported in the shipment page's Invoices section is red for the section
+    // and both pages above it; importing the register (which renders amounts) is red two hops away, and is also a route-folder
+    // violation (invoices is outside the sales-orders/fulfilments family, R10-2).
+    const invoicesSection = real.find((f) => f.file === 'src/app/(app)/fulfilments/[id]/InvoicesSection.tsx')!;
+    const shipmentPageFiles = ['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/app/(app)/fulfilments/[id]/page.tsx'];
+    const withSection = (extra: string) => [...real.filter((f) => f.file !== invoicesSection.file), { file: invoicesSection.file, source: `${invoicesSection.source}\n${extra}` }];
+    expect(moneyOnShipment(withSection("import { renderMoney } from '@/lib/format/money';")).sort()).toEqual(shipmentPageFiles);
+    const registerPlant = withSection("import { InvoicesList } from '../../invoices/InvoicesList';");
+    expect(moneyOnShipment(registerPlant).sort()).toEqual(shipmentPageFiles);
+    expect(routeFolderViolations(registerPlant).map((v) => v.file)).toEqual([invoicesSection.file]);
     const page = real.find((f) => f.file === 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx')!;
     const lib = real.find((f) => f.file === SHIPMENTS_LIB_FILE)!;
     // Positive control: the scan follows the page's imports (it reaches the quantity renderer through the shared component).

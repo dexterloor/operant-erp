@@ -29,7 +29,9 @@ const F: Fulfilment = {
 };
 const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const PICK = `/sales-orders/${ORDER.id}/fulfil`;
-const show = (over: { canOpenOrder?: boolean; showPickListLink?: boolean } = {}) => renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={over.canOpenOrder ?? false} showPickListLink={over.showPickListLink ?? false} />);
+// Invoices F-2b: the three new props default to a viewer without ListInvoices or IssueInvoice (no section, no button), so
+// these F-1a cases keep their meaning; the F-2b cases are in test/wired/shipment-invoices.test.tsx.
+const show = (over: { canOpenOrder?: boolean; showPickListLink?: boolean } = {}) => renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={over.canOpenOrder ?? false} showPickListLink={over.showPickListLink ?? false} invoices={null} canIssue={false} canOpenInvoice={false} />);
 const fact = (label: string) => {
   const dt = [...document.querySelectorAll('dt')].find((d) => d.textContent === label);
   return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;

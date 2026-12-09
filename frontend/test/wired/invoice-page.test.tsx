@@ -2,12 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/invoices/x' }));
+import { leaveArrivalMessage, takeArrivalMessage } from '@/app/(app)/arrivalMessage';
 import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import type { Invoice, InvoiceLine } from '@/lib/api/sales';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import type { InvoiceLinesWithUnits } from '@/lib/sales/invoices';
-import { json, page, renderWired, shownText, stubFetch, TZ } from './harness';
+import { json, page, renderWired, shownText, stubFetch, textsOf, TZ } from './harness';
 
 // Invoices F-2a, the invoice page's client half (f2-fe-lead-design.md D-4, D-5 as revised, FA-3; §9 tests 21′, 22, 23, 24,
 // 26, 27, 14b; UX keys 77, 80). h1 = the number with its status label beside it; the facts (Customer, Shipment, Issued, Due,
@@ -209,5 +210,33 @@ describe('/invoices/[id] — the invoice page (UX key 80)', () => {
     for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) texts.push(n.textContent ?? '');
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.filter((t) => /\bavailable\b|in stock/i.test(t))).toEqual([]);
+  });
+});
+
+// Invoices F-2b test 35′ (the invoice page's half): Issue invoice leaves `ISSUE_INVOICE.after` (number only) for the new
+// invoice's page; that page's polite region, mounted empty, speaks it once, and a later mount says nothing.
+describe('/invoices/[id] — the message Issue invoice leaves (F-2b, 35′)', () => {
+  // Plant: drop `useArrivalMessage` from InvoicePage → red (the region never speaks).
+  it('35′ the region is empty at mount, then holds "INV-000001 was issued." once; a second mount says nothing; a message for another invoice is not spoken', async () => {
+    takeArrivalMessage('');
+    leaveArrivalMessage(`/invoices/${I.id}`, 'INV-000001 was issued.');
+    const first = show();
+    const status = document.querySelector('[role="status"]') as HTMLElement;
+    const seen = textsOf(status);
+    await waitFor(() => expect(status.textContent).toBe('INV-000001 was issued.'));
+    seen.stop();
+    expect(seen.texts).toEqual(['', 'INV-000001 was issued.']);
+    first.unmount();
+    show();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelector('[role="status"]')!.textContent).toBe('');
+  });
+
+  it('35′ a message left for another invoice is not spoken here', async () => {
+    takeArrivalMessage('');
+    leaveArrivalMessage('/invoices/a7b2c3d4-0000-4000-8000-0000000000ff', 'INV-000999 was issued.');
+    show();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelector('[role="status"]')!.textContent).toBe('');
   });
 });

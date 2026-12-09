@@ -47,6 +47,7 @@
   "GetSupplier",
   "GetUser",
   "GetWarehouse",
+  "IssueInvoice",
   "ListCustomerAddresses",
   "ListCustomerContacts",
   "ListCustomers",

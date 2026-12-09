@@ -1,10 +1,12 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
+import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
+import { isRecordId } from '../bff/paths';
 import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
+import { loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList, type ItemUnits } from './load';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
@@ -1056,3 +1058,96 @@ export function salesOrderDelete(w: SalesOrderDeleteWiring): SalesOrderDeleteAct
     }
   };
 }
+
+// ---- Invoices F-2b: Issue invoice on the shipment page (f2-fe-lead-design.md D-6 as replaced by Revision 1 R-3 and FA-1;
+// b4-architecture.md Revision 16 R16-4; SEC build/sec-confirms.md "## F-2 R-13" conditions (a)–(d)) ----
+
+const isIssued = (body: unknown): body is { id: string; invoice_number: string } =>
+  !!body &&
+  typeof body === 'object' &&
+  typeof (body as { id?: unknown }).id === 'string' &&
+  isRecordId((body as { id: string }).id) &&
+  typeof (body as { invoice_number?: unknown }).invoice_number === 'string' &&
+  (body as { invoice_number: string }).invoice_number !== '';
+
+/**
+ * Issue invoice (Invoices F-2b). `IssueInvoice`, with no body, under ONE held Idempotency-Key per shipment page (R10-7, the
+ * GR-2 H-1 rule: it is on the stock-or-money list). The server never replays the key — a repeat is refused (the
+ * already-invoiced refusal), never doubled — so the held key serves the guard and the 428, not the recovery of a lost answer:
+ * that is the re-read's job. The key is consumed by a well-formed 201 and by the already-invoiced refusal, and kept
+ * otherwise. One deadline (`invoiceIssue`) covers the request and its one re-read.
+ *
+ * - **201:** well-formed only when `id` is a record id and `invoice_number` a non-empty string (FA-1); cut down to `{kind:
+ *   'issued', id, invoiceNumber}` here, so the total, customer and dates never reach a shipment surface (R16-4; SEC (a)).
+ *   Anything else is `server-error`, the key kept, and handled as a lost answer. Nothing is re-read after a 201.
+ * - **409, already invoiced:** re-read the shipment's first page of invoices (when `rereadInvoices`), so the page can name
+ *   the live one from its own read, never from the served text (R-14), and commit the section.
+ * - **409, the four rules with the page's own sentences** (terms, nothing to bill, a negative total, a total too large):
+ *   by rule, never the served text (H-3). **The numbering refusals and contention:** the served sentence. Any other refusal,
+ *   and a 422, say nothing of their own (`refused`).
+ * - **Lost answer** (unreachable, deadline, 5xx, a malformed 201): re-read the first page (when `rereadInvoices`), so the
+ *   page can tell whether an invoice exists now. 403, 404 and 401 come back as answered, with no re-read.
+ *
+ * `rereadInvoices` is the page's `canListInvoices && canOpenInvoice` (FA-1 (b): a viewer who may not open invoices is never
+ * shown a number from a re-read). Every re-read is `ListInvoices` through `loadShipmentInvoices` over the browser transport
+ * the page passes in, cut to money-free rows.
+ */
+export function invoiceIssue(caller: ApiCaller, fulfilmentId: string, rereadInvoices: boolean, newKey: () => string = () => crypto.randomUUID()): InvoiceIssueAction {
+  const held = heldKey(newKey);
+  return async (): Promise<InvoiceIssueResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.invoiceIssue);
+    // A re-read that fails in any way, or throws, is that failure, never a rejection (the key may already be consumed).
+    const reread = async (): Promise<ShipmentInvoicesLoad | null> =>
+      rereadInvoices ? loadShipmentInvoices(readOf(caller), fulfilmentId, { q: '', cursor: null }, deadline.signal).catch((): ShipmentInvoicesLoad => ({ kind: 'server-error' })) : null;
+    try {
+      let r;
+      try {
+        r = await caller.call('IssueInvoice', { id: fulfilmentId }, undefined, { signal: deadline.signal, idempotencyKey: held.key() });
+      } catch {
+        return { kind: 'unreachable', reread: await reread() };
+      }
+      switch (r.kind) {
+        case 'ok':
+          if (!isIssued(r.body)) return { kind: 'server-error', reread: await reread() };
+          held.consumed();
+          return { kind: 'issued', id: r.body.id, invoiceNumber: r.body.invoice_number };
+        case 'refused':
+          if (r.violations !== undefined) return { kind: 'refused' };
+          switch (r.rule) {
+            case INVOICE_ISSUE_REFUSAL.alreadyInvoiced:
+              held.consumed();
+              return { kind: 'already-invoiced', reread: await reread() };
+            case INVOICE_ISSUE_REFUSAL.termsUnusable:
+              return { kind: 'terms-unusable' };
+            case INVOICE_ISSUE_REFUSAL.nothingToBill:
+              return { kind: 'nothing-to-bill' };
+            case INVOICE_ISSUE_REFUSAL.negativeTotal:
+              return { kind: 'negative-total' };
+            case INVOICE_ISSUE_REFUSAL.totalTooLarge:
+              return { kind: 'total-too-large' };
+            case INVOICE_ISSUE_REFUSAL.numbersExhausted:
+              return r.message !== '' ? { kind: 'served', message: r.message, final: true } : { kind: 'refused' };
+            case INVOICE_ISSUE_REFUSAL.numberRace:
+            case PLATFORM_REFUSAL.contention:
+              return r.message !== '' ? { kind: 'served', message: r.message, final: false } : { kind: 'refused' };
+            default:
+              return { kind: 'refused' };
+          }
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind, reread: await reread() };
+        case 'forbidden':
+          return { kind: 'forbidden' };
+        case 'not-found':
+          return { kind: 'not-found' };
+        case 'session-ended':
+          return { kind: 'session-ended' };
+        default:
+          return { kind: 'server-error', reread: await reread() };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+

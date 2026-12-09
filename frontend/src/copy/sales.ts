@@ -22,10 +22,12 @@
 // Invoices F-2a: the invoices register (`/invoices`: INVOICE_STATUS, INVOICES_LIST, INVOICES_PAGING) and the read-only invoice
 // page (`/invoices/[id]`: INVOICE_PAGE), from fulfilments-wip/f2-ux-copy.md Revision 1 with its reconcile and final-check fixes
 // (keys 77–80). Money is rendered by the invoice pages through renderMoney; no string here holds an amount of its own.
+// Invoices F-2b: Issue invoice on the shipment page (ISSUE_INVOICE, key 82) and the shipment page's Invoices section
+// (INVOICES_FOR_SHIPMENT, key 81), from the same file (Revision 1, RF-1…RF-7, UX-1). No string in either holds an amount.
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6); on Issue invoice, the two numbering refusals and contention (F-2b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -958,4 +960,56 @@ export const INVOICE_PAGE = {
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
   noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   linesLoadFailed: "This invoice's lines couldn't be loaded.",
+} as const;
+
+// ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice (f2-ux-copy.md Revision 1 R1-1, RF-1…RF-4, UX-1) ----
+
+/**
+ * Key 81: the shipment page's Invoices section (`ListInvoices?fulfilment_id=`; newest first, as served: Newer · Older). Its
+ * three column headers reuse key 78's members (Invoice · Status · Issued; no Total: R15-3). The 403 sentence: SALES_FORBIDDEN
+ * around the `ListInvoices` permission label. `liveOne` / `allVoid` are information only, never a verdict on Issue invoice.
+ * `shown` is FE-LEAD's (the list's settled announcement; key 81 names none; F-2b deviation D-1, UX TO CONFIRM).
+ */
+export const INVOICES_FOR_SHIPMENT = {
+  heading: (number: string) => `Invoices for ${number}`,
+  caption: 'Newest invoice first',
+  empty: "This shipment hasn't been invoiced yet.",
+  liveOne: (number: string) => `${number} is this shipment's invoice.`,
+  allVoid: 'Every invoice for this shipment was voided, so it can be invoiced again.',
+  loadFailed: "This shipment's invoices couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 invoice shown, ${first}.` : `${n} invoices shown, newest ${first}, oldest ${last}.`),
+  shown: (n: number) => (n === 1 ? '1 invoice shown.' : `${n} invoices shown.`),
+  noMore: { heading: 'There are no more invoices for this shipment here.' },
+} as const;
+
+/**
+ * Key 82: Issue invoice (the shipment page's header button; its confirm dialog; refusals under NOT_ISSUED). Nothing is typed
+ * and no amount is shown before issuing. `after` is left for the invoice page (number only, RF-3); `afterNoLink` is said on
+ * the shipment page to an issuer who can't open invoices, with the number from the 201 only, never a link (UX-1; SEC
+ * CONFIRM-SHOW (a)–(d)). `issuedMeanwhile` closes the dialog after a lost answer when the re-read lists a live invoice
+ * (RF-4); `notIssued` (RF-2) and `unknown` stay in the dialog under COULD_NOT_REACH / WENT_WRONG. The four rule sentences
+ * replace the served text (never shown); the two numbering refusals and contention render as served.
+ */
+export const ISSUE_INVOICE = {
+  action: 'Issue invoice',
+  confirm: 'Issue invoice',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (shipment: string) => `Issue an invoice for ${shipment}?`,
+  bodyAmount: "It bills what this shipment shipped, at each order line's price, less anything returned before now that was set against the bill. The amount is worked out when it's issued.",
+  bodyDue: "Its due date comes from the customer's payment terms.",
+  bodyFinal: "Once issued, it can't be changed or deleted. Only someone allowed to void invoices can withdraw it.",
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  after: (invoice: string) => `${invoice} was issued.`,
+  afterNoLink: (shipment: string, invoice: string) => `${invoice} was issued for ${shipment}.`,
+  alreadyInvoiced: (shipment: string, invoice: string) => `${shipment} already has an invoice that hasn't been voided: ${invoice}. A second one can't be issued.`,
+  alreadyInvoicedNoNumber: (shipment: string) => `${shipment} already has an invoice that hasn't been voided, so a second one can't be issued.`,
+  termsUnusable: (shipment: string) => `${shipment} can't be invoiced, because its customer's payment terms aren't between 0 and 365 days. It can be invoiced once the customer's terms are corrected.`,
+  nothingToBill: (shipment: string) => `Everything on ${shipment} came back before it was invoiced, so there's nothing to bill.`,
+  negativeTotal: (shipment: string) => `${shipment}'s prices add up to less than zero, so it can't be invoiced. Your workspace administrator will need to look into it.`,
+  totalTooLarge: (shipment: string) => `${shipment}'s total is too large for an invoice to hold (at most 15 digits before the decimal point), so it can't be invoiced.`,
+  issuedMeanwhile: (shipment: string, invoice: string) => `An invoice now exists for ${shipment}: ${invoice}.`,
+  notIssued: (shipment: string) => `No invoice shows for ${shipment} yet. Press Issue invoice to try again: a second invoice is refused, never made.`,
+  unknown: (shipment: string) => `We can't tell whether an invoice was issued for ${shipment}. Pressing Issue invoice again is safe: a second invoice is refused, never made.`,
 } as const;

@@ -206,11 +206,14 @@ describe('/fulfilments/[id] — the recorded transport and the unit join (tests 
     expect(v.recorded).toEqual([]);
   });
 
-  it('31′ the props are exactly {fulfilment, units, canOpenOrder, showPickListLink}; units carry the unit code only', async () => {
+  // Invoices F-2b (D-6, D-7; R16-4) moved this pin: three more props cross — `invoices` (the section's money-free first page, or
+  // null without ListInvoices), `canIssue` and `canOpenInvoice` — and nothing else of the viewer.
+  it('31′ the props are exactly {fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice}; units carry the unit code only', async () => {
     const el = await shipment(VIEWER);
     expect(el.type).toBe(ShipmentPage);
     const props = el.props as Record<string, unknown>;
-    expect(Object.keys(props).sort()).toEqual(['canOpenOrder', 'fulfilment', 'showPickListLink', 'units']);
+    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'fulfilment', 'invoices', 'showPickListLink', 'units']);
+    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false });
     expect(props.units).toEqual(UNITS);
   });
 
@@ -239,5 +242,106 @@ describe('/fulfilments/[id] — showPickListLink, the server half (D-5′; test 
   it('34b a composed seat: canOpenOrder wins over the pick link; neither for a seat without fulfilment.view is reachable (the page denies first)', async () => {
     expect((await shipment([...VIEWER, 'sales_order.view'])).props).toMatchObject({ canOpenOrder: true, showPickListLink: false });
     expect((await shipment(VIEWER)).props).toMatchObject({ canOpenOrder: false, showPickListLink: true });
+  });
+});
+
+// ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice, the server half (f2-fe-lead-design.md D-6, D-7,
+// §5.2; tests 28, 41, and the R16-4 narrowing at the server edge) ----
+
+const INVOICE_ID = 'a7b2c3d4-0000-4000-8000-000000000001';
+/** A whole served `Invoice`, money and customer included, so a test can prove none of it crosses to the shipment page. */
+const servedInvoice = (over: Record<string, unknown> = {}) => ({
+  id: INVOICE_ID,
+  invoice_number: 'INV-000001',
+  status: 'issued',
+  total_amount: '99.9900',
+  currency_code: 'GBP',
+  issued_at: '2026-03-04T11:00:00Z',
+  due_at: '2026-04-03T11:00:00Z',
+  paid_at: null,
+  paid_by: null,
+  fulfilment: { id: SHIPMENT, fulfilment_number: 'FUL-000003' },
+  customer: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'C-001', name: 'SENTINEL-CUST' },
+  amount_credited: '0.0000',
+  amount_due: '99.9900',
+  credited_in_full: false,
+  ...over,
+});
+const withInvoices = (items: unknown[]) => (op: string, p?: Readonly<Record<string, string>>): Answer =>
+  op === 'ListInvoices' ? { kind: 'ok', body: { items, next_cursor: null, previous_cursor: null, tenant_has_rows: true } } : defaultAnswer(op, p);
+
+describe('/fulfilments/[id] — the Invoices section and Issue invoice, server half (Invoices F-2b, tests 28, 41)', () => {
+  // Plant P28 (page.tsx): read ListInvoices whatever the viewer holds → red for warehouse_operator here.
+  it('28 / 41 the read set per default seat: ListInvoices?fulfilment_id= only for a ListInvoices holder; the operator reads none and gets no section', async () => {
+    v.answer = withInvoices([servedInvoice()]);
+    for (const name of ['owner', 'admin', 'sales_rep', 'viewer']) {
+      v.recorded = [];
+      const props = (await shipment(roleCodes(name))).props as { invoices: unknown };
+      expect(ops(), name).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices']));
+      const list = v.recorded.filter((r) => r.op === 'ListInvoices');
+      expect(list.map((r) => r.query), name).toEqual([`fulfilment_id=${SHIPMENT}`]);
+      expect(props.invoices, name).not.toBeNull();
+    }
+    v.recorded = [];
+    const op = (await shipment(roleCodes('warehouse_operator'))).props as { invoices: unknown };
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem']));
+    expect(op.invoices).toBeNull();
+  });
+
+  // Plant P41 (page.tsx): read GetInvoice once per listed row → red (the set grows).
+  it('41 no per-row invoice read: two listed invoices still read only {GetFulfilment, GetItem, ListInvoices}', async () => {
+    v.answer = withInvoices([servedInvoice(), servedInvoice({ id: 'a7b2c3d4-0000-4000-8000-000000000002', invoice_number: 'INV-000002', status: 'void' })]);
+    await shipment(roleCodes('sales_rep'));
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices']));
+    expect(v.recorded.filter((r) => r.op === 'ListInvoices')).toHaveLength(1);
+  });
+
+  // Plant P-narrow (lib/sales/invoices.ts): return the served items unmapped → red (extra keys; the sentinels cross).
+  it('R16-4 the section rows cross money-free: exactly id, invoice_number, status, credited_in_full, issued_at; no amount, customer or due date', async () => {
+    v.answer = withInvoices([servedInvoice()]);
+    const props = (await shipment(roleCodes('sales_rep'))).props as { invoices: { kind: string; items: Record<string, unknown>[] } };
+    expect(props.invoices.kind).toBe('ok');
+    expect(Object.keys(props.invoices.items[0]!).sort()).toEqual(['credited_in_full', 'id', 'invoice_number', 'issued_at', 'status']);
+    const crossed = JSON.stringify(props.invoices);
+    for (const sentinel of ['99.99', 'SENTINEL-CUST', 'GBP', '2026-04-03']) expect(crossed, sentinel).not.toContain(sentinel);
+  });
+
+  it('canIssue and canOpenInvoice per default seat (D-10): Issue for owner, admin, sales_rep; invoice links for every ListInvoices holder', async () => {
+    const decide = async (name: string) => (await shipment(roleCodes(name))).props as { canIssue: boolean; canOpenInvoice: boolean };
+    expect(await decide('owner')).toMatchObject({ canIssue: true, canOpenInvoice: true });
+    expect(await decide('admin')).toMatchObject({ canIssue: true, canOpenInvoice: true });
+    expect(await decide('sales_rep')).toMatchObject({ canIssue: true, canOpenInvoice: true });
+    expect(await decide('viewer')).toMatchObject({ canIssue: false, canOpenInvoice: true });
+    expect(await decide('warehouse_operator')).toMatchObject({ canIssue: false, canOpenInvoice: false });
+    // A composed seat that may issue but not open invoices (FA-1): the button, no links, no section.
+    expect((await shipment([...VIEWER, 'invoice.issue'])).props).toMatchObject({ canIssue: true, canOpenInvoice: false, invoices: null });
+  });
+
+  it('the section read failing: 401 → the session-ended notice; 403 and anything else cross as the section\'s own state, never a throw', async () => {
+    v.answer = (op, p) => (op === 'ListInvoices' ? { kind: 'session-ended' } : defaultAnswer(op, p));
+    expect(await caught(shipment(roleCodes('sales_rep')))).toBeInstanceOf(Redirected);
+    for (const kind of ['forbidden', 'not-found', 'server-error', 'unreachable'] as const) {
+      v.answer = (op, p) => (op === 'ListInvoices' ? { kind } : defaultAnswer(op, p));
+      const props = (await shipment(roleCodes('sales_rep'))).props as { invoices: unknown };
+      expect(props.invoices, kind).toEqual({ kind });
+    }
+  });
+
+  // Plant P-L9 (page.tsx): await the unit join before starting ListInvoices → red (ListInvoices not yet asked for).
+  it('L-9 ListInvoices starts in parallel with the unit join: it is asked for before any GetItem answers', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const base = withInvoices([servedInvoice()]);
+    v.answer = async (op, p) => {
+      if (op === 'GetItem') await gate;
+      return base(op, p);
+    };
+    const pending = shipment(roleCodes('sales_rep'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(v.recorded.map((r) => r.op)).toContain('ListInvoices');
+    release();
+    await pending;
   });
 });

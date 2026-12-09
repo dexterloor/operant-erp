@@ -5,6 +5,7 @@ import { SHIPMENT_PAGE, SHIPMENTS_LIST } from '@/copy/sales';
 import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
+import { INVOICE_GATES, loadShipmentInvoices, type ShipmentInvoicesLoad } from '@/lib/sales/invoices';
 import { loadItemUnits } from '@/lib/sales/load';
 import { FULFIL_GATES, ORDER_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
 import { loadShipment } from '@/lib/sales/shipments';
@@ -20,6 +21,13 @@ import { ShipmentPage } from './ShipmentPage';
 // unit join): 401 → the session-ended notice; any other failure throws (no quantity renders without its unit). Only the
 // shipment, the unit map and two booleans reach the client: `canOpenOrder` (ORDER_GATES) and `showPickListLink`, the Pick
 // list link for a viewer who cannot open the order but can open its pick list (D-5′, R15-5).
+// Invoices F-2b (f2-fe-lead-design.md D-6, D-7 as revised, §5.2; UX keys 81, 82): for a viewer who may use ListInvoices,
+// the Invoices section's first page — ListInvoices with this shipment's id as its one fixed filter (`fulfilment_id`,
+// R10-4) — read IN PARALLEL with the unit join (L-9) and cut to money-free rows before it crosses (R16-4); absent and not
+// fetched otherwise. A 401 → the session-ended notice; any other failure crosses as the section's own state (a 403 is its
+// `denied`, anything else its region error with Retry), never a page throw. Two more booleans cross: `canIssue`
+// (IssueInvoice: the button, enabled whatever the section lists, ST-4f), `canOpenInvoice` (INVOICE_GATES: the invoice
+// number is a link, and Issue's 201 goes to the invoice page) — nothing else of the viewer.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -52,10 +60,17 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'forbidden') return <ShipmentsDenied operation="GetFulfilment" />;
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The shipment could not be read.');
-  const units = await loadItemUnits(serverRead(session), first.fulfilment.lines.map((l) => l.inventory_item.id));
+  const canListInvoices = viewerMay('ListInvoices', codes);
+  const [units, invoices] = await Promise.all([
+    loadItemUnits(serverRead(session), first.fulfilment.lines.map((l) => l.inventory_item.id)),
+    canListInvoices ? loadShipmentInvoices(serverRead(session), id, { q: '', cursor: null }) : Promise.resolve<ShipmentInvoicesLoad | null>(null),
+  ]);
   if (units.kind === 'session-ended') redirect(back);
+  if (invoices?.kind === 'session-ended') redirect(back);
   if (units.kind !== 'ok') throw new Error("The shipment's units could not be read.");
   const canOpenOrder = ORDER_GATES.every((operation) => viewerMay(operation, codes));
   const showPickListLink = !canOpenOrder && FULFIL_GATES.every((operation) => viewerMay(operation, codes));
-  return <ShipmentPage fulfilment={first.fulfilment} units={units.units} canOpenOrder={canOpenOrder} showPickListLink={showPickListLink} />;
+  const canIssue = viewerMay('IssueInvoice', codes);
+  const canOpenInvoice = INVOICE_GATES.every((operation) => viewerMay(operation, codes));
+  return <ShipmentPage fulfilment={first.fulfilment} units={units.units} canOpenOrder={canOpenOrder} showPickListLink={showPickListLink} invoices={invoices} canIssue={canIssue} canOpenInvoice={canOpenInvoice} />;
 }

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { RegionError } from '@/components/states/PageStates';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
+import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { INVOICE_PAGE, invoiceStatusLabel, salesCustomerRef } from '@/copy/sales';
@@ -16,6 +17,7 @@ import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { invoiceStatusKey, isZeroAmount, loadInvoiceLinesWithUnits, showsAmountDue, type InvoiceLinesWithUnits } from '@/lib/sales/invoices';
 import type { ItemUnits } from '@/lib/sales/load';
+import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
@@ -41,6 +43,9 @@ export interface InvoicePageProps {
  * the viewer's zone) · Total · Credited (only when not zero) · Amount due (only when the derived status is Not due yet or
  * Overdue, FA-3) · Paid and Recorded by (only once a payment is recorded). No sales order and no issuer: neither is served.
  * Then the status note (key 80), and the lines. Every amount goes through `renderMoney` in the invoice's currency (R16-3).
+ * Invoices F-2b: the page owns a polite status region, mounted empty from first render, which speaks once the message Issue
+ * invoice left for this page (`ISSUE_INVOICE.after`, number only) through `useArrivalMessage`, after `RouteFocus` has moved
+ * focus to the h1. The region is visually hidden; the page's own facts are the sentence's durable twin.
  */
 export function InvoicePage({ invoice, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
@@ -49,12 +54,16 @@ export function InvoicePage({ invoice, lines: initialLines, canReadUnits, canOpe
   const customerText = salesCustomerRef(invoice.customer.code, invoice.customer.name);
   const shipment = invoice.fulfilment;
   const note = statusNote(invoice, key, timeZone);
+  const { message, announce } = useLiveRegion();
+  useArrivalMessage(`/invoices/${invoice.id}`, announce);
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>
         <h1 tabIndex={-1}>{INVOICE_PAGE.title(invoice.invoice_number)}</h1>
         <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
       </header>
+      {/* Mounted from first render, empty, so it never arrives already speaking. */}
+      <LiveRegion message={message} visuallyHidden />
       <dl className={styles.fields}>
         <dt>{INVOICE_PAGE.customer}</dt>
         <dd>{canOpenCustomer ? <Link href={`/customers/${invoice.customer.id}`}>{customerText}</Link> : customerText}</dd>

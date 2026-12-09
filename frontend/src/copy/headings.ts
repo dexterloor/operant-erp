@@ -20,6 +20,8 @@ export const NOT_APPROVED = 'Not approved';
 export const NOT_RECORDED = 'Not recorded';
 /** Sales S-1b: Ship refused (s1b-ux-copy.md key 31; the heading rule: Ship → Not shipped). */
 export const NOT_SHIPPED = 'Not shipped';
+/** Invoices F-2b: Issue invoice refused (f2-ux-copy.md key 86; the heading rule: Issue → Not issued). */
+export const NOT_ISSUED = 'Not issued';
 
 /**
  * b4-owed-copy.md Rev 2 R1-1; the B-3a fallback phrasing, F16, confirmed by ux-confirm-b4.md: where the client cannot know whether the

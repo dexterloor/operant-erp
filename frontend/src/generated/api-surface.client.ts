@@ -503,6 +503,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.view'],
     },
   },
+  IssueInvoice: {
+    method: 'POST',
+    template: '/api/v1/fulfilments/{id}/invoices',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.issue'],
+    },
+  },
   ListCustomerAddresses: {
     method: 'GET',
     template: '/api/v1/customers/{id}/addresses',

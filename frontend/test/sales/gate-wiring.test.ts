@@ -488,3 +488,15 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
     expect(isWired('PayInvoice')).toBe(false);
   });
 });
+
+// Invoices F-2b (f2-fe-lead-design.md D-6, D-10): the shipment page names IssueInvoice and ListInvoices through viewerMay;
+// IssueInvoice is wired from this slice and gated on invoice.issue alone (canIssue reads it, never a role).
+describe('Invoices F-2b — IssueInvoice is wired and gated on invoice.issue alone', () => {
+  // Plant: drop IssueInvoice from scripts/api-surface.client-ops.json (and regenerate) → red (the page's viewerMay throws).
+  it('IssueInvoice answers viewerMay and gateCode; its code is invoice.issue; only a holder of that code may use it', () => {
+    expect(isWired('IssueInvoice')).toBe(true);
+    expect(gateCode('IssueInvoice')).toBe('invoice.issue');
+    expect(viewerMay('IssueInvoice', ['invoice.issue'])).toBe(true);
+    expect(viewerMay('IssueInvoice', ['invoice.view', 'fulfilment.view', 'invoice.pay', 'invoice.void'])).toBe(false);
+  });
+});

@@ -422,3 +422,21 @@ export interface InvoiceLineCollection {
   previous_cursor: string | null;
   tenant_has_rows: boolean;
 }
+
+// ---- Invoices F-2b: Issue invoice on the shipment page (f2-fe-lead-design.md D-6 as replaced by Revision 1 R-3 and FA-1) ----
+
+/**
+ * `IssueInvoice`'s 409 rules (backend `InvoiceIssuer.php`), the codes the Issue action maps by rule (Revision 1 H-3): four to
+ * the page's own sentences, two (the numbering refusals) rendered as served, and the already-invoiced refusal, whose number
+ * the page takes from its own re-read and never from the served text (R-14). The platform's contention rule is compared
+ * through `PLATFORM_REFUSAL`. Any other refusal says nothing of its own.
+ */
+export const INVOICE_ISSUE_REFUSAL = {
+  alreadyInvoiced: 'invoice.fulfilment_is_not_already_invoiced',
+  termsUnusable: 'invoice.payment_terms_are_usable',
+  nothingToBill: 'invoice.fulfilment_has_something_to_bill',
+  negativeTotal: 'invoice.total_is_not_negative',
+  totalTooLarge: 'invoice.total_fits',
+  numbersExhausted: 'invoice.number_series_is_exhausted',
+  numberRace: 'invoice.invoice_number_is_unique_per_workspace',
+} as const;

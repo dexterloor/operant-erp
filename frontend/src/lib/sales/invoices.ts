@@ -159,3 +159,87 @@ export async function loadInvoiceLinesWithUnits(read: Read, invoiceId: string, w
   if (units.kind !== 'ok') return units;
   return { kind: 'ok', lines: lines.lines, units: units.units };
 }
+
+// ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice (f2-fe-lead-design.md D-6, D-7 as revised in
+// Revision 1 R-3 and the final-pass amendment FA-1; b4-architecture.md Revision 16 R16-4). Money-free, like the rest of this
+// file: a row that crosses to the shipment page carries an invoice's number, status and issue date, never an amount (R15-3).
+
+/**
+ * An invoice that is not void: the served index's own predicate (`invoice_tenant_fulfilment_not_void … WHERE status <>
+ * 'void'`), so a shipment has at most one. Used ONLY to choose the section's information sentence (`liveOne` / `allVoid`)
+ * and to name the invoice a re-read found; never to enable, disable or hide Issue invoice (Revision 1 H-1, ST-4f: the
+ * list is served to list, not for that verdict).
+ */
+export const isLiveInvoice = (status: string): boolean => status !== 'void';
+
+/** A row of the shipment page's Invoices section as it crosses to the client: number, status and issue date. No amount. */
+export type ShipmentInvoiceRow = {
+  readonly id: string;
+  readonly invoice_number: string;
+  readonly status: string;
+  readonly credited_in_full: boolean;
+  readonly issued_at: string;
+};
+export type ShipmentInvoicesLoad =
+  | { readonly kind: 'ok'; readonly items: ShipmentInvoiceRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+/** The section's row: the served invoice cut to what the section shows (R16-4). Nothing else crosses. */
+export const toShipmentInvoiceRow = (i: Invoice): ShipmentInvoiceRow => ({ id: i.id, invoice_number: i.invoice_number, status: i.status, credited_in_full: i.credited_in_full, issued_at: i.issued_at });
+
+/**
+ * `ListInvoices?fulfilment_id=`: one page of one shipment's invoices (D-7), its query built only by `pageQuery(false, page,
+ * undefined, fixed)` with the shipment as the one fixed filter (R10-4): no `status` (void ones are listed too), never `sort`
+ * (the server's only order for this filter: newest first), never `limit`, at most one cursor, no search. Every row is cut
+ * to a `ShipmentInvoiceRow` here, before anything reaches a shipment surface.
+ */
+export async function loadShipmentInvoices(read: Read, fulfilmentId: string, page: PageRequest, signal?: AbortSignal): Promise<ShipmentInvoicesLoad> {
+  const a = await read('ListInvoices', { query: pageQuery(false, page, undefined, { name: 'fulfilment_id', value: fulfilmentId }), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isInvoice) || !isCursor(body?.next_cursor) || !isCursor(body?.previous_cursor) || typeof body?.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(toShipmentInvoiceRow), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/** The live invoice a first page lists (newest first, so a live one is first), by id and number; null when none is live. */
+export function liveInvoiceOf(load: ShipmentInvoicesLoad | null): { readonly id: string; readonly invoiceNumber: string } | null {
+  if (load === null || load.kind !== 'ok') return null;
+  const live = load.items.find((i) => isLiveInvoice(i.status));
+  return live === undefined ? null : { id: live.id, invoiceNumber: live.invoice_number };
+}
+
+/**
+ * What the Issue invoice action answers (D-6 as replaced by R-3 and FA-1). `issued` carries exactly `kind`, `id` and
+ * `invoiceNumber` (R16-4, key-pinned by test 31b): the 201's total, customer and dates never leave `wired.ts`. `reread` is
+ * the shipment's first page of invoices read after the answer — only after an already-invoiced refusal or a lost answer,
+ * and only when the page asked for it (a viewer who may list them and open them; FA-1 (b)) — else null.
+ */
+export type InvoiceIssueResult =
+  | { readonly kind: 'issued'; readonly id: string; readonly invoiceNumber: string }
+  | { readonly kind: 'already-invoiced'; readonly reread: ShipmentInvoicesLoad | null }
+  | { readonly kind: 'terms-unusable' | 'nothing-to-bill' | 'negative-total' | 'total-too-large' }
+  | { readonly kind: 'served'; readonly message: string; readonly final: boolean }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'unreachable' | 'server-error'; readonly reread: ShipmentInvoicesLoad | null }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'not-found' }
+  | { readonly kind: 'session-ended' };
+/** The Issue invoice action: one per shipment page instance (created in a `useState` initializer, the Ship factory shape). */
+export type InvoiceIssueAction = () => Promise<InvoiceIssueResult>;
+
+/**
+ * What the Issue invoice dialog is told by the page (the page decides from the action's result and its `issueInterrupted`
+ * flag; the dialog branches on `kind` only, never on a code). `done`: the dialog closes and the page says what happened
+ * (issued, or issued meanwhile). `refused`: under NOT_ISSUED, the page's sentence, with the invoice number linked when
+ * `link` is given (an already-invoiced refusal read by an INVOICE_GATES holder); `final` removes Issue invoice and leaves
+ * Close. `lost`: under COULD_NOT_REACH / WENT_WRONG, `notIssued` or `unknown`; Issue invoice stays.
+ */
+export type IssueInvoiceDialogResult =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean; readonly link?: { readonly text: string; readonly href: string } }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error'; readonly message: string }
+  | { readonly kind: 'session-ended' };

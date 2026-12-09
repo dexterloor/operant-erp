@@ -190,6 +190,11 @@ export const ACTION_DEADLINES_MS = {
    * closes runs under `reread`.
    */
   salesOrderDelete: 30_000,
+  /**
+   * Issue an invoice from a shipment (Invoices F-2b, D-6): the request + the shipment's invoices re-read (first page) after an
+   * already-invoiced refusal or a lost answer, for a viewer who may list them.
+   */
+  invoiceIssue: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */
