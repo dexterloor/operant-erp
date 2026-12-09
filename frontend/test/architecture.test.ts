@@ -432,7 +432,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-3 added no lib file (orders.ts and wired.ts grew).
   // Shipments F-1a (f1-fe-lead-design.md D-8) added: lib/sales/shipments.ts (the register's and shipment page's reads).
   // Invoices F-2a (f2-fe-lead-design.md FA-6) added: lib/sales/invoices.ts (the invoice gate sets, reads and status key).
-  'src/lib': 95,
+  // Credit family F-3a added: lib/sales/returns.ts (the return gate sets, reads, credit and reason keys; money-free, R17-3).
+  'src/lib': 96,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -514,7 +515,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-4a added no file: the save is in wired.ts, the lines-with-units read in orders.ts.
   // Shipments F-1a added: shipments.ts (ListFulfilments, GetFulfilment and the row map; a shipment surface, R15-3).
   // Invoices F-2a added: invoices.ts (ListInvoices, GetInvoice, ListInvoiceLines, the gate sets and the status key; money-free, R16-3).
-  'src/lib/sales': 7,
+  // Credit family F-3a added: returns.ts (ListSalesReturns, GetSalesReturn, the shipment section's cut; money-free, R17-3).
+  'src/lib/sales': 8,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -626,7 +628,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2a added: app/(app)/invoices/{page,InvoicesList,InvoiceStates}.tsx and app/(app)/invoices/[id]/{page,InvoicePage,not-found}.tsx
   // (Invoices.module.css is not counted).
   // Invoices F-2b added: app/(app)/fulfilments/[id]/InvoicesSection.tsx (the shipment page's Invoices section).
-  'src/app': 143,
+  // Credit family F-3a added: app/(app)/sales-returns/{page,SalesReturnsList,ReturnStates}.tsx, app/(app)/sales-returns/[id]/
+  // {page,ReturnPage,not-found}.tsx and app/(app)/fulfilments/[id]/ReturnsSection.tsx (Returns.module.css is not counted).
+  'src/app': 150,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2489,7 +2493,7 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
 // Shipments F-1a (test 9): the shipments route dir (a shipment line's quantity is a served decimal).
 // Invoices F-2a: the invoices route dir (an invoice line's quantities, prices and amounts are served decimals).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices'] as const;
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns'] as const;
 // Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
@@ -2606,8 +2610,10 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // EXPECTED_COUNTS['src/components/sales']). Invoices F-2c: components/sales gains RecordPaymentDialog.tsx and
     // ReversePaymentDialog.tsx (counted by EXPECTED_COUNTS['src/components/sales']; no quantity). Invoices F-2d: components/sales
     // gains VoidInvoiceDialog.tsx (a typed reason, no quantity; counted by EXPECTED_COUNTS['src/components/sales']).
-    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 6);
+    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts', 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnPage.tsx', 'src/lib/sales/returns.ts'].map((file) => expect.objectContaining({ file }))));
+    // Credit family F-3a (ARCH R17-1 (3)): the sales-returns route dir joins with its 6 files, fulfilments/ gains ReturnsSection.tsx
+    // (+1) and lib/sales gains returns.ts (counted by EXPECTED_COUNTS['src/lib/sales']).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 6);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2888,6 +2894,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   fulfilments: 'sales',
   // Invoices F-2a (R16-1 as proposed): `invoices` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
   invoices: 'sales',
+  // Credit family F-3a (R17-1): `sales-returns` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
+  'sales-returns': 'sales',
   'components/sales': 'sales',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
@@ -5695,7 +5703,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
 
 // Shipments F-1a: + src/app/(app)/fulfilments (R14-1 [final RED L-5]: the slice that builds it edits this and GROUP_OF_FOLDER together).
 // Invoices F-2a (R16-1 as proposed): + src/app/(app)/invoices, edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
-const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices'] as const;
+// Credit family F-3a (R17-1): + src/app/(app)/sales-returns (4 → 5), edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
+const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns'] as const;
 const SALES_LIB_DIR = 'src/lib/sales';
 const SALES_COMPONENTS_DIR = 'src/components/sales';
 const SALES_API_FILE = 'src/lib/api/sales.ts';
@@ -5978,6 +5987,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/ShipmentsList.tsx',
       // Invoices F-2b (R16-4): the shipment page's Invoices section.
       'src/app/(app)/fulfilments/[id]/InvoicesSection.tsx',
+      // Credit family F-3a (R17-3): the shipment page's Returns section.
+      'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx',
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
@@ -6015,6 +6026,13 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx',
       'src/app/(app)/sales-orders/new/page.tsx',
       'src/app/(app)/sales-orders/page.tsx',
+      // Credit family F-3a (R17-1): the returns register and the return page.
+      'src/app/(app)/sales-returns/ReturnStates.tsx',
+      'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+      'src/app/(app)/sales-returns/[id]/ReturnPage.tsx',
+      'src/app/(app)/sales-returns/[id]/not-found.tsx',
+      'src/app/(app)/sales-returns/[id]/page.tsx',
+      'src/app/(app)/sales-returns/page.tsx',
       // Sales S-4b1: the draft lines' rows.
       'src/components/sales/AddSalesLineRow.tsx',
       // Sales S-5b: Cancel order's reason dialog.
@@ -6040,6 +6058,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/lib/sales/load.ts',
       'src/lib/sales/orders.ts',
       'src/lib/sales/results.ts',
+      // Credit family F-3a (R17-1): the return reads.
+      'src/lib/sales/returns.ts',
       // Shipments F-1a: the register's and shipment page's reads.
       'src/lib/sales/shipments.ts',
       'src/lib/sales/wired.ts',
@@ -6281,7 +6301,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 
-  it('R15-3: no shipment surface reaches the money helper (9 surfaces); a direct import, a component hop and a two-hop are each red', () => {
+  it('R15-3: no shipment surface reaches the money helper (10 surfaces); a direct import, a component hop and a two-hop are each red', () => {
     const real = walk('src');
     // F-1a: the six files of src/app/(app)/fulfilments and lib/sales/shipments.ts. Shipments F-1b (test 45′) moved this pin:
     // the order page's Shipments section joins (R15-3, F-1b half).
@@ -6290,6 +6310,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/ShipmentsList.tsx',
       // Invoices F-2b (R16-4, test 30′) moved this pin: the shipment page's Invoices section joins (8 → 9).
       'src/app/(app)/fulfilments/[id]/InvoicesSection.tsx',
+      // Credit family F-3a (R17-3, test 8b) moved this pin: the shipment page's Returns section joins (9 → 10).
+      'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx',
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
@@ -6297,7 +6319,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       SHIPMENTS_SECTION_FILE,
       SHIPMENTS_LIB_FILE,
     ]);
-    expect(SHIPMENT_SURFACES(real).length).toBe(9);
+    expect(SHIPMENT_SURFACES(real).length).toBe(10);
     expect(moneyOnShipment(real)).toEqual([]);
     // Shipments F-1b test 45′: `renderMoney` imported in the section is red, for the section alone (nothing imports it but the
     // order page, which is not a shipment surface).
@@ -6313,6 +6335,10 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     const registerPlant = withSection("import { InvoicesList } from '../../invoices/InvoicesList';");
     expect(moneyOnShipment(registerPlant).sort()).toEqual(shipmentPageFiles);
     expect(routeFolderViolations(registerPlant).map((v) => v.file)).toEqual([invoicesSection.file]);
+    // Credit family F-3a test 8b (R17-3 (b)): `renderMoney` in the shipment page's Returns section is red for the section and
+    // both pages above it.
+    const returnsSection = real.find((f) => f.file === 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx')!;
+    expect(moneyOnShipment([...real.filter((f) => f.file !== returnsSection.file), { file: returnsSection.file, source: `${returnsSection.source}\nimport { renderMoney } from '@/lib/format/money';` }]).sort()).toEqual(['src/app/(app)/fulfilments/[id]/ReturnsSection.tsx', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/app/(app)/fulfilments/[id]/page.tsx']);
     const page = real.find((f) => f.file === 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx')!;
     const lib = real.find((f) => f.file === SHIPMENTS_LIB_FILE)!;
     // Positive control: the scan follows the page's imports (it reaches the quantity renderer through the shared component).
@@ -6812,6 +6838,70 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
   it('no invoice file names a pick-route token, so the pick pin does not move (§7)', () => {
     const files = walk('src').filter((f) => under(f.file, INVOICES_ROUTE_DIR) || f.file === INVOICES_LIB_FILE);
     expect(files.length).toBe(7);
+    expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Credit family F-3a (f3-fe-lead-design.md §9 tests 5, 8, 46; Revision 17 R17-1 and R17-3 as confirmed by ARCH). The returns
+// route folder `src/app/(app)/sales-returns/` is a sales route folder (SALES_ROUTE_DIRS, GROUP_OF_FOLDER, R14-1's file list,
+// above) and forms no ROUTE_FAMILIES entry. Every return surface is money-free: the RETURN_SURFACES literal list (the folder
+// plus lib/sales/returns.ts) reaches lib/format/money by no import chain. No return file names a pick-route token.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const RETURNS_ROUTE_DIR = 'src/app/(app)/sales-returns';
+const RETURNS_LIB_FILE = 'src/lib/sales/returns.ts';
+const RETURN_SURFACES = (files: readonly SourceFile[]) => files.filter((f) => under(f.file, RETURNS_ROUTE_DIR) || f.file === RETURNS_LIB_FILE);
+const moneyOnReturn = (files: readonly SourceFile[]) => RETURN_SURFACES(files).filter((f) => reachableFrom(files, f).has(MONEY)).map((f) => f.file);
+
+describe('architecture — credit family F-3a: the family, the money-free return surfaces and the pick-route tokens', () => {
+  it('5 — sales-returns/ is a sales route folder and a sales copy group, in no ROUTE_FAMILIES entry; each planted edge is red with its check', () => {
+    const real = walk('src');
+    expect(SALES_ROUTE_DIRS).toContain(RETURNS_ROUTE_DIR);
+    expect(SALES_ROUTE_DIRS).toHaveLength(5);
+    expect(GROUP_OF_FOLDER['sales-returns']).toBe('sales');
+    expect(ROUTE_FAMILIES.some((family) => family.includes('sales-returns'))).toBe(false);
+    // Plant: a sales-returns file importing from invoices/ (no family joins them) is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/sales-returns/X.tsx', source: "import { InvoicesList } from '../invoices/InvoicesList';" }]).map((v) => v.file)).toContain('src/app/(app)/sales-returns/X.tsx');
+    // Plant: a sales-returns file importing the shipment page's section is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/sales-returns/Y.tsx', source: "import { ReturnsSection } from '../fulfilments/[id]/ReturnsSection';" }]).map((v) => v.file)).toContain('src/app/(app)/sales-returns/Y.tsx');
+    // Plants: another family's lib and copy, each red with its own check.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/sales-returns/Z.tsx', source: "import { loadReceipts } from '@/lib/purchasing/load';" }]).map((v) => v.file)).toEqual(['src/app/(app)/sales-returns/Z.tsx']);
+    expect(copyViolations([{ file: 'src/app/(app)/sales-returns/W.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/app/(app)/sales-returns/W.tsx']);
+    // Green: the server transport, the return reads and the sales copy.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/sales-returns/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { loadReturns } from '@/lib/sales/returns';\nimport { SALES_RETURNS_LIST } from '@/copy/sales';" }])).toEqual([]);
+  });
+
+  it('8 — no return surface reaches lib/format/money (R17-3); a direct import and a two-hop are each red', () => {
+    const real = walk('src');
+    expect(RETURN_SURFACES(real).map((f) => f.file)).toEqual([
+      'src/app/(app)/sales-returns/ReturnStates.tsx',
+      'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+      'src/app/(app)/sales-returns/[id]/ReturnPage.tsx',
+      'src/app/(app)/sales-returns/[id]/not-found.tsx',
+      'src/app/(app)/sales-returns/[id]/page.tsx',
+      'src/app/(app)/sales-returns/page.tsx',
+      RETURNS_LIB_FILE,
+    ]);
+    expect(moneyOnReturn(real)).toEqual([]);
+    // Plant: renderMoney imported in the return page is red.
+    const page = real.find((f) => f.file === 'src/app/(app)/sales-returns/[id]/ReturnPage.tsx')!;
+    const planted = { file: page.file, source: `${page.source}\nimport { renderMoney } from '@/lib/format/money';` };
+    // (Its server page imports it, so the page is red too: the walk is transitive.)
+    expect(moneyOnReturn([...real.filter((f) => f.file !== page.file), planted])).toEqual(['src/app/(app)/sales-returns/[id]/page.tsx', page.file]);
+    // Plant: a two-hop through a new helper file in the folder is red for the importer too.
+    const hop = { file: 'src/app/(app)/sales-returns/Hop.tsx', source: "import { renderMoney } from '@/lib/format/money';\nexport const m = renderMoney;" };
+    const list = real.find((f) => f.file === 'src/app/(app)/sales-returns/SalesReturnsList.tsx')!;
+    const viaHop = { file: list.file, source: `${list.source}\nimport { m } from './Hop';` };
+    expect(moneyOnReturn([...real.filter((f) => f.file !== list.file), hop, viaHop])).toEqual(expect.arrayContaining([list.file, hop.file]));
+    // Plant: the library reaching money is red.
+    const lib = real.find((f) => f.file === RETURNS_LIB_FILE)!;
+    expect(moneyOnReturn([...real.filter((f) => f.file !== lib.file), { file: lib.file, source: `${lib.source}\nimport { renderMoney } from '../format/money';` }])).toContain(RETURNS_LIB_FILE);
+  });
+
+  it('46 — no return file names a pick-route token, so the pick pin does not move (§7)', () => {
+    const files = walk('src').filter((f) => under(f.file, RETURNS_ROUTE_DIR) || f.file === RETURNS_LIB_FILE || f.file === 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx');
+    expect(files.length).toBe(8);
     expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
   });
 });

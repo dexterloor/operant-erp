@@ -212,8 +212,10 @@ describe('/fulfilments/[id] — the recorded transport and the unit join (tests 
     const el = await shipment(VIEWER);
     expect(el.type).toBe(ShipmentPage);
     const props = el.props as Record<string, unknown>;
-    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'fulfilment', 'invoices', 'showPickListLink', 'units']);
-    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false });
+    // Credit family F-3a moved this pin: `returns` (the Returns section's first page, null without ListSalesReturns) and
+    // `canOpenReturn` (RETURN_GATES) join the props.
+    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'canOpenReturn', 'fulfilment', 'invoices', 'returns', 'showPickListLink', 'units']);
+    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false, returns: null, canOpenReturn: false });
     expect(props.units).toEqual(UNITS);
   });
 
@@ -277,14 +279,15 @@ describe('/fulfilments/[id] — the Invoices section and Issue invoice, server h
     for (const name of ['owner', 'admin', 'sales_rep', 'viewer']) {
       v.recorded = [];
       const props = (await shipment(roleCodes(name))).props as { invoices: unknown };
-      expect(ops(), name).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices']));
+      // Credit family F-3a: every default seat that opens a shipment also lists its returns (ListSalesReturns, D-9).
+      expect(ops(), name).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices', 'ListSalesReturns']));
       const list = v.recorded.filter((r) => r.op === 'ListInvoices');
       expect(list.map((r) => r.query), name).toEqual([`fulfilment_id=${SHIPMENT}`]);
       expect(props.invoices, name).not.toBeNull();
     }
     v.recorded = [];
     const op = (await shipment(roleCodes('warehouse_operator'))).props as { invoices: unknown };
-    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem']));
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListSalesReturns']));
     expect(op.invoices).toBeNull();
   });
 
@@ -292,7 +295,7 @@ describe('/fulfilments/[id] — the Invoices section and Issue invoice, server h
   it('41 no per-row invoice read: two listed invoices still read only {GetFulfilment, GetItem, ListInvoices}', async () => {
     v.answer = withInvoices([servedInvoice(), servedInvoice({ id: 'a7b2c3d4-0000-4000-8000-000000000002', invoice_number: 'INV-000002', status: 'void' })]);
     await shipment(roleCodes('sales_rep'));
-    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices']));
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListInvoices', 'ListSalesReturns']));
     expect(v.recorded.filter((r) => r.op === 'ListInvoices')).toHaveLength(1);
   });
 
@@ -343,5 +346,71 @@ describe('/fulfilments/[id] — the Invoices section and Issue invoice, server h
     expect(v.recorded.map((r) => r.op)).toContain('ListInvoices');
     release();
     await pending;
+  });
+});
+
+// Credit family F-3a (f3-fe-lead-design.md D-9; §9 tests 22′, 23; RECONCILE R-19): the shipment page's Returns section, server
+// half. Each test names its plant.
+const servedReturn = (over: Record<string, unknown> = {}) => ({
+  id: 'b7b2c3d4-0000-4000-8000-000000000001',
+  sales_return_number: 'RET-000001',
+  reason: 'defective',
+  returned_at: '2026-03-05T11:00:00Z',
+  fulfilment: { id: SHIPMENT, fulfilment_number: 'FUL-000003' },
+  invoice: { id: 'a7b2c3d4-0000-4000-8000-000000000009', invoice_number: 'INV-SENTINEL' },
+  credit_target: null,
+  deducts: false,
+  recorded_by: { id: 'u1', display_name: 'Wanda' },
+  created_at: '2026-03-05T11:00:00Z',
+  lines: [
+    {
+      id: 'l1',
+      fulfilment_line: { id: 'fl1', sales_order_line: { id: 'sol1', line_number: 1 }, inventory_item: { id: 'i1', sku: 'SKU-1', name: 'Bolt' }, storage_location: { id: 'b1', code: 'BIN-SENTINEL' } },
+      inventory_item: { id: 'i1', sku: 'SKU-1', name: 'Bolt' },
+      quantity: '2.000000',
+      storage_location: { id: 'b1', code: 'BIN-SENTINEL' },
+      quantity_credited: '0.000000',
+    },
+  ],
+  ...over,
+});
+const withReturns = (items: unknown[]) => (op: string, p?: Readonly<Record<string, string>>): Answer =>
+  op === 'ListSalesReturns' ? { kind: 'ok', body: { items, next_cursor: null, previous_cursor: null, tenant_has_rows: true } } : defaultAnswer(op, p);
+
+describe('/fulfilments/[id] — the Returns section, server half (Credit family F-3a, tests 22′, 23)', () => {
+  // Plant P22-fetch (page.tsx): read ListSalesReturns whatever the viewer holds → red (the VIEWER seat holds no sales_return.view).
+  it('22′ shown and fetched only for a ListSalesReturns holder: fulfilment_id is its one filter; without the code nothing is read and returns is null', async () => {
+    v.answer = withReturns([servedReturn()]);
+    const without = (await shipment(VIEWER)).props as { returns: unknown };
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem']));
+    expect(without.returns).toBeNull();
+    v.recorded = [];
+    const withCode = (await shipment([...VIEWER, 'sales_return.view'])).props as { returns: { kind: string }; canOpenReturn: boolean };
+    expect(v.recorded.filter((r) => r.op === 'ListSalesReturns').map((r) => r.query)).toEqual([`fulfilment_id=${SHIPMENT}`]);
+    expect(withCode.returns.kind).toBe('ok');
+    expect(withCode.canOpenReturn).toBe(true);
+  });
+
+  // Plant P22-cut (lib/sales/returns.ts): return the served items unmapped → red (extra keys; the sentinels cross).
+  it('22′ the rows cross cut to {id, number, returnedAt, reason, creditKey}: no invoice number, no bin code', async () => {
+    v.answer = withReturns([servedReturn()]);
+    const props = (await shipment(roleCodes('warehouse_operator'))).props as { returns: { kind: string; items: Record<string, unknown>[] } };
+    expect(props.returns.kind).toBe('ok');
+    expect(Object.keys(props.returns.items[0]!).sort()).toEqual(['creditKey', 'id', 'number', 'reason', 'returnedAt']);
+    const crossed = JSON.stringify(props.returns);
+    for (const sentinel of ['INV-SENTINEL', 'BIN-SENTINEL']) expect(crossed, sentinel).not.toContain(sentinel);
+  });
+
+  // Plant P23 (page.tsx): read GetSalesReturn once per listed row → red (the set grows).
+  it('23 the read set: two listed returns still read only {GetFulfilment, GetItem, ListSalesReturns} for the operator', async () => {
+    v.answer = withReturns([servedReturn(), servedReturn({ id: 'b7b2c3d4-0000-4000-8000-000000000002', sales_return_number: 'RET-000002' })]);
+    await shipment(roleCodes('warehouse_operator'));
+    expect(ops()).toEqual(new Set(['GetFulfilment', 'GetItem', 'ListSalesReturns']));
+    expect(v.recorded.filter((r) => r.op === 'ListSalesReturns')).toHaveLength(1);
+  });
+
+  it('a 401 on the returns read → the session-ended notice', async () => {
+    v.answer = (op, p) => (op === 'ListSalesReturns' ? { kind: 'session-ended' } : defaultAnswer(op, p));
+    expect(await caught(shipment(roleCodes('warehouse_operator')))).toBeInstanceOf(Redirected);
   });
 });

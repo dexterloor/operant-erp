@@ -9,7 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
@@ -190,6 +190,19 @@ const MIRRORED: Record<string, string[]> = {
   // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` and `{ reason }` only).
   'Invoice.PayInvoiceInput': keysOf<PayInvoiceInput>()({ paid_at: true, acknowledged_return_ids: true }),
   'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true }),
+  // Credit family F-3a test 3 (f3-fe-lead-design.md §9, D-16): the return, its nested members, the register's collection and
+  // the record write's body (typed now, sent from F-3b). The four `invoice.view`-only members are optional in the type.
+  SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true }),
+  'SalesReturn.fulfilment': keysOf<SalesReturn['fulfilment']>()({ id: true, fulfilment_number: true }),
+  'SalesReturn.invoice': keysOf<NonNullable<SalesReturn['invoice']>>()({ id: true, invoice_number: true }),
+  'SalesReturn.credit_target': keysOf<NonNullable<SalesReturn['credit_target']>>()({ id: true, invoice_number: true }),
+  'SalesReturn.recorded_by': keysOf<SalesReturn['recorded_by']>()({ id: true, display_name: true }),
+  'SalesReturn.lines[]': keysOf<SalesReturnLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, storage_location: true, quantity_credited: true, quantity_covered_by_adjustment: true, adjustment_decisions: true }),
+  'SalesReturn.lines[].fulfilment_line': keysOf<SalesReturnShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, storage_location: true }),
+  'SalesReturn.lines[].storage_location': keysOf<SalesReturnLine['storage_location']>()({ id: true, code: true }),
+  SalesReturnCollection: keysOf<SalesReturnCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
+  'SalesReturn.CreateSalesReturnInput': keysOf<CreateSalesReturnInput>()({ reason: true, returned_at: true, lines: true }),
+  'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

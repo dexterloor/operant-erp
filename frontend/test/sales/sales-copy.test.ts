@@ -232,3 +232,26 @@ describe('sales S-6b T-B23 — Delete order reads as UX wrote it, and says nothi
     expect(all.filter(banned)).toEqual([]);
   });
 });
+
+// Credit family F-3a (f3-ux-copy.md keys 89, 91–94 with R1-1, RF-3, FC-1…FC-5): the words the return surfaces use, pinned word
+// for word, and none says a return is in exactly one view (RECONCILE R-2) or names stock as available.
+describe('Credit family F-3a — the return sentences read as UX wrote them', () => {
+  it('register, page and section sentences', () => {
+    expect(SALES.SALES_RETURNS_LIST.heading).toBe('Returns');
+    expect(SALES.SALES_RETURNS_LIST.shown(1, '', 'All returns')).toBe('1 return shown in All returns.');
+    expect(SALES.SALES_RETURNS_LIST.shown(3, 'RET-1', 'Credit owed')).toBe('3 returns shown in Credit owed. Return number starts with “RET-1”.');
+    expect(SALES.SALES_RETURNS_PAGING.liveRange(2, 'RET-000009', 'RET-000008')).toBe('2 returns shown, newest RET-000009, oldest RET-000008.');
+    expect(SALES.SALES_RETURN_PAGE.noteBlocked).toBe("A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.");
+    expect(SALES.SALES_RETURN_PAGE.noteOwed('INV-000001')).toBe('A credit note is owed for this return, on INV-000001.');
+    expect(SALES.SALES_RETURN_PAGE.noteNone).toBe('No credit note can be issued for this return now.');
+    expect(SALES.SALES_RETURN_PAGE.noteDeducts).toBe("It's set against the shipment's invoice, so it doesn't need a credit note.");
+    expect(SALES.SALES_RETURN_PAGE.decisionOwedReason('RET-000001')).toMatch(/^Before RET-000001 can be credited, someone needs to record/);
+    expect(SALES.RETURNS_FOR_SHIPMENT.liveRange(1, 'RET-000001', 'RET-000001')).toBe('1 return shown, RET-000001.');
+  });
+  it('no return sentence says a return is in exactly one view, or names stock as available', () => {
+    const all = strings({ a: SALES.SALES_RETURNS_LIST, b: SALES.SALES_RETURN_PAGE, c: SALES.RETURNS_FOR_SHIPMENT, d: SALES.SALES_RETURN_CREDIT, e: SALES.SALES_RETURN_REASON, f: SALES.SALES_RETURNS_PAGING });
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((s) => /\bonly (in|one) view\b|\bexactly one\b/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+  });
+});

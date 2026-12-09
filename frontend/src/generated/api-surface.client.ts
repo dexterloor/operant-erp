@@ -463,6 +463,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.view'],
     },
   },
+  GetSalesReturn: {
+    method: 'GET',
+    template: '/api/v1/sales-returns/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.view'],
+    },
+  },
   GetStockMovement: {
     method: 'GET',
     template: '/api/v1/stock-movements/{id}',
@@ -681,6 +691,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['sales_order.view'],
+    },
+  },
+  ListSalesReturns: {
+    method: 'GET',
+    template: '/api/v1/sales-returns',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.view'],
     },
   },
   ListStockLevels: {
@@ -1173,6 +1193,17 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
   'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
+  SalesReturn: ['adjustment_decision_owed', 'created_at', 'credit_blocked_by_payment', 'credit_target', 'deducts', 'fulfilment', 'id', 'invoice', 'lines', 'reason', 'recorded_by', 'returned_at', 'sales_return_number'],
+  'SalesReturn.CreateSalesReturnInput': ['lines', 'reason', 'returned_at'],
+  'SalesReturn.CreateSalesReturnInput.lines[]': ['fulfilment_line_id', 'quantity', 'storage_location_id'],
+  'SalesReturn.credit_target': ['id', 'invoice_number'],
+  'SalesReturn.fulfilment': ['fulfilment_number', 'id'],
+  'SalesReturn.invoice': ['id', 'invoice_number'],
+  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_credited', 'storage_location'],
+  'SalesReturn.lines[].fulfilment_line': ['id', 'inventory_item', 'sales_order_line', 'storage_location'],
+  'SalesReturn.lines[].storage_location': ['code', 'id'],
+  'SalesReturn.recorded_by': ['display_name', 'id'],
+  SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],
@@ -1228,6 +1259,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   PurchaseOrderLine: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'SalesReturn.CreateSalesReturnInput': {
+    reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
   },
   SodRowRef: {
     half: ['preparing', 'controlled'],

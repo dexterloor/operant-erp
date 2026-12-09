@@ -135,6 +135,19 @@ const MIRRORED = {
   // Invoices F-2c: Record payment's body (PayInvoice; the app sends `{}`) and Reverse payment's (ReverseInvoicePayment).
   'Invoice.PayInvoiceInput': ['Invoice.PayInvoiceInput'],
   'Invoice.ReverseInvoicePaymentInput': ['Invoice.ReverseInvoicePaymentInput'],
+  // Credit family F-3a (f3-fe-lead-design.md D-16): the return (GetSalesReturn; ListSalesReturns' item), its nested members,
+  // the register's collection, and the record write's body (sent from F-3b).
+  SalesReturn: ['SalesReturn'],
+  'SalesReturn.fulfilment': ['SalesReturn', 'properties', 'fulfilment'],
+  'SalesReturn.invoice': ['SalesReturn', 'properties', 'invoice'],
+  'SalesReturn.credit_target': ['SalesReturn', 'properties', 'credit_target'],
+  'SalesReturn.recorded_by': ['SalesReturn', 'properties', 'recorded_by'],
+  'SalesReturn.lines[]': ['SalesReturn', 'properties', 'lines', 'items'],
+  'SalesReturn.lines[].fulfilment_line': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  'SalesReturn.lines[].storage_location': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  SalesReturnCollection: ['SalesReturnCollection'],
+  'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
+  'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
   // Invoices F-2d (D-14, R-13): VoidInvoice's body.
   'Invoice.VoidInvoiceInput': ['Invoice.VoidInvoiceInput'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).

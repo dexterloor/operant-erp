@@ -79,11 +79,31 @@ describe('Invoices F-2a test 7′ — finance starts on /invoices; no other defa
     const defaults = ROLES.filter((r) => r.is_system);
     expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
     for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
-    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices');
+    // Credit family F-3a: /sales-returns (after /invoices) is also built now; removing only /invoices leaves finance a start
+    // page on Returns, so the "before" list removes both (finance held neither before F-2a).
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns');
     for (const r of defaults) expect([r.name, startDestination(r.permission_codes, before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
   });
   it('7′ a composed invoice.view-only seat starts on /invoices', () => {
     expect(startDestination(['invoice.view'])).toBe('/invoices');
+  });
+});
+
+// Credit family F-3a test 7′/7b (f3-fe-lead-design.md D-3, R-9 7′, R-14): building /sales-returns (Returns, after Invoices)
+// moves no default role's start page — every default sales_return.view holder already holds an earlier page's code — and a
+// composed seat holding only sales_return.view starts on it. The return pages answer a session end with their own address.
+describe('Credit family F-3a test 7′ — no default role moves; a sales_return.view-only seat starts on /sales-returns', () => {
+  it('7′ every default role starts where it did before /sales-returns was built (plant: put Returns before Invoices → red for finance)', () => {
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/sales-returns');
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+    expect(startDestination(ROLES.find((r) => r.name === 'finance')!.permission_codes)).toBe('/invoices');
+  });
+  it('7′ a composed sales_return.view-only seat starts on /sales-returns', () => {
+    expect(startDestination(['sales_return.view'])).toBe('/sales-returns');
+  });
+  it('7b a sign-in return to a return page is kept (the segment is declared by the built list)', () => {
+    expect(DECLARED_ROUTES).toContain('sales-returns');
+    expect(safeReturnPath('/sales-returns/x', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/sales-returns/x');
   });
 });
 

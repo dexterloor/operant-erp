@@ -73,10 +73,11 @@ describe('6.2-3 (RED L-5) — every linked kind opens a record page that is buil
   });
 
   // Shipments F-1a moved this plant on purpose: `/fulfilments/[id]` is now built, so a shipment row would no longer be red
-  // here (the shipment source still does not link, residual F1-R5: LINKED_SOURCES is unchanged above). A customer-return row
-  // names a record page that does not exist.
-  it('planted control: a customer-return row linking to /sales-returns/<id> is red (no such record page)', () => {
-    expect(unbuilt({ ...LINKED_SOURCES, sales_return: { segment: 'sales-returns' } })).toEqual(['sales_return']);
+  // here (the shipment source still does not link, residual F1-R5: LINKED_SOURCES is unchanged above). Credit family F-3a
+  // moved it again: `/sales-returns/[id]` is now built too, and the customer-return source still does not link (residual
+  // F3-R13; LINKED_SOURCES is unchanged above). A credit-note row names a record page that does not exist until F-3c.
+  it('planted control: a credit-note row linking to /credit-notes/<id> is red (no such record page)', () => {
+    expect(unbuilt({ ...LINKED_SOURCES, credit_note: { segment: 'credit-notes' } })).toEqual(['credit_note']);
   });
 });
 

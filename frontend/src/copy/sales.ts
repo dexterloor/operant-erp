@@ -1108,3 +1108,113 @@ export const VOID_INVOICE = {
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
   interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
 } as const;
+
+// ---- Credit family F-3a: the returns register, the return page and the shipment page's Returns section (fulfilments-wip/
+// f3-ux-copy.md keys 89, 91–94 with Revision 1 R1-1, the reconcile fixes RF-1…RF-5 and the final-check fixes FC-1…FC-5). No
+// string here holds an amount: every return surface is money-free (R17-3).
+
+/** Key 89: a return's reason, keyed by the served `reason` (labels; the form's hints come with F-3b). */
+export const SALES_RETURN_REASON: Readonly<Record<'damaged_in_transit' | 'wrong_item_shipped' | 'defective' | 'no_longer_wanted' | 'other' | 'recorded_in_error', { label: string }>> = {
+  damaged_in_transit: { label: 'Damaged in transit' },
+  wrong_item_shipped: { label: 'Wrong item shipped' },
+  defective: { label: 'Defective' },
+  no_longer_wanted: { label: 'No longer wanted' },
+  other: { label: 'Other reason' },
+  recorded_in_error: { label: 'Shipment recorded by mistake' },
+};
+/** A reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
+export const returnReasonLabel = (served: string) => (Object.hasOwn(SALES_RETURN_REASON, served) ? SALES_RETURN_REASON[served as keyof typeof SALES_RETURN_REASON].label : served);
+
+/** Key 91 (R1-1): where a return's credit stands, keyed by `returnCreditKey()` (RECONCILE R-3). Text, never colour alone. */
+export const SALES_RETURN_CREDIT: Readonly<Record<'decisionOwed' | 'blockedByPayment' | 'toCredit' | 'deducted' | 'notOpen', { label: string; spoken: string }>> = {
+  decisionOwed: { label: 'Decision needed', spoken: 'decision needed' },
+  blockedByPayment: { label: 'Invoice already paid', spoken: 'invoice already paid' },
+  toCredit: { label: 'Credit owed', spoken: 'credit owed' },
+  deducted: { label: 'Set against the bill', spoken: 'set against the bill' },
+  notOpen: { label: 'Nothing to credit now', spoken: 'nothing to credit now' },
+};
+export const returnCreditLabel = (key: keyof typeof SALES_RETURN_CREDIT) => SALES_RETURN_CREDIT[key].label;
+
+/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No customer, no quantity, no money. */
+export const SALES_RETURNS_LIST = {
+  heading: 'Returns',
+  resourcePlural: 'returns',
+  viewsName: 'Show',
+  viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid' } as Readonly<Record<string, string>>,
+  caption: 'Newest return first',
+  returnCol: 'Return',
+  shipment: 'Shipment',
+  reason: 'Reason',
+  cameBack: 'Came back',
+  credit: 'Credit',
+  rowLinkName: (number: string, shipment: string) => `${number}, from ${shipment}`,
+  searchFor: 'Search by return number',
+  searchPlaceholder: 'Return number, e.g. RET-000123',
+  searched: (q: string) => (q !== '' ? ` Return number starts with “${q}”.` : ''),
+  /** `view` is the view's label as shown; never called with 0. */
+  shown: (n: number, q: string, view: string) => `${n} ${n === 1 ? 'return' : 'returns'} shown in ${view}.${q !== '' ? ` Return number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No return number starts with “${q}”.`,
+  searchBody: 'Return numbers start with RET-.',
+  clearSearch: 'Clear search',
+  noneYet: "No returns recorded yet. A return appears here when one is recorded from a shipment's page.",
+  noneYetShipments: 'Go to shipments',
+  noneYetPassive: "Returns are recorded from a shipment's page.",
+  emptyCreditable: 'No return is waiting for a credit note.',
+  emptyDeducts: 'No return has been set against a bill.',
+  emptyBlocked: 'No return is waiting because its invoice was already paid.',
+  loadFailed: "The list of returns couldn't be loaded.",
+} as const;
+
+/** Key 92's pager (R1-1): newest first, so Newer · Older. */
+export const SALES_RETURNS_PAGING = {
+  previous: 'Newer',
+  next: 'Older',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 return shown, ${first}.` : `${n} returns shown, newest ${first}, oldest ${last}.`),
+  noMoreHeading: 'There are no more returns here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 93 (+ R1-1): `/sales-returns/[id]`, read-only (F-3a: facts, credit note, lines; Issue and credit notes come later). */
+export const SALES_RETURN_PAGE = {
+  title: (number: string) => number,
+  shipment: 'Shipment',
+  invoice: 'Invoice',
+  reason: 'Reason',
+  cameBack: 'Came back',
+  recorded: 'Recorded',
+  recordedBy: 'Recorded by',
+  credit: 'Credit',
+  noInvoice: 'Not invoiced when this was recorded',
+  readOnlyNote: "A return can't be changed or deleted.",
+  /** RF-3 / FP-10: the credit note whenever `adjustment_decision_owed` is true, whether or not Issue is rendered. */
+  decisionOwedReason: (ret: string) =>
+    `Before ${ret} can be credited, someone needs to record whether its goods are units already credited without a return. Someone who issues credit notes can record that they are; only an owner can record that they're different goods. Neither can be done in the web app yet.`,
+  /** RF-3 / RA-1: names no invoice and links none (the paid live invoice is not served while `credit_target` is null). */
+  noteBlocked: "A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.",
+  noteOwed: (invoice: string) => `A credit note is owed for this return, on ${invoice}.`,
+  noteOwedPassive: 'Someone allowed to issue credit notes needs to issue it.',
+  noteDeducts: "It's set against the shipment's invoice, so it doesn't need a credit note.",
+  noteNone: 'No credit note can be issued for this return now.',
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Came back',
+  putBackInto: 'Put back into',
+  credited: 'Credited',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  unitsLoadFailed: "This return's quantities couldn't be loaded.",
+} as const;
+
+/** Key 94 (+ RECONCILE R-19's Credit column): the shipment page's Returns section, newest first (Newer · Older). */
+export const RETURNS_FOR_SHIPMENT = {
+  heading: (number: string) => `Returns for ${number}`,
+  caption: 'Newest return first',
+  empty: 'Nothing has come back from this shipment.',
+  loadFailed: "This shipment's returns couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 return shown, ${first}.` : `${n} returns shown, newest ${first}, oldest ${last}.`),
+  shown: (n: number) => (n === 1 ? '1 return shown.' : `${n} returns shown.`),
+  noMore: { heading: 'There are no more returns for this shipment here.' },
+} as const;

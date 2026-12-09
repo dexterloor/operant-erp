@@ -1,0 +1,218 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/sales-returns' }));
+import { SEARCH_SETTLE_MS } from '@/app/(app)/ArchivableList';
+import { ReturnsSection } from '@/app/(app)/fulfilments/[id]/ReturnsSection';
+import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
+import { SalesReturnsList } from '@/app/(app)/sales-returns/SalesReturnsList';
+import type { SalesReturn } from '@/lib/api/sales';
+import { json, page as wirePage, renderWired, stubFetch } from './harness';
+
+// Credit family F-3a, the client halves (f3-fe-lead-design.md D-4, D-5, R-3, FP-10, RA-1, D-9; §9 tests 12, 13′, 16, 18, 19, 21,
+// 22; UX keys 89, 91–94). Every fixture is a shape the server can serve (R-9). Each test names its plant.
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
+const R: SalesReturn = {
+  id: 'b7b2c3d4-0000-4000-8000-000000000001',
+  sales_return_number: 'RET-000001',
+  reason: 'damaged_in_transit',
+  returned_at: '2026-03-05T11:00:00Z',
+  fulfilment: { id: 'e1b2c3d4-0000-4000-8000-000000000003', fulfilment_number: 'FUL-000003' },
+  invoice: { id: 'a7b2c3d4-0000-4000-8000-000000000001', invoice_number: 'INV-STAMP' },
+  credit_target: null,
+  deducts: false,
+  recorded_by: { id: 'u1', display_name: 'Wanda' },
+  created_at: '2026-03-05T11:00:00Z',
+  lines: [
+    {
+      id: 'l1',
+      fulfilment_line: { id: 'fl1', sales_order_line: { id: 'sol1', line_number: 4 }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Bolt' }, storage_location: { id: 'b1', code: 'A-01' } },
+      inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Bolt' },
+      quantity: '2.500000',
+      storage_location: { id: 'b1', code: 'A-01' },
+      quantity_credited: '0.000000',
+      quantity_covered_by_adjustment: '7.750000',
+      adjustment_decisions: [{ id: 'd1', kind: 'same', quantity: '7.750000', credit_note: { id: 'cn1', credit_note_number: 'CN-DECISION' }, reverses_decision_id: null, recorded_by: { id: 'u2', display_name: 'Decider' }, recorded_at: '2026-03-06T11:00:00Z' }],
+    },
+  ],
+};
+const page = (items: SalesReturn[]) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true });
+const list = (over: Partial<Parameters<typeof SalesReturnsList>[0]> = {}) =>
+  renderWired(<SalesReturnsList initial={page([R])} canSeePaymentBlock={false} canOpenReturn canOpenShipment canListShipments {...over} />);
+const returnPage = (r: SalesReturn, canReadUnits = true, over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
+  renderWired(<ReturnPage salesReturn={r} units={{ kind: 'ok', units: canReadUnits ? { [ITEM_A]: 'EA' } : null }} canReadUnits={canReadUnits} canOpenShipment canOpenInvoice {...over} />);
+
+describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16)', () => {
+  it('9 three views without invoice.view, four with; All is the default (plant: offer the payment view to everyone → red)', () => {
+    const views = () => ['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid'].filter((name) => screen.queryByRole('button', { name }) !== null);
+    const { unmount } = list();
+    expect(views()).toEqual(['All returns', 'Credit owed', 'Set against the bill']);
+    expect(screen.getByRole('button', { name: 'All returns' }).getAttribute('aria-pressed')).toBe('true');
+    unmount();
+    list({ canSeePaymentBlock: true });
+    expect(views()).toEqual(['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid']);
+  });
+
+  it('12 the return number links with RETURN_GATES; the shipment number only with SHIPMENT_GATES (plant: link always → red for finance)', () => {
+    const { unmount } = list();
+    expect(screen.getByRole('link', { name: 'RET-000001, from FUL-000003' }).getAttribute('href')).toBe(`/sales-returns/${R.id}`);
+    expect(screen.getByRole('link', { name: 'FUL-000003' }).getAttribute('href')).toBe(`/fulfilments/${R.fulfilment.id}`);
+    unmount();
+    list({ canOpenShipment: false });
+    expect(screen.queryByRole('link', { name: 'FUL-000003' })).toBeNull();
+    expect(screen.getByText('FUL-000003')).toBeTruthy();
+  });
+
+  it('13′ the reason and credit labels, an unknown reason as served (plant: map unknown to other → red)', () => {
+    list({ initial: page([R, { ...R, id: 'b7b2c3d4-0000-4000-8000-000000000002', sales_return_number: 'RET-000002', reason: 'lost_in_post', credit_target: { id: 'x', invoice_number: 'INV-1' } }]) });
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Damaged in transit')).toBeTruthy();
+    expect(within(table).getByText('lost_in_post')).toBeTruthy();
+    expect(within(table).getByText('Credit owed')).toBeTruthy();
+    expect(within(table).getByText('Nothing to credit now')).toBeTruthy();
+  });
+
+  it('10 " ret-0001 " sends q=RET-0001 on the bff path with the view’s filter; the box holds at most 20 characters (plant: send as typed → red)', async () => {
+    const calls = stubFetch([json(200, wirePage([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    list();
+    const box = screen.getByRole('searchbox', { name: 'Search by return number' });
+    expect(box).toHaveAttribute('maxLength', '20');
+    await u.type(box, ' ret-0001 ');
+    await act(() => new Promise((r) => setTimeout(r, SEARCH_SETTLE_MS + 100)));
+    await waitFor(() => expect(screen.getByText('No return number starts with “RET-0001”.', { selector: 'p' })).toBeInTheDocument());
+    const reqs = calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost'));
+    expect(reqs.map((r) => [r.pathname, Object.fromEntries(r.searchParams)])).toEqual([['/bff/api/sales-returns', { q: 'RET-0001' }]]);
+  });
+
+  it('16 no money, no customer, no quantity on the register; no "available" or "in stock"', () => {
+    list();
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/\bavailable\b|in stock/i);
+    expect(text).not.toContain('2.5');
+    expect(text).not.toMatch(/£|GBP|\bCustomer\b/);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Return', 'Shipment', 'Reason', 'Came back', 'Credit']);
+  });
+});
+
+describe('/sales-returns/[id] — the return page in the browser (tests 13′, 18, 19, 21, FP-10, RA-1)', () => {
+  it('18 the stamp invoice is a link for INVOICE_GATES holders, plain text otherwise (plant: link for the operator → red)', () => {
+    const { unmount } = returnPage(R);
+    expect(screen.getByRole('link', { name: 'INV-STAMP' }).getAttribute('href')).toBe('/invoices/a7b2c3d4-0000-4000-8000-000000000001');
+    unmount();
+    returnPage(R, true, { canOpenInvoice: false });
+    expect(screen.queryByRole('link', { name: 'INV-STAMP' })).toBeNull();
+    expect(screen.getByText('INV-STAMP')).toBeTruthy();
+  });
+
+  it('18 a null stamp reads "Not invoiced when this was recorded"', () => {
+    returnPage({ ...R, invoice: null });
+    expect(screen.getByText('Not invoiced when this was recorded')).toBeTruthy();
+  });
+
+  it('19 quantities with their unit for a GetItem holder; none for finance, with the note (plant: render quantity bare for finance → red)', () => {
+    const { unmount } = returnPage(R);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Put back into']);
+    expect(document.body.textContent).toMatch(/2\.5\s*EA/);
+    unmount();
+    returnPage(R, false, { canOpenShipment: false });
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Put back into']);
+    expect(document.body.textContent).not.toContain('2.5');
+    expect(screen.getByText("Quantities aren't shown, because showing their units needs the View items permission.")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'FUL-000003' })).toBeNull();
+  });
+
+  it('21 quantity_covered_by_adjustment and adjustment_decisions are never rendered, even when served (plant: render them → red)', () => {
+    returnPage(R);
+    const text = document.body.textContent ?? '';
+    expect(text).not.toContain('7.75');
+    expect(text).not.toContain('CN-DECISION');
+    expect(text).not.toContain('Decider');
+  });
+
+  it('20 a units failure shows the lines part’s error with Retry; the facts still render', () => {
+    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'server-error' }} canReadUnits canOpenShipment canOpenInvoice />);
+    expect(screen.getByText("This return's quantities couldn't be loaded.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'RET-000001' })).toBeTruthy();
+  });
+
+  it('20b Retry after a units failure re-reads the units, shows the lines, and moves focus to the Lines heading (FE-D1; plant: drop the focusWasLost line → red)', async () => {
+    const calls = stubFetch([json(200, { id: ITEM_A, unit_of_measure_code: 'EA' })]);
+    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'server-error' }} canReadUnits canOpenShipment canOpenInvoice />);
+    await userEvent.setup().click(screen.getByRole('button', { name: /Retry/ }));
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Credited' })).toBeInTheDocument());
+    // FE-D1: the Retry button is gone from under focus; focus lands on the section's heading, never the page body.
+    expect(screen.getByRole('heading', { level: 2, name: 'Lines' })).toHaveFocus();
+    expect(calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/items/${ITEM_A}`]);
+  });
+
+  it('20c a 401 on Retry commits nothing: the lines part keeps its could-not-reach error while the caller navigates (plant: commit the session-ended answer → red)', async () => {
+    stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'unreachable' }} canReadUnits canOpenShipment canOpenInvoice />);
+    await userEvent.setup().click(screen.getByRole('button', { name: /Retry/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Retry/ })).not.toHaveAttribute('aria-busy'));
+    expect(screen.getByRole('heading', { name: "We couldn't reach the server." })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Something went wrong on our side.' })).toBeNull();
+  });
+
+  it('13′ / RA-1 / RA-2: a payment-blocked return shows noteBlocked naming no invoice and linking none, inside the note (FP-13: the facts still show the stamp)', () => {
+    const { container } = returnPage({ ...R, credit_blocked_by_payment: true });
+    const notes = [...container.querySelectorAll('[data-credit-note]')];
+    expect(notes.map((n) => n.textContent)).toEqual(["A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited."]);
+    for (const n of notes) {
+      expect(n.textContent).not.toContain('INV-STAMP');
+      expect(n.querySelector('a')).toBeNull();
+    }
+    expect(screen.getByRole('link', { name: 'INV-STAMP' })).toBeTruthy();
+  });
+
+  it('FP-10: a decision owed shows decisionOwedReason as the note, and noteBlocked beneath it when also blocked (plant: show the reason only beside Issue → red)', () => {
+    const { container, unmount } = returnPage({ ...R, credit_target: null, credit_blocked_by_payment: true, adjustment_decision_owed: true, deducts: false });
+    const notes = [...container.querySelectorAll('[data-credit-note]')].map((n) => n.textContent);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^Before RET-000001 can be credited/);
+    expect(notes[1]).toMatch(/already been paid/);
+    unmount();
+    const second = returnPage({ ...R, credit_target: null, credit_blocked_by_payment: false, adjustment_decision_owed: true, deducts: false });
+    expect([...second.container.querySelectorAll('[data-credit-note]')].map((n) => n.textContent?.slice(0, 30))).toEqual(['Before RET-000001 can be credi']);
+  });
+
+  it('13′ credit owed names the target invoice; set against the bill and nothing to credit read their notes', () => {
+    const a = returnPage({ ...R, credit_target: { id: 'x', invoice_number: 'INV-TARGET' } });
+    expect(a.container.querySelector('[data-credit-note]')?.textContent).toBe('A credit note is owed for this return, on INV-TARGET.');
+    a.unmount();
+    const b = returnPage({ ...R, deducts: true, invoice: null });
+    expect(b.container.querySelector('[data-credit-note]')?.textContent).toBe("It's set against the shipment's invoice, so it doesn't need a credit note.");
+    b.unmount();
+    const c = returnPage(R);
+    expect(c.container.querySelector('[data-credit-note]')?.textContent).toBe('No credit note can be issued for this return now.');
+  });
+
+  it('16 the return page holds no money and no "available" or "in stock"', () => {
+    returnPage(R);
+    expect(document.body.textContent).not.toMatch(/\bavailable\b|in stock|£|GBP/i);
+  });
+});
+
+describe('the shipment page’s Returns section in the browser (test 22′’s client half)', () => {
+  it('rows: return (a link only with RETURN_GATES) · reason · came back · credit; the empty sentence', () => {
+    const row = { id: R.id, number: 'RET-000001', returnedAt: R.returned_at, reason: 'defective', creditKey: 'toCredit' as const };
+    const { unmount } = renderWired(<ReturnsSection fulfilmentId="f1" fulfilmentNumber="FUL-000003" initial={page([]) as never} canOpenReturn />);
+    expect(screen.getByText('Nothing has come back from this shipment.')).toBeTruthy();
+    unmount();
+    const ok = renderWired(<ReturnsSection fulfilmentId="f1" fulfilmentNumber="FUL-000003" initial={{ kind: 'ok', items: [row], nextCursor: null, previousCursor: null, tenantHasRows: true }} canOpenReturn />);
+    expect(screen.getByRole('heading', { name: 'Returns for FUL-000003' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'RET-000001' }).getAttribute('href')).toBe(`/sales-returns/${R.id}`);
+    expect(screen.getByText('Defective')).toBeTruthy();
+    expect(screen.getByText('Credit owed')).toBeTruthy();
+    ok.unmount();
+    renderWired(<ReturnsSection fulfilmentId="f1" fulfilmentNumber="FUL-000003" initial={{ kind: 'ok', items: [row], nextCursor: null, previousCursor: null, tenantHasRows: true }} canOpenReturn={false} />);
+    expect(screen.queryByRole('link', { name: 'RET-000001' })).toBeNull();
+  });
+});

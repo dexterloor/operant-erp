@@ -530,3 +530,35 @@ describe('Invoices F-2d — VoidInvoice is wired and gated on invoice.void alone
     expect(viewerMay('VoidInvoice', ['invoice.view', 'invoice.issue', 'invoice.pay', 'tenant_settings.view', 'fulfilment.view'])).toBe(false);
   });
 });
+
+// Credit family F-3a test 2 (f3-fe-lead-design.md §9, §5.1; R-14): the return pages and the shipment page's Returns section
+// name ListSalesReturns and GetSalesReturn (through literals and RETURN_GATES), each wired in client-ops in this commit.
+// IssueCreditNote stays unwired until F-3d, so no F-3a page may name it.
+describe('Credit family F-3a test 2 — the return operations are wired; IssueCreditNote is not yet', () => {
+  const sources = (): string[] => {
+    const out: string[] = [];
+    const walkDir = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walkDir(p);
+        else if (/\.(ts|tsx)$/.test(name)) out.push(readFileSync(p, 'utf8'));
+      }
+    };
+    walkDir(join(__dirname, '../../src/app'));
+    return out;
+  };
+  const OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
+  const unwired = (src: readonly string[]) => [...new Set(src.flatMap((s) => [...s.matchAll(/\bviewerMay\(\s*'([A-Za-z]+)'/g)].map((m) => m[1]!)))].filter((op) => !OPS.includes(op));
+  it('ListSalesReturns and GetSalesReturn are wired and gated on sales_return.view; no literal viewerMay under src/app is unwired', () => {
+    for (const operation of ['ListSalesReturns', 'GetSalesReturn']) {
+      expect(OPS, operation).toContain(operation);
+      expect(gateCode(operation), operation).toBe('sales_return.view');
+    }
+    expect(sources().some((s) => /viewerMay\('ListSalesReturns'/.test(s))).toBe(true);
+    expect(unwired(sources())).toEqual([]);
+  });
+  it('plant: the return page naming IssueCreditNote through viewerMay before F-3d wires it is red', () => {
+    expect(OPS).not.toContain('IssueCreditNote');
+    expect(unwired([...sources(), "export const canIssueCredit = viewerMay('IssueCreditNote', codes);"])).toEqual(['IssueCreditNote']);
+  });
+});

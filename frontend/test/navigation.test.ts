@@ -15,7 +15,7 @@ describe('sidebar derivation from permission codes (L-5)', () => {
       ['Purchasing', ['Purchase orders', 'Goods receipts', 'Suppliers']],
       ['Inventory', ['Items', 'Stock on hand', 'Stock movements', 'Warehouses']],
       // Shipments F-1a (UX key 76): the item reads Shipments; its address stays /fulfilments.
-      ['Sales', ['Sales orders', 'Orders to pick', 'Shipments', 'Invoices', 'Customers']],
+      ['Sales', ['Sales orders', 'Orders to pick', 'Shipments', 'Invoices', 'Returns', 'Customers']],
       ['Administration', ['Users', 'Roles', 'Audit log', 'Settings']],
     ]);
   });
@@ -106,8 +106,11 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
     // Invoices F-2a moved it again: Invoices (/invoices), after Shipments, joins for the default invoice.view holders; finance,
     // which holds no customer.view, now gets a Sales group holding Invoices alone.
     const invoices = codes.includes('invoice.view') ? ['/invoices'] : [];
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, ...invoices, '/customers']]);
-    else if (pick.length + shipments.length + invoices.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments, ...invoices]]);
+    // Credit family F-3a moved it again: Returns (/sales-returns), after Invoices (D-3: Credit notes will sit between them at
+    // F-3c), joins for the default sales_return.view holders.
+    const returns = codes.includes('sales_return.view') ? ['/sales-returns'] : [];
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, ...invoices, ...returns, '/customers']]);
+    else if (pick.length + shipments.length + invoices.length + returns.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments, ...invoices, ...returns]]);
     else expect(sales).toBeUndefined();
   });
 });

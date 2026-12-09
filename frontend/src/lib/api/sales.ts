@@ -499,3 +499,76 @@ export const INVOICE_VOID_REFUSAL = {
   credited: 'invoice.is_not_credited',
   paymentReversed: 'invoice.is_not_payment_reversed',
 } as const;
+
+// ---- Credit family F-3a: the returns register, the read-only return page and the shipment page's Returns section
+// (f3-fe-lead-design.md D-16). Quantities stay decimal strings; the client does no decimal arithmetic.
+
+/**
+ * One return line's shipment line (`SalesReturn.lines[].fulfilment_line`): the shipped line it brings back, with its order
+ * line, item and the bin it was picked from.
+ */
+export interface SalesReturnShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  storage_location: { id: string; code: string };
+}
+
+/**
+ * One return line (`SalesReturn.lines[]`). `quantity_covered_by_adjustment` and `adjustment_decisions` are served to
+ * `invoice.view` holders only, so they are optional here, and no page renders them (F3-R1).
+ */
+export interface SalesReturnLine {
+  id: string;
+  fulfilment_line: SalesReturnShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  storage_location: { id: string; code: string };
+  quantity_credited: string;
+  quantity_covered_by_adjustment?: string;
+  adjustment_decisions?: unknown[];
+}
+
+/**
+ * A sales return (`SalesReturn`): `GetSalesReturn` and the item of `ListSalesReturns`. `reason` is a free served string, read
+ * only through `returnReasonKey()`. `invoice` is the stamp (null until invoiced); `credit_target` is non-null exactly when the
+ * return is creditable now. `credit_blocked_by_payment` and `adjustment_decision_owed` are served to `invoice.view` holders
+ * only, so they are optional; the credit state is read only through `returnCreditKey()`.
+ */
+export interface SalesReturn {
+  id: string;
+  sales_return_number: string;
+  reason: string;
+  returned_at: string;
+  fulfilment: { id: string; fulfilment_number: string };
+  invoice: { id: string; invoice_number: string } | null;
+  credit_target: { id: string; invoice_number: string } | null;
+  deducts: boolean;
+  credit_blocked_by_payment?: boolean;
+  adjustment_decision_owed?: boolean;
+  recorded_by: SalesActorReference;
+  created_at: string;
+  lines: SalesReturnLine[];
+}
+
+/** `ListSalesReturns`' answer: one page of returns. */
+export interface SalesReturnCollection {
+  items: SalesReturn[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+/** One line of `CreateSalesReturn`'s body (`SalesReturn.CreateSalesReturnInput.lines[]`); sent from F-3b. */
+export interface CreateSalesReturnLineInput {
+  fulfilment_line_id: string;
+  quantity: string;
+  storage_location_id?: string | null;
+}
+
+/** `CreateSalesReturn`'s body (`SalesReturn.CreateSalesReturnInput`); sent from F-3b. */
+export interface CreateSalesReturnInput {
+  reason: string;
+  returned_at?: string | null;
+  lines: CreateSalesReturnLineInput[];
+}

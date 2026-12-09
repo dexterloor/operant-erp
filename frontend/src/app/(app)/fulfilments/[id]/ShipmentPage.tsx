@@ -15,6 +15,7 @@ import type { Fulfilment } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { liveInvoiceOf, type IssueInvoiceDialogResult, type ShipmentInvoicesLoad } from '@/lib/sales/invoices';
 import type { ItemUnits } from '@/lib/sales/load';
+import type { ShipmentReturnsLoad } from '@/lib/sales/returns';
 import { invoiceIssue } from '@/lib/sales/wired';
 import { leaveArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
@@ -22,6 +23,7 @@ import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import styles from '../Shipments.module.css';
 import { InvoicesSection } from './InvoicesSection';
+import { ReturnsSection } from './ReturnsSection';
 
 export interface ShipmentPageProps {
   /** GetFulfilment on first render. */
@@ -38,6 +40,10 @@ export interface ShipmentPageProps {
   canIssue: boolean;
   /** Passes INVOICE_GATES (computed on the server): invoice numbers are links, and Issue's 201 goes to the new invoice's page, only then. */
   canOpenInvoice: boolean;
+  /** ListSalesReturns' first page for this shipment (Credit family F-3a, D-9), cut to money-free rows; null when the viewer may not list returns (not read, not shown). */
+  returns?: ShipmentReturnsLoad | null;
+  /** Passes RETURN_GATES (decided on the server): each return number is a link only then. */
+  canOpenReturn?: boolean;
 }
 
 /** What the page says after Issue invoice closes its dialog: the visible twin of the status region's sentence. */
@@ -55,7 +61,7 @@ type Closing = { readonly kind: 'issued'; readonly id: string; readonly invoiceN
  * Quantity (the served decimal and the item's unit, spoken; R15-4) · Picked from (the location's code, never a link: the
  * shipment serves no warehouse id). No money is served to or shown on this page (R15-3, R16-4).
  */
-export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice }: ShipmentPageProps) {
+export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false }: ShipmentPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
@@ -225,6 +231,7 @@ export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink
         </table>
       </section>
       {section.load !== null ? <InvoicesSection key={section.gen} fulfilmentId={fulfilment.id} fulfilmentNumber={number} initial={section.load} canOpenInvoice={canOpenInvoice} /> : null}
+      {returns !== null ? <ReturnsSection fulfilmentId={fulfilment.id} fulfilmentNumber={number} initial={returns} canOpenReturn={canOpenReturn} /> : null}
       {issuing ? <IssueInvoiceDialog shipmentNumber={number} run={run} issueCode={gateCode('IssueInvoice')} onClose={closeIssue} fallbackFocusRef={h1} onIssueStarted={issueStarted} /> : null}
     </section>
   );
