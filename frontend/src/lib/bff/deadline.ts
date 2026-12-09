@@ -195,6 +195,10 @@ export const ACTION_DEADLINES_MS = {
    * already-invoiced refusal or a lost answer, for a viewer who may list them.
    */
   invoiceIssue: 30_000,
+  /** Record payment (Invoices F-2c): `PayInvoice` and its one `GetInvoice` re-read. */
+  invoicePay: 30_000,
+  /** Reverse payment (Invoices F-2c): `ReverseInvoicePayment` and its one `GetInvoice` re-read. */
+  invoiceReverse: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

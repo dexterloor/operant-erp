@@ -1,21 +1,26 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { RecordPaymentDialog } from '@/components/sales/RecordPaymentDialog';
+import { ReversePaymentDialog } from '@/components/sales/ReversePaymentDialog';
 import { RegionError } from '@/components/states/PageStates';
+import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
-import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
-import { INVOICE_PAGE, invoiceStatusLabel, salesCustomerRef } from '@/copy/sales';
+import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef } from '@/copy/sales';
 import type { Invoice, InvoiceLine } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
-import { readOf } from '@/lib/bff/reads';
+import { readOf, type ReadFailure } from '@/lib/bff/reads';
+import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
-import { invoiceStatusKey, isZeroAmount, loadInvoiceLinesWithUnits, showsAmountDue, type InvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, showsAmountDue, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult } from '@/lib/sales/invoices';
+import { invoicePay, invoiceReverse, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import type { ItemUnits } from '@/lib/sales/load';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
@@ -34,7 +39,15 @@ export interface InvoicePageProps {
   canOpenCustomer: boolean;
   /** Passes SHIPMENT_GATES (computed on the server): the shipment number is a link only then. */
   canOpenShipment: boolean;
+  /** Invoices F-2c: may use PayInvoice (computed on the server): Record payment shows only then, on a Not due yet / Overdue invoice. */
+  canPay?: boolean;
+  /** Invoices F-2c: may use ReverseInvoicePayment (computed on the server): Reverse payment shows only then, on a Paid invoice. */
+  canReverse?: boolean;
 }
+
+/** A source status of each transition: a committed reading in another status clears that operation's flag (FA-2). */
+const PAY_SOURCES: readonly string[] = ['issued', 'overdue'];
+const REVERSE_SOURCES: readonly string[] = ['paid'];
 
 /**
  * The invoice page (UX key 80; IA L-5a: read-only — an invoice is never changed or deleted, which `readOnlyNote` says). The h1
@@ -46,24 +59,173 @@ export interface InvoicePageProps {
  * Invoices F-2b: the page owns a polite status region, mounted empty from first render, which speaks once the message Issue
  * invoice left for this page (`ISSUE_INVOICE.after`, number only) through `useArrivalMessage`, after `RouteFocus` has moved
  * focus to the h1. The region is visually hidden; the page's own facts are the sentence's durable twin.
+ *
+ * Invoices F-2c (D-8 as replaced by Revision 1 R-3, D-11, D-12, R-5, FA-2; R16-5; UX keys 83, 84): **Record payment** (a
+ * PayInvoice holder; the committed invoice Not due yet / Overdue, not credited in full) and **Reverse payment** (a
+ * ReverseInvoicePayment holder; the committed invoice Paid) in the header, each shown by the served state only and opening its
+ * dialog. Who recorded a payment is never compared here: no viewer id reaches this page (R16-5); the recorder rule answers
+ * after the click. The page holds the committed invoice (the props are the first render's only) under the stamp rule — a
+ * reading requested earlier than what is shown is dropped — and **one interrupted flag per operation** (`payInterrupted`,
+ * `reverseInterrupted`): the stamp at the lost answer, captured before each press, cleared by any definite answer to that
+ * operation and by any later committed reading whose status is no longer that operation's source status. Only the pressed
+ * operation's own flag turns its status refusal into a success. After a success the dialog closes, focus moves to the h1 and
+ * the region speaks UX's after-sentences; after a dismiss that followed any answer, the page re-reads the invoice. A re-read
+ * after a 200 that fails shows `rereadFailed` with Retry (the 200 body is committed meanwhile). The lines are never re-read
+ * by a payment (no payment changes them).
  */
-export function InvoicePage({ invoice, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
+  const [invoice, setShown] = useState<Invoice>(initial);
+  const h1 = useRef<HTMLHeadingElement>(null);
+  const id = initial.id;
+  // The stamp rule: every commit carries the moment its reading was requested; one older than what is shown is dropped.
+  const stamps = useRef(0);
+  const committedAsOf = useRef(0);
+  // FA-2: one flag per operation, the stamp at its lost answer, or null.
+  const payInterrupted = useRef<number | null>(null);
+  const reverseInterrupted = useRef<number | null>(null);
+  const [rereadError, setRereadError] = useState<{ gen: number; cause: 'unreachable' | 'server-error' } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const stamp = useCallback(() => ++stamps.current, []);
+  const commit = useCallback((next: Invoice, asOf: number) => {
+    if (asOf < committedAsOf.current) return;
+    committedAsOf.current = asOf;
+    if (payInterrupted.current !== null && asOf > payInterrupted.current && !PAY_SOURCES.includes(next.status)) payInterrupted.current = null;
+    if (reverseInterrupted.current !== null && asOf > reverseInterrupted.current && !REVERSE_SOURCES.includes(next.status)) reverseInterrupted.current = null;
+    setRereadError(null);
+    flushSync(() => setShown(next));
+  }, []);
+  const failed = useCallback((f: ReadFailure, asOf: number) => {
+    if (asOf < committedAsOf.current || f === 'session-ended') return;
+    setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f === 'unreachable' ? 'unreachable' : 'server-error' }));
+  }, []);
+  // The wiring is built when the action runs, not during render (the refs it writes).
+  const wiring = useCallback((): InvoiceTransitionWiring => ({ caller, id, stamp, setInvoice: commit, onRereadFailed: failed }), [caller, id, stamp, commit, failed]);
   const key = invoiceStatusKey(invoice);
   const credited = !isZeroAmount(invoice.amount_credited);
   const customerText = salesCustomerRef(invoice.customer.code, invoice.customer.name);
   const shipment = invoice.fulfilment;
   const note = statusNote(invoice, key, timeZone);
   const { message, announce } = useLiveRegion();
-  useArrivalMessage(`/invoices/${invoice.id}`, announce);
+  useArrivalMessage(`/invoices/${id}`, announce);
+  const [acting, setActing] = useState<'pay' | 'reverse' | null>(null);
+  // The after-sentences of the press that succeeded, spoken once the dialog has closed.
+  const said = useRef<string[]>([]);
+
+  /** What a press's result tells its dialog, for one operation (UX keys 83, 84 refusal tables; D-8; R-5). */
+  const decide = (op: 'pay' | 'reverse', r: InvoiceTransitionResult, prior: boolean, flag: { current: number | null }): InvoiceTransitionDialogResult => {
+    const number = initial.invoice_number;
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      flag.current = stamps.current;
+      return { kind: 'lost', cause: r.kind };
+    }
+    if (r.kind === 'session-ended') return { kind: 'session-ended' };
+    flag.current = null;
+    const success = op === 'pay' ? [RECORD_PAYMENT.after(number), RECORD_PAYMENT.afterUnpaidList] : [REVERSE_PAYMENT.after(number), REVERSE_PAYMENT.afterVoid];
+    const changed = { kind: 'refused', message: INVOICE_PAGE.changedSinceLoaded(number), final: true } as const;
+    switch (r.kind) {
+      case 'done':
+        said.current = success;
+        return { kind: 'done' };
+      case 'status': {
+        const reading = r.reading;
+        if (reading === null) return changed;
+        if (reading === 'void') return { kind: 'refused', message: op === 'pay' ? RECORD_PAYMENT.voidedMeanwhile(number) : REVERSE_PAYMENT.voidedMeanwhile(number), final: true };
+        const target = op === 'pay' ? REVERSE_SOURCES : PAY_SOURCES;
+        if (target.includes(reading)) {
+          if (prior) {
+            said.current = success;
+            return { kind: 'done' };
+          }
+          return { kind: 'refused', message: op === 'pay' ? RECORD_PAYMENT.alreadyPaid(number) : REVERSE_PAYMENT.alreadyReversed(number), final: true };
+        }
+        if ((op === 'pay' ? PAY_SOURCES : REVERSE_SOURCES).includes(reading)) return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+        return changed;
+      }
+      case 'rule':
+        if (r.rule === 'has-an-amount-due') return { kind: 'refused', message: RECORD_PAYMENT.creditedInFull(number), final: true };
+        if (r.rule === 'uncredited-return') return { kind: 'refused', message: RECORD_PAYMENT.uncreditedReturn(number, initial.fulfilment.fulfilment_number), final: true };
+        return { kind: 'refused', message: REVERSE_PAYMENT.notTheRecorder, final: true };
+      case 'reason-required':
+        return op === 'reverse' ? { kind: 'reason-required' } : { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+      case 'contention':
+        return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
+      case 'refused':
+        return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+      case 'not-found':
+        return changed;
+      case 'forbidden':
+        return { kind: 'forbidden' };
+    }
+  };
+  const payRun = async (): Promise<InvoiceTransitionDialogResult> => {
+    // Read before the action commits its reading (which may clear the flag): the press itself came after the lost answer.
+    const prior = payInterrupted.current !== null;
+    return decide('pay', await invoicePay(wiring())(), prior, payInterrupted);
+  };
+  const reverseRun = async (reason: string): Promise<InvoiceTransitionDialogResult> => {
+    const prior = reverseInterrupted.current !== null;
+    return decide('reverse', await invoiceReverse(wiring())(reason), prior, reverseInterrupted);
+  };
+  /** Re-reads the invoice (after a dismiss that followed an answer, or Retry): commits it, or shows the region error. */
+  const rereadInvoice = async () => {
+    const mine = stamp();
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const r = await loadInvoice(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
+    d.cancel();
+    if (r.kind === 'ok') commit(r.invoice, mine);
+    else failed(r.kind, mine);
+  };
+  const closeAction = async ({ done, reread }: { done: boolean; reread: boolean }) => {
+    flushSync(() => setActing(null));
+    if (done) {
+      h1.current?.focus();
+      announce(said.current.join(' '));
+      return;
+    }
+    if (!reread) return;
+    await rereadInvoice();
+    // FE-D1: the opener may be gone under the new reading (paid, or unpaid again): focus moves to the h1, never to the body.
+    if (focusWasLost()) h1.current?.focus();
+  };
+  const retryReread = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    await rereadInvoice();
+    setRetrying(false);
+    if (focusWasLost()) h1.current?.focus();
+  };
+  const showPay = canPay && offersRecordPayment(invoice);
+  const showReverse = canReverse && offersReversePayment(invoice);
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>
-        <h1 tabIndex={-1}>{INVOICE_PAGE.title(invoice.invoice_number)}</h1>
+        <h1 ref={h1} tabIndex={-1}>
+          {INVOICE_PAGE.title(invoice.invoice_number)}
+        </h1>
         <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
+        {showPay ? <Button onClick={() => setActing('pay')}>{RECORD_PAYMENT.action}</Button> : null}
+        {showReverse ? <Button onClick={() => setActing('reverse')}>{REVERSE_PAYMENT.action}</Button> : null}
       </header>
       {/* Mounted from first render, empty, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />
+      {rereadError !== null ? (
+        <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={INVOICE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retryReread()} autoFocus={false} />
+      ) : null}
+      {acting === 'pay' ? (
+        <RecordPaymentDialog
+          invoiceNumber={invoice.invoice_number}
+          customer={invoice.customer}
+          amountDue={renderMoney(invoice.amount_due, invoice.currency_code)}
+          run={payRun}
+          payCode={gateCode('PayInvoice')}
+          onClose={(o) => void closeAction(o)}
+          fallbackFocusRef={h1}
+          onPayStarted={() => announce('')}
+        />
+      ) : null}
+      {acting === 'reverse' ? <ReversePaymentDialog invoiceNumber={invoice.invoice_number} run={reverseRun} reverseCode={gateCode('ReverseInvoicePayment')} onClose={(o) => void closeAction(o)} fallbackFocusRef={h1} onReverseStarted={() => announce('')} /> : null}
       <dl className={styles.fields}>
         <dt>{INVOICE_PAGE.customer}</dt>
         <dd>{canOpenCustomer ? <Link href={`/customers/${invoice.customer.id}`}>{customerText}</Link> : customerText}</dd>

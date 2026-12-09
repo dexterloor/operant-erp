@@ -483,9 +483,10 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
       expect(gateCode(operation), operation).toBe('invoice.view');
     }
   });
-  it('plant: a page naming PayInvoice (unwired until F-2c) through viewerMay is red', () => {
-    expect(unwiredOf([...appSources(), "export const canPay = viewerMay('PayInvoice', codes);"])).toEqual(['PayInvoice']);
-    expect(isWired('PayInvoice')).toBe(false);
+  // Invoices F-2c moved this plant: PayInvoice is wired from F-2c, so the unwired operation planted is VoidInvoice (F-2d).
+  it('plant: a page naming VoidInvoice (unwired until F-2d) through viewerMay is red', () => {
+    expect(unwiredOf([...appSources(), "export const canVoid = viewerMay('VoidInvoice', codes);"])).toEqual(['VoidInvoice']);
+    expect(isWired('VoidInvoice')).toBe(false);
   });
 });
 
@@ -498,5 +499,20 @@ describe('Invoices F-2b — IssueInvoice is wired and gated on invoice.issue alo
     expect(gateCode('IssueInvoice')).toBe('invoice.issue');
     expect(viewerMay('IssueInvoice', ['invoice.issue'])).toBe(true);
     expect(viewerMay('IssueInvoice', ['invoice.view', 'fulfilment.view', 'invoice.pay', 'invoice.void'])).toBe(false);
+  });
+});
+
+// Invoices F-2c (f2-fe-lead-design.md D-8 as replaced by R-3, D-10; R-13 "gate-wiring + 2"): the invoice page names
+// PayInvoice and ReverseInvoicePayment through viewerMay; both are wired from this slice and gated on invoice.pay alone
+// (canPay / canReverse read them, never a role). Plant: drop either from scripts/api-surface.client-ops.json (and
+// regenerate) → red (the page's viewerMay throws).
+describe('Invoices F-2c — PayInvoice and ReverseInvoicePayment are wired and gated on invoice.pay alone', () => {
+  it('each answers viewerMay and gateCode; its code is invoice.pay; only a holder of that code may use it', () => {
+    for (const operation of ['PayInvoice', 'ReverseInvoicePayment']) {
+      expect(isWired(operation), operation).toBe(true);
+      expect(gateCode(operation), operation).toBe('invoice.pay');
+      expect(viewerMay(operation, ['invoice.pay']), operation).toBe(true);
+      expect(viewerMay(operation, ['invoice.view', 'invoice.issue', 'invoice.void', 'fulfilment.view']), operation).toBe(false);
+    }
   });
 });

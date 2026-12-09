@@ -132,6 +132,9 @@ const MIRRORED = {
   'InvoiceLine.fulfilment_line.sales_order_line': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'sales_order_line'],
   'InvoiceLine.fulfilment_line.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'inventory_item'],
   'InvoiceLine.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
+  // Invoices F-2c: Record payment's body (PayInvoice; the app sends `{}`) and Reverse payment's (ReverseInvoicePayment).
+  'Invoice.PayInvoiceInput': ['Invoice.PayInvoiceInput'],
+  'Invoice.ReverseInvoicePaymentInput': ['Invoice.ReverseInvoicePaymentInput'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).

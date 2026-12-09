@@ -46,7 +46,7 @@ const functionText = (source: string, name: string) => functionOf(source, name).
  * exact import list (`SHIP_IMPORTS`) deliberately. The scan reads comments as well as code, so no operation-id-shaped word
  * may sit in a comment of wired.ts outside the cuts.
  */
-const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue'] as const;
+const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse'] as const;
 /** Each order action, to exactly the operation and input names it spells (the F-1 (a)/(b) pins below, gathered; S-4b0). */
 const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderCreate: ['CreateSalesOrder', 'CreateSalesOrderInput'],
@@ -68,6 +68,11 @@ const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   // Invoices F-2b (f2-fe-lead-design.md D-6; R16-4): Issue invoice, no body, so pinned to its operation alone. Its re-read
   // (ListInvoices) is named only inside lib/sales/invoices.ts `loadShipmentInvoices`, which only this cut calls.
   invoiceIssue: ['IssueInvoice'],
+  // Invoices F-2c (f2-fe-lead-design.md D-8 as replaced by R-3; R16-5): Record payment and Reverse payment, each pinned to its
+  // operation alone (the bodies are typed inline, so no input name is spelled). Their re-read (GetInvoice) is named only
+  // inside lib/sales/invoices.ts `loadInvoice`, which only these two cuts call in this file.
+  invoicePay: ['PayInvoice'],
+  invoiceReverse: ['ReverseInvoicePayment'],
 };
 /**
  * S-5a carry (s5b-commit-red.md "Check of 276194d" L-6): every order action cut named in `source` outside the cuts. No code of
@@ -161,6 +166,9 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     // Invoices F-2b: Issue invoice's re-read is named only inside its cut (the import line aside), so the Ship action and the
     // helpers it can call cannot reach ListInvoices through it.
     expect(outsideCreate(withoutImports(wired))).not.toMatch(/\bloadShipmentInvoices\b/);
+    // Invoices F-2c: the payment transitions' re-read is named only inside their two cuts.
+    expect(outsideCreate(withoutImports(wired))).not.toMatch(/\bloadInvoice\b/);
+    expect(outsideCreate(withoutImports(`${wired}\nconst y = () => loadInvoice(read, 'x');`))).toMatch(/\bloadInvoice\b/);
     expect(outsideCreate(withoutImports(`${wired}\nconst z = () => loadShipmentInvoices(read, 'x', { q: '', cursor: null });`))).toMatch(/\bloadShipmentInvoices\b/);
     // S-4a SEC C-1 (c): the create and the header Save are reachable only from their own pages, never from another Ship file.
     for (const file of SHIP_FILES.filter((f) => f !== 'lib/sales/wired.ts')) expect(siblingShipDefects(file, read(file)), file).toEqual([]);
@@ -170,6 +178,8 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     expect(read('lib/sales/wired.ts')).toMatch(/loadPickList\(readOf\(caller\)/);
   });
 
+  // Invoices F-2c: every plant re-parses wired.ts once per cut, and the two payment cuts took this test past the 5 s default on a
+  // loaded machine (measured 2.9 s → 4.4 s idle). The bound is raised; no assertion changed.
   it('F-1 planted controls: a GetSalesOrder or a browser GetItem in the action is caught', () => {
     const wired = read('lib/sales/wired.ts');
     expect(foreignOperations(outsideCreate(`${wired}\nconst x = () => read('GetSalesOrder', {});`))).toEqual(['GetSalesOrder']);
@@ -216,7 +226,7 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     expect(foreignOperations(`${read(form)}\nvoid caller.call('CreateSalesOrder', {}, {});`)).toEqual(['CreateSalesOrder']);
     expect(foreignOperations(functionText(plantInto(wired, 'fulfilmentCreate', "void caller.call('CreateSalesOrder', {}, {});"), 'fulfilmentCreate'))).toEqual(['CreateSalesOrder']);
     expect(foreignOperations(functionText(plantInto(wired, 'salesOrderCreate', "void read('GetSalesOrder', {});"), 'salesOrderCreate')).sort()).toEqual(['CreateSalesOrder', 'CreateSalesOrderInput', 'GetSalesOrder']);
-  });
+  }, 30_000);
 
   it('F-1 (c), (e): no server action and no server re-render in a Ship file', () => {
     for (const file of SHIP_FILES) {
@@ -344,6 +354,10 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // action/result types and `loadShipmentInvoices` (its one re-read, ListInvoices, cut to money-free rows), used only inside
   // the new `invoiceIssue` cut (the F-1 test pins that no code outside the cuts names the loader). FE-R19's four residue
   // items re-checked by hand and named clear (f2b-progress.md).
+  // Invoices F-2c moved it again deliberately: the payment refusal constant, the `Invoice` type, the two action types and the
+  // result type, `isInvoice` (the 200 body check) and `loadInvoice` (the one re-read, GetInvoice), used only inside the new
+  // `invoicePay` and `invoiceReverse` cuts (the F-1 test pins that no code outside the cuts names the loader). FE-R19's four
+  // residue items re-checked by hand and named clear (f2c-progress.md).
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
@@ -351,9 +365,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { PLATFORM_REFUSAL } from '../api/problems'",
     "import { isRecordId } from '../bff/paths'",
     "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
-    "import { type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales'",
+    "import { type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, type Invoice, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales'",
     "import { type HeldKey, heldKey } from '../bff/heldKey'",
-    "import { type InvoiceIssueAction, type InvoiceIssueResult, type ShipmentInvoicesLoad, loadShipmentInvoices } from './invoices'",
+    "import { type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type ShipmentInvoicesLoad, isInvoice, loadInvoice, loadShipmentInvoices } from './invoices'",
     "import { type ItemUnits, loadPickList } from './load'",
     "import { type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits } from './orders'",
     "import { type ReadFailure, readOf } from '../bff/reads'",
@@ -484,7 +498,8 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     // S-6a moved it again (T-A21): Restore order joined, with its pin.
     // S-6b moved it again (T-B22): Delete order joined, with its pin.
     // Invoices F-2b moved it again: Issue invoice (`invoiceIssue`, on the shipment page) joined, with its pin.
-    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue']);
+    // Invoices F-2c moved it again: Record payment (`invoicePay`) and Reverse payment (`invoiceReverse`), on the invoice page, with their pins.
+    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse']);
     // S-6a T-A21 / S-6b T-B22 (R1-3, RED L-2): the Restore and Delete cuts speak only in their family's outcome types, never the
     // shared result types.
     for (const cut of ['salesOrderRestore', 'salesOrderDelete']) {
@@ -497,7 +512,7 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     const further = `${wired}\nexport function salesOrderLineArchive(caller: ApiCaller) { return caller.call('DeleteSalesOrderLine', {}, {}, {}); }`;
     expect(cutPinDefects([...ORDER_ACTION_CUTS, 'salesOrderLineArchive'], CUT_PINS, further)).toEqual(['salesOrderLineArchive: no pin']);
     expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, plantInto(wired, 'salesOrderSave', "void read('GetSalesOrder', {});"))).toEqual(['salesOrderSave: names GetSalesOrder, UpdateSalesOrder, UpdateSalesOrderInput; pinned UpdateSalesOrder, UpdateSalesOrderInput']);
-    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
+    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
   });
 });
 

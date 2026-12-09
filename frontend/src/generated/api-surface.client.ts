@@ -753,6 +753,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.view'],
     },
   },
+  PayInvoice: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/payment',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.pay'],
+    },
+  },
   RejectRoleGrantProposal: {
     method: 'POST',
     template: '/api/v1/role-grant-proposals/{id}/rejection',
@@ -871,6 +881,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['warehouse.delete'],
+    },
+  },
+  ReverseInvoicePayment: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/payment-reversal',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.pay'],
     },
   },
   RevokeRole: {
@@ -1096,6 +1116,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'GoodsReceipt.lines[].storage_location': ['code', 'id'],
   'GoodsReceipt.purchase_order': ['id', 'order_number'],
   Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'status', 'total_amount'],
+  'Invoice.PayInvoiceInput': ['acknowledged_return_ids', 'paid_at'],
+  'Invoice.ReverseInvoicePaymentInput': ['reason'],
   'Invoice.customer': ['code', 'id', 'name'],
   'Invoice.fulfilment': ['fulfilment_number', 'id'],
   'Invoice.paid_by': ['display_name', 'id'],

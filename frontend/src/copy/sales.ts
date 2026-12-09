@@ -960,6 +960,10 @@ export const INVOICE_PAGE = {
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
   noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   linesLoadFailed: "This invoice's lines couldn't be loaded.",
+  /** Invoices F-2c: the page's region error, with Retry, after a re-read following Record or Reverse payment failed (the key-45 shape). */
+  rereadFailed: "We couldn't load this invoice again, so what's shown may be out of date.",
+  /** Invoices F-2c: a status refusal whose re-read failed, or a 404 (reused wording of SALES_ORDER_PAGE.changedSinceLoaded). */
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
 } as const;
 
 // ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice (f2-ux-copy.md Revision 1 R1-1, RF-1…RF-4, UX-1) ----
@@ -1012,4 +1016,63 @@ export const ISSUE_INVOICE = {
   issuedMeanwhile: (shipment: string, invoice: string) => `An invoice now exists for ${shipment}: ${invoice}.`,
   notIssued: (shipment: string) => `No invoice shows for ${shipment} yet. Press Issue invoice to try again: a second invoice is refused, never made.`,
   unknown: (shipment: string) => `We can't tell whether an invoice was issued for ${shipment}. Pressing Issue invoice again is safe: a second invoice is refused, never made.`,
+} as const;
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-ux-copy.md keys 83, 84, 86 with Revision 1
+// R1-1, RF-5 and UX-2) ----
+
+/**
+ * Key 83: Record payment (on `/invoices/[id]`, for a PayInvoice holder, on a Not due yet / Overdue invoice not credited in
+ * full; refusals under NOT_RECORDED). A confirm dialog: nothing is typed, the body is `{}` and the payment is recorded at the
+ * server's time for the full amount due (D-12; PO). `summaryAmount` takes the served `amount_due` already rendered by the
+ * page (`renderMoney`). The rule sentences replace the served text, which is never shown (R-14; `uncreditedReturn`'s served
+ * detail carries return ids). Revision 1: `bodyRecord` and `uncreditedReturn` reworded; the date-field members deleted; `cancel`
+ * was `dismiss`.
+ */
+export const RECORD_PAYMENT = {
+  action: 'Record payment',
+  confirm: 'Record payment',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (number: string) => `Record payment for ${number}?`,
+  summaryCustomer: (code: string, name: string) => `Customer: ${code} — ${name}`,
+  summaryAmount: (amount: string) => `Amount due: ${amount}`,
+  body: "This records that the amount due was paid in full. A part payment can't be recorded.",
+  bodyWhen: "It's recorded as paid now.",
+  bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
+  after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
+  afterUnpaidList: "It's no longer in the Unpaid list.",
+  alreadyPaid: (number: string) => `${number} had already been marked paid elsewhere, so this press changed nothing.`,
+  voidedMeanwhile: (number: string) => `${number} was voided meanwhile, so no payment can be recorded on it.`,
+  creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
+  uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
+  interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
+} as const;
+
+/**
+ * Key 84: Reverse payment (on a Paid invoice, for a ReverseInvoicePayment holder, enabled for every holder: the recorder rule
+ * is the server's and answers after the click as `notTheRecorder`; refusals under NOT_REVERSED). A short form carrying a
+ * required Reason, sent exactly as typed; empty or spaces only is `reasonRequired` before any request, and a served 422 on
+ * `/reason` shows the same sentence. Revision 1: `ownRecordReason` deleted; `bodyFinal`, `interrupted` reworded; `bodyRecord`
+ * and `voidedMeanwhile` new; `cancel` was `dismiss`.
+ */
+export const REVERSE_PAYMENT = {
+  action: 'Reverse payment',
+  confirm: 'Reverse payment',
+  cancel: 'Keep payment',
+  close: 'Close',
+  title: (number: string) => `Reverse the payment on ${number}?`,
+  body: (number: string) => `Use this when a payment was recorded by mistake. ${number} goes back to unpaid, and to the Unpaid list.`,
+  bodyFinal: 'If the payment did arrive after all, record it again. This reversal stays on record.',
+  bodyVoid: (number: string) => `After this, only an owner can void ${number}.`,
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  reason: 'Reason',
+  reasonHint: 'Kept with the record of the reversal.',
+  reasonRequired: 'Enter a reason for reversing the payment.',
+  after: (number: string) => `The payment on ${number} was reversed: it's unpaid again.`,
+  afterVoid: 'Only an owner can now void it.',
+  alreadyReversed: (number: string) => `The payment on ${number} had already been reversed elsewhere, so this press changed nothing.`,
+  notTheRecorder: 'You recorded this payment, so someone else needs to reverse it.',
+  voidedMeanwhile: (number: string) => `${number} has been voided, so there's no payment to reverse.`,
+  interrupted: (number: string) => `We can't tell whether the payment on ${number} was reversed. Press Reverse payment to try again: it won't be reversed twice.`,
 } as const;

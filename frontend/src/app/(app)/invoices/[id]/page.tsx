@@ -19,7 +19,9 @@ import { InvoicePage } from './InvoicePage';
 // holder — each DISTINCT item's unit: 401 → the session-ended notice; any other failure does NOT throw (the facts carry
 // money and stay usable): the lines section shows its own failure with Retry. Only the invoice, the lines reading and four
 // booleans reach the client: `canOpenCustomer` (GetCustomer), `canOpenShipment` (SHIPMENT_GATES), `canReadUnits` (GetItem)
-// and nothing that names a role.
+// and nothing that names a role. Invoices F-2c adds two more booleans, `canPay` (PayInvoice) and `canReverse`
+// (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). No
+// viewer id crosses (R16-5): who recorded a payment is the server's to compare.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -62,6 +64,8 @@ export default async function Page({ params }: Params) {
       canReadUnits={canReadUnits}
       canOpenCustomer={viewerMay('GetCustomer', codes)}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
+      canPay={viewerMay('PayInvoice', codes)}
+      canReverse={viewerMay('ReverseInvoicePayment', codes)}
     />
   );
 }

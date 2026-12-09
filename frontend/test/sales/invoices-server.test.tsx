@@ -232,17 +232,20 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
 // Test 6 (D-10 as revised): the per-seat matrix over the eight default roles' real code sets, written out row by row (never
 // derived), read from what the pages hand the client. F-2a's columns only: nav, register, invoice page, quantities, customer
 // link, shipment link, and the empty register's Go to shipments. Issue, Record / Reverse and Void arrive with F-2b–F-2d.
+// Invoices F-2c added Record payment (`pay`) and Reverse payment (`reverse`), each read from its own prop (D-10: owner and
+// finance only). Plant: compute `canReverse` from GetInvoice → the admin, sales_rep and viewer rows red;
+// compute `canPay` from IssueInvoice → the admin, sales_rep and finance rows red. No viewer id is among the props (R16-5).
 // Plants: compute finance's shipment link from GetInvoice → its row turns red; show quantities to finance → red; compute the
 // register's customer link from GetInvoice → finance's customerLinkRegister turns red (each page's link is checked on its own).
-const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean }>> = {
-  owner: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true },
-  admin: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true },
-  sales_rep: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true },
-  finance: { nav: true, register: true, page: true, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false },
-  viewer: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true },
-  warehouse_operator: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false },
-  buyer: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false },
-  purchasing_manager: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false },
+const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean; pay: boolean; reverse: boolean }>> = {
+  owner: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: true, reverse: true },
+  admin: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  sales_rep: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  finance: { nav: true, register: true, page: true, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: true, reverse: true },
+  viewer: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  warehouse_operator: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  buyer: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  purchasing_manager: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
 };
 describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
   it('the eight default roles are the seats written here', () => {
@@ -263,11 +266,13 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
       customerLinkRegister: reg.type === InvoicesList && props(reg).canOpenCustomer === true,
       shipmentLink: page.type === InvoicePage && props(page).canOpenShipment === true,
       goToShipments: reg.type === InvoicesList && props(reg).canListShipments === true,
+      pay: page.type === InvoicePage && props(page).canPay === true,
+      reverse: page.type === InvoicePage && props(page).canReverse === true,
     };
     expect(got).toEqual(want);
     // Every register viewer can open the page: the invoice-number link is never a way into ST-4b.
     if (reg.type === InvoicesList) expect(props(reg).canOpenInvoice).toBe(want.page);
     // No role name reaches the client.
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCustomer', 'canOpenShipment', 'canReadUnits', 'invoice', 'lines']);
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCustomer', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'invoice', 'lines']);
   });
 });

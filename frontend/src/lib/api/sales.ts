@@ -440,3 +440,38 @@ export const INVOICE_ISSUE_REFUSAL = {
   numbersExhausted: 'invoice.number_series_is_exhausted',
   numberRace: 'invoice.invoice_number_is_unique_per_workspace',
 } as const;
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by
+// Revision 1 R-3, D-11, D-12, FA-2) ----
+
+/**
+ * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Both members are served and optional; **the web app sends neither**: Record
+ * payment sends `{}` exactly (D-12: the server records the payment at its own time, so no date field and no zone; D-11: the
+ * pay-past list is left out, so no return is named). The type mirrors the served names only so a drift is caught.
+ */
+export interface PayInvoiceInput {
+  paid_at?: string | null;
+  acknowledged_return_ids?: string[] | null;
+}
+
+/** `ReverseInvoicePayment`'s body (`Invoice.ReverseInvoicePaymentInput`): the reason, required, sent exactly as typed. */
+export interface ReverseInvoicePaymentInput {
+  reason: string;
+}
+
+/**
+ * The rules Record payment and Reverse payment compare, by code, never by text, in `lib/sales/wired.ts` (`invoicePay`,
+ * `invoiceReverse`; backend `InvoicePayment.php`, `InvoicePaymentReversal.php`, `Invoice::assertPayable()` /
+ * `reversePayment()`). `illegalTransition` is the status guard (`IllegalTransition::RULE` under the `invoice` prefix): after it
+ * the action re-reads `GetInvoice` and the reading decides what is said. The other four are said in UX's words, never the
+ * served text (Revision 1 H-3; the uncredited-return detail carries return ids and an API field name). `errorReturn`,
+ * `paidAfterIssue` (and a 422 `in_the_future`) are unreachable while the page sends `{}`: they say nothing of their own.
+ */
+export const INVOICE_PAYMENT_REFUSAL = {
+  illegalTransition: 'invoice.status_transition_is_legal',
+  hasAnAmountDue: 'invoice.has_an_amount_due',
+  uncreditedReturn: 'invoice.has_no_uncredited_return',
+  errorReturn: 'invoice.error_return_cannot_be_acknowledged',
+  paidAfterIssue: 'invoice.paid_after_issue',
+  notTheRecorder: 'invoice.reverser_is_not_the_recorder',
+} as const;

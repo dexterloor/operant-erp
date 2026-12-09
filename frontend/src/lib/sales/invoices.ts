@@ -243,3 +243,52 @@ export type IssueInvoiceDialogResult =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error'; readonly message: string }
   | { readonly kind: 'session-ended' };
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by
+// Revision 1 R-3, D-11, D-12, R-5, FA-2; b4-architecture.md Revision 16 R16-5). No viewer id reaches this file or the page:
+// who recorded a payment is the server's to compare (the recorder rule answers after the click, ST-4f).
+
+/**
+ * Record payment is offered (D-8): served status `issued` or `overdue` and not credited in full — exactly the derived Not
+ * due yet / Overdue. A condition on served fields, never arithmetic. A partly credited invoice is offered (the server
+ * decides), a credited-in-full one is not.
+ */
+export const offersRecordPayment = (invoice: { status: string; credited_in_full: boolean }): boolean => showsAmountDue(invoice);
+
+/** Reverse payment is offered (D-8): served status `paid`, for every holder (the recorder rule is the server's). */
+export const offersReversePayment = (invoice: { status: string }): boolean => invoice.status === 'paid';
+
+/**
+ * What Record payment and Reverse payment answer (D-8 as replaced by R-3). `done`: a 200 — the action has re-read
+ * `GetInvoice` and committed it, or committed the 200 body and told the page its re-read failed. `status`: the status guard;
+ * the action re-read and committed the reading, and `reading` is its served status (`null` when the re-read failed, so the
+ * page says `changedSinceLoaded`). `rule`: one of the rules said in UX's words (the served text never leaves the action).
+ * `reason-required`: a served 422 on `/reason` (Reverse only). `contention`: its served sentence, the only one passed on.
+ */
+export type InvoiceTransitionResult =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'status'; readonly reading: string | null }
+  | { readonly kind: 'rule'; readonly rule: 'has-an-amount-due' | 'uncredited-return' | 'not-the-recorder' }
+  | { readonly kind: 'reason-required' }
+  | { readonly kind: 'contention'; readonly message: string }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'forbidden' | 'not-found' | 'session-ended' | 'unreachable' | 'server-error' };
+/** Record payment: no argument (the body is `{}`, D-12). */
+export type InvoicePayAction = () => Promise<InvoiceTransitionResult>;
+/** Reverse payment: the Reason box's text exactly as typed (the dialog refuses a blank one before calling). */
+export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransitionResult>;
+
+/**
+ * What a Record / Reverse payment dialog is told by the page (the page decides from the action's result and that
+ * operation's own interrupted flag; the dialog branches on `kind` only). `done`: close; the page focuses the h1 and speaks.
+ * `refused`: under the dialog's refusal heading, the page's sentence; `final` removes the action and leaves Close.
+ * `reason-required`: Reverse's field sentence under the Reason box. `lost`: under COULD_NOT_REACH / WENT_WRONG, the
+ * `interrupted` sentence; the action stays.
+ */
+export type InvoiceTransitionDialogResult =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean }
+  | { readonly kind: 'reason-required' }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error' }
+  | { readonly kind: 'session-ended' };

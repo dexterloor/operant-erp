@@ -1,12 +1,12 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
+import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
 import { isRecordId } from '../bff/paths';
 import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
-import { loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type ShipmentInvoicesLoad } from './invoices';
+import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList, type ItemUnits } from './load';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
@@ -1151,3 +1151,138 @@ export function invoiceIssue(caller: ApiCaller, fulfilmentId: string, rereadInvo
   };
 }
 
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision
+// 1 R-3, D-11, D-12, R-5, FA-2; b4-architecture.md Revision 16 R16-5; the sales Cancel order shape) ----
+
+/**
+ * What the invoice page gives a payment transition: its transport, the invoice, the page's stamp (taken immediately before a
+ * re-read is sent), and how to commit a reading under that stamp or say its re-read failed. No viewer id and no role: the
+ * recorder rule is the server's (R16-5). No operation is named here (the Ship files' source check).
+ */
+export interface InvoiceTransitionWiring {
+  readonly caller: ApiCaller;
+  readonly id: string;
+  readonly stamp: () => number;
+  /** Commits a reading of the invoice under the stamp of its re-read (the page drops one older than what it shows). */
+  readonly setInvoice: (invoice: Invoice, asOf: number) => void;
+  /** The re-read after a 200 did not answer an invoice: the page shows its region error (`rereadFailed`). */
+  readonly onRereadFailed: (failure: ReadFailure, asOf: number) => void;
+}
+
+/**
+ * Record payment (Invoices F-2c). `PayInvoice`, no Idempotency-Key (`guard:invoice.status`: a repeat is refused by the status
+ * guard, which is why a retry "won't be recorded twice"). The body is `{}` exactly (D-12: no date, so the server records the
+ * payment at its own time; D-11: no return is named). One deadline (`invoicePay`) covers the request and its one re-read.
+ *
+ * - **200:** re-read `GetInvoice` and commit it; if the re-read fails, commit the 200 body and tell the page (`rereadFailed`).
+ *   The lines are not re-read: no payment changes them.
+ * - **409 status guard:** re-read and commit whatever it read; `reading` is its served status (null when the re-read failed).
+ *   The page decides with its own flag (FA-2).
+ * - **409 by rule** (`has_an_amount_due`, `has_no_uncredited_return`): the rule only — never the served text, which for the
+ *   uncredited return carries return ids and an API field name — and no re-read here (the page re-reads on dismiss).
+ * - **Contention:** its served sentence. Any other refusal and any 422 (none is reachable with `{}`): `refused`.
+ *   403, 404, 401 and a lost answer come back as answered, with no re-read.
+ */
+export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
+  return async (): Promise<InvoiceTransitionResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.invoicePay);
+    const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+    try {
+      const body: Record<string, never> = {};
+      let r;
+      try {
+        r = await w.caller.call('PayInvoice', { id: w.id }, body, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isInvoice(r.body)) return { kind: 'server-error' };
+          const s = w.stamp();
+          const again = await reread();
+          w.setInvoice(again.kind === 'ok' ? again.invoice : r.body, s);
+          if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+          return { kind: 'done' };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return { kind: 'refused' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.hasAnAmountDue) return { kind: 'rule', rule: 'has-an-amount-due' };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.uncreditedReturn) return { kind: 'rule', rule: 'uncredited-return' };
+          if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
+          const s = w.stamp();
+          const again = await reread();
+          if (again.kind !== 'ok') return { kind: 'status', reading: null };
+          w.setInvoice(again.invoice, s);
+          return { kind: 'status', reading: again.invoice.status };
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * Reverse payment (Invoices F-2c). `ReverseInvoicePayment`, no Idempotency-Key (`guard:invoice.status`). The body is
+ * `{ reason }` exactly as typed (spaces kept: the server trims; the dialog has refused a blank one before calling); no client
+ * cap until SEC sets one. One deadline (`invoiceReverse`) covers the request and its one re-read. As Record payment, plus:
+ *
+ * - **409 `reverser_is_not_the_recorder`:** the rule only (UX's `notTheRecorder`); the page never compares who recorded it.
+ * - **422 at `/reason`:** `reason-required` (the dialog shows UX's `reasonRequired`); any other 422 is `refused`.
+ */
+export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction {
+  return async (reason): Promise<InvoiceTransitionResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.invoiceReverse);
+    const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+    try {
+      const body: { reason: string } = { reason };
+      let r;
+      try {
+        r = await w.caller.call('ReverseInvoicePayment', { id: w.id }, body, { signal: deadline.signal });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok': {
+          if (!isInvoice(r.body)) return { kind: 'server-error' };
+          const s = w.stamp();
+          const again = await reread();
+          w.setInvoice(again.kind === 'ok' ? again.invoice : r.body, s);
+          if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+          return { kind: 'done' };
+        }
+        case 'refused': {
+          if (r.violations !== undefined) return r.violations.some((v) => v.pointer === '/reason') ? { kind: 'reason-required' } : { kind: 'refused' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.notTheRecorder) return { kind: 'rule', rule: 'not-the-recorder' };
+          if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
+          const s = w.stamp();
+          const again = await reread();
+          if (again.kind !== 'ok') return { kind: 'status', reading: null };
+          w.setInvoice(again.invoice, s);
+          return { kind: 'status', reading: again.invoice.status };
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}

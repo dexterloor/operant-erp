@@ -342,9 +342,10 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // in source order; compared in lib/sales/wired.ts `salesOrderConfirm` only (with the status guard, the archived rule and P1); S-6a: also by the order page's Restore wrapper.
   // Sales S-6a (s6-fe-lead-design.md R1-3, T-A20): Restore order's five rules, `SALES_ORDER_RESTORE_REFUSAL`, in source order;
   // `notArchived` compared in lib/sales/wired.ts `salesOrderRestore`, the other four, with `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`, by the order page (by code, never text).
+  // Invoices F-2c (D-8 as replaced by Revision 1 R-3): Record and Reverse payment's six rules, `INVOICE_PAYMENT_REFUSAL`, in source order.
   // Invoices F-2b (f2-fe-lead-design.md D-6, Revision 1 H-3): Issue invoice's seven 409 rules, `INVOICE_ISSUE_REFUSAL`, in source
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace'],
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -467,7 +468,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-5a added: components/sales/ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
   // Shipments F-0 (R15-4) added: components/ui/SpokenQuantity.tsx (the one spoken-quantity markup).
   // Invoices F-2b (FA-6) added: components/sales/IssueInvoiceDialog.tsx (Issue invoice's dialog).
-  'src/components': 90,
+  // Invoices F-2c (FA-6) added: components/sales/RecordPaymentDialog.tsx and ReversePaymentDialog.tsx.
+  'src/components': 92,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -517,7 +519,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-5b added: CancelSalesOrderDialog.tsx (Cancel order's reason dialog).
   // Sales S-5a added: ConfirmSalesOrderDialog.tsx (Confirm order's dialog).
   // Invoices F-2b added: IssueInvoiceDialog.tsx (Issue invoice's dialog).
-  'src/components/sales': 8,
+  // Invoices F-2c (R-13) added: RecordPaymentDialog.tsx and ReversePaymentDialog.tsx (Record / Reverse payment's dialogs).
+  'src/components/sales': 10,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -2596,7 +2599,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // EXPECTED_COUNTS['src/lib/sales']); the invoice page and the register are in the control.
     // Invoices F-2b moved the shipments route dir's count: [id]/InvoicesSection.tsx → 7 (an invoice's number, status and issue
     // date only, never an amount or a quantity; in the control); components/sales gains IssueInvoiceDialog.tsx (counted by
-    // EXPECTED_COUNTS['src/components/sales']).
+    // EXPECTED_COUNTS['src/components/sales']). Invoices F-2c: components/sales gains RecordPaymentDialog.tsx and
+    // ReversePaymentDialog.tsx (counted by EXPECTED_COUNTS['src/components/sales']; no quantity).
     expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts'].map((file) => expect.objectContaining({ file }))));
     expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 6);
     expect(quantityNumberViolations(files)).toEqual([]);
@@ -6019,6 +6023,9 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a: the draft order's header editor.
       'src/components/sales/OrderHeaderForm.tsx',
+      // Invoices F-2c: Record payment's and Reverse payment's dialogs (props only, no money).
+      'src/components/sales/RecordPaymentDialog.tsx',
+      'src/components/sales/ReversePaymentDialog.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
       // Invoices F-2a (R16-1 as proposed): the invoice reads.
