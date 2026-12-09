@@ -119,6 +119,19 @@ const MIRRORED = {
   'Fulfilment.lines[].inventory_item': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'inventory_item'],
   'Fulfilment.lines[].storage_location': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'storage_location'],
   FulfilmentCollection: ['FulfilmentCollection'],
+  // Invoices F-2a (f2-fe-lead-design.md D-14): the invoice (GetInvoice; ListInvoices' item) and its nested members, the
+  // register's collection, and the invoice page's lines (ListInvoiceLines' collection, its item and the item's members).
+  Invoice: ['Invoice'],
+  'Invoice.paid_by': ['Invoice', 'properties', 'paid_by'],
+  'Invoice.fulfilment': ['Invoice', 'properties', 'fulfilment'],
+  'Invoice.customer': ['Invoice', 'properties', 'customer'],
+  InvoiceCollection: ['InvoiceCollection'],
+  InvoiceLineCollection: ['InvoiceLineCollection'],
+  InvoiceLine: ['InvoiceLineCollection', 'properties', 'items', 'items'],
+  'InvoiceLine.fulfilment_line': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line'],
+  'InvoiceLine.fulfilment_line.sales_order_line': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'sales_order_line'],
+  'InvoiceLine.fulfilment_line.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'inventory_item'],
+  'InvoiceLine.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).

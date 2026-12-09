@@ -25,7 +25,9 @@ describe('the start page (C2-1)', () => {
   });
 
   it('some permission codes (none opening a built page) → the "not available yet" body', () => {
-    render(<StartPage permissionCodes={['invoice.view']} />);
+    // Invoices F-2a (test 7b) moved this fixture deliberately: /invoices is built, so invoice.view now opens a page;
+    // forecast.view (Overview, /overview) still opens none.
+    render(<StartPage permissionCodes={['forecast.view']} />);
     expect(screen.getByText(HAS_CODES)).toBeInTheDocument();
     expect(screen.queryByText(NO_CODES)).toBeNull();
   });
@@ -48,7 +50,8 @@ describe('the start page (C2-1)', () => {
       await Promise.resolve();
     });
     first.unmount();
-    render(<StartPage permissionCodes={['invoice.view']} />);
+    // Invoices F-2a (test 7b) moved this fixture deliberately: invoice.view opens /invoices; forecast.view opens no built page.
+    render(<StartPage permissionCodes={['forecast.view']} />);
     const h1 = screen.getByRole('heading', { level: 1, name: H1 });
     expect(h1).toHaveFocus();
     expect(h1).toHaveAttribute('tabindex', '-1');

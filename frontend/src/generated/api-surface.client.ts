@@ -403,6 +403,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['goods_receipt.view'],
     },
   },
+  GetInvoice: {
+    method: 'GET',
+    template: '/api/v1/invoices/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
   GetItem: {
     method: 'GET',
     template: '/api/v1/items/{id}',
@@ -541,6 +551,26 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['goods_receipt.view'],
+    },
+  },
+  ListInvoiceLines: {
+    method: 'GET',
+    template: '/api/v1/invoices/{id}/lines',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
+  ListInvoices: {
+    method: 'GET',
+    template: '/api/v1/invoices',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
     },
   },
   ListItems: {
@@ -1055,6 +1085,17 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'GoodsReceipt.lines[].purchase_order_line': ['id', 'line_number'],
   'GoodsReceipt.lines[].storage_location': ['code', 'id'],
   'GoodsReceipt.purchase_order': ['id', 'order_number'],
+  Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'status', 'total_amount'],
+  'Invoice.customer': ['code', 'id', 'name'],
+  'Invoice.fulfilment': ['fulfilment_number', 'id'],
+  'Invoice.paid_by': ['display_name', 'id'],
+  InvoiceCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  InvoiceLine: ['amount_billed', 'amount_credited', 'fulfilment_line', 'id', 'inventory_item', 'quantity_billed', 'quantity_credited', 'unit_price'],
+  'InvoiceLine.fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
+  'InvoiceLine.fulfilment_line.inventory_item': ['id', 'name', 'sku'],
+  'InvoiceLine.fulfilment_line.sales_order_line': ['id', 'line_number'],
+  'InvoiceLine.inventory_item': ['id', 'name', 'sku'],
+  InvoiceLineCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Item: ['archived_at', 'holds_stock', 'id', 'name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier', 'unit_of_measure_code'],
   'Item.CreateItemInput': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],
   'Item.UpdateItemInput.jsonMergePatch': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],

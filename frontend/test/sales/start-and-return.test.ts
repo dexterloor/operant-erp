@@ -43,7 +43,9 @@ describe('Shipments F-1a test 13′ — Shipments moves no default role\'s start
     purchasing_manager: '/purchase-orders',
     viewer: '/goods-receipts',
     sales_rep: '/items',
-    finance: null,
+    // Invoices F-2a (test 7′) moved this row deliberately: finance, which holds no earlier page's code, now starts on
+    // /invoices (its own test is below).
+    finance: '/invoices',
   };
   it('13′ the eight default roles start on the pages written here, with /fulfilments built', () => {
     expect(BUILT_PAGE_HREFS).toContain('/fulfilments');
@@ -55,6 +57,33 @@ describe('Shipments F-1a test 13′ — Shipments moves no default role\'s start
   });
   it('13′ a composed fulfilment.view-only seat starts on /fulfilments', () => {
     expect(startDestination(['fulfilment.view'])).toBe('/fulfilments');
+  });
+});
+
+// Invoices F-2a test 7′ (f2-fe-lead-design.md R-7; owner notice): building /invoices (Invoices, after Shipments in Sales) gives
+// finance a start page and moves no other default role's. The expected pages are written out, never derived, so a navigation
+// edit that puts Invoices before Purchase orders (say) turns the owner's row red.
+describe('Invoices F-2a test 7′ — finance starts on /invoices; no other default role moves', () => {
+  const START: Readonly<Record<string, string | null>> = {
+    owner: '/purchase-orders',
+    admin: '/purchase-orders',
+    warehouse_operator: '/purchase-orders',
+    buyer: '/purchase-orders',
+    purchasing_manager: '/purchase-orders',
+    viewer: '/goods-receipts',
+    sales_rep: '/items',
+    finance: '/invoices',
+  };
+  it('7′ the eight default roles start on the pages written here, with /invoices built; only finance differs from before it was built', () => {
+    expect(BUILT_PAGE_HREFS).toContain('/invoices');
+    const defaults = ROLES.filter((r) => r.is_system);
+    expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices');
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
+  });
+  it('7′ a composed invoice.view-only seat starts on /invoices', () => {
+    expect(startDestination(['invoice.view'])).toBe('/invoices');
   });
 });
 

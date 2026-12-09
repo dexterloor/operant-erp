@@ -16,7 +16,8 @@ const LIB = path.join(ROOT, 'src/lib');
 /** Loader files outside the `wired.ts` / `load.ts` names, each a deliberate entry. */
 // Shipments F-1a (f1-fe-lead-design.md D-8): the shipments reads live in lib/sales/shipments.ts, outside lib/sales/load.ts
 // (the pick surface).
-const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts'];
+// Invoices F-2a: lib/sales/invoices.ts (the register's and the invoice page's reads).
+const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts', 'src/lib/sales/invoices.ts'];
 
 function wiredFiles(): { file: string; source: string }[] {
   const out: { file: string; source: string }[] = [];

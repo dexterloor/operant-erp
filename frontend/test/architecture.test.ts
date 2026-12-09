@@ -426,7 +426,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-2 (L-1) added: lib/sales/orders.ts (the order list, the order and its lines: the money-carrying reads, apart).
   // Sales S-3 added no lib file (orders.ts and wired.ts grew).
   // Shipments F-1a (f1-fe-lead-design.md D-8) added: lib/sales/shipments.ts (the register's and shipment page's reads).
-  'src/lib': 94,
+  // Invoices F-2a (f2-fe-lead-design.md FA-6) added: lib/sales/invoices.ts (the invoice gate sets, reads and status key).
+  'src/lib': 95,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -504,7 +505,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-3 added no file: the create page's three choice loaders are in orders.ts, Create sales order in wired.ts.
   // Sales S-4a added no file: the save is in wired.ts, the lines-with-units read in orders.ts.
   // Shipments F-1a added: shipments.ts (ListFulfilments, GetFulfilment and the row map; a shipment surface, R15-3).
-  'src/lib/sales': 6,
+  // Invoices F-2a added: invoices.ts (ListInvoices, GetInvoice, ListInvoiceLines, the gate sets and the status key; money-free, R16-3).
+  'src/lib/sales': 7,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -610,7 +612,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Shipments F-1a added: app/(app)/fulfilments/{page,ShipmentsList,ShipmentStates}.tsx and
   // app/(app)/fulfilments/[id]/{page,ShipmentPage,not-found}.tsx, the goods-receipts twin's six (Shipments.module.css is not counted).
   // Shipments F-1b (test 40′) moved this pin: app/(app)/sales-orders/[id]/ShipmentsSection.tsx (the order page's Shipments section).
-  'src/app': 136,
+  // Invoices F-2a added: app/(app)/invoices/{page,InvoicesList,InvoiceStates}.tsx and app/(app)/invoices/[id]/{page,InvoicePage,not-found}.tsx
+  // (Invoices.module.css is not counted).
+  'src/app': 142,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2472,7 +2476,8 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // Customers C-2a (customers-plan.md Revision 0 §6.2, Revision 1c R1c-4): the three customer dirs, from the first commit that
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
 // Shipments F-1a (test 9): the shipments route dir (a shipment line's quantity is a served decimal).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments'] as const;
+// Invoices F-2a: the invoices route dir (an invoice line's quantities, prices and amounts are served decimals).
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices'] as const;
 // Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
@@ -2582,8 +2587,10 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // counted by EXPECTED_COUNTS['src/lib/sales']); the shipment page and the loaders are in the control.
     // Shipments F-0: the shared spoken-quantity component (+1, F-0 commit RED L-1). Shipments F-1b moved the sales-order route
     // dir's count: [id]/ShipmentsSection.tsx → 18 (served line counts only, never a quantity; in the control).
-    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 6 + 1);
+    // Invoices F-2a: the invoices route dir joins with its 6 files (lib/sales/invoices.ts is counted by
+    // EXPECTED_COUNTS['src/lib/sales']); the invoice page and the register are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 6 + 1 + 6);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2862,6 +2869,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   'sales-orders': 'sales',
   'pick-queue': 'sales',
   fulfilments: 'sales',
+  // Invoices F-2a (R16-1 as proposed): `invoices` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
+  invoices: 'sales',
   'components/sales': 'sales',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
@@ -5667,7 +5676,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
 // ---------------------------------------------------------------------------------------------------------------------
 
 // Shipments F-1a: + src/app/(app)/fulfilments (R14-1 [final RED L-5]: the slice that builds it edits this and GROUP_OF_FOLDER together).
-const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments'] as const;
+// Invoices F-2a (R16-1 as proposed): + src/app/(app)/invoices, edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
+const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices'] as const;
 const SALES_LIB_DIR = 'src/lib/sales';
 const SALES_COMPONENTS_DIR = 'src/components/sales';
 const SALES_API_FILE = 'src/lib/api/sales.ts';
@@ -5952,6 +5962,13 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
       'src/app/(app)/fulfilments/page.tsx',
+      // Invoices F-2a (R16-1 as proposed): the register and the invoice page.
+      'src/app/(app)/invoices/InvoiceStates.tsx',
+      'src/app/(app)/invoices/InvoicesList.tsx',
+      'src/app/(app)/invoices/[id]/InvoicePage.tsx',
+      'src/app/(app)/invoices/[id]/not-found.tsx',
+      'src/app/(app)/invoices/[id]/page.tsx',
+      'src/app/(app)/invoices/page.tsx',
       'src/app/(app)/pick-queue/PickQueueList.tsx',
       'src/app/(app)/pick-queue/PickQueueStates.tsx',
       'src/app/(app)/pick-queue/page.tsx',
@@ -5991,6 +6008,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/OrderHeaderForm.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
+      // Invoices F-2a (R16-1 as proposed): the invoice reads.
+      'src/lib/sales/invoices.ts',
       'src/lib/sales/load.ts',
       'src/lib/sales/orders.ts',
       'src/lib/sales/results.ts',
@@ -6667,5 +6686,93 @@ describe('architecture — BK-7: the margin side renders one row’s tag, never 
     // (12) an escaped spelling (tag-commit-red.md D5-L1): the raw text never names the field, but TypeScript reads the
     // string as `margin_side`, so the prefilter must not skip the file.
     expect(scan(plus({ file: 'src/lib/x.ts', source: "export const f = (p: { [k: string]: string }) => p['margin\\x5fside'];" }))).toEqual([`src/lib/x.ts:1: a string names ${MARGIN_SIDE}`]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Invoices F-2a (f2-fe-lead-design.md §9 tests 5, 8′, 8b; Revision 16 R16-1 and R16-3 as proposed, ARCH writes the final
+// wording). `src/app/(app)/invoices/` is a sales route folder (SALES_ROUTE_DIRS, GROUP_OF_FOLDER, R14-1's file list, above) and
+// forms no ROUTE_FAMILIES entry with `fulfilments/`. Every invoice amount renders through `renderMoney`; `lib/sales/invoices.ts`
+// never reaches the money helper. No invoice file names a pick-route token, so PICK_PIN does not move.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const INVOICES_ROUTE_DIR = 'src/app/(app)/invoices';
+const INVOICES_LIB_FILE = 'src/lib/sales/invoices.ts';
+/** The served invoice amounts (`Invoice`, `InvoiceLine`): each must reach the screen only as `renderMoney`'s first argument. */
+const INVOICE_AMOUNT_FIELD = /^(?:total_amount|amount_due|amount_credited|unit_price|amount_billed)$/;
+/** The one non-rendering use admitted: the zero test that decides whether a credit is shown (a condition, never a sum). */
+const AMOUNT_TESTS: readonly string[] = ['isZeroAmount'];
+
+/**
+ * Test 8′ (R16-3): in the invoices route files, every property access named like an invoice amount is the first argument of a
+ * `renderMoney(…)` call, or the argument of an admitted zero test. **Name-shaped**, so a destructured or renamed field
+ * (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
+ */
+function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files.filter((f) => under(f.file, INVOICES_ROUTE_DIR))) {
+    const visit = (node: ts.Node) => {
+      if (ts.isPropertyAccessExpression(node) && INVOICE_AMOUNT_FIELD.test(node.name.text)) {
+        const call = node.parent;
+        const callee = call !== undefined && ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? call.expression.text : null;
+        const ok = (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) || (callee !== null && AMOUNT_TESTS.includes(callee));
+        if (!ok) out.push(`${sf.file}: ${node.getText(node.getSourceFile())}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(parse(sf));
+  }
+  return out;
+}
+const moneyOnInvoiceLib = (files: readonly SourceFile[]) => files.filter((f) => f.file === INVOICES_LIB_FILE && reachableFrom(files, f).has(MONEY)).map((f) => f.file);
+
+describe('architecture — invoices F-2a: the family, the money scope and the pick-route tokens', () => {
+  it('5 — invoices/ is a sales route folder and a sales copy group, in no ROUTE_FAMILIES entry; each planted edge is red with its check', () => {
+    const real = walk('src');
+    expect(SALES_ROUTE_DIRS).toContain(INVOICES_ROUTE_DIR);
+    expect(GROUP_OF_FOLDER.invoices).toBe('sales');
+    expect(ROUTE_FAMILIES.some((family) => family.includes('invoices'))).toBe(false);
+    // Plant: an invoices file importing from purchase-orders/ (another family's route folder) is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/invoices/X.tsx', source: "import { PurchaseOrdersList } from '../purchase-orders/PurchaseOrdersList';" }]).map((v) => v.file)).toContain('src/app/(app)/invoices/X.tsx');
+    // Plant: invoices/ and fulfilments/ form no family, so importing the shipments list from invoices/ is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/invoices/Y.tsx', source: "import { shipmentColumns } from '../fulfilments/ShipmentsList';" }]).map((v) => v.file)).toContain('src/app/(app)/invoices/Y.tsx');
+    // Plants: another family's lib, the BFF client and another family's copy, each red with its own check.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/invoices/Z.tsx', source: "import { loadReceipts } from '@/lib/purchasing/load';" }]).map((v) => v.file)).toEqual(['src/app/(app)/invoices/Z.tsx']);
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/invoices/page.tsx', source: "import { apiFetch } from '@/lib/bff/server/apiClient';" }]).map((v) => v.file)).toEqual(['src/app/(app)/invoices/page.tsx']);
+    expect(copyViolations([{ file: 'src/app/(app)/invoices/W.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/app/(app)/invoices/W.tsx']);
+    // Green: the server transport, the invoice reads and the sales copy.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/invoices/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { loadInvoices } from '@/lib/sales/invoices';\nimport { INVOICES_LIST } from '@/copy/sales';" }])).toEqual([]);
+  });
+
+  it('8′ — every invoice amount in the invoices route files reaches the screen through renderMoney (name-shaped scan; positive control)', () => {
+    const real = walk('src');
+    const files = real.filter((f) => under(f.file, INVOICES_ROUTE_DIR));
+    expect(files.map((f) => f.file)).toEqual(expect.arrayContaining(['src/app/(app)/invoices/InvoicesList.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx']));
+    // Positive control: the real pages do render amounts through renderMoney (the scan reads real amount accesses).
+    expect(files.some((f) => /renderMoney\(\w+\.total_amount/.test(f.source))).toBe(true);
+    expect(rawInvoiceAmounts(real)).toEqual([]);
+    // Plant: a raw total in the page's JSX is red.
+    const page = real.find((f) => f.file === 'src/app/(app)/invoices/[id]/InvoicePage.tsx')!;
+    const planted = { file: page.file, source: page.source.replace('<dd>{renderMoney(invoice.total_amount, invoice.currency_code)}</dd>', '<dd>{invoice.total_amount}</dd>') };
+    expect(planted.source).not.toBe(page.source);
+    expect(rawInvoiceAmounts([...real.filter((f) => f.file !== page.file), planted])).toEqual(['src/app/(app)/invoices/[id]/InvoicePage.tsx: invoice.total_amount']);
+    // Plant: a register cell returning the served amount due as text is red (not JSX, still raw).
+    expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/X.tsx', source: 'export const cell = (i: { amount_due: string }) => i.amount_due;' }])).toEqual(['src/app/(app)/invoices/X.tsx: i.amount_due']);
+    // Green: renderMoney's first argument, and the admitted zero test.
+    expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/Ok.tsx', source: "import { renderMoney } from '@/lib/format/money';\nexport const a = (i: { unit_price: string; amount_credited: string }) => [renderMoney(i.unit_price, 'GBP'), isZeroAmount(i.amount_credited)];" }])).toEqual([]);
+  });
+
+  it('8b — lib/sales/invoices.ts never reaches lib/format/money; a planted import is red', () => {
+    const real = walk('src');
+    expect(real.some((f) => f.file === INVOICES_LIB_FILE)).toBe(true);
+    expect(moneyOnInvoiceLib(real)).toEqual([]);
+    const lib = real.find((f) => f.file === INVOICES_LIB_FILE)!;
+    expect(moneyOnInvoiceLib([...real.filter((f) => f.file !== lib.file), { file: lib.file, source: `${lib.source}\nimport { renderMoney } from '../format/money';` }])).toEqual([INVOICES_LIB_FILE]);
+  });
+
+  it('no invoice file names a pick-route token, so the pick pin does not move (§7)', () => {
+    const files = walk('src').filter((f) => under(f.file, INVOICES_ROUTE_DIR) || f.file === INVOICES_LIB_FILE);
+    expect(files.length).toBe(7);
+    expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
   });
 });

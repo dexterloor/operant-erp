@@ -103,8 +103,11 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
     // Shipments F-1a moved it again: Shipments (/fulfilments), after Orders to pick, joins for the default fulfilment.view
     // holders (owner, admin, warehouse_operator, sales_rep, viewer).
     const shipments = codes.includes('fulfilment.view') ? ['/fulfilments'] : [];
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, '/customers']]);
-    else if (pick.length + shipments.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments]]);
+    // Invoices F-2a moved it again: Invoices (/invoices), after Shipments, joins for the default invoice.view holders; finance,
+    // which holds no customer.view, now gets a Sales group holding Invoices alone.
+    const invoices = codes.includes('invoice.view') ? ['/invoices'] : [];
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, ...invoices, '/customers']]);
+    else if (pick.length + shipments.length + invoices.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments, ...invoices]]);
     else expect(sales).toBeUndefined();
   });
 });

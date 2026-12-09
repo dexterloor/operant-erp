@@ -1,7 +1,7 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
 // (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment; from Shipments F-1a also
 // GetFulfilment, and `FulfilmentCollection` for ListFulfilments), and from S-2 `SalesOrder` and
-// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), and from Invoices F-2a `Invoice` (GetInvoice; ListInvoices' item), `InvoiceCollection` (ListInvoices) and `InvoiceLineCollection` with its item (ListInvoiceLines), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
 // them (R14-4, PC-9). Sales S-2 reads the orders and their lines, which DO carry money (a total, a unit price), rendered
@@ -352,3 +352,73 @@ export const SALES_ORDER_RESTORE_REFUSAL = {
   lineKeyHeld: 'sales_order.line_retry_key_is_held_by_another_order',
   lineNumberTaken: 'sales_order.line_number_is_taken_on_this_order',
 } as const;
+
+// ---- Invoices F-2a: the invoices register and the read-only invoice page (f2-fe-lead-design.md D-14) ----
+
+/** `Invoice.fulfilment`: the shipment an invoice bills, by id and number. */
+export interface InvoiceShipmentReference {
+  id: string;
+  fulfilment_number: string;
+}
+
+/**
+ * An invoice (`Invoice`): `GetInvoice` and the item of `ListInvoices`. Amounts are decimal strings in `currency_code`, never
+ * computed on the client; `status` is served as a free string (`issued`, `overdue`, `paid`, `void` today), read only through
+ * `invoiceStatusKey()`. `paid_at` and `paid_by` are null until a payment is recorded. No sales order and no issuer are served.
+ */
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  status: string;
+  total_amount: string;
+  currency_code: string;
+  issued_at: string;
+  due_at: string;
+  paid_at: string | null;
+  /** Who recorded the payment, or null while unpaid. */
+  paid_by: SalesActorReference | null;
+  fulfilment: InvoiceShipmentReference;
+  customer: SalesCustomerReference;
+  amount_credited: string;
+  amount_due: string;
+  credited_in_full: boolean;
+}
+
+/** `ListInvoices`' answer: one page of invoices. */
+export interface InvoiceCollection {
+  items: Invoice[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+/** `InvoiceLine.fulfilment_line`: the shipment line billed, with its order line, item and shipped quantity. */
+export interface InvoiceShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+}
+
+/**
+ * One invoice line (`InvoiceLineCollection.items[]`, ListInvoiceLines). Quantities and amounts are decimal strings; no unit is
+ * served (BK-54), so a quantity is shown only beside the item's unit from `GetItem` (D-5).
+ */
+export interface InvoiceLine {
+  id: string;
+  fulfilment_line: InvoiceShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity_billed: string;
+  unit_price: string;
+  amount_billed: string;
+  quantity_credited: string;
+  amount_credited: string;
+}
+
+/** `ListInvoiceLines`' answer: every line of one invoice (bounded: the cursors are always null). */
+export interface InvoiceLineCollection {
+  items: InvoiceLine[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}

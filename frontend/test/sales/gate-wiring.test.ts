@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
@@ -449,5 +449,42 @@ describe('S-6b: DeleteSalesOrder is wired and gated on sales_order.delete alone 
     const copy = structuredClone(surface);
     copy.operations.DeleteSalesOrder!.permission.codes = ['sales_order.edit'];
     expect(deleteCodeDefects(copy)).toEqual(['DeleteSalesOrder: all_of:sales_order.edit']);
+  });
+});
+
+// Invoices F-2a test 2 (f2-fe-lead-design.md §9, §5.1): `viewerMay` throws on an operation the client projection does not
+// carry, so every operation a page or island under src/app names through a literal `viewerMay('…')` must be wired in
+// scripts/api-surface.client-ops.json in the same commit. The invoice pages name ListInvoices, GetInvoice, ListInvoiceLines
+// (through the gate constants), GetCustomer and GetItem. The limit: an operation named through a variable is not seen here
+// (the gate sets are checked by name below and in test/sales/invoices.test.ts).
+const CLIENT_OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
+const literalViewerMayOps = (sources: readonly string[]) => [...new Set(sources.flatMap((s) => [...s.matchAll(/\bviewerMay\(\s*'([A-Za-z]+)'/g)].map((m) => m[1]!)))].sort();
+const unwiredOf = (sources: readonly string[]) => literalViewerMayOps(sources).filter((op) => !CLIENT_OPS.includes(op));
+describe('Invoices F-2a test 2 — every operation a page names through viewerMay is wired', () => {
+  const appSources = (): string[] => {
+    const out: string[] = [];
+    const walkDir = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walkDir(p);
+        else if (/\.(ts|tsx)$/.test(name)) out.push(readFileSync(p, 'utf8'));
+      }
+    };
+    walkDir(join(__dirname, '../../src/app'));
+    return out;
+  };
+  it('no literal viewerMay operation under src/app is missing from client-ops; the invoice gates are wired', () => {
+    const sources = appSources();
+    // Positive control: the scan sees the invoice pages' own literal calls.
+    expect(literalViewerMayOps(sources)).toEqual(expect.arrayContaining(['GetCustomer', 'GetItem', 'ListFulfilments']));
+    expect(unwiredOf(sources)).toEqual([]);
+    for (const operation of ['ListInvoices', 'GetInvoice', 'ListInvoiceLines']) {
+      expect(isWired(operation), operation).toBe(true);
+      expect(gateCode(operation), operation).toBe('invoice.view');
+    }
+  });
+  it('plant: a page naming PayInvoice (unwired until F-2c) through viewerMay is red', () => {
+    expect(unwiredOf([...appSources(), "export const canPay = viewerMay('PayInvoice', codes);"])).toEqual(['PayInvoice']);
+    expect(isWired('PayInvoice')).toBe(false);
   });
 });

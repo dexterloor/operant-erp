@@ -19,6 +19,9 @@
 // fulfilments-wip/f1-ux-copy.md Revision 1 — FINAL (keys 68–70, 72, 73). On screen the thing is a shipment; the address stays
 // `/fulfilments`.
 // Shipments F-1b: the order page's Shipments section (SHIPMENTS_FOR_ORDER), from the same Revision 1 — FINAL (key 71).
+// Invoices F-2a: the invoices register (`/invoices`: INVOICE_STATUS, INVOICES_LIST, INVOICES_PAGING) and the read-only invoice
+// page (`/invoices/[id]`: INVOICE_PAGE), from fulfilments-wip/f2-ux-copy.md Revision 1 with its reconcile and final-check fixes
+// (keys 77–80). Money is rendered by the invoice pages through renderMoney; no string here holds an amount of its own.
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
@@ -858,4 +861,101 @@ export const SHIPMENTS_FOR_ORDER = {
   pager: { previous: 'Newer', next: 'Older' },
   liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, newest shipped ${first}, oldest ${last}.`),
   noMore: { heading: 'There are no more shipments for this order here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
+} as const;
+
+// ---- Invoices F-2a: the invoices register and the invoice page (f2-ux-copy.md Revision 1, RF-1…RF-7, UX-1…UX-4) ----
+
+/** Key 77: an invoice's status label · spoken, keyed by `invoiceStatusKey()` (D-13). `unknown` renders the served string. */
+export const INVOICE_STATUS: Readonly<Record<'unpaid' | 'overdue' | 'paid' | 'void' | 'credited', { label: string; spoken: string }>> = {
+  unpaid: { label: 'Not due yet', spoken: 'not due yet' },
+  overdue: { label: 'Overdue', spoken: 'overdue' },
+  paid: { label: 'Paid', spoken: 'paid' },
+  void: { label: 'Void', spoken: 'void' },
+  credited: { label: 'Credited in full', spoken: 'credited in full' },
+};
+/** A status key's label; `unknown` is the served status, as text (D-13: fail visible, never a guess). */
+export const invoiceStatusLabel = (key: string, served: string) => (key !== 'unknown' && Object.hasOwn(INVOICE_STATUS, key) ? INVOICE_STATUS[key as keyof typeof INVOICE_STATUS].label : served);
+
+/** Key 78 `shown`'s `{word}`, keyed by the served `?status=` segment. */
+const INVOICE_SEGMENT_WORDS: Readonly<Record<string, string>> = { unpaid: 'unpaid', paid: 'paid', credited: 'credited in full', void: 'void' };
+
+/** Key 78: `/invoices`. Money through renderMoney(amount, currency_code); dates DT-1 in cells. */
+export const INVOICES_LIST = {
+  heading: 'Invoices',
+  resourcePlural: 'invoices',
+  segmentsName: 'Status',
+  segmentLabels: { unpaid: 'Unpaid', paid: 'Paid', credited: 'Credited', void: 'Void' } as Readonly<Record<string, string>>,
+  captionDue: 'Earliest due first',
+  captionNumber: 'Lowest invoice number first',
+  invoice: 'Invoice',
+  customer: 'Customer',
+  status: 'Status',
+  issued: 'Issued',
+  due: 'Due',
+  paid: 'Paid',
+  total: 'Total',
+  credited: 'Credited',
+  amountDue: 'Amount due',
+  rowLinkName: (number: string, code: string, name: string) => `${number}, ${code} — ${name}`,
+  searchFor: 'Search by invoice number',
+  searchPlaceholder: 'Invoice number, e.g. INV-000123',
+  searched: (q: string) => (q !== '' ? ` Invoice number starts with “${q}”.` : ''),
+  /** `segment` is one of unpaid · paid · credited · void (R1-1: its word is unpaid · paid · credited in full · void); never called with 0. */
+  shown: (n: number, q: string, segment: string) =>
+    `${n} ${Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment] : segment} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No invoice number starts with “${q}”.`,
+  searchBody: 'Invoice numbers start with INV-.',
+  clearSearch: 'Clear search',
+  noneYet: "No invoices issued yet. An invoice appears here when one is issued from a shipment's page.",
+  noneYetShipments: 'Go to shipments',
+  noneYetPassive: "Invoices are issued from a shipment's page.",
+  emptyUnpaid: 'Nothing is waiting to be paid.',
+  emptyPaid: 'No invoices are marked paid.',
+  emptyCredited: 'No invoices have been credited in full.',
+  emptyVoid: 'No invoices have been voided.',
+  loadFailed: "The list of invoices couldn't be loaded.",
+} as const;
+
+/** Key 79: the register's pager. Ordered by a date or a number, so Previous · Next. */
+export const INVOICES_PAGING = {
+  previous: 'Previous',
+  next: 'Next',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 invoice shown, ${first}.` : `${n} invoices shown, ${first} to ${last}.`),
+  noMoreHeading: 'There are no more invoices here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 80: `/invoices/[id]`, read-only (IA L-5a). `{due}` is DT-3's date and time. */
+export const INVOICE_PAGE = {
+  title: (number: string) => number,
+  customer: 'Customer',
+  shipment: 'Shipment',
+  issued: 'Issued',
+  due: 'Due',
+  total: 'Total',
+  credited: 'Credited',
+  amountDue: 'Amount due',
+  paid: 'Paid',
+  recordedBy: 'Recorded by',
+  readOnlyNote: "An invoice can't be changed or deleted.",
+  noteUnpaid: (due: string) => `Not paid yet. It's due ${due}.`,
+  noteOverdue: (due: string) => `Not paid, and overdue: it was due ${due}.`,
+  notePartlyCredited: (credited: string) => `${credited} of it has been credited, so less is now due.`,
+  noteCredited: "It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.",
+  notePaid: (date: string, name: string) => `Marked paid on ${date} by ${name}.`,
+  /** Only for a `VoidInvoice` holder (R1-1): rendered from F-2d, when Void is wired; F-2a shows it to no one. */
+  notePaidNoVoid: "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.",
+  noteVoid: "This invoice was voided. It no longer bills anything, and its number isn't used again.",
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Quantity',
+  unitPrice: (currency: string) => `Unit price (${currency})`,
+  amount: 'Amount',
+  creditedQuantity: 'Credited',
+  creditedAmount: 'Credited amount',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  linesLoadFailed: "This invoice's lines couldn't be loaded.",
 } as const;

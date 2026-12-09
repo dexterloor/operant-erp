@@ -177,7 +177,8 @@ describe('built pages only (b3b-followup C-3, F-1)', () => {
   it('codes that open no built page: no navigation landmark in the sidebar or the rail (brand kept), and no menu button', () => {
     // Sales S-2 moved this fixture deliberately: /sales-orders is built, so sales_order.view now opens a page.
     // F-1a moved it again: /fulfilments is built, so fulfilment.view now opens a page; /overview and /invoices are not.
-    const codes = ['forecast.view', 'invoice.view'];
+    // Invoices F-2a (test 7b) moved it again: /invoices is built, so invoice.view now opens a page; /overview is not.
+    const codes = ['forecast.view'];
     const a = render(<Sidebar permissionCodes={codes} currentPath="/" />);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(a.container.querySelector('[aria-hidden="true"]')).not.toBeNull();
