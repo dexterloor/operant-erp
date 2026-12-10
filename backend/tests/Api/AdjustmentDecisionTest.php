@@ -216,14 +216,25 @@ final class AdjustmentDecisionTest extends PurchaseOrderTestCase
         }, $this->auditRowsOf(AuditEvent::CREDIT_NOTE_RETURN_DECIDED)), 'Ids-only metadata, keys exactly these (jsonb orders them).');
         self::assertSame('credit_note', AuditEvent::SUBJECT_TYPES[AuditEvent::CREDIT_NOTE_RETURN_DECIDED], 'SEC F-S1: never the return.');
 
+        // BK-58 (T-5): finance, an `invoice.view` holder, is served `quantity_creditable` on every line.
+        $this->send('GET', '/sales-returns/'.$r);
+        foreach ($this->json()['lines'] as $financeLine) {
+            self::assertArrayHasKey('quantity_creditable', $financeLine, 'An invoice.view holder is not served quantity_creditable.');
+        }
+
         // `warehouse_operator`: sales_return.view, no invoice.view — every decision member ABSENT, filters refused.
         $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
         $this->send('GET', '/sales-returns/'.$r);
         self::assertArrayNotHasKey('adjustment_decision_owed', $this->json());
         self::assertArrayNotHasKey('quantity_covered_by_adjustment', $this->json()['lines'][0]);
         self::assertArrayNotHasKey('adjustment_decisions', $this->json()['lines'][0]);
+        // BK-58 (`SEC` S-6, `bk57-sec.md` E-4): the remainder would yield the adjustment cover by subtraction.
+        self::assertArrayNotHasKey('quantity_creditable', $this->json()['lines'][0], 'GetSalesReturn served quantity_creditable without invoice.view.');
+        $this->send('GET', '/sales-returns');
+        self::assertArrayNotHasKey('quantity_creditable', $this->json()['items'][0]['lines'][0], 'ListSalesReturns served quantity_creditable without invoice.view.');
         $this->returnOf($i, [[0, '1']]);
         self::assertArrayNotHasKey('adjustment_decisions', $this->json()['lines'][0], 'FR-13: the warehouse\'s own CreateSalesReturn 201 leaked a decision member.');
+        self::assertArrayNotHasKey('quantity_creditable', $this->json()['lines'][0], 'FR-13: the warehouse\'s own CreateSalesReturn 201 leaked quantity_creditable.');
         self::assertArrayNotHasKey('adjustment_decision_owed', $this->json());
         foreach (['adjustment_decided=same', 'adjustment_decision_owed=true', 'adjustment_decided=same&decided_since=2026-01-01T00:00:00Z'] as $query) {
             $this->send('GET', '/sales-returns?'.$query);

@@ -48,9 +48,11 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
         'reason', 'recorded_by', 'returned_at', 'sales_return_number',
     ];
 
-    // `SEC`'s §1.3 amendment (2026-10-01, on the R2 builder's stop-and-ask): option (1), the line carries its `id`.
+    // `SEC`'s §1.3 amendment (2026-10-01, on the R2 builder's stop-and-ask): option (1), the line carries its `id`. BK-57
+    // adds the item's unit (PC-9's ninth exception).
+    // Exact, so a leaked `quantity_creditable` or decision member is red here too (`SEC` S-6; the caller holds no `invoice.view`).
     private const RETURN_LINE_KEYS = [
-        'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_credited', 'storage_location',
+        'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_credited', 'storage_location', 'unit_of_measure_code',
     ];
 
     #[Test]
@@ -106,6 +108,8 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
             ],
             'inventory_item' => $s['items'][0],
             'quantity' => '1.500000',
+            // BK-57: the item's unit; `TenancyTestCase::seedItem()` (through `shipped()`) seeds `EA`.
+            'unit_of_measure_code' => 'EA',
             'storage_location' => ['id' => $quarantine, 'code' => 'Q-01'],
             'quantity_credited' => '0.000000',
         ]], $body['lines']);

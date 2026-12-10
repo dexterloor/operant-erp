@@ -23,10 +23,11 @@ use Symfony\Component\Uid\Uuid;
  *   - its stamp is that invoice, or a VOID invoice of the same fulfilment (the reissue after an uncredited void), or
  *     NULL with `deducts = false` (Q-L (a′): a pre-invoice return nobody may deduct);
  *   - and some line would credit a positive amount, priced by `IssueCreditNote`'s own telescope (design §4.4 step 8b):
- *     `round((C + r) × p, 4) − round(C × p, 4) > 0`, with `r = min(returned − credited on this return line,
- *     billed − C)`, `C` = credited on the SHIPPED line, `p = unit_price > 0`, `billed = shipped −
- *     returned_before_issue` (the deducting returns of that shipped line). "Creditable" and "a credit would be
- *     positive" therefore can never disagree, and no return is creditable against an invoice credited in full.
+ *     `round((C + r) × p, 4) − round(C × p, 4) > 0`, with `r = the smaller of (returned − credited on this return
+ *     line − recorded as already credited) and (billed − C) — the served quantity_creditable (BK-58)`, `C` = credited
+ *     on the SHIPPED line, `p = unit_price > 0`, `billed = shipped − returned_before_issue` (the deducting returns of
+ *     that shipped line). "Creditable" and "a credit would be positive" therefore can never disagree, and no return is
+ *     creditable against an invoice credited in full.
  * It is **creditable** when it owes a credit AND the live invoice is not `paid` (`RED-3` N-3; Q-E: a paid invoice
  * cannot be credited yet); it is **blocked by payment** when it owes a credit AND the live invoice IS `paid`.
  * `credit_target` (the invoice a credit must be issued against) is the live invoice exactly when creditable, computed
@@ -48,6 +49,16 @@ use Symfony\Component\Uid\Uuid;
  * exception states the four bounded facts a `sales_return.view` holder without `invoice.view` can infer from it and
  * from `creditable` membership. `credit_blocked_by_payment` — the field that NAMES payment as the cause — is served
  * only to an `invoice.view` holder and is ABSENT otherwise (`RED-4` M4-1).
+ *
+ * **`quantity_creditable` (BK-58, `docs/session13/bk57-bk58-design.md` Revision 1).** Each return line serves what
+ * `IssueCreditNote` takes for it now: the room ({@see self::creditTerms()}, written once per line) when the return is a
+ * credit's to settle against a live, unpaid invoice and the line credits a positive amount at that room, else `0.000000`.
+ * The predicate's line arm and the served column read the SAME lateral and the same `lineCreditsMoney()`, so there is one
+ * spelling of the room. Within one statement's snapshot, `creditable` is true exactly when some line serves
+ * `quantity_creditable > 0`. The header and the lines are two statements under READ COMMITTED, so a credit or decision
+ * committed between them can split one read in either direction; the next read agrees (RED L-1). Served only to an
+ * `invoice.view` holder, and absent otherwise (`SEC` S-6): the lines statement carries the column only for such a caller,
+ * and ONE boolean, computed once per read, gates it with the decision members (`SEC` C-1).
  */
 final readonly class SalesReturnReader
 {
@@ -94,9 +105,22 @@ final readonly class SalesReturnReader
             return null;
         }
 
-        $lines = $connection->fetchAllAssociative(self::linesSql().' WHERE srl.sales_return_id = ?::uuid'.self::LINES_ORDER, [$id]);
+        // `SEC` C-1: one boolean for every invoice.view-only member of this read (decisions, cover, the creditable quantity).
+        $invoiceReader = $this->invoiceReader();
+        $lines = $connection->fetchAllAssociative(self::linesSql($invoiceReader).' WHERE srl.sales_return_id = ?::uuid'.self::LINES_ORDER, [$id]);
 
-        return $this->view($row, $lines, $this->decisionsByLine($em, $lines));
+        return $this->view($row, $lines, $this->decisionsByLine($em, $lines, $invoiceReader), $invoiceReader);
+    }
+
+    /**
+     * Whether the caller holds `invoice.view` — the ONE source of the boolean each read computes once and passes to
+     * `linesSql()`, `decisionsByLine()` and `view()` (`SEC` C-1, `docs/session13/bk57-sec.md` §3). Every member withheld
+     * from a non-holder (`credit_blocked_by_payment`, `adjustment_decision_owed`, the decision members and
+     * `quantity_creditable`) keys on it; a second `holds()` call would be a second test of one fact.
+     */
+    private function invoiceReader(): bool
+    {
+        return $this->identities->authenticated()->holds('invoice.view');
     }
 
     /**
@@ -107,9 +131,9 @@ final readonly class SalesReturnReader
      *
      * @return array<string, list<AdjustmentDecisionView>>|null
      */
-    private function decisionsByLine(EntityManagerInterface $em, array $lines): ?array
+    private function decisionsByLine(EntityManagerInterface $em, array $lines, bool $invoiceReader): ?array
     {
-        if (!$this->identities->authenticated()->holds('invoice.view')) {
+        if (!$invoiceReader) {
             return null;
         }
         $byLine = [];
@@ -148,6 +172,8 @@ final readonly class SalesReturnReader
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): SalesReturnPage {
             $connection = $em->getConnection();
+            // `SEC` C-1: one boolean for every invoice.view-only member of this read.
+            $invoiceReader = $this->invoiceReader();
             // One statement, `GetSalesReturn`'s header, with the filters in its own WHERE: the derived ones are the very
             // expressions the SELECT list serves (`creditable()`, `blockedByPayment()`), never a second copy.
             $where = [];
@@ -206,14 +232,14 @@ final readonly class SalesReturnReader
             $allLines = [];
             if ([] !== $rows) {
                 foreach ($connection->fetchAllAssociative(
-                    self::linesSql().' WHERE srl.sales_return_id = ANY (?::uuid[])'.self::LINES_ORDER,
+                    self::linesSql($invoiceReader).' WHERE srl.sales_return_id = ANY (?::uuid[])'.self::LINES_ORDER,
                     ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
                 ) as $line) {
                     $linesByReturn[(string) $line['sales_return_id']][] = $line;
                     $allLines[] = $line;
                 }
             }
-            $decisions = $this->decisionsByLine($em, $allLines);
+            $decisions = $this->decisionsByLine($em, $allLines, $invoiceReader);
 
             $next = $previous = null;
             if ([] !== $rows) {
@@ -226,7 +252,7 @@ final readonly class SalesReturnReader
             }
 
             return new SalesReturnPage(
-                items: array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions), $rows),
+                items: array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions, $invoiceReader), $rows),
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
@@ -285,19 +311,51 @@ final readonly class SalesReturnReader
                       FROM sales_return_line rl
                       JOIN fulfilment_line rfl ON rfl.tenant_id = rl.tenant_id AND rfl.id = rl.fulfilment_line_id
                       JOIN sales_order_line rsol ON rsol.tenant_id = rfl.tenant_id AND rsol.id = rfl.sales_order_line_id
+                      %1$s
                      WHERE rl.tenant_id = r.tenant_id AND rl.sales_return_id = r.id
-                       AND rsol.unit_price > 0
-                       AND LEAST(%1$s, %2$s - %4$s) > 0
-                       AND round((%4$s + LEAST(%1$s, %2$s - %4$s)) * rsol.unit_price, 4)
-                           - round(%4$s * rsol.unit_price, 4) > 0
+                       AND %2$s
                 )
             )
             SQL,
-            self::openOnReturnLine('rl'),
-            self::billed('rfl'),
+            self::creditTerms('rl', 'rfl', 'live', 'crt'),
+            self::lineCreditsMoney('rsol', 'crt'),
             self::stampedForCredit(),
-            self::creditedOnFulfilmentLine('rfl', 'live'),
         );
+    }
+
+    /**
+     * The credit terms of return line `$rl` on shipped line `$fl` against invoice `$live`, written ONCE per line (BK-58,
+     * RED M-4; the planner may still evaluate each use — X-1 measures): a one-row lateral with `open_on_line`
+     * (openOnReturnLine), `billed` (billed) and `credited` (C, every credit on the shipped line on that invoice). Correlates
+     * on the aliases given; binds no placeholder.
+     */
+    public static function creditTerms(string $rl, string $fl, string $live, string $alias): string
+    {
+        return \sprintf('CROSS JOIN LATERAL (SELECT %1$s::numeric(19,6) AS open_on_line, %2$s::numeric(19,6) AS billed, %3$s::numeric(19,6) AS credited) %4$s',
+            self::openOnReturnLine($rl), self::billed($fl), self::creditedOnFulfilmentLine($fl, $live), $alias);
+    }
+
+    /** The room: the smaller of what is open on the return line and what the shipped line billed less every credit on it. */
+    private static function room(string $t): string
+    {
+        return \sprintf('LEAST(%1$s.open_on_line, %1$s.billed - %1$s.credited)', $t);
+    }
+
+    /** The line arm: a positive price, positive room, and a positive telescoped amount at that room (design §4.4 8b). */
+    private static function lineCreditsMoney(string $sol, string $t): string
+    {
+        return \sprintf('(%1$s.unit_price > 0 AND %2$s > 0 AND round((%3$s.credited + %2$s) * %1$s.unit_price, 4) - round(%3$s.credited * %1$s.unit_price, 4) > 0)',
+            $sol, self::room($t), $t);
+    }
+
+    /**
+     * `quantity_creditable` (BK-58): the room when the return is a credit's to settle against a live, unpaid invoice and the
+     * line credits money, else 0, at scale 6. Needs `r`, `live`, `$sol` and the `creditTerms` lateral `$t` in scope.
+     */
+    public static function quantityCreditable(string $sol, string $t): string
+    {
+        return \sprintf("(CASE WHEN live.id IS NOT NULL AND live.status <> '%s' AND %s AND %s THEN %s ELSE 0 END)::numeric(19,6)",
+            Invoice::STATUS_PAID, self::stampedForCredit(), self::lineCreditsMoney($sol, $t), self::room($t));
     }
 
     /**
@@ -663,21 +721,37 @@ final readonly class SalesReturnReader
             SQL, self::live('hsd', 'hsdx'), $since ? ' AND hsd.created_at >= ?::timestamptz' : '');
     }
 
-    private static function linesSql(): string
+    /**
+     * The lines statement. For an `invoice.view` holder (`$invoiceReader`, the read's ONE boolean, `SEC` C-1) it also
+     * joins the return and the fulfilment's live invoice and serves `quantity_creditable` through {@see self::creditTerms()};
+     * for anyone else the column is not in the statement at all (`SEC` S-6, defence in depth beside `view()`).
+     */
+    private static function linesSql(bool $invoiceReader): string
     {
         return \sprintf(<<<'SQL'
         SELECT srl.id, srl.sales_return_id, srl.quantity, %1$s AS quantity_credited, %2$s AS quantity_covered_by_adjustment,
                fl.id AS fulfilment_line_id, sol.id AS sales_order_line_id, sol.line_number,
                i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+               i.unit_of_measure_code AS inventory_item_unit_of_measure_code,
                fsl.id AS shipped_from_id, fsl.code AS shipped_from_code,
-               sl.id AS storage_location_id, sl.code AS storage_location_code
+               sl.id AS storage_location_id, sl.code AS storage_location_code%3$s
           FROM sales_return_line srl
           JOIN fulfilment_line fl ON fl.tenant_id = srl.tenant_id AND fl.id = srl.fulfilment_line_id
           JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
           JOIN inventory_item i ON i.tenant_id = sol.tenant_id AND i.id = sol.inventory_item_id
           JOIN storage_location fsl ON fsl.tenant_id = fl.tenant_id AND fsl.id = fl.storage_location_id
-          JOIN storage_location sl ON sl.tenant_id = srl.tenant_id AND sl.id = srl.storage_location_id
-        SQL, self::creditedOnReturnLine('srl'), self::sameOnReturnLine('srl'));
+          JOIN storage_location sl ON sl.tenant_id = srl.tenant_id AND sl.id = srl.storage_location_id%4$s
+        SQL,
+            self::creditedOnReturnLine('srl'),
+            self::sameOnReturnLine('srl'),
+            $invoiceReader ? ",\n               ".self::quantityCreditable('sol', 'lt').' AS quantity_creditable' : '',
+            $invoiceReader ? \sprintf(<<<'SQL'
+
+          JOIN sales_return r ON r.tenant_id = srl.tenant_id AND r.id = srl.sales_return_id
+          LEFT JOIN invoice live ON live.tenant_id = r.tenant_id AND live.fulfilment_id = r.fulfilment_id AND live.status <> '%s'
+          %s
+        SQL, Invoice::STATUS_VOID, self::creditTerms('srl', 'fl', 'live', 'lt')) : '',
+        );
     }
 
     private const LINES_ORDER = ' ORDER BY sol.line_number, fl.storage_location_id, srl.id';
@@ -686,11 +760,11 @@ final readonly class SalesReturnReader
      * @param array<string, mixed>                               $row
      * @param list<array<string, mixed>>                         $lines
      * @param array<string, list<AdjustmentDecisionView>>|null   $decisions null: the caller lacks `invoice.view`
+     * @param bool                                               $invoiceReader the read's ONE `invoice.view` boolean (`SEC` C-1)
      */
-    private function view(array $row, array $lines, ?array $decisions): SalesReturnView
+    private function view(array $row, array $lines, ?array $decisions, bool $invoiceReader): SalesReturnView
     {
         $creditable = (bool) $row['creditable'];
-        $invoiceReader = null !== $decisions;
 
         return new SalesReturnView(
             id: (string) $row['id'],
@@ -713,14 +787,17 @@ final readonly class SalesReturnReader
                 ),
                 inventoryItem: new SalesItemRef((string) $line['inventory_item_id'], (string) $line['inventory_item_sku'], (string) $line['inventory_item_name']),
                 quantity: (string) $line['quantity'],
+                unitOfMeasureCode: (string) $line['inventory_item_unit_of_measure_code'],
                 storageLocation: new SalesLocationRef((string) $line['storage_location_id'], (string) $line['storage_location_code']),
                 quantityCredited: (string) $line['quantity_credited'],
                 // G-29 / G-30 part 3 (M-4): decision members are an `invoice.view` holder's alone, absent otherwise.
                 quantityCoveredByAdjustment: $invoiceReader ? (string) $line['quantity_covered_by_adjustment'] : null,
                 adjustmentDecisions: $invoiceReader ? ($decisions[(string) $line['id']] ?? []) : null,
+                // BK-58 (`SEC` S-6): the creditable quantity is an `invoice.view` holder's alone, absent otherwise.
+                quantityCreditable: $invoiceReader ? (string) $line['quantity_creditable'] : null,
             ), $lines),
             // M4-1: the field that names payment as the cause is an `invoice.view` holder's alone.
-            creditBlockedByPayment: $this->identities->authenticated()->holds('invoice.view') ? (bool) $row['credit_blocked_by_payment'] : null,
+            creditBlockedByPayment: $invoiceReader ? (bool) $row['credit_blocked_by_payment'] : null,
             adjustmentDecisionOwed: $invoiceReader ? (bool) $row['adjustment_decision_owed'] : null,
         );
     }

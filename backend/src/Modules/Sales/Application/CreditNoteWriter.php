@@ -51,7 +51,8 @@ use Symfony\Component\Uid\Uuid;
  *      `credit_note.return_is_against_this_invoice`. Each line names a shipped line of the invoice's fulfilment
  *      (V2-S-9) that the return returned, else 422.
  *   7. Bounds per shipped line, under the lock: `credited(l) + q ≤ billed(l)` → 409 `credit_note.quantity_within_billed`;
- *      `q ≤ returned on that return line − credited against it` → 409 `credit_note.quantity_within_returned` (V2-S-9).
+ *      `q ≤ returned on that return line − credited against it − recorded as already credited (sameOnReturnLine)` → 409
+ *      `credit_note.quantity_within_returned` (V2-S-9).
  *      `billed` and both credited terms are `SalesReturnReader`'s own expressions — one copy each.
  *   7a. **The recomputation must equal what was billed** (RED M-7): `Σ round(billed(l) × p, 4)` over every shipped line
  *      equals `invoice.total_amount`, else refused 500-class and NEVER credited — the issue formula changed, or the

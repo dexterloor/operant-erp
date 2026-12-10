@@ -26,6 +26,12 @@ final readonly class CreditNoteLineView
         #[SerializedName('inventory_item')]
         public SalesItemRef $inventoryItem,
         public string $quantity,
+        /**
+         * The item's unit, the unit `quantity` is in; one of `UnitsOfMeasure::CODES`, never null (BK-57; PC-9's ninth
+         * exception). Not a member of `inventory_item`.
+         */
+        #[SerializedName('unit_of_measure_code')]
+        public string $unitOfMeasureCode,
         public string $amount,
         /**
          * G-29 / G-30 part 3 (design §5, H-1 fix 2): on an ADJUSTMENT's line, every decision recorded about a return line
