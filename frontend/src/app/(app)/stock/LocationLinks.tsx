@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { STOCK_SCOPE } from '@/copy/stock';
-import { kindLabel } from '@/copy/warehouses';
+import { locationKindLabel } from '@/copy/kinds';
 import listStyles from '../Lists.module.css';
 import styles from './Stock.module.css';
 
@@ -43,7 +43,7 @@ export function LocationLinks({ links }: { links: readonly LocationLink[] }) {
           {shown.map((l) => (
             <li key={l.id}>
               <Link className={styles.choice} href={l.href}>
-                {STOCK_SCOPE.locationOption(l.code, kindLabel(l.kind))}
+                {STOCK_SCOPE.locationOption(l.code, locationKindLabel(l.kind))}
               </Link>
             </li>
           ))}

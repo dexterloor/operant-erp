@@ -2,7 +2,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KIND_LABELS, kindLabel } from '@/copy/warehouses';
+import { LOCATION_KIND_LABELS, locationKindLabel } from '@/copy/kinds';
+import { KIND_HINTS } from '@/copy/warehouses';
 import { wireEnum } from '@/lib/bff/surface';
 
 // Revision 7 A-21 (as narrowed by Revision 3 R3-9): the location kinds and the rule that the client never decides
@@ -10,7 +11,9 @@ import { wireEnum } from '@/lib/bff/surface';
 //
 // §2 step 4.5 (BK-19's consuming commit): the parity check reads the SERVED enum through the one contract reader
 // (`wireEnum`, G-2), so the temporary list and the direct `contracts/openapi.json` read of step 4.4 (its X-1) are deleted.
-// `KIND_LABELS`' keys are now the only frontend copy of the kinds, and this test holds them equal to the server's.
+// `KIND_LABELS`' keys are now the only frontend copy of the kinds, and this test holds them equal to the server's. Revision 17
+// R17-7 (F-3b): the labels moved to the family-free `copy/kinds.ts` as `LOCATION_KIND_LABELS`; the hints stay in
+// `copy/warehouses.ts` as `KIND_HINTS`, whose keys must be served kinds.
 const SERVED_KINDS = wireEnum('StorageLocation', 'kind');
 const CREATE_INPUT = 'StorageLocation.CreateStorageLocationInput';
 const UPDATE_INPUT = 'StorageLocation.UpdateStorageLocationInput.jsonMergePatch';
@@ -20,18 +23,23 @@ const FRONTEND = path.resolve(__dirname, '../..');
 /** The parity rule, over any label map (so the planted control runs the same code). */
 const keysMatch = (labels: Readonly<Record<string, unknown>>, kinds: readonly string[]) => JSON.stringify(Object.keys(labels)) === JSON.stringify([...kinds]);
 
-describe('A-21 — KIND_LABELS against the served kinds (wireEnum, from step 4.5)', () => {
-  it('KIND_LABELS keys equal wireEnum("StorageLocation", "kind"), in served order', () => {
+describe('A-21 — LOCATION_KIND_LABELS against the served kinds (wireEnum, from step 4.5)', () => {
+  it('LOCATION_KIND_LABELS keys equal wireEnum("StorageLocation", "kind"), in served order', () => {
     expect(SERVED_KINDS.length).toBeGreaterThan(0);
-    expect(Object.keys(KIND_LABELS)).toEqual(SERVED_KINDS);
+    expect(Object.keys(LOCATION_KIND_LABELS)).toEqual(SERVED_KINDS);
+  });
+
+  it('R17-7: every KIND_HINTS key is a served kind (kind-dependent copy is chosen through an entry)', () => {
+    expect(Object.keys(KIND_HINTS).length).toBeGreaterThan(0);
+    for (const k of Object.keys(KIND_HINTS)) expect(SERVED_KINDS).toContain(k);
   });
 
   it('planted control: an extra key, a missing key or a reordering is red', () => {
-    expect(keysMatch(KIND_LABELS, SERVED_KINDS)).toBe(true);
-    expect(keysMatch({ ...KIND_LABELS, pallet: { label: 'Pallet' } }, SERVED_KINDS)).toBe(false);
-    const missing = Object.fromEntries(Object.entries(KIND_LABELS).filter(([k]) => k !== SERVED_KINDS[0]));
+    expect(keysMatch(LOCATION_KIND_LABELS, SERVED_KINDS)).toBe(true);
+    expect(keysMatch({ ...LOCATION_KIND_LABELS, pallet: { label: 'Pallet' } }, SERVED_KINDS)).toBe(false);
+    const missing = Object.fromEntries(Object.entries(LOCATION_KIND_LABELS).filter(([k]) => k !== SERVED_KINDS[0]));
     expect(keysMatch(missing, SERVED_KINDS)).toBe(false);
-    const reordered = Object.fromEntries([...Object.entries(KIND_LABELS)].reverse());
+    const reordered = Object.fromEntries([...Object.entries(LOCATION_KIND_LABELS)].reverse());
     expect(keysMatch(reordered, SERVED_KINDS)).toBe(false);
   });
 
@@ -45,8 +53,8 @@ describe('A-21 — KIND_LABELS against the served kinds (wireEnum, from step 4.5
   });
 
   it('a served value with no entry renders as sent (B-5); a known one renders its label', () => {
-    expect(kindLabel(SERVED_KINDS[SERVED_KINDS.length - 1]!)).toBe(KIND_LABELS[SERVED_KINDS[SERVED_KINDS.length - 1]!]!.label);
-    expect(kindLabel('pallet')).toBe('pallet');
+    expect(locationKindLabel(SERVED_KINDS[SERVED_KINDS.length - 1]!)).toBe(LOCATION_KIND_LABELS[SERVED_KINDS[SERVED_KINDS.length - 1]!]!.label);
+    expect(locationKindLabel('pallet')).toBe('pallet');
   });
 });
 
@@ -82,7 +90,7 @@ function walk(dir: string): SourceFile[] {
 
 const literal = new RegExp(`(['"\`])(${SERVED_KINDS.join('|')})\\1`);
 /** RED L-4: a kind named through the label map (`KIND_LABELS.quarantine`, `KIND_LABELS['bin']`) decides from a kind with no quoted literal. A dynamic `KIND_LABELS[l.kind]` stays allowed. */
-const viaLabels = new RegExp(`\\bKIND_LABELS\\s*(?:\\.\\s*|\\[\\s*['"\`])(${SERVED_KINDS.join('|')})\\b`);
+const viaLabels = new RegExp(`\\b(?:KIND_LABELS|LOCATION_KIND_LABELS|KIND_HINTS)\\s*(?:\\.\\s*|\\[\\s*['"\`])(${SERVED_KINDS.join('|')})\\b`);
 /** Files in the scanned dirs (fixtures excluded) holding a kind value as a quoted literal. */
 const kindLiteralViolations = (files: readonly SourceFile[]) =>
   files.filter((f) => SCANNED.some((d) => f.file.startsWith(`${d}/`)) && !f.file.startsWith(EXCLUDED) && !EXEMPT.includes(f.file) && (literal.test(f.source) || viaLabels.test(f.source))).map((f) => f.file);
@@ -122,6 +130,10 @@ describe('A-21 — the kind-literal scan (holds from step 4.4)', () => {
     expect(kindLiteralViolations([plant('src/app/x.tsx', 'if (KIND_LABELS[k] === KIND_LABELS.quarantine) x();')])).toEqual(['src/app/x.tsx']);
     expect(kindLiteralViolations([plant('src/app/y.tsx', "const q = KIND_LABELS['bin'];")])).toEqual(['src/app/y.tsx']);
     expect(kindLiteralViolations([plant('src/app/z.tsx', 'const label = KIND_LABELS[l.kind]?.label;')])).toEqual([]);
+    // R17-7: the moved names are read the same way.
+    expect(kindLiteralViolations([plant('src/app/w.tsx', 'if (LOCATION_KIND_LABELS.quarantine) x();')])).toEqual(['src/app/w.tsx']);
+    expect(kindLiteralViolations([plant('src/app/v.tsx', "const h = KIND_HINTS['quarantine'];")])).toEqual(['src/app/v.tsx']);
+    expect(kindLiteralViolations([plant('src/app/u.tsx', 'const h = KIND_HINTS[l.kind]?.optionHelp;')])).toEqual([]);
     // A word inside a sentence is not a kind literal.
     expect(kindLiteralViolations([plant('src/components/x.tsx', "const s = 'Put it in the bin';")])).toEqual([]);
   });

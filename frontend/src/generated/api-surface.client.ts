@@ -203,6 +203,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  CreateSalesReturn: {
+    method: 'POST',
+    template: '/api/v1/fulfilments/{id}/sales-returns',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.create'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',

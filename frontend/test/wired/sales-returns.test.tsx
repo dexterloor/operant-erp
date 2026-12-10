@@ -137,7 +137,7 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
 
   it('20 a units failure shows the lines part’s error with Retry; the facts still render', () => {
     renderWired(<ReturnPage salesReturn={R} units={{ kind: 'server-error' }} canReadUnits canOpenShipment canOpenInvoice />);
-    expect(screen.getByText("This return's quantities couldn't be loaded.")).toBeTruthy();
+    expect(screen.getByText("This return's lines couldn't be loaded.")).toBeTruthy();
     expect(screen.getByRole('button', { name: /try again|retry/i })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'RET-000001' })).toBeTruthy();
   });

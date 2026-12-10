@@ -9,7 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
@@ -234,5 +234,18 @@ const MARGIN_SIDES: Record<Permission['margin_side'], true> = { cost: true, sale
 describe('C-1 — the literal unions of the hand-written lib/api types equal the served enums', () => {
   it('Permission.margin_side has exactly the served values', () => {
     expect(Object.keys(MARGIN_SIDES).sort()).toEqual(wireEnum('Permission', 'margin_side').sort());
+  });
+});
+
+// Credit family F-3b (AC-4, R17-3 (d)): the Record return page's bin walk keeps narrow cuts of two served shapes. Each kept name
+// must be a served property of its source (a rename on the wire turns this red), and the cut keeps nothing else.
+describe('C-1 — the narrow cuts of the Record return page', () => {
+  it('ReturnWarehouse ⊂ Warehouse and ReturnBin ⊂ StorageLocation, exactly the names kept', () => {
+    const warehouse = keysOf<ReturnWarehouse>()({ id: true, name: true });
+    const bin = keysOf<ReturnBin>()({ id: true, code: true, kind: true });
+    expect(warehouse).toEqual(['id', 'name']);
+    expect(bin).toEqual(['code', 'id', 'kind']);
+    for (const k of warehouse) expect(wireFields('Warehouse'), k).toContain(k);
+    for (const k of bin) expect(wireFields('StorageLocation'), k).toContain(k);
   });
 });

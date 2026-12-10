@@ -442,7 +442,7 @@ export const REMOVE_CONTACT = {
 } as const;
 
 /**
- * The served address kinds' words (`customers-c1-ux-copy.md` R1-9; named so that `warehouses.ts`' `kindLabel` cannot be
+ * The served address kinds' words (`customers-c1-ux-copy.md` R1-9; named so that `kinds.ts`' `locationKindLabel` cannot be
  * imported in its place, R1-7). Any other served value is shown as sent.
  */
 export const addressKindLabel = (kind: string): string => (kind === 'shipping' ? 'Shipping' : kind === 'billing' ? 'Billing' : kind);

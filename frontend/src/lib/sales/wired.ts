@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -8,6 +8,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList, type ItemUnits } from './load';
+import { loadShipmentReturns, type RecordReturnAction, type RecordReturnResult } from './returns';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
@@ -1341,6 +1342,106 @@ export function invoiceVoid(w: InvoiceTransitionWiring): InvoiceVoidAction {
           if (status === 'paid') return { kind: 'paid-meanwhile' };
           if (status === 'issued' || status === 'overdue') return { kind: 'source-status' };
           return { kind: 'changed-since-loaded' };
+        }
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+
+// ---- Credit family F-3b: Record a return from a shipment (f3-fe-lead-design.md D-8 as replaced by R-5, FP-8; b4-architecture.md
+// Revision 17 R17-5, R17-6; UX key 96 with RF-1 and FC-3) ----
+
+/** A 422 pointer naming one sent row's field. */
+const RETURN_ROW_POINTER = /^\/lines\/(\d+)\/(quantity|storage_location_id|fulfilment_line_id)$/;
+/** The rules whose served sentence is shown (key 96 *served*), chosen by rule, never by text. */
+const RETURN_SERVED_RULES: readonly string[] = [SALES_RETURN_REFUSAL.originBinIsLive, SALES_RETURN_REFUSAL.warehouseIsLive, SALES_RETURN_REFUSAL.onHandFits, SALES_RETURN_REFUSAL.numbersExhausted, SALES_RETURN_REFUSAL.numberRace, PLATFORM_REFUSAL.contention];
+
+const isRecordedReturn = (body: unknown): body is { id: string; sales_return_number: string } =>
+  !!body &&
+  typeof body === 'object' &&
+  typeof (body as { id?: unknown }).id === 'string' &&
+  isRecordId((body as { id: string }).id) &&
+  typeof (body as { sales_return_number?: unknown }).sales_return_number === 'string' &&
+  (body as { sales_return_number: string }).sales_return_number !== '';
+
+/**
+ * Record return (Credit family F-3b). `CreateSalesReturn` under ONE held Idempotency-Key per record page (R17-5, the GR-2 H-1
+ * rule; the F-1 Ship contract): taken before the send, held across edits, consumed only by a well-formed 201 or a 409
+ * `idempotency-key-conflict`. The server replays a same-key, same-body retry with the first return (B-2) and refuses a same-key
+ * edited body (B-18), so a press after a lost answer can never record the return twice and the form never freezes. One
+ * deadline (`salesReturnCreate`) covers the request and its one re-read.
+ *
+ * - **201:** well-formed only when `id` is a record id and `sales_return_number` a non-empty string; cut to `{kind:
+ *   'recorded', id, number}` here. Anything else is `server-error`, the key kept (a lost answer).
+ * - **409 `idempotency-key-conflict`:** an earlier press was recorded. The key is consumed and, when `rereadReturns` (the
+ *   page's own list permission), the shipment's first page is re-read through `loadShipmentReturns` and its newest row named;
+ *   never "you recorded it" (RF-1 `earlierRecorded`).
+ * - **409 by rule:** `quantity_within_shipped`, `recorded_in_error_before_invoice` and `error_returns_to_its_bin` in the page's
+ *   own words (never their served sentences: unit-less quantities, a 0-based line index); the served rules pass their sentence.
+ * - **422:** by pointer and code only: a row's location (`storage_location.*`, `unknown_reference`), quantity
+ *   (`not_a_positive_decimal`, `stock_level.returned_quantity_fits`), shipment line (`unknown_reference`), `/lines`
+ *   (`at_least_one_line`), `/reason`. Indexes are the SENT order's.
+ * - 403, 404, 401 and a lost answer come back as answered, with no re-read.
+ */
+export function salesReturnCreate(caller: ApiCaller, fulfilmentId: string, rereadReturns: boolean, newKey: () => string = () => crypto.randomUUID()): RecordReturnAction {
+  const held = heldKey(newKey);
+  return async (body: CreateSalesReturnInput): Promise<RecordReturnResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.salesReturnCreate);
+    try {
+      let r;
+      try {
+        r = await caller.call('CreateSalesReturn', { id: fulfilmentId }, body, { signal: deadline.signal, idempotencyKey: held.key() });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok':
+          if (!isRecordedReturn(r.body)) return { kind: 'server-error' };
+          held.consumed();
+          return { kind: 'recorded', id: r.body.id, number: r.body.sales_return_number };
+        case 'refused': {
+          if (r.problem === 'idempotency-key-conflict') {
+            held.consumed();
+            if (!rereadReturns) return { kind: 'earlier-recorded', newest: null };
+            const page = await loadShipmentReturns(readOf(caller), fulfilmentId, { q: '', cursor: null }, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+            const first = page.kind === 'ok' ? page.items[0] : undefined;
+            return { kind: 'earlier-recorded', newest: first === undefined ? null : { id: first.id, number: first.number } };
+          }
+          if (r.violations !== undefined && r.violations.length > 0) {
+            const location: string[] = [];
+            const quantity: string[] = [];
+            const quantityFits: string[] = [];
+            let unknownLine = false;
+            let noLines = false;
+            let reason = false;
+            for (const v of r.violations) {
+              const m = RETURN_ROW_POINTER.exec(v.pointer);
+              if (m !== null && m[2] === 'storage_location_id' && (v.code.startsWith('storage_location.') || v.code === 'unknown_reference')) location.push(m[1]!);
+              else if (m !== null && m[2] === 'quantity' && v.code === 'not_a_positive_decimal') quantity.push(m[1]!);
+              else if (m !== null && m[2] === 'quantity' && v.code === SALES_RETURN_REFUSAL.returnedQuantityFits) quantityFits.push(m[1]!);
+              else if (m !== null && m[2] === 'fulfilment_line_id' && v.code === 'unknown_reference') unknownLine = true;
+              else if (v.pointer === '/lines' && v.code === 'at_least_one_line') noLines = true;
+              else if (v.pointer === '/reason') reason = true;
+            }
+            if (location.length + quantity.length + quantityFits.length === 0 && !unknownLine && !noLines && !reason) return { kind: 'refused' };
+            return { kind: 'lines-refused', location, quantity, quantityFits, unknownLine, noLines, reason };
+          }
+          if (r.rule === SALES_RETURN_REFUSAL.quantityWithinShipped) return { kind: 'quantity-over' };
+          if (r.rule === SALES_RETURN_REFUSAL.recordedInErrorInvoiced) return { kind: 'in-error-invoiced' };
+          if (r.rule === SALES_RETURN_REFUSAL.errorReturnsToOrigin) return { kind: 'error-returns-to-origin' };
+          if (RETURN_SERVED_RULES.includes(r.rule) && r.message !== '') return { kind: 'served', message: r.message };
+          return { kind: 'refused' };
         }
         case 'forbidden':
         case 'not-found':

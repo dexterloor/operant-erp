@@ -572,3 +572,35 @@ export interface CreateSalesReturnInput {
   returned_at?: string | null;
   lines: CreateSalesReturnLineInput[];
 }
+
+/**
+ * The `CreateSalesReturn` refusal rules the Record return page branches on (f3-ux-copy.md key 96 with FC-3; F-3b). Chosen by
+ * rule, never by the served text. `errorReturnsToOrigin` and `quantityWithinShipped` are said in the page's own words (their
+ * served sentences carry a 0-based line index or unit-less quantities); `recordedInErrorInvoiced` in the page's words too.
+ * The rest in `SALES_RETURN_SERVED_RULES` render as served.
+ */
+export const SALES_RETURN_REFUSAL = {
+  quantityWithinShipped: 'sales_return.quantity_within_shipped',
+  recordedInErrorInvoiced: 'sales_return.recorded_in_error_before_invoice',
+  errorReturnsToOrigin: 'sales_return.error_returns_to_its_bin',
+  originBinIsLive: 'sales_return.origin_bin_is_live',
+  warehouseIsLive: 'warehouse.is_live',
+  onHandFits: 'stock_level.on_hand_fits',
+  numbersExhausted: 'sales_return.number_series_is_exhausted',
+  numberRace: 'sales_return.sales_return_number_is_unique_per_workspace',
+  /** A 422 code on `/lines/n/quantity`, not a 409 rule: the summed quantity is larger than a stock level can hold. */
+  returnedQuantityFits: 'stock_level.returned_quantity_fits',
+} as const;
+
+/** F-3b (b4-architecture.md R17-1 / R17-3 (d), AC-4): a warehouse as the Record return page's bin walk reads it (`Warehouse`, narrowed). */
+export interface ReturnWarehouse {
+  id: string;
+  name: string;
+}
+
+/** F-3b (AC-4): a location the Record return page offers (`StorageLocation`, narrowed to its id, code and kind). */
+export interface ReturnBin {
+  id: string;
+  code: string;
+  kind: string;
+}

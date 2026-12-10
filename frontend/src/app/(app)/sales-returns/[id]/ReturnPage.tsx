@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { RegionError } from '@/components/states/PageStates';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
+import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE } from '@/copy/sales';
@@ -15,6 +16,7 @@ import { readOf } from '@/lib/bff/reads';
 import type { ItemUnits } from '@/lib/sales/load';
 import { loadReturnUnits, returnCreditKey, type ReturnCreditKey, type ReturnUnitsLoad } from '@/lib/sales/returns';
 import { focusWasLost } from '../../ArchivableList';
+import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import styles from '../Returns.module.css';
@@ -40,6 +42,10 @@ export interface ReturnPageProps {
  */
 export function ReturnPage({ salesReturn: r, units, canReadUnits, canOpenShipment, canOpenInvoice }: ReturnPageProps) {
   const timeZone = useViewerTimeZone();
+  // Credit family F-3b (D-8 arrival): the sentence Record return left for this page (`RECORD_RETURN.recordedArrival`, number
+  // only), announced once after `RouteFocus` has moved focus to the h1.
+  const { message, announce } = useLiveRegion();
+  useArrivalMessage(`/sales-returns/${r.id}`, announce);
   const key = returnCreditKey(r);
   const shipment = r.fulfilment;
   return (
@@ -48,6 +54,8 @@ export function ReturnPage({ salesReturn: r, units, canReadUnits, canOpenShipmen
         <h1 tabIndex={-1}>{SALES_RETURN_PAGE.title(r.sales_return_number)}</h1>
         <Chip>{returnCreditLabel(key)}</Chip>
       </header>
+      {/* Mounted from first render, empty, so it never arrives already speaking. */}
+      <LiveRegion message={message} visuallyHidden />
       <dl className={styles.fields}>
         <dt>{SALES_RETURN_PAGE.shipment}</dt>
         <dd>{canOpenShipment ? <Link href={`/fulfilments/${shipment.id}`}>{shipment.fulfilment_number}</Link> : shipment.fulfilment_number}</dd>

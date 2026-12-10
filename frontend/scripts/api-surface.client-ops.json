@@ -17,6 +17,7 @@
   "CreateRoleGrantProposal",
   "CreateSalesOrder",
   "CreateSalesOrderLine",
+  "CreateSalesReturn",
   "CreateStorageLocation",
   "CreateSupplier",
   "CreateSupplierProduct",

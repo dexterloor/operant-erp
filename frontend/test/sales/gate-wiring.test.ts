@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
+import { RECORD_RETURN_GATES } from '@/lib/sales/returns';
 import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
@@ -560,5 +561,18 @@ describe('Credit family F-3a test 2 — the return operations are wired; IssueCr
   it('plant: the return page naming IssueCreditNote through viewerMay before F-3d wires it is red', () => {
     expect(OPS).not.toContain('IssueCreditNote');
     expect(unwired([...sources(), "export const canIssueCredit = viewerMay('IssueCreditNote', codes);"])).toEqual(['IssueCreditNote']);
+  });
+});
+
+// Credit family F-3b (D-8, AC-8): the Record return page's gates and the bin walk's two reads, and the re-read after an earlier
+// press, all answer the gate helpers the server pages use (viewerMay throws on an unwired operation).
+describe('Credit family F-3b — the Record return gates and reads are wired', () => {
+  it('every RECORD_RETURN_GATES operation, ListWarehouses, ListStorageLocations and ListSalesReturns answer viewerMay and gateCode', () => {
+    expect([...RECORD_RETURN_GATES]).toEqual(['CreateSalesReturn', 'GetFulfilment', 'GetItem']);
+    for (const operation of [...RECORD_RETURN_GATES, 'ListWarehouses', 'ListStorageLocations', 'ListSalesReturns']) {
+      expect(isWired(operation), operation).toBe(true);
+      expect(gateCode(operation), operation).not.toBeNull();
+    }
+    expect(gateCode('CreateSalesReturn')).toBe('sales_return.create');
   });
 });

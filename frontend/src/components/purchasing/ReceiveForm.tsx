@@ -11,7 +11,7 @@ import { unitSuffixSpoken } from '@/copy/units';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PURCHASING_FORBIDDEN, RECEIVE } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
-import { kindLabel } from '@/copy/warehouses';
+import { locationKindLabel } from '@/copy/kinds';
 import type { GoodsReceipt, PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { renderQuantity } from '@/lib/format/quantity';
 import type { LocationChoicesLoad } from '@/lib/purchasing/load';
@@ -324,7 +324,7 @@ export function ReceiveForm({ order, lines: firstLines, locations: firstLocation
   };
 
   const options = locations.map((l) => l.id);
-  const labels = new Map(locations.map((l) => [l.id, RECEIVE.locationKind(l.code, kindLabel(l.kind))] as const));
+  const labels = new Map(locations.map((l) => [l.id, RECEIVE.locationKind(l.code, locationKindLabel(l.kind))] as const));
 
   return (
     <>

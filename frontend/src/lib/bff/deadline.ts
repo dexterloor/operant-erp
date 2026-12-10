@@ -204,6 +204,11 @@ export const ACTION_DEADLINES_MS = {
    * status guard's refusal, to say what the invoice is now. The page's re-read after the dialog closes runs under `reread`.
    */
   invoiceVoid: 30_000,
+  /**
+   * Record a return from a shipment (Credit family F-3b, D-8 as replaced by R-5): `fulfilmentCreate`'s value (a resend waits at
+   * the order lock); the request + the shipment's first page of returns re-read after an `idempotency-key-conflict`.
+   */
+  salesReturnCreate: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

@@ -1204,7 +1204,8 @@ export const SALES_RETURN_PAGE = {
   credited: 'Credited',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
   noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
-  unitsLoadFailed: "This return's quantities couldn't be loaded.",
+  /** BN-4 (UX `f3b-ux-confirm.md`): the Lines section's region error replaces the whole lines table, so it names the lines. */
+  unitsLoadFailed: "This return's lines couldn't be loaded.",
 } as const;
 
 /** Key 94 (+ RECONCILE R-19's Credit column): the shipment page's Returns section, newest first (Newer · Older). */
@@ -1217,4 +1218,88 @@ export const RETURNS_FOR_SHIPMENT = {
   liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 return shown, ${first}.` : `${n} returns shown, newest ${first}, oldest ${last}.`),
   shown: (n: number) => (n === 1 ? '1 return shown.' : `${n} returns shown.`),
   noMore: { heading: 'There are no more returns for this shipment here.' },
+} as const;
+
+// ---- Credit family F-3b: Record a return (fulfilments-wip/f3-ux-copy.md key 96 with Revision 1 R1-1, RF-1, RF-2, FC-3, the
+// F-3b sentences FS-1/FS-2; key 89's form hints, R1-1). Money-free. The form's kind words come from `copy/kinds.ts`.
+
+/** Key 89: each reason's hint, shown under its choice on the Record return form (R1-1 for `recorded_in_error`). */
+export const SALES_RETURN_REASON_HINT: Readonly<Record<keyof typeof SALES_RETURN_REASON, string>> = {
+  damaged_in_transit: 'The goods arrived damaged.',
+  wrong_item_shipped: 'We sent something other than what was ordered.',
+  defective: "The goods don't work as they should.",
+  no_longer_wanted: 'The customer changed their mind.',
+  other: 'None of the above.',
+  recorded_in_error: "The goods never left: this shipment was recorded but didn't happen. They go back to the location they were picked from. Not possible once the shipment has an invoice that hasn't been voided.",
+};
+
+/** Key 96: `/fulfilments/[id]/return`, and its link on the shipment page. Heading on a refusal: `NOT_RECORDED`. */
+export const RECORD_RETURN = {
+  /** The shipment page's link, and the submit button (one verb per action, §2). */
+  action: 'Record return',
+  submit: 'Record return',
+  cancel: 'Go back',
+  title: (shipment: string) => `Record goods that came back from ${shipment}`,
+  intro: 'Enter what came back on each line. Leave a line empty if none of it came back.',
+  /** RF-2 / FC-3: when the location select is offered, for every reason. */
+  bodyStock: 'The goods go back into stock at the locations chosen below.',
+  /** RF-2: on the fallback (origin locations as facts). */
+  bodyStockFallback: 'The goods go back into stock, each line to the location it was picked from.',
+  bodyCredit: 'If the shipment is already invoiced, the customer is credited separately, with a credit note.',
+  bodyFinal: "A return can't be changed or deleted once it's recorded. Check the quantities and locations first.",
+  cameBackNow: "It's recorded as having come back now.",
+  reasonLegend: 'Why did the goods come back?',
+  reasonRequired: 'Choose why the goods came back.',
+  line: 'Order line',
+  item: 'Item',
+  shipped: 'Shipped',
+  cameBack: 'Came back',
+  putBackInto: 'Put back into',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  lineQuantity: (line: number) => `Quantity that came back, order line ${line}`,
+  lineLocation: (line: number) => `Put back into, order line ${line}`,
+  optionLabel: (code: string, kind: string) => `${code} — ${kind}`,
+  optionOrigin: (code: string, kind: string) => `${code} — ${kind}, where it was picked from`,
+  /** FS-1: the prompt of a select that starts with no location chosen (FE-LEAD's words, the Ship form's `locationPrompt`). */
+  locationPrompt: 'Choose a location',
+  lineLocationHint: 'It starts on the location it was picked from. Choose a quarantine location if the goods need checking before they can be sold again.',
+  /** FC-3: added to `lineLocationHint` when the reason is *Shipment recorded by mistake*. */
+  lineLocationHintInError: "Because this shipment didn't happen, leave each line on the location it was picked from.",
+  goesBackTo: (code: string) => `Goes back to ${code}, where it was picked from.`,
+  locationsLoadFailed: "Other locations couldn't be loaded, so each line goes back to the location it was picked from.",
+  /** FS-2: both walks completed and neither found the shipping warehouse. */
+  locationsNoWarehouse: "The warehouse these goods were shipped from isn't among the active warehouses, so no other location can be offered. Each line is set to the location it was picked from.",
+  /** UX D-2: the fallback for a viewer without `warehouse.view` or `storage_location.view` (no read is made). */
+  locationsNotPermitted: "Other locations aren't offered, because choosing one needs the View warehouses and View locations permissions. Each line goes back to the location it was picked from.",
+  /** FS-1: under a line's select whose origin location is archived (the select starts with none chosen). */
+  lineLocationOriginArchived: (code: string) => `${code}, where this was picked from, has been archived, so it can't take the goods back. Choose another location.`,
+  /** FS-1: after Record return is pressed with no location chosen on that line. */
+  locationRequired: (line: number) => `Choose a location for order line ${line}.`,
+  quantityInvalid: 'Enter a number, with at most 13 digits before the point and 6 after.',
+  quantityZero: 'Enter a quantity greater than 0.',
+  noLines: 'Enter a quantity on at least one line.',
+  /** RF-2: a 422 on a line's location, with the select. */
+  locationRefused: "This location can't take the goods back: it's archived, or it's in a different warehouse from the one they were shipped from. Choose another.",
+  /** RF-2: a 422 on a line's location, on the fallback. */
+  locationRefusedFallback: (code: string) => `${code} can't take the goods back: it's been archived since the shipment. Ask someone who manages locations to restore it, or record this line later.`,
+  quantityFits: 'This is more than one location can hold on record. Split it across locations, or record it as two returns.',
+  quantityOver: "More is being returned on a line than this shipment shipped of it, counting what has already come back. Check the quantities against the shipment's lines and its earlier returns.",
+  inErrorInvoiced: (shipment: string) => `${shipment} has been invoiced, so it can no longer be recorded as a shipment made by mistake. Choose another reason.`,
+  /** FC-3: the house banner for `error_returns_to_its_bin` (never the served sentence: its line index is 0-based). */
+  errorReturnsToOrigin: 'A shipment recorded by mistake puts every line back where it was picked from. Set each line to its first location, or choose a different reason.',
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+  /** RF-1: under COULD_NOT_REACH / WENT_WRONG; the form stays editable and keeps its entries. */
+  lostAnswer: "We can't tell whether the return was recorded. Stay on this page and press Record return again: it won't be recorded twice.",
+  /** RF-1: the 409 `idempotency-key-conflict`, after the re-read; never "recorded as {number}". */
+  earlierRecordedBefore: 'Your earlier attempt was recorded, so this one wasn\'t. The newest return from this shipment is ',
+  earlierRecordedAfter: ': check it before recording anything else.',
+  earlierRecordedNoNumber: "Your earlier attempt was recorded, so this one wasn't. Before recording anything else, reload the page to see this shipment's returns.",
+  /**
+   * Announced once on the return page after the 201. Revision 1's second sentence ("The goods are back in stock.") was withdrawn
+   * by UX (`f3b-ux-confirm.md` D-5): a line put into quarantine is not sellable, so it overclaimed; the return page lists each
+   * line under *Put back into*.
+   */
+  recordedArrival: (number: string) => `${number} was recorded.`,
+  /** On the shipment page, for a viewer who can't open the return (UX D-5): says where the goods went, never a stock state. */
+  recordedStayed: (number: string) => `Recorded as ${number}. The goods were put back into the locations shown on the form.`,
 } as const;

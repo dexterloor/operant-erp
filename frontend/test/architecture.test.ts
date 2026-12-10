@@ -347,7 +347,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3): Void invoice's three 409 rules, `INVOICE_VOID_REFUSAL` (the status guard,
   // V2-R-17, B′), in source order; compared in lib/sales/wired.ts `invoiceVoid` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed'],
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -408,7 +408,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // delete-swap-arch-red.md H-1 added: copy/units.ts (the unit vocabulary, moved out of copy/items.ts).
   // Stock ST-1 (Revision 11 R11-1) added: copy/stock.ts.
   // Sales S-1a (Revision 14 R14-1) added: copy/sales.ts.
-  'src/copy': 16,
+  // Credit family F-3b (Revision 17 R17-7) added: copy/kinds.ts.
+  'src/copy': 17,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -473,7 +474,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2b (FA-6) added: components/sales/IssueInvoiceDialog.tsx (Issue invoice's dialog).
   // Invoices F-2c (FA-6) added: components/sales/RecordPaymentDialog.tsx and ReversePaymentDialog.tsx.
   // Invoices F-2d (FA-6) added: components/sales/VoidInvoiceDialog.tsx (Void invoice's reason dialog).
-  'src/components': 93,
+  // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
+  'src/components': 94,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -526,7 +528,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2b added: IssueInvoiceDialog.tsx (Issue invoice's dialog).
   // Invoices F-2c (R-13) added: RecordPaymentDialog.tsx and ReversePaymentDialog.tsx (Record / Reverse payment's dialogs).
   // Invoices F-2d added: VoidInvoiceDialog.tsx (Void invoice's reason dialog).
-  'src/components/sales': 11,
+  // Credit family F-3b added: RecordReturnForm.tsx (the Record return form).
+  'src/components/sales': 12,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -630,7 +633,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2b added: app/(app)/fulfilments/[id]/InvoicesSection.tsx (the shipment page's Invoices section).
   // Credit family F-3a added: app/(app)/sales-returns/{page,SalesReturnsList,ReturnStates}.tsx, app/(app)/sales-returns/[id]/
   // {page,ReturnPage,not-found}.tsx and app/(app)/fulfilments/[id]/ReturnsSection.tsx (Returns.module.css is not counted).
-  'src/app': 150,
+  // Credit family F-3b added: app/(app)/fulfilments/[id]/return/{page,RecordReturnPage,not-found}.tsx (the Record return page).
+  'src/app': 153,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2008,6 +2012,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a (G-F2 row): the draft order's header editor (its customer dialog is a sibling after it, never in it).
       'src/components/sales/OrderHeaderForm.tsx',
+      // Credit family F-3b (G-F2 row): the Record return form, on its own page (posts to it).
+      'src/components/sales/RecordReturnForm.tsx',
       // Suppliers S-5 (G-F2 row): Add to catalogue's dialog is a <form> (its item list sits before it, never in it).
       'src/components/suppliers/AddEntryForm.tsx',
       // Suppliers S-4 (G-F2 row): the catalogue entry's Edit dialog is a <form>, so it joins here.
@@ -2610,10 +2616,12 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // EXPECTED_COUNTS['src/components/sales']). Invoices F-2c: components/sales gains RecordPaymentDialog.tsx and
     // ReversePaymentDialog.tsx (counted by EXPECTED_COUNTS['src/components/sales']; no quantity). Invoices F-2d: components/sales
     // gains VoidInvoiceDialog.tsx (a typed reason, no quantity; counted by EXPECTED_COUNTS['src/components/sales']).
-    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts', 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnPage.tsx', 'src/lib/sales/returns.ts'].map((file) => expect.objectContaining({ file }))));
+    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/fulfilments/[id]/InvoicesSection.tsx', 'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx', 'src/lib/sales/shipments.ts', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/lib/sales/orders.ts', 'src/app/(app)/sales-orders/SalesOrdersList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/LinesSection.tsx', 'src/components/sales/NewSalesOrderForm.tsx', 'src/app/(app)/sales-orders/new/NewSalesOrderPage.tsx', 'src/components/sales/AddSalesLineRow.tsx', 'src/components/sales/EditSalesLineRow.tsx', 'src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/InvoicesList.tsx', 'src/lib/sales/invoices.ts', 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnPage.tsx', 'src/lib/sales/returns.ts', 'src/app/(app)/fulfilments/[id]/return/RecordReturnPage.tsx', 'src/components/sales/RecordReturnForm.tsx'].map((file) => expect.objectContaining({ file }))));
     // Credit family F-3a (ARCH R17-1 (3)): the sales-returns route dir joins with its 6 files, fulfilments/ gains ReturnsSection.tsx
-    // (+1) and lib/sales gains returns.ts (counted by EXPECTED_COUNTS['src/lib/sales']).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 6);
+    // (+1) and lib/sales gains returns.ts (counted by EXPECTED_COUNTS['src/lib/sales']). Credit family F-3b: fulfilments/ gains
+    // [id]/return/{page,RecordReturnPage,not-found}.tsx (+3; typed quantities sent as text, served ones through SpokenQuantity)
+    // and components/sales gains RecordReturnForm.tsx (counted by EXPECTED_COUNTS['src/components/sales']).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 6 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2866,7 +2874,8 @@ describe('architecture — R10-2: route folders import only their own family’s
 // copy files and the shared ones; admin is one group (R8-2 is for non-admin families); foreign edges are named exceptions.
 // Scope: `src/app/(app)` and `src/components`; `(auth)`, `(dev)` and the `src/app` root files are outside it; `src/lib` imports no copy (A-6).
 const COPY_DIR = 'src/copy';
-const SHARED_COPY: readonly string[] = ['headings', 'shell', 'permissionLabels', 'units'];
+// Credit family F-3b (Revision 17 R17-7): the family-free location kind labels join the shared copy.
+const SHARED_COPY: readonly string[] = ['headings', 'shell', 'permissionLabels', 'units', 'kinds'];
 const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   items: ['items'], warehouses: ['warehouses'], suppliers: ['suppliers'], purchasing: ['purchasing'],
   account: ['password'], admin: ['people', 'roles', 'sod', 'bulk'],
@@ -2903,10 +2912,9 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   'components/permissions': 'admin', 'components/preview': 'admin', 'components/bulk': 'admin',
 };
 /** One file → one foreign copy file, each a deliberate edit with its reason. */
-const COPY_EXCEPTIONS: readonly string[] = [
-  'src/components/purchasing/ReceiveForm.tsx -> src/copy/warehouses', // GR-2: a location's kind label (purchase-orders-plan.md §2.6, M-2)
-  'src/app/(app)/stock/LocationLinks.tsx -> src/copy/warehouses', // ST-2: the picker's kind label (UX locationOption; Revision 12 R12-5)
-];
+// Credit family F-3b (Revision 17 R17-7, executing R12-5 (c)): the two kind-label exceptions into copy/warehouses (GR-2's
+// ReceiveForm, ST-2's LocationLinks) are gone: both take the label from the shared copy/kinds. The list is empty.
+const COPY_EXCEPTIONS: readonly string[] = [];
 function copyFolderKey(p: string): string | null {
   if (under(p, APP_ROOT)) return routeFolderOf(p);
   const m = /^src\/components\/([^/]+)\//.exec(p);
@@ -4637,8 +4645,9 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     expect([...STOCK_OR_MONEY_OPERATIONS].sort()).toEqual(['CreateFulfilment', 'CreateGoodsReceipt', 'CreateSalesReturn', 'CreateStockAdjustment', 'CreateStockTransfer', 'IssueAdjustmentCreditNote', 'IssueCreditNote', 'IssueInvoice']);
     const { violations, inspected } = heldKeyViolations(walk('src'));
     // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key. Invoices F-2b (f2-fe-lead-design.md
-    // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key.
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice']);
+    // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key. Credit family F-3b
+    // (R17-5) added Record return: CreateSalesReturn under the record page's held key.
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn']);
     expect(violations).toEqual([]);
   });
 
@@ -4789,9 +4798,10 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       { file: 'src/app/(app)/stock-movements/P1.tsx', source: "import { ORDER_LINES } from '@/copy/purchasing';" },
       { file: 'src/app/(app)/stock-movements/[id]/P2.tsx', source: "import { ITEM_PAGE } from '@/copy/items';" },
       { file: 'src/app/(app)/stock-movements/Ok.tsx', source: "import { STOCK_MOVEMENTS_LIST } from '@/copy/stock';\nimport { unitSpoken } from '@/copy/units';\nimport { WENT_WRONG } from '@/copy/headings';" },
-      // Stock ST-2 (plan §7.1-7; Revision 12 R12-5): only the named LocationLinks.tsx may take the kind label.
+      // Stock ST-2 (plan §7.1-7; Revision 12 R12-5): the kind label comes from the shared copy/kinds (Revision 17 R17-7,
+      // F-3b); copy/warehouses stays foreign to the stock folders, LocationLinks.tsx included.
       { file: 'src/app/(app)/stock/StockLevelsView.tsx', source: "import { kindLabel } from '@/copy/warehouses';" },
-      { file: 'src/app/(app)/stock/LocationLinks.tsx', source: "import { kindLabel } from '@/copy/warehouses';\nimport { STOCK_SCOPE } from '@/copy/stock';" },
+      { file: 'src/app/(app)/stock/LocationLinks.tsx', source: "import { locationKindLabel } from '@/copy/kinds';\nimport { STOCK_SCOPE } from '@/copy/stock';" },
     ];
     expect(copyViolations(planted).map((v) => v.file)).toEqual(['src/app/(app)/stock-movements/P1.tsx', 'src/app/(app)/stock-movements/[id]/P2.tsx', 'src/app/(app)/stock/StockLevelsView.tsx']);
   });
@@ -5211,54 +5221,46 @@ describe('architecture — stock ST-2: R12-2, the one edge into lib/stock from a
   });
 });
 
-// Stock ST-2 (b4-architecture.md Revision 12 R12-5 (b), (c)): every COPY_EXCEPTIONS file into copy/warehouses takes the
-// binding kindLabel only, by a NamedImports import; any other form naming copy/warehouses is a violation. The inspected set
-// is asserted exactly. The kind labels move to a family-free copy/kinds.ts at a third such exception (the ≤ 2 pin).
-const COPY_WAREHOUSES = 'src/copy/warehouses';
-function kindLabelBindingViolations(files: readonly SourceFile[], exceptions: readonly string[] = COPY_EXCEPTIONS): { inspected: string[]; violations: Violation[] } {
-  const holders = exceptions.filter((e) => e.endsWith(` -> ${COPY_WAREHOUSES}`)).map((e) => e.split(' -> ')[0]!);
-  const inspected: string[] = [];
-  const violations: Violation[] = [];
-  for (const sf of files.filter((f) => holders.includes(f.file))) {
-    inspected.push(sf.file);
-    const all = specifiersOf(sf).filter((spec) => stripStockExt(targetOf(sf.file, spec)) === COPY_WAREHOUSES).length;
-    let ok = 0;
-    for (const st of parse(sf).statements) {
-      if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || stripStockExt(targetOf(sf.file, st.moduleSpecifier.text)) !== COPY_WAREHOUSES) continue;
-      const clause = st.importClause;
-      const named = clause?.namedBindings;
-      if (clause && !clause.name && named && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((el) => (el.propertyName ?? el.name).text === 'kindLabel')) ok += 1;
-    }
-    if (all !== ok) violations.push({ file: sf.file, detail: `takes something other than the named binding kindLabel from copy/warehouses (R12-5 (b)): ${all - ok} of ${all}` });
+// Credit family F-3b (b4-architecture.md Revision 17 R17-7, executing Revision 12 R12-5 (c)): the location kind labels are
+// family-free shared copy. `copy/kinds.ts` imports nothing and exports exactly the label map and the label function; no
+// other copy file writes a kind label as a literal, except STOCK_LOCATION_MARKER.quarantine in copy/stock.ts, which R12-5
+// (d)'s test holds equal to LOCATION_KIND_LABELS.quarantine.label (AC-11). The R12-5 (b) binding check and its ≤ 2 pin are
+// gone with the last COPY_EXCEPTIONS entry (an empty exception list makes them vacuous).
+const KINDS_COPY = 'src/copy/kinds.ts';
+const KIND_WORDS = ['Bin', 'Shelf', 'Zone', 'Staging', 'Quarantine'];
+const KIND_WORD_LITERAL = new RegExp(`(['"\`])(${KIND_WORDS.join('|')})\\1`, 'g');
+function kindsCopyDefects(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  const kinds = files.find((f) => f.file === KINDS_COPY);
+  if (kinds === undefined) return [`${KINDS_COPY} is missing`];
+  if (specifiersOf(kinds).length > 0) out.push(`${KINDS_COPY} imports something`);
+  const exported = parse(kinds).statements.flatMap((st) => (ts.isVariableStatement(st) && st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ? st.declarationList.declarations.map((d) => d.name.getText(parse(kinds))) : ts.isExportDeclaration(st) || ts.isFunctionDeclaration(st) || ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st) ? ['<other export>'] : []));
+  if (JSON.stringify(exported) !== JSON.stringify(['LOCATION_KIND_LABELS', 'locationKindLabel'])) out.push(`${KINDS_COPY} exports ${exported.join(', ')}`);
+  for (const f of files.filter((x) => under(x.file, COPY_DIR) && x.file !== KINDS_COPY)) {
+    const hits = [...f.source.matchAll(KIND_WORD_LITERAL)].map((m) => m[2]!);
+    const allowed = f.file === 'src/copy/stock.ts' ? ['Quarantine'] : [];
+    const extra = hits.filter((w) => !allowed.includes(w) || hits.filter((h) => h === w).length > 1);
+    if (extra.length > 0) out.push(`${f.file} writes a kind label again: ${[...new Set(extra)].join(', ')}`);
   }
-  return { inspected: inspected.sort(), violations };
+  return out;
 }
 
-describe('architecture — stock ST-2: R12-5 (b), (c), the kind label crosses into another family as kindLabel only', () => {
-  it('the real tree: the two exception files are inspected and take kindLabel only; at most two exceptions into copy/warehouses', () => {
-    const r = kindLabelBindingViolations(walk('src'));
-    expect(r.inspected).toEqual(['src/app/(app)/stock/LocationLinks.tsx', 'src/components/purchasing/ReceiveForm.tsx']);
-    expect(r.violations).toEqual([]);
-    expect(
-      COPY_EXCEPTIONS.filter((e) => e.endsWith(' -> src/copy/warehouses')).length,
-      'A third COPY_EXCEPTIONS entry into copy/warehouses: move the kind labels to a family-free copy/kinds.ts in this commit (Revision 12 R12-5 (c)).',
-    ).toBeLessThanOrEqual(2);
+describe('architecture — R17-7: the location kind labels are shared copy (copy/kinds.ts)', () => {
+  it('the real tree: copy/kinds imports nothing, exports only the labels and the label function; no kind word is written twice', () => {
+    expect(kindsCopyDefects(walk('src'))).toEqual([]);
+    expect(SHARED_COPY).toContain('kinds');
+    expect(COPY_EXCEPTIONS).toEqual([]);
   });
 
-  it('planted controls: each other form is red; the named kindLabel binding is not', () => {
-    const file = 'src/app/(app)/stock/LocationLinks.tsx';
-    const forms = [
-      "import { kindLabel, KIND_LABELS } from '@/copy/warehouses';",
-      "import { KIND_LABELS as kindLabel } from '@/copy/warehouses';",
-      "import * as w from '@/copy/warehouses';",
-      "import w from '@/copy/warehouses';",
-      "import { WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';",
-      "export { kindLabel } from '@/copy/warehouses';",
-      "const w = await import('@/copy/warehouses');",
-    ];
-    for (const source of forms) expect(kindLabelBindingViolations([{ file, source }]).violations.map((v) => v.file), source).toEqual([file]);
-    expect(kindLabelBindingViolations([{ file, source: "import { kindLabel } from '@/copy/warehouses';" }]).violations).toEqual([]);
-    expect(kindLabelBindingViolations([{ file, source: "import { kindLabel as label } from '../../../copy/warehouses';" }]).violations).toEqual([]);
+  it('planted controls: an import, an extra export, a kind word in another copy file and a second marker word are each red', () => {
+    const real = walk('src');
+    const swap = (file: string, source: string) => [...real.filter((f) => f.file !== file), { file, source }];
+    const kinds = real.find((f) => f.file === KINDS_COPY)!.source;
+    expect(kindsCopyDefects(swap(KINDS_COPY, `import { X } from '@/copy/units';\n${kinds}`))).toEqual([`${KINDS_COPY} imports something`]);
+    expect(kindsCopyDefects(swap(KINDS_COPY, `${kinds}\nexport const KIND_HINT = 'x';`))[0]).toMatch(/exports LOCATION_KIND_LABELS, locationKindLabel, KIND_HINT/);
+    expect(kindsCopyDefects(swap('src/copy/sales.ts', `${real.find((f) => f.file === 'src/copy/sales.ts')!.source}\nexport const K = 'Quarantine';`))).toEqual(['src/copy/sales.ts writes a kind label again: Quarantine']);
+    expect(kindsCopyDefects(swap('src/copy/stock.ts', `${real.find((f) => f.file === 'src/copy/stock.ts')!.source}\nexport const K = 'Quarantine';`))).toEqual(['src/copy/stock.ts writes a kind label again: Quarantine']);
+    expect(kindsCopyDefects(real.filter((f) => f.file !== KINDS_COPY))).toEqual([`${KINDS_COPY} is missing`]);
   });
 });
 
@@ -5992,6 +5994,10 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
+      // Credit family F-3b (R17-3 (d)): the Record return page.
+      'src/app/(app)/fulfilments/[id]/return/RecordReturnPage.tsx',
+      'src/app/(app)/fulfilments/[id]/return/not-found.tsx',
+      'src/app/(app)/fulfilments/[id]/return/page.tsx',
       'src/app/(app)/fulfilments/page.tsx',
       // Invoices F-2a (R16-1 as proposed): the register and the invoice page.
       'src/app/(app)/invoices/InvoiceStates.tsx',
@@ -6048,6 +6054,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/OrderHeaderForm.tsx',
       // Invoices F-2c: Record payment's and Reverse payment's dialogs (props only, no money).
       'src/components/sales/RecordPaymentDialog.tsx',
+      // Credit family F-3b: the Record return form (props only, money-free).
+      'src/components/sales/RecordReturnForm.tsx',
       'src/components/sales/ReversePaymentDialog.tsx',
       // Invoices F-2d: Void invoice's reason dialog (props only, no money).
       'src/components/sales/VoidInvoiceDialog.tsx',
@@ -6301,7 +6309,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 
-  it('R15-3: no shipment surface reaches the money helper (10 surfaces); a direct import, a component hop and a two-hop are each red', () => {
+  it('R15-3: no shipment surface reaches the money helper (13 surfaces); a direct import, a component hop and a two-hop are each red', () => {
     const real = walk('src');
     // F-1a: the six files of src/app/(app)/fulfilments and lib/sales/shipments.ts. Shipments F-1b (test 45′) moved this pin:
     // the order page's Shipments section joins (R15-3, F-1b half).
@@ -6315,11 +6323,15 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
       'src/app/(app)/fulfilments/[id]/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/page.tsx',
+      // Credit family F-3b moved this pin: the Record return page's three files join (10 → 13).
+      'src/app/(app)/fulfilments/[id]/return/RecordReturnPage.tsx',
+      'src/app/(app)/fulfilments/[id]/return/not-found.tsx',
+      'src/app/(app)/fulfilments/[id]/return/page.tsx',
       'src/app/(app)/fulfilments/page.tsx',
       SHIPMENTS_SECTION_FILE,
       SHIPMENTS_LIB_FILE,
     ]);
-    expect(SHIPMENT_SURFACES(real).length).toBe(10);
+    expect(SHIPMENT_SURFACES(real).length).toBe(13);
     expect(moneyOnShipment(real)).toEqual([]);
     // Shipments F-1b test 45′: `renderMoney` imported in the section is red, for the section alone (nothing imports it but the
     // order page, which is not a shipment surface).

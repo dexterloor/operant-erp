@@ -16,7 +16,7 @@ export const UNIT_LABELS: Readonly<Record<string, { label: string; spoken: strin
   M: { label: 'Metre (M)', spoken: 'metres', perSpoken: 'per metre' },
 };
 
-/** A served unit code's label; a code with no entry renders as sent (the `kindLabel` precedent). */
+/** A served unit code's label; a code with no entry renders as sent (the `locationKindLabel` precedent). */
 export const unitLabel = (code: string): string => UNIT_LABELS[code]?.label ?? code;
 
 /** S-3: a unit's spoken word, bare (the read-only and archived numbers); a code with no entry is spoken as sent. */

@@ -10,14 +10,14 @@ import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
-import { ISSUE_INVOICE, SHIPMENT_PAGE } from '@/copy/sales';
+import { ISSUE_INVOICE, RECORD_RETURN, SHIPMENT_PAGE } from '@/copy/sales';
 import type { Fulfilment } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { liveInvoiceOf, type IssueInvoiceDialogResult, type ShipmentInvoicesLoad } from '@/lib/sales/invoices';
 import type { ItemUnits } from '@/lib/sales/load';
 import type { ShipmentReturnsLoad } from '@/lib/sales/returns';
 import { invoiceIssue } from '@/lib/sales/wired';
-import { leaveArrivalMessage } from '../../arrivalMessage';
+import { leaveArrivalMessage, useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
@@ -44,6 +44,8 @@ export interface ShipmentPageProps {
   returns?: ShipmentReturnsLoad | null;
   /** Passes RETURN_GATES (decided on the server): each return number is a link only then. */
   canOpenReturn?: boolean;
+  /** Passes RECORD_RETURN_GATES (decided on the server, Credit family F-3b D-8/D-9): the Record return link shows only then, with or without the Returns section. */
+  canRecordReturn?: boolean;
 }
 
 /** What the page says after Issue invoice closes its dialog: the visible twin of the status region's sentence. */
@@ -61,7 +63,7 @@ type Closing = { readonly kind: 'issued'; readonly id: string; readonly invoiceN
  * Quantity (the served decimal and the item's unit, spoken; R15-4) · Picked from (the location's code, never a link: the
  * shipment serves no warehouse id). No money is served to or shown on this page (R15-3, R16-4).
  */
-export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false }: ShipmentPageProps) {
+export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false, canRecordReturn = false }: ShipmentPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
@@ -71,6 +73,9 @@ export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink
   const number = fulfilment.fulfilment_number;
   const pickHref = `/sales-orders/${order.id}/fulfil`;
   const { message, announce, clear } = useLiveRegion();
+  // Credit family F-3b (D-8): the sentence Record return left for this page when the viewer cannot open the new return
+  // (`RECORD_RETURN.recordedStayed`, number only), announced once.
+  useArrivalMessage(`/fulfilments/${fulfilment.id}`, announce);
   // Issue's re-read runs only for a viewer who may list AND open invoices (FA-1 (b): a number is never shown from a re-read
   // to anyone else). The action is created once per page instance, so its held key outlives each press (D-6, GR-2 H-1).
   const canListInvoices = invoices !== null;
@@ -231,6 +236,11 @@ export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink
         </table>
       </section>
       {section.load !== null ? <InvoicesSection key={section.gen} fulfilmentId={fulfilment.id} fulfilmentNumber={number} initial={section.load} canOpenInvoice={canOpenInvoice} /> : null}
+      {canRecordReturn ? (
+        <p>
+          <Link href={`/fulfilments/${fulfilment.id}/return`}>{RECORD_RETURN.action}</Link>
+        </p>
+      ) : null}
       {returns !== null ? <ReturnsSection fulfilmentId={fulfilment.id} fulfilmentNumber={number} initial={returns} canOpenReturn={canOpenReturn} /> : null}
       {issuing ? <IssueInvoiceDialog shipmentNumber={number} run={run} issueCode={gateCode('IssueInvoice')} onClose={closeIssue} fallbackFocusRef={h1} onIssueStarted={issueStarted} /> : null}
     </section>

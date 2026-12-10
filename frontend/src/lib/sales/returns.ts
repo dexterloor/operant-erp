@@ -1,4 +1,4 @@
-import type { SalesReturn, SalesReturnLine } from '../api/sales';
+import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import { loadItemUnits, type ItemUnits } from './load';
 
@@ -16,8 +16,12 @@ export const RETURNS_LIST_GATE = 'ListSalesReturns';
  */
 export const RETURN_GATES = ['GetSalesReturn'] as const;
 
-// The Record a return page's gate set (`CreateSalesReturn`, `GetFulfilment`, `GetItem`) enters with F-3b, which wires its write:
-// a literal operation name in this file counts as a wired call (C-2), so it cannot be named before it is wired.
+/**
+ * The Record a return page's gate set (D-8, F-3b), checked in its page file in this order before `isRecordId` and before any
+ * read: the write, the shipment it returns from, and each line item's unit (every quantity shows its unit). The shipment
+ * page's *Record return* link is `RECORD_RETURN_GATES.every(viewerMay)`, decided on the server.
+ */
+export const RECORD_RETURN_GATES = ['CreateSalesReturn', 'GetFulfilment', 'GetItem'] as const;
 
 /** The six served reasons (`CreateSalesReturnInput.reason`'s enum, in order; test 3). */
 export const RETURN_REASONS = ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'] as const;
@@ -180,3 +184,108 @@ export async function loadReturnUnits(read: Read, salesReturn: SalesReturn, with
   const units = await loadItemUnits(read, salesReturn.lines.map((l) => l.inventory_item.id), signal);
   return units.kind === 'ok' ? { kind: 'ok', units: units.units } : units;
 }
+
+// ---- Credit family F-3b: Record a return (f3-fe-lead-design.md D-8 as replaced by R-4, R-5, FP-8, AC-1 as replaced by AC-8,
+// AC-9, AC-13; b4-architecture.md Revision 17 R17-3 (d), R17-5). Money-free: nothing here reads or passes an amount.
+
+/** D-8: the server's own quantity shape (`SalesReturnWriter::QUANTITY`), checked on the trimmed text before any request. */
+export const RETURN_QUANTITY = /^\d{1,13}(\.\d{1,6})?$/;
+/** D-8: a well-shaped quantity that is all zeros (`0`, `0.000`), refused with its own sentence: a pattern, never arithmetic. */
+export const isAllZeros = (quantity: string): boolean => /^0+(\.0+)?$/.test(quantity);
+/** A line left empty is not returned (D-8: blank = not returned). */
+export const isBlankQuantity = (quantity: string): boolean => quantity.trim() === '';
+
+const isNamed = (x: unknown): x is ReturnWarehouse => isObject(x) && typeof x.id === 'string' && typeof x.name === 'string';
+const isBin = (x: unknown): x is ReturnBin => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.kind === 'string';
+
+/** The record page's bin read: the shipping warehouse and its live locations, or no match, or the read's failure. */
+export type ReturnBinsLoad =
+  | { readonly kind: 'ok'; readonly warehouse: ReturnWarehouse; readonly bins: readonly ReturnBin[] }
+  | { readonly kind: 'no-match' }
+  | { readonly kind: ReadFailure };
+
+type ListRead = { readonly kind: 'ok'; readonly items: unknown[] } | { readonly kind: ReadFailure };
+const itemsOf = async (read: Read, operation: string, request: { params?: Record<string, string>; query: URLSearchParams; signal?: AbortSignal }): Promise<ListRead> => {
+  const a = await read(operation, request);
+  if (a.kind !== 'ok') return a;
+  const items = (a.body as { items?: unknown } | null)?.items;
+  return Array.isArray(items) ? { kind: 'ok', items } : { kind: 'server-error' };
+};
+
+/**
+ * AC-8 / AC-9 / AC-13: the shipping warehouse, found without a stock read. `ListWarehouses` (live, `archived` not sent),
+ * then `ListStorageLocations` for each warehouse in served order, ONE AFTER ANOTHER, stopping at the first whose live
+ * locations include any line's origin location. If none does, a second walk in the same order reads the archived
+ * locations (`archived=true`) and stops at the first warehouse holding any line's origin there; its live locations (read
+ * in the first walk) are the options. Neither matches → `no-match`. Any failure is returned as itself (the page sends a
+ * `session-ended` to its 401 path, anything else to the fallback). A warehouse crosses as `{id, name}`, a location as
+ * `{id, code, kind}`; nothing else is kept, and no stock figure is read.
+ */
+export async function loadReturnBins(read: Read, originIds: readonly string[], signal?: AbortSignal): Promise<ReturnBinsLoad> {
+  const origins = new Set(originIds);
+  const w = await itemsOf(read, 'ListWarehouses', { query: new URLSearchParams(), signal });
+  if (w.kind !== 'ok') return w;
+  if (!w.items.every(isNamed)) return { kind: 'server-error' };
+  const warehouses = w.items.map(({ id, name }) => ({ id, name }));
+  const live = new Map<string, ReturnBin[]>();
+  for (const warehouse of warehouses) {
+    const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams(), signal });
+    if (b.kind !== 'ok') return b;
+    if (!b.items.every(isBin)) return { kind: 'server-error' };
+    const bins = b.items.map(({ id, code, kind }) => ({ id, code, kind }));
+    live.set(warehouse.id, bins);
+    if (bins.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins };
+  }
+  for (const warehouse of warehouses) {
+    const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams({ archived: 'true' }), signal });
+    if (b.kind !== 'ok') return b;
+    if (!b.items.every(isBin)) return { kind: 'server-error' };
+    if (b.items.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins: live.get(warehouse.id) ?? [] };
+  }
+  return { kind: 'no-match' };
+}
+
+/** One row of the record form as typed: the quantity text and the chosen location id ('' = none chosen). */
+export interface ReturnEntry {
+  readonly quantity: string;
+  readonly location: string;
+}
+
+/**
+ * D-8 / FP-8: the exact body for the filled lines only, in the shipment's order. Quantities trimmed and otherwise as typed;
+ * `returned_at` never sent (D-8b: the server records the return at its own time). Every line names a location: the chosen
+ * one when the select is offered (every reason, `recorded_in_error` included), the origin on the fallback.
+ */
+export function returnBody(reason: string, lines: readonly FulfilmentLine[], entries: ReadonlyMap<string, ReturnEntry>, withSelect: boolean): CreateSalesReturnInput {
+  const sent: CreateSalesReturnLineInput[] = [];
+  for (const l of lines) {
+    const e = entries.get(l.id);
+    if (e === undefined || isBlankQuantity(e.quantity)) continue;
+    sent.push({ fulfilment_line_id: l.id, quantity: e.quantity.trim(), storage_location_id: withSelect ? e.location : l.storage_location.id });
+  }
+  return { reason, lines: sent };
+}
+
+/** A return the page can name after a conflict: the newest of the shipment's first page (never "the one you recorded"). */
+export interface NamedReturn {
+  readonly id: string;
+  readonly number: string;
+}
+
+/**
+ * What Record return answers (key 96, RF-1, FC-3). The 201 is cut to the return's id and number here. Refusals are chosen by
+ * rule or pointer, never by the served text; a served sentence passes only for the rules key 96 marks *served*.
+ */
+export type RecordReturnResult =
+  | { readonly kind: 'recorded'; readonly id: string; readonly number: string }
+  | { readonly kind: 'earlier-recorded'; readonly newest: NamedReturn | null }
+  | { readonly kind: 'quantity-over' }
+  | { readonly kind: 'in-error-invoiced' }
+  | { readonly kind: 'error-returns-to-origin' }
+  | { readonly kind: 'served'; readonly message: string }
+  | { readonly kind: 'lines-refused'; readonly location: readonly string[]; readonly quantity: readonly string[]; readonly quantityFits: readonly string[]; readonly unknownLine: boolean; readonly noLines: boolean; readonly reason: boolean }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'forbidden' | 'not-found' | 'session-ended' | 'unreachable' | 'server-error' };
+
+/** The Record return action: one per page instance (the page creates it in a `useState` initializer, R17-5). */
+export type RecordReturnAction = (body: CreateSalesReturnInput) => Promise<RecordReturnResult>;

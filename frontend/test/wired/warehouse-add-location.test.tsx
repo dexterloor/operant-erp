@@ -7,7 +7,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: nav.refresh }) 
 import { WarehousePage } from '@/app/(app)/warehouses/[id]/WarehousePage';
 import { AddLocationForm } from '@/components/warehouses/AddLocationForm';
 import { PAGE_STATES } from '@/copy/shell';
-import { KIND_LABELS } from '@/copy/warehouses';
+import { LOCATION_KIND_LABELS } from '@/copy/kinds';
+import { KIND_HINTS } from '@/copy/warehouses';
 import type { StorageLocation, Warehouse } from '@/lib/api/warehouses';
 import { wireEnum } from '@/lib/bff/surface';
 import type { LocationsLoad } from '@/lib/warehouses/load';
@@ -27,8 +28,8 @@ const KINDS = wireEnum('StorageLocation', 'kind');
 /** The first served kind (any one would do: nothing here depends on which). */
 const FIRST = KINDS[0]!;
 /** The served kind whose label entry carries an option help (and an Edit hint): found through the entry, not by name. */
-const HELD = KINDS.find((k) => KIND_LABELS[k]?.editHint !== undefined)!;
-const PLAIN = KINDS.find((k) => k !== HELD && k !== FIRST && KIND_LABELS[k]?.editHint === undefined)!;
+const HELD = KINDS.find((k) => KIND_HINTS[k]?.editHint !== undefined)!;
+const PLAIN = KINDS.find((k) => k !== HELD && k !== FIRST && KIND_HINTS[k]?.editHint === undefined)!;
 
 const WID = '6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const MAIN: Warehouse = { id: WID, code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null };
@@ -100,7 +101,7 @@ describe('Add location — the dialog', () => {
     const kind = within(dialog).getByRole('combobox', { name: 'Kind' });
     expect(kind).toHaveValue('');
     const options = within(kind).getAllByRole('option');
-    expect(options.map((o) => [o.getAttribute('value'), o.textContent])).toEqual([['', 'Choose a kind'], ...KINDS.map((k) => [k, KIND_LABELS[k]!.label])]);
+    expect(options.map((o) => [o.getAttribute('value'), o.textContent])).toEqual([['', 'Choose a kind'], ...KINDS.map((k) => [k, LOCATION_KIND_LABELS[k]!.label])]);
     expect(options[0]).not.toHaveAttribute('disabled');
     expect(dialog.querySelector('form')).toHaveAttribute('novalidate');
     expect(within(dialog).getByText('Each location in this warehouse needs its own code.')).toBeInTheDocument();
@@ -113,10 +114,10 @@ describe('Add location — the dialog', () => {
     const kind = within(dialog).getByRole('combobox', { name: 'Kind' });
     expect(kind).not.toHaveAttribute('aria-describedby');
     await u.selectOptions(kind, HELD);
-    expect(within(dialog).getByText(KIND_LABELS[HELD]!.optionHelp!)).toBeInTheDocument();
+    expect(within(dialog).getByText(KIND_HINTS[HELD]!.optionHelp!)).toBeInTheDocument();
     expect(kind).toHaveAttribute('aria-describedby', 'new-location-kind-hint');
     await u.selectOptions(kind, PLAIN);
-    expect(within(dialog).queryByText(KIND_LABELS[HELD]!.optionHelp!)).toBeNull();
+    expect(within(dialog).queryByText(KIND_HINTS[HELD]!.optionHelp!)).toBeNull();
   });
 
   it('201: POSTs exactly { code, kind } with an Idempotency-Key, closes, says "{code} was added.", re-reads, focus back on Add location', async () => {
@@ -495,7 +496,7 @@ describe('Edit location — the Kind control (B-5, B-6, step 4.5)', () => {
     show({ canEdit: true });
     await u.click(within(section()).getByRole('button', { name: 'Edit Q1' }));
     await screen.findByRole('dialog', { name: 'Edit location Q1' });
-    expect(document.getElementById('location-kind-hint')?.textContent).toBe(`${KIND_LABELS[HELD]!.editHint} ${KIND_LABELS[HELD]!.optionHelp}`);
+    expect(document.getElementById('location-kind-hint')?.textContent).toBe(`${KIND_HINTS[HELD]!.editHint} ${KIND_HINTS[HELD]!.optionHelp}`);
   });
 
   it('RED2 M-1 (Edit, shipped in step 4.4): when focus lands on Code after a 422, the error is already linked', async () => {
@@ -553,11 +554,11 @@ describe('Edit location — the Kind control (B-5, B-6, step 4.5)', () => {
     show({ canEdit: true, initial: { kind: 'ok', locations: [A1, Q1] } });
     await u.click(within(section()).getByRole('button', { name: 'Edit Q1' }));
     let dialog = await screen.findByRole('dialog', { name: 'Edit location Q1' });
-    expect(within(dialog).getByText(new RegExp(KIND_LABELS[HELD]!.editHint!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
+    expect(within(dialog).getByText(new RegExp(KIND_HINTS[HELD]!.editHint!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
     await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await u.click(within(section()).getByRole('button', { name: 'Edit A1' }));
     dialog = await screen.findByRole('dialog', { name: 'Edit location A1' });
-    expect(within(dialog).queryByText(new RegExp(KIND_LABELS[HELD]!.editHint!.slice(0, 20)))).toBeNull();
+    expect(within(dialog).queryByText(new RegExp(KIND_HINTS[HELD]!.editHint!.slice(0, 20)))).toBeNull();
     expect(within(dialog).getByRole('combobox', { name: 'Kind' })).not.toHaveAttribute('aria-describedby');
   });
 
@@ -568,12 +569,12 @@ describe('Edit location — the Kind control (B-5, B-6, step 4.5)', () => {
     let dialog = await screen.findByRole('dialog', { name: 'Edit location Q1' });
     await u.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), PLAIN);
     const hint = () => document.getElementById('location-kind-hint');
-    expect(hint()?.textContent).toBe(KIND_LABELS[HELD]!.editHint);
+    expect(hint()?.textContent).toBe(KIND_HINTS[HELD]!.editHint);
     await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await u.click(within(section()).getByRole('button', { name: 'Edit A1' }));
     dialog = await screen.findByRole('dialog', { name: 'Edit location A1' });
     await u.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), HELD);
-    expect(hint()?.textContent).toBe(KIND_LABELS[HELD]!.optionHelp);
+    expect(hint()?.textContent).toBe(KIND_HINTS[HELD]!.optionHelp);
   });
 
   it('a kind-only change sends exactly { kind }', async () => {

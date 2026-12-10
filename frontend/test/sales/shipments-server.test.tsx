@@ -213,9 +213,10 @@ describe('/fulfilments/[id] — the recorded transport and the unit join (tests 
     expect(el.type).toBe(ShipmentPage);
     const props = el.props as Record<string, unknown>;
     // Credit family F-3a moved this pin: `returns` (the Returns section's first page, null without ListSalesReturns) and
-    // `canOpenReturn` (RETURN_GATES) join the props.
-    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'canOpenReturn', 'fulfilment', 'invoices', 'returns', 'showPickListLink', 'units']);
-    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false, returns: null, canOpenReturn: false });
+    // `canOpenReturn` (RETURN_GATES) join the props. Credit family F-3b moved it again: `canRecordReturn` (RECORD_RETURN_GATES,
+    // the Record return link) joins.
+    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'canOpenReturn', 'canRecordReturn', 'fulfilment', 'invoices', 'returns', 'showPickListLink', 'units']);
+    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false, returns: null, canOpenReturn: false, canRecordReturn: false });
     expect(props.units).toEqual(UNITS);
   });
 

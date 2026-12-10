@@ -8,7 +8,7 @@ import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_ADDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
-import { ADD_LOCATION, KIND_LABELS, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
+import { ADD_LOCATION, KIND_HINTS, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
 import type { StorageLocation } from '@/lib/api/warehouses';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
 import type { FieldErrors } from '@/lib/results';
@@ -70,7 +70,7 @@ export function AddLocationForm({ warehouseCode, kinds, create, createCode, onCl
     gen.current += 1;
     setFocusTarget({ gen: gen.current, to });
   };
-  const hints = [KIND_LABELS[kind]?.optionHelp].filter((h): h is string => h !== undefined);
+  const hints = [KIND_HINTS[kind]?.optionHelp].filter((h): h is string => h !== undefined);
 
   const show = (heading: string, body: ReactNode) => {
     setFieldErrors({});

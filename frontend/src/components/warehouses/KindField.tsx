@@ -2,7 +2,7 @@
 
 import { forwardRef } from 'react';
 import { SelectField } from '@/components/ui/SelectField';
-import { kindLabel } from '@/copy/warehouses';
+import { locationKindLabel } from '@/copy/kinds';
 
 export interface KindFieldProps {
   id: string;
@@ -30,5 +30,5 @@ export interface KindFieldProps {
  * (ST-4e). Nothing is decided from a kind value. Its props are unchanged, so both location dialogs are untouched.
  */
 export const KindField = forwardRef<HTMLSelectElement, KindFieldProps>(function KindField({ id, label, kinds, value, onChange, hints, error, prompt }, ref) {
-  return <SelectField ref={ref} id={id} name="kind" label={label} options={kinds} labelOf={kindLabel} value={value} onChange={onChange} hints={hints} error={error} prompt={prompt} />;
+  return <SelectField ref={ref} id={id} name="kind" label={label} options={kinds} labelOf={locationKindLabel} value={value} onChange={onChange} hints={hints} error={error} prompt={prompt} />;
 });
