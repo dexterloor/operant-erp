@@ -267,7 +267,9 @@ describe('Credit family F-3c — the credit-note sentences read as UX wrote them
     expect(SALES.CREDIT_NOTES_LIST.shown(1, '')).toBe('1 credit note shown.');
     expect(SALES.CREDIT_NOTES_LIST.shown(3, 'CN-1')).toBe('3 credit notes shown. Credit note number starts with “CN-1”.');
     expect(SALES.CREDIT_NOTES_LIST.noMatch('CN-9')).toBe('No credit note number starts with “CN-9”.');
-    expect(SALES.CREDIT_NOTES_LIST.noneYetBeforeIssue).toBe('No credit notes issued yet.');
+    expect(SALES.CREDIT_NOTES_LIST).not.toHaveProperty('noneYetBeforeIssue');
+    expect(SALES.CREDIT_NOTES_LIST.noneYetReturns).toBe('Go to returns');
+    expect(SALES.CREDIT_NOTES_LIST.noneYetPassive).toBe("Credit notes are issued from a return's page.");
     expect(SALES.CREDIT_NOTES_LIST.noneYet).toBe("No credit notes issued yet. A credit note is issued from a return's page.");
     expect(SALES.CREDIT_NOTES_PAGING.liveRange(2, 'CN-000009', 'CN-000008')).toBe('2 credit notes shown, newest CN-000009, oldest CN-000008.');
     expect(SALES.CREDIT_NOTE_PAGE.noReturn).toBe('None: credited without a return');
@@ -289,5 +291,33 @@ describe('Credit family F-3c — the credit-note sentences read as UX wrote them
     expect(all.length).toBeGreaterThan(30);
     expect(all.filter((s) => /\brefund/i.test(s))).toEqual([]);
     expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+  });
+});
+
+// Credit family F-3d: Issue credit note's sentences, literal (UX key 100 with R1-1, RF-3, FC-2; plant: reword any → red).
+describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => {
+  it('the confirm, the outcomes and the refusals', () => {
+    const I = SALES.ISSUE_CREDIT_NOTE;
+    expect([I.action, I.confirm, I.cancel, I.close]).toEqual(['Issue credit note', 'Issue credit note', 'Go back', 'Close']);
+    expect(I.title('RET-000004')).toBe('Issue a credit note for RET-000004?');
+    expect(I.summaryInvoice('INV-000002')).toBe('Credits: INV-000002');
+    expect(I.body('RET-000004', 'INV-000002')).toBe("It credits INV-000002 for what is still owed on each line that came back on RET-000004, at each order line's price. The amount is worked out when it's issued and shows on the credit note.");
+    expect(I.linePrefix(1, 'SKU-1 — Bolt')).toBe('Order line 1: SKU-1 — Bolt, ');
+    expect(I.bodyFinal).toBe("Once issued, a credit note can't be changed, deleted or undone.");
+    expect(I.issuedArrival('CN-000007', 'INV-000002')).toBe('CN-000007 was issued. It lowers what INV-000002 bills.');
+    expect(I.issuedStayed('CN-000007')).toBe('Credited as CN-000007.');
+    expect(I.issuedMeanwhile('CN-000007')).toBe('CN-000007 now shows for this return, so it has been credited. Nothing more needs pressing.');
+    expect(I.paidNoCredit('INV-000002')).toBe("INV-000002 has been paid, so it can't be credited.");
+    expect(I.changedSinceLoaded('RET-000004')).toBe("RET-000004 changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.");
+    // Commit RED L-2: the remaining shipped members, literal from f3-ux-copy.md key 100 (R1, RF-3, FC-2).
+    expect(I.linesHeading).toBe('What it credits');
+    expect(I.bodyRecord).toBe("The app doesn't tell the customer: let them know yourself.");
+    expect(I.noneYetAfterLoss).toBe("No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.");
+    expect(I.unknownAfterLoss).toBe("We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.");
+    expect(I.nothingToCredit('RET-000004')).toBe('Nothing is left to credit on RET-000004. Reload the page to see where it stands.');
+    expect(I.unitMissing('RET-000004')).toBe("The quantities on RET-000004 can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.");
+    expect(I.goToInvoice('INV-000002')).toBe('Go to INV-000002');
+    expect(I.decisionOwed('RET-000004')).toBe("Some goods on RET-000004 may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.");
+    for (const s of [I.issuedArrival('CN-1', 'INV-1'), I.issuedStayed('CN-1'), I.issuedMeanwhile('CN-1')]) expect(s).not.toMatch(/\d+\.\d|GBP|XTS|£|\$/);
   });
 });

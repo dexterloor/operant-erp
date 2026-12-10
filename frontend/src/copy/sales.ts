@@ -1149,12 +1149,7 @@ export const CREDIT_NOTES_LIST = {
   noMatch: (q: string) => `No credit note number starts with “${q}”.`,
   searchBody: 'Credit note numbers start with CN-.',
   clearSearch: 'Clear search',
-  /**
-   * F-3c interim (M-1): until F-3d wires IssueCreditNote, the register names no route; F-3d restores `noneYet` with
-   * `noneYetReturns` / `noneYetPassive`. Shown to every seat, with no link or action.
-   */
-  noneYetBeforeIssue: 'No credit notes issued yet.',
-  /** Kept, unused, for F-3d (M-1). */
+  /** The first run (UX key 97 R1; F-3d BN-6): then `noneYetReturns` (a link) for a viewer who may list returns, else `noneYetPassive`. */
   noneYet: "No credit notes issued yet. A credit note is issued from a return's page.",
   noneYetReturns: 'Go to returns',
   noneYetPassive: "Credit notes are issued from a return's page.",
@@ -1325,6 +1320,44 @@ export const SALES_RETURN_PAGE = {
   noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   /** BN-4 (UX `f3b-ux-confirm.md`): the Lines section's region error replaces the whole lines table, so it names the lines. */
   unitsLoadFailed: "This return's lines couldn't be loaded.",
+} as const;
+
+/**
+ * Key 100 (+ R1-1, RF-3, FC-2): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
+ * NOT_ISSUED. No amount anywhere (the server works it out; the credit note page shows it). Quantities render through
+ * `SpokenQuantity` after `linePrefix` (lineWithQty's words before `{qty}`; R15-4: never a hand-built quantity + unit string).
+ */
+export const ISSUE_CREDIT_NOTE = {
+  action: 'Issue credit note',
+  confirm: 'Issue credit note',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (ret: string) => `Issue a credit note for ${ret}?`,
+  summaryInvoice: (invoice: string) => `Credits: ${invoice}`,
+  body: (ret: string, invoice: string) => `It credits ${invoice} for what is still owed on each line that came back on ${ret}, at each order line's price. The amount is worked out when it's issued and shows on the credit note.`,
+  linesHeading: 'What it credits',
+  /** `lineWithQty(line, item, qty)` = "Order line {line}: {item}, {qty}": the words before `{qty}`. */
+  linePrefix: (line: number, item: string) => `Order line ${line}: ${item}, `,
+  bodyFinal: "Once issued, a credit note can't be changed, deleted or undone.",
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  /** Announced once on the credit note page (number only). */
+  issuedArrival: (cn: string, invoice: string) => `${cn} was issued. It lowers what ${invoice} bills.`,
+  /** On the return page, for a viewer who can't open credit notes. */
+  issuedStayed: (cn: string) => `Credited as ${cn}.`,
+  issuedMeanwhile: (cn: string) => `${cn} now shows for this return, so it has been credited. Nothing more needs pressing.`,
+  noneYetAfterLoss: "No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
+  unknownAfterLoss: "We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.",
+  /** RF-3: the defensive arm (no line with a non-zero remainder). */
+  nothingToCredit: (ret: string) => `Nothing is left to credit on ${ret}. Reload the page to see where it stands.`,
+  /** FC-2: the defensive arm (a credited line with no served unit). */
+  unitMissing: (ret: string) => `The quantities on ${ret} can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.`,
+  /** `invoice.is_not_paid` (race): never the served remedy (§4.2, BP-11). */
+  paidNoCredit: (invoice: string) => `${invoice} has been paid, so it can't be credited.`,
+  goToInvoice: (invoice: string) => `Go to ${invoice}`,
+  /** R1-1: `credit_note.adjustment_decision_owed` (race), never the served sentence. */
+  decisionOwed: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.`,
+  /** R-29 and the 422 rows: the house sentence. */
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
 } as const;
 
 /** Key 94 (+ RECONCILE R-19's Credit column): the shipment page's Returns section, newest first (Newer · Older). */

@@ -544,6 +544,41 @@ export interface CreditNote {
   lines: CreditNoteLine[];
 }
 
+/** One line of `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput.lines[]`): a shipped line and the quantity credited on it. */
+export interface IssueCreditNoteLineInput {
+  fulfilment_line_id: string;
+  quantity: string;
+}
+
+/**
+ * `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput`), sent from F-3d to `/invoices/{credit_target.id}/credit-notes`:
+ * the one reason the web app sends (`goods_returned`), the return, and each line whose served `quantity_creditable` is not
+ * `0.000000`, with that quantity as served (FP-2; never computed).
+ */
+export interface IssueCreditNoteInput {
+  reason: 'goods_returned';
+  sales_return_id: string;
+  lines: IssueCreditNoteLineInput[];
+}
+
+/**
+ * The `IssueCreditNote` refusal rules the return page branches on (f3-ux-copy.md key 100 with R1-1 and RF-3; F-3d). Chosen by
+ * rule, never by the served text. Only `numbersExhausted`, `numberRace` and contention render as served; the rest take the
+ * page's own words (unit-less quantities, a 0-based line index, a remedy that pushes toward the final route: §4.2).
+ */
+export const CREDIT_NOTE_ISSUE_REFUSAL = {
+  notPaid: 'invoice.is_not_paid',
+  notVoid: 'invoice.is_not_void',
+  againstThisInvoice: 'credit_note.return_is_against_this_invoice',
+  withinReturned: 'credit_note.quantity_within_returned',
+  withinBilled: 'credit_note.quantity_within_billed',
+  lineIsCreditable: 'credit_note.line_is_creditable',
+  amountIsPositive: 'credit_note.amount_is_positive',
+  decisionOwed: 'credit_note.adjustment_decision_owed',
+  numbersExhausted: 'credit_note.number_series_is_exhausted',
+  numberRace: 'credit_note.credit_note_number_is_unique_per_workspace',
+} as const;
+
 /** `ListCreditNotes`' answer: one page of credit notes. */
 export interface CreditNoteCollection {
   items: CreditNote[];
@@ -577,7 +612,11 @@ export interface SalesReturnLine {
   quantity: string;
   storage_location: { id: string; code: string };
   quantity_credited: string;
-  /** The item's current unit code, served on every return line beside the item reference (BK-57). */
+  /**
+   * The item's current unit code, served on every return line beside the item reference (BK-57; required on the wire).
+   * `isSalesReturn` nevertheless admits its absence so Issue's defensive `unit-missing` arm is reachable (FP-5, F-3d D-5):
+   * any reader must test `typeof l.unit_of_measure_code === 'string'` before rendering it, as `issueState` does.
+   */
   unit_of_measure_code: string;
   /**
    * What `IssueCreditNote` takes for this line now, served to `invoice.view` holders only (BK-58): a scale-6 decimal string,

@@ -1,0 +1,248 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: nav.replace, refresh: nav.refresh }), usePathname: () => '/sales-returns/x' }));
+import { takeArrivalMessage } from '@/app/(app)/arrivalMessage';
+import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
+import { NOT_ISSUED, WENT_WRONG } from '@/copy/headings';
+import { ISSUE_CREDIT_NOTE, RETURN_CREDIT_NOTES, SALES_RETURN_PAGE } from '@/copy/sales';
+import type { SalesReturn } from '@/lib/api/sales';
+import type { ReturnCreditNotesLoad } from '@/lib/sales/returns';
+import { json, later, problem, refused, renderWired, shownText, stubFetch, type Recorded } from './harness';
+
+// Credit family F-3d, Issue credit note on the return page (f3-fe-lead-design.md R-6 as amended by FP-2, FP-5, FP-10, FP-12, BN-2;
+// §9 tests 37′, 37b, 41–44, 44b; UX key 100 with R1-1, RF-3, FC-2). Every fixture is servable (R-9) unless named defensive.
+
+afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => nav.push.mockReset());
+
+const RETURN = 'a7b2c3d4-0000-4000-8000-000000000001';
+const STAMP = 'a1000000-0000-4000-8000-000000000001';
+const TARGET = 'a1000000-0000-4000-8000-000000000002';
+const CN = 'c9b2c3d4-0000-4000-8000-000000000007';
+const OLD_CN = 'c9b2c3d4-0000-4000-8000-000000000001';
+const FL1 = 'f1000000-0000-4000-8000-000000000001';
+const FL2 = 'f1000000-0000-4000-8000-000000000002';
+const ITEM = 'c1b2c3d4-0000-4000-8000-000000000001';
+
+const line = (id: string, fl: string, n: number, creditable: string) => ({
+  id,
+  fulfilment_line: { id: fl, sales_order_line: { id: `sol-${n}`, line_number: n }, inventory_item: { id: ITEM, sku: 'SKU-1', name: 'Bolt' }, storage_location: { id: 'b1', code: 'A-01' } },
+  inventory_item: { id: ITEM, sku: 'SKU-1', name: 'Bolt' },
+  quantity: '5.000000',
+  storage_location: { id: 'b1', code: 'A-01' },
+  quantity_credited: '1.500000',
+  unit_of_measure_code: 'KG',
+  quantity_creditable: creditable,
+  quantity_covered_by_adjustment: '0.000000',
+  adjustment_decisions: [],
+});
+const R: SalesReturn = {
+  id: RETURN,
+  sales_return_number: 'RET-000004',
+  reason: 'defective',
+  returned_at: '2026-03-05T00:00:00Z',
+  fulfilment: { id: 'e1b2c3d4-0000-4000-8000-000000000003', fulfilment_number: 'FUL-000003' },
+  invoice: { id: STAMP, invoice_number: 'INV-000001' },
+  credit_target: { id: TARGET, invoice_number: 'INV-000002' },
+  deducts: false,
+  credit_blocked_by_payment: false,
+  adjustment_decision_owed: false,
+  recorded_by: { id: 'u', display_name: 'U' },
+  created_at: '2026-03-05T00:00:00Z',
+  // Line 2: a zero-price line, served remainder 0.000000 (FP-2): never listed, never sent.
+  lines: [line('l1', FL1, 1, '3.500000'), line('l2', FL2, 2, '0.000000')],
+};
+const NOTES: ReturnCreditNotesLoad = { kind: 'ok', items: [{ id: OLD_CN, number: 'CN-000001', reason: 'goods_returned', issuedAt: '2026-03-06T09:00:00Z' }], nextCursor: null, previousCursor: null, tenantHasRows: true };
+const NOTE = { id: CN, credit_note_number: 'CN-000007', reason: 'goods_returned', invoice: { id: TARGET, invoice_number: 'INV-000002' }, sales_return: { id: RETURN, sales_return_number: 'RET-000004' }, currency_code: 'XTS', total_amount: '987.6543', issued_at: '2026-03-07T09:00:00Z', issued_by: { id: 'u', display_name: 'U' }, lines: [] };
+const OLD_NOTE = { ...NOTE, id: OLD_CN, credit_note_number: 'CN-000001' };
+const listed = (...items: unknown[]) => json(200, { items, next_cursor: null, previous_cursor: null, tenant_has_rows: true });
+
+const show = (over: { salesReturn?: SalesReturn; canIssueCredit?: boolean; canOpenCreditNote?: boolean; creditNotes?: ReturnCreditNotesLoad | null } = {}) =>
+  renderWired(
+    <ReturnPage
+      salesReturn={over.salesReturn ?? R}
+      units={{ kind: 'ok', units: { [ITEM]: 'KG' } }}
+      canReadUnits
+      canOpenShipment
+      canOpenInvoice
+      creditNotes={over.creditNotes === undefined ? NOTES : over.creditNotes}
+      canOpenCreditNote={over.canOpenCreditNote ?? true}
+      canIssueCredit={over.canIssueCredit ?? true}
+    />,
+  );
+const issueButton = () => screen.queryByRole('button', { name: ISSUE_CREDIT_NOTE.action });
+const writes = (calls: Recorded[]) => calls.filter((c) => c.method === 'POST');
+const paragraphs = () => [...document.querySelectorAll('p')].map((p) => p.textContent);
+/** The Credit notes section (F-3c), found from its heading. */
+const notesSection = () => screen.getByRole('heading', { level: 2, name: RETURN_CREDIT_NOTES.heading }).closest('section')!;
+const openAndConfirm = async () => {
+  await userEvent.click(issueButton()!);
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.confirm }));
+  return dialog;
+};
+
+describe('F-3d tests 37′, 37b, 44b — whether and how Issue shows', () => {
+  // 37b plant: omit noteOwedPassive for a seat without canIssueCredit → red. 37′ plant: render Issue without canIssueCredit → red.
+  it('Credit owed: noteOwed then Issue for canIssueCredit; noteOwed then noteOwedPassive (no Issue) otherwise', () => {
+    const a = show();
+    expect(paragraphs()).toContain(SALES_RETURN_PAGE.noteOwed('INV-000002'));
+    expect(paragraphs()).not.toContain(SALES_RETURN_PAGE.noteOwedPassive);
+    expect(issueButton()).not.toBeNull();
+    expect(issueButton()!.getAttribute('aria-disabled')).toBeNull();
+    a.unmount();
+    show({ canIssueCredit: false });
+    expect(paragraphs()).toEqual(expect.arrayContaining([SALES_RETURN_PAGE.noteOwed('INV-000002'), SALES_RETURN_PAGE.noteOwedPassive]));
+    expect(issueButton()).toBeNull();
+  });
+
+  // 37′ plant: render Issue on {credit_target: null, credit_blocked_by_payment: true} → red.
+  it('a payment-blocked return shows noteBlocked and no Issue', () => {
+    show({ salesReturn: { ...R, credit_target: null, credit_blocked_by_payment: true } });
+    expect(paragraphs()).toContain(SALES_RETURN_PAGE.noteBlocked);
+    expect(issueButton()).toBeNull();
+  });
+
+  // 44b plants: render Issue enabled while a decision is owed → red; give it the served 8c sentence → red.
+  it('decision owed with a credit target: Issue is aria-disabled and described by decisionOwedReason; a press opens nothing', async () => {
+    show({ salesReturn: { ...R, adjustment_decision_owed: true } });
+    const b = issueButton()!;
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    const describedBy = b.getAttribute('aria-describedby')!.split(' ');
+    const reason = describedBy.map((id) => document.getElementById(id)?.textContent).find(Boolean);
+    expect(reason).toBe(SALES_RETURN_PAGE.decisionOwedReason('RET-000004'));
+    await userEvent.click(b);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // FP-5 defensive arm (fixture omits the unit; not wire-possible): plant: open the confirm → red.
+  it('a credited line with no served unit: aria-disabled with unitMissing, no confirm', async () => {
+    const noUnit: Partial<SalesReturn['lines'][number]> = { ...R.lines[0]! };
+    delete noUnit.unit_of_measure_code;
+    show({ salesReturn: { ...R, lines: [noUnit as SalesReturn['lines'][number]] } });
+    expect(issueButton()!.getAttribute('aria-disabled')).toBe('true');
+    expect(paragraphs()).toContain(ISSUE_CREDIT_NOTE.unitMissing('RET-000004'));
+    await userEvent.click(issueButton()!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('F-3d tests 38, 44 — the confirm and the exact request', () => {
+  // 44 plants: send before confirm → red; show an amount → red. 38 plants: post to the stamp → red; send the zero line → red.
+  it('the confirm names the return and the target invoice, lists only credited lines as quantity + served unit, shows no amount, sends nothing until confirm', async () => {
+    const calls = stubFetch([json(201, NOTE)]);
+    show();
+    await userEvent.click(issueButton()!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: ISSUE_CREDIT_NOTE.title('RET-000004') })).toBeTruthy();
+    expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.summaryInvoice('INV-000002'));
+    const items = dialog.querySelectorAll('[data-credit-line]');
+    expect(items).toHaveLength(1);
+    expect(shownText(items[0]!)).toBe(`${ISSUE_CREDIT_NOTE.linePrefix(1, 'SKU-1 — Bolt')}3.5 KG`);
+    expect(dialog.textContent).not.toMatch(/987|XTS|£|\$/);
+    expect(writes(calls)).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.confirm }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const w = writes(calls)[0]!;
+    expect(w.url).toContain(`/invoices/${TARGET}/credit-notes`);
+    expect(JSON.parse(w.body!)).toEqual({ reason: 'goods_returned', sales_return_id: RETURN, lines: [{ fulfilment_line_id: FL1, quantity: '3.500000' }] });
+    expect(w.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('F-3d tests 41–43 — after the press', () => {
+  // 41 plant: stay for a CREDIT_NOTE_GATES holder → red.
+  it('201 → the new credit note’s page, with the arrival sentence (numbers only)', async () => {
+    stubFetch([json(201, NOTE)]);
+    show();
+    await openAndConfirm();
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/credit-notes/${CN}`));
+    expect(takeArrivalMessage(`/credit-notes/${CN}`)).toBe(ISSUE_CREDIT_NOTE.issuedArrival('CN-000007', 'INV-000002'));
+  });
+
+  it('201 without CREDIT_NOTE_GATES: stays, says issuedStayed, and re-reads the return', async () => {
+    const calls = stubFetch([json(201, NOTE), json(200, { ...R, credit_target: null, lines: R.lines.map((l) => ({ ...l, quantity_creditable: '0.000000' })) })]);
+    show({ canOpenCreditNote: false });
+    await openAndConfirm();
+    await waitFor(() => expect(paragraphs()).toContain(ISSUE_CREDIT_NOTE.issuedStayed('CN-000007')));
+    expect(nav.push).not.toHaveBeenCalled();
+    await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.url.includes(`/sales-returns/${RETURN}`))).toBe(true));
+    await waitFor(() => expect(issueButton()).toBeNull());
+  });
+
+  // 42 plant: the served remedy or a generic sentence for is_not_paid → red. M-1 (commit RED) plant: drop the re-read's
+  // `focusWasLost` line → red (the re-read removes the focused Issue button, so focus would fall to <body>).
+  it('409 invoice.is_not_paid: paidNoCredit and a link to the target invoice, never the served remedy; final; after Close the re-read moves focus to the h1', async () => {
+    // The re-read lands after the dialog has handed focus back to Issue (`later`), as on a real network; landing at once, the
+    // Dialog's fallback would hide the defect.
+    stubFetch([refused('invoice.is_not_paid', 'Reverse the payment before crediting it'), later(60, () => json(200, { ...R, credit_target: null, credit_blocked_by_payment: true }))]);
+    show();
+    const dialog = await openAndConfirm();
+    await waitFor(() => expect(within(dialog).getByText(NOT_ISSUED, { selector: 'p' })).toBeTruthy());
+    expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.paidNoCredit('INV-000002'));
+    expect(dialog.textContent).not.toContain('Reverse the payment');
+    expect(within(dialog).getByRole('link', { name: ISSUE_CREDIT_NOTE.goToInvoice('INV-000002') }).getAttribute('href')).toBe(`/invoices/${TARGET}`);
+    expect(within(dialog).queryByRole('button', { name: ISSUE_CREDIT_NOTE.confirm })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.close }));
+    await waitFor(() => expect(issueButton()).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  // 42 plant: no re-read after a changed-meanwhile refusal → red.
+  it('409 quantity_within_returned: changedSinceLoaded; the return is re-read when the dialog closes', async () => {
+    const calls = stubFetch([refused('credit_note.quantity_within_returned', 'Line 0: 3 …'), json(200, R)]);
+    show();
+    const dialog = await openAndConfirm();
+    await waitFor(() => expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.changedSinceLoaded('RET-000004')));
+    expect(dialog.textContent).not.toContain('Line 0');
+    await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.close }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.url.includes(`/sales-returns/${RETURN}`))).toBe(true));
+  });
+
+  // 43 plants: claim a note issued when the re-read shows only an older one → red; read without the permission → red.
+  it('a lost answer: a NEW note in the re-read closes as issuedMeanwhile; only the old one → noneYetAfterLoss, Issue kept', async () => {
+    const a = stubFetch([new Response(null, { status: 502 }), listed(OLD_NOTE)]);
+    const first = show();
+    let dialog = await openAndConfirm();
+    await waitFor(() => expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.noneYetAfterLoss));
+    expect(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.confirm })).toBeTruthy();
+    expect(a.some((c) => c.url.includes(`sales_return_id=${RETURN}`))).toBe(true);
+    first.unmount();
+    vi.unstubAllGlobals();
+    stubFetch([new Response(null, { status: 502 }), listed(NOTE, OLD_NOTE), json(200, R)]);
+    show();
+    dialog = await openAndConfirm();
+    await waitFor(() => expect(paragraphs().join(' ')).toContain(ISSUE_CREDIT_NOTE.issuedMeanwhile('CN-000007')));
+    // M-2 (commit RED): the Credit notes section below the sentence lists the note too. Plant: drop the setSection call → red.
+    expect(within(notesSection()).getByRole('link', { name: 'CN-000007' })).toBeTruthy();
+  });
+
+  // D-3 (role confirm) / L-1 (commit RED): a 409 idempotency-key-conflict names only a note the page had not already listed.
+  // Plant: restore `x.notes.items[0]` in the earlier-issued arm → red.
+  it('409 idempotency-key-conflict: a re-read with only the known note → changedSinceLoaded, never issuedMeanwhile; with a NEW note → closes as issuedMeanwhile', async () => {
+    const first = show();
+    stubFetch([problem(409, 'idempotency-key-conflict'), listed(OLD_NOTE)]);
+    let dialog = await openAndConfirm();
+    await waitFor(() => expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.changedSinceLoaded('RET-000004')));
+    expect(paragraphs().join(' ')).not.toContain(ISSUE_CREDIT_NOTE.issuedMeanwhile('CN-000001'));
+    expect(within(dialog).queryByRole('button', { name: ISSUE_CREDIT_NOTE.confirm })).toBeNull();
+    first.unmount();
+    vi.unstubAllGlobals();
+    stubFetch([problem(409, 'idempotency-key-conflict'), listed(NOTE, OLD_NOTE), json(200, R)]);
+    show();
+    dialog = await openAndConfirm();
+    await waitFor(() => expect(paragraphs().join(' ')).toContain(ISSUE_CREDIT_NOTE.issuedMeanwhile('CN-000007')));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a lost answer without ListCreditNotes reads nothing more and says unknownAfterLoss', async () => {
+    const calls = stubFetch([new Response(null, { status: 502 })]);
+    show({ creditNotes: null });
+    const dialog = await openAndConfirm();
+    await waitFor(() => expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.unknownAfterLoss));
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(0);
+    expect(within(dialog).getByText(WENT_WRONG, { selector: 'p' })).toBeTruthy();
+  });
+});

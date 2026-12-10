@@ -347,7 +347,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3): Void invoice's three 409 rules, `INVOICE_VOID_REFUSAL` (the status guard,
   // V2-R-17, B′), in source order; compared in lib/sales/wired.ts `invoiceVoid` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -476,7 +476,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2c (FA-6) added: components/sales/RecordPaymentDialog.tsx and ReversePaymentDialog.tsx.
   // Invoices F-2d (FA-6) added: components/sales/VoidInvoiceDialog.tsx (Void invoice's reason dialog).
   // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
-  'src/components': 94,
+  // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
+  'src/components': 95,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -531,7 +532,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2c (R-13) added: RecordPaymentDialog.tsx and ReversePaymentDialog.tsx (Record / Reverse payment's dialogs).
   // Invoices F-2d added: VoidInvoiceDialog.tsx (Void invoice's reason dialog).
   // Credit family F-3b added: RecordReturnForm.tsx (the Record return form).
-  'src/components/sales': 12,
+  // Credit family F-3d added: IssueCreditNoteDialog.tsx (Issue credit note's confirm).
+  'src/components/sales': 13,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -4658,8 +4660,9 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     const { violations, inspected } = heldKeyViolations(walk('src'));
     // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key. Invoices F-2b (f2-fe-lead-design.md
     // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key. Credit family F-3b
-    // (R17-5) added Record return: CreateSalesReturn under the record page's held key.
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn']);
+    // (R17-5) added Record return: CreateSalesReturn under the record page's held key. Credit family F-3d (R17-5) added Issue
+    // credit note: IssueCreditNote under the return page's held key (4 → 5).
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote']);
     expect(violations).toEqual([]);
   });
 
@@ -6072,6 +6075,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/EditSalesLineRow.tsx',
       'src/components/sales/FulfilForm.tsx',
       // Invoices F-2b: Issue invoice's dialog (props only, no money).
+      'src/components/sales/IssueCreditNoteDialog.tsx',
       'src/components/sales/IssueInvoiceDialog.tsx',
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a: the draft order's header editor.
@@ -7045,5 +7049,54 @@ describe('architecture — credit family F-3c: the family, the credit-note money
     const files = walk('src').filter((f) => under(f.file, CREDIT_NOTES_ROUTE_DIR) || f.file === CREDIT_NOTES_LIB_FILE || f.file === INVOICE_CREDIT_NOTES_SECTION || f.file === RETURN_CREDIT_NOTES_SECTION);
     expect(files.length).toBe(9);
     expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList|ListStockLevels)\b|\/api\/v1\/stock\b/.test(f.source)).map((f) => f.file)).toEqual([]);
+  });
+});
+
+// Credit family F-3d: the R17-2 importer pin (build/f3c-ux-arch-confirm.md, owed Low "in F-3d"). The full-row credit-note
+// readers in lib/sales/creditNotes.ts (each carries `total_amount`, `amount` or `currency_code`) are imported only from the
+// credit-notes route dir, the invoice page dir and lib/sales/returns.ts (which cuts each row to {id, number, reason, issuedAt},
+// R17-3 (c)). ARCH's draft also admitted lib/sales/wired.ts for R17-4's re-read; as built, Issue credit note's re-read goes
+// through returns.ts `loadReturnCreditNotes` (money-free), so wired.ts is NOT admitted: stricter than the draft (TO CONFIRM ARCH).
+// The reader list is literal; it is re-derived when creditNotes.ts gains an export (the export list is pinned beside it).
+// `loadCreditNoteUnits` carries no money (`ItemUnits | null`) and is outside the pin. Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
+const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
+const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
+function creditNoteReaderImports(file: string, source: string): string[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const out: string[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    const spec = st.moduleSpecifier.text;
+    const resolved = spec.startsWith('@/') ? `src/${spec.slice(2)}` : spec.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), spec)) : spec;
+    if (resolved !== 'src/lib/sales/creditNotes') continue;
+    const named = st.importClause?.namedBindings;
+    if (named === undefined) continue;
+    if (ts.isNamespaceImport(named)) out.push('* as namespace');
+    else for (const el of named.elements) if ((CREDIT_NOTE_FULL_ROW_READERS as readonly string[]).includes((el.propertyName ?? el.name).text)) out.push((el.propertyName ?? el.name).text);
+  }
+  return out;
+}
+const creditNoteReaderOffenders = (files: readonly SourceFile[]): string[] =>
+  files.filter((f) => !CREDIT_NOTE_READER_HOMES(f.file)).flatMap((f) => creditNoteReaderImports(f.file, f.source).map((name) => `${f.file}: ${name}`));
+
+describe('architecture — credit family F-3d: R17-2 importer pin (the full-row credit-note readers stay on the two money surfaces)', () => {
+  it('the readers are the pinned list, and no file outside their homes imports one', () => {
+    const lib = walk('src/lib/sales').find((f) => f.file === 'src/lib/sales/creditNotes.ts')!;
+    const exported = [...lib.source.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
+    // Re-derive CREDIT_NOTE_FULL_ROW_READERS when this list moves.
+    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadCreditNoteUnits', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
+    expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
+    // The homes really import them (no vacuous pass).
+    expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f.file, f.source).length > 0).length).toBeGreaterThanOrEqual(3);
+  });
+  it('planted: loadCreditNotes imported into a sales-orders or customers file, or into wired.ts, is named (plant → red)', () => {
+    const plants: SourceFile[] = [
+      { ...walk('src').find((f) => f.file === 'src/app/(app)/sales-orders/SalesOrdersList.tsx')!, source: "import { loadCreditNotes } from '@/lib/sales/creditNotes';\n" },
+      { ...walk('src').find((f) => f.file.startsWith('src/app/(app)/customers/'))!, source: "import { type CreditNotesLoad, loadCreditNote as x } from '@/lib/sales/creditNotes';\n" },
+      { ...walk('src').find((f) => f.file === 'src/lib/sales/wired.ts')!, source: "import * as cn from './creditNotes';\n" },
+    ];
+    expect(creditNoteReaderOffenders(plants)).toEqual([`${plants[0]!.file}: loadCreditNotes`, `${plants[1]!.file}: loadCreditNote`, `${plants[2]!.file}: * as namespace`]);
+    // Money-free names stay outside the pin.
+    expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, loadCreditNoteUnits } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
   });
 });

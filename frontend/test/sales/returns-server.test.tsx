@@ -242,3 +242,21 @@ describe('test 6 — the per-seat matrix (D-15, F-3a columns), from the roles fi
     expect(page.canOpenInvoice).toBe(name !== 'warehouse_operator');
   });
 });
+
+// Credit family F-3d (FP-12, R-6): Issue credit note renders only for IssueCreditNote AND ListInvoices (the invoice.view proxy:
+// the body needs the served `quantity_creditable`). Per default seat, written out, never derived. Plant: drop the IssueCreditNote
+// half → red. Every default seat holding credit_note.issue also holds invoice.view, so the ListInvoices half has no default-seat
+// witness; the composed-seat case below is its witness (FP-12's plant; build/f3d-role-confirm.md D-6).
+describe('F-3d — canIssueCredit per default seat', () => {
+  const WANT: Readonly<Record<string, boolean>> = { owner: true, admin: false, warehouse_operator: false, sales_rep: false, finance: true, viewer: false };
+  it.each(Object.keys(WANT))('%s', async (name) => {
+    expect(props(await returnPage(roleCodes(name))).canIssueCredit).toBe(WANT[name]);
+  });
+
+  // FP-12's ListInvoices half (D-6): no default seat witnesses it (every credit_note.issue seat holds invoice.view), so a composed
+  // seat does. Plant: drop `&& viewerMay('ListInvoices', codes)` in sales-returns/[id]/page.tsx → red.
+  it('a composed seat: credit_note.issue + sales_return.view without invoice.view → false; with invoice.view → true', async () => {
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue'])).canIssueCredit).toBe(false);
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue', 'invoice.view'])).canIssueCredit).toBe(true);
+  });
+});

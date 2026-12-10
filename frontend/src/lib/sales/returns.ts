@@ -1,4 +1,4 @@
-import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
+import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, IssueCreditNoteInput, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import { readCreditNotesPage } from './creditNotes';
 import { loadItemUnits, type ItemUnits } from './load';
@@ -91,7 +91,11 @@ const isReturnLine = (x: unknown): x is SalesReturnLine =>
   isItemRef(x.inventory_item) &&
   typeof x.quantity === 'string' &&
   isRef(x.storage_location, 'code') &&
-  typeof x.quantity_credited === 'string';
+  typeof x.quantity_credited === 'string' &&
+  // BK-57: the line's unit, required on the wire; an absent one is let through so Issue's defensive arm can say so (FP-5).
+  (x.unit_of_measure_code === undefined || typeof x.unit_of_measure_code === 'string') &&
+  // BK-58: served to invoice.view holders only, so optional.
+  (x.quantity_creditable === undefined || typeof x.quantity_creditable === 'string');
 
 /** The served return, every member the pages read checked (quantities as strings, QR-1). */
 export const isSalesReturn = (x: unknown): x is SalesReturn =>
@@ -290,6 +294,81 @@ export type RecordReturnResult =
 
 /** The Record return action: one per page instance (the page creates it in a `useState` initializer, R17-5). */
 export type RecordReturnAction = (body: CreateSalesReturnInput) => Promise<RecordReturnResult>;
+
+// ---- Credit family F-3d: Issue credit note on the return page (f3-fe-lead-design.md R-6 as amended by FP-2, FP-5, FP-10, FP-12;
+// UX key 100 with R1-1, RF-3, FC-2). Money-free: the body carries quantities only, and the 201 is cut to the note's id and number
+// in `lib/sales/wired.ts` before it reaches this page (R17-4).
+
+/** The scale API-23c pins: a served remainder of exactly this is "nothing to credit on this line" (FP-2). */
+export const NOTHING_CREDITABLE = '0.000000';
+
+/** One line the confirm lists: its order line, item and the served remainder with the served line unit (FP-5; never GetItem). */
+export interface CreditLine {
+  readonly id: string;
+  readonly lineNumber: number;
+  readonly sku: string;
+  readonly name: string;
+  readonly quantity: string;
+  readonly unit: string;
+}
+
+/**
+ * How the return page offers Issue credit note. `hidden`: not rendered (no `canIssueCredit`, or `credit_target` null, a paid
+ * invoice included: R-6). `decision-owed`: rendered `aria-disabled`, pointing at `decisionOwedReason` (FP-10; the server refuses
+ * 409 even though lines serve their room). `unit-missing` and `nothing-to-credit`: the defensive arms, `aria-disabled` with UX's
+ * reason, no confirm (FP-5; R-6; not wire-possible). `ready`: the body and the confirm's lines.
+ */
+export type IssueState =
+  | { readonly kind: 'hidden' | 'decision-owed' | 'unit-missing' | 'nothing-to-credit' }
+  | { readonly kind: 'ready'; readonly invoice: { readonly id: string; readonly invoice_number: string }; readonly body: IssueCreditNoteInput; readonly lines: readonly CreditLine[] };
+
+/**
+ * Issue's state from served fields only (no arithmetic). `canIssueCredit` is the page's `viewerMay('IssueCreditNote') &&
+ * viewerMay('ListInvoices')` (FP-12). The body names `credit_target` (never the stamp `invoice`) and sends each line whose served
+ * `quantity_creditable` is not `0.000000`, with that string as served (FP-2): never `quantity`, never a computed figure.
+ */
+export function issueState(r: SalesReturn, canIssueCredit: boolean): IssueState {
+  if (!canIssueCredit || r.credit_target === null) return { kind: 'hidden' };
+  if (r.adjustment_decision_owed === true) return { kind: 'decision-owed' };
+  const credited = r.lines.filter((l) => typeof l.quantity_creditable === 'string' && l.quantity_creditable !== NOTHING_CREDITABLE);
+  if (credited.length === 0) return { kind: 'nothing-to-credit' };
+  if (credited.some((l) => typeof l.unit_of_measure_code !== 'string' || l.unit_of_measure_code === '')) return { kind: 'unit-missing' };
+  return {
+    kind: 'ready',
+    invoice: { id: r.credit_target.id, invoice_number: r.credit_target.invoice_number },
+    body: { reason: 'goods_returned', sales_return_id: r.id, lines: credited.map((l) => ({ fulfilment_line_id: l.fulfilment_line.id, quantity: l.quantity_creditable! })) },
+    lines: credited.map((l) => ({ id: l.id, lineNumber: l.fulfilment_line.sales_order_line.line_number, sku: l.inventory_item.sku, name: l.inventory_item.name, quantity: l.quantity_creditable!, unit: l.unit_of_measure_code })),
+  };
+}
+
+/**
+ * What Issue credit note answers (key 100, R1-1, RF-3), chosen by rule or pointer, never by the served text. `issued` is the
+ * 201 cut to the note's id and number (R17-4). `earlier-issued`: a 409 `idempotency-key-conflict` (an earlier press of this key
+ * issued it). `paid`: `invoice.is_not_paid`. `changed`: every refusal that, for a body built from served remainders, means the
+ * return or its invoice changed since the page read it (R-29). `decision-owed`: the step-8c race. The lost answers carry this
+ * return's credit notes re-read (money-free rows) when the page may list them, else null.
+ */
+export type CreditNoteIssueResult =
+  | { readonly kind: 'issued'; readonly id: string; readonly creditNoteNumber: string }
+  | { readonly kind: 'earlier-issued'; readonly notes: ReturnCreditNotesLoad | null }
+  | { readonly kind: 'paid' | 'changed' | 'decision-owed' | 'refused' | 'forbidden' | 'not-found' | 'session-ended' }
+  | { readonly kind: 'served'; readonly message: string; readonly final: boolean }
+  | { readonly kind: 'unreachable' | 'server-error'; readonly notes: ReturnCreditNotesLoad | null };
+
+/**
+ * What the Issue credit note dialog is told by the page (it branches on `kind` only). `done`: it closes and the page says what
+ * happened. `refused`: under NOT_ISSUED, the page's sentence and an optional link after it; `final` removes Issue and leaves
+ * Close. `lost`: under COULD_NOT_REACH / WENT_WRONG, Issue stays.
+ */
+export type IssueCreditDialogResult =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean; readonly link?: { readonly text: string; readonly href: string } }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error'; readonly message: string }
+  | { readonly kind: 'session-ended' };
+
+/** The Issue credit note action: one per return page instance (created in a `useState` initializer, R17-5). */
+export type CreditNoteIssueAction = (invoiceId: string, body: IssueCreditNoteInput) => Promise<CreditNoteIssueResult>;
 
 // ---- The return page's Credit notes section (Credit family F-3c; R-7; R17-3 (c)): a row crosses with number, reason and issue
 // date only. No amount or currency is rendered on, or passed as a prop to, a return surface (N-F3-2, R17-3). The section's own

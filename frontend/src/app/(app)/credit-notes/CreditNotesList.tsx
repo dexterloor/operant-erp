@@ -33,10 +33,13 @@ export const CREDIT_NOTES_LIST_PAGING: Paging<CreditNote> = {
 
 /**
  * The register's empty states (UX key 97 R1; ST-2b, ST-2a). A search with no match: `noMatch(q)`, the body only when the
- * search does not start with CN-, and Clear search. Otherwise (one view, so an empty page is an empty workspace): the F-3c
- * interim `noneYetBeforeIssue` alone, for every seat, naming no route (commit RED M-1: Issue credit note is F-3d's).
+ * search does not start with CN-, and Clear search. Otherwise (one view, so an empty page is an empty workspace): `noneYet`,
+ * then *Go to returns* for a viewer the server lets open the returns register, else `noneYetPassive` (F-3d BN-6: Issue credit
+ * note is wired, so the sentence names where credit notes come from).
  */
-export const creditNotesEmpty: EmptyState = ({ q, clearSearch }) => {
+export const creditNotesEmpty =
+  (canListReturns: boolean): EmptyState =>
+  ({ q, clearSearch }) => {
   if (q !== '') {
     const clear = (
       <Button size="sm" onClick={clearSearch}>
@@ -55,7 +58,10 @@ export const creditNotesEmpty: EmptyState = ({ q, clearSearch }) => {
       ),
     };
   }
-  return { heading: CREDIT_NOTES_LIST.noneYetBeforeIssue };
+  return {
+    heading: CREDIT_NOTES_LIST.noneYet,
+    actions: canListReturns ? <Link href="/sales-returns">{CREDIT_NOTES_LIST.noneYetReturns}</Link> : <p className={listStyles.emptyBody}>{CREDIT_NOTES_LIST.noneYetPassive}</p>,
+  };
 };
 
 export interface CreditNotesListProps {
@@ -66,10 +72,12 @@ export interface CreditNotesListProps {
   canOpenInvoice: boolean;
   /** Passes RETURN_GATES: the return number is a link only then. */
   canOpenReturn: boolean;
+  /** The returns register is built and the server lets the viewer list returns: the first run's *Go to returns* only then (BN-6). */
+  canListReturns: boolean;
 }
 
 /** `/credit-notes` (UX key 97 R1): Credit note · Invoice · Return · Reason · Issued · Total, each from served fields; dates DT-1. */
-export function CreditNotesList({ initial, canOpenCreditNote, canOpenInvoice, canOpenReturn }: CreditNotesListProps) {
+export function CreditNotesList({ initial, canOpenCreditNote, canOpenInvoice, canOpenReturn, canListReturns }: CreditNotesListProps) {
   const timeZone = useViewerTimeZone();
   const columns: Column<CreditNote>[] = [
     {
@@ -101,7 +109,7 @@ export function CreditNotesList({ initial, canOpenCreditNote, canOpenInvoice, ca
       search={SEARCH}
       columns={() => columns}
       copy={{ heading: CREDIT_NOTES_LIST.heading, archived: '', loadFailed: CREDIT_NOTES_LIST.loadFailed, shown: (n, q) => CREDIT_NOTES_LIST.shown(n, q) }}
-      empty={creditNotesEmpty}
+      empty={creditNotesEmpty(canListReturns)}
       notice={() => <p className={listStyles.muted}>{CREDIT_NOTES_LIST.caption}</p>}
       denied={<CreditNotesDenied />}
     />

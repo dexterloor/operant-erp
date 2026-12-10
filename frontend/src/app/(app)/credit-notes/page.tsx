@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { CREDIT_NOTES_LIST } from '@/copy/sales';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
+import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { CREDIT_NOTE_GATES, CREDIT_NOTES_LIST_GATE, loadCreditNotes } from '@/lib/sales/creditNotes';
 import { INVOICE_GATES } from '@/lib/sales/invoices';
 import { RETURN_GATES } from '@/lib/sales/returns';
@@ -33,6 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
+      canListReturns={BUILT_PAGE_HREFS.includes('/sales-returns') && viewerMay('ListSalesReturns', codes)}
     />
   );
 }

@@ -24,6 +24,8 @@ import { ReturnPage } from './ReturnPage';
 // with this return's id as its one fixed filter, read in parallel with the units and cut to `{id, number, reason, issuedAt}` in
 // `loadReturnCreditNotes` — and `canOpenCreditNote` (CREDIT_NOTE_GATES). 401 → the session-ended notice; any other failure
 // crosses as the section's own state. Not read, and not shown, for anyone else.
+// Credit family F-3d (FP-12): `canIssueCredit` = IssueCreditNote AND ListInvoices (the invoice.view proxy: Issue's body needs the
+// served `quantity_creditable`). Rendering only; the server decides the refusal.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -73,6 +75,7 @@ export default async function Page({ params }: Params) {
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
       creditNotes={creditNotes}
       canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
+      canIssueCredit={viewerMay('IssueCreditNote', codes) && viewerMay('ListInvoices', codes)}
     />
   );
 }

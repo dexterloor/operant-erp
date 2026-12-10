@@ -50,6 +50,7 @@
   "GetSupplier",
   "GetUser",
   "GetWarehouse",
+  "IssueCreditNote",
   "IssueInvoice",
   "ListCreditNotes",
   "ListCustomerAddresses",

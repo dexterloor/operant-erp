@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -8,7 +8,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList, type ItemUnits } from './load';
-import { loadShipmentReturns, type RecordReturnAction, type RecordReturnResult } from './returns';
+import { loadReturnCreditNotes, loadShipmentReturns, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad } from './returns';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
@@ -1451,6 +1451,85 @@ export function salesReturnCreate(caller: ApiCaller, fulfilmentId: string, rerea
           return { kind: r.kind };
         default:
           return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+
+// ---- Credit family F-3d: Issue credit note on the return page (f3-fe-lead-design.md R-6 as amended by FP-2, FP-5, FP-12;
+// b4-architecture.md Revision 17 R17-4, R17-5, R17-6; UX key 100 with R1-1, RF-3) ----
+
+/** The rules that, for a body built from served remainders, mean the return or its invoice changed since the read (R-29). */
+const CREDIT_CHANGED_RULES: readonly string[] = [CREDIT_NOTE_ISSUE_REFUSAL.notVoid, CREDIT_NOTE_ISSUE_REFUSAL.againstThisInvoice, CREDIT_NOTE_ISSUE_REFUSAL.withinReturned, CREDIT_NOTE_ISSUE_REFUSAL.withinBilled, CREDIT_NOTE_ISSUE_REFUSAL.lineIsCreditable, CREDIT_NOTE_ISSUE_REFUSAL.amountIsPositive];
+/** The 422 codes the screen cannot cause from served data (it sends only this return's lines and non-zero remainders). */
+const CREDIT_CHANGED_CODES: readonly string[] = ['unknown_reference', 'not_on_the_return', 'not_a_positive_decimal'];
+
+const isIssuedNote = (body: unknown): body is { id: string; credit_note_number: string } =>
+  !!body &&
+  typeof body === 'object' &&
+  typeof (body as { id?: unknown }).id === 'string' &&
+  isRecordId((body as { id: string }).id) &&
+  typeof (body as { credit_note_number?: unknown }).credit_note_number === 'string' &&
+  (body as { credit_note_number: string }).credit_note_number !== '';
+
+/**
+ * Issue credit note (Credit family F-3d). `IssueCreditNote` to `/invoices/{invoiceId}/credit-notes` (the page passes
+ * `credit_target.id`, never the stamp) under ONE held Idempotency-Key per return page (R17-5, the GR-2 H-1 rule): taken before
+ * the send, consumed only by a well-formed 201 or a 409 `idempotency-key-conflict`, kept otherwise. The server replays a
+ * same-key, same-body retry, so a press after a lost answer can never issue twice. One deadline (`creditNoteIssue`) covers the
+ * request and its one re-read.
+ *
+ * - **201:** well-formed only when `id` is a record id and `credit_note_number` non-empty; cut to `{kind: 'issued', id,
+ *   creditNoteNumber}` here, so the total, currency and lines never reach the return page (R17-4). Anything else is a lost
+ *   answer (`server-error`), the key kept.
+ * - **409 by rule:** `invoice.is_not_paid` → `paid`; the R-29 rules → `changed`; step 8c → `decision-owed`; the numbering
+ *   refusals and contention pass their served sentence; anything else `refused`. **422:** the codes the screen cannot cause →
+ *   `changed`; anything else `refused`.
+ * - **Lost answer and the conflict:** this return's first page of credit notes is re-read through `loadReturnCreditNotes`
+ *   (rows cut to `{id, number, reason, issuedAt}`), only when `rereadNotes` (the page may list credit notes).
+ */
+export function creditNoteIssue(caller: ApiCaller, salesReturnId: string, rereadNotes: boolean, newKey: () => string = () => crypto.randomUUID()): CreditNoteIssueAction {
+  const held = heldKey(newKey);
+  return async (invoiceId: string, body: IssueCreditNoteInput): Promise<CreditNoteIssueResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.creditNoteIssue);
+    const reread = async (): Promise<ReturnCreditNotesLoad | null> =>
+      rereadNotes ? loadReturnCreditNotes(readOf(caller), salesReturnId, { q: '', cursor: null }, deadline.signal).catch((): ReturnCreditNotesLoad => ({ kind: 'server-error' })) : null;
+    try {
+      let r;
+      try {
+        r = await caller.call('IssueCreditNote', { id: invoiceId }, body, { signal: deadline.signal, idempotencyKey: held.key() });
+      } catch {
+        return { kind: 'unreachable', notes: await reread() };
+      }
+      switch (r.kind) {
+        case 'ok':
+          if (!isIssuedNote(r.body)) return { kind: 'server-error', notes: await reread() };
+          held.consumed();
+          return { kind: 'issued', id: r.body.id, creditNoteNumber: r.body.credit_note_number };
+        case 'refused':
+          if (r.problem === 'idempotency-key-conflict') {
+            held.consumed();
+            return { kind: 'earlier-issued', notes: await reread() };
+          }
+          if (r.violations !== undefined && r.violations.length > 0) return r.violations.some((v) => CREDIT_CHANGED_CODES.includes(v.code)) ? { kind: 'changed' } : { kind: 'refused' };
+          if (r.rule === CREDIT_NOTE_ISSUE_REFUSAL.notPaid) return { kind: 'paid' };
+          if (CREDIT_CHANGED_RULES.includes(r.rule)) return { kind: 'changed' };
+          if (r.rule === CREDIT_NOTE_ISSUE_REFUSAL.decisionOwed) return { kind: 'decision-owed' };
+          if (r.rule === CREDIT_NOTE_ISSUE_REFUSAL.numbersExhausted) return r.message !== '' ? { kind: 'served', message: r.message, final: true } : { kind: 'refused' };
+          if (r.rule === CREDIT_NOTE_ISSUE_REFUSAL.numberRace || r.rule === PLATFORM_REFUSAL.contention) return r.message !== '' ? { kind: 'served', message: r.message, final: false } : { kind: 'refused' };
+          return { kind: 'refused' };
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind, notes: await reread() };
+        case 'forbidden':
+        case 'not-found':
+        case 'session-ended':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error', notes: await reread() };
       }
     } finally {
       deadline.cancel();

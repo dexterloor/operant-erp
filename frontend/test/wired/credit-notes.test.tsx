@@ -52,7 +52,7 @@ const fact = (label: string) => {
   return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;
 };
 
-const list = (over: Partial<Parameters<typeof CreditNotesList>[0]> = {}) => renderWired(<CreditNotesList initial={page([C, ADJ])} canOpenCreditNote canOpenInvoice canOpenReturn {...over} />);
+const list = (over: Partial<Parameters<typeof CreditNotesList>[0]> = {}) => renderWired(<CreditNotesList initial={page([C, ADJ])} canOpenCreditNote canOpenInvoice canOpenReturn canListReturns {...over} />);
 
 describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
   it('columns, links, the reason labels, the total through renderMoney, None for a credit without a return (plant: show the raw total → red)', () => {
@@ -81,15 +81,18 @@ describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
     expect(within(screen.getByRole('table')).getByText('price_dispute')).toBeTruthy();
   });
 
-  it('first run (F-3c interim, commit RED M-1): the one sentence, no link, no route named, for every seat (plant: render noneYet → red)', () => {
+  // F-3d test 37c (BN-6): IssueCreditNote is wired, so the first run names where credit notes come from.
+  it('first run: noneYet, then Go to returns for canListReturns, else noneYetPassive (plant: leave noneYetBeforeIssue → red)', () => {
     const empty = { kind: 'ok' as const, items: [] as CreditNote[], nextCursor: null, previousCursor: null, tenantHasRows: false };
-    for (const gates of [{}, { canOpenCreditNote: false, canOpenInvoice: false, canOpenReturn: false }]) {
-      const { unmount } = list({ initial: empty, ...gates });
-      expect(screen.getByText('No credit notes issued yet.')).toBeTruthy();
-      expect(screen.queryByRole('link', { name: 'Go to returns' })).toBeNull();
-      expect(document.body.textContent).not.toMatch(/return's page/);
-      unmount();
-    }
+    const a = list({ initial: empty, canListReturns: true });
+    expect(screen.getByText("No credit notes issued yet. A credit note is issued from a return's page.")).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to returns' }).getAttribute('href')).toBe('/sales-returns');
+    expect(screen.queryByText("Credit notes are issued from a return's page.")).toBeNull();
+    a.unmount();
+    list({ initial: empty, canListReturns: false });
+    expect(screen.getByText("No credit notes issued yet. A credit note is issued from a return's page.")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Go to returns' })).toBeNull();
+    expect(screen.getByText("Credit notes are issued from a return's page.")).toBeTruthy();
   });
 
   it('" cn-0001 " sends q=CN-0001 on the bff path; no match says so (plant: send as typed → red)', async () => {

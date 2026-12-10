@@ -533,6 +533,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.view'],
     },
   },
+  IssueCreditNote: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/credit-notes',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['credit_note.issue'],
+    },
+  },
   IssueInvoice: {
     method: 'POST',
     template: '/api/v1/fulfilments/{id}/invoices',
@@ -1149,6 +1159,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
+  'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],
+  'CreditNote.IssueCreditNoteInput.lines[]': ['fulfilment_line_id', 'quantity'],
   'CreditNote.invoice': ['id', 'invoice_number'],
   'CreditNote.issued_by': ['display_name', 'id'],
   'CreditNote.lines[]': ['amount', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'return_decisions', 'unit_of_measure_code'],
@@ -1270,6 +1282,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Each served `enum` of a mirrored schema's property, in served order (Revision 7 A-21). */
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  'CreditNote.IssueCreditNoteInput': {
+    reason: ['goods_returned'],
+  },
   'CreditNote.lines[]': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },

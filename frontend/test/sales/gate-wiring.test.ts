@@ -486,10 +486,11 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
   });
   // Invoices F-2c moved this plant: PayInvoice is wired from F-2c, so the unwired operation planted was VoidInvoice (F-2d).
   // Invoices F-2d moved it again: VoidInvoice is wired from F-2d, so the unwired operation planted is IssueCreditNote (no
-  // client page uses it yet).
-  it('plant: a page naming IssueCreditNote (unwired) through viewerMay is red', () => {
-    expect(unwiredOf([...appSources(), "export const canCredit = viewerMay('IssueCreditNote', codes);"])).toEqual(['IssueCreditNote']);
-    expect(isWired('IssueCreditNote')).toBe(false);
+  // client page uses it yet). Credit family F-3d moved it once more: IssueCreditNote is wired from F-3d, so the unwired
+  // operation planted is IssueAdjustmentCreditNote (out of F-3, F3-R1).
+  it('plant: a page naming IssueAdjustmentCreditNote (unwired) through viewerMay is red', () => {
+    expect(unwiredOf([...appSources(), "export const canCredit = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
+    expect(isWired('IssueAdjustmentCreditNote')).toBe(false);
   });
 });
 
@@ -535,7 +536,7 @@ describe('Invoices F-2d — VoidInvoice is wired and gated on invoice.void alone
 // Credit family F-3a test 2 (f3-fe-lead-design.md §9, §5.1; R-14): the return pages and the shipment page's Returns section
 // name ListSalesReturns and GetSalesReturn (through literals and RETURN_GATES), each wired in client-ops in this commit.
 // IssueCreditNote stays unwired until F-3d, so no F-3a page may name it.
-describe('Credit family F-3a test 2 — the return operations are wired; IssueCreditNote is not yet', () => {
+describe('Credit family F-3a test 2 — the return operations are wired', () => {
   const sources = (): string[] => {
     const out: string[] = [];
     const walkDir = (dir: string) => {
@@ -558,9 +559,9 @@ describe('Credit family F-3a test 2 — the return operations are wired; IssueCr
     expect(sources().some((s) => /viewerMay\('ListSalesReturns'/.test(s))).toBe(true);
     expect(unwired(sources())).toEqual([]);
   });
-  it('plant: the return page naming IssueCreditNote through viewerMay before F-3d wires it is red', () => {
-    expect(OPS).not.toContain('IssueCreditNote');
-    expect(unwired([...sources(), "export const canIssueCredit = viewerMay('IssueCreditNote', codes);"])).toEqual(['IssueCreditNote']);
+  it('plant: a page naming an unwired operation through viewerMay is red (IssueCreditNote is wired from F-3d)', () => {
+    expect(OPS).toContain('IssueCreditNote');
+    expect(unwired([...sources(), "export const canX = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
   });
 });
 
@@ -579,8 +580,8 @@ describe('Credit family F-3b — the Record return gates and reads are wired', (
 
 // Credit family F-3c test 2 (f3-fe-lead-design.md §9, §5.1; R-14): the credit-note pages and the two Credit notes sections name
 // ListCreditNotes and GetCreditNote (through literals and CREDIT_NOTE_GATES), each wired in client-ops in this commit and gated
-// on invoice.view. IssueCreditNote stays unwired until F-3d. Plant: drop ListCreditNotes from the client-ops list → red.
-describe('Credit family F-3c test 2 — the credit-note operations are wired on invoice.view; IssueCreditNote is not yet', () => {
+// on invoice.view. Plant: drop ListCreditNotes from the client-ops list → red.
+describe('Credit family F-3c test 2 — the credit-note reads are wired on invoice.view', () => {
   const OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
   it('ListCreditNotes and GetCreditNote are wired, each gated on invoice.view alone', () => {
     for (const operation of ['ListCreditNotes', 'GetCreditNote']) {
@@ -590,6 +591,18 @@ describe('Credit family F-3c test 2 — the credit-note operations are wired on 
       expect(viewerMay(operation, ['sales_return.view', 'fulfilment.view', 'invoice.pay', 'invoice.issue']), operation).toBe(false);
     }
     expect(BUILT_PAGE_HREFS).toContain('/credit-notes');
-    expect(OPS).not.toContain('IssueCreditNote');
+  });
+});
+
+// Credit family F-3d (f3-fe-lead-design.md §5.1 as amended by FP-12; R-14): Issue credit note is wired in client-ops in this
+// commit and gated on credit_note.issue; the return page renders it only with ListInvoices too (the invoice.view proxy, because
+// the body needs quantity_creditable, served under invoice.view only). Plant: drop IssueCreditNote from client-ops → red.
+describe('Credit family F-3d — IssueCreditNote is wired on credit_note.issue', () => {
+  const OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
+  it('IssueCreditNote answers viewerMay and gateCode', () => {
+    expect(OPS).toContain('IssueCreditNote');
+    expect(gateCode('IssueCreditNote')).toBe('credit_note.issue');
+    expect(viewerMay('IssueCreditNote', ['credit_note.issue'])).toBe(true);
+    expect(viewerMay('IssueCreditNote', ['invoice.view', 'sales_return.view', 'invoice.issue'])).toBe(false);
   });
 });

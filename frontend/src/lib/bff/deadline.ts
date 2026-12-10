@@ -209,6 +209,11 @@ export const ACTION_DEADLINES_MS = {
    * the order lock); the request + the shipment's first page of returns re-read after an `idempotency-key-conflict`.
    */
   salesReturnCreate: 30_000,
+  /**
+   * Issue a credit note for a return (Credit family F-3d, R-6): the request + this return's first page of credit notes re-read
+   * after an `idempotency-key-conflict` or a lost answer, for a viewer who may list them.
+   */
+  creditNoteIssue: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { RegionError } from '@/components/states/PageStates';
 import { DateTime } from '@/components/ui/DateTime';
+import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { CREDIT_NOTE_PAGE, creditReasonLabel } from '@/copy/sales';
@@ -15,6 +16,7 @@ import { renderMoney } from '@/lib/format/money';
 import { loadCreditNoteUnits, type CreditNoteUnitsLoad } from '@/lib/sales/creditNotes';
 import type { ItemUnits } from '@/lib/sales/load';
 import { focusWasLost } from '../../ArchivableList';
+import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import styles from '../CreditNotes.module.css';
@@ -41,6 +43,10 @@ export interface CreditNotePageProps {
  */
 export function CreditNotePage({ creditNote: c, units, canReadUnits, canOpenInvoice, canOpenReturn }: CreditNotePageProps) {
   const timeZone = useViewerTimeZone();
+  // Credit family F-3d (R-6): the sentence Issue credit note left for this page (`ISSUE_CREDIT_NOTE.issuedArrival`, numbers only),
+  // announced once after `RouteFocus` has moved focus to the h1.
+  const { message, announce } = useLiveRegion();
+  useArrivalMessage(`/credit-notes/${c.id}`, announce);
   const invoice = c.invoice;
   const ret = c.sales_return;
   return (
@@ -48,6 +54,8 @@ export function CreditNotePage({ creditNote: c, units, canReadUnits, canOpenInvo
       <header className={listStyles.header}>
         <h1 tabIndex={-1}>{CREDIT_NOTE_PAGE.title(c.credit_note_number)}</h1>
       </header>
+      {/* Mounted from first render, empty, so it never arrives already speaking. */}
+      <LiveRegion message={message} visuallyHidden />
       <dl className={styles.fields}>
         <dt>{CREDIT_NOTE_PAGE.invoice}</dt>
         <dd>{canOpenInvoice ? <Link href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link> : invoice.invoice_number}</dd>

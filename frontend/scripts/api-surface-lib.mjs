@@ -148,6 +148,9 @@ const MIRRORED = {
   SalesReturnCollection: ['SalesReturnCollection'],
   'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
   'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
+  // Credit family F-3d (R-6, FP-2): Issue credit note's body.
+  'CreditNote.IssueCreditNoteInput': ['CreditNote.IssueCreditNoteInput'],
+  'CreditNote.IssueCreditNoteInput.lines[]': ['CreditNote.IssueCreditNoteInput', 'properties', 'lines', 'items'],
   // Invoices F-2d (D-14, R-13): VoidInvoice's body.
   'Invoice.VoidInvoiceInput': ['Invoice.VoidInvoiceInput'],
   // Credit family F-3c (f3-fe-lead-design.md D-16): the credit note (GetCreditNote; ListCreditNotes' item), its nested members

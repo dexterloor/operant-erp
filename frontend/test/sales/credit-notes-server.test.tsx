@@ -270,8 +270,9 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
     expect(got).toEqual(want);
     if (reg.type === CreditNotesList) {
       expect(props(reg).canOpenCreditNote).toBe(want.page);
-      // Commit RED M-1 moved this pin: `canListReturns` is gone with the interim empty state (F-3d brings it back).
-      expect(Object.keys(props(reg)).sort()).toEqual(['canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial']);
+      // Commit RED M-1 moved this pin: `canListReturns` went with the interim empty state; F-3d (BN-6) brings it back.
+      expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial']);
+      expect(props(reg).canListReturns).toBe(want.returnLink);
     }
     if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenInvoice', 'canOpenReturn', 'canReadUnits', 'creditNote', 'units']);
   });
