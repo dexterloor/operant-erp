@@ -434,7 +434,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Shipments F-1a (f1-fe-lead-design.md D-8) added: lib/sales/shipments.ts (the register's and shipment page's reads).
   // Invoices F-2a (f2-fe-lead-design.md FA-6) added: lib/sales/invoices.ts (the invoice gate sets, reads and status key).
   // Credit family F-3a added: lib/sales/returns.ts (the return gate sets, reads, credit and reason keys; money-free, R17-3).
-  'src/lib': 96,
+  // Credit family F-3c added: lib/sales/creditNotes.ts (the credit-note gate sets, reads and reason key; money-free, R17-2).
+  'src/lib': 97,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -518,7 +519,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Shipments F-1a added: shipments.ts (ListFulfilments, GetFulfilment and the row map; a shipment surface, R15-3).
   // Invoices F-2a added: invoices.ts (ListInvoices, GetInvoice, ListInvoiceLines, the gate sets and the status key; money-free, R16-3).
   // Credit family F-3a added: returns.ts (ListSalesReturns, GetSalesReturn, the shipment section's cut; money-free, R17-3).
-  'src/lib/sales': 8,
+  // Credit family F-3c added: creditNotes.ts (ListCreditNotes, GetCreditNote, the gate sets, the reason key; money-free, R17-2).
+  'src/lib/sales': 9,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -634,7 +636,10 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3a added: app/(app)/sales-returns/{page,SalesReturnsList,ReturnStates}.tsx, app/(app)/sales-returns/[id]/
   // {page,ReturnPage,not-found}.tsx and app/(app)/fulfilments/[id]/ReturnsSection.tsx (Returns.module.css is not counted).
   // Credit family F-3b added: app/(app)/fulfilments/[id]/return/{page,RecordReturnPage,not-found}.tsx (the Record return page).
-  'src/app': 153,
+  // Credit family F-3c added: app/(app)/credit-notes/{page,CreditNotesList,CreditNoteStates}.tsx, app/(app)/credit-notes/[id]/
+  // {page,CreditNotePage,not-found}.tsx, app/(app)/invoices/[id]/CreditNotesSection.tsx and
+  // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
+  'src/app': 161,
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2499,7 +2504,8 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // converts a typed day count (terms go through `wholeNumberOrText`, which is outside the scan — the suppliers L-8 shape).
 // Shipments F-1a (test 9): the shipments route dir (a shipment line's quantity is a served decimal).
 // Invoices F-2a: the invoices route dir (an invoice line's quantities, prices and amounts are served decimals).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns'] as const;
+// Credit family F-3c (AC-6): the credit-notes route dir (a credit line's quantity and amount are served decimals).
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes'] as const;
 // Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
@@ -2621,7 +2627,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // (+1) and lib/sales gains returns.ts (counted by EXPECTED_COUNTS['src/lib/sales']). Credit family F-3b: fulfilments/ gains
     // [id]/return/{page,RecordReturnPage,not-found}.tsx (+3; typed quantities sent as text, served ones through SpokenQuantity)
     // and components/sales gains RecordReturnForm.tsx (counted by EXPECTED_COUNTS['src/components/sales']).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 6 + 3);
+    // Credit family F-3c (AC-6): the credit-notes route dir joins with its 6 files; invoices/ gains CreditNotesSection.tsx and
+    // sales-returns/ gains ReturnCreditNotesSection.tsx (+1 each); lib/sales gains creditNotes.ts (counted by
+    // EXPECTED_COUNTS['src/lib/sales']). The credit-note page, the register and both sections are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/app/(app)/credit-notes/CreditNotesList.tsx', 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/invoices/[id]/CreditNotesSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx', 'src/lib/sales/creditNotes.ts'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 5 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2905,6 +2915,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   invoices: 'sales',
   // Credit family F-3a (R17-1): `sales-returns` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
   'sales-returns': 'sales',
+  // Credit family F-3c (R17-1): `credit-notes` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
+  'credit-notes': 'sales',
   'components/sales': 'sales',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
@@ -5706,7 +5718,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
 // Shipments F-1a: + src/app/(app)/fulfilments (R14-1 [final RED L-5]: the slice that builds it edits this and GROUP_OF_FOLDER together).
 // Invoices F-2a (R16-1 as proposed): + src/app/(app)/invoices, edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
 // Credit family F-3a (R17-1): + src/app/(app)/sales-returns (4 → 5), edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
-const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns'] as const;
+// Credit family F-3c (R17-1): + src/app/(app)/credit-notes (5 → 6), edited with GROUP_OF_FOLDER; no ROUTE_FAMILIES entry.
+const SALES_ROUTE_DIRS = ['src/app/(app)/sales-orders', 'src/app/(app)/pick-queue', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes'] as const;
 const SALES_LIB_DIR = 'src/lib/sales';
 const SALES_COMPONENTS_DIR = 'src/components/sales';
 const SALES_API_FILE = 'src/lib/api/sales.ts';
@@ -5984,6 +5997,13 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
   it('outward: the real sales files import only the sales family and the shared components and lib; lib/api/sales.ts imports nothing; ROUTE_FAMILIES is the R15-1 two-entry value', () => {
     const files = walk('src');
     expect(files.filter((f) => isSalesFile(f.file)).map((f) => f.file)).toEqual([
+      // Credit family F-3c (R17-1): the credit-note register and the credit-note page.
+      'src/app/(app)/credit-notes/CreditNoteStates.tsx',
+      'src/app/(app)/credit-notes/CreditNotesList.tsx',
+      'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx',
+      'src/app/(app)/credit-notes/[id]/not-found.tsx',
+      'src/app/(app)/credit-notes/[id]/page.tsx',
+      'src/app/(app)/credit-notes/page.tsx',
       // Shipments F-1a: the register and the shipment page.
       'src/app/(app)/fulfilments/ShipmentStates.tsx',
       'src/app/(app)/fulfilments/ShipmentsList.tsx',
@@ -6002,6 +6022,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       // Invoices F-2a (R16-1 as proposed): the register and the invoice page.
       'src/app/(app)/invoices/InvoiceStates.tsx',
       'src/app/(app)/invoices/InvoicesList.tsx',
+      // Credit family F-3c (D-13): the invoice page's Credit notes section.
+      'src/app/(app)/invoices/[id]/CreditNotesSection.tsx',
       'src/app/(app)/invoices/[id]/InvoicePage.tsx',
       'src/app/(app)/invoices/[id]/not-found.tsx',
       'src/app/(app)/invoices/[id]/page.tsx',
@@ -6035,6 +6057,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       // Credit family F-3a (R17-1): the returns register and the return page.
       'src/app/(app)/sales-returns/ReturnStates.tsx',
       'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+      // Credit family F-3c (R-7): the return page's Credit notes section (money-free, R17-3).
+      'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx',
       'src/app/(app)/sales-returns/[id]/ReturnPage.tsx',
       'src/app/(app)/sales-returns/[id]/not-found.tsx',
       'src/app/(app)/sales-returns/[id]/page.tsx',
@@ -6061,6 +6085,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/VoidInvoiceDialog.tsx',
       'src/lib/api/sales.ts',
       'src/lib/sales/arrival.ts',
+      // Credit family F-3c (R17-1): the credit-note reads.
+      'src/lib/sales/creditNotes.ts',
       // Invoices F-2a (R16-1 as proposed): the invoice reads.
       'src/lib/sales/invoices.ts',
       'src/lib/sales/load.ts',
@@ -6849,7 +6875,8 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
 
   it('no invoice file names a pick-route token, so the pick pin does not move (§7)', () => {
     const files = walk('src').filter((f) => under(f.file, INVOICES_ROUTE_DIR) || f.file === INVOICES_LIB_FILE);
-    expect(files.length).toBe(7);
+    // Credit family F-3c (AC-6) moved this pin: invoices/[id]/CreditNotesSection.tsx joins (7 → 8).
+    expect(files.length).toBe(8);
     expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
   });
 });
@@ -6870,7 +6897,8 @@ describe('architecture — credit family F-3a: the family, the money-free return
   it('5 — sales-returns/ is a sales route folder and a sales copy group, in no ROUTE_FAMILIES entry; each planted edge is red with its check', () => {
     const real = walk('src');
     expect(SALES_ROUTE_DIRS).toContain(RETURNS_ROUTE_DIR);
-    expect(SALES_ROUTE_DIRS).toHaveLength(5);
+    // Credit family F-3c (R17-1) moved this pin: credit-notes/ joins (5 → 6).
+    expect(SALES_ROUTE_DIRS).toHaveLength(6);
     expect(GROUP_OF_FOLDER['sales-returns']).toBe('sales');
     expect(ROUTE_FAMILIES.some((family) => family.includes('sales-returns'))).toBe(false);
     // Plant: a sales-returns file importing from invoices/ (no family joins them) is red.
@@ -6889,6 +6917,8 @@ describe('architecture — credit family F-3a: the family, the money-free return
     expect(RETURN_SURFACES(real).map((f) => f.file)).toEqual([
       'src/app/(app)/sales-returns/ReturnStates.tsx',
       'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+      // Credit family F-3c (R-7): the return page's Credit notes section joins the return surfaces (7 → 8; R17-3 (c)).
+      'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx',
       'src/app/(app)/sales-returns/[id]/ReturnPage.tsx',
       'src/app/(app)/sales-returns/[id]/not-found.tsx',
       'src/app/(app)/sales-returns/[id]/page.tsx',
@@ -6913,7 +6943,107 @@ describe('architecture — credit family F-3a: the family, the money-free return
 
   it('46 — no return file names a pick-route token, so the pick pin does not move (§7)', () => {
     const files = walk('src').filter((f) => under(f.file, RETURNS_ROUTE_DIR) || f.file === RETURNS_LIB_FILE || f.file === 'src/app/(app)/fulfilments/[id]/ReturnsSection.tsx');
-    expect(files.length).toBe(8);
+    // Credit family F-3c moved this pin: sales-returns/[id]/ReturnCreditNotesSection.tsx joins (8 → 9).
+    expect(files.length).toBe(9);
     expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Credit family F-3c (f3-fe-lead-design.md §9 tests 5, 8, 46 for the credit notes; Revision 17 R17-1, R17-2 as corrected by
+// AC-7, R17-3 (c)). The credit-notes route folder `src/app/(app)/credit-notes/` is a sales route folder (SALES_ROUTE_DIRS,
+// GROUP_OF_FOLDER, R14-1's file list, above) and forms no ROUTE_FAMILIES entry. It is a money surface: every credit-note amount
+// in it reaches the screen only as `renderMoney`'s first argument (its own name-shaped scan; R16-3's covers invoices/ only),
+// while `lib/sales/creditNotes.ts` never reaches the money helper. No F-3c file names a pick-route token or the stock read.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const CREDIT_NOTES_ROUTE_DIR = 'src/app/(app)/credit-notes';
+const CREDIT_NOTES_LIB_FILE = 'src/lib/sales/creditNotes.ts';
+const INVOICE_CREDIT_NOTES_SECTION = 'src/app/(app)/invoices/[id]/CreditNotesSection.tsx';
+const RETURN_CREDIT_NOTES_SECTION = 'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx';
+/** The served credit-note amounts (`CreditNote.total_amount`, `CreditNote.lines[].amount`), AC-7. */
+const CREDIT_AMOUNT_FIELD = /^(?:total_amount|amount)$/;
+
+/**
+ * AC-7: in the credit-notes route files, every property access named like a credit-note amount is the first argument of a
+ * `renderMoney(…)` call. **Name-shaped**, so a destructured or renamed field evades it; the wired tests that pin each rendered
+ * amount's text are the evidence.
+ */
+function rawCreditAmounts(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files.filter((f) => under(f.file, CREDIT_NOTES_ROUTE_DIR))) {
+    const visit = (node: ts.Node) => {
+      if (ts.isPropertyAccessExpression(node) && CREDIT_AMOUNT_FIELD.test(node.name.text)) {
+        const call = node.parent;
+        const ok = call !== undefined && ts.isCallExpression(call) && ts.isIdentifier(call.expression) && call.expression.text === 'renderMoney' && call.arguments[0] === node;
+        if (!ok) out.push(`${sf.file}: ${node.getText(node.getSourceFile())}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(parse(sf));
+  }
+  return out;
+}
+const moneyOnCreditNotesLib = (files: readonly SourceFile[]) => files.filter((f) => f.file === CREDIT_NOTES_LIB_FILE && reachableFrom(files, f).has(MONEY)).map((f) => f.file);
+
+describe('architecture — credit family F-3c: the family, the credit-note money scope and the pick-route tokens', () => {
+  it('5 — credit-notes/ is a sales route folder and a sales copy group, in no ROUTE_FAMILIES entry; each planted edge is red with its check', () => {
+    const real = walk('src');
+    expect(SALES_ROUTE_DIRS).toContain(CREDIT_NOTES_ROUTE_DIR);
+    expect(GROUP_OF_FOLDER['credit-notes']).toBe('sales');
+    expect(ROUTE_FAMILIES.some((family) => family.includes('credit-notes'))).toBe(false);
+    // Plant (R17-1): a credit-notes file importing from sales-returns/ (no family joins them) is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/credit-notes/X.tsx', source: "import { SalesReturnsList } from '../sales-returns/SalesReturnsList';" }]).map((v) => v.file)).toContain('src/app/(app)/credit-notes/X.tsx');
+    // Plant: a credit-notes file importing the invoice page's section is red.
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/credit-notes/Y.tsx', source: "import { CreditNotesSection } from '../invoices/[id]/CreditNotesSection';" }]).map((v) => v.file)).toContain('src/app/(app)/credit-notes/Y.tsx');
+    // Plants: another family's lib and copy, each red with its own check.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/credit-notes/Z.tsx', source: "import { loadReceipts } from '@/lib/purchasing/load';" }]).map((v) => v.file)).toEqual(['src/app/(app)/credit-notes/Z.tsx']);
+    expect(copyViolations([{ file: 'src/app/(app)/credit-notes/W.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/app/(app)/credit-notes/W.tsx']);
+    // Green: the server transport, the credit-note reads, the money helper and the sales copy.
+    expect(salesFamilyViolations([{ file: 'src/app/(app)/credit-notes/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { loadCreditNotes } from '@/lib/sales/creditNotes';\nimport { renderMoney } from '@/lib/format/money';\nimport { CREDIT_NOTES_LIST } from '@/copy/sales';" }])).toEqual([]);
+  });
+
+  it('8 — every credit-note amount in the credit-notes route files reaches the screen through renderMoney (AC-7; positive control)', () => {
+    const real = walk('src');
+    const files = real.filter((f) => under(f.file, CREDIT_NOTES_ROUTE_DIR));
+    expect(files.map((f) => f.file)).toEqual(expect.arrayContaining(['src/app/(app)/credit-notes/CreditNotesList.tsx', 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx']));
+    // Positive control: the real files do render both amounts through renderMoney.
+    expect(files.some((f) => /renderMoney\(\w+\.total_amount/.test(f.source))).toBe(true);
+    expect(files.some((f) => /renderMoney\(\w+\.amount,/.test(f.source))).toBe(true);
+    expect(rawCreditAmounts(real)).toEqual([]);
+    // Plant (AC-7): a credit-note line `amount` rendered without renderMoney is red.
+    const page = real.find((f) => f.file === 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx')!;
+    const planted = { file: page.file, source: page.source.replace('<td>{renderMoney(l.amount, creditNote.currency_code)}</td>', '<td>{l.amount}</td>') };
+    expect(planted.source).not.toBe(page.source);
+    expect(rawCreditAmounts([...real.filter((f) => f.file !== page.file), planted])).toEqual(['src/app/(app)/credit-notes/[id]/CreditNotePage.tsx: l.amount']);
+    // Plant: the register's total as a bare cell is red.
+    expect(rawCreditAmounts([{ file: 'src/app/(app)/credit-notes/X.tsx', source: 'export const cell = (c: { total_amount: string }) => c.total_amount;' }])).toEqual(['src/app/(app)/credit-notes/X.tsx: c.total_amount']);
+    // Green: renderMoney's first argument.
+    expect(rawCreditAmounts([{ file: 'src/app/(app)/credit-notes/Ok.tsx', source: "import { renderMoney } from '@/lib/format/money';\nexport const a = (c: { total_amount: string }) => renderMoney(c.total_amount, 'GBP');" }])).toEqual([]);
+    // The invoice page's section is under R16-3's scan (invoices/): its total goes through renderMoney there too.
+    expect(rawInvoiceAmounts(real.filter((f) => f.file === INVOICE_CREDIT_NOTES_SECTION))).toEqual([]);
+    expect(real.find((f) => f.file === INVOICE_CREDIT_NOTES_SECTION)!.source).toMatch(/renderMoney\(c\.total_amount, c\.currency_code\)/);
+  });
+
+  it('8b — lib/sales/creditNotes.ts never reaches lib/format/money (R17-2); a planted import is red', () => {
+    const real = walk('src');
+    expect(real.some((f) => f.file === CREDIT_NOTES_LIB_FILE)).toBe(true);
+    expect(moneyOnCreditNotesLib(real)).toEqual([]);
+    const lib = real.find((f) => f.file === CREDIT_NOTES_LIB_FILE)!;
+    expect(moneyOnCreditNotesLib([...real.filter((f) => f.file !== lib.file), { file: lib.file, source: `${lib.source}\nimport { renderMoney } from '../format/money';` }])).toEqual([CREDIT_NOTES_LIB_FILE]);
+  });
+
+  it('8c — the return page’s Credit notes section is a return surface and reaches no money (R17-3 (c)); a planted import is red', () => {
+    const real = walk('src');
+    expect(RETURN_SURFACES(real).map((f) => f.file)).toContain(RETURN_CREDIT_NOTES_SECTION);
+    expect(moneyOnReturn(real)).toEqual([]);
+    const section = real.find((f) => f.file === RETURN_CREDIT_NOTES_SECTION)!;
+    expect(moneyOnReturn([...real.filter((f) => f.file !== section.file), { file: section.file, source: `${section.source}\nimport { renderMoney } from '@/lib/format/money';` }])).toEqual(expect.arrayContaining([section.file]));
+  });
+
+  it('46 — no F-3c file names a pick-route token or the stock read, comments included (§7; AC-3, AC-10)', () => {
+    const files = walk('src').filter((f) => under(f.file, CREDIT_NOTES_ROUTE_DIR) || f.file === CREDIT_NOTES_LIB_FILE || f.file === INVOICE_CREDIT_NOTES_SECTION || f.file === RETURN_CREDIT_NOTES_SECTION);
+    expect(files.length).toBe(9);
+    expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList|ListStockLevels)\b|\/api\/v1\/stock\b/.test(f.source)).map((f) => f.file)).toEqual([]);
   });
 });

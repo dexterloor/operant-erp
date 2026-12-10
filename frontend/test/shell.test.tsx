@@ -113,7 +113,8 @@ describe('320 px menu (MobileNav)', () => {
     await user.click(trigger);
     const dialog = await screen.findByRole('dialog');
     const focusables = within(dialog).getAllByRole('link').concat(within(dialog).getAllByRole('button'));
-    expect(focusables.length).toBe(3);
+    // Credit family F-3c moved this pin: `invoice.view` now shows Invoices and Credit notes (D-3), so 4 focusables.
+    expect(focusables.length).toBe(4);
     for (let i = 0; i < 8; i += 1) {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);

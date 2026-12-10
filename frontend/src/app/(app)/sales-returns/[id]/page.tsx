@@ -7,7 +7,8 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { INVOICE_GATES } from '@/lib/sales/invoices';
 import { SHIPMENT_GATES } from '@/lib/sales/results';
-import { loadReturnUnits, loadSalesReturn, RETURN_GATES } from '@/lib/sales/returns';
+import { CREDIT_NOTE_GATES } from '@/lib/sales/creditNotes';
+import { loadReturnCreditNotes, loadReturnUnits, loadSalesReturn, RETURN_GATES, type ReturnCreditNotesLoad } from '@/lib/sales/returns';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { ReturnsDenied } from '../ReturnStates';
 import { ReturnPage } from './ReturnPage';
@@ -19,6 +20,10 @@ import { ReturnPage } from './ReturnPage';
 // failure throws to the error page. Then — only for a GetItem holder — each DISTINCT item's unit: 401 → the session-ended
 // notice; any other failure stays inside the lines part. Only the return, the units reading and booleans reach the client
 // (`canOpenShipment`, `canOpenInvoice`, `canReadUnits`); no role name. Money-free (R17-3).
+// Credit family F-3c (R-7, §5.2): for a viewer who may use ListCreditNotes, the Credit notes section's first page — ListCreditNotes
+// with this return's id as its one fixed filter, read in parallel with the units and cut to `{id, number, reason, issuedAt}` in
+// `loadReturnCreditNotes` — and `canOpenCreditNote` (CREDIT_NOTE_GATES). 401 → the session-ended notice; any other failure
+// crosses as the section's own state. Not read, and not shown, for anyone else.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -52,8 +57,13 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The return could not be read.');
   const canReadUnits = viewerMay('GetItem', codes);
-  const units = await loadReturnUnits(serverRead(session), first.salesReturn, canReadUnits);
+  const canListCreditNotes = viewerMay('ListCreditNotes', codes);
+  const [units, creditNotes] = await Promise.all([
+    loadReturnUnits(serverRead(session), first.salesReturn, canReadUnits),
+    canListCreditNotes ? loadReturnCreditNotes(serverRead(session), first.salesReturn.id, { q: '', cursor: null }) : Promise.resolve<ReturnCreditNotesLoad | null>(null),
+  ]);
   if (units.kind === 'session-ended') redirect(back);
+  if (creditNotes?.kind === 'session-ended') redirect(back);
   return (
     <ReturnPage
       salesReturn={first.salesReturn}
@@ -61,6 +71,8 @@ export default async function Page({ params }: Params) {
       canReadUnits={canReadUnits}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
+      creditNotes={creditNotes}
+      canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
     />
   );
 }

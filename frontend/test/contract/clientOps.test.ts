@@ -18,7 +18,8 @@ const LIB = path.join(ROOT, 'src/lib');
 // (the pick surface).
 // Invoices F-2a: lib/sales/invoices.ts (the register's and the invoice page's reads).
 // Credit family F-3a: lib/sales/returns.ts (the returns register's, the return page's and the shipment section's reads).
-const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts', 'src/lib/sales/invoices.ts', 'src/lib/sales/returns.ts'];
+// Credit family F-3c: lib/sales/creditNotes.ts (the credit-note register's, the credit-note page's and the invoice section's reads).
+const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts', 'src/lib/sales/invoices.ts', 'src/lib/sales/returns.ts', 'src/lib/sales/creditNotes.ts'];
 
 function wiredFiles(): { file: string; source: string }[] {
   const out: { file: string; source: string }[] = [];

@@ -1,5 +1,6 @@
 import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
+import { readCreditNotesPage } from './creditNotes';
 import { loadItemUnits, type ItemUnits } from './load';
 
 // Credit family F-3a (f3-fe-lead-design.md D-4, D-5, D-6 as replaced by Revision 1 R-3, D-9, D-16; §5.1): the returns
@@ -289,3 +290,30 @@ export type RecordReturnResult =
 
 /** The Record return action: one per page instance (the page creates it in a `useState` initializer, R17-5). */
 export type RecordReturnAction = (body: CreateSalesReturnInput) => Promise<RecordReturnResult>;
+
+// ---- The return page's Credit notes section (Credit family F-3c; R-7; R17-3 (c)): a row crosses with number, reason and issue
+// date only. No amount or currency is rendered on, or passed as a prop to, a return surface (N-F3-2, R17-3). The section's own
+// page and Retry reads run this loader in the browser, so the full document is in transit there before the cut. The viewer
+// always holds `invoice.view` (the section exists only for a `ListCreditNotes` holder), as F-2b's shipment Invoices section.
+
+/** A row of the return page's Credit notes section as it crosses to the client. No amount, no currency, no lines. */
+export type ReturnCreditNoteRow = {
+  readonly id: string;
+  readonly number: string;
+  readonly reason: string;
+  readonly issuedAt: string;
+};
+export type ReturnCreditNotesLoad =
+  | { readonly kind: 'ok'; readonly items: ReturnCreditNoteRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+/**
+ * `ListCreditNotes?sales_return_id=`: one page of one return's credit notes, the return as the one fixed filter (no search,
+ * never `sort` or `limit`, at most one cursor). Every row is cut to exactly `{id, number, reason, issuedAt}` here, before
+ * anything reaches the return page (the R16-4 (b) shape).
+ */
+export async function loadReturnCreditNotes(read: Read, salesReturnId: string, page: PageRequest, signal?: AbortSignal): Promise<ReturnCreditNotesLoad> {
+  const a = await readCreditNotesPage(read, pageQuery(false, { q: '', cursor: page.cursor }, undefined, { name: 'sales_return_id', value: salesReturnId }), signal);
+  if (a.kind !== 'ok') return a;
+  return { ...a, items: a.items.map((c) => ({ id: c.id, number: c.credit_note_number, reason: c.reason, issuedAt: c.issued_at })) };
+}

@@ -23,6 +23,7 @@ export type NavIconName =
   | 'package-open'
   | 'clipboard-list'
   | 'file-badge'
+  | 'file-minus'
   | 'package-x'
   | 'building-2'
   | 'users'
@@ -75,6 +76,7 @@ export const NAVIGATION: readonly NavGroupDef[] = [
       { label: 'Orders to pick', href: '/pick-queue', icon: 'clipboard-list', operation: 'ListPickQueueEntries', permission: 'fulfilment.create' },
       { label: 'Shipments', href: '/fulfilments', icon: 'package-open', operation: 'ListFulfilments', permission: 'fulfilment.view' },
       { label: 'Invoices', href: '/invoices', icon: 'file-badge', operation: 'ListInvoices', permission: 'invoice.view' },
+      { label: 'Credit notes', href: '/credit-notes', icon: 'file-minus', operation: 'ListCreditNotes', permission: 'invoice.view' },
       { label: 'Returns', href: '/sales-returns', icon: 'package-x', operation: 'ListSalesReturns', permission: 'sales_return.view' },
       { label: 'Customers', href: '/customers', icon: 'building-2', operation: 'ListCustomers', permission: 'customer.view' },
     ],

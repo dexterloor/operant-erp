@@ -945,6 +945,10 @@ export const INVOICE_PAGE = {
   noteOverdue: (due: string) => `Not paid, and overdue: it was due ${due}.`,
   notePartlyCredited: (credited: string) => `${credited} of it has been credited, so less is now due.`,
   noteCredited: "It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.",
+  /** Credit family F-3c (key 99; UX I-2): follows `notePartlyCredited` only when the Credit notes section shows at least one row. */
+  notePartlyCreditedSee: 'Its credit notes are listed below.',
+  /** Credit family F-3c (key 104; UX I-2): follows `noteCredited` only when the Credit notes section shows at least one row. */
+  noteCreditedSee: 'Its credit notes are listed below.',
   notePaid: (date: string, name: string) => `Marked paid on ${date} by ${name}.`,
   /** Only for a `VoidInvoice` holder (R1-1), after `notePaid` (F-2d; F-2a held it back, its D-1). */
   notePaidNoVoid: "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.",
@@ -1107,6 +1111,121 @@ export const VOID_INVOICE = {
   onlyOwner: (number: string) => `A payment on ${number} was reversed, so only an owner can void it.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
   interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
+} as const;
+
+// ---- Credit family F-3c: the credit-note register, the credit-note page, and the credit-note sections on the return and
+// invoice pages (fulfilments-wip/f3-ux-copy.md keys 90, 93 R1 `creditNotes*`, 97 R1, 98, 99 R1, 106). Amounts are never in a
+// string here: the two sentences that carry money (`CREDIT_NOTE_PAGE.noteEffect` and nothing on a return) take an already
+// rendered amount (`renderMoney`, R17-2). "Credit", never "refund" (key rule §2).
+
+/** Key 90: a credit note's reason, keyed by the served `reason`. */
+export const CREDIT_NOTE_REASON: Readonly<Record<'goods_returned' | 'damaged_goods_kept' | 'short_shipped', { label: string }>> = {
+  goods_returned: { label: 'Goods returned' },
+  damaged_goods_kept: { label: 'Received damaged, kept' },
+  short_shipped: { label: 'Not received' },
+};
+/** A credit reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
+export const creditReasonLabel = (served: string) => (Object.hasOwn(CREDIT_NOTE_REASON, served) ? CREDIT_NOTE_REASON[served as keyof typeof CREDIT_NOTE_REASON].label : served);
+
+/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. No customer column (not served). */
+export const CREDIT_NOTES_LIST = {
+  heading: 'Credit notes',
+  resourcePlural: 'credit notes',
+  caption: 'Newest credit note first',
+  creditNote: 'Credit note',
+  invoice: 'Invoice',
+  returnCol: 'Return',
+  reason: 'Reason',
+  issued: 'Issued',
+  total: 'Total',
+  /** The *Return* cell for a credit made without a return (R1-1). */
+  noReturn: 'None: no goods came back',
+  rowLinkName: (number: string, invoice: string) => `${number}, crediting ${invoice}`,
+  searchFor: 'Search by credit note number',
+  searchPlaceholder: 'Credit note number, e.g. CN-000123',
+  searched: (q: string) => (q !== '' ? ` Credit note number starts with “${q}”.` : ''),
+  /** Never called with 0. */
+  shown: (n: number, q: string) => `${n} ${n === 1 ? 'credit note' : 'credit notes'} shown.${q !== '' ? ` Credit note number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No credit note number starts with “${q}”.`,
+  searchBody: 'Credit note numbers start with CN-.',
+  clearSearch: 'Clear search',
+  /**
+   * F-3c interim (M-1): until F-3d wires IssueCreditNote, the register names no route; F-3d restores `noneYet` with
+   * `noneYetReturns` / `noneYetPassive`. Shown to every seat, with no link or action.
+   */
+  noneYetBeforeIssue: 'No credit notes issued yet.',
+  /** Kept, unused, for F-3d (M-1). */
+  noneYet: "No credit notes issued yet. A credit note is issued from a return's page.",
+  noneYetReturns: 'Go to returns',
+  noneYetPassive: "Credit notes are issued from a return's page.",
+  loadFailed: "The list of credit notes couldn't be loaded.",
+} as const;
+
+/** Key 97's pager (R1-1): newest first, so Newer · Older. */
+export const CREDIT_NOTES_PAGING = {
+  previous: 'Newer',
+  next: 'Older',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  noMoreHeading: 'There are no more credit notes here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 98: `/credit-notes/[id]`, read-only from the moment it exists (`matches*` parked: F3-R1). */
+export const CREDIT_NOTE_PAGE = {
+  title: (number: string) => number,
+  invoice: 'Invoice',
+  returnFact: 'Return',
+  reason: 'Reason',
+  issued: 'Issued',
+  issuedBy: 'Issued by',
+  total: 'Total',
+  noReturn: 'None: credited without a return',
+  /** `total` is the served `total_amount`, already rendered by `renderMoney`, never computed. */
+  noteEffect: (total: string, invoice: string) => `It lowers what ${invoice} bills by ${total}.`,
+  readOnlyNote: "A credit note can't be changed, deleted or undone.",
+  noteAdjustment: 'No goods came back for this credit: it was issued without a return, and moved no stock.',
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  credited: 'Credited',
+  /** The Amount column's header (named so AC-7's money scan, which reads `.amount`, sees only served amounts). */
+  lineAmount: 'Amount',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  /** FE-LEAD's, the F-2 `INVOICE_PAGE.linesLoadFailed` shape (BN-4): the units read failed, the facts rendered. */
+  linesLoadFailed: "This credit note's lines couldn't be loaded.",
+} as const;
+
+/** Key 99 (+ R1-1: `empty` whenever the list is empty; `mismatch` withdrawn): the invoice page's Credit notes section. */
+export const CREDIT_NOTES_FOR_INVOICE = {
+  heading: (number: string) => `Credit notes for ${number}`,
+  caption: 'Newest credit note first',
+  /** The *Return* cell for a credit made without a return. */
+  noneNo: 'None',
+  empty: 'Nothing has been credited on this invoice.',
+  loadFailed: "This invoice's credit notes couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  /** FE-LEAD's (the list's settled announcement; the F-2b D-1 shape). */
+  shown: (n: number) => (n === 1 ? '1 credit note shown.' : `${n} credit notes shown.`),
+  noMore: { heading: 'There are no more credit notes for this invoice here.' },
+} as const;
+
+/**
+ * Key 93 R1-1's `creditNotes*` members: the return page's Credit notes section (R-22; no total, N-F3-2). Kept in their own
+ * constant beside key 93's (FE-LEAD's choice, so the return page's facts constant is not edited by two slices at once).
+ */
+export const RETURN_CREDIT_NOTES = {
+  heading: 'Credit notes for this return',
+  caption: 'Newest credit note first',
+  empty: 'No credit note has been issued for this return.',
+  loadFailed: "This return's credit notes couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  /** FE-LEAD's (the list's settled announcement). */
+  shown: (n: number) => (n === 1 ? '1 credit note shown.' : `${n} credit notes shown.`),
+  noMore: { heading: 'There are no more credit notes for this return here.' },
 } as const;
 
 // ---- Credit family F-3a: the returns register, the return page and the shipment page's Returns section (fulfilments-wip/

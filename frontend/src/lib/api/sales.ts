@@ -500,6 +500,56 @@ export const INVOICE_VOID_REFUSAL = {
   paymentReversed: 'invoice.is_not_payment_reversed',
 } as const;
 
+// ---- Credit family F-3c: the credit-note register, the read-only credit-note page and the credit-note sections on the return
+// and invoice pages (f3-fe-lead-design.md D-11, D-12, D-13, D-16). Amounts and quantities stay decimal strings; the client does
+// no arithmetic. Amounts render only through `renderMoney`, on credit-note and invoice surfaces (R17-2).
+
+/** One credit-note line's shipment line (`CreditNote.lines[].fulfilment_line`): the shipped line it credits, as shipped. */
+export interface CreditNoteShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+}
+
+/**
+ * One credit-note line (`CreditNote.lines[]`). `quantity` is what this line credits; `amount` is money in the note's currency.
+ * `return_decisions` is served for an adjustment's lines and never rendered (F3-R1), so it is optional and opaque here.
+ */
+export interface CreditNoteLine {
+  id: string;
+  fulfilment_line: CreditNoteShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  amount: string;
+  return_decisions?: unknown[];
+}
+
+/**
+ * A credit note (`CreditNote`): `GetCreditNote` and the item of `ListCreditNotes`, both gated on `invoice.view`. `reason` is a
+ * free served string, read only through `creditReasonKey()`. `sales_return` is null for a credit made without a return.
+ */
+export interface CreditNote {
+  id: string;
+  credit_note_number: string;
+  reason: string;
+  invoice: { id: string; invoice_number: string };
+  sales_return: { id: string; sales_return_number: string } | null;
+  currency_code: string;
+  total_amount: string;
+  issued_at: string;
+  issued_by: SalesActorReference;
+  lines: CreditNoteLine[];
+}
+
+/** `ListCreditNotes`' answer: one page of credit notes. */
+export interface CreditNoteCollection {
+  items: CreditNote[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
 // ---- Credit family F-3a: the returns register, the read-only return page and the shipment page's Returns section
 // (f3-fe-lead-design.md D-16). Quantities stay decimal strings; the client does no decimal arithmetic.
 

@@ -22,12 +22,14 @@ import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, showsAmountDue, showsVoid, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
+import type { InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import type { ItemUnits } from '@/lib/sales/load';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import styles from '../Invoices.module.css';
+import { CreditNotesSection } from './CreditNotesSection';
 
 export interface InvoicePageProps {
   /** GetInvoice on first render. */
@@ -49,6 +51,16 @@ export interface InvoicePageProps {
    * invoice not credited in full (`showsVoid`), and `notePaidNoVoid` follows `notePaid` only then (the F-2a D-1 carry).
    */
   canVoid?: boolean;
+  /**
+   * Credit family F-3c (D-13): the Credit notes section's first page (ListCreditNotes with this invoice's id, read on the server
+   * with the page). Every invoice viewer holds `invoice.view`, so the page always passes it; absent only in tests of earlier
+   * slices.
+   */
+  creditNotes?: InvoiceCreditNotesLoad;
+  /** Passes CREDIT_NOTE_GATES: each credit note number in the section is a link only then. */
+  canOpenCreditNote?: boolean;
+  /** Passes RETURN_GATES: each return number in the section is a link only then. */
+  canOpenReturn?: boolean;
 }
 
 /** A source status of each transition: a committed reading in another status clears that operation's flag (FA-2). */
@@ -88,7 +100,7 @@ const VOID_SOURCES: readonly string[] = ['issued', 'overdue'];
  * re-read is void into a success — Record's flag never does (45d). V2-R-17 and the owner rule (B′) are said after the click,
  * by rule code: nothing here reads the viewer's id, a role or the owner marker (R16-5).
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -123,7 +135,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
   const credited = !isZeroAmount(invoice.amount_credited);
   const customerText = salesCustomerRef(invoice.customer.code, invoice.customer.name);
   const shipment = invoice.fulfilment;
-  const note = statusNote(invoice, key, timeZone, canVoid);
+  const note = statusNote(invoice, key, timeZone, canVoid, creditNotes?.kind === 'ok' && creditNotes.items.length > 0);
   const { message, announce } = useLiveRegion();
   useArrivalMessage(`/invoices/${id}`, announce);
   const [acting, setActing] = useState<'pay' | 'reverse' | 'void' | null>(null);
@@ -346,6 +358,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
         ))}
       </div>
       <InvoiceLinesSection invoice={invoice} initial={initialLines} canReadUnits={canReadUnits} creditedColumns={credited} />
+      {creditNotes !== undefined ? <CreditNotesSection invoiceId={id} invoiceNumber={invoice.invoice_number} initial={creditNotes} canOpenCreditNote={canOpenCreditNote} canOpenReturn={canOpenReturn} /> : null}
     </section>
   );
 }
@@ -354,13 +367,15 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
  * Key 80's status note, by derived status: Not due yet → `noteUnpaid`, Overdue → `noteOverdue` (each with DT-3's due date,
  * then `notePartlyCredited` when something has been credited), Credited in full → `noteCredited`, Paid → `notePaid` (DT-1
  * date and who recorded it, then `notePaidNoVoid` for a VoidInvoice holder only — F-2d, the F-2a D-1 carry), Void →
- * `noteVoid`; an unknown served status → none.
+ * `noteVoid`; an unknown served status → none. Credit family F-3c (keys 99, 104; UX I-2): `notePartlyCredited` is followed by
+ * `notePartlyCreditedSee`, and `noteCredited` by `noteCreditedSee`, only when the Credit notes section's first page holds at
+ * least one row; in its error, denied or empty state neither sentence shows, with no replacement.
  */
-function statusNote(invoice: Invoice, key: ReturnType<typeof invoiceStatusKey>, timeZone: string, canVoid: boolean): string[] {
-  const partly = !isZeroAmount(invoice.amount_credited) ? [INVOICE_PAGE.notePartlyCredited(renderMoney(invoice.amount_credited, invoice.currency_code))] : [];
+function statusNote(invoice: Invoice, key: ReturnType<typeof invoiceStatusKey>, timeZone: string, canVoid: boolean, listsCreditNotes: boolean): string[] {
+  const partly = !isZeroAmount(invoice.amount_credited) ? [INVOICE_PAGE.notePartlyCredited(renderMoney(invoice.amount_credited, invoice.currency_code)), ...(listsCreditNotes ? [INVOICE_PAGE.notePartlyCreditedSee] : [])] : [];
   if (key === 'unpaid') return [INVOICE_PAGE.noteUnpaid(formatDateTime(invoice.due_at, timeZone)), ...partly];
   if (key === 'overdue') return [INVOICE_PAGE.noteOverdue(formatDateTime(invoice.due_at, timeZone)), ...partly];
-  if (key === 'credited') return [INVOICE_PAGE.noteCredited];
+  if (key === 'credited') return [INVOICE_PAGE.noteCredited, ...(listsCreditNotes ? [INVOICE_PAGE.noteCreditedSee] : [])];
   if (key === 'paid' && invoice.paid_at !== null && invoice.paid_by !== null) return [INVOICE_PAGE.notePaid(formatDate(invoice.paid_at, timeZone), invoice.paid_by.display_name), ...(canVoid ? [INVOICE_PAGE.notePaidNoVoid] : [])];
   if (key === 'void') return [INVOICE_PAGE.noteVoid];
   return [];

@@ -9,6 +9,7 @@ import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCust
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
+import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine } from '@/lib/api/sales';
 import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
 import type { StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
@@ -175,6 +176,15 @@ const MIRRORED: Record<string, string[]> = {
   'InvoiceLine.inventory_item': keysOf<InvoiceLine['inventory_item']>()({ id: true, sku: true, name: true }),
   // Invoices F-2d (D-14, R-13): VoidInvoice's body — `reason` only, required.
   'Invoice.VoidInvoiceInput': keysOf<VoidInvoiceInput>()({ reason: true }),
+  // Credit family F-3c test 31a (f3-fe-lead-design.md §9, D-16): the credit note, its nested members and the register's
+  // collection. `return_decisions` (an adjustment line's, never rendered: F3-R1) is optional in the type.
+  CreditNote: keysOf<CreditNote>()({ id: true, credit_note_number: true, reason: true, invoice: true, sales_return: true, currency_code: true, total_amount: true, issued_at: true, issued_by: true, lines: true }),
+  'CreditNote.invoice': keysOf<CreditNote['invoice']>()({ id: true, invoice_number: true }),
+  'CreditNote.sales_return': keysOf<NonNullable<CreditNote['sales_return']>>()({ id: true, sales_return_number: true }),
+  'CreditNote.issued_by': keysOf<CreditNote['issued_by']>()({ id: true, display_name: true }),
+  'CreditNote.lines[]': keysOf<CreditNoteLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, amount: true, return_decisions: true }),
+  'CreditNote.lines[].fulfilment_line': keysOf<CreditNoteShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true }),
+  CreditNoteCollection: keysOf<CreditNoteCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Sales S-2 (sales-plan.md §5.2): the order and its line, read by the list and the read-only order page.
   SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true }),
   // Sales S-3 (sales-plan.md §1.3 R16): Create sales order's body and its optional nested lines.

@@ -197,11 +197,14 @@ describe('/sales-returns/[id] — the return page’s server half (tests 17–20
   it('19 a GetItem holder reads one GetItem per DISTINCT item after the return (plant: read per line → red); finance reads none and gets null units', async () => {
     const el = await returnPage(roleCodes('viewer'));
     expect(el.type).toBe(ReturnPage);
-    expect(ops()).toEqual(['GetSalesReturn', 'GetItem', 'GetItem']);
+    // Credit family F-3c moved this pin: a ListCreditNotes holder (both seats here) also reads the Credit notes section's first
+    // page (R-7), in parallel with the units. It is issued after the first UNIT_READS_IN_FLIGHT GetItem requests are issued (not
+    // after they finish); this order holds because the fixture has 2 distinct items, within the in-flight bound.
+    expect(ops()).toEqual(['GetSalesReturn', 'GetItem', 'GetItem', 'ListCreditNotes']);
     expect(props(el).units).toEqual({ kind: 'ok', units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } });
     v.recorded = [];
     const fin = await returnPage(roleCodes('finance'));
-    expect(ops()).toEqual(['GetSalesReturn']);
+    expect(ops()).toEqual(['GetSalesReturn', 'ListCreditNotes']);
     expect(props(fin)).toMatchObject({ canReadUnits: false, units: { kind: 'ok', units: null } });
   });
 

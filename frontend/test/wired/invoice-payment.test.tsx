@@ -459,7 +459,8 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     const files = invoiceSurface();
     // The invoices route dir's 7 files (its stylesheet included) + lib/sales/invoices.ts + the two dialogs. Invoices F-2d adds
     // components/sales/VoidInvoiceDialog.tsx (R16-5 covers Void too: its owner rule, B′, is said after the click).
-    expect(files.length).toBe(11);
+    // Credit family F-3c: invoices/[id]/CreditNotesSection.tsx joins the route dir (→ 12).
+    expect(files.length).toBe(12);
     expect(viewerIdFiles(files)).toEqual([]);
     expect(aliasFiles(files)).toEqual([]);
     const all = walk(SRC).map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));

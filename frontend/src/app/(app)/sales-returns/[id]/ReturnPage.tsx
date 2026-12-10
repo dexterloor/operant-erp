@@ -14,12 +14,13 @@ import type { SalesReturn } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import type { ItemUnits } from '@/lib/sales/load';
-import { loadReturnUnits, returnCreditKey, type ReturnCreditKey, type ReturnUnitsLoad } from '@/lib/sales/returns';
+import { loadReturnUnits, returnCreditKey, type ReturnCreditKey, type ReturnCreditNotesLoad, type ReturnUnitsLoad } from '@/lib/sales/returns';
 import { focusWasLost } from '../../ArchivableList';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import styles from '../Returns.module.css';
+import { ReturnCreditNotesSection } from './ReturnCreditNotesSection';
 
 export interface ReturnPageProps {
   /** GetSalesReturn on first render. */
@@ -32,15 +33,23 @@ export interface ReturnPageProps {
   canOpenShipment: boolean;
   /** Passes INVOICE_GATES: the stamp invoice number is a link only then (plain for the warehouse operator). */
   canOpenInvoice: boolean;
+  /**
+   * Credit family F-3c (R-7): for a ListCreditNotes holder, the Credit notes section's first page (read on the server, cut to
+   * `{id, number, reason, issuedAt}`); null (no section, no read) for anyone else.
+   */
+  creditNotes?: ReturnCreditNotesLoad | null;
+  /** Passes CREDIT_NOTE_GATES: each credit note number in the section is a link only then. */
+  canOpenCreditNote?: boolean;
 }
 
 /**
  * The return page (UX key 93; read-only: a return is never changed or deleted, which `readOnlyNote` says). The h1 is the return
  * number, its credit label beside it (key 91, text, never colour alone). Facts: Shipment · Invoice (the stamp, or `noInvoice`)
- * · Reason · Came back · Recorded · Recorded by · Credit. Then the credit note (FP-10), and the lines. No money anywhere
- * (R17-3); `quantity_covered_by_adjustment` and `adjustment_decisions` are never rendered (F3-R1), even when served.
+ * · Reason · Came back · Recorded · Recorded by · Credit. Then the credit note (FP-10), the lines, and (Credit family F-3c,
+ * for a ListCreditNotes holder) the Credit notes section, number · reason · issued, never a total. No money anywhere (R17-3);
+ * `quantity_covered_by_adjustment` and `adjustment_decisions` are never rendered (F3-R1), even when served.
  */
-export function ReturnPage({ salesReturn: r, units, canReadUnits, canOpenShipment, canOpenInvoice }: ReturnPageProps) {
+export function ReturnPage({ salesReturn: r, units, canReadUnits, canOpenShipment, canOpenInvoice, creditNotes = null, canOpenCreditNote = false }: ReturnPageProps) {
   const timeZone = useViewerTimeZone();
   // Credit family F-3b (D-8 arrival): the sentence Record return left for this page (`RECORD_RETURN.recordedArrival`, number
   // only), announced once after `RouteFocus` has moved focus to the h1.
@@ -81,6 +90,7 @@ export function ReturnPage({ salesReturn: r, units, canReadUnits, canOpenShipmen
         <CreditNote salesReturn={r} creditKey={key} />
       </div>
       <ReturnLinesSection salesReturn={r} initial={units} canReadUnits={canReadUnits} />
+      {creditNotes !== null ? <ReturnCreditNotesSection salesReturnId={r.id} initial={creditNotes} canOpenCreditNote={canOpenCreditNote} /> : null}
     </section>
   );
 }

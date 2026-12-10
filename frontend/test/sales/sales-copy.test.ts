@@ -255,3 +255,39 @@ describe('Credit family F-3a — the return sentences read as UX wrote them', ()
     expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
   });
 });
+
+// Credit family F-3c (f3-ux-copy.md keys 90, 93 R1 `creditNotes*`, 97 R1, 98, 99 R1, 106): the credit-note words, pinned word for
+// word. No sentence says "refund" (key rule §2: credit, never refund), and no amount is baked into a string: the one sentence
+// that carries money takes it already rendered.
+describe('Credit family F-3c — the credit-note sentences read as UX wrote them', () => {
+  it('register, page, the two sections and the reasons', () => {
+    expect(SALES.CREDIT_NOTES_LIST.heading).toBe('Credit notes');
+    expect(SALES.CREDIT_NOTES_LIST.noReturn).toBe('None: no goods came back');
+    expect(SALES.CREDIT_NOTES_LIST.rowLinkName('CN-000002', 'INV-000001')).toBe('CN-000002, crediting INV-000001');
+    expect(SALES.CREDIT_NOTES_LIST.shown(1, '')).toBe('1 credit note shown.');
+    expect(SALES.CREDIT_NOTES_LIST.shown(3, 'CN-1')).toBe('3 credit notes shown. Credit note number starts with “CN-1”.');
+    expect(SALES.CREDIT_NOTES_LIST.noMatch('CN-9')).toBe('No credit note number starts with “CN-9”.');
+    expect(SALES.CREDIT_NOTES_LIST.noneYetBeforeIssue).toBe('No credit notes issued yet.');
+    expect(SALES.CREDIT_NOTES_LIST.noneYet).toBe("No credit notes issued yet. A credit note is issued from a return's page.");
+    expect(SALES.CREDIT_NOTES_PAGING.liveRange(2, 'CN-000009', 'CN-000008')).toBe('2 credit notes shown, newest CN-000009, oldest CN-000008.');
+    expect(SALES.CREDIT_NOTE_PAGE.noReturn).toBe('None: credited without a return');
+    expect(SALES.CREDIT_NOTE_PAGE.noteEffect('20.00 GBP', 'INV-000001')).toBe('It lowers what INV-000001 bills by 20.00 GBP.');
+    expect(SALES.CREDIT_NOTE_PAGE.readOnlyNote).toBe("A credit note can't be changed, deleted or undone.");
+    expect(SALES.CREDIT_NOTE_PAGE.noteAdjustment).toBe('No goods came back for this credit: it was issued without a return, and moved no stock.');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.heading('INV-000001')).toBe('Credit notes for INV-000001');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.empty).toBe('Nothing has been credited on this invoice.');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.loadFailed).toBe("This invoice's credit notes couldn't be loaded.");
+    expect(SALES.RETURN_CREDIT_NOTES.heading).toBe('Credit notes for this return');
+    expect(SALES.RETURN_CREDIT_NOTES.empty).toBe('No credit note has been issued for this return.');
+    expect(SALES.RETURN_CREDIT_NOTES.loadFailed).toBe("This return's credit notes couldn't be loaded.");
+    expect(SALES.INVOICE_PAGE.notePartlyCreditedSee).toBe('Its credit notes are listed below.');
+    expect(SALES.INVOICE_PAGE.noteCreditedSee).toBe('Its credit notes are listed below.');
+    expect(SALES.CREDIT_NOTE_REASON).toEqual({ goods_returned: { label: 'Goods returned' }, damaged_goods_kept: { label: 'Received damaged, kept' }, short_shipped: { label: 'Not received' } });
+  });
+  it('no credit-note sentence says refund, or names stock as available', () => {
+    const all = strings({ a: SALES.CREDIT_NOTES_LIST, b: SALES.CREDIT_NOTES_PAGING, c: SALES.CREDIT_NOTE_PAGE, d: SALES.CREDIT_NOTES_FOR_INVOICE, e: SALES.RETURN_CREDIT_NOTES, f: SALES.CREDIT_NOTE_REASON });
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((s) => /\brefund/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+  });
+});

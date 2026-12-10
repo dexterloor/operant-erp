@@ -1,0 +1,288 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/credit-notes' }));
+import { SEARCH_SETTLE_MS } from '@/app/(app)/ArchivableList';
+import { CreditNotesList } from '@/app/(app)/credit-notes/CreditNotesList';
+import { CreditNotePage } from '@/app/(app)/credit-notes/[id]/CreditNotePage';
+import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
+import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
+import type { CreditNote, Invoice, SalesReturn } from '@/lib/api/sales';
+import { renderMoney } from '@/lib/format/money';
+import { toInvoiceCreditNoteRow } from '@/lib/sales/creditNotes';
+import { json, page as wirePage, renderWired, stubFetch } from './harness';
+
+// Credit family F-3c, the client halves (f3-fe-lead-design.md D-11, D-12, D-13, R-7; §9 tests 32–36; UX keys 90, 93 R1, 97 R1,
+// 98, 99 R1). Every fixture is a shape the server can serve (R-9). Each test names its plant.
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
+const RET = { id: 'b7b2c3d4-0000-4000-8000-000000000001', sales_return_number: 'RET-000001' };
+const INV = { id: 'a7b2c3d4-0000-4000-8000-000000000001', invoice_number: 'INV-000001' };
+const C: CreditNote = {
+  id: 'c9b2c3d4-0000-4000-8000-000000000001',
+  credit_note_number: 'CN-000001',
+  reason: 'goods_returned',
+  invoice: INV,
+  sales_return: RET,
+  currency_code: 'GBP',
+  total_amount: '987.6500',
+  issued_at: '2026-03-06T09:00:00Z',
+  issued_by: { id: 'u1', display_name: 'Fiona' },
+  lines: [
+    {
+      id: 'l1',
+      fulfilment_line: { id: 'fl1', sales_order_line: { id: 'sol1', line_number: 4 }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Bolt' }, quantity: '9.000000' },
+      inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Bolt' },
+      quantity: '2.500000',
+      amount: '25.4300',
+      return_decisions: [{ id: 'd1', kind: 'same', quantity: '7.750000' }],
+    },
+  ],
+};
+const ADJ: CreditNote = { ...C, id: 'c9b2c3d4-0000-4000-8000-000000000002', credit_note_number: 'CN-000002', reason: 'short_shipped', sales_return: null, total_amount: '12.0000' };
+const page = <T,>(items: T[]) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true });
+const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+const fact = (label: string) => {
+  const dt = [...document.querySelectorAll('dt')].find((d) => d.textContent === label);
+  return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;
+};
+
+const list = (over: Partial<Parameters<typeof CreditNotesList>[0]> = {}) => renderWired(<CreditNotesList initial={page([C, ADJ])} canOpenCreditNote canOpenInvoice canOpenReturn {...over} />);
+
+describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
+  it('columns, links, the reason labels, the total through renderMoney, None for a credit without a return (plant: show the raw total → red)', () => {
+    list();
+    expect(headers()).toEqual(['Credit note', 'Invoice', 'Return', 'Reason', 'Issued', 'Total']);
+    expect(screen.getByRole('link', { name: 'CN-000001, crediting INV-000001' }).getAttribute('href')).toBe(`/credit-notes/${C.id}`);
+    expect(screen.getAllByRole('link', { name: 'INV-000001' })[0]!.getAttribute('href')).toBe(`/invoices/${INV.id}`);
+    expect(screen.getByRole('link', { name: 'RET-000001' }).getAttribute('href')).toBe(`/sales-returns/${RET.id}`);
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Goods returned')).toBeTruthy();
+    expect(within(table).getByText('Not received')).toBeTruthy();
+    expect(within(table).getByText('None: no goods came back')).toBeTruthy();
+    expect(within(table).getByText(renderMoney('987.6500', 'GBP'))).toBeTruthy();
+    expect(table.textContent).not.toContain('987.6500');
+  });
+
+  it('links only for their gates: plain text otherwise (plant: link the return always → red)', () => {
+    list({ canOpenCreditNote: false, canOpenInvoice: false, canOpenReturn: false });
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    expect(screen.getByText('CN-000001')).toBeTruthy();
+    expect(screen.getByText('RET-000001')).toBeTruthy();
+  });
+
+  it('an unknown served reason shows as served (plant: map it to Goods returned → red)', () => {
+    list({ initial: page([{ ...C, reason: 'price_dispute' }]) });
+    expect(within(screen.getByRole('table')).getByText('price_dispute')).toBeTruthy();
+  });
+
+  it('first run (F-3c interim, commit RED M-1): the one sentence, no link, no route named, for every seat (plant: render noneYet → red)', () => {
+    const empty = { kind: 'ok' as const, items: [] as CreditNote[], nextCursor: null, previousCursor: null, tenantHasRows: false };
+    for (const gates of [{}, { canOpenCreditNote: false, canOpenInvoice: false, canOpenReturn: false }]) {
+      const { unmount } = list({ initial: empty, ...gates });
+      expect(screen.getByText('No credit notes issued yet.')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Go to returns' })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/return's page/);
+      unmount();
+    }
+  });
+
+  it('" cn-0001 " sends q=CN-0001 on the bff path; no match says so (plant: send as typed → red)', async () => {
+    const calls = stubFetch([json(200, wirePage([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    list();
+    const box = screen.getByRole('searchbox', { name: 'Search by credit note number' });
+    expect(box).toHaveAttribute('maxLength', '20');
+    await u.type(box, ' cn-0001 ');
+    await act(() => new Promise((r) => setTimeout(r, SEARCH_SETTLE_MS + 100)));
+    await waitFor(() => expect(screen.getByText('No credit note number starts with “CN-0001”.', { selector: 'p' })).toBeInTheDocument());
+    const reqs = calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost'));
+    expect(reqs.map((r) => [r.pathname, Object.fromEntries(r.searchParams)])).toEqual([['/bff/api/credit-notes', { q: 'CN-0001' }]]);
+  });
+});
+
+const creditNotePage = (c: CreditNote, canReadUnits = true, over: Partial<Parameters<typeof CreditNotePage>[0]> = {}) =>
+  renderWired(<CreditNotePage creditNote={c} units={{ kind: 'ok', units: canReadUnits ? { [ITEM_A]: 'EA' } : null }} canReadUnits={canReadUnits} canOpenInvoice canOpenReturn {...over} />);
+
+describe('/credit-notes/[id] — the credit-note page in the browser (test 33)', () => {
+  it('the facts: number as h1, invoice and return links, reason, issued by, total through renderMoney; the effect and read-only notes', () => {
+    creditNotePage(C);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('CN-000001');
+    expect(screen.getByRole('link', { name: 'INV-000001' }).getAttribute('href')).toBe(`/invoices/${INV.id}`);
+    expect(screen.getByRole('link', { name: 'RET-000001' }).getAttribute('href')).toBe(`/sales-returns/${RET.id}`);
+    expect(fact('Reason')).toBe('Goods returned');
+    expect(fact('Issued by')).toBe('Fiona');
+    expect(fact('Total')).toBe(renderMoney('987.6500', 'GBP'));
+    expect(screen.getByText(`It lowers what INV-000001 bills by ${renderMoney('987.6500', 'GBP')}.`)).toBeTruthy();
+    expect(screen.getByText("A credit note can't be changed, deleted or undone.")).toBeTruthy();
+    expect(screen.queryByText(/No goods came back/)).toBeNull();
+  });
+
+  it('a credit without a return: the Return fact says so and the adjustment note shows (plant: drop noteAdjustment → red)', () => {
+    creditNotePage(ADJ);
+    expect(fact('Return')).toBe('None: credited without a return');
+    expect(fact('Reason')).toBe('Not received');
+    expect(screen.getByText('No goods came back for this credit: it was issued without a return, and moved no stock.')).toBeTruthy();
+  });
+
+  it('lines for a GetItem holder: order line, item link, credited quantity with unit, amount through renderMoney; no return decisions, no shipped quantity', () => {
+    creditNotePage(C);
+    expect(headers()).toEqual(['Order line', 'Item', 'Credited', 'Amount']);
+    const row = document.querySelector('tbody tr') as HTMLElement;
+    expect(row.textContent).toContain('4');
+    expect(within(row).getByRole('link', { name: 'SKU-1 — Bolt' }).getAttribute('href')).toBe(`/items/${ITEM_A}`);
+    expect(row.textContent).toContain('2.5');
+    expect(row.textContent).toContain('EA');
+    expect(row.textContent).toContain(renderMoney('25.4300', 'GBP'));
+    // return_decisions (7.75) and the shipped quantity (9) never render (F3-R1, R-25).
+    expect(document.body.textContent).not.toMatch(/7\.75|\b9\b/);
+  });
+
+  it('finance (no GetItem): no quantity column, the item as text, the note (plant: render the quantity bare → red)', () => {
+    creditNotePage(C, false);
+    expect(headers()).toEqual(['Order line', 'Item', 'Amount']);
+    expect(screen.queryByRole('link', { name: 'SKU-1 — Bolt' })).toBeNull();
+    expect(document.querySelector('tbody')!.textContent).not.toContain('2.5');
+    expect(screen.getByText("Quantities aren't shown, because showing their units needs the View items permission.")).toBeTruthy();
+  });
+
+  it('a units failure is the lines part’s own region error with Retry; the facts stay; Retry reads GetItem again', async () => {
+    const calls = stubFetch([json(200, { id: ITEM_A, sku: 'SKU-1', name: 'Bolt', unit_of_measure_code: 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null })]);
+    const u = userEvent.setup();
+    creditNotePage(C, true, { units: { kind: 'unreachable' } });
+    expect(screen.getByText("This credit note's lines couldn't be loaded.")).toBeTruthy();
+    expect(fact('Total')).toBe(renderMoney('987.6500', 'GBP'));
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(headers()).toEqual(['Order line', 'Item', 'Credited', 'Amount']));
+    expect(calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/items/${ITEM_A}`]);
+  });
+
+  it('links only for their gates (plant: invoice link without INVOICE_GATES → red)', () => {
+    creditNotePage(C, true, { canOpenInvoice: false, canOpenReturn: false });
+    expect(screen.queryByRole('link', { name: 'INV-000001' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'RET-000001' })).toBeNull();
+    expect(fact('Invoice')).toBe('INV-000001');
+    expect(fact('Return')).toBe('RET-000001');
+  });
+});
+
+const SR: SalesReturn = {
+  id: RET.id,
+  sales_return_number: RET.sales_return_number,
+  reason: 'defective',
+  returned_at: '2026-03-05T11:00:00Z',
+  fulfilment: { id: 'e1b2c3d4-0000-4000-8000-000000000003', fulfilment_number: 'FUL-000003' },
+  invoice: INV,
+  credit_target: null,
+  deducts: false,
+  recorded_by: { id: 'u1', display_name: 'Wanda' },
+  created_at: '2026-03-05T11:00:00Z',
+  lines: [],
+};
+const returnPage = (over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
+  renderWired(<ReturnPage salesReturn={SR} units={{ kind: 'ok', units: null }} canReadUnits={false} canOpenShipment canOpenInvoice creditNotes={page([{ id: C.id, number: 'CN-000001', reason: 'goods_returned', issuedAt: C.issued_at }])} canOpenCreditNote {...over} />);
+
+describe('the return page’s Credit notes section (test 35′; R-7: no money)', () => {
+  it('heading, caption, Credit note · Reason · Issued; the number links for CREDIT_NOTE_GATES; no total, no currency (plant: a Total column → red)', () => {
+    returnPage();
+    const section = screen.getByRole('heading', { name: 'Credit notes for this return' }).closest('section') ?? document.body;
+    expect(screen.getByText('Newest credit note first')).toBeTruthy();
+    const table = within(section as HTMLElement).getAllByRole('table').at(-1)!;
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Credit note', 'Reason', 'Issued']);
+    expect(within(table).getByRole('link', { name: 'CN-000001' }).getAttribute('href')).toBe(`/credit-notes/${C.id}`);
+    expect(within(table).getByText('Goods returned')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/GBP|£|987/);
+  });
+  it('the number is plain without CREDIT_NOTE_GATES; an empty list says none was issued; no section when not passed', () => {
+    const { unmount } = returnPage({ canOpenCreditNote: false });
+    expect(screen.queryByRole('link', { name: 'CN-000001' })).toBeNull();
+    unmount();
+    const r2 = returnPage({ creditNotes: { kind: 'ok', items: [], nextCursor: null, previousCursor: null, tenantHasRows: true } });
+    expect(screen.getByText('No credit note has been issued for this return.')).toBeTruthy();
+    r2.unmount();
+    returnPage({ creditNotes: null });
+    expect(screen.queryByText('Credit notes for this return')).toBeNull();
+  });
+  it('a failed read is the section’s own region error', () => {
+    returnPage({ creditNotes: { kind: 'server-error' } });
+    expect(screen.getByText("This return's credit notes couldn't be loaded.")).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('RET-000001');
+  });
+});
+
+const I: Invoice = {
+  id: INV.id,
+  invoice_number: INV.invoice_number,
+  status: 'issued',
+  total_amount: '1234.5000',
+  currency_code: 'GBP',
+  issued_at: '2026-03-04T11:00:00Z',
+  due_at: '2026-04-03T11:00:00Z',
+  paid_at: null,
+  paid_by: null,
+  fulfilment: { id: 'e1b2c3d4-0000-4000-8000-000000000003', fulfilment_number: 'FUL-000003' },
+  customer: { id: 'c0b2c3d4-0000-4000-8000-000000000009', code: 'C-001', name: 'Acme Ltd' },
+  amount_credited: '999.6500',
+  amount_due: '234.8500',
+  credited_in_full: false,
+};
+const invoicePage = (over: Partial<Parameters<typeof InvoicePage>[0]> = {}) =>
+  renderWired(<InvoicePage invoice={I} lines={{ kind: 'ok', lines: [], units: null }} canReadUnits={false} canOpenCustomer canOpenShipment canPay creditNotes={page([C, ADJ].map(toInvoiceCreditNoteRow))} canOpenCreditNote canOpenReturn {...over} />);
+
+describe('the invoice page’s Credit notes section (test 36; D-13)', () => {
+  it('heading names the invoice; Credit note · Reason · Return · Issued · Total; totals through renderMoney; None for a credit without a return', () => {
+    invoicePage();
+    const heading = screen.getByRole('heading', { name: 'Credit notes for INV-000001' });
+    expect(heading).toBeTruthy();
+    const table = screen.getAllByRole('table').at(-1)!;
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Credit note', 'Reason', 'Return', 'Issued', 'Total']);
+    expect(within(table).getByRole('link', { name: 'CN-000001' }).getAttribute('href')).toBe(`/credit-notes/${C.id}`);
+    expect(within(table).getByRole('link', { name: 'RET-000001' }).getAttribute('href')).toBe(`/sales-returns/${RET.id}`);
+    expect(within(table).getByText('None')).toBeTruthy();
+    expect(within(table).getByText(renderMoney('987.6500', 'GBP'))).toBeTruthy();
+    expect(within(table).getByText(renderMoney('12.0000', 'GBP'))).toBeTruthy();
+  });
+  it('a partly credited invoice says its credit notes are listed below; nothing listed reads as nothing credited', () => {
+    const { unmount } = invoicePage();
+    expect(screen.getByText('Its credit notes are listed below.')).toBeTruthy();
+    unmount();
+    invoicePage({ invoice: { ...I, amount_credited: '0.0000', amount_due: '1234.5000' }, creditNotes: { kind: 'ok', items: [], nextCursor: null, previousCursor: null, tenantHasRows: true } });
+    expect(screen.getByText('Nothing has been credited on this invoice.')).toBeTruthy();
+    expect(screen.queryByText('Its credit notes are listed below.')).toBeNull();
+  });
+  it('L-1: a credited-in-full invoice gets noteCredited then the second sentence when the section lists a row; none without the section', () => {
+    const CREDITED = { ...I, status: 'issued', credited_in_full: true, amount_credited: I.total_amount, amount_due: '0.0000' };
+    const { unmount } = invoicePage({ invoice: CREDITED });
+    expect(screen.getByText("It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.")).toBeTruthy();
+    expect(screen.getByText('Its credit notes are listed below.')).toBeTruthy();
+    unmount();
+    invoicePage({ invoice: CREDITED, creditNotes: undefined });
+    expect(screen.getByText("It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.")).toBeTruthy();
+    expect(screen.queryByText('Its credit notes are listed below.')).toBeNull();
+  });
+  it('UX I-2: the second sentence shows only when the section lists at least one row; its error, denied or empty state omits it, on both branches (plant: key it on the section being passed → red)', () => {
+    const CREDITED = { ...I, status: 'issued', credited_in_full: true, amount_credited: I.total_amount, amount_due: '0.0000' };
+    const states = [{ kind: 'server-error' as const }, { kind: 'forbidden' as const }, { kind: 'ok' as const, items: [], nextCursor: null, previousCursor: null, tenantHasRows: true }];
+    for (const invoice of [I, CREDITED]) {
+      for (const creditNotes of states) {
+        const { unmount } = invoicePage({ invoice, creditNotes });
+        expect(screen.queryByText('Its credit notes are listed below.')).toBeNull();
+        unmount();
+      }
+    }
+  });
+  it('a failed read is the section’s own region error; Record payment stays (plant: throw on a failure → red)', () => {
+    invoicePage({ creditNotes: { kind: 'unreachable' } });
+    expect(screen.getByText("This invoice's credit notes couldn't be loaded.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
+  });
+  it('the numbers are plain without their gates', () => {
+    invoicePage({ canOpenCreditNote: false, canOpenReturn: false });
+    expect(screen.queryByRole('link', { name: 'CN-000001' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'RET-000001' })).toBeNull();
+  });
+});

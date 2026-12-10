@@ -383,6 +383,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.delete'],
     },
   },
+  GetCreditNote: {
+    method: 'GET',
+    template: '/api/v1/credit-notes/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
   GetCustomer: {
     method: 'GET',
     template: '/api/v1/customers/{id}',
@@ -531,6 +541,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['invoice.issue'],
+    },
+  },
+  ListCreditNotes: {
+    method: 'GET',
+    template: '/api/v1/credit-notes',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
     },
   },
   ListCustomerAddresses: {
@@ -1128,6 +1148,13 @@ export const BULK_MAX_IDS: number = 50;
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
+  'CreditNote.invoice': ['id', 'invoice_number'],
+  'CreditNote.issued_by': ['display_name', 'id'],
+  'CreditNote.lines[]': ['amount', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'return_decisions'],
+  'CreditNote.lines[].fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
+  'CreditNote.sales_return': ['id', 'sales_return_number'],
+  CreditNoteCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Customer: ['archived_at', 'code', 'country_code', 'currency_code', 'id', 'name', 'payment_terms_days'],
   'Customer.CreateCustomerInput': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],
   'Customer.UpdateCustomerInput.jsonMergePatch': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],

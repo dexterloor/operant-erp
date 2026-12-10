@@ -5,7 +5,9 @@ import { INVOICE_PAGE, INVOICES_LIST } from '@/copy/sales';
 import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
+import { CREDIT_NOTE_GATES, loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { INVOICE_GATES, loadInvoice, loadInvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import { RETURN_GATES } from '@/lib/sales/returns';
 import { SHIPMENT_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { InvoicesDenied } from '../InvoiceStates';
@@ -23,6 +25,10 @@ import { InvoicePage } from './InvoicePage';
 // (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). No
 // viewer id crosses (R16-5): who recorded a payment is the server's to compare. Invoices F-2d adds `canVoid` (VoidInvoice):
 // Void invoice and `notePaidNoVoid` show only for its holders; the owner rule (B′) is said after the click, never computed here.
+// Credit family F-3c (D-13): the Credit notes section's first page — ListCreditNotes with this invoice's id as its one fixed
+// filter, read in parallel with the lines (both `invoice.view`, so every viewer of this page holds it) — plus
+// `canOpenCreditNote` (CREDIT_NOTE_GATES) and `canOpenReturn` (RETURN_GATES). 401 → the session-ended notice; any other failure
+// crosses as the section's own state, and the facts and actions above stay usable.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -56,8 +62,12 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The invoice could not be read.');
   const canReadUnits = viewerMay('GetItem', codes);
-  const lines = await loadInvoiceLinesWithUnits(serverRead(session), first.invoice.id, canReadUnits);
+  const [lines, creditNotes] = await Promise.all([
+    loadInvoiceLinesWithUnits(serverRead(session), first.invoice.id, canReadUnits),
+    viewerMay('ListCreditNotes', codes) ? loadInvoiceCreditNotes(serverRead(session), first.invoice.id, { q: '', cursor: null }) : Promise.resolve<InvoiceCreditNotesLoad | undefined>(undefined),
+  ]);
   if (lines.kind === 'session-ended') redirect(back);
+  if (creditNotes?.kind === 'session-ended') redirect(back);
   return (
     <InvoicePage
       invoice={first.invoice}
@@ -68,6 +78,9 @@ export default async function Page({ params }: Params) {
       canPay={viewerMay('PayInvoice', codes)}
       canReverse={viewerMay('ReverseInvoicePayment', codes)}
       canVoid={viewerMay('VoidInvoice', codes)}
+      creditNotes={creditNotes}
+      canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
+      canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
     />
   );
 }

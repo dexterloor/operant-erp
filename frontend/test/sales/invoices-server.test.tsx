@@ -202,7 +202,8 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
   it('23 finance (no GetItem): no GetItem read at all; the page gets no units (plant: read GetItem anyway → red)', async () => {
     v.answer = (op, params) => (op === 'GetItem' ? { kind: 'forbidden' } : defaultAnswer(op, params));
     const el = await invoicePage(FINANCE());
-    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines']);
+    // Credit family F-3c moved this pin: the Credit notes section's ListCreditNotes is read with the lines (D-13).
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
     expect(props(el).canReadUnits).toBe(false);
     expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES, units: null });
   });
@@ -275,7 +276,8 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     // Every register viewer can open the page: the invoice-number link is never a way into ST-4b.
     if (reg.type === InvoicesList) expect(props(reg).canOpenInvoice).toBe(want.page);
     // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCustomer', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'invoice', 'lines']);
+    // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCreditNote', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
   });
 });
 

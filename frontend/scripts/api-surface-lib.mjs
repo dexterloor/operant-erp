@@ -150,6 +150,15 @@ const MIRRORED = {
   'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
   // Invoices F-2d (D-14, R-13): VoidInvoice's body.
   'Invoice.VoidInvoiceInput': ['Invoice.VoidInvoiceInput'],
+  // Credit family F-3c (f3-fe-lead-design.md D-16): the credit note (GetCreditNote; ListCreditNotes' item), its nested members
+  // and the register's collection. The write's body (IssueCreditNote) comes with F-3d.
+  CreditNote: ['CreditNote'],
+  'CreditNote.invoice': ['CreditNote', 'properties', 'invoice'],
+  'CreditNote.sales_return': ['CreditNote', 'properties', 'sales_return'],
+  'CreditNote.issued_by': ['CreditNote', 'properties', 'issued_by'],
+  'CreditNote.lines[]': ['CreditNote', 'properties', 'lines', 'items'],
+  'CreditNote.lines[].fulfilment_line': ['CreditNote', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  CreditNoteCollection: ['CreditNoteCollection'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).
