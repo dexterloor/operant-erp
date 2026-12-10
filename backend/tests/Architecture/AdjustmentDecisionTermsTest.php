@@ -72,4 +72,52 @@ final class AdjustmentDecisionTermsTest extends TestCase
             .'returnedBeforeIssue(…)`). Every consumer — the issuer, its read-back, the credit and decision writers, the customer '
             .'open-work count — forms it through SalesReturnReader::billed() (J-13; C5 RED round 2 F-1).');
     }
+
+    /**
+     * **S-1′ — the creditable room has one copy** (BK-58; `docs/session13/bk57-bk58-design.md` Revision 1 — FINAL R1-4).
+     * The room is the smaller of what is open on the return line and what the shipped line billed less every credit on it.
+     * It is spelled once, in `SalesReturnReader::room()`, and both the creditable predicate's line arm and the served
+     * `quantity_creditable` read it through `creditTerms()`. Comments are stripped before matching (a docblock may name the
+     * function; RED M-2), and the match is case-insensitive.
+     *
+     * Limit: a copy spelled `CASE WHEN a < b`, or a bccomp minimum in PHP, passes this. The reader–writer equality rests on
+     * `SalesReturnCreditableQuantityTest`'s per-row 201/409 (T-1, T-4), not on this scan.
+     */
+    #[Test]
+    public function theCreditableRoomHasOneCopy(): void
+    {
+        self::assertSame(1, self::leastCalls('<?php $sql = "least(a, b)";'), 'A planted lower-case copy was not matched.');
+        self::assertSame(1, self::leastCalls('<?php $sql = "LEAST (a, b)";'), 'A planted copy with a space was not matched.');
+        self::assertSame(0, self::leastCalls('<?php /** LEAST(a, b) */ $x = 1;'), 'A docblock naming the function was matched.');
+
+        $holders = [];
+        foreach (PhpSourceScan::phpFilesUnder(\dirname(__DIR__, 2).'/src') as $path) {
+            $calls = self::leastCalls((string) file_get_contents($path));
+            if ($calls > 0) {
+                $holders[basename($path)] = $calls;
+            }
+        }
+        ksort($holders);
+
+        self::assertSame(['SalesReturnReader.php' => 1], $holders,
+            'The creditable room is spelled outside SalesReturnReader::room(), or twice inside it. A second copy passes every '
+            .'behaviour test the day it is written and drifts after: read it through SalesReturnReader::creditTerms() and room().');
+    }
+
+    /** The number of `LEAST(` calls in `$php` with comments and docblocks removed. */
+    private static function leastCalls(string $php): int
+    {
+        $code = '';
+        foreach (token_get_all($php) as $token) {
+            if (\is_array($token)) {
+                if (\T_COMMENT !== $token[0] && \T_DOC_COMMENT !== $token[0]) {
+                    $code .= $token[1];
+                }
+            } else {
+                $code .= $token;
+            }
+        }
+
+        return (int) preg_match_all('/\bLEAST\s*\(/i', $code);
+    }
 }

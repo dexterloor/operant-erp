@@ -76,8 +76,13 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         $returnLines = implode('', $this->linesCells('sales_return'));
         self::assertStringContainsString('"adjustment_decisions":[{', $returnLines, 'An invoice.view holder is not served the return line\'s decision.');
         self::assertStringContainsString('"quantity_covered_by_adjustment":"2.000000"', $returnLines);
-        self::assertStringContainsString('"return_decisions":[{', implode('', $this->linesCells('credit_note')),
+        // BK-58: `quantity_creditable` rides the List's lines for an invoice.view holder; BK-57: both families' lines carry the unit.
+        self::assertStringContainsString('"quantity_creditable":"', $returnLines, 'An invoice.view holder is not exported the return line\'s creditable quantity.');
+        self::assertStringContainsString('"unit_of_measure_code":"', $returnLines, 'The return lines are exported without the unit.');
+        $creditLines = implode('', $this->linesCells('credit_note'));
+        self::assertStringContainsString('"return_decisions":[{', $creditLines,
             'An invoice.view holder is not served the adjustment line\'s return decision.');
+        self::assertStringContainsString('"unit_of_measure_code":"', $creditLines, 'The credit-note lines are exported without the unit.');
 
         // `warehouse_operator`: `sales_return.view`, no `invoice.view` — the same List, and so the same export, without them.
         $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
@@ -85,6 +90,8 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         self::assertStringContainsString('"id":', $returnLines, 'Probe: the lines cell holds no line, so nothing is shown absent.');
         self::assertStringNotContainsString('adjustment_decisions', $returnLines, 'A caller without invoice.view was exported a decision.');
         self::assertStringNotContainsString('quantity_covered_by_adjustment', $returnLines);
+        self::assertStringNotContainsString('quantity_creditable', $returnLines, 'A caller without invoice.view was exported quantity_creditable (SEC S-6).');
+        self::assertStringContainsString('"unit_of_measure_code":"', $returnLines, 'BK-57: the unit is sales_return.view\'s, so the warehouse export carries it.');
     }
 
     /**

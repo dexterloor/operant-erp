@@ -485,6 +485,16 @@
                                         "type": "object"
                                     },
                                     "type": "array"
+                                },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
                                 }
                             },
                             "required": [
@@ -492,7 +502,8 @@
                                 "fulfilment_line",
                                 "inventory_item",
                                 "quantity",
-                                "amount"
+                                "amount",
+                                "unit_of_measure_code"
                             ],
                             "type": "object"
                         },
@@ -4124,6 +4135,9 @@
                                 "quantity_covered_by_adjustment": {
                                     "type": "string"
                                 },
+                                "quantity_creditable": {
+                                    "type": "string"
+                                },
                                 "quantity_credited": {
                                     "type": "string"
                                 },
@@ -4142,6 +4156,16 @@
                                         "code"
                                     ],
                                     "type": "object"
+                                },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
                                 }
                             },
                             "required": [
@@ -4150,7 +4174,8 @@
                                 "inventory_item",
                                 "quantity",
                                 "storage_location",
-                                "quantity_credited"
+                                "quantity_credited",
+                                "unit_of_measure_code"
                             ],
                             "type": "object"
                         },

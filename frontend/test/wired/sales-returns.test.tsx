@@ -36,6 +36,7 @@ const R: SalesReturn = {
       quantity: '2.500000',
       storage_location: { id: 'b1', code: 'A-01' },
       quantity_credited: '0.000000',
+      unit_of_measure_code: 'EA',
       quantity_covered_by_adjustment: '7.750000',
       adjustment_decisions: [{ id: 'd1', kind: 'same', quantity: '7.750000', credit_note: { id: 'cn1', credit_note_number: 'CN-DECISION' }, reverses_decision_id: null, recorded_by: { id: 'u2', display_name: 'Decider' }, recorded_at: '2026-03-06T11:00:00Z' }],
     },

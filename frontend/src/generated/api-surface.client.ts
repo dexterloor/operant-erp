@@ -1151,7 +1151,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
   'CreditNote.invoice': ['id', 'invoice_number'],
   'CreditNote.issued_by': ['display_name', 'id'],
-  'CreditNote.lines[]': ['amount', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'return_decisions'],
+  'CreditNote.lines[]': ['amount', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'return_decisions', 'unit_of_measure_code'],
   'CreditNote.lines[].fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
   'CreditNote.sales_return': ['id', 'sales_return_number'],
   CreditNoteCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
@@ -1236,7 +1236,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.credit_target': ['id', 'invoice_number'],
   'SalesReturn.fulfilment': ['fulfilment_number', 'id'],
   'SalesReturn.invoice': ['id', 'invoice_number'],
-  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_credited', 'storage_location'],
+  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_creditable', 'quantity_credited', 'storage_location', 'unit_of_measure_code'],
   'SalesReturn.lines[].fulfilment_line': ['id', 'inventory_item', 'sales_order_line', 'storage_location'],
   'SalesReturn.lines[].storage_location': ['code', 'id'],
   'SalesReturn.recorded_by': ['display_name', 'id'],
@@ -1270,6 +1270,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Each served `enum` of a mirrored schema's property, in served order (Revision 7 A-21). */
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  'CreditNote.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   'CustomerAddress.CreateCustomerAddressInput': {
     kind: ['billing', 'shipping'],
   },
@@ -1299,6 +1302,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   'SalesReturn.CreateSalesReturnInput': {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
+  },
+  'SalesReturn.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   SodRowRef: {
     half: ['preparing', 'controlled'],

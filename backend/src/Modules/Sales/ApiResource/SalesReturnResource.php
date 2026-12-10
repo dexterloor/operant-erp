@@ -22,6 +22,7 @@ use App\Modules\Sales\Application\SalesReturnView;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
@@ -118,7 +119,7 @@ final class SalesReturnResource
      * The served schema of one `SalesReturnLineView` (BK-13 C2). Without it the list's items fall back to `string|null`, because the
      * element type lives only in a docblock. A field is optional only when it is nullable and skipped when null.
      */
-    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'fulfilment_line', 'inventory_item', 'quantity', 'storage_location', 'quantity_credited'], 'properties' => [
+    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'fulfilment_line', 'inventory_item', 'quantity', 'storage_location', 'quantity_credited', 'unit_of_measure_code'], 'properties' => [
         'id' => ['type' => 'string', 'format' => 'uuid'],
         'fulfilment_line' => ['type' => 'object', 'required' => ['id', 'sales_order_line', 'inventory_item', 'storage_location'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
@@ -142,6 +143,8 @@ final class SalesReturnResource
             'name' => ['type' => 'string'],
         ]],
         'quantity' => ['type' => 'string'],
+        // BK-57: the item's unit (PC-9's ninth exception); beside the item reference, never inside it.
+        'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
         'storage_location' => ['type' => 'object', 'required' => ['id', 'code'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'code' => ['type' => 'string'],
@@ -163,6 +166,8 @@ final class SalesReturnResource
             ]],
             'recorded_at' => Instant::SCHEMA,
         ]]],
+        // BK-58: an `invoice.view` holder's alone, absent otherwise — so optional, never null (BK-18 R18-c).
+        'quantity_creditable' => ['type' => 'string'],
     ]];
 
     /**

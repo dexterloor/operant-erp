@@ -20,6 +20,9 @@
     "CreateAdjustmentDecision $.lines[].quantity_covered_by_adjustment": [
         6
     ],
+    "CreateAdjustmentDecision $.lines[].quantity_creditable": [
+        6
+    ],
     "CreateAdjustmentDecision $.lines[].quantity_credited": [
         6
     ],
@@ -72,6 +75,9 @@
         6
     ],
     "CreateSalesReturn $.lines[].quantity_covered_by_adjustment": [
+        6
+    ],
+    "CreateSalesReturn $.lines[].quantity_creditable": [
         6
     ],
     "CreateSalesReturn $.lines[].quantity_credited": [
@@ -147,6 +153,9 @@
         6
     ],
     "GetSalesReturn $.lines[].quantity_covered_by_adjustment": [
+        6
+    ],
+    "GetSalesReturn $.lines[].quantity_creditable": [
         6
     ],
     "GetSalesReturn $.lines[].quantity_credited": [
@@ -297,6 +306,9 @@
         6
     ],
     "ListSalesReturns $.items[].lines[].quantity_covered_by_adjustment": [
+        6
+    ],
+    "ListSalesReturns $.items[].lines[].quantity_creditable": [
         6
     ],
     "ListSalesReturns $.items[].lines[].quantity_credited": [

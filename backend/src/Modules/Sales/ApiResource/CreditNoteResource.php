@@ -21,6 +21,7 @@ use App\Modules\Sales\Application\SalesReturnNumberRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -110,7 +111,7 @@ final class CreditNoteResource
      * The served schema of one `CreditNoteLineView` (BK-13 C2). Without it the list's items fall back to `string|null`, because the
      * element type lives only in a docblock. A field is optional only when it is nullable and skipped when null.
      */
-    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'fulfilment_line', 'inventory_item', 'quantity', 'amount'], 'properties' => [
+    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'fulfilment_line', 'inventory_item', 'quantity', 'amount', 'unit_of_measure_code'], 'properties' => [
         'id' => ['type' => 'string', 'format' => 'uuid'],
         'fulfilment_line' => ['type' => 'object', 'required' => ['id', 'sales_order_line', 'inventory_item', 'quantity'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
@@ -131,6 +132,8 @@ final class CreditNoteResource
             'name' => ['type' => 'string'],
         ]],
         'quantity' => ['type' => 'string'],
+        // BK-57: the item's unit (PC-9's ninth exception); beside the item reference, never inside it.
+        'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
         'amount' => ['type' => 'string'],
         'return_decisions' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['id', 'sales_return', 'kind', 'quantity', 'reverses_decision_id', 'recorded_by', 'recorded_at'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],

@@ -114,6 +114,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `lines[].return_decisions[].sales_return` | object | yes | no |  |  |
 | `lines[].return_decisions[].sales_return.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].return_decisions[].sales_return.sales_return_number` | string | yes | no |  |  |
+| `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `reason` | string | yes | no |  |  |
 | `sales_return` | object | yes | yes |  |  |
 | `sales_return.id` | string (`uuid`) | yes | no |  |  |
@@ -1055,10 +1056,12 @@ One field defect.
 | `lines[].inventory_item.sku` | string | yes | no |  |  |
 | `lines[].quantity` | string | yes | no |  |  |
 | `lines[].quantity_covered_by_adjustment` | string | no | no |  |  |
+| `lines[].quantity_creditable` | string | no | no |  |  |
 | `lines[].quantity_credited` | string | yes | no |  |  |
 | `lines[].storage_location` | object | yes | no |  |  |
 | `lines[].storage_location.code` | string | yes | no |  |  |
 | `lines[].storage_location.id` | string (`uuid`) | yes | no |  |  |
+| `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `reason` | string | yes | no |  |  |
 | `recorded_by` | object | yes | no |  |  |
 | `recorded_by.display_name` | string | yes | no |  |  |

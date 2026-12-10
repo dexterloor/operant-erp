@@ -15,16 +15,18 @@ use PHPUnit\Framework\Attributes\Test;
  * must be the server's `unit_of_measure` table. `StorageLocationKindSchemaTest` is the shape this follows (BK-19).
  *
  * Held here:
- *  - on the six sites in {@see self::SITES} — `Item`, `Item.CreateItemInput`, the update patch, the supplier catalogue
- *    entry `SupplierProduct` (BK-31), the purchase-order line `PurchaseOrderLine` and the goods-receipt line
- *    `GoodsReceipt.lines[]` (BK-33; response schemas, so `REQUEST_ENUMS` is not involved) — the served `enum` is exactly
+ *  - on the eight sites in {@see self::SITES} — `Item`, `Item.CreateItemInput`, the update patch, the supplier catalogue
+ *    entry `SupplierProduct` (BK-31), the purchase-order line `PurchaseOrderLine`, the goods-receipt line
+ *    `GoodsReceipt.lines[]` (BK-33), and the credit family's lines `SalesReturn.lines[]` and `CreditNote.lines[]` (BK-57;
+ *    PC-9's ninth exception; response schemas, so `REQUEST_ENUMS` is not involved) — the served `enum` is exactly
  *    {@see UnitsOfMeasure::CODES}, in order, and neither the type nor the enum admits `null` (create refuses a `null` unit
  *    `required`, update refuses it `not_nullable` — the writer accepts `null` for neither, so neither is served nullable;
- *    the catalogue entry and both purchasing lines read the item's `NOT NULL` column through an inner join);
- *  - those six are EVERY site: {@see self::everyServedUnitIsAPinnedSite()} walks the whole regenerated spec
+ *    the catalogue entry, both purchasing lines and both credit-family lines read the item's `NOT NULL` column through an
+ *    inner join);
+ *  - those eight are EVERY site: {@see self::everyServedUnitIsAPinnedSite()} walks the whole regenerated spec
  *    (`components.schemas` and `paths`) generically and pins the set of nodes serving `unit_of_measure_code` two-way, so
- *    a seventh site added without a pin is red, and so is a pinned site the spec stops serving (`SECURITY_MODEL.md` PC-9's
- *    eighth exception: the unit on any other resource needs its own exception there). `GoodsReceipt.lines[]` is a
+ *    a ninth site added without a pin is red, and so is a pinned site the spec stops serving (`SECURITY_MODEL.md` PC-9's
+ *    eighth and ninth exceptions: the unit on any other resource needs its own exception there). `GoodsReceipt.lines[]` is a
  *    hand-written inline schema (`GoodsReceiptResource::LINE_SCHEMA`), so `OpenApiContractTest`'s walk holds its
  *    `required` and nullability, and this class holds its enum;
  *  - no schema serves a `default` (a required picker starts unselected; an absent unit on a patch changes nothing);
@@ -42,6 +44,8 @@ final class ItemUnitSchemaTest extends ApiTestCase
         'SupplierProduct' => ['SupplierProduct'],
         'PurchaseOrderLine' => ['PurchaseOrderLine'],
         'GoodsReceipt.lines[]' => ['GoodsReceipt', 'properties', 'lines', 'items'],
+        'SalesReturn.lines[]' => ['SalesReturn', 'properties', 'lines', 'items'],
+        'CreditNote.lines[]' => ['CreditNote', 'properties', 'lines', 'items'],
     ];
 
     #[Test]

@@ -27,6 +27,12 @@ final readonly class SalesReturnLineView
         #[SerializedName('inventory_item')]
         public SalesItemRef $inventoryItem,
         public string $quantity,
+        /**
+         * The item's unit, the unit `quantity`, `quantity_credited` and `quantity_creditable` are in; one of
+         * `UnitsOfMeasure::CODES`, never null (BK-57; PC-9's ninth exception). Not a member of `inventory_item`.
+         */
+        #[SerializedName('unit_of_measure_code')]
+        public string $unitOfMeasureCode,
         #[SerializedName('storage_location')]
         public SalesLocationRef $storageLocation,
         #[SerializedName('quantity_credited')]
@@ -48,6 +54,13 @@ final readonly class SalesReturnLineView
         #[SerializedName('adjustment_decisions')]
         #[Context([AbstractObjectNormalizer::SKIP_NULL_VALUES => true])]
         public ?array $adjustmentDecisions = null,
+        /**
+         * BK-58: what `IssueCreditNote` takes for this line now, numeric(19,6) (`docs/session13/bk57-bk58-design.md`
+         * Revision 1). **Absent — not null — for a caller without `invoice.view`** (`SEC` S-6 and `bk57-sec.md` E-4).
+         */
+        #[SerializedName('quantity_creditable')]
+        #[Context([AbstractObjectNormalizer::SKIP_NULL_VALUES => true])]
+        public ?string $quantityCreditable = null,
     ) {
     }
 }

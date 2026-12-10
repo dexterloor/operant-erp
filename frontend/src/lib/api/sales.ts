@@ -522,6 +522,8 @@ export interface CreditNoteLine {
   inventory_item: { id: string; sku: string; name: string };
   quantity: string;
   amount: string;
+  /** The item's current unit code, served on every credit-note line beside the item reference (BK-57). */
+  unit_of_measure_code: string;
   return_decisions?: unknown[];
 }
 
@@ -565,8 +567,8 @@ export interface SalesReturnShipmentLine {
 }
 
 /**
- * One return line (`SalesReturn.lines[]`). `quantity_covered_by_adjustment` and `adjustment_decisions` are served to
- * `invoice.view` holders only, so they are optional here, and no page renders them (F3-R1).
+ * One return line (`SalesReturn.lines[]`). `quantity_creditable`, `quantity_covered_by_adjustment` and `adjustment_decisions`
+ * are served to `invoice.view` holders only, so they are optional here; no page renders the last two (F3-R1).
  */
 export interface SalesReturnLine {
   id: string;
@@ -575,6 +577,13 @@ export interface SalesReturnLine {
   quantity: string;
   storage_location: { id: string; code: string };
   quantity_credited: string;
+  /** The item's current unit code, served on every return line beside the item reference (BK-57). */
+  unit_of_measure_code: string;
+  /**
+   * What `IssueCreditNote` takes for this line now, served to `invoice.view` holders only (BK-58): a scale-6 decimal string,
+   * `0.000000` when the line credits nothing now. Sent as served, never computed (FP-2).
+   */
+  quantity_creditable?: string;
   quantity_covered_by_adjustment?: string;
   adjustment_decisions?: unknown[];
 }

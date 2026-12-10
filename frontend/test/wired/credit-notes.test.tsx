@@ -39,6 +39,7 @@ const C: CreditNote = {
       inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Bolt' },
       quantity: '2.500000',
       amount: '25.4300',
+      unit_of_measure_code: 'EA',
       return_decisions: [{ id: 'd1', kind: 'same', quantity: '7.750000' }],
     },
   ],

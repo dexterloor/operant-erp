@@ -185,7 +185,8 @@ final readonly class CreditNoteReader
         SELECT cnl.id, cnl.credit_note_id, cnl.quantity, cnl.amount,
                fl.id AS fulfilment_line_id, fl.quantity AS shipped_quantity,
                sol.id AS sales_order_line_id, sol.line_number,
-               i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name
+               i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+               i.unit_of_measure_code AS inventory_item_unit_of_measure_code
           FROM credit_note_line cnl
           JOIN fulfilment_line fl ON fl.tenant_id = cnl.tenant_id AND fl.id = cnl.fulfilment_line_id
           JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
@@ -223,6 +224,7 @@ final readonly class CreditNoteReader
                     ),
                     inventoryItem: $item,
                     quantity: (string) $line['quantity'],
+                    unitOfMeasureCode: (string) $line['inventory_item_unit_of_measure_code'],
                     amount: (string) $line['amount'],
                     returnDecisions: null === $decisions ? null : ($decisions[(string) $line['id']] ?? []),
                 );
