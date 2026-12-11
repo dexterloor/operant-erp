@@ -368,15 +368,19 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
     #[Test]
     public function aShipmentRecordedInErrorGoesBackToItsOwnBin(): void
     {
-        $s = $this->shipment('RET-ERR', [['5', '10.0000', '4']]);
+        $s = $this->shipment('RET-ERR', [['5', '10.0000', '4'], ['5', '10.0000', '4']]);
         $other = $this->seedBinIn($s['warehouse'], 'B-02');
         $this->actAsRole(DefaultRoles::OWNER);
 
         $this->recordReturn($s['fulfilment'], 'recorded_in_error', [
-            ['fulfilment_line_id' => $s['fulfilment_lines'][0], 'quantity' => '1', 'storage_location_id' => $other],
+            ['fulfilment_line_id' => $s['fulfilment_lines'][0], 'quantity' => '1'],
+            ['fulfilment_line_id' => $s['fulfilment_lines'][1], 'quantity' => '1', 'storage_location_id' => $other],
         ]);
         self::assertSame(409, $this->httpStatus());
         self::assertSame('sales_return.error_returns_to_its_bin', $this->json()['rule']);
+        // BK-60: the failing line is the request's SECOND, so a 0-based index ("Line 1") and the 1-based position
+        // ("Line 2") differ. Pinned literally; the sentence says "of this request" so it is not read as an order line.
+        self::assertSame('A shipment recorded in error goes back to the location it was taken from. Line 2 of this request left from a different location; omit the location or send that one.', $this->json()['detail']);
 
         $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE storage_location SET deleted_at = now() WHERE id = ?::uuid', [$s['bin']]);
         $this->recordReturn($s['fulfilment'], 'recorded_in_error', [['fulfilment_line_id' => $s['fulfilment_lines'][0], 'quantity' => '1']]);

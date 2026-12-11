@@ -369,7 +369,7 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
         // Every fixture first: a refused request closes the shared entity manager, so nothing is seeded after one.
         $free = $this->invoicedShipment('CN-FREE', [['2', '0', '1'], ['2', '10.0000', '1']]);
         $this->actAsRole(DefaultRoles::OWNER);
-        $freeReturn = $this->returnOf($free, [[0, '1']]);
+        $freeReturn = $this->returnOf($free, [[0, '1'], [1, '1']]);
         $negative = $this->invoicedShipment('CN-NEG', [['2', '1.0000', '1'], ['2', '10.0000', '1']]);
         $this->actAsRole(DefaultRoles::OWNER);
         $negativeReturn = $this->returnOf($negative, [[0, '1']]);
@@ -378,8 +378,11 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
         $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE invoice SET total_amount = 9 WHERE id = ?::uuid', [$negative['invoice']]);
 
         $this->actAsRole(DefaultRoles::FINANCE);
-        $this->credit($free, $freeReturn, [[0, '1']]);
+        $this->credit($free, $freeReturn, [[1, '1'], [0, '1']]);
         self::assertSame([409, 'credit_note.line_is_creditable'], [$this->httpStatus(), $this->json()['rule'] ?? null]);
+        // BK-60: the free line is order line 1 but the request's SECOND line, so a 0-based index ("line 1") and the
+        // 1-based position ("line 2") differ. Pinned literally.
+        self::assertSame('Order line 1 was billed at no charge, so there is nothing to credit on it. Remove line 2 of this request.', $this->json()['detail']);
         $this->credit($negative, $negativeReturn, [[0, '1']]);
         self::assertSame([409, 'credit_note.line_is_creditable'], [$this->httpStatus(), $this->json()['rule'] ?? null]);
     }

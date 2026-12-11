@@ -274,7 +274,9 @@ final readonly class SalesReturnWriter
                 if (null !== $line['bin'] && $line['bin'] !== $origin) {
                     throw ApiProblem::businessRuleViolated(
                         'sales_return.error_returns_to_its_bin',
-                        \sprintf('A shipment recorded in error goes back to the location it was taken from. Line %d left from a different location; omit the location or send that one.', $index),
+                        // BK-60: the request's line position, counting from one (`$index` is 0-based); "of this
+                        // request" so it is not read as an order line number. Wording: `UX` TO CONFIRM.
+                        \sprintf('A shipment recorded in error goes back to the location it was taken from. Line %d of this request left from a different location; omit the location or send that one.', $index + 1),
                     );
                 }
                 $bins[$index] = $origin;

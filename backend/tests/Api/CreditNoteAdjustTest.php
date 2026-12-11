@@ -401,8 +401,10 @@ final class CreditNoteAdjustTest extends PurchaseOrderTestCase
         self::assertSame(422, $this->httpStatus());
         self::assertSame(['/lines/0/fulfilment_line_id', 'unknown_reference'], [$this->json()['errors'][0]['pointer'], $this->json()['errors'][0]['code']]);
 
-        $this->adjust($i, [[0, '1']], 'short_shipped');
+        $this->adjust($i, [[1, '1'], [0, '1']], 'short_shipped');
         self::assertSame([409, 'credit_note.line_is_creditable'], [$this->httpStatus(), $this->json()['rule'] ?? null]);
+        // BK-60: the free line (order line 1) is the request's second line; pinned literally, counting from one.
+        self::assertSame('Order line 1 was billed at no charge, so there is nothing to credit on it. Remove line 2 of this request.', $this->json()['detail']);
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM credit_note'));
     }
 

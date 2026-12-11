@@ -403,8 +403,10 @@ final readonly class CreditNoteWriter
             if (1 !== bccomp((string) $shipped[$line['fulfilmentLine']]['unit_price'], '0', 4)) {
                 throw ApiProblem::businessRuleViolated(
                     'credit_note.line_is_creditable',
-                    \sprintf('Order line %d was billed at no charge, so there is nothing to credit on it. Remove line %d.',
-                        (int) $shipped[$line['fulfilmentLine']]['line_number'], $index),
+                    // BK-60: the second number is the request's line position, counting from one (`$index` is
+                    // 0-based), and says "of this request" so it is not read as an order line. Wording: `UX` TO CONFIRM.
+                    \sprintf('Order line %d was billed at no charge, so there is nothing to credit on it. Remove line %d of this request.',
+                        (int) $shipped[$line['fulfilmentLine']]['line_number'], $index + 1),
                 );
             }
         }
