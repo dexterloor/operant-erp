@@ -482,7 +482,9 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
 // `ownRecordReason`, `paidOn`, `paidOnHint`, `paidBeforeIssue`, `paidInFuture`, `dismiss` — coming back is red).
 describe('F-2c — the copy keys as UX wrote them', () => {
   it('RECORD_PAYMENT, REVERSE_PAYMENT, NOT_REVERSED and the page\'s two members', () => {
-    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterUnpaidList', 'alreadyPaid', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'close', 'confirm', 'creditedInFull', 'interrupted', 'summaryAmount', 'summaryCustomer', 'title', 'uncreditedReturn', 'voidedMeanwhile']);
+    // Credit family F-3e moved it (key 103 Revision 1, D-14's one box): the pay-past members joined; their bytes are pinned in
+    // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out.
+    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'interrupted', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
     expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);

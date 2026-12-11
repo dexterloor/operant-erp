@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -1173,24 +1173,30 @@ export interface InvoiceTransitionWiring {
 
 /**
  * Record payment (Invoices F-2c). `PayInvoice`, no Idempotency-Key (`guard:invoice.status`: a repeat is refused by the status
- * guard, which is why a retry "won't be recorded twice"). The body is `{}` exactly (D-12: no date, so the server records the
- * payment at its own time; D-11: no return is named). One deadline (`invoicePay`) covers the request and its one re-read.
+ * guard, which is why a retry "won't be recorded twice"). The body is `{}` exactly when `acknowledged` is null (D-12: no date,
+ * so the server records the payment at its own time); Credit family F-3e (D-14, R17-6 re-pin) widens it: a list sends exactly
+ * `{acknowledged_return_ids: [...]}`, typed as `PayInvoiceInput` (the page passes every listed id, and only once the
+ * required box is ticked). One deadline (`invoicePay`) covers the request and its one re-read.
  *
  * - **200:** re-read `GetInvoice` and commit it; if the re-read fails, commit the 200 body and tell the page (`rereadFailed`).
  *   The lines are not re-read: no payment changes them.
  * - **409 status guard:** re-read and commit whatever it read; `reading` is its served status (null when the re-read failed).
  *   The page decides with its own flag (FA-2).
  * - **409 by rule** (`has_an_amount_due`, `has_no_uncredited_return`): the rule only — never the served text, which for the
- *   uncredited return carries return ids and an API field name — and no re-read here (the page re-reads on dismiss).
- * - **Contention:** its served sentence. Any other refusal and any 422 (none is reachable with `{}`): `refused`.
+ *   uncredited return carries return ids and an API field name — and no re-read here (the page re-reads on dismiss, and in
+ *   F-3e re-reads the returns list itself).
+ * - **422 on `/acknowledged_return_ids`** (F-3e; an id that is not a return of this shipment, `unknown_reference`, or not a
+ *   uuid): `unknown-return`. The list the page read is wrong, so the page says it changed since loading (final, no re-read).
+ * - **409 `error_return_cannot_be_acknowledged`** (F-3e): `error-return` with its served sentence (key 103's fallback).
+ * - **Contention:** its served sentence. Any other refusal and any other 422: `refused`.
  *   403, 404, 401 and a lost answer come back as answered, with no re-read.
  */
 export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
-  return async (): Promise<InvoiceTransitionResult> => {
+  return async (acknowledged): Promise<InvoiceTransitionResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.invoicePay);
     const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
-      const body: Record<string, never> = {};
+      const body: PayInvoiceInput = acknowledged === null ? {} : { acknowledged_return_ids: [...acknowledged] };
       let r;
       try {
         r = await w.caller.call('PayInvoice', { id: w.id }, body, { signal: deadline.signal });
@@ -1207,10 +1213,11 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
           return { kind: 'done' };
         }
         case 'refused': {
-          if (r.violations !== undefined) return { kind: 'refused' };
+          if (r.violations !== undefined) return acknowledged !== null && r.violations.some((v) => v.pointer.startsWith('/acknowledged_return_ids')) ? { kind: 'unknown-return' } : { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.hasAnAmountDue) return { kind: 'rule', rule: 'has-an-amount-due' };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.uncreditedReturn) return { kind: 'rule', rule: 'uncredited-return' };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.errorReturn) return { kind: 'error-return', message: r.message };
           if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
           const again = await reread();

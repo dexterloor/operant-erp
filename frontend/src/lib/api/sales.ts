@@ -445,9 +445,9 @@ export const INVOICE_ISSUE_REFUSAL = {
 // Revision 1 R-3, D-11, D-12, FA-2) ----
 
 /**
- * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Both members are served and optional; **the web app sends neither**: Record
- * payment sends `{}` exactly (D-12: the server records the payment at its own time, so no date field and no zone; D-11: the
- * pay-past list is left out, so no return is named). The type mirrors the served names only so a drift is caught.
+ * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Both members are served and optional. Record payment never sends `paid_at`
+ * (D-12: the server records the payment at its own time, so no date field and no zone). It sends `{}` exactly unless the payer
+ * ticked the pay-past box (Credit family F-3e, D-14): then exactly `{acknowledged_return_ids: [...every listed id]}`.
  */
 export interface PayInvoiceInput {
   paid_at?: string | null;
@@ -464,8 +464,9 @@ export interface ReverseInvoicePaymentInput {
  * `invoiceReverse`; backend `InvoicePayment.php`, `InvoicePaymentReversal.php`, `Invoice::assertPayable()` /
  * `reversePayment()`). `illegalTransition` is the status guard (`IllegalTransition::RULE` under the `invoice` prefix): after it
  * the action re-reads `GetInvoice` and the reading decides what is said. The other four are said in UX's words, never the
- * served text (Revision 1 H-3; the uncredited-return detail carries return ids and an API field name). `errorReturn`,
- * `paidAfterIssue` (and a 422 `in_the_future`) are unreachable while the page sends `{}`: they say nothing of their own.
+ * served text (Revision 1 H-3; the uncredited-return detail carries return ids and an API field name). `errorReturn` is
+ * reachable from F-3e (a ticked list holding a return recorded in error): UX's `waitingError` naming the one such listed
+ * return, else its served sentence. `paidAfterIssue` (and a 422 `in_the_future`) stay unreachable: no date is ever sent.
  */
 export const INVOICE_PAYMENT_REFUSAL = {
   illegalTransition: 'invoice.status_transition_is_legal',

@@ -1051,6 +1051,24 @@ export const RECORD_PAYMENT = {
   creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
   uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
   interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
+  // Credit family F-3e (f3-ux-copy.md key 103 Revision 1, D-14's single required box; RECONCILE R-16): the block the dialog
+  // shows when the shipment has returns still to credit. `rets` arrives already joined ("a, b and c"); no member names a role.
+  waitingHeading: 'Returns not yet credited',
+  returnsWaiting: (n: number, invoice: string) => (n === 1 ? `1 return against ${invoice} hasn't been credited yet.` : `${n} returns against ${invoice} haven't been credited yet.`),
+  returnsWaitingRoute: "Usually each is credited first; then the payment is recorded for what's still due.",
+  returnsWaitingRoutePassive: "Usually someone allowed to issue credit notes credits each one first; then the payment is recorded for what's still due.",
+  creditFirst: (ret: string) => `Credit ${ret} first`,
+  waitingAnywayIntro: 'Record the payment now only if the customer has paid the full amount anyway, for example because they were sent a replacement for the goods that came back:',
+  payPastLabel: (rets: string) => `Record the payment without crediting ${rets}`,
+  waitingConsequence: (invoice: string) => `After this, these returns can be credited only if this payment is reversed, by someone other than you, and after that reversal only an owner can void ${invoice}.`,
+  tickRequired: 'Tick the box to record the payment without crediting these returns, or go back and credit them first.',
+  confirmAnyway: 'Record payment anyway',
+  tooMany: 'There are too many returns waiting to record the payment past them here. Credit them first, or ask your workspace administrator.',
+  returnsLoadFailed: "The returns waiting on this shipment couldn't be loaded, so the payment can't be recorded past them here.",
+  returnsChanged: "Another return was recorded meanwhile. It's now in the list; tick the box again if you still want to record the payment.",
+  waitingError: (ret: string) => `${ret} records a shipment that didn't happen, so it must be credited before the payment is recorded.`,
+  waitingDecision: (ret: string) => `A decision is still owed on ${ret}. If its goods later turn out to be different from units already credited, crediting it will need this payment reversed.`,
+  afterAnyway: (number: string, rets: string, n: number) => `Payment recorded for ${number}: it's now paid. ${rets} ${n === 1 ? 'stays' : 'stay'} uncredited.`,
 } as const;
 
 /**

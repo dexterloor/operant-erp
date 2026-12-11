@@ -396,3 +396,39 @@ export async function loadReturnCreditNotes(read: Read, salesReturnId: string, p
   if (a.kind !== 'ok') return a;
   return { ...a, items: a.items.map((c) => ({ id: c.id, number: c.credit_note_number, reason: c.reason, issuedAt: c.issued_at })) };
 }
+
+// ---- Credit family F-3e: the Record payment dialog's creditable returns (f3-fe-lead-design.md §4.14 D-14 as replaced by
+// Revision 1 R-10). Read by the invoice page when its Record payment dialog opens, never on page load, for a viewer who may
+// both pay and list returns, on a pay source status (`readsPayPastReturns`). The same predicate `PayInvoice` checks (B-10):
+// the shipment's returns that a credit note is still owed for. A row crosses with number, reason, return date and whether a decision is owed only.
+
+/** The largest page `ListSalesReturns` serves; the pay-past read asks for it, so one page is the whole list or too many. */
+export const PAY_PAST_LIMIT = 200;
+
+/** A creditable return as the Record payment dialog lists it. No invoice, no line, no quantity, no actor; `decisionOwed` is the served `adjustment_decision_owed` (an `invoice.view` holder's, which every payer on the invoice page is). */
+export type PayPastReturn = {
+  readonly id: string;
+  readonly number: string;
+  readonly reason: string;
+  readonly returnedAt: string;
+  readonly decisionOwed: boolean;
+};
+/**
+ * `ok`: every creditable return of the shipment (possibly none). `too-many`: the read came back with a next page, so the list
+ * is incomplete and no box is offered (the server requires every one named; a partial set is a sure refusal). Otherwise the
+ * read's failure, as itself.
+ */
+export type PayPastReturnsLoad = { readonly kind: 'ok'; readonly items: readonly PayPastReturn[] } | { readonly kind: 'too-many' } | { readonly kind: ReadFailure };
+
+/**
+ * `ListSalesReturns?fulfilment_id=&creditable=true&limit=200`: the shipment and the creditable view as fixed filters, the
+ * largest page, never `sort`, `q` or a cursor. A `next_cursor` fails closed as `too-many`. No reason is filtered out here: a
+ * return recorded in error is listed like any other (R16-5 (a)); the server answers for it after the click.
+ */
+export async function loadPayPastReturns(read: Read, fulfilmentId: string, signal?: AbortSignal): Promise<PayPastReturnsLoad> {
+  const query = new URLSearchParams({ fulfilment_id: fulfilmentId, creditable: 'true', limit: String(PAY_PAST_LIMIT) });
+  const a = await readReturnsPage(read, query, signal);
+  if (a.kind !== 'ok') return a;
+  if (a.nextCursor !== null) return { kind: 'too-many' };
+  return { kind: 'ok', items: a.items.map((r) => ({ id: r.id, number: r.sales_return_number, reason: r.reason, returnedAt: r.returned_at, decisionOwed: r.adjustment_decision_owed === true })) };
+}

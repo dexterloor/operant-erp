@@ -71,7 +71,9 @@ const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   // Invoices F-2c (f2-fe-lead-design.md D-8 as replaced by R-3; R16-5): Record payment and Reverse payment, each pinned to its
   // operation alone (the bodies are typed inline, so no input name is spelled). Their re-read (GetInvoice) is named only
   // inside lib/sales/invoices.ts `loadInvoice`, which only these two cuts call in this file.
-  invoicePay: ['PayInvoice'],
+  // Credit family F-3e re-pinned Record payment (R17-6): its body is now the named `PayInvoiceInput` (`{}` or exactly
+  // `{acknowledged_return_ids}`, D-14), so the cut spells its input name too. Reverse stays typed inline.
+  invoicePay: ['PayInvoice', 'PayInvoiceInput'],
   invoiceReverse: ['ReverseInvoicePayment'],
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3; R16-5): Void invoice, to its write and its body type. Its re-read
   // (GetInvoice) is named only inside lib/sales/invoices.ts `loadInvoice`.
@@ -100,11 +102,12 @@ const cutsNamedOutside = (source: string): string[] => ORDER_ACTION_CUTS.filter(
 // Invoices F-2d: `VoidInvoiceInput` (the `invoiceVoid` cut's body type) joins the type names an import line may spell.
 // Credit family F-3b: `CreateSalesReturnInput` (the `salesReturnCreate` cut's body type) joins them.
 // Credit family F-3d: `IssueCreditNoteInput` (the `creditNoteIssue` cut's body type) joins them.
+// Credit family F-3e: `PayInvoiceInput` (the re-pinned `invoicePay` cut's body type) joins them.
 function outsideCreate(source: string): string {
   const cuts = ORDER_ACTION_CUTS.map((name) => functionOf(source, name)).sort((a, b) => b.getFullStart() - a.getFullStart());
   let rest = source;
   for (const fn of cuts) rest = rest.slice(0, fn.getFullStart()) + rest.slice(fn.getEnd());
-  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput)\b/g, ''));
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput|PayInvoiceInput)\b/g, ''));
 }
 /** `source` with every import declaration removed by its syntax span (code sharing a line with an import stays scanned; S-4a SEC C-1). */
 function withoutImports(source: string): string {
@@ -380,11 +383,14 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // lib/sales/returns.ts, the Issue action/result types, the notes load type and `loadReturnCreditNotes` (the one re-read, money-
   // free rows), used only inside the new `creditNoteIssue` cut and its two module-level code lists. FE-R19's four residue items
   // re-checked by hand and named clear (f3d-progress.md).
+  // Credit family F-3e moved it again deliberately (R17-6): `PayInvoiceInput`, the re-pinned `invoicePay` cut's body type, used
+  // only inside that cut. No new reader name (the pay-past list is read by the invoice page through lib/sales/returns.ts, never
+  // here). FE-R19's four residue items re-checked by hand and named clear (f3e-progress.md).
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
     "import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline'",
-    "import { CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
+    "import { CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
     "import { isRecordId } from '../bff/paths'",
     "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",

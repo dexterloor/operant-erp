@@ -3,7 +3,7 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { RecordPaymentDialog } from '@/components/sales/RecordPaymentDialog';
+import { RecordPaymentDialog, type PayPastView } from '@/components/sales/RecordPaymentDialog';
 import { ReversePaymentDialog } from '@/components/sales/ReversePaymentDialog';
 import { VoidInvoiceDialog } from '@/components/sales/VoidInvoiceDialog';
 import { RegionError } from '@/components/states/PageStates';
@@ -19,10 +19,12 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
+import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, showsAmountDue, showsVoid, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import type { InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
+import { loadPayPastReturns } from '@/lib/sales/returns';
 import type { ItemUnits } from '@/lib/sales/load';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
@@ -61,6 +63,13 @@ export interface InvoicePageProps {
   canOpenCreditNote?: boolean;
   /** Passes RETURN_GATES: each return number in the section is a link only then. */
   canOpenReturn?: boolean;
+  /**
+   * Credit family F-3e (D-14 as replaced by R-10): may use ListSalesReturns (computed on the server). With `canPay`, the
+   * Record payment dialog reads the shipment's creditable returns when it opens, on a pay source status (`readsPayPastReturns`).
+   */
+  canListReturns?: boolean;
+  /** F-3e exit 1: may use IssueCreditNote (computed on the server); with `canOpenReturn`, each listed return offers *Credit {ret} first*. */
+  canIssueCredit?: boolean;
 }
 
 /** A source status of each transition: a committed reading in another status clears that operation's flag (FA-2). */
@@ -99,8 +108,13 @@ const VOID_SOURCES: readonly string[] = ['issued', 'overdue'];
  * (`voidInterrupted`, source statuses `issued` / `overdue`): only Void's own earlier lost answer turns a status refusal whose
  * re-read is void into a success — Record's flag never does (45d). V2-R-17 and the owner rule (B′) are said after the click,
  * by rule code: nothing here reads the viewer's id, a role or the owner marker (R16-5).
+ *
+ * Credit family F-3e (§4.14 D-14 as replaced by R-10, 49′; UX key 103 Revision 1): opening Record payment reads the shipment's
+ * creditable returns (`ListSalesReturns?fulfilment_id=&creditable=true&limit=200`, through `lib/sales/returns.ts`) for a viewer
+ * passing `canPay` and `canListReturns`, on a pay source status (`readsPayPastReturns`); never on page load. The dialog lists
+ * them and offers the one required box; the ids sent are served return ids, never a viewer id (R16-5 unchanged).
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -141,6 +155,30 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
   const [acting, setActing] = useState<'pay' | 'reverse' | 'void' | null>(null);
   // The after-sentences of the press that succeeded, spoken once the dialog has closed.
   const said = useRef<string[]>([]);
+  // Credit family F-3e: the creditable returns read when the Record payment dialog opened, and a generation that drops a read
+  // answering after the dialog closed (or after a newer read).
+  const [payPast, setPayPast] = useState<PayPastView>({ kind: 'off' });
+  const payPastGen = useRef(0);
+  /** `ListSalesReturns?fulfilment_id=&creditable=true&limit=200` (D-14): shows what it read, and returns it. */
+  const readPayPast = async (): Promise<PayPastView> => {
+    const mine = ++payPastGen.current;
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const r = await loadPayPastReturns(readOf(caller), initial.fulfilment.id, d.signal).catch(() => ({ kind: 'server-error' as const }));
+    d.cancel();
+    const view: PayPastView = r.kind === 'ok' ? { kind: 'list', items: r.items } : r.kind === 'too-many' ? { kind: 'too-many' } : { kind: 'failed' };
+    if (mine === payPastGen.current) setPayPast(view);
+    return view;
+  };
+  const openPay = () => {
+    if (readsPayPastReturns(invoice, canPay, canListReturns)) {
+      setPayPast({ kind: 'loading' });
+      void readPayPast();
+    } else {
+      payPastGen.current += 1;
+      setPayPast({ kind: 'off' });
+    }
+    setActing('pay');
+  };
 
   /** What a press's result tells its dialog, for one operation (UX keys 83, 84 refusal tables; D-8; R-5). */
   const decide = (op: 'pay' | 'reverse', r: InvoiceTransitionResult, prior: boolean, flag: { current: number | null }): InvoiceTransitionDialogResult => {
@@ -181,17 +219,48 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
       case 'contention':
         return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
       case 'refused':
+      case 'error-return':
         return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
       case 'not-found':
+      case 'unknown-return':
         return changed;
       case 'forbidden':
         return { kind: 'forbidden' };
     }
   };
-  const payRun = async (): Promise<InvoiceTransitionDialogResult> => {
+  /**
+   * Record payment. F-3e (D-14 as replaced by R-10; 49′; key 103): with a listed set and the box ticked, every listed id is
+   * sent; otherwise `{}`. `has_no_uncredited_return` after a list was read → the list is read again and the box cleared:
+   * `returnsChanged` when it holds returns, else F-2c's final sentence (fail closed). `error_return_cannot_be_acknowledged` →
+   * box cleared, list kept, UX's `waitingError` naming the one listed return recorded in error, else the served sentence.
+   * Nothing here filters the list by reason before the click (R16-5 (a)).
+   */
+  const payRun = async (ticked: boolean): Promise<InvoiceTransitionDialogResult> => {
     // Read before the action commits its reading (which may clear the flag): the press itself came after the lost answer.
     const prior = payInterrupted.current !== null;
-    return decide('pay', await invoicePay(wiring())(), prior, payInterrupted);
+    const number = initial.invoice_number;
+    const read = payPast.kind === 'list';
+    const listed = payPast.kind === 'list' ? payPast.items : [];
+    const acknowledged = ticked && listed.length > 0 ? listed.map((r) => r.id) : null;
+    const r = await invoicePay(wiring())(acknowledged);
+    if (r.kind === 'rule' && r.rule === 'uncredited-return' && read) {
+      payInterrupted.current = null;
+      const again = await readPayPast();
+      if (again.kind === 'list' && again.items.length > 0) return { kind: 'refused', message: RECORD_PAYMENT.returnsChanged, final: false, untick: true };
+      return { kind: 'refused', message: RECORD_PAYMENT.uncreditedReturn(number, initial.fulfilment.fulfilment_number), final: true, untick: true };
+    }
+    // Only a ticked list can be refused this way; `{}` can't (F-2c's no-message arm stands for it, test 45′).
+    if (r.kind === 'error-return' && acknowledged !== null) {
+      payInterrupted.current = null;
+      const inError = listed.filter((x) => x.reason === 'recorded_in_error');
+      const message = inError.length === 1 ? RECORD_PAYMENT.waitingError(inError[0]!.number) : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE;
+      return { kind: 'refused', message, final: false, untick: true };
+    }
+    const outcome = decide('pay', r, prior, payInterrupted);
+    if (outcome.kind === 'done' && acknowledged !== null) {
+      said.current = [RECORD_PAYMENT.afterAnyway(number, formatList(listed.map((x) => x.number)), listed.length), RECORD_PAYMENT.afterUnpaidList];
+    }
+    return outcome;
   };
   const reverseRun = async (reason: string): Promise<InvoiceTransitionDialogResult> => {
     const prior = reverseInterrupted.current !== null;
@@ -249,7 +318,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
     else failed(r.kind, mine);
   };
   const closeAction = async ({ done, reread }: { done: boolean; reread: boolean }) => {
-    flushSync(() => setActing(null));
+    payPastGen.current += 1;
+    flushSync(() => {
+      setActing(null);
+      setPayPast({ kind: 'off' });
+    });
     if (done) {
       h1.current?.focus();
       announce(said.current.join(' '));
@@ -277,7 +350,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
           {INVOICE_PAGE.title(invoice.invoice_number)}
         </h1>
         <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
-        {showPay ? <Button onClick={() => setActing('pay')}>{RECORD_PAYMENT.action}</Button> : null}
+        {showPay ? <Button onClick={openPay}>{RECORD_PAYMENT.action}</Button> : null}
         {showReverse ? <Button onClick={() => setActing('reverse')}>{REVERSE_PAYMENT.action}</Button> : null}
         {showVoid ? (
           <Button variant="destructive" onClick={() => setActing('void')}>
@@ -300,6 +373,10 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
           onClose={(o) => void closeAction(o)}
           fallbackFocusRef={h1}
           onPayStarted={() => announce('')}
+          returns={payPast}
+          canCreditFirst={canIssueCredit && canOpenReturn}
+          canOpenReturn={canOpenReturn}
+          timeZone={timeZone}
         />
       ) : null}
       {acting === 'void' ? (

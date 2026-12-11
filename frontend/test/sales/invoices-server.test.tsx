@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
 import { deriveNavigation } from '@/lib/navigation';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
+import { readsPayPastReturns } from '@/lib/sales/invoices';
 import { renderWired } from '../wired/harness';
 
 // Invoices F-2a, the server halves of `/invoices` and `/invoices/[id]` (f2-fe-lead-design.md D-3, D-4, D-5, D-10 as revised;
@@ -277,7 +278,8 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     if (reg.type === InvoicesList) expect(props(reg).canOpenInvoice).toBe(want.page);
     // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
     // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canOpenCreditNote', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
+    // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
   });
 });
 
@@ -296,6 +298,32 @@ const VOID_SEATS: Readonly<Record<string, boolean>> = {
   purchasing_manager: false,
 };
 const NOTE_PAID_NO_VOID = "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.";
+// Credit family F-3e, test 45's server half (D-14 as replaced by R-10): per seat, from the eight default roles' real code sets,
+// whether the Record payment dialog would read the creditable returns on an unpaid invoice (`canPay` AND `canListReturns`,
+// read off what the page hands the client) and whether exit 1 is offered (`canIssueCredit`). Written out, never derived.
+// Plant: drop `canPay` from `readsPayPastReturns` (read for `admin`, `sales_rep`, `viewer`, who hold `sales_return.view`) → red.
+const PAY_PAST_SEATS: Readonly<Record<string, { read: boolean; creditFirst: boolean }>> = {
+  owner: { read: true, creditFirst: true },
+  admin: { read: false, creditFirst: false },
+  sales_rep: { read: false, creditFirst: false },
+  finance: { read: true, creditFirst: true },
+  viewer: { read: false, creditFirst: false },
+  warehouse_operator: { read: false, creditFirst: false },
+  buyer: { read: false, creditFirst: false },
+  purchasing_manager: { read: false, creditFirst: false },
+};
+describe('F-3e test 45 — who reads the pay-past list (server half)', () => {
+  it.each(Object.keys(PAY_PAST_SEATS))('%s', async (name) => {
+    const page = await invoicePage(roleCodes(name));
+    if (page.type !== InvoicePage) {
+      expect(PAY_PAST_SEATS[name]).toEqual({ read: false, creditFirst: false });
+      return;
+    }
+    const p = props(page);
+    expect({ read: readsPayPastReturns({ status: 'issued' }, p.canPay === true, p.canListReturns === true), creditFirst: p.canIssueCredit === true }).toEqual(PAY_PAST_SEATS[name]);
+  });
+});
+
 describe('test 6 — the per-seat matrix, Void (F-2d) and notePaidNoVoid (the F-2a D-1 carry)', () => {
   it('the eight default roles are the seats written here', () => {
     expect(Object.keys(VOID_SEATS).sort()).toEqual(Object.keys(SEATS).sort());

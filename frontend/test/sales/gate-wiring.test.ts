@@ -606,3 +606,21 @@ describe('Credit family F-3d — IssueCreditNote is wired on credit_note.issue',
     expect(viewerMay('IssueCreditNote', ['invoice.view', 'sales_return.view', 'invoice.issue'])).toBe(false);
   });
 });
+
+// Credit family F-3e (f3-fe-lead-design.md §4.14 D-14 as replaced by R-10; R-14's gate-wiring row): the invoice page names
+// ListSalesReturns (the pay-past read, with PayInvoice) and IssueCreditNote (exit 1) through viewerMay; both are already wired
+// (F-3a, F-3d) and gated on their own codes. Plants: drop `canListReturns` from the invoice page's server half → red; gate it on
+// GetSalesReturn instead (RETURN_GATES) → red.
+describe('Credit family F-3e — the invoice page names ListSalesReturns and IssueCreditNote', () => {
+  const page = readFileSync(join(__dirname, '../../src/app/(app)/invoices/[id]/page.tsx'), 'utf8');
+  it('both are named through viewerMay on the invoice page, wired, and gated on sales_return.view / credit_note.issue', () => {
+    expect(page).toMatch(/canListReturns=\{viewerMay\('ListSalesReturns', codes\)\}/);
+    expect(page).toMatch(/canIssueCredit=\{viewerMay\('IssueCreditNote', codes\)\}/);
+    expect(gateCode('ListSalesReturns')).toBe('sales_return.view');
+    expect(gateCode('IssueCreditNote')).toBe('credit_note.issue');
+    // D-11 (role confirm): exit 1 drops FP-12's ListInvoices half because every invoice-page viewer passed GetInvoice; that
+    // holds only while both are gated on one code.
+    expect(gateCode('ListInvoices')).toBe(gateCode('GetInvoice'));
+    expect(viewerMay('ListSalesReturns', ['invoice.pay', 'invoice.view'])).toBe(false);
+  });
+});

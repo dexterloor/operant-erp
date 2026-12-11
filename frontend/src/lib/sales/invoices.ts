@@ -259,6 +259,15 @@ export const offersRecordPayment = (invoice: { status: string; credited_in_full:
 export const offersReversePayment = (invoice: { status: string }): boolean => invoice.status === 'paid';
 
 /**
+ * Credit family F-3e (f3-fe-lead-design.md §4.14 D-14 as replaced by Revision 1 R-10; test 45): the Record payment dialog reads
+ * the shipment's creditable returns only for a viewer passing `viewerMay('PayInvoice')` AND `viewerMay('ListSalesReturns')`
+ * (both computed on the server), and only on a pay source status (served `issued` or `overdue`). Anyone else gets F-2c's
+ * dialog exactly: no read, and the server's refusal after the click.
+ */
+export const readsPayPastReturns = (invoice: { status: string }, canPay: boolean, canListReturns: boolean): boolean =>
+  canPay && canListReturns && (invoice.status === 'issued' || invoice.status === 'overdue');
+
+/**
  * What Record payment and Reverse payment answer (D-8 as replaced by R-3). `done`: a 200 — the action has re-read
  * `GetInvoice` and committed it, or committed the 200 body and told the page its re-read failed. `status`: the status guard;
  * the action re-read and committed the reading, and `reading` is its served status (`null` when the re-read failed, so the
@@ -271,10 +280,19 @@ export type InvoiceTransitionResult =
   | { readonly kind: 'rule'; readonly rule: 'has-an-amount-due' | 'uncredited-return' | 'not-the-recorder' }
   | { readonly kind: 'reason-required' }
   | { readonly kind: 'contention'; readonly message: string }
+  // Credit family F-3e: `error_return_cannot_be_acknowledged` (a listed return records a shipment that did not happen), with
+  // its served sentence, which the page shows only when it cannot name the one listed return recorded in error (key 103).
+  | { readonly kind: 'error-return'; readonly message: string }
+  // Credit family F-3e: a 422 on `/acknowledged_return_ids` after a ticked press (an id that is not a return of this shipment,
+  // or not a uuid). The list the page read is wrong, so the page says it changed since loading (key 103 Revision 0's row).
+  | { readonly kind: 'unknown-return' }
   | { readonly kind: 'refused' }
   | { readonly kind: 'forbidden' | 'not-found' | 'session-ended' | 'unreachable' | 'server-error' };
-/** Record payment: no argument (the body is `{}`, D-12). */
-export type InvoicePayAction = () => Promise<InvoiceTransitionResult>;
+/**
+ * Record payment: the returns the payer ticked past, or null. Null sends `{}` (D-12, F-2c); a list sends exactly
+ * `{acknowledged_return_ids: [...]}` (F-3e, D-14: every listed id, only once the required box is ticked).
+ */
+export type InvoicePayAction = (acknowledged: readonly string[] | null) => Promise<InvoiceTransitionResult>;
 /** Reverse payment: the Reason box's text exactly as typed (the dialog refuses a blank one before calling). */
 export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransitionResult>;
 
@@ -287,7 +305,8 @@ export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransition
  */
 export type InvoiceTransitionDialogResult =
   | { readonly kind: 'done' }
-  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean }
+  // Credit family F-3e: `untick` clears the pay-past box (the list changed, or a listed return was refused; D-14, 49′).
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean; readonly untick?: boolean }
   | { readonly kind: 'reason-required' }
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error' }
