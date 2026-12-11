@@ -110,6 +110,58 @@ const MIRRORED = {
   Fulfilment: ['Fulfilment'],
   'Fulfilment.CreateFulfilmentInput': ['Fulfilment.CreateFulfilmentInput'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['Fulfilment.CreateFulfilmentInput', 'properties', 'lines', 'items'],
+  // Shipments F-1a (f1-fe-lead-design.md D-8): the shipment's nested members, read by the register and the shipment page,
+  // and the register's collection (ListFulfilments).
+  'Fulfilment.sales_order': ['Fulfilment', 'properties', 'sales_order'],
+  'Fulfilment.shipped_by': ['Fulfilment', 'properties', 'shipped_by'],
+  'Fulfilment.lines[]': ['Fulfilment', 'properties', 'lines', 'items'],
+  'Fulfilment.lines[].sales_order_line': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'sales_order_line'],
+  'Fulfilment.lines[].inventory_item': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'inventory_item'],
+  'Fulfilment.lines[].storage_location': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  FulfilmentCollection: ['FulfilmentCollection'],
+  // Invoices F-2a (f2-fe-lead-design.md D-14): the invoice (GetInvoice; ListInvoices' item) and its nested members, the
+  // register's collection, and the invoice page's lines (ListInvoiceLines' collection, its item and the item's members).
+  Invoice: ['Invoice'],
+  'Invoice.paid_by': ['Invoice', 'properties', 'paid_by'],
+  'Invoice.fulfilment': ['Invoice', 'properties', 'fulfilment'],
+  'Invoice.customer': ['Invoice', 'properties', 'customer'],
+  InvoiceCollection: ['InvoiceCollection'],
+  InvoiceLineCollection: ['InvoiceLineCollection'],
+  InvoiceLine: ['InvoiceLineCollection', 'properties', 'items', 'items'],
+  'InvoiceLine.fulfilment_line': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line'],
+  'InvoiceLine.fulfilment_line.sales_order_line': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'sales_order_line'],
+  'InvoiceLine.fulfilment_line.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'fulfilment_line', 'properties', 'inventory_item'],
+  'InvoiceLine.inventory_item': ['InvoiceLineCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
+  // Invoices F-2c: Record payment's body (PayInvoice; the app sends `{}`) and Reverse payment's (ReverseInvoicePayment).
+  'Invoice.PayInvoiceInput': ['Invoice.PayInvoiceInput'],
+  'Invoice.ReverseInvoicePaymentInput': ['Invoice.ReverseInvoicePaymentInput'],
+  // Credit family F-3a (f3-fe-lead-design.md D-16): the return (GetSalesReturn; ListSalesReturns' item), its nested members,
+  // the register's collection, and the record write's body (sent from F-3b).
+  SalesReturn: ['SalesReturn'],
+  'SalesReturn.fulfilment': ['SalesReturn', 'properties', 'fulfilment'],
+  'SalesReturn.invoice': ['SalesReturn', 'properties', 'invoice'],
+  'SalesReturn.credit_target': ['SalesReturn', 'properties', 'credit_target'],
+  'SalesReturn.recorded_by': ['SalesReturn', 'properties', 'recorded_by'],
+  'SalesReturn.lines[]': ['SalesReturn', 'properties', 'lines', 'items'],
+  'SalesReturn.lines[].fulfilment_line': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  'SalesReturn.lines[].storage_location': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  SalesReturnCollection: ['SalesReturnCollection'],
+  'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
+  'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
+  // Credit family F-3d (R-6, FP-2): Issue credit note's body.
+  'CreditNote.IssueCreditNoteInput': ['CreditNote.IssueCreditNoteInput'],
+  'CreditNote.IssueCreditNoteInput.lines[]': ['CreditNote.IssueCreditNoteInput', 'properties', 'lines', 'items'],
+  // Invoices F-2d (D-14, R-13): VoidInvoice's body.
+  'Invoice.VoidInvoiceInput': ['Invoice.VoidInvoiceInput'],
+  // Credit family F-3c (f3-fe-lead-design.md D-16): the credit note (GetCreditNote; ListCreditNotes' item), its nested members
+  // and the register's collection. The write's body (IssueCreditNote) comes with F-3d.
+  CreditNote: ['CreditNote'],
+  'CreditNote.invoice': ['CreditNote', 'properties', 'invoice'],
+  'CreditNote.sales_return': ['CreditNote', 'properties', 'sales_return'],
+  'CreditNote.issued_by': ['CreditNote', 'properties', 'issued_by'],
+  'CreditNote.lines[]': ['CreditNote', 'properties', 'lines', 'items'],
+  'CreditNote.lines[].fulfilment_line': ['CreditNote', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  CreditNoteCollection: ['CreditNoteCollection'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
   // Sales S-3 (sales-plan.md §1.3 R16): the create write's body and its optional nested lines (never sent by the app).

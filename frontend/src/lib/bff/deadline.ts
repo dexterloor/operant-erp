@@ -190,6 +190,30 @@ export const ACTION_DEADLINES_MS = {
    * closes runs under `reread`.
    */
   salesOrderDelete: 30_000,
+  /**
+   * Issue an invoice from a shipment (Invoices F-2b, D-6): the request + the shipment's invoices re-read (first page) after an
+   * already-invoiced refusal or a lost answer, for a viewer who may list them.
+   */
+  invoiceIssue: 30_000,
+  /** Record payment (Invoices F-2c): `PayInvoice` and its one `GetInvoice` re-read. */
+  invoicePay: 30_000,
+  /** Reverse payment (Invoices F-2c): `ReverseInvoicePayment` and its one `GetInvoice` re-read. */
+  invoiceReverse: 30_000,
+  /**
+   * Void an unpaid or overdue invoice (Invoices F-2d, D-8): the request + the GetInvoice re-read; also that re-read after the
+   * status guard's refusal, to say what the invoice is now. The page's re-read after the dialog closes runs under `reread`.
+   */
+  invoiceVoid: 30_000,
+  /**
+   * Record a return from a shipment (Credit family F-3b, D-8 as replaced by R-5): `fulfilmentCreate`'s value (a resend waits at
+   * the order lock); the request + the shipment's first page of returns re-read after an `idempotency-key-conflict`.
+   */
+  salesReturnCreate: 30_000,
+  /**
+   * Issue a credit note for a return (Credit family F-3d, R-6): the request + this return's first page of credit notes re-read
+   * after an `idempotency-key-conflict` or a lost answer, for a viewer who may list them.
+   */
+  creditNoteIssue: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

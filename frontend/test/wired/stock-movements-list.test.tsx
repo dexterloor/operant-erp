@@ -74,7 +74,8 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     // D-1: no Unit column until BK-41.
     expect(headers()).not.toContain('Unit');
     expect(cellsOf(rowOf(M3))).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'Goods receipt']);
-    expect(cellsOf(rowOf(M2))).toEqual([formatDateTime(M2.occurred_at, TZ), 'Shipped', 'GAD-002 — Gadget', 'B-02', '−2.5', 'Fulfilment']);
+    // Shipments F-1a test 5c (UX key 74) moved this pin: the last cell reads Shipment.
+    expect(cellsOf(rowOf(M2))).toEqual([formatDateTime(M2.occurred_at, TZ), 'Shipped', 'GAD-002 — Gadget', 'B-02', '−2.5', 'Shipment']);
     expect(cellsOf(rowOf(M1))).toEqual([formatDateTime(M1.occurred_at, TZ), 'Count correction', 'WID-001 — Widget', 'A-01', '−0.5', 'None']);
     // Commit RED L-3 (M37): the footer counts the rows on this page, never a total (TB-2b).
     expect(screen.getByText('3 shown', { selector: 'p' })).toBeInTheDocument();
@@ -94,8 +95,9 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     show();
     const when = formatDateTime(M3.occurred_at, TZ);
     expect(within(rowOf(M3)).getByRole('link', { name: `Goods receipt for WID-001, ${when}` })).toHaveAttribute('href', `/goods-receipts/${RECEIPT_ID}`);
-    // A shipment and a count are plain words (no page exists for either).
-    expect(within(rowOf(M2)).queryByRole('link', { name: /Fulfilment/ })).toBeNull();
+    // A shipment and a count are plain words (a shipment does not link yet, residual F1-R5; no page exists for a count).
+    // Shipments F-1a test 5c: the source word is Shipment now (UX key 74); the regex follows it, or this would pass vacuously.
+    expect(within(rowOf(M2)).queryByRole('link', { name: /Shipment/ })).toBeNull();
   });
 
   it('without GetGoodsReceipt the receipt is a plain word; without GetItem the item is text; without GetStockMovement the date is text', () => {

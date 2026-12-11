@@ -12,15 +12,14 @@ import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRegion';
+import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
 import { DELETE_ITEM, ITEM_FORBIDDEN, ITEM_PAGE, ITEMS_LIST, RESTORE_ITEM } from '@/copy/items';
-import { unitSpoken } from '@/copy/units';
 import type { Item } from '@/lib/api/items';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { renderQuantity } from '@/lib/format/quantity';
 import { loadItem } from '@/lib/items/load';
 import type { ItemChange } from '@/lib/items/results';
 import { itemDelete, itemRestore, itemSave } from '@/lib/items/wired';
@@ -55,14 +54,10 @@ const UNITS = wireEnum('Item.UpdateItemInput.jsonMergePatch', 'unit_of_measure_c
 
 /**
  * A number as the page shows it read-only: QR-2's rendering, then the item's unit (R1-2, F-4). S-3 (FE-R5): the code is
- * shown but hidden from assistive technology, and the unit's bare spoken word is read instead (no full stop, no id).
+ * shown but hidden from assistive technology, and the unit's bare spoken word is read instead (no full stop, no id); the
+ * markup is the shared `SpokenQuantity` (R15-4).
  */
-const withUnit = (served: string, code: string) => (
-  <>
-    {renderQuantity(served)} <span aria-hidden="true">{code}</span>
-    <span className="visually-hidden">{unitSpoken(code)}</span>
-  </>
-);
+const withUnit = (served: string, code: string) => <SpokenQuantity served={served} unit={code} />;
 
 /**
  * The item page (items-ux-copy.md B-3, B-5; IA L-4: the detail page is the editor; Revision 8 R8-2). It holds the item in

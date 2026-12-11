@@ -178,13 +178,27 @@ describe('T6 — ST-2c, chosen by the active filters, never a second read', () =
   it('T6 both → noMatchAt + Clear filters', () => {
     expect(shown(emptyFor('North')(view('SO-9')))).toEqual({ heading: 'No orders waiting to be picked at North match “SO-9”.', text: 'Clear filters', links: [['Clear filters', '/pick-queue']], buttons: [] });
   });
-  it('T6 View fulfilments is never offered while /fulfilments is unbuilt', () => {
-    for (const w of [null, 'North']) for (const q of ['', 'SO-1', 'X']) expect(shown(emptyFor(w)(view(q))).text).not.toMatch(/fulfilments/i);
+  // Shipments F-1a test 38′ rewrote T6 (its old `/fulfilments/i` regex could not see "View shipments"): the link shows only on
+  // the unfiltered empty state, and only when the server said the viewer may open the register.
+  it('38′ View shipments → /fulfilments only on the unfiltered empty state, and only with canViewShipments', () => {
+    expect(shown(emptyFor(null, true)(view('')))).toEqual({ heading: PICK_QUEUE.noneWaiting, text: `${PICK_QUEUE.noneWaitingBody}View shipments`, links: [['View shipments', '/fulfilments']], buttons: [] });
+    for (const w of [null, 'North']) for (const q of ['', 'SO-1', 'X']) {
+      if (w === null && q === '') continue;
+      expect(shown(emptyFor(w, true)(view(q))).text, `${w}/${q}`).not.toMatch(/shipments/i);
+    }
+    for (const w of [null, 'North']) for (const q of ['', 'SO-1', 'X']) expect(shown(emptyFor(w)(view(q))).text, `${w}/${q} without the prop`).not.toMatch(/shipments/i);
   });
-  it('T6 rendered: an empty first page with no filter shows noneWaiting', () => {
-    renderWired(<PickQueueList initial={ok([], { tenantHasRows: false })} warehouseId={null} links={null} rowLinks />);
+  it('38′ rendered: an empty first page with no filter shows noneWaiting, with View shipments only when canViewShipments', () => {
+    const { unmount } = renderWired(<PickQueueList initial={ok([], { tenantHasRows: false })} warehouseId={null} links={null} rowLinks />);
     expect(screen.getByText(PICK_QUEUE.noneWaiting)).toBeInTheDocument();
-    expect(screen.queryByText(/fulfilments/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View shipments' })).toBeNull();
+    unmount();
+    renderWired(<PickQueueList initial={ok([], { tenantHasRows: false })} warehouseId={null} links={null} rowLinks canViewShipments />);
+    expect(screen.getByRole('link', { name: 'View shipments' })).toHaveAttribute('href', '/fulfilments');
+  });
+  it('38′ rendered: a filtered empty state never offers View shipments, even with canViewShipments', () => {
+    renderWired(<PickQueueList initial={ok([], { tenantHasRows: true })} warehouseId={W1} links={null} rowLinks canViewShipments />);
+    expect(screen.queryByRole('link', { name: 'View shipments' })).toBeNull();
   });
 });
 

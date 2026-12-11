@@ -101,7 +101,8 @@ describe('/stock-movements/[id] — the source (UX B-2 detail column, S-13; 6.5-
   });
 
   it('a shipment, a customer return, a count and an unknown kind are plain words', () => {
-    for (const [source_type, reason, word] of [['fulfilment', 'fulfilment', 'Fulfilment'], ['sales_return', 'return', 'Customer return'], [null, 'adjustment', 'None'], ['zzz', 'receipt', 'Other']] as const) {
+    // Shipments F-1a test 5c (UX key 74) moved this pin: the shipment source word is Shipment.
+    for (const [source_type, reason, word] of [['fulfilment', 'fulfilment', 'Shipment'], ['sales_return', 'return', 'Customer return'], [null, 'adjustment', 'None'], ['zzz', 'receipt', 'Other']] as const) {
       const m: StockMovement = { ...RECEIVED, source_type, reason, source_id: source_type === null ? null : RECEIPT_ID };
       const { unmount } = show({ movement: m, source: sourceOf(m, ALL), receiptNumber: null });
       expect(within(ddAfter('Source')).queryByRole('link')).toBeNull();

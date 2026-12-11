@@ -5,7 +5,9 @@ import { NAVIGATION, activeHref, deriveNavigation } from '@/lib/navigation';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { ROLES } from '@/components/preview/fixtures/roles';
 
-const all = NAVIGATION.flatMap((g) => g.items.map((i) => i.permission));
+// Credit family F-3c: Credit notes is gated on `invoice.view` like Invoices (ListCreditNotes' contract gate), so the code list
+// holds one code twice; `all` is the distinct codes.
+const all = [...new Set(NAVIGATION.flatMap((g) => g.items.map((i) => i.permission)))];
 const labels = (codes: Iterable<string>) => deriveNavigation([...codes]).map((g) => [g.label, g.items.map((i) => i.label)]);
 
 describe('sidebar derivation from permission codes (L-5)', () => {
@@ -14,7 +16,9 @@ describe('sidebar derivation from permission codes (L-5)', () => {
       [null, ['Overview']],
       ['Purchasing', ['Purchase orders', 'Goods receipts', 'Suppliers']],
       ['Inventory', ['Items', 'Stock on hand', 'Stock movements', 'Warehouses']],
-      ['Sales', ['Sales orders', 'Orders to pick', 'Fulfilments', 'Invoices', 'Customers']],
+      // Shipments F-1a (UX key 76): the item reads Shipments; its address stays /fulfilments.
+      // Credit family F-3c (D-3, UX key 106 R1): Credit notes sits between Invoices and Returns.
+      ['Sales', ['Sales orders', 'Orders to pick', 'Shipments', 'Invoices', 'Credit notes', 'Returns', 'Customers']],
       ['Administration', ['Users', 'Roles', 'Audit log', 'Settings']],
     ]);
   });
@@ -28,7 +32,8 @@ describe('sidebar derivation from permission codes (L-5)', () => {
   it('a group with no visible item is absent entirely', () => {
     const groups = deriveNavigation(['forecast.view', 'invoice.view']);
     expect(groups.map((g) => g.label)).toEqual([null, 'Sales']);
-    expect(groups[1]?.items.map((i) => i.label)).toEqual(['Invoices']);
+    // Credit family F-3c moved this pin: `invoice.view` also shows Credit notes (D-3).
+    expect(groups[1]?.items.map((i) => i.label)).toEqual(['Invoices', 'Credit notes']);
   });
 
   it('only the declared codes count: role names or unknown codes render nothing', () => {
@@ -46,7 +51,11 @@ describe('sidebar derivation from permission codes (L-5)', () => {
   });
 
   it('every item maps to a distinct .view code and an IA route', () => {
-    expect(new Set(all).size).toBe(all.length);
+    // Credit family F-3c moved this pin deliberately: Credit notes shares `invoice.view` with Invoices — the contract gates
+    // ListCreditNotes on it (D-3) — and is the one item allowed to share; every other item's code is its own.
+    const codes = NAVIGATION.flatMap((g) => g.items.filter((i) => i.href !== '/credit-notes').map((i) => i.permission));
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(NAVIGATION.flatMap((g) => g.items).find((i) => i.href === '/credit-notes')).toEqual(expect.objectContaining({ operation: 'ListCreditNotes', permission: 'invoice.view' }));
     for (const g of NAVIGATION) for (const i of g.items) {
       // Sales S-1a moved this pin deliberately: Orders to pick is gated on `fulfilment.create`, the one item whose screen's
       // operation (ListPickQueueEntries) is not under a `.view` code (BK-21; SECURITY_MODEL.md fifth PC-9 exception).
@@ -99,8 +108,20 @@ describe('customers C-1 — the Sales group appears, holding only Customers, for
     // Sales S-2 moved it again: Sales orders, first in the group, joins for the default sales_order.view holders.
     const orders = codes.includes('sales_order.view') ? ['/sales-orders'] : [];
     const pick = codes.includes('fulfilment.create') ? ['/pick-queue'] : [];
-    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, '/customers']]);
-    else if (pick.length > 0) expect(sales).toEqual(['Sales', pick]);
+    // Shipments F-1a moved it again: Shipments (/fulfilments), after Orders to pick, joins for the default fulfilment.view
+    // holders (owner, admin, warehouse_operator, sales_rep, viewer).
+    const shipments = codes.includes('fulfilment.view') ? ['/fulfilments'] : [];
+    // Invoices F-2a moved it again: Invoices (/invoices), after Shipments, joins for the default invoice.view holders; finance,
+    // which holds no customer.view, now gets a Sales group holding Invoices alone.
+    const invoices = codes.includes('invoice.view') ? ['/invoices'] : [];
+    // Credit family F-3a moved it again: Returns (/sales-returns), after Invoices (D-3: Credit notes will sit between them at
+    // F-3c), joins for the default sales_return.view holders.
+    const returns = codes.includes('sales_return.view') ? ['/sales-returns'] : [];
+    // Credit family F-3c moved it again: Credit notes (/credit-notes), between Invoices and Returns, joins for the default
+    // invoice.view holders (D-3).
+    const creditNotes = codes.includes('invoice.view') ? ['/credit-notes'] : [];
+    if (SALES_HOLDERS.includes(name)) expect(sales).toEqual(['Sales', [...orders, ...pick, ...shipments, ...invoices, ...creditNotes, ...returns, '/customers']]);
+    else if (pick.length + shipments.length + invoices.length + creditNotes.length + returns.length > 0) expect(sales).toEqual(['Sales', [...pick, ...shipments, ...invoices, ...creditNotes, ...returns]]);
     else expect(sales).toBeUndefined();
   });
 });

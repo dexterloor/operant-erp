@@ -23,7 +23,7 @@ const VIEWER = 'e1b2c3d4-0000-4000-8000-000000000001';
 type Answer = { kind: 'ok'; body: unknown } | { kind: 'session-ended' | 'forbidden' | 'not-found' | 'server-error' | 'unreachable' };
 const v = vi.hoisted(() => ({
   codes: [] as string[],
-  recorded: [] as { op: string; params?: Readonly<Record<string, string>> }[],
+  recorded: [] as { op: string; params?: Readonly<Record<string, string>>; query?: string }[],
   answer: null as null | ((op: string, params?: Readonly<Record<string, string>>) => Answer),
 }));
 vi.mock('@/app/(app)/currentViewer', async (actual) => ({
@@ -47,8 +47,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => `/sales-orders/5a1b2c3d-0000-4000-8000-0000000000a1`,
 }));
 vi.mock('@/lib/bff/server/reads', () => ({
-  serverRead: () => async (op: string, req: { params?: Readonly<Record<string, string>> } = {}) => {
-    v.recorded.push({ op, params: req.params });
+  serverRead: () => async (op: string, req: { params?: Readonly<Record<string, string>>; query?: URLSearchParams } = {}) => {
+    v.recorded.push({ op, params: req.params, query: req.query?.toString() });
     return v.answer!(op, req.params);
   },
 }));
@@ -89,10 +89,20 @@ const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): Sa
 const item = (id: string, unit: string) => ({ id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
 const UNITS: Record<string, string> = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const LINES = [line(1, ITEM_A), line(2, ITEM_A), line(3, ITEM_B)];
+/** Shipments F-1b: one served shipment of this order (two lines), for the section's first page. */
+const SHIPMENT = {
+  id: 'e1b2c3d4-0000-4000-8000-000000000101',
+  fulfilment_number: 'FUL-000101',
+  shipped_at: '2026-03-05T09:30:00Z',
+  sales_order: { id: ORDER, order_number: 'SO-000123' },
+  shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
+  lines: [1, 2].map((n) => ({ id: `a${n}`, sales_order_line: { id: `l${n}`, line_number: n }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Item 1' }, quantity: '1.000000', storage_location: { id: 's1', code: 'A-01' } })),
+};
 const defaultAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
   if (op === 'GetSalesOrder') return { kind: 'ok', body: o };
   if (op === 'ListSalesOrderLines') return { kind: 'ok', body: { items: LINES, next_cursor: null, previous_cursor: null } };
   if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!, UNITS[params!.id!] ?? 'EA') };
+  if (op === 'ListFulfilments') return { kind: 'ok', body: { items: [SHIPMENT], next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
   return { kind: 'server-error' };
 };
 const codesOf = (name: string) => [...ROLES.find((r) => r.name === name)!.permission_codes];
@@ -146,9 +156,11 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
   });
 
-  it('reads GetSalesOrder, ListSalesOrderLines and GetItem once per DISTINCT item, and nothing else; units cross as id → code', async () => {
+  it('reads GetSalesOrder, ListSalesOrderLines, GetItem once per DISTINCT item and (a confirmed order) ListFulfilments, and nothing else; units cross as id → code', async () => {
     const el = await route(codesOf('owner'));
-    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'GetItem']));
+    // Shipments F-1b (test 40′) moved this pin: a live, non-draft order read by a ListFulfilments holder adds the Shipments
+    // section's first page.
+    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'GetItem', 'ListFulfilments']));
     expect(v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id).sort()).toEqual([ITEM_A, ITEM_B].sort());
     const props = el.props as { lines: { kind: string; units: Record<string, string> } };
     expect(props.lines.units).toEqual(UNITS);
@@ -249,6 +261,8 @@ describe('the order page renders (keys 40–44)', () => {
     const cells = within(row(3)).getAllByRole('cell');
     expect(cells.map((c) => shownText(c))).toEqual(['3', 'SKU-3 — Item 3', '5 KG', '2 KG', '3 KG', '19.99 GBP']);
     expect(within(row(1)).getAllByRole('cell')[2]!.querySelector('.visually-hidden')!.textContent).toBe('each');
+    // F-0 test 1′ (R15-4): the code is shown but hidden from assistive technology, through the shared component.
+    expect(within(row(1)).getAllByRole('cell')[2]!.querySelector('[aria-hidden="true"]')!.textContent).toBe('EA');
     expect(within(row(1)).getByRole('link', { name: 'SKU-1 — Item 1' })).toHaveAttribute('href', `/items/${ITEM_A}`);
   });
 
@@ -462,5 +476,75 @@ describe('S-4b2 — the delete/restore flags’ server half and the deleted read
     const o = order({ status: 'draft', ordered_at: null });
     v.answer = (op, params) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op, params));
     expect(flags(await route(codesOf('owner')))).toEqual({ canDeleteLine: true, canRestoreLine: true, read: false });
+  });
+});
+
+// Shipments F-1b test 40′ (f1-fe-lead-design.md D-7, §5.2, Revision 1 — FINAL R-7; UX key 71): the Shipments section's server
+// half. Its first page is read LAST, only when the first reading is live and not a draft and the viewer may use
+// ListFulfilments (A-20: absent, not fetched, otherwise), with this order's id as its one fixed filter (R10-4); rows cross as
+// `ShipmentRow` (42′: never with their lines); `canOpenShipment` is SHIPMENT_GATES.every(viewerMay).
+describe('Shipments F-1b — the Shipments section’s first read (test 40′)', () => {
+  const fulfilmentsReads = () => v.recorded.filter((r) => r.op === 'ListFulfilments');
+  const props = (el: ReactElement) => el.props as { shipments: { kind: string; items?: Record<string, unknown>[] } | null; canOpenShipment: boolean };
+
+  it('40′ — a confirmed order and a ListFulfilments holder: one read, last, query sales_order_id = the order’s id only; rows cross as ShipmentRow; canOpenShipment', async () => {
+    const el = await route(codesOf('owner'));
+    expect(fulfilmentsReads().map((r) => r.query)).toEqual([`sales_order_id=${ORDER}`]);
+    expect(v.recorded[v.recorded.length - 1]!.op).toBe('ListFulfilments');
+    const p = props(el);
+    expect(p.shipments!.kind).toBe('ok');
+    // 42′: the section's props hold no `lines` key (plant: pass raw rows → red).
+    expect(Object.keys(p.shipments!.items![0]!).sort()).toEqual(['fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by']);
+    expect(p.shipments!.items![0]!.line_count).toBe(2);
+    expect(p.canOpenShipment).toBe(true);
+  });
+
+  // Plant: read on a draft (drop `order.status !== 'draft'`) → red.
+  it('40′ — read on a confirmed, partly shipped, fully shipped and cancelled order; never on a draft or a deleted draft (shipments null)', async () => {
+    for (const status of ['confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled']) {
+      v.recorded = [];
+      v.answer = defaultAnswer(order({ status }));
+      const el = await route(codesOf('owner'));
+      expect(fulfilmentsReads(), status).toHaveLength(1);
+      expect(props(el).shipments, status).not.toBeNull();
+    }
+    for (const o of [order({ status: 'draft', ordered_at: null }), order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' })]) {
+      v.recorded = [];
+      v.answer = defaultAnswer(o);
+      const el = await route(codesOf('owner'));
+      expect(fulfilmentsReads(), `${o.status} ${o.archived_at}`).toEqual([]);
+      expect(props(el).shipments, `${o.status} ${o.archived_at}`).toBeNull();
+    }
+  });
+
+  // Plant: read without the permission (drop `viewerMay('ListFulfilments', codes)`) → red.
+  it('40′ — without fulfilment.view: not read, shipments null, canOpenShipment false; the default sales_rep and viewer get the read', async () => {
+    const el = await route(codesOf('owner').filter((c) => c !== 'fulfilment.view'));
+    expect(fulfilmentsReads()).toEqual([]);
+    expect(props(el).shipments).toBeNull();
+    expect(props(el).canOpenShipment).toBe(false);
+    for (const name of ['sales_rep', 'viewer']) {
+      v.recorded = [];
+      const p = props(await route(codesOf(name)));
+      expect(fulfilmentsReads(), name).toHaveLength(1);
+      expect(p.canOpenShipment, name).toBe(true);
+    }
+  });
+
+  it('40′ — a 401 on the read → the session-ended notice returning to the order page; any other failure crosses as the section’s own load (no throw)', async () => {
+    v.answer = (op, p) => (op === 'ListFulfilments' ? { kind: 'session-ended' } : defaultAnswer(order())(op, p));
+    const err = await route(codesOf('owner')).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Redirected);
+    expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
+    for (const kind of ['forbidden', 'server-error', 'unreachable'] as const) {
+      v.answer = (op, p) => (op === 'ListFulfilments' ? { kind } : defaultAnswer(order())(op, p));
+      expect(props(await route(codesOf('owner'))).shipments, kind).toEqual({ kind });
+    }
+  });
+
+  // 40′ (D-1: the design names an order page client-props key pin; none existed, so F-1b writes one).
+  it('40′ — the client props are exactly these keys, the section’s two last', async () => {
+    const el = await route(codesOf('owner'));
+    expect(Object.keys(el.props as object)).toEqual(['order', 'lines', 'fulfilAccess', 'viewerId', 'canOpenCustomer', 'canOpenWarehouse', 'canReadLines', 'canEdit', 'canAddLine', 'canEditLine', 'edit', 'canAddAddress', 'canDeleteLine', 'canRestoreLine', 'deletedLines', 'canCancel', 'canConfirm', 'canRestore', 'canDelete', 'shipments', 'canOpenShipment']);
   });
 });

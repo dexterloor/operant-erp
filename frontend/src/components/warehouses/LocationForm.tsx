@@ -8,7 +8,7 @@ import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
-import { EDIT_LOCATION, KIND_LABELS, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
+import { EDIT_LOCATION, KIND_HINTS, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
 import type { StorageLocation, UpdateStorageLocationInput } from '@/lib/api/warehouses';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
 import type { FieldErrors } from '@/lib/results';
@@ -47,7 +47,7 @@ interface Notice {
  * the served kinds, A-21). The body is the changed members only (`changedFields`, compared exactly), so a code-only change
  * sends no `kind` and cannot reach the quarantine release; a kind change is decided by the server alone (L13 shows as
  * sent under **Not saved**, B-6 — nothing here compares a kind). The Kind hint is the served CURRENT kind's `editHint`,
- * then the chosen kind's `optionHelp`, both through `KIND_LABELS`. Save is `aria-disabled` with *Nothing to save.* while
+ * then the chosen kind's `optionHelp`, both through `KIND_HINTS`. Save is `aria-disabled` with *Nothing to save.* while
  * nothing changed. A 422's field sentence shows beside Code, everything else in the
  * dialog's refusal banner as sent (ST-3); the dialog stays open and Save stays available (B-7: P1 asks for another press).
  * An interruption says so; after it, or after any refusal, closing re-reads the section (L-8, RED M-1). A 401 renders nothing (the caller navigates).
@@ -77,7 +77,7 @@ export function LocationForm({ location, kinds, save, editCode, onClose, fallbac
   };
   const changes = changedFields<UpdateStorageLocationInput, LocationField>(LOCATION_FIELDS, { code: location.code, kind: location.kind }, { code, kind });
   const nothing = Object.keys(changes).length === 0;
-  const hints = [KIND_LABELS[location.kind]?.editHint, KIND_LABELS[kind]?.optionHelp].filter((h): h is string => h !== undefined);
+  const hints = [KIND_HINTS[location.kind]?.editHint, KIND_HINTS[kind]?.optionHelp].filter((h): h is string => h !== undefined);
 
   const show = (heading: string, body: ReactNode) => {
     setFieldErrors({});

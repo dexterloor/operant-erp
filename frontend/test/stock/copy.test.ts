@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { ITEM_PAGE } from '@/copy/items';
-import { KIND_LABELS } from '@/copy/warehouses';
+import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
 import * as STOCK from '@/copy/stock';
@@ -101,7 +101,7 @@ describe('stock ST-2 — the stock-on-hand copy (UX stock-st2-ux-copy.md Revisio
   });
 
   it('the Quarantine badge is the location kind’s label (UX rule 4)', () => {
-    expect(STOCK_LOCATION_MARKER.quarantine).toBe(KIND_LABELS.quarantine!.label);
+    expect(STOCK_LOCATION_MARKER.quarantine).toBe(LOCATION_KIND_LABELS.quarantine!.label);
   });
 
   it('no copy/stock string names an operation (it backs G-47 rule (b): the movement pages import this file)', () => {

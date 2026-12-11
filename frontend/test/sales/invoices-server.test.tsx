@@ -1,0 +1,350 @@
+import { screen } from '@testing-library/react';
+import { isValidElement, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROLES } from '@/components/preview/fixtures/roles';
+import { deriveNavigation } from '@/lib/navigation';
+import { BUILT_PAGE_HREFS } from '@/lib/routes';
+import { readsPayPastReturns } from '@/lib/sales/invoices';
+import { renderWired } from '../wired/harness';
+
+// Invoices F-2a, the server halves of `/invoices` and `/invoices/[id]` (f2-fe-lead-design.md D-3, D-4, D-5, D-10 as revised;
+// §9 tests 6, 9, 17, 18, 19, 20, 22–25). `@/lib/bff/server/reads` is mocked so `serverRead()` returns a RECORDING `Read` that
+// answers canned bodies per operation id and records every request; the pages' `lib/sales` loaders are NOT mocked, so every
+// read either page causes passes through them. `currentViewer` stays mocked. The pages' returned elements are inspected by
+// type and props (the props are what reach the client: booleans, never role names). Each test names its plant.
+
+const INVOICE = 'a7b2c3d4-0000-4000-8000-000000000001';
+const SHIPMENT = 'e1b2c3d4-0000-4000-8000-000000000003';
+const CUSTOMER = 'c0b2c3d4-0000-4000-8000-000000000009';
+const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
+const ITEM_B = 'c1b2c3d4-0000-4000-8000-000000000002';
+
+type Answer = { kind: 'ok'; body: unknown } | { kind: 'session-ended' | 'forbidden' | 'not-found' | 'server-error' | 'unreachable' };
+const v = vi.hoisted(() => ({
+  codes: [] as string[],
+  recorded: [] as { op: string; params?: Readonly<Record<string, string>>; query?: string }[],
+  answer: null as null | ((op: string, params?: Readonly<Record<string, string>>) => Answer),
+}));
+vi.mock('@/app/(app)/currentViewer', async (actual) => ({
+  ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
+  currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'viewer', displayName: '', email: '', permissionCodes: v.codes } }),
+}));
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+class NotFoundThrown extends Error {}
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+  notFound: () => {
+    throw new NotFoundThrown('not found');
+  },
+  useRouter: () => ({ replace: () => {}, refresh: () => {} }),
+  usePathname: () => '/invoices',
+}));
+vi.mock('@/lib/bff/server/reads', () => ({
+  serverRead: () => async (op: string, req: { params?: Readonly<Record<string, string>>; query?: URLSearchParams } = {}) => {
+    v.recorded.push({ op, params: req.params, query: req.query?.toString() });
+    return v.answer!(op, req.params);
+  },
+}));
+
+const { default: RegisterRoute } = await import('@/app/(app)/invoices/page');
+const { default: InvoiceRoute, generateMetadata } = await import('@/app/(app)/invoices/[id]/page');
+const { InvoicesList } = await import('@/app/(app)/invoices/InvoicesList');
+const { InvoicePage } = await import('@/app/(app)/invoices/[id]/InvoicePage');
+const { InvoicesDenied } = await import('@/app/(app)/invoices/InvoiceStates');
+
+const invoice = (over: Record<string, unknown> = {}) => ({
+  id: INVOICE,
+  invoice_number: 'INV-000001',
+  status: 'issued',
+  total_amount: '1234.5000',
+  currency_code: 'GBP',
+  issued_at: '2026-03-04T11:00:00Z',
+  due_at: '2026-04-03T11:00:00Z',
+  paid_at: null,
+  paid_by: null,
+  fulfilment: { id: SHIPMENT, fulfilment_number: 'FUL-000003' },
+  customer: { id: CUSTOMER, code: 'C-001', name: 'Acme Ltd' },
+  amount_credited: '0.0000',
+  amount_due: '1234.5000',
+  credited_in_full: false,
+  ...over,
+});
+const line = (id: string, item: string, n: number) => ({
+  id,
+  fulfilment_line: { id: `f-${id}`, sales_order_line: { id: `s-${id}`, line_number: n }, inventory_item: { id: item, sku: `SKU-${n}`, name: 'Thing' }, quantity: '2.000000' },
+  inventory_item: { id: item, sku: `SKU-${n}`, name: 'Thing' },
+  quantity_billed: '2.000000',
+  unit_price: '10.0000',
+  amount_billed: '20.0000',
+  quantity_credited: '0.000000',
+  amount_credited: '0.0000',
+});
+const LINES = [line('a1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1), line('a1b2c3d4-0000-4000-8000-000000000002', ITEM_A, 2), line('a1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)];
+const item = (id: string) => ({ id, sku: 'SKU', name: 'Thing', unit_of_measure_code: id === ITEM_B ? 'KG' : 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null });
+const defaultAnswer = (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  if (op === 'ListInvoices') return { kind: 'ok', body: { items: [invoice()], next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
+  if (op === 'GetInvoice') return { kind: 'ok', body: invoice() };
+  if (op === 'ListInvoiceLines') return { kind: 'ok', body: { items: LINES, next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
+  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!) };
+  return { kind: 'server-error' };
+};
+
+const roleCodes = (name: string) => [...ROLES.find((r) => r.name === name && r.is_system)!.permission_codes];
+const FINANCE = () => roleCodes('finance');
+const VIEWER = () => roleCodes('viewer');
+
+beforeEach(() => {
+  v.recorded = [];
+  v.answer = defaultAnswer;
+  v.codes = VIEWER();
+});
+afterEach(() => {
+  v.answer = defaultAnswer;
+});
+
+const ops = () => v.recorded.map((r) => r.op);
+const caught = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+async function register(codes: string[], query: Record<string, string> = {}): Promise<ReactElement> {
+  v.codes = codes;
+  const el = await RegisterRoute({ searchParams: Promise.resolve(query) });
+  expect(isValidElement(el)).toBe(true);
+  return el as ReactElement;
+}
+async function invoicePage(codes: string[], id = INVOICE): Promise<ReactElement> {
+  v.codes = codes;
+  const el = await InvoiceRoute({ params: Promise.resolve({ id }) });
+  expect(isValidElement(el)).toBe(true);
+  return el as ReactElement;
+}
+const props = (el: ReactElement) => el.props as Record<string, unknown>;
+
+describe('/invoices — the register’s server half (tests 9, 17, 18)', () => {
+  it('9 page 1 of the default segment: exactly one ListInvoices, status=unpaid, no sort, no limit, no cursor, no q (plant: no status sent → red)', async () => {
+    const el = await register(VIEWER());
+    expect(el.type).toBe(InvoicesList);
+    expect(ops()).toEqual(['ListInvoices']);
+    expect(v.recorded[0]!.query).toBe('status=unpaid');
+    expect(props(el).initialSegment).toBe('unpaid');
+  });
+
+  it('9 the addressed segment is read first; an unknown ?status= is never sent (the default instead)', async () => {
+    await register(VIEWER(), { status: 'void' });
+    expect(v.recorded[0]!.query).toBe('status=void');
+    v.recorded = [];
+    await register(VIEWER(), { status: 'overdue' });
+    expect(v.recorded[0]!.query).toBe('status=unpaid');
+  });
+
+  it('17 without ListInvoices → ST-4b (View invoices and credit notes), nothing read (plant: read first → red)', async () => {
+    const el = await register(['inventory_item.view']);
+    expect(el.type).toBe(InvoicesDenied);
+    expect(ops()).toEqual([]);
+  });
+
+  it('17 a 401 → the session-ended notice returning to /invoices (with its segment); a 403 → ST-4b (plants: each branch swapped → red)', async () => {
+    v.answer = () => ({ kind: 'session-ended' });
+    const e = await caught(register(VIEWER(), { status: 'paid' }));
+    expect(e).toBeInstanceOf(Redirected);
+    expect((e as Redirected).to).toContain(encodeURIComponent('/invoices?status=paid'));
+    v.answer = () => ({ kind: 'forbidden' });
+    expect((await register(VIEWER())).type).toBe(InvoicesDenied);
+  });
+
+  it('18 the read set is exactly one ListInvoices per render, whatever links the viewer may follow (plant: an extra GetCustomer → red)', async () => {
+    await register(roleCodes('owner'));
+    expect(ops()).toEqual(['ListInvoices']);
+  });
+});
+
+describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22–25)', () => {
+  it('19 a missing GetInvoice → ST-4b naming it, before isRecordId and before any read (plant: read first → red)', async () => {
+    const el = await invoicePage(['inventory_item.view'], 'not-a-record-id');
+    expect(el.type).toBe(InvoicesDenied);
+    expect(props(el).operation).toBe('GetInvoice');
+    expect(ops()).toEqual([]);
+  });
+
+  it('20 a non-record id → ST-5 without a read; a 404 → ST-5; a 403 → ST-4b; a 401 → session-ended (plant: an error page for 404 → red)', async () => {
+    expect(await caught(invoicePage(VIEWER(), 'nope'))).toBeInstanceOf(NotFoundThrown);
+    expect(ops()).toEqual([]);
+    v.answer = (op) => (op === 'GetInvoice' ? { kind: 'not-found' } : defaultAnswer(op));
+    expect(await caught(invoicePage(VIEWER()))).toBeInstanceOf(NotFoundThrown);
+    v.answer = (op) => (op === 'GetInvoice' ? { kind: 'forbidden' } : defaultAnswer(op));
+    const denied = await invoicePage(VIEWER());
+    expect(denied.type).toBe(InvoicesDenied);
+    v.answer = (op) => (op === 'GetInvoice' ? { kind: 'session-ended' } : defaultAnswer(op));
+    const e = await caught(invoicePage(VIEWER()));
+    expect(e).toBeInstanceOf(Redirected);
+    expect((e as Redirected).to).toContain(encodeURIComponent(`/invoices/${INVOICE}`));
+    v.answer = (op) => (op === 'GetInvoice' ? { kind: 'server-error' } : defaultAnswer(op));
+    expect(await caught(invoicePage(VIEWER()))).toBeInstanceOf(Error);
+  });
+
+  it('22 a GetItem holder: GetInvoice → ListInvoiceLines → GetItem once per DISTINCT item; the units reach the page (plant: a read per line → red)', async () => {
+    const el = await invoicePage(VIEWER());
+    expect(el.type).toBe(InvoicePage);
+    expect(ops().slice(0, 2)).toEqual(['GetInvoice', 'ListInvoiceLines']);
+    const items = v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id);
+    expect(items.sort()).toEqual([ITEM_A, ITEM_B]);
+    expect(props(el).canReadUnits).toBe(true);
+    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } });
+  });
+
+  it('23 finance (no GetItem): no GetItem read at all; the page gets no units (plant: read GetItem anyway → red)', async () => {
+    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'forbidden' } : defaultAnswer(op, params));
+    const el = await invoicePage(FINANCE());
+    // Credit family F-3c moved this pin: the Credit notes section's ListCreditNotes is read with the lines (D-13).
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
+    expect(props(el).canReadUnits).toBe(false);
+    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES, units: null });
+  });
+
+  it('24 a lines read failure does not throw: the page renders with the section’s own failure (plant: throw on a lines failure → red)', async () => {
+    v.answer = (op, params) => (op === 'ListInvoiceLines' ? { kind: 'server-error' } : defaultAnswer(op, params));
+    const el = await invoicePage(VIEWER());
+    expect(el.type).toBe(InvoicePage);
+    expect(props(el).lines).toEqual({ kind: 'server-error' });
+    v.answer = (op, params) => (op === 'ListInvoiceLines' ? { kind: 'session-ended' } : defaultAnswer(op, params));
+    expect(await caught(invoicePage(VIEWER()))).toBeInstanceOf(Redirected);
+  });
+
+  it('25 a units read failure for a GetItem holder is the section’s failure, not the error page (plant: render without units → red)', async () => {
+    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'unreachable' } : defaultAnswer(op, params));
+    const el = await invoicePage(VIEWER());
+    expect(el.type).toBe(InvoicePage);
+    expect(props(el).lines).toEqual({ kind: 'unreachable' });
+  });
+
+  it('the title is the invoice number for a viewer passing INVOICE_GATES, the list heading otherwise', async () => {
+    v.codes = VIEWER();
+    expect((await generateMetadata({ params: Promise.resolve({ id: INVOICE }) })).title).toBe('INV-000001');
+    v.codes = ['inventory_item.view'];
+    expect((await generateMetadata({ params: Promise.resolve({ id: INVOICE }) })).title).toBe('Invoices');
+  });
+});
+
+// Test 6 (D-10 as revised): the per-seat matrix over the eight default roles' real code sets, written out row by row (never
+// derived), read from what the pages hand the client. F-2a's columns only: nav, register, invoice page, quantities, customer
+// link, shipment link, and the empty register's Go to shipments. Issue, Record / Reverse and Void arrive with F-2b–F-2d.
+// Invoices F-2c added Record payment (`pay`) and Reverse payment (`reverse`), each read from its own prop (D-10: owner and
+// finance only). Plant: compute `canReverse` from GetInvoice → the admin, sales_rep and viewer rows red;
+// compute `canPay` from IssueInvoice → the admin, sales_rep and finance rows red. No viewer id is among the props (R16-5).
+// Plants: compute finance's shipment link from GetInvoice → its row turns red; show quantities to finance → red; compute the
+// register's customer link from GetInvoice → finance's customerLinkRegister turns red (each page's link is checked on its own).
+const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean; pay: boolean; reverse: boolean }>> = {
+  owner: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: true, reverse: true },
+  admin: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  sales_rep: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  finance: { nav: true, register: true, page: true, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: true, reverse: true },
+  viewer: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  warehouse_operator: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  buyer: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  purchasing_manager: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+};
+describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
+  it('the eight default roles are the seats written here', () => {
+    expect(ROLES.filter((r) => r.is_system).map((r) => r.name).sort()).toEqual(Object.keys(SEATS).sort());
+  });
+  it.each(Object.keys(SEATS))('%s', async (name) => {
+    const want = SEATS[name]!;
+    const codes = roleCodes(name);
+    const nav = deriveNavigation(codes, undefined, BUILT_PAGE_HREFS).some((g) => g.items.some((i) => i.href === '/invoices'));
+    const reg = await register(codes);
+    const page = await invoicePage(codes);
+    const got = {
+      nav,
+      register: reg.type === InvoicesList,
+      page: page.type === InvoicePage,
+      quantities: page.type === InvoicePage && props(page).canReadUnits === true,
+      customerLinkPage: page.type === InvoicePage && props(page).canOpenCustomer === true,
+      customerLinkRegister: reg.type === InvoicesList && props(reg).canOpenCustomer === true,
+      shipmentLink: page.type === InvoicePage && props(page).canOpenShipment === true,
+      goToShipments: reg.type === InvoicesList && props(reg).canListShipments === true,
+      pay: page.type === InvoicePage && props(page).canPay === true,
+      reverse: page.type === InvoicePage && props(page).canReverse === true,
+    };
+    expect(got).toEqual(want);
+    // Every register viewer can open the page: the invoice-number link is never a way into ST-4b.
+    if (reg.type === InvoicesList) expect(props(reg).canOpenInvoice).toBe(want.page);
+    // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
+    // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
+    // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
+  });
+});
+
+// Invoices F-2d, test 6's Void column and the F-2a carry (f2a-commit-red.md Info-2): per seat, from the eight default roles'
+// real code sets, what the page hands the client (`canVoid`, owner alone among the defaults, B-9) and what the rendered page
+// shows — Void invoice on an unpaid invoice, `notePaidNoVoid` after `notePaid` on a paid one. Written out, never derived.
+// Plants: give `canVoid` from `invoice.view` (show Void to admin) → admin's row red; drop `notePaidNoVoid` → owner's row red.
+const VOID_SEATS: Readonly<Record<string, boolean>> = {
+  owner: true,
+  admin: false,
+  sales_rep: false,
+  finance: false,
+  viewer: false,
+  warehouse_operator: false,
+  buyer: false,
+  purchasing_manager: false,
+};
+const NOTE_PAID_NO_VOID = "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.";
+// Credit family F-3e, test 45's server half (D-14 as replaced by R-10): per seat, from the eight default roles' real code sets,
+// whether the Record payment dialog would read the creditable returns on an unpaid invoice (`canPay` AND `canListReturns`,
+// read off what the page hands the client) and whether exit 1 is offered (`canIssueCredit`). Written out, never derived.
+// Plant: drop `canPay` from `readsPayPastReturns` (read for `admin`, `sales_rep`, `viewer`, who hold `sales_return.view`) → red.
+const PAY_PAST_SEATS: Readonly<Record<string, { read: boolean; creditFirst: boolean }>> = {
+  owner: { read: true, creditFirst: true },
+  admin: { read: false, creditFirst: false },
+  sales_rep: { read: false, creditFirst: false },
+  finance: { read: true, creditFirst: true },
+  viewer: { read: false, creditFirst: false },
+  warehouse_operator: { read: false, creditFirst: false },
+  buyer: { read: false, creditFirst: false },
+  purchasing_manager: { read: false, creditFirst: false },
+};
+describe('F-3e test 45 — who reads the pay-past list (server half)', () => {
+  it.each(Object.keys(PAY_PAST_SEATS))('%s', async (name) => {
+    const page = await invoicePage(roleCodes(name));
+    if (page.type !== InvoicePage) {
+      expect(PAY_PAST_SEATS[name]).toEqual({ read: false, creditFirst: false });
+      return;
+    }
+    const p = props(page);
+    expect({ read: readsPayPastReturns({ status: 'issued' }, p.canPay === true, p.canListReturns === true), creditFirst: p.canIssueCredit === true }).toEqual(PAY_PAST_SEATS[name]);
+  });
+});
+
+describe('test 6 — the per-seat matrix, Void (F-2d) and notePaidNoVoid (the F-2a D-1 carry)', () => {
+  it('the eight default roles are the seats written here', () => {
+    expect(Object.keys(VOID_SEATS).sort()).toEqual(Object.keys(SEATS).sort());
+  });
+  it.each(Object.keys(VOID_SEATS))('%s', async (name) => {
+    const want = VOID_SEATS[name]!;
+    const codes = roleCodes(name);
+    const unpaid = await invoicePage(codes);
+    if (unpaid.type !== InvoicePage) {
+      expect(want).toBe(false);
+      return;
+    }
+    expect(props(unpaid).canVoid).toBe(want);
+    const first = renderWired(unpaid);
+    expect(screen.queryByRole('button', { name: 'Void invoice' }) !== null).toBe(want);
+    first.unmount();
+    v.answer = (op, params) => (op === 'GetInvoice' ? { kind: 'ok', body: invoice({ status: 'paid', paid_at: '2026-03-20T09:00:00Z', paid_by: { id: 'u', display_name: 'Fiona Finance' }, amount_due: '0.0000' }) } : defaultAnswer(op, params));
+    const paid = await invoicePage(codes);
+    renderWired(paid);
+    expect(document.body.textContent).toContain('Marked paid on');
+    expect(document.body.textContent!.includes(NOTE_PAID_NO_VOID)).toBe(want);
+    expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull();
+  });
+});

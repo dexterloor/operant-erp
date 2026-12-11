@@ -30,6 +30,103 @@ describe('T18 — Orders to pick and Sales orders move no default role\'s start 
   });
 });
 
+// Shipments F-1a test 13′ (f1-fe-lead-design.md R-7): building /fulfilments (Shipments, after Orders to pick in Sales) moves
+// no default role's start page. Each default fulfilment.view holder (owner, admin, warehouse_operator, sales_rep, viewer)
+// holds an earlier page's code. The expected pages are written out, never derived, so a navigation edit that puts
+// Shipments earlier (before Goods receipts, say) turns the viewer's row red.
+describe('Shipments F-1a test 13′ — Shipments moves no default role\'s start page', () => {
+  const START: Readonly<Record<string, string | null>> = {
+    owner: '/purchase-orders',
+    admin: '/purchase-orders',
+    warehouse_operator: '/purchase-orders',
+    buyer: '/purchase-orders',
+    purchasing_manager: '/purchase-orders',
+    viewer: '/goods-receipts',
+    sales_rep: '/items',
+    // Invoices F-2a (test 7′) moved this row deliberately: finance, which holds no earlier page's code, now starts on
+    // /invoices (its own test is below).
+    finance: '/invoices',
+  };
+  it('13′ the eight default roles start on the pages written here, with /fulfilments built', () => {
+    expect(BUILT_PAGE_HREFS).toContain('/fulfilments');
+    const defaults = ROLES.filter((r) => r.is_system);
+    expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    // And the same as before /fulfilments was built.
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, BUILT_PAGE_HREFS.filter((h) => h !== '/fulfilments'))]).toEqual([r.name, START[r.name]]);
+  });
+  it('13′ a composed fulfilment.view-only seat starts on /fulfilments', () => {
+    expect(startDestination(['fulfilment.view'])).toBe('/fulfilments');
+  });
+});
+
+// Invoices F-2a test 7′ (f2-fe-lead-design.md R-7; owner notice): building /invoices (Invoices, after Shipments in Sales) gives
+// finance a start page and moves no other default role's. The expected pages are written out, never derived, so a navigation
+// edit that puts Invoices before Purchase orders (say) turns the owner's row red.
+describe('Invoices F-2a test 7′ — finance starts on /invoices; no other default role moves', () => {
+  const START: Readonly<Record<string, string | null>> = {
+    owner: '/purchase-orders',
+    admin: '/purchase-orders',
+    warehouse_operator: '/purchase-orders',
+    buyer: '/purchase-orders',
+    purchasing_manager: '/purchase-orders',
+    viewer: '/goods-receipts',
+    sales_rep: '/items',
+    finance: '/invoices',
+  };
+  it('7′ the eight default roles start on the pages written here, with /invoices built; only finance differs from before it was built', () => {
+    expect(BUILT_PAGE_HREFS).toContain('/invoices');
+    const defaults = ROLES.filter((r) => r.is_system);
+    expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    // Credit family F-3a: /sales-returns (after /invoices) is also built now; removing only /invoices leaves finance a start
+    // page on Returns, so the "before" list removes both (finance held neither before F-2a).
+    // Credit family F-3c: /credit-notes (after /invoices, invoice.view) is built too, so the "before" list removes it as well.
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns' && h !== '/credit-notes');
+    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
+  });
+  it('7′ a composed invoice.view-only seat starts on /invoices', () => {
+    expect(startDestination(['invoice.view'])).toBe('/invoices');
+  });
+});
+
+// Credit family F-3a test 7′/7b (f3-fe-lead-design.md D-3, R-9 7′, R-14): building /sales-returns (Returns, after Invoices)
+// moves no default role's start page — every default sales_return.view holder already holds an earlier page's code — and a
+// composed seat holding only sales_return.view starts on it. The return pages answer a session end with their own address.
+describe('Credit family F-3a test 7′ — no default role moves; a sales_return.view-only seat starts on /sales-returns', () => {
+  it('7′ every default role starts where it did before /sales-returns was built (plant: put Returns before Invoices → red for finance)', () => {
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/sales-returns');
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+    expect(startDestination(ROLES.find((r) => r.name === 'finance')!.permission_codes)).toBe('/invoices');
+  });
+  it('7′ a composed sales_return.view-only seat starts on /sales-returns', () => {
+    expect(startDestination(['sales_return.view'])).toBe('/sales-returns');
+  });
+  it('7b a sign-in return to a return page is kept (the segment is declared by the built list)', () => {
+    expect(DECLARED_ROUTES).toContain('sales-returns');
+    expect(safeReturnPath('/sales-returns/x', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/sales-returns/x');
+  });
+});
+
+// Credit family F-3c test 7′ (f3-fe-lead-design.md D-3, R-14): building /credit-notes (Credit notes, after Invoices, on the same
+// `invoice.view`) moves no default role's start page, and an invoice.view-only seat still starts on /invoices: Invoices is the
+// first built item holding that code. The credit-note pages answer a session end with their own address.
+describe('Credit family F-3c test 7′ — no default role moves; an invoice.view-only seat still starts on /invoices', () => {
+  it('7′ every default role starts where it did before /credit-notes was built (plant: put Credit notes before Invoices → red for finance)', () => {
+    expect(BUILT_PAGE_HREFS).toContain('/credit-notes');
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/credit-notes');
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+    expect(startDestination(ROLES.find((r) => r.name === 'finance')!.permission_codes)).toBe('/invoices');
+  });
+  it('7′ a composed invoice.view-only seat starts on /invoices, not /credit-notes', () => {
+    expect(startDestination(['invoice.view'])).toBe('/invoices');
+  });
+  it('7b a sign-in return to a credit-note page is kept (the segment is declared by the built list)', () => {
+    expect(DECLARED_ROUTES).toContain('credit-notes');
+    expect(safeReturnPath('/credit-notes/x', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/credit-notes/x');
+  });
+});
+
 describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page or the order page is kept', () => {
   it('safeReturnPath keeps /sales-orders/x/fulfil and /sales-orders/x (the segment is declared by the built list)', () => {
     expect(DECLARED_ROUTES).toContain('sales-orders');

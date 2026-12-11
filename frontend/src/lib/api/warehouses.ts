@@ -36,7 +36,7 @@ export interface CreateWarehouseInput {
 
 /**
  * `ListStorageLocations` item / `UpdateStorageLocation` and `RestoreStorageLocation`'s 200 body (served schema
- * `StorageLocation`, §2 step 4.4). `kind` is held as a string: the screen renders it through `KIND_LABELS` (A-21) and
+ * `StorageLocation`, §2 step 4.4). `kind` is held as a string: the screen renders it through `LOCATION_KIND_LABELS` (A-21) and
  * never decides anything from it.
  */
 export interface StorageLocation {

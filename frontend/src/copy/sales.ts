@@ -14,10 +14,20 @@
 // Sales S-4b: a draft order's lines (ADD_SALES_LINE, EDIT_SALES_LINE, DELETE_SALES_LINE, RESTORE_SALES_LINE, SALES_ITEM_CHOICES; Deleted lines in SALES_ORDER_LINES; SALES_ORDER_HEADER.addressChangedElsewhere), from sales-wip/s4b/s4b-ux-copy.md Revision 1 — FINAL (keys 54c, 56–60, 56b, 59b, 59c).
 // Sales S-5: confirming and cancelling an order on its page (CONFIRM_SALES_ORDER, CANCEL_SALES_ORDER; the S-5 forms of draftNote, confirmedNote, partlyShippedNote and emptyDraft), from sales-wip/s5/s5-ux-copy.md (keys 38, 41, 61, 61b, 61c, 62, 62b).
 // Sales S-6: deleting a draft and restoring it (DELETE_SALES_ORDER, RESTORE_SALES_ORDER; the S-6 forms of draftNote, noneArchived and CONFIRM_SALES_ORDER.customerDeleted), from sales-wip/s6/s6-ux-copy.md (keys 38, 41, 61b, 63, 63b, 64–67).
+// Shipments F-1a: the shipments register (`/fulfilments`: SHIPMENTS_LIST, SHIPMENTS_PAGING), the shipment page
+// (`/fulfilments/[id]`: SHIPMENT_PAGE), the queue's View shipments, and the fulfil page's two back-link labels made final, from
+// fulfilments-wip/f1-ux-copy.md Revision 1 — FINAL (keys 68–70, 72, 73). On screen the thing is a shipment; the address stays
+// `/fulfilments`.
+// Shipments F-1b: the order page's Shipments section (SHIPMENTS_FOR_ORDER), from the same Revision 1 — FINAL (key 71).
+// Invoices F-2a: the invoices register (`/invoices`: INVOICE_STATUS, INVOICES_LIST, INVOICES_PAGING) and the read-only invoice
+// page (`/invoices/[id]`: INVOICE_PAGE), from fulfilments-wip/f2-ux-copy.md Revision 1 with its reconcile and final-check fixes
+// (keys 77–80). Money is rendered by the invoice pages through renderMoney; no string here holds an amount of its own.
+// Invoices F-2b: Issue invoice on the shipment page (ISSUE_INVOICE, key 82) and the shipment page's Invoices section
+// (INVOICES_FOR_SHIPMENT, key 81), from the same file (Revision 1, RF-1…RF-7, UX-1). No string in either holds an amount.
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6); on Issue invoice, the two numbering refusals and contention (F-2b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -79,9 +89,11 @@ export const PICK_QUEUE = {
   rowLinkName: (orderNumber: string, code: string, name: string) => `${orderNumber}, ${salesCustomerRef(code, name)}`,
   /** ST-2c: an unknown warehouse's name. */
   chosenWarehouse: 'the chosen warehouse',
-  /** ST-2c, no filter. No action in S-1a (View fulfilments waits for `/fulfilments`). */
+  /** ST-2c, no filter. */
   noneWaiting: 'No orders are waiting to be picked.',
   noneWaitingBody: 'Orders appear here once they are confirmed, and leave once they are fully shipped or cancelled.',
+  /** Key 73: ST-2c's link on the unfiltered empty state, only when `/fulfilments` is built and the viewer may use `ListFulfilments`. */
+  viewShipments: 'View shipments',
   /** ST-2c, warehouse filter. */
   noneWaitingAt: (warehouse: string) => `No orders are waiting to be picked at ${warehouse}.`,
   showAllWarehouses: 'Show all warehouses',
@@ -142,10 +154,11 @@ export const FULFIL = {
   /** S-2 back link, FINAL (s2-ux-copy.md §4): the `order` target; the twin of `RECEIVE.backToOrder`. */
   backToOrder: (orderNumber: string) => `Back to ${orderNumber}`,
   /**
-   * The back link's two fulfilments targets (s2-ux-copy.md §4): decided, unreachable until `/fulfilments` and `/fulfilments/[id]`
-   * are built. The fulfilments family's copy pass re-checks them against those pages' headings.
+   * Key 72, FINAL from Shipments F-1a: the back link's two shipment targets. A back link names its page as the page names
+   * itself (Shipments). Still not "Back to {FUL-number}": the pick page holds only the carried id (R14-3, no extra read). The
+   * shipment target is reached from the shipment page's Pick list link; the list target only through D-5's fallback.
    */
-  backToFulfilments: 'Back to fulfilments',
+  backToFulfilments: 'Back to shipments',
   backToShipment: 'Back to the shipment',
   /** ST-5's fallback link when the viewer may not use the queue (M-2; `shell.ts`'s `deniedBack` words). */
   startPage: 'Go to your start page',
@@ -779,4 +792,684 @@ export const DELETE_SALES_ORDER = {
   noLongerDraftPartly: (number: string) => `${number} is no longer a draft: it's partly shipped, so it can't be deleted. What hasn't been shipped yet can still be cancelled.`,
   noLongerDraft: (number: string, status: string) => `${number} is no longer a draft: it's ${status}, so it can't be deleted.`,
   cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be deleted.`,
+} as const;
+
+// ---- Shipments F-1a: the shipments register and the shipment page (f1-ux-copy.md Revision 1 — FINAL, R1-3) ----
+
+/** Key 68: the shipments register (`/fulfilments`), the goods-receipt register's twin. */
+export const SHIPMENTS_LIST = {
+  heading: 'Shipments',
+  resourcePlural: 'shipments',
+  shipment: 'Shipment',
+  salesOrder: 'Sales order',
+  shipped: 'Shipped',
+  shippedBy: 'Shipped by',
+  /** The shipment's row count: one per order line and location (L-9). */
+  lines: 'Lines',
+  caption: 'Highest shipment number first',
+  searchFor: 'Search by shipment number',
+  searchPlaceholder: 'Shipment number, e.g. FUL-000123',
+  searched: (q: string) => `Shipment number starts with “${q}”.`,
+  shown: (n: number, q: string) => {
+    const head = n === 1 ? '1 shipment shown.' : `${n} shipments shown.`;
+    return q !== '' ? `${head} Shipment number starts with “${q}”.` : head;
+  },
+  noMatch: (q: string) => `No shipment number starts with “${q}”.`,
+  searchBody: (q: string) => (q.startsWith('FUL-') ? null : 'Shipment numbers start with FUL-.'),
+  clearSearch: 'Clear search',
+  noneYet: 'No shipments recorded yet. A shipment appears here when an order is shipped from its pick list.',
+  noneYetQueue: 'Go to orders to pick',
+  noneYetOrders: 'Go to sales orders',
+  loadFailed: "The list of shipments couldn't be loaded.",
+} as const;
+
+/** Key 69: the register's pager. Ordered by a number, so Previous · Next (A-4). */
+export const SHIPMENTS_PAGING = {
+  pager: { previous: 'Previous', next: 'Next' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, ${first} to ${last}.`),
+  noMore: { heading: 'There are no more shipments here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
+} as const;
+
+/** Key 70: the shipment page (`/fulfilments/[id]`), read-only. */
+export const SHIPMENT_PAGE = {
+  title: (number: string) => number,
+  salesOrder: 'Sales order',
+  shipped: 'Shipped',
+  shippedBy: 'Shipped by',
+  readOnlyNote: "A shipment can't be changed or deleted.",
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Quantity',
+  pickedFrom: 'Picked from',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** FINAL in F-1a (RED M-1; FE-LEAD D-5′, reconcile X-1′ 2026-12-07): only a viewer who passes FULFIL_GATES but not ORDER_GATES; leaves {kind: 'shipment', id}. */
+  pickListLink: (orderNumber: string) => `Pick list for ${orderNumber}`,
+} as const;
+
+// ---- Shipments F-1b: the order page's Shipments section (f1-ux-copy.md Revision 1 — FINAL, R1-1, R1-3) ----
+
+/**
+ * Key 71: the sales order page's Shipments section (ListFulfilments?sales_order_id=; newest shipped first: Newer · Older).
+ * `shown`: reuse SHIPMENTS_LIST.shown(n, '') (RED L-10). The 403 sentence: SALES_FORBIDDEN around the fulfilment.view label
+ * (RED M-2). Its four column headers reuse key 68's members.
+ */
+export const SHIPMENTS_FOR_ORDER = {
+  heading: (number: string) => `Shipments for ${number}`,
+  caption: 'Most recently shipped first',
+  empty: 'Nothing has been shipped on this order yet.',
+  emptyCancelled: 'Nothing was shipped on this order.',
+  loadFailed: "This order's shipments couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 shipment shown, ${first}.` : `${n} shipments shown, newest shipped ${first}, oldest ${last}.`),
+  noMore: { heading: 'There are no more shipments for this order here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
+} as const;
+
+// ---- Invoices F-2a: the invoices register and the invoice page (f2-ux-copy.md Revision 1, RF-1…RF-7, UX-1…UX-4) ----
+
+/** Key 77: an invoice's status label · spoken, keyed by `invoiceStatusKey()` (D-13). `unknown` renders the served string. */
+export const INVOICE_STATUS: Readonly<Record<'unpaid' | 'overdue' | 'paid' | 'void' | 'credited', { label: string; spoken: string }>> = {
+  unpaid: { label: 'Not due yet', spoken: 'not due yet' },
+  overdue: { label: 'Overdue', spoken: 'overdue' },
+  paid: { label: 'Paid', spoken: 'paid' },
+  void: { label: 'Void', spoken: 'void' },
+  credited: { label: 'Credited in full', spoken: 'credited in full' },
+};
+/** A status key's label; `unknown` is the served status, as text (D-13: fail visible, never a guess). */
+export const invoiceStatusLabel = (key: string, served: string) => (key !== 'unknown' && Object.hasOwn(INVOICE_STATUS, key) ? INVOICE_STATUS[key as keyof typeof INVOICE_STATUS].label : served);
+
+/** Key 78 `shown`'s `{word}`, keyed by the served `?status=` segment. */
+const INVOICE_SEGMENT_WORDS: Readonly<Record<string, string>> = { unpaid: 'unpaid', paid: 'paid', credited: 'credited in full', void: 'void' };
+
+/** Key 78: `/invoices`. Money through renderMoney(amount, currency_code); dates DT-1 in cells. */
+export const INVOICES_LIST = {
+  heading: 'Invoices',
+  resourcePlural: 'invoices',
+  segmentsName: 'Status',
+  segmentLabels: { unpaid: 'Unpaid', paid: 'Paid', credited: 'Credited', void: 'Void' } as Readonly<Record<string, string>>,
+  captionDue: 'Earliest due first',
+  captionNumber: 'Lowest invoice number first',
+  invoice: 'Invoice',
+  customer: 'Customer',
+  status: 'Status',
+  issued: 'Issued',
+  due: 'Due',
+  paid: 'Paid',
+  total: 'Total',
+  credited: 'Credited',
+  amountDue: 'Amount due',
+  rowLinkName: (number: string, code: string, name: string) => `${number}, ${code} — ${name}`,
+  searchFor: 'Search by invoice number',
+  searchPlaceholder: 'Invoice number, e.g. INV-000123',
+  searched: (q: string) => (q !== '' ? ` Invoice number starts with “${q}”.` : ''),
+  /** `segment` is one of unpaid · paid · credited · void (R1-1: its word is unpaid · paid · credited in full · void); never called with 0. */
+  shown: (n: number, q: string, segment: string) =>
+    `${n} ${Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment] : segment} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No invoice number starts with “${q}”.`,
+  searchBody: 'Invoice numbers start with INV-.',
+  clearSearch: 'Clear search',
+  noneYet: "No invoices issued yet. An invoice appears here when one is issued from a shipment's page.",
+  noneYetShipments: 'Go to shipments',
+  noneYetPassive: "Invoices are issued from a shipment's page.",
+  emptyUnpaid: 'Nothing is waiting to be paid.',
+  emptyPaid: 'No invoices are marked paid.',
+  emptyCredited: 'No invoices have been credited in full.',
+  emptyVoid: 'No invoices have been voided.',
+  loadFailed: "The list of invoices couldn't be loaded.",
+} as const;
+
+/** Key 79: the register's pager. Ordered by a date or a number, so Previous · Next. */
+export const INVOICES_PAGING = {
+  previous: 'Previous',
+  next: 'Next',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 invoice shown, ${first}.` : `${n} invoices shown, ${first} to ${last}.`),
+  noMoreHeading: 'There are no more invoices here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 80: `/invoices/[id]`, read-only (IA L-5a). `{due}` is DT-3's date and time. */
+export const INVOICE_PAGE = {
+  title: (number: string) => number,
+  customer: 'Customer',
+  shipment: 'Shipment',
+  issued: 'Issued',
+  due: 'Due',
+  total: 'Total',
+  credited: 'Credited',
+  amountDue: 'Amount due',
+  paid: 'Paid',
+  recordedBy: 'Recorded by',
+  readOnlyNote: "An invoice can't be changed or deleted.",
+  noteUnpaid: (due: string) => `Not paid yet. It's due ${due}.`,
+  noteOverdue: (due: string) => `Not paid, and overdue: it was due ${due}.`,
+  notePartlyCredited: (credited: string) => `${credited} of it has been credited, so less is now due.`,
+  noteCredited: "It's been credited in full, so nothing is owed on it. It can't be marked paid or voided.",
+  /** Credit family F-3c (key 99; UX I-2): follows `notePartlyCredited` only when the Credit notes section shows at least one row. */
+  notePartlyCreditedSee: 'Its credit notes are listed below.',
+  /** Credit family F-3c (key 104; UX I-2): follows `noteCredited` only when the Credit notes section shows at least one row. */
+  noteCreditedSee: 'Its credit notes are listed below.',
+  notePaid: (date: string, name: string) => `Marked paid on ${date} by ${name}.`,
+  /** Only for a `VoidInvoice` holder (R1-1), after `notePaid` (F-2d; F-2a held it back, its D-1). */
+  notePaidNoVoid: "A paid invoice can't be voided. If its payment is reversed, only an owner can void it.",
+  noteVoid: "This invoice was voided. It no longer bills anything, and its number isn't used again.",
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Quantity',
+  unitPrice: (currency: string) => `Unit price (${currency})`,
+  amount: 'Amount',
+  creditedQuantity: 'Credited',
+  creditedAmount: 'Credited amount',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  linesLoadFailed: "This invoice's lines couldn't be loaded.",
+  /** Invoices F-2c: the page's region error, with Retry, after a re-read following Record or Reverse payment failed (the key-45 shape). */
+  rereadFailed: "We couldn't load this invoice again, so what's shown may be out of date.",
+  /** Invoices F-2c: a status refusal whose re-read failed, or a 404 (reused wording of SALES_ORDER_PAGE.changedSinceLoaded). */
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+} as const;
+
+// ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice (f2-ux-copy.md Revision 1 R1-1, RF-1…RF-4, UX-1) ----
+
+/**
+ * Key 81: the shipment page's Invoices section (`ListInvoices?fulfilment_id=`; newest first, as served: Newer · Older). Its
+ * three column headers reuse key 78's members (Invoice · Status · Issued; no Total: R15-3). The 403 sentence: SALES_FORBIDDEN
+ * around the `ListInvoices` permission label. `liveOne` / `allVoid` are information only, never a verdict on Issue invoice.
+ * `shown` is FE-LEAD's (the list's settled announcement; key 81 names none; F-2b deviation D-1, UX TO CONFIRM).
+ */
+export const INVOICES_FOR_SHIPMENT = {
+  heading: (number: string) => `Invoices for ${number}`,
+  caption: 'Newest invoice first',
+  empty: "This shipment hasn't been invoiced yet.",
+  liveOne: (number: string) => `${number} is this shipment's invoice.`,
+  allVoid: 'Every invoice for this shipment was voided, so it can be invoiced again.',
+  loadFailed: "This shipment's invoices couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 invoice shown, ${first}.` : `${n} invoices shown, newest ${first}, oldest ${last}.`),
+  shown: (n: number) => (n === 1 ? '1 invoice shown.' : `${n} invoices shown.`),
+  noMore: { heading: 'There are no more invoices for this shipment here.' },
+} as const;
+
+/**
+ * Key 82: Issue invoice (the shipment page's header button; its confirm dialog; refusals under NOT_ISSUED). Nothing is typed
+ * and no amount is shown before issuing. `after` is left for the invoice page (number only, RF-3); `afterNoLink` is said on
+ * the shipment page to an issuer who can't open invoices, with the number from the 201 only, never a link (UX-1; SEC
+ * CONFIRM-SHOW (a)–(d)). `issuedMeanwhile` closes the dialog after a lost answer when the re-read lists a live invoice
+ * (RF-4); `notIssued` (RF-2) and `unknown` stay in the dialog under COULD_NOT_REACH / WENT_WRONG. The four rule sentences
+ * replace the served text (never shown); the two numbering refusals and contention render as served.
+ */
+export const ISSUE_INVOICE = {
+  action: 'Issue invoice',
+  confirm: 'Issue invoice',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (shipment: string) => `Issue an invoice for ${shipment}?`,
+  bodyAmount: "It bills what this shipment shipped, at each order line's price, less anything returned before now that was set against the bill. The amount is worked out when it's issued.",
+  bodyDue: "Its due date comes from the customer's payment terms.",
+  bodyFinal: "Once issued, it can't be changed or deleted. Only someone allowed to void invoices can withdraw it.",
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  after: (invoice: string) => `${invoice} was issued.`,
+  afterNoLink: (shipment: string, invoice: string) => `${invoice} was issued for ${shipment}.`,
+  alreadyInvoiced: (shipment: string, invoice: string) => `${shipment} already has an invoice that hasn't been voided: ${invoice}. A second one can't be issued.`,
+  alreadyInvoicedNoNumber: (shipment: string) => `${shipment} already has an invoice that hasn't been voided, so a second one can't be issued.`,
+  termsUnusable: (shipment: string) => `${shipment} can't be invoiced, because its customer's payment terms aren't between 0 and 365 days. It can be invoiced once the customer's terms are corrected.`,
+  nothingToBill: (shipment: string) => `Everything on ${shipment} came back before it was invoiced, so there's nothing to bill.`,
+  negativeTotal: (shipment: string) => `${shipment}'s prices add up to less than zero, so it can't be invoiced. Your workspace administrator will need to look into it.`,
+  totalTooLarge: (shipment: string) => `${shipment}'s total is too large for an invoice to hold (at most 15 digits before the decimal point), so it can't be invoiced.`,
+  issuedMeanwhile: (shipment: string, invoice: string) => `An invoice now exists for ${shipment}: ${invoice}.`,
+  notIssued: (shipment: string) => `No invoice shows for ${shipment} yet. Press Issue invoice to try again: a second invoice is refused, never made.`,
+  unknown: (shipment: string) => `We can't tell whether an invoice was issued for ${shipment}. Pressing Issue invoice again is safe: a second invoice is refused, never made.`,
+} as const;
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-ux-copy.md keys 83, 84, 86 with Revision 1
+// R1-1, RF-5 and UX-2) ----
+
+/**
+ * Key 83: Record payment (on `/invoices/[id]`, for a PayInvoice holder, on a Not due yet / Overdue invoice not credited in
+ * full; refusals under NOT_RECORDED). A confirm dialog: nothing is typed, the body is `{}` and the payment is recorded at the
+ * server's time for the full amount due (D-12; PO). `summaryAmount` takes the served `amount_due` already rendered by the
+ * page (`renderMoney`). The rule sentences replace the served text, which is never shown (R-14; `uncreditedReturn`'s served
+ * detail carries return ids). Revision 1: `bodyRecord` and `uncreditedReturn` reworded; the date-field members deleted; `cancel`
+ * was `dismiss`.
+ */
+export const RECORD_PAYMENT = {
+  action: 'Record payment',
+  confirm: 'Record payment',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (number: string) => `Record payment for ${number}?`,
+  summaryCustomer: (code: string, name: string) => `Customer: ${code} — ${name}`,
+  summaryAmount: (amount: string) => `Amount due: ${amount}`,
+  body: "This records that the amount due was paid in full. A part payment can't be recorded.",
+  bodyWhen: "It's recorded as paid now.",
+  bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
+  after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
+  afterUnpaidList: "It's no longer in the Unpaid list.",
+  alreadyPaid: (number: string) => `${number} had already been marked paid elsewhere, so this press changed nothing.`,
+  voidedMeanwhile: (number: string) => `${number} was voided meanwhile, so no payment can be recorded on it.`,
+  creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
+  uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
+  interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
+  // Credit family F-3e (f3-ux-copy.md key 103 Revision 1, D-14's single required box; RECONCILE R-16): the block the dialog
+  // shows when the shipment has returns still to credit. `rets` arrives already joined ("a, b and c"); no member names a role.
+  waitingHeading: 'Returns not yet credited',
+  returnsWaiting: (n: number, invoice: string) => (n === 1 ? `1 return against ${invoice} hasn't been credited yet.` : `${n} returns against ${invoice} haven't been credited yet.`),
+  returnsWaitingRoute: "Usually each is credited first; then the payment is recorded for what's still due.",
+  returnsWaitingRoutePassive: "Usually someone allowed to issue credit notes credits each one first; then the payment is recorded for what's still due.",
+  creditFirst: (ret: string) => `Credit ${ret} first`,
+  waitingAnywayIntro: 'Record the payment now only if the customer has paid the full amount anyway, for example because they were sent a replacement for the goods that came back:',
+  payPastLabel: (rets: string) => `Record the payment without crediting ${rets}`,
+  waitingConsequence: (invoice: string) => `After this, these returns can be credited only if this payment is reversed, by someone other than you, and after that reversal only an owner can void ${invoice}.`,
+  tickRequired: 'Tick the box to record the payment without crediting these returns, or go back and credit them first.',
+  confirmAnyway: 'Record payment anyway',
+  tooMany: 'There are too many returns waiting to record the payment past them here. Credit them first, or ask your workspace administrator.',
+  returnsLoadFailed: "The returns waiting on this shipment couldn't be loaded, so the payment can't be recorded past them here.",
+  returnsChanged: "Another return was recorded meanwhile. It's now in the list; tick the box again if you still want to record the payment.",
+  waitingError: (ret: string) => `${ret} records a shipment that didn't happen, so it must be credited before the payment is recorded.`,
+  waitingDecision: (ret: string) => `A decision is still owed on ${ret}. If its goods later turn out to be different from units already credited, crediting it will need this payment reversed.`,
+  afterAnyway: (number: string, rets: string, n: number) => `Payment recorded for ${number}: it's now paid. ${rets} ${n === 1 ? 'stays' : 'stay'} uncredited.`,
+} as const;
+
+/**
+ * Key 84: Reverse payment (on a Paid invoice, for a ReverseInvoicePayment holder, enabled for every holder: the recorder rule
+ * is the server's and answers after the click as `notTheRecorder`; refusals under NOT_REVERSED). A short form carrying a
+ * required Reason, sent exactly as typed; empty or spaces only is `reasonRequired` before any request, and a served 422 on
+ * `/reason` shows the same sentence. Revision 1: `ownRecordReason` deleted; `bodyFinal`, `interrupted` reworded; `bodyRecord`
+ * and `voidedMeanwhile` new; `cancel` was `dismiss`.
+ */
+export const REVERSE_PAYMENT = {
+  action: 'Reverse payment',
+  confirm: 'Reverse payment',
+  cancel: 'Keep payment',
+  close: 'Close',
+  title: (number: string) => `Reverse the payment on ${number}?`,
+  body: (number: string) => `Use this when a payment was recorded by mistake. ${number} goes back to unpaid, and to the Unpaid list.`,
+  bodyFinal: 'If the payment did arrive after all, record it again. This reversal stays on record.',
+  bodyVoid: (number: string) => `After this, only an owner can void ${number}.`,
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  reason: 'Reason',
+  reasonHint: 'Kept with the record of the reversal.',
+  reasonRequired: 'Enter a reason for reversing the payment.',
+  after: (number: string) => `The payment on ${number} was reversed: it's unpaid again.`,
+  afterVoid: 'Only an owner can now void it.',
+  alreadyReversed: (number: string) => `The payment on ${number} had already been reversed elsewhere, so this press changed nothing.`,
+  notTheRecorder: 'You recorded this payment, so someone else needs to reverse it.',
+  voidedMeanwhile: (number: string) => `${number} has been voided, so there's no payment to reverse.`,
+  interrupted: (number: string) => `We can't tell whether the payment on ${number} was reversed. Press Reverse payment to try again: it won't be reversed twice.`,
+} as const;
+
+// ---- Invoices F-2d: Void invoice on the invoice page (f2-ux-copy.md key 85 as changed by Revision 1 R1-1; §4.1, UX-2) ----
+
+/**
+ * Key 85: Void invoice (the invoice page's action, on an unpaid or overdue invoice not credited in full; its reason dialog;
+ * refusals under NOT_VOIDED). `creditedReason` is deleted (R1-1: nothing on the page decides a server-owned refusal; a partly
+ * credited invoice is refused after the click with `credited`). The dismiss is Keep invoice, never a bare "Cancel"; a final
+ * refusal leaves Close. `after` goes to the page's status region with focus on the h1 (X-19); its durable twin is the Void
+ * badge and `noteVoid`. `credited` and `onlyOwner` replace the served sentences (never shown).
+ */
+export const VOID_INVOICE = {
+  action: 'Void invoice',
+  confirm: 'Void invoice',
+  cancel: 'Keep invoice',
+  close: 'Close',
+  title: (number: string) => `Void ${number}?`,
+  body: (number: string, code: string, name: string, shipment: string) =>
+    `${number} will no longer bill ${code} — ${name}, and nothing will be owed on it. ${shipment} can then be invoiced again, under a new number.`,
+  bodyFinal: (number: string) => `Voiding can't be undone, and ${number}'s number isn't used again.`,
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  reason: 'Reason',
+  reasonHint: 'Kept with the record of the void.',
+  reasonRequired: 'Enter a reason for voiding the invoice.',
+  after: (number: string, shipment: string) => `${number} was voided. Nothing is owed on it, and ${shipment} can be invoiced again.`,
+  /** Only when no earlier Void press on this page lost its answer; otherwise the dialog closes as on a 200 (§4.1). */
+  alreadyVoided: (number: string) => `${number} had already been voided elsewhere, so this press changed nothing.`,
+  paidMeanwhile: (number: string) => `${number} was marked paid meanwhile, so it can't be voided.`,
+  credited: (number: string) => `Credit notes have been issued against ${number}, so it can no longer be voided. It can be corrected only with a further credit note.`,
+  onlyOwner: (number: string) => `A payment on ${number} was reversed, so only an owner can void it.`,
+  /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
+  interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
+} as const;
+
+// ---- Credit family F-3c: the credit-note register, the credit-note page, and the credit-note sections on the return and
+// invoice pages (fulfilments-wip/f3-ux-copy.md keys 90, 93 R1 `creditNotes*`, 97 R1, 98, 99 R1, 106). Amounts are never in a
+// string here: the two sentences that carry money (`CREDIT_NOTE_PAGE.noteEffect` and nothing on a return) take an already
+// rendered amount (`renderMoney`, R17-2). "Credit", never "refund" (key rule §2).
+
+/** Key 90: a credit note's reason, keyed by the served `reason`. */
+export const CREDIT_NOTE_REASON: Readonly<Record<'goods_returned' | 'damaged_goods_kept' | 'short_shipped', { label: string }>> = {
+  goods_returned: { label: 'Goods returned' },
+  damaged_goods_kept: { label: 'Received damaged, kept' },
+  short_shipped: { label: 'Not received' },
+};
+/** A credit reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
+export const creditReasonLabel = (served: string) => (Object.hasOwn(CREDIT_NOTE_REASON, served) ? CREDIT_NOTE_REASON[served as keyof typeof CREDIT_NOTE_REASON].label : served);
+
+/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. No customer column (not served). */
+export const CREDIT_NOTES_LIST = {
+  heading: 'Credit notes',
+  resourcePlural: 'credit notes',
+  caption: 'Newest credit note first',
+  creditNote: 'Credit note',
+  invoice: 'Invoice',
+  returnCol: 'Return',
+  reason: 'Reason',
+  issued: 'Issued',
+  total: 'Total',
+  /** The *Return* cell for a credit made without a return (R1-1). */
+  noReturn: 'None: no goods came back',
+  rowLinkName: (number: string, invoice: string) => `${number}, crediting ${invoice}`,
+  searchFor: 'Search by credit note number',
+  searchPlaceholder: 'Credit note number, e.g. CN-000123',
+  searched: (q: string) => (q !== '' ? ` Credit note number starts with “${q}”.` : ''),
+  /** Never called with 0. */
+  shown: (n: number, q: string) => `${n} ${n === 1 ? 'credit note' : 'credit notes'} shown.${q !== '' ? ` Credit note number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No credit note number starts with “${q}”.`,
+  searchBody: 'Credit note numbers start with CN-.',
+  clearSearch: 'Clear search',
+  /** The first run (UX key 97 R1; F-3d BN-6): then `noneYetReturns` (a link) for a viewer who may list returns, else `noneYetPassive`. */
+  noneYet: "No credit notes issued yet. A credit note is issued from a return's page.",
+  noneYetReturns: 'Go to returns',
+  noneYetPassive: "Credit notes are issued from a return's page.",
+  loadFailed: "The list of credit notes couldn't be loaded.",
+} as const;
+
+/** Key 97's pager (R1-1): newest first, so Newer · Older. */
+export const CREDIT_NOTES_PAGING = {
+  previous: 'Newer',
+  next: 'Older',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  noMoreHeading: 'There are no more credit notes here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 98: `/credit-notes/[id]`, read-only from the moment it exists (`matches*` parked: F3-R1). */
+export const CREDIT_NOTE_PAGE = {
+  title: (number: string) => number,
+  invoice: 'Invoice',
+  returnFact: 'Return',
+  reason: 'Reason',
+  issued: 'Issued',
+  issuedBy: 'Issued by',
+  total: 'Total',
+  noReturn: 'None: credited without a return',
+  /** `total` is the served `total_amount`, already rendered by `renderMoney`, never computed. */
+  noteEffect: (total: string, invoice: string) => `It lowers what ${invoice} bills by ${total}.`,
+  readOnlyNote: "A credit note can't be changed, deleted or undone.",
+  noteAdjustment: 'No goods came back for this credit: it was issued without a return, and moved no stock.',
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  credited: 'Credited',
+  /** The Amount column's header (named so AC-7's money scan, which reads `.amount`, sees only served amounts). */
+  lineAmount: 'Amount',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  /** FE-LEAD's, the F-2 `INVOICE_PAGE.linesLoadFailed` shape (BN-4): the units read failed, the facts rendered. */
+  linesLoadFailed: "This credit note's lines couldn't be loaded.",
+} as const;
+
+/** Key 99 (+ R1-1: `empty` whenever the list is empty; `mismatch` withdrawn): the invoice page's Credit notes section. */
+export const CREDIT_NOTES_FOR_INVOICE = {
+  heading: (number: string) => `Credit notes for ${number}`,
+  caption: 'Newest credit note first',
+  /** The *Return* cell for a credit made without a return. */
+  noneNo: 'None',
+  empty: 'Nothing has been credited on this invoice.',
+  loadFailed: "This invoice's credit notes couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  /** FE-LEAD's (the list's settled announcement; the F-2b D-1 shape). */
+  shown: (n: number) => (n === 1 ? '1 credit note shown.' : `${n} credit notes shown.`),
+  noMore: { heading: 'There are no more credit notes for this invoice here.' },
+} as const;
+
+/**
+ * Key 93 R1-1's `creditNotes*` members: the return page's Credit notes section (R-22; no total, N-F3-2). Kept in their own
+ * constant beside key 93's (FE-LEAD's choice, so the return page's facts constant is not edited by two slices at once).
+ */
+export const RETURN_CREDIT_NOTES = {
+  heading: 'Credit notes for this return',
+  caption: 'Newest credit note first',
+  empty: 'No credit note has been issued for this return.',
+  loadFailed: "This return's credit notes couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 credit note shown, ${first}.` : `${n} credit notes shown, newest ${first}, oldest ${last}.`),
+  /** FE-LEAD's (the list's settled announcement). */
+  shown: (n: number) => (n === 1 ? '1 credit note shown.' : `${n} credit notes shown.`),
+  noMore: { heading: 'There are no more credit notes for this return here.' },
+} as const;
+
+// ---- Credit family F-3a: the returns register, the return page and the shipment page's Returns section (fulfilments-wip/
+// f3-ux-copy.md keys 89, 91–94 with Revision 1 R1-1, the reconcile fixes RF-1…RF-5 and the final-check fixes FC-1…FC-5). No
+// string here holds an amount: every return surface is money-free (R17-3).
+
+/** Key 89: a return's reason, keyed by the served `reason` (labels; the form's hints come with F-3b). */
+export const SALES_RETURN_REASON: Readonly<Record<'damaged_in_transit' | 'wrong_item_shipped' | 'defective' | 'no_longer_wanted' | 'other' | 'recorded_in_error', { label: string }>> = {
+  damaged_in_transit: { label: 'Damaged in transit' },
+  wrong_item_shipped: { label: 'Wrong item shipped' },
+  defective: { label: 'Defective' },
+  no_longer_wanted: { label: 'No longer wanted' },
+  other: { label: 'Other reason' },
+  recorded_in_error: { label: 'Shipment recorded by mistake' },
+};
+/** A reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
+export const returnReasonLabel = (served: string) => (Object.hasOwn(SALES_RETURN_REASON, served) ? SALES_RETURN_REASON[served as keyof typeof SALES_RETURN_REASON].label : served);
+
+/** Key 91 (R1-1): where a return's credit stands, keyed by `returnCreditKey()` (RECONCILE R-3). Text, never colour alone. */
+export const SALES_RETURN_CREDIT: Readonly<Record<'decisionOwed' | 'blockedByPayment' | 'toCredit' | 'deducted' | 'notOpen', { label: string; spoken: string }>> = {
+  decisionOwed: { label: 'Decision needed', spoken: 'decision needed' },
+  blockedByPayment: { label: 'Invoice already paid', spoken: 'invoice already paid' },
+  toCredit: { label: 'Credit owed', spoken: 'credit owed' },
+  deducted: { label: 'Set against the bill', spoken: 'set against the bill' },
+  notOpen: { label: 'Nothing to credit now', spoken: 'nothing to credit now' },
+};
+export const returnCreditLabel = (key: keyof typeof SALES_RETURN_CREDIT) => SALES_RETURN_CREDIT[key].label;
+
+/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No customer, no quantity, no money. */
+export const SALES_RETURNS_LIST = {
+  heading: 'Returns',
+  resourcePlural: 'returns',
+  viewsName: 'Show',
+  viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid' } as Readonly<Record<string, string>>,
+  caption: 'Newest return first',
+  returnCol: 'Return',
+  shipment: 'Shipment',
+  reason: 'Reason',
+  cameBack: 'Came back',
+  credit: 'Credit',
+  rowLinkName: (number: string, shipment: string) => `${number}, from ${shipment}`,
+  searchFor: 'Search by return number',
+  searchPlaceholder: 'Return number, e.g. RET-000123',
+  searched: (q: string) => (q !== '' ? ` Return number starts with “${q}”.` : ''),
+  /** `view` is the view's label as shown; never called with 0. */
+  shown: (n: number, q: string, view: string) => `${n} ${n === 1 ? 'return' : 'returns'} shown in ${view}.${q !== '' ? ` Return number starts with “${q}”.` : ''}`,
+  noMatch: (q: string) => `No return number starts with “${q}”.`,
+  searchBody: 'Return numbers start with RET-.',
+  clearSearch: 'Clear search',
+  noneYet: "No returns recorded yet. A return appears here when one is recorded from a shipment's page.",
+  noneYetShipments: 'Go to shipments',
+  noneYetPassive: "Returns are recorded from a shipment's page.",
+  emptyCreditable: 'No return is waiting for a credit note.',
+  emptyDeducts: 'No return has been set against a bill.',
+  emptyBlocked: 'No return is waiting because its invoice was already paid.',
+  loadFailed: "The list of returns couldn't be loaded.",
+} as const;
+
+/** Key 92's pager (R1-1): newest first, so Newer · Older. */
+export const SALES_RETURNS_PAGING = {
+  previous: 'Newer',
+  next: 'Older',
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 return shown, ${first}.` : `${n} returns shown, newest ${first}, oldest ${last}.`),
+  noMoreHeading: 'There are no more returns here.',
+  noMoreBody: 'The page you asked for came back empty.',
+  noMoreAction: 'Back to the first page',
+} as const;
+
+/** Key 93 (+ R1-1): `/sales-returns/[id]`, read-only (F-3a: facts, credit note, lines; Issue and credit notes come later). */
+export const SALES_RETURN_PAGE = {
+  title: (number: string) => number,
+  shipment: 'Shipment',
+  invoice: 'Invoice',
+  reason: 'Reason',
+  cameBack: 'Came back',
+  recorded: 'Recorded',
+  recordedBy: 'Recorded by',
+  credit: 'Credit',
+  noInvoice: 'Not invoiced when this was recorded',
+  readOnlyNote: "A return can't be changed or deleted.",
+  /** RF-3 / FP-10: the credit note whenever `adjustment_decision_owed` is true, whether or not Issue is rendered. */
+  decisionOwedReason: (ret: string) =>
+    `Before ${ret} can be credited, someone needs to record whether its goods are units already credited without a return. Someone who issues credit notes can record that they are; only an owner can record that they're different goods. Neither can be done in the web app yet.`,
+  /** RF-3 / RA-1: names no invoice and links none (the paid live invoice is not served while `credit_target` is null). */
+  noteBlocked: "A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.",
+  noteOwed: (invoice: string) => `A credit note is owed for this return, on ${invoice}.`,
+  noteOwedPassive: 'Someone allowed to issue credit notes needs to issue it.',
+  noteDeducts: "It's set against the shipment's invoice, so it doesn't need a credit note.",
+  noteNone: 'No credit note can be issued for this return now.',
+  linesHeading: 'Lines',
+  orderLine: 'Order line',
+  item: 'Item',
+  quantity: 'Came back',
+  putBackInto: 'Put back into',
+  credited: 'Credited',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
+  /** BN-4 (UX `f3b-ux-confirm.md`): the Lines section's region error replaces the whole lines table, so it names the lines. */
+  unitsLoadFailed: "This return's lines couldn't be loaded.",
+} as const;
+
+/**
+ * Key 100 (+ R1-1, RF-3, FC-2): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
+ * NOT_ISSUED. No amount anywhere (the server works it out; the credit note page shows it). Quantities render through
+ * `SpokenQuantity` after `linePrefix` (lineWithQty's words before `{qty}`; R15-4: never a hand-built quantity + unit string).
+ */
+export const ISSUE_CREDIT_NOTE = {
+  action: 'Issue credit note',
+  confirm: 'Issue credit note',
+  cancel: 'Go back',
+  close: 'Close',
+  title: (ret: string) => `Issue a credit note for ${ret}?`,
+  summaryInvoice: (invoice: string) => `Credits: ${invoice}`,
+  body: (ret: string, invoice: string) => `It credits ${invoice} for what is still owed on each line that came back on ${ret}, at each order line's price. The amount is worked out when it's issued and shows on the credit note.`,
+  linesHeading: 'What it credits',
+  /** `lineWithQty(line, item, qty)` = "Order line {line}: {item}, {qty}": the words before `{qty}`. */
+  linePrefix: (line: number, item: string) => `Order line ${line}: ${item}, `,
+  bodyFinal: "Once issued, a credit note can't be changed, deleted or undone.",
+  bodyRecord: "The app doesn't tell the customer: let them know yourself.",
+  /** Announced once on the credit note page (number only). */
+  issuedArrival: (cn: string, invoice: string) => `${cn} was issued. It lowers what ${invoice} bills.`,
+  /** On the return page, for a viewer who can't open credit notes. */
+  issuedStayed: (cn: string) => `Credited as ${cn}.`,
+  issuedMeanwhile: (cn: string) => `${cn} now shows for this return, so it has been credited. Nothing more needs pressing.`,
+  noneYetAfterLoss: "No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
+  unknownAfterLoss: "We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.",
+  /** RF-3: the defensive arm (no line with a non-zero remainder). */
+  nothingToCredit: (ret: string) => `Nothing is left to credit on ${ret}. Reload the page to see where it stands.`,
+  /** FC-2: the defensive arm (a credited line with no served unit). */
+  unitMissing: (ret: string) => `The quantities on ${ret} can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.`,
+  /** `invoice.is_not_paid` (race): never the served remedy (§4.2, BP-11). */
+  paidNoCredit: (invoice: string) => `${invoice} has been paid, so it can't be credited.`,
+  goToInvoice: (invoice: string) => `Go to ${invoice}`,
+  /** R1-1: `credit_note.adjustment_decision_owed` (race), never the served sentence. */
+  decisionOwed: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.`,
+  /** R-29 and the 422 rows: the house sentence. */
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+} as const;
+
+/** Key 94 (+ RECONCILE R-19's Credit column): the shipment page's Returns section, newest first (Newer · Older). */
+export const RETURNS_FOR_SHIPMENT = {
+  heading: (number: string) => `Returns for ${number}`,
+  caption: 'Newest return first',
+  empty: 'Nothing has come back from this shipment.',
+  loadFailed: "This shipment's returns couldn't be loaded.",
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, first: string, last: string) => (n === 1 ? `1 return shown, ${first}.` : `${n} returns shown, newest ${first}, oldest ${last}.`),
+  shown: (n: number) => (n === 1 ? '1 return shown.' : `${n} returns shown.`),
+  noMore: { heading: 'There are no more returns for this shipment here.' },
+} as const;
+
+// ---- Credit family F-3b: Record a return (fulfilments-wip/f3-ux-copy.md key 96 with Revision 1 R1-1, RF-1, RF-2, FC-3, the
+// F-3b sentences FS-1/FS-2; key 89's form hints, R1-1). Money-free. The form's kind words come from `copy/kinds.ts`.
+
+/** Key 89: each reason's hint, shown under its choice on the Record return form (R1-1 for `recorded_in_error`). */
+export const SALES_RETURN_REASON_HINT: Readonly<Record<keyof typeof SALES_RETURN_REASON, string>> = {
+  damaged_in_transit: 'The goods arrived damaged.',
+  wrong_item_shipped: 'We sent something other than what was ordered.',
+  defective: "The goods don't work as they should.",
+  no_longer_wanted: 'The customer changed their mind.',
+  other: 'None of the above.',
+  recorded_in_error: "The goods never left: this shipment was recorded but didn't happen. They go back to the location they were picked from. Not possible once the shipment has an invoice that hasn't been voided.",
+};
+
+/** Key 96: `/fulfilments/[id]/return`, and its link on the shipment page. Heading on a refusal: `NOT_RECORDED`. */
+export const RECORD_RETURN = {
+  /** The shipment page's link, and the submit button (one verb per action, §2). */
+  action: 'Record return',
+  submit: 'Record return',
+  cancel: 'Go back',
+  title: (shipment: string) => `Record goods that came back from ${shipment}`,
+  intro: 'Enter what came back on each line. Leave a line empty if none of it came back.',
+  /** RF-2 / FC-3: when the location select is offered, for every reason. */
+  bodyStock: 'The goods go back into stock at the locations chosen below.',
+  /** RF-2: on the fallback (origin locations as facts). */
+  bodyStockFallback: 'The goods go back into stock, each line to the location it was picked from.',
+  bodyCredit: 'If the shipment is already invoiced, the customer is credited separately, with a credit note.',
+  bodyFinal: "A return can't be changed or deleted once it's recorded. Check the quantities and locations first.",
+  cameBackNow: "It's recorded as having come back now.",
+  reasonLegend: 'Why did the goods come back?',
+  reasonRequired: 'Choose why the goods came back.',
+  line: 'Order line',
+  item: 'Item',
+  shipped: 'Shipped',
+  cameBack: 'Came back',
+  putBackInto: 'Put back into',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  lineQuantity: (line: number) => `Quantity that came back, order line ${line}`,
+  lineLocation: (line: number) => `Put back into, order line ${line}`,
+  optionLabel: (code: string, kind: string) => `${code} — ${kind}`,
+  optionOrigin: (code: string, kind: string) => `${code} — ${kind}, where it was picked from`,
+  /** FS-1: the prompt of a select that starts with no location chosen (FE-LEAD's words, the Ship form's `locationPrompt`). */
+  locationPrompt: 'Choose a location',
+  lineLocationHint: 'It starts on the location it was picked from. Choose a quarantine location if the goods need checking before they can be sold again.',
+  /** FC-3: added to `lineLocationHint` when the reason is *Shipment recorded by mistake*. */
+  lineLocationHintInError: "Because this shipment didn't happen, leave each line on the location it was picked from.",
+  goesBackTo: (code: string) => `Goes back to ${code}, where it was picked from.`,
+  locationsLoadFailed: "Other locations couldn't be loaded, so each line goes back to the location it was picked from.",
+  /** FS-2: both walks completed and neither found the shipping warehouse. */
+  locationsNoWarehouse: "The warehouse these goods were shipped from isn't among the active warehouses, so no other location can be offered. Each line is set to the location it was picked from.",
+  /** UX D-2: the fallback for a viewer without `warehouse.view` or `storage_location.view` (no read is made). */
+  locationsNotPermitted: "Other locations aren't offered, because choosing one needs the View warehouses and View locations permissions. Each line goes back to the location it was picked from.",
+  /** FS-1: under a line's select whose origin location is archived (the select starts with none chosen). */
+  lineLocationOriginArchived: (code: string) => `${code}, where this was picked from, has been archived, so it can't take the goods back. Choose another location.`,
+  /** FS-1: after Record return is pressed with no location chosen on that line. */
+  locationRequired: (line: number) => `Choose a location for order line ${line}.`,
+  quantityInvalid: 'Enter a number, with at most 13 digits before the point and 6 after.',
+  quantityZero: 'Enter a quantity greater than 0.',
+  noLines: 'Enter a quantity on at least one line.',
+  /** RF-2: a 422 on a line's location, with the select. */
+  locationRefused: "This location can't take the goods back: it's archived, or it's in a different warehouse from the one they were shipped from. Choose another.",
+  /** RF-2: a 422 on a line's location, on the fallback. */
+  locationRefusedFallback: (code: string) => `${code} can't take the goods back: it's been archived since the shipment. Ask someone who manages locations to restore it, or record this line later.`,
+  quantityFits: 'This is more than one location can hold on record. Split it across locations, or record it as two returns.',
+  quantityOver: "More is being returned on a line than this shipment shipped of it, counting what has already come back. Check the quantities against the shipment's lines and its earlier returns.",
+  inErrorInvoiced: (shipment: string) => `${shipment} has been invoiced, so it can no longer be recorded as a shipment made by mistake. Choose another reason.`,
+  /** FC-3: the house banner for `error_returns_to_its_bin` (never the served sentence: its line index is 0-based). */
+  errorReturnsToOrigin: 'A shipment recorded by mistake puts every line back where it was picked from. Set each line to its first location, or choose a different reason.',
+  changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+  /** RF-1: under COULD_NOT_REACH / WENT_WRONG; the form stays editable and keeps its entries. */
+  lostAnswer: "We can't tell whether the return was recorded. Stay on this page and press Record return again: it won't be recorded twice.",
+  /** RF-1: the 409 `idempotency-key-conflict`, after the re-read; never "recorded as {number}". */
+  earlierRecordedBefore: 'Your earlier attempt was recorded, so this one wasn\'t. The newest return from this shipment is ',
+  earlierRecordedAfter: ': check it before recording anything else.',
+  earlierRecordedNoNumber: "Your earlier attempt was recorded, so this one wasn't. Before recording anything else, reload the page to see this shipment's returns.",
+  /**
+   * Announced once on the return page after the 201. Revision 1's second sentence ("The goods are back in stock.") was withdrawn
+   * by UX (`f3b-ux-confirm.md` D-5): a line put into quarantine is not sellable, so it overclaimed; the return page lists each
+   * line under *Put back into*.
+   */
+  recordedArrival: (number: string) => `${number} was recorded.`,
+  /** On the shipment page, for a viewer who can't open the return (UX D-5): says where the goods went, never a stock state. */
+  recordedStayed: (number: string) => `Recorded as ${number}. The goods were put back into the locations shown on the form.`,
 } as const;

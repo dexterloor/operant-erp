@@ -1,0 +1,262 @@
+import { isValidElement, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROLES } from '@/components/preview/fixtures/roles';
+
+// Credit family F-3a, the server halves of `/sales-returns` and `/sales-returns/[id]` (f3-fe-lead-design.md D-4, D-5, D-15;
+// §9 tests 6, 9, 11, 12, 14, 15, 17, 18, 19, 20). `@/lib/bff/server/reads` is mocked so `serverRead()` returns a RECORDING
+// `Read`; the pages' `lib/sales` loaders are NOT mocked. `currentViewer` stays mocked. The returned elements are inspected by
+// type and props (what reaches the client: booleans, never role names). Every fixture is a shape the server can serve (R-9).
+// Each test names its plant.
+
+const RETURN = 'b7b2c3d4-0000-4000-8000-000000000001';
+const SHIPMENT = 'e1b2c3d4-0000-4000-8000-000000000003';
+const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
+const ITEM_B = 'c1b2c3d4-0000-4000-8000-000000000002';
+
+type Answer = { kind: 'ok'; body: unknown } | { kind: 'session-ended' | 'forbidden' | 'not-found' | 'server-error' | 'unreachable' };
+const v = vi.hoisted(() => ({
+  codes: [] as string[],
+  recorded: [] as { op: string; params?: Readonly<Record<string, string>>; query?: string }[],
+  answer: null as null | ((op: string, params?: Readonly<Record<string, string>>) => Answer),
+}));
+vi.mock('@/app/(app)/currentViewer', async (actual) => ({
+  ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
+  currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'viewer', displayName: '', email: '', permissionCodes: v.codes } }),
+}));
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+class NotFoundThrown extends Error {}
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+  notFound: () => {
+    throw new NotFoundThrown('not found');
+  },
+  useRouter: () => ({ replace: () => {}, refresh: () => {} }),
+  usePathname: () => '/sales-returns',
+}));
+vi.mock('@/lib/bff/server/reads', () => ({
+  serverRead: () => async (op: string, req: { params?: Readonly<Record<string, string>>; query?: URLSearchParams } = {}) => {
+    v.recorded.push({ op, params: req.params, query: req.query?.toString() });
+    return v.answer!(op, req.params);
+  },
+}));
+
+const { default: RegisterRoute } = await import('@/app/(app)/sales-returns/page');
+const { default: ReturnRoute, generateMetadata } = await import('@/app/(app)/sales-returns/[id]/page');
+const { SalesReturnsList } = await import('@/app/(app)/sales-returns/SalesReturnsList');
+const { ReturnPage } = await import('@/app/(app)/sales-returns/[id]/ReturnPage');
+const { ReturnsDenied } = await import('@/app/(app)/sales-returns/ReturnStates');
+
+const line = (id: string, item: string, n: number) => ({
+  id,
+  fulfilment_line: { id: `f-${id}`, sales_order_line: { id: `s-${id}`, line_number: n }, inventory_item: { id: item, sku: `SKU-${n}`, name: 'Thing' }, storage_location: { id: 'b1', code: 'A-01' } },
+  inventory_item: { id: item, sku: `SKU-${n}`, name: 'Thing' },
+  quantity: '2.000000',
+  storage_location: { id: 'b1', code: 'A-01' },
+  quantity_credited: '0.000000',
+});
+const salesReturn = (over: Record<string, unknown> = {}) => ({
+  id: RETURN,
+  sales_return_number: 'RET-000001',
+  reason: 'defective',
+  returned_at: '2026-03-05T11:00:00Z',
+  fulfilment: { id: SHIPMENT, fulfilment_number: 'FUL-000003' },
+  invoice: { id: 'a7b2c3d4-0000-4000-8000-000000000001', invoice_number: 'INV-000001' },
+  credit_target: null,
+  deducts: false,
+  recorded_by: { id: 'u1', display_name: 'Wanda' },
+  created_at: '2026-03-05T11:00:00Z',
+  lines: [line('a1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1), line('a1b2c3d4-0000-4000-8000-000000000002', ITEM_A, 2), line('a1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)],
+  ...over,
+});
+const item = (id: string) => ({ id, sku: 'SKU', name: 'Thing', unit_of_measure_code: id === ITEM_B ? 'KG' : 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null });
+const defaultAnswer = (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  if (op === 'ListSalesReturns') return { kind: 'ok', body: { items: [salesReturn()], next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
+  if (op === 'GetSalesReturn') return { kind: 'ok', body: salesReturn() };
+  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!) };
+  return { kind: 'server-error' };
+};
+
+const roleCodes = (name: string) => [...ROLES.find((r) => r.name === name && r.is_system)!.permission_codes];
+
+beforeEach(() => {
+  v.recorded = [];
+  v.answer = defaultAnswer;
+  v.codes = roleCodes('viewer');
+});
+afterEach(() => {
+  v.answer = defaultAnswer;
+});
+
+const ops = () => v.recorded.map((r) => r.op);
+const caught = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+async function register(codes: string[], query: Record<string, string> = {}): Promise<ReactElement> {
+  v.codes = codes;
+  const el = await RegisterRoute({ searchParams: Promise.resolve(query) });
+  expect(isValidElement(el)).toBe(true);
+  return el as ReactElement;
+}
+async function returnPage(codes: string[], id = RETURN): Promise<ReactElement> {
+  v.codes = codes;
+  const el = await ReturnRoute({ params: Promise.resolve({ id }) });
+  expect(isValidElement(el)).toBe(true);
+  return el as ReactElement;
+}
+const props = (el: ReactElement) => el.props as Record<string, unknown>;
+
+describe('/sales-returns — the register’s server half (tests 9, 11, 12, 14, 15)', () => {
+  it('9 page 1 of All by default: exactly one ListSalesReturns with no filter, no sort, no limit, no cursor, no q (plant: send creditable=true by default → red)', async () => {
+    const el = await register(roleCodes('viewer'));
+    expect(el.type).toBe(SalesReturnsList);
+    expect(ops()).toEqual(['ListSalesReturns']);
+    expect(v.recorded[0]!.query).toBe('');
+    expect(props(el).initialView).toBe('all');
+  });
+
+  it('9 the addressed view sends its one served filter', async () => {
+    await register(roleCodes('viewer'), { status: 'creditable' });
+    expect(v.recorded[0]!.query).toBe('creditable=true');
+    v.recorded = [];
+    await register(roleCodes('viewer'), { status: 'deducts' });
+    expect(v.recorded[0]!.query).toBe('deducts=true');
+  });
+
+  it('11 the payment view is offered and sent only for a ListInvoices holder; for anyone else the address falls back to All (plant: send it → red)', async () => {
+    const operator = await register(roleCodes('warehouse_operator'), { status: 'blocked' });
+    expect(v.recorded[0]!.query).toBe('');
+    expect(props(operator)).toMatchObject({ initialView: 'all', canSeePaymentBlock: false });
+    v.recorded = [];
+    const finance = await register(roleCodes('finance'), { status: 'blocked' });
+    expect(v.recorded[0]!.query).toBe('credit_blocked_by_payment=true');
+    expect(props(finance)).toMatchObject({ initialView: 'blocked', canSeePaymentBlock: true });
+  });
+
+  it('12 / 14 links per seat: return number for RETURN_GATES, shipment for SHIPMENT_GATES (plain for finance), Go to shipments for ListFulfilments holders (plants: link always → red for finance)', async () => {
+    expect(props(await register(roleCodes('finance')))).toMatchObject({ canOpenReturn: true, canOpenShipment: false, canListShipments: false });
+    expect(props(await register(roleCodes('warehouse_operator')))).toMatchObject({ canOpenReturn: true, canOpenShipment: true, canListShipments: true });
+    expect(props(await register(roleCodes('owner')))).toMatchObject({ canOpenReturn: true, canOpenShipment: true, canListShipments: true });
+  });
+
+  it('15 without ListSalesReturns → ST-4b naming View sales returns, nothing read; 401 → the session-ended notice with its view; 403 → ST-4b (plants: each branch swapped → red)', async () => {
+    const denied = await register(['inventory_item.view']);
+    expect(denied.type).toBe(ReturnsDenied);
+    expect(ops()).toEqual([]);
+    v.answer = () => ({ kind: 'session-ended' });
+    const e = await caught(register(roleCodes('viewer'), { status: 'creditable' }));
+    expect(e).toBeInstanceOf(Redirected);
+    expect((e as Redirected).to).toContain(encodeURIComponent('/sales-returns?status=creditable'));
+    v.answer = () => ({ kind: 'forbidden' });
+    expect((await register(roleCodes('viewer'))).type).toBe(ReturnsDenied);
+  });
+
+  it('the props carry no role name and exactly the register’s booleans', async () => {
+    const el = await register(roleCodes('owner'));
+    expect(Object.keys(props(el)).sort()).toEqual(['canListShipments', 'canOpenReturn', 'canOpenShipment', 'canSeePaymentBlock', 'initial', 'initialView']);
+  });
+});
+
+describe('/sales-returns/[id] — the return page’s server half (tests 17–20)', () => {
+  it('17 a missing GetSalesReturn → ST-4b naming it, before isRecordId and before any read (plant: read first → red)', async () => {
+    const el = await returnPage(['inventory_item.view'], 'not-a-record-id');
+    expect(el.type).toBe(ReturnsDenied);
+    expect(props(el).operation).toBe('GetSalesReturn');
+    expect(ops()).toEqual([]);
+  });
+
+  it('17 a non-record id → ST-5 without a read; a 404 → ST-5; a 401 → the session-ended notice returning to the page; a 403 → ST-4b; other failures throw', async () => {
+    expect(await caught(returnPage(roleCodes('viewer'), 'nope'))).toBeInstanceOf(NotFoundThrown);
+    expect(ops()).toEqual([]);
+    v.answer = () => ({ kind: 'not-found' });
+    expect(await caught(returnPage(roleCodes('viewer')))).toBeInstanceOf(NotFoundThrown);
+    v.answer = () => ({ kind: 'session-ended' });
+    const e = await caught(returnPage(roleCodes('viewer')));
+    expect(e).toBeInstanceOf(Redirected);
+    expect((e as Redirected).to).toContain(encodeURIComponent(`/sales-returns/${RETURN}`));
+    v.answer = () => ({ kind: 'forbidden' });
+    expect((await returnPage(roleCodes('viewer'))).type).toBe(ReturnsDenied);
+    v.answer = () => ({ kind: 'server-error' });
+    const err = await caught(returnPage(roleCodes('viewer')));
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(NotFoundThrown);
+  });
+
+  it('18 the stamp invoice is a link only for INVOICE_GATES holders: plain for the warehouse operator (plant: link for the operator → red)', async () => {
+    expect(props(await returnPage(roleCodes('warehouse_operator')))).toMatchObject({ canOpenInvoice: false, canOpenShipment: true });
+    expect(props(await returnPage(roleCodes('finance')))).toMatchObject({ canOpenInvoice: true, canOpenShipment: false });
+  });
+
+  it('19 a GetItem holder reads one GetItem per DISTINCT item after the return (plant: read per line → red); finance reads none and gets null units', async () => {
+    const el = await returnPage(roleCodes('viewer'));
+    expect(el.type).toBe(ReturnPage);
+    // Credit family F-3c moved this pin: a ListCreditNotes holder (both seats here) also reads the Credit notes section's first
+    // page (R-7), in parallel with the units. It is issued after the first UNIT_READS_IN_FLIGHT GetItem requests are issued (not
+    // after they finish); this order holds because the fixture has 2 distinct items, within the in-flight bound.
+    expect(ops()).toEqual(['GetSalesReturn', 'GetItem', 'GetItem', 'ListCreditNotes']);
+    expect(props(el).units).toEqual({ kind: 'ok', units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } });
+    v.recorded = [];
+    const fin = await returnPage(roleCodes('finance'));
+    expect(ops()).toEqual(['GetSalesReturn', 'ListCreditNotes']);
+    expect(props(fin)).toMatchObject({ canReadUnits: false, units: { kind: 'ok', units: null } });
+  });
+
+  it('20 a units read failure stays in the lines part (the facts still render); a 401 there → the session-ended notice (plant: throw → red)', async () => {
+    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'server-error' } : defaultAnswer(op, p));
+    const el = await returnPage(roleCodes('viewer'));
+    expect(el.type).toBe(ReturnPage);
+    expect(props(el).units).toEqual({ kind: 'server-error' });
+    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'session-ended' } : defaultAnswer(op, p));
+    expect(await caught(returnPage(roleCodes('viewer')))).toBeInstanceOf(Redirected);
+  });
+
+  it('the title is the return number for a gate holder, the register heading otherwise', async () => {
+    v.codes = roleCodes('viewer');
+    expect(await generateMetadata({ params: Promise.resolve({ id: RETURN }) })).toEqual({ title: 'RET-000001' });
+    v.codes = ['inventory_item.view'];
+    expect(await generateMetadata({ params: Promise.resolve({ id: RETURN }) })).toEqual({ title: 'Returns' });
+  });
+});
+
+describe('test 6 — the per-seat matrix (D-15, F-3a columns), from the roles fixture', () => {
+  // Nav Returns and the return page for every default seat that holds sales_return.view; finance gets no shipment link and no
+  // quantities; the warehouse operator gets no invoice link and no payment view. (Plant: give finance a shipment link on the
+  // return page → red; show the Invoice paid first view to warehouse_operator → red.)
+  const SEATS = ['owner', 'admin', 'warehouse_operator', 'sales_rep', 'finance', 'viewer'] as const;
+  it.each(SEATS)('%s', async (name) => {
+    const codes = roleCodes(name);
+    expect(codes).toContain('sales_return.view');
+    const reg = props(await register(codes));
+    expect(reg.canOpenReturn).toBe(true);
+    expect(reg.canSeePaymentBlock).toBe(name !== 'warehouse_operator');
+    const page = props(await returnPage(codes));
+    expect(page.canOpenShipment).toBe(name !== 'finance');
+    expect(page.canReadUnits).toBe(name !== 'finance');
+    expect(page.canOpenInvoice).toBe(name !== 'warehouse_operator');
+  });
+});
+
+// Credit family F-3d (FP-12, R-6): Issue credit note renders only for IssueCreditNote AND ListInvoices (the invoice.view proxy:
+// the body needs the served `quantity_creditable`). Per default seat, written out, never derived. Plant: drop the IssueCreditNote
+// half → red. Every default seat holding credit_note.issue also holds invoice.view, so the ListInvoices half has no default-seat
+// witness; the composed-seat case below is its witness (FP-12's plant; build/f3d-role-confirm.md D-6).
+describe('F-3d — canIssueCredit per default seat', () => {
+  const WANT: Readonly<Record<string, boolean>> = { owner: true, admin: false, warehouse_operator: false, sales_rep: false, finance: true, viewer: false };
+  it.each(Object.keys(WANT))('%s', async (name) => {
+    expect(props(await returnPage(roleCodes(name))).canIssueCredit).toBe(WANT[name]);
+  });
+
+  // FP-12's ListInvoices half (D-6): no default seat witnesses it (every credit_note.issue seat holds invoice.view), so a composed
+  // seat does. Plant: drop `&& viewerMay('ListInvoices', codes)` in sales-returns/[id]/page.tsx → red.
+  it('a composed seat: credit_note.issue + sales_return.view without invoice.view → false; with invoice.view → true', async () => {
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue'])).canIssueCredit).toBe(false);
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue', 'invoice.view'])).canIssueCredit).toBe(true);
+  });
+});

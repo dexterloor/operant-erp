@@ -20,6 +20,12 @@ export const NOT_APPROVED = 'Not approved';
 export const NOT_RECORDED = 'Not recorded';
 /** Sales S-1b: Ship refused (s1b-ux-copy.md key 31; the heading rule: Ship → Not shipped). */
 export const NOT_SHIPPED = 'Not shipped';
+/** Invoices F-2b: Issue invoice refused (f2-ux-copy.md key 86; the heading rule: Issue → Not issued). */
+export const NOT_ISSUED = 'Not issued';
+/** Invoices F-2c: Reverse payment refused (f2-ux-copy.md key 86; the heading rule: Reverse → Not reversed). Record payment reuses NOT_RECORDED. */
+export const NOT_REVERSED = 'Not reversed';
+/** Invoices F-2d: Void invoice refused (f2-ux-copy.md key 86; the heading rule: Void → Not voided). */
+export const NOT_VOIDED = 'Not voided';
 
 /**
  * b4-owed-copy.md Rev 2 R1-1; the B-3a fallback phrasing, F16, confirmed by ux-confirm-b4.md: where the client cannot know whether the

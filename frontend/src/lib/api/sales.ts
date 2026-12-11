@@ -1,6 +1,7 @@
 // Hand-mirrored from the served schemas `PickQueueEntryCollection.items[]` (ListPickQueueEntries), `PickList`
-// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment), and from S-2 `SalesOrder` and
-// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
+// (GetPickList), `Fulfilment` and `Fulfilment.CreateFulfilmentInput` (CreateFulfilment; from Shipments F-1a also
+// GetFulfilment, and `FulfilmentCollection` for ListFulfilments), and from S-2 `SalesOrder` and
+// `SalesOrderLine` (ListSalesOrders, GetSalesOrder, ListSalesOrderLines), and from S-3 `SalesOrder.CreateSalesOrderInput` (CreateSalesOrder), and from S-4a `SalesOrder.UpdateSalesOrderInput.jsonMergePatch` (UpdateSalesOrder), and from Invoices F-2a `Invoice` (GetInvoice; ListInvoices' item), `InvoiceCollection` (ListInvoices) and `InvoiceLineCollection` with its item (ListInvoiceLines), in `contracts/openapi.json`. Checked both ways by C-1 (`test/contract/wireParity.test.ts`; names only).
 // This file imports nothing (b4-architecture.md Revision 14 R14-1; A-18). Wire field names stay snake_case, as served.
 // Sales S-1a reads the pick queue and one order's pick list; S-1b ships from the pick list. No money is served on any of
 // them (R14-4, PC-9). Sales S-2 reads the orders and their lines, which DO carry money (a total, a unit price), rendered
@@ -84,17 +85,42 @@ export interface CreateFulfilmentInput {
   shipped_at?: string | null;
 }
 
+/** `Fulfilment.sales_order`: the order a shipment was made against, by id and number. */
+export interface FulfilmentOrderReference {
+  id: string;
+  order_number: string;
+}
+
+/** `Fulfilment.lines[]`: one row of a shipment, one per order line and location. `quantity` is a decimal string (QR-1). */
+export interface FulfilmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  storage_location: { id: string; code: string };
+}
+
 /**
- * `CreateFulfilment`'s 201 (`Fulfilment`), top level. Mirrored for the parity check only: the Ship action keeps
- * `fulfilment_number` and drops the rest (SEC s1b F-3), so the nested shapes are not typed here.
+ * A shipment (`Fulfilment`): `CreateFulfilment`'s 201, `GetFulfilment`, and the item of `ListFulfilments`. Shipments F-1a types
+ * its members for the register and the shipment page; the Ship action still keeps `fulfilment_number` alone and drops the
+ * rest (SEC s1b F-3, held by `ship-sec.test.ts`'s own text). No money and no unit are served on it.
  */
 export interface Fulfilment {
   id: string;
   fulfilment_number: string;
   shipped_at: string;
-  sales_order: unknown;
-  shipped_by: unknown;
-  lines: unknown[];
+  sales_order: FulfilmentOrderReference;
+  /** Who recorded the shipment; never null (unlike a goods receipt's `received_by`). */
+  shipped_by: SalesActorReference;
+  lines: FulfilmentLine[];
+}
+
+/** `ListFulfilments`' answer: one page of shipments. */
+export interface FulfilmentCollection {
+  items: Fulfilment[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
 }
 
 /**
@@ -326,3 +352,354 @@ export const SALES_ORDER_RESTORE_REFUSAL = {
   lineKeyHeld: 'sales_order.line_retry_key_is_held_by_another_order',
   lineNumberTaken: 'sales_order.line_number_is_taken_on_this_order',
 } as const;
+
+// ---- Invoices F-2a: the invoices register and the read-only invoice page (f2-fe-lead-design.md D-14) ----
+
+/** `Invoice.fulfilment`: the shipment an invoice bills, by id and number. */
+export interface InvoiceShipmentReference {
+  id: string;
+  fulfilment_number: string;
+}
+
+/**
+ * An invoice (`Invoice`): `GetInvoice` and the item of `ListInvoices`. Amounts are decimal strings in `currency_code`, never
+ * computed on the client; `status` is served as a free string (`issued`, `overdue`, `paid`, `void` today), read only through
+ * `invoiceStatusKey()`. `paid_at` and `paid_by` are null until a payment is recorded. No sales order and no issuer are served.
+ */
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  status: string;
+  total_amount: string;
+  currency_code: string;
+  issued_at: string;
+  due_at: string;
+  paid_at: string | null;
+  /** Who recorded the payment, or null while unpaid. */
+  paid_by: SalesActorReference | null;
+  fulfilment: InvoiceShipmentReference;
+  customer: SalesCustomerReference;
+  amount_credited: string;
+  amount_due: string;
+  credited_in_full: boolean;
+}
+
+/** `ListInvoices`' answer: one page of invoices. */
+export interface InvoiceCollection {
+  items: Invoice[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+/** `InvoiceLine.fulfilment_line`: the shipment line billed, with its order line, item and shipped quantity. */
+export interface InvoiceShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+}
+
+/**
+ * One invoice line (`InvoiceLineCollection.items[]`, ListInvoiceLines). Quantities and amounts are decimal strings; no unit is
+ * served (BK-54), so a quantity is shown only beside the item's unit from `GetItem` (D-5).
+ */
+export interface InvoiceLine {
+  id: string;
+  fulfilment_line: InvoiceShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity_billed: string;
+  unit_price: string;
+  amount_billed: string;
+  quantity_credited: string;
+  amount_credited: string;
+}
+
+/** `ListInvoiceLines`' answer: every line of one invoice (bounded: the cursors are always null). */
+export interface InvoiceLineCollection {
+  items: InvoiceLine[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+// ---- Invoices F-2b: Issue invoice on the shipment page (f2-fe-lead-design.md D-6 as replaced by Revision 1 R-3 and FA-1) ----
+
+/**
+ * `IssueInvoice`'s 409 rules (backend `InvoiceIssuer.php`), the codes the Issue action maps by rule (Revision 1 H-3): four to
+ * the page's own sentences, two (the numbering refusals) rendered as served, and the already-invoiced refusal, whose number
+ * the page takes from its own re-read and never from the served text (R-14). The platform's contention rule is compared
+ * through `PLATFORM_REFUSAL`. Any other refusal says nothing of its own.
+ */
+export const INVOICE_ISSUE_REFUSAL = {
+  alreadyInvoiced: 'invoice.fulfilment_is_not_already_invoiced',
+  termsUnusable: 'invoice.payment_terms_are_usable',
+  nothingToBill: 'invoice.fulfilment_has_something_to_bill',
+  negativeTotal: 'invoice.total_is_not_negative',
+  totalTooLarge: 'invoice.total_fits',
+  numbersExhausted: 'invoice.number_series_is_exhausted',
+  numberRace: 'invoice.invoice_number_is_unique_per_workspace',
+} as const;
+
+// ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by
+// Revision 1 R-3, D-11, D-12, FA-2) ----
+
+/**
+ * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Both members are served and optional. Record payment never sends `paid_at`
+ * (D-12: the server records the payment at its own time, so no date field and no zone). It sends `{}` exactly unless the payer
+ * ticked the pay-past box (Credit family F-3e, D-14): then exactly `{acknowledged_return_ids: [...every listed id]}`.
+ */
+export interface PayInvoiceInput {
+  paid_at?: string | null;
+  acknowledged_return_ids?: string[] | null;
+}
+
+/** `ReverseInvoicePayment`'s body (`Invoice.ReverseInvoicePaymentInput`): the reason, required, sent exactly as typed. */
+export interface ReverseInvoicePaymentInput {
+  reason: string;
+}
+
+/**
+ * The rules Record payment and Reverse payment compare, by code, never by text, in `lib/sales/wired.ts` (`invoicePay`,
+ * `invoiceReverse`; backend `InvoicePayment.php`, `InvoicePaymentReversal.php`, `Invoice::assertPayable()` /
+ * `reversePayment()`). `illegalTransition` is the status guard (`IllegalTransition::RULE` under the `invoice` prefix): after it
+ * the action re-reads `GetInvoice` and the reading decides what is said. The other four are said in UX's words, never the
+ * served text (Revision 1 H-3; the uncredited-return detail carries return ids and an API field name). `errorReturn` is
+ * reachable from F-3e (a ticked list holding a return recorded in error): UX's `waitingError` naming the one such listed
+ * return, else its served sentence. `paidAfterIssue` (and a 422 `in_the_future`) stay unreachable: no date is ever sent.
+ */
+export const INVOICE_PAYMENT_REFUSAL = {
+  illegalTransition: 'invoice.status_transition_is_legal',
+  hasAnAmountDue: 'invoice.has_an_amount_due',
+  uncreditedReturn: 'invoice.has_no_uncredited_return',
+  errorReturn: 'invoice.error_return_cannot_be_acknowledged',
+  paidAfterIssue: 'invoice.paid_after_issue',
+  notTheRecorder: 'invoice.reverser_is_not_the_recorder',
+} as const;
+
+// ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; FA-2) ----
+
+/**
+ * `VoidInvoice`'s body (served `Invoice.VoidInvoiceInput`; `reason` required, no length served — SEC's cap is owed). The
+ * dialog sends `{ reason }` exactly as typed, and only when it is not blank (the server trims and refuses a blank one with a
+ * 422 at `/reason`, `InvoiceVoiding.php` step 4). No Idempotency-Key: a repeat is refused by the status guard.
+ */
+export interface VoidInvoiceInput {
+  reason: string;
+}
+
+/**
+ * `VoidInvoice`'s 409 rules (backend `InvoiceVoiding.php`), compared by code, never by text, in `lib/sales/wired.ts`
+ * (`invoiceVoid`): `illegalTransition` is the status guard (`Invoice::void()`, the platform's `status_transition_is_legal`
+ * with the table prefix), after which the cut re-reads and the reading decides what is said; `credited` is V2-R-17 (any
+ * credit note); `paymentReversed` is B′ (a payment was ever reversed and the caller has no owner marker). The served
+ * sentences are never shown (UX key 85: the page's own words, by rule).
+ */
+export const INVOICE_VOID_REFUSAL = {
+  illegalTransition: 'invoice.status_transition_is_legal',
+  credited: 'invoice.is_not_credited',
+  paymentReversed: 'invoice.is_not_payment_reversed',
+} as const;
+
+// ---- Credit family F-3c: the credit-note register, the read-only credit-note page and the credit-note sections on the return
+// and invoice pages (f3-fe-lead-design.md D-11, D-12, D-13, D-16). Amounts and quantities stay decimal strings; the client does
+// no arithmetic. Amounts render only through `renderMoney`, on credit-note and invoice surfaces (R17-2).
+
+/** One credit-note line's shipment line (`CreditNote.lines[].fulfilment_line`): the shipped line it credits, as shipped. */
+export interface CreditNoteShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+}
+
+/**
+ * One credit-note line (`CreditNote.lines[]`). `quantity` is what this line credits; `amount` is money in the note's currency.
+ * `return_decisions` is served for an adjustment's lines and never rendered (F3-R1), so it is optional and opaque here.
+ */
+export interface CreditNoteLine {
+  id: string;
+  fulfilment_line: CreditNoteShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  amount: string;
+  /** The item's current unit code, served on every credit-note line beside the item reference (BK-57). */
+  unit_of_measure_code: string;
+  return_decisions?: unknown[];
+}
+
+/**
+ * A credit note (`CreditNote`): `GetCreditNote` and the item of `ListCreditNotes`, both gated on `invoice.view`. `reason` is a
+ * free served string, read only through `creditReasonKey()`. `sales_return` is null for a credit made without a return.
+ */
+export interface CreditNote {
+  id: string;
+  credit_note_number: string;
+  reason: string;
+  invoice: { id: string; invoice_number: string };
+  sales_return: { id: string; sales_return_number: string } | null;
+  currency_code: string;
+  total_amount: string;
+  issued_at: string;
+  issued_by: SalesActorReference;
+  lines: CreditNoteLine[];
+}
+
+/** One line of `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput.lines[]`): a shipped line and the quantity credited on it. */
+export interface IssueCreditNoteLineInput {
+  fulfilment_line_id: string;
+  quantity: string;
+}
+
+/**
+ * `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput`), sent from F-3d to `/invoices/{credit_target.id}/credit-notes`:
+ * the one reason the web app sends (`goods_returned`), the return, and each line whose served `quantity_creditable` is not
+ * `0.000000`, with that quantity as served (FP-2; never computed).
+ */
+export interface IssueCreditNoteInput {
+  reason: 'goods_returned';
+  sales_return_id: string;
+  lines: IssueCreditNoteLineInput[];
+}
+
+/**
+ * The `IssueCreditNote` refusal rules the return page branches on (f3-ux-copy.md key 100 with R1-1 and RF-3; F-3d). Chosen by
+ * rule, never by the served text. Only `numbersExhausted`, `numberRace` and contention render as served; the rest take the
+ * page's own words (unit-less quantities, a 0-based line index, a remedy that pushes toward the final route: §4.2).
+ */
+export const CREDIT_NOTE_ISSUE_REFUSAL = {
+  notPaid: 'invoice.is_not_paid',
+  notVoid: 'invoice.is_not_void',
+  againstThisInvoice: 'credit_note.return_is_against_this_invoice',
+  withinReturned: 'credit_note.quantity_within_returned',
+  withinBilled: 'credit_note.quantity_within_billed',
+  lineIsCreditable: 'credit_note.line_is_creditable',
+  amountIsPositive: 'credit_note.amount_is_positive',
+  decisionOwed: 'credit_note.adjustment_decision_owed',
+  numbersExhausted: 'credit_note.number_series_is_exhausted',
+  numberRace: 'credit_note.credit_note_number_is_unique_per_workspace',
+} as const;
+
+/** `ListCreditNotes`' answer: one page of credit notes. */
+export interface CreditNoteCollection {
+  items: CreditNote[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+// ---- Credit family F-3a: the returns register, the read-only return page and the shipment page's Returns section
+// (f3-fe-lead-design.md D-16). Quantities stay decimal strings; the client does no decimal arithmetic.
+
+/**
+ * One return line's shipment line (`SalesReturn.lines[].fulfilment_line`): the shipped line it brings back, with its order
+ * line, item and the bin it was picked from.
+ */
+export interface SalesReturnShipmentLine {
+  id: string;
+  sales_order_line: { id: string; line_number: number };
+  inventory_item: { id: string; sku: string; name: string };
+  storage_location: { id: string; code: string };
+}
+
+/**
+ * One return line (`SalesReturn.lines[]`). `quantity_creditable`, `quantity_covered_by_adjustment` and `adjustment_decisions`
+ * are served to `invoice.view` holders only, so they are optional here; no page renders the last two (F3-R1).
+ */
+export interface SalesReturnLine {
+  id: string;
+  fulfilment_line: SalesReturnShipmentLine;
+  inventory_item: { id: string; sku: string; name: string };
+  quantity: string;
+  storage_location: { id: string; code: string };
+  quantity_credited: string;
+  /**
+   * The item's current unit code, served on every return line beside the item reference (BK-57; required on the wire).
+   * `isSalesReturn` nevertheless admits its absence so Issue's defensive `unit-missing` arm is reachable (FP-5, F-3d D-5):
+   * any reader must test `typeof l.unit_of_measure_code === 'string'` before rendering it, as `issueState` does.
+   */
+  unit_of_measure_code: string;
+  /**
+   * What `IssueCreditNote` takes for this line now, served to `invoice.view` holders only (BK-58): a scale-6 decimal string,
+   * `0.000000` when the line credits nothing now. Sent as served, never computed (FP-2).
+   */
+  quantity_creditable?: string;
+  quantity_covered_by_adjustment?: string;
+  adjustment_decisions?: unknown[];
+}
+
+/**
+ * A sales return (`SalesReturn`): `GetSalesReturn` and the item of `ListSalesReturns`. `reason` is a free served string, read
+ * only through `returnReasonKey()`. `invoice` is the stamp (null until invoiced); `credit_target` is non-null exactly when the
+ * return is creditable now. `credit_blocked_by_payment` and `adjustment_decision_owed` are served to `invoice.view` holders
+ * only, so they are optional; the credit state is read only through `returnCreditKey()`.
+ */
+export interface SalesReturn {
+  id: string;
+  sales_return_number: string;
+  reason: string;
+  returned_at: string;
+  fulfilment: { id: string; fulfilment_number: string };
+  invoice: { id: string; invoice_number: string } | null;
+  credit_target: { id: string; invoice_number: string } | null;
+  deducts: boolean;
+  credit_blocked_by_payment?: boolean;
+  adjustment_decision_owed?: boolean;
+  recorded_by: SalesActorReference;
+  created_at: string;
+  lines: SalesReturnLine[];
+}
+
+/** `ListSalesReturns`' answer: one page of returns. */
+export interface SalesReturnCollection {
+  items: SalesReturn[];
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  tenant_has_rows: boolean;
+}
+
+/** One line of `CreateSalesReturn`'s body (`SalesReturn.CreateSalesReturnInput.lines[]`); sent from F-3b. */
+export interface CreateSalesReturnLineInput {
+  fulfilment_line_id: string;
+  quantity: string;
+  storage_location_id?: string | null;
+}
+
+/** `CreateSalesReturn`'s body (`SalesReturn.CreateSalesReturnInput`); sent from F-3b. */
+export interface CreateSalesReturnInput {
+  reason: string;
+  returned_at?: string | null;
+  lines: CreateSalesReturnLineInput[];
+}
+
+/**
+ * The `CreateSalesReturn` refusal rules the Record return page branches on (f3-ux-copy.md key 96 with FC-3; F-3b). Chosen by
+ * rule, never by the served text. `errorReturnsToOrigin` and `quantityWithinShipped` are said in the page's own words (their
+ * served sentences carry a 0-based line index or unit-less quantities); `recordedInErrorInvoiced` in the page's words too.
+ * The rest in `SALES_RETURN_SERVED_RULES` render as served.
+ */
+export const SALES_RETURN_REFUSAL = {
+  quantityWithinShipped: 'sales_return.quantity_within_shipped',
+  recordedInErrorInvoiced: 'sales_return.recorded_in_error_before_invoice',
+  errorReturnsToOrigin: 'sales_return.error_returns_to_its_bin',
+  originBinIsLive: 'sales_return.origin_bin_is_live',
+  warehouseIsLive: 'warehouse.is_live',
+  onHandFits: 'stock_level.on_hand_fits',
+  numbersExhausted: 'sales_return.number_series_is_exhausted',
+  numberRace: 'sales_return.sales_return_number_is_unique_per_workspace',
+  /** A 422 code on `/lines/n/quantity`, not a 409 rule: the summed quantity is larger than a stock level can hold. */
+  returnedQuantityFits: 'stock_level.returned_quantity_fits',
+} as const;
+
+/** F-3b (b4-architecture.md R17-1 / R17-3 (d), AC-4): a warehouse as the Record return page's bin walk reads it (`Warehouse`, narrowed). */
+export interface ReturnWarehouse {
+  id: string;
+  name: string;
+}
+
+/** F-3b (AC-4): a location the Record return page offers (`StorageLocation`, narrowed to its id, code and kind). */
+export interface ReturnBin {
+  id: string;
+  code: string;
+  kind: string;
+}

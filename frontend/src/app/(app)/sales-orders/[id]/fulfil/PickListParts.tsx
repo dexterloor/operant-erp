@@ -1,8 +1,8 @@
 'use client';
 
 import type { Ref } from 'react';
+import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
-import { unitSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
 import type { ItemUnits } from '@/lib/sales/load';
@@ -15,14 +15,9 @@ import listStyles from '../../../Lists.module.css';
 // unit join, SEC C-2a): the code shown and hidden from assistive technology, its spoken word read instead. Nothing
 // is computed.
 
-/** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word. */
+/** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word (R15-4). */
 export function Qty({ served, unit }: { served: string; unit: string }) {
-  return (
-    <>
-      {renderQuantity(served)} <span aria-hidden="true">{unit}</span>
-      <span className="visually-hidden">{unitSpoken(unit)}</span>
-    </>
-  );
+  return <SpokenQuantity served={served} unit={unit} />;
 }
 
 /** The line item's unit code (the page's map holds every item it shows; the Ship page treats a miss as a failed re-read). */

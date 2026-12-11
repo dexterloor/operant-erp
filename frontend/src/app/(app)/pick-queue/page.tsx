@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { PICK_QUEUE } from '@/copy/sales';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
+import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { addressedWarehouse, loadPickQueue, loadWarehouseLinks } from '@/lib/sales/load';
 import { FULFIL_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
@@ -15,7 +16,8 @@ import { PickQueueDenied } from './PickQueueStates';
 // (`?warehouse_id=`, R10-4 in R11-2's shape): malformed, empty or repeated → no read is sent and the unknown-warehouse
 // state shows. The server reads the first page (no search, no cursor), plus the warehouse links only for a viewer who
 // may (`ListWarehouses`), and nothing else: the ST-2c empty state comes from the served `tenant_has_rows`. A row links to
-// the fulfil page only for a viewer passing `FULFIL_GATES`, computed here. 401 → the session-ended notice; 403 → ST-4b.
+// the fulfil page only for a viewer passing `FULFIL_GATES`, computed here. Shipments F-1a: the unfiltered empty state offers
+// View shipments only when `/fulfilments` is built and the viewer may use `ListFulfilments` (a boolean; no read). 401 → the session-ended notice; 403 → ST-4b.
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: PICK_QUEUE.heading };
@@ -40,5 +42,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     if (w.kind === 'ok') links = w.warehouses;
   }
   const rowLinks = FULFIL_GATES.every((operation) => viewerMay(operation, codes));
-  return <PickQueueList key={warehouseId ?? 'all'} initial={first} warehouseId={warehouseId ?? null} links={links} rowLinks={rowLinks} />;
+  const canViewShipments = BUILT_PAGE_HREFS.includes('/fulfilments') && viewerMay('ListFulfilments', codes);
+  return <PickQueueList key={warehouseId ?? 'all'} initial={first} warehouseId={warehouseId ?? null} links={links} rowLinks={rowLinks} canViewShipments={canViewShipments} />;
 }

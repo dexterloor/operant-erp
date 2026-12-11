@@ -113,7 +113,8 @@ describe('320 px menu (MobileNav)', () => {
     await user.click(trigger);
     const dialog = await screen.findByRole('dialog');
     const focusables = within(dialog).getAllByRole('link').concat(within(dialog).getAllByRole('button'));
-    expect(focusables.length).toBe(3);
+    // Credit family F-3c moved this pin: `invoice.view` now shows Invoices and Credit notes (D-3), so 4 focusables.
+    expect(focusables.length).toBe(4);
     for (let i = 0; i < 8; i += 1) {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
@@ -176,7 +177,9 @@ describe('built pages only (b3b-followup C-3, F-1)', () => {
 
   it('codes that open no built page: no navigation landmark in the sidebar or the rail (brand kept), and no menu button', () => {
     // Sales S-2 moved this fixture deliberately: /sales-orders is built, so sales_order.view now opens a page.
-    const codes = ['fulfilment.view', 'invoice.view'];
+    // F-1a moved it again: /fulfilments is built, so fulfilment.view now opens a page; /overview and /invoices are not.
+    // Invoices F-2a (test 7b) moved it again: /invoices is built, so invoice.view now opens a page; /overview is not.
+    const codes = ['forecast.view'];
     const a = render(<Sidebar permissionCodes={codes} currentPath="/" />);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(a.container.querySelector('[aria-hidden="true"]')).not.toBeNull();

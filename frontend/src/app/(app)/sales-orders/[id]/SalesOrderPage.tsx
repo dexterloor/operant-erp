@@ -27,6 +27,7 @@ import { renderMoney } from '@/lib/format/money';
 import type { DeleteResult } from '@/lib/results';
 import type { ItemUnits } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
+import type { ShipmentsLoad } from '@/lib/sales/shipments';
 import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
 import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -37,6 +38,7 @@ import { useCommittedState } from '../../useCommittedState';
 import { CustomerChoiceList } from '../CustomerChoiceList';
 import { SalesOrderDenied, SalesOrderNotFound } from '../SalesOrderStates';
 import { LinesSection } from './LinesSection';
+import { ShipmentsSection } from './ShipmentsSection';
 import styles from './SalesOrder.module.css';
 
 // The order page (sales S-2; s2-ux-copy.md Revision 1 — FINAL §3; b4-architecture.md Revision 14 R14-1, R14-3, R14-5).
@@ -112,6 +114,12 @@ import styles from './SalesOrder.module.css';
 // dropped clears it. Every refusal is final and named here from the cut's re-read (the order number never changes); only
 // contention's served sentence passes. The repeat-press flag (`deleteInterrupted`) is held HERE, captured before the press.
 // Any other close after an answer re-reads the order; a reading that is not a live draft moves focus to the h1.
+//
+// Shipments F-1b (f1-fe-lead-design.md D-6, D-7; f1-ux-copy.md Revision 1 — FINAL key 71; b4-architecture.md Revision 15
+// R15-1): after Lines, the order's Shipments section (`ShipmentsSection`), from the server's first page (`shipments`, read only
+// for a live, non-draft order and a ListFulfilments holder). It shows while the committed order is live, not a draft and not
+// deleted here, and only when the server gave it a load, so a draft confirmed on this page shows none until the page is next
+// loaded (F1-R3). Its empty sentence follows the committed status: a Cancel on the page switches it, with no server render.
 
 /** The first page of live customers, no search (every Change reads it afresh). */
 const FIRST_CUSTOMERS: PageRequest = { q: '', cursor: null };
@@ -186,6 +194,16 @@ export interface SalesOrderPageProps {
   canRestore?: boolean;
   /** S-6b: `DELETE_GATES.every(viewerMay)`, decided on the server only; Delete order shows while the committed order is a live draft not deleted here. */
   canDelete?: boolean;
+  /**
+   * Shipments F-1b (UX key 71; D-7): the Shipments section's first page (ListFulfilments with this order's id as its fixed
+   * filter, R10-4), read on the server only when the first reading is live and not a draft and the viewer may use
+   * ListFulfilments (A-20: absent, not fetched, otherwise); else null. Shown while the order on the page is live, not a draft
+   * and not deleted here (the current status; `shipments !== null` stays in the condition, so a draft confirmed on this page
+   * shows no section until the page is next loaded, F1-R3).
+   */
+  shipments?: ShipmentsLoad | null;
+  /** Shipments F-1b: `SHIPMENT_GATES.every(viewerMay)`, decided on the server; each shipment number links to its page only then. */
+  canOpenShipment?: boolean;
 }
 
 interface Shown {
@@ -196,7 +214,7 @@ interface Shown {
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false, canDelete = false }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false, canDelete = false, shipments = null, canOpenShipment = false }: SalesOrderPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -887,6 +905,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           deleted={deletedHere ? null : shown.deleted}
         />
       ) : null}
+      {/* Shipments F-1b (UX key 71): after Lines; its empty sentence follows the committed status. */}
+      {shipments !== null && s !== 'draft' && order.archived_at === null && !deletedHere ? <ShipmentsSection orderId={order.id} orderNumber={order.order_number} initial={shipments} canOpenShipment={canOpenShipment} cancelled={s === 'cancelled'} /> : null}
       {confirming ? <ConfirmSalesOrderDialog order={order} addState={addShown ? addState : 'empty'} run={confirmRun} confirmCode={gateCode('ConfirmSalesOrder')} onConfirmStarted={clear} onClose={(o) => void closeConfirm(o)} fallbackFocusRef={h1} /> : null}
       {deleting ? (
         <DeleteDialog

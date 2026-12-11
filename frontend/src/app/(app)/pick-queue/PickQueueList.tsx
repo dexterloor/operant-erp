@@ -68,15 +68,19 @@ export function PickQueueUnknownWarehouse() {
 
 /**
  * ST-2c's four rows, chosen by the active filters only, never by a second read (SEC C-3c). `q` is the SENT search (R14-2).
- * No filter and no rows: `noneWaiting` (no action in S-1a). Warehouse: `noneWaitingAt` + Show all warehouses. Search:
+ * No filter and no rows: `noneWaiting`, and from Shipments F-1a View shipments when the server said the viewer may open the
+ * shipments register (`canViewShipments`: `/fulfilments` built and `ListFulfilments`; R-4). Warehouse: `noneWaitingAt` + Show all warehouses. Search:
  * `noMatch` + Clear search. Both: `noMatchAt` + Clear filters (back to the unfiltered queue, which opens with an empty box).
  */
 export const emptyFor =
-  (warehouseName: string | null): EmptyState =>
+  (warehouseName: string | null, canViewShipments = false): EmptyState =>
   ({ q, clearSearch }) => {
     const body = q !== '' ? PICK_QUEUE.searchBody(q) : null;
     const withBody = (heading: string, actions: ReactNode) => ({ heading, actions: body !== null ? <><p className={listStyles.emptyBody}>{body}</p>{actions}</> : actions });
-    if (warehouseName === null && q === '') return { heading: PICK_QUEUE.noneWaiting, actions: <p className={listStyles.emptyBody}>{PICK_QUEUE.noneWaitingBody}</p> };
+    if (warehouseName === null && q === '') {
+      const body = <p className={listStyles.emptyBody}>{PICK_QUEUE.noneWaitingBody}</p>;
+      return { heading: PICK_QUEUE.noneWaiting, actions: canViewShipments ? <>{body}<Link href="/fulfilments">{PICK_QUEUE.viewShipments}</Link></> : body };
+    }
     if (warehouseName === null)
       return withBody(
         PICK_QUEUE.noMatch(q),
@@ -88,7 +92,7 @@ export const emptyFor =
     return withBody(PICK_QUEUE.noMatchAt(warehouseName, q), <Link href="/pick-queue">{PICK_QUEUE.clearFilters}</Link>);
   };
 
-export function PickQueueList({ initial, warehouseId, links, rowLinks }: { initial: PickQueueLoad; warehouseId: string | null; links: readonly { id: string; name: string }[] | null; rowLinks: boolean }) {
+export function PickQueueList({ initial, warehouseId, links, rowLinks, canViewShipments = false }: { initial: PickQueueLoad; warehouseId: string | null; links: readonly { id: string; name: string }[] | null; rowLinks: boolean; canViewShipments?: boolean }) {
   const timeZone = useViewerTimeZone();
   // `{warehouse}` (UX key 5, L-2): the filter's name from the links when the viewer may read them, else the shown rows'.
   const [fromRows, setFromRows] = useState<string | null>(initial.kind === 'ok' ? (initial.items[0]?.warehouse.name ?? null) : null);
@@ -109,7 +113,7 @@ export function PickQueueList({ initial, warehouseId, links, rowLinks }: { initi
     searchSent: salesSearchSent,
   };
   const copy = { ...COPY_BASE, shown: (n: number, q: string) => PICK_QUEUE.shown(n, q, filterName) };
-  const empty = emptyFor(filterName);
+  const empty = emptyFor(filterName, canViewShipments);
   const order: Column<PickQueueEntry> = {
     header: PICK_QUEUE.order,
     cell: (o) => {

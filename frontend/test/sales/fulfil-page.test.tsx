@@ -107,13 +107,14 @@ async function fulfil(codes: string[], id = ORDER): Promise<ReactElement> {
 const ops = () => new Set(v.recorded.map((r) => r.op));
 
 describe('T9 — the fulfil gate order: GetPickList, then GetItem, then the id, then the read', () => {
-  it('T9 no GetPickList → ST-4b "View fulfilments and pick lists", nothing read', async () => {
+  it('T9 no GetPickList → ST-4b "View shipments and pick lists", nothing read', async () => {
     const el = await fulfil(['inventory_item.view', 'fulfilment.create']);
     expect(el.type).toBe(FulfilDenied);
     expect((el.props as { operation: string }).operation).toBe('GetPickList');
     expect(v.recorded).toEqual([]);
     render(el);
-    expect(document.body.textContent).toContain('View fulfilments and pick lists');
+    // Shipments F-1a (UX key 75) moved this pin: the permission now reads "View shipments and pick lists".
+    expect(document.body.textContent).toContain('View shipments and pick lists');
   });
 
   it('T9 no GetItem → ST-4b "View items", nothing read', async () => {
@@ -189,10 +190,11 @@ describe('C-2a — only the pick list, the unit map and the back-link booleans r
     expect(units).toEqual({ [ITEM_A]: 'EA', [ITEM_B]: 'BOX' });
     const serialised = JSON.stringify(props);
     for (const dropped of ['supplier', 'holds_stock', 'reorder_point', 'reorder_quantity', 'Acme']) expect(serialised).not.toContain(dropped);
-    // the booleans in S-1a: the order and shipment pages are unbuilt; /fulfilments is unbuilt; the queue needs fulfilment.create
+    // the booleans: PICKER holds no sales_order.view (no order target); the queue needs fulfilment.create. Shipments F-1a
+    // test 36 moved this pin: /fulfilments and /fulfilments/[id] are built, so a fulfilment.view holder gets both targets.
     expect(props.canOrder).toBe(false);
-    expect(props.canShipment).toBe(false);
-    expect(props.canFulfilments).toBe(false);
+    expect(props.canShipment).toBe(true);
+    expect(props.canFulfilments).toBe(true);
     expect(props.canQueue).toBe(false);
     expect(((await fulfil([...PICKER, 'fulfilment.create'])).props as { canQueue: boolean }).canQueue).toBe(true);
     // the order page is on disk from S-2: a viewer passing ORDER_GATES gets the order target (PICKER has no sales_order.view)
@@ -221,6 +223,16 @@ describe('S-2 — the fulfil page offers the order to a viewer who may open it, 
     expect(props.canOrder).toBe(false);
     expect(props.canQueue).toBe(true);
     expect(props.canShip).toBe(true);
+  });
+});
+
+describe('Shipments F-1a tests 36–37 — the fulfil page offers the shipments register to a fulfilment.view holder', () => {
+  it('37 a composed seat with the pick read and ListFulfilments, but neither the order nor the queue, gets "Back to shipments" → /fulfilments', async () => {
+    const el = await fulfil(PICKER);
+    const props = el.props as { canOrder: boolean; canQueue: boolean; canFulfilments: boolean };
+    expect(props).toMatchObject({ canOrder: false, canQueue: false, canFulfilments: true });
+    render(el);
+    expect(screen.getByRole('link', { name: FULFIL.backToFulfilments }).getAttribute('href')).toBe('/fulfilments');
   });
 });
 

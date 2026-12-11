@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { KIND_LABELS } from '@/copy/warehouses';
+import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 import { STOCK_LOCATION_MARKER } from '@/copy/stock';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
 import { PICKABLE_KINDS, stockRowMarker, type Loaded, type LocationFact, type Marker, type MarkerInputs, type WarehouseMarkerInputs } from '@/lib/stock/marker';
@@ -117,6 +117,6 @@ describe('the kind pin and the badge word', () => {
   });
 
   it('the Quarantine badge is the location kind’s label (UX rule 4: one spelling)', () => {
-    expect(STOCK_LOCATION_MARKER.quarantine).toBe(KIND_LABELS.quarantine!.label);
+    expect(STOCK_LOCATION_MARKER.quarantine).toBe(LOCATION_KIND_LABELS.quarantine!.label);
   });
 });

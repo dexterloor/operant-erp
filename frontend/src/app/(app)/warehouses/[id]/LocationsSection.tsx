@@ -12,7 +12,8 @@ import { LocationForm } from '@/components/warehouses/LocationForm';
 import { COULD_NOT_REACH, NOT_RESTORED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { LIST_STATES, PAGE_STATES } from '@/copy/shell';
-import { ADD_LOCATION, DELETE_LOCATION, EDIT_LOCATION, kindLabel, LOCATIONS_SECTION, RESTORE_LOCATION, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
+import { locationKindLabel } from '@/copy/kinds';
+import { ADD_LOCATION, DELETE_LOCATION, EDIT_LOCATION, LOCATIONS_SECTION, RESTORE_LOCATION, WAREHOUSE_FORBIDDEN } from '@/copy/warehouses';
 import type { StorageLocation } from '@/lib/api/warehouses';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type Read, type ReadFailure } from '@/lib/bff/reads';
@@ -134,7 +135,7 @@ interface Notice {
 
 /**
  * The Locations section of the warehouse page (warehouses-ux-copy.md B-5, ST-9b; Revision 7 §2 step 4.4, A-17 section use,
- * A-20, A-21). No search, never in the address. Columns Code · Kind (the label through `KIND_LABELS`, or the value as
+ * A-20, A-21). No search, never in the address. Columns Code · Kind (the label through `LOCATION_KIND_LABELS`, or the value as
  * sent; nothing is decided from a kind). Live rows offer **Edit** (code only); Archived rows offer **Restore location**;
  * an archived warehouse's section offers neither and carries ST-9b's note. **Add location** (§2 step 4.5) is in the live
  * view's header and its empty state, for a `CreateStorageLocation` holder on a live warehouse only. After a dialog or a
@@ -444,7 +445,7 @@ export function LocationsSection({ warehouseId, warehouseCode, initial, warehous
   const columns = (archived: boolean): Column<StorageLocation>[] => {
     const base: Column<StorageLocation>[] = [
       { header: LOCATIONS_SECTION.code, cell: (l) => l.code },
-      { header: LOCATIONS_SECTION.kind, cell: (l) => kindLabel(l.kind) },
+      { header: LOCATIONS_SECTION.kind, cell: (l) => locationKindLabel(l.kind) },
     ];
     if (warehouseArchived) return base;
     if (!archived && (canEdit || canDelete)) {

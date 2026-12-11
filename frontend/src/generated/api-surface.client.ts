@@ -203,6 +203,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  CreateSalesReturn: {
+    method: 'POST',
+    template: '/api/v1/fulfilments/{id}/sales-returns',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.create'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',
@@ -373,6 +383,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.delete'],
     },
   },
+  GetCreditNote: {
+    method: 'GET',
+    template: '/api/v1/credit-notes/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
   GetCustomer: {
     method: 'GET',
     template: '/api/v1/customers/{id}',
@@ -383,6 +403,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['customer.view'],
     },
   },
+  GetFulfilment: {
+    method: 'GET',
+    template: '/api/v1/fulfilments/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.view'],
+    },
+  },
   GetGoodsReceipt: {
     method: 'GET',
     template: '/api/v1/goods-receipts/{id}',
@@ -391,6 +421,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['goods_receipt.view'],
+    },
+  },
+  GetInvoice: {
+    method: 'GET',
+    template: '/api/v1/invoices/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
     },
   },
   GetItem: {
@@ -443,6 +483,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.view'],
     },
   },
+  GetSalesReturn: {
+    method: 'GET',
+    template: '/api/v1/sales-returns/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.view'],
+    },
+  },
   GetStockMovement: {
     method: 'GET',
     template: '/api/v1/stock-movements/{id}',
@@ -483,6 +533,36 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.view'],
     },
   },
+  IssueCreditNote: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/credit-notes',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['credit_note.issue'],
+    },
+  },
+  IssueInvoice: {
+    method: 'POST',
+    template: '/api/v1/fulfilments/{id}/invoices',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.issue'],
+    },
+  },
+  ListCreditNotes: {
+    method: 'GET',
+    template: '/api/v1/credit-notes',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
   ListCustomerAddresses: {
     method: 'GET',
     template: '/api/v1/customers/{id}/addresses',
@@ -513,6 +593,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['customer.view'],
     },
   },
+  ListFulfilments: {
+    method: 'GET',
+    template: '/api/v1/fulfilments',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['fulfilment.view'],
+    },
+  },
   ListGoodsReceipts: {
     method: 'GET',
     template: '/api/v1/goods-receipts',
@@ -521,6 +611,26 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['goods_receipt.view'],
+    },
+  },
+  ListInvoiceLines: {
+    method: 'GET',
+    template: '/api/v1/invoices/{id}/lines',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
+    },
+  },
+  ListInvoices: {
+    method: 'GET',
+    template: '/api/v1/invoices',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.view'],
     },
   },
   ListItems: {
@@ -623,6 +733,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.view'],
     },
   },
+  ListSalesReturns: {
+    method: 'GET',
+    template: '/api/v1/sales-returns',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['sales_return.view'],
+    },
+  },
   ListStockLevels: {
     method: 'GET',
     template: '/api/v1/stock',
@@ -691,6 +811,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['warehouse.view'],
+    },
+  },
+  PayInvoice: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/payment',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.pay'],
     },
   },
   RejectRoleGrantProposal: {
@@ -811,6 +941,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['warehouse.delete'],
+    },
+  },
+  ReverseInvoicePayment: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/payment-reversal',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.pay'],
     },
   },
   RevokeRole: {
@@ -953,6 +1093,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.edit'],
     },
   },
+  VoidInvoice: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/void',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['invoice.void'],
+    },
+  },
 };
 
 /** The resources that can be archived or restored in bulk. */
@@ -1008,6 +1158,15 @@ export const BULK_MAX_IDS: number = 50;
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
+  'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],
+  'CreditNote.IssueCreditNoteInput.lines[]': ['fulfilment_line_id', 'quantity'],
+  'CreditNote.invoice': ['id', 'invoice_number'],
+  'CreditNote.issued_by': ['display_name', 'id'],
+  'CreditNote.lines[]': ['amount', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'return_decisions', 'unit_of_measure_code'],
+  'CreditNote.lines[].fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
+  'CreditNote.sales_return': ['id', 'sales_return_number'],
+  CreditNoteCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Customer: ['archived_at', 'code', 'country_code', 'currency_code', 'id', 'name', 'payment_terms_days'],
   'Customer.CreateCustomerInput': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],
   'Customer.UpdateCustomerInput.jsonMergePatch': ['code', 'country_code', 'currency_code', 'name', 'payment_terms_days'],
@@ -1020,6 +1179,13 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Fulfilment: ['fulfilment_number', 'id', 'lines', 'sales_order', 'shipped_at', 'shipped_by'],
   'Fulfilment.CreateFulfilmentInput': ['lines', 'shipped_at'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['quantity', 'sales_order_line_id', 'storage_location_id'],
+  'Fulfilment.lines[]': ['id', 'inventory_item', 'quantity', 'sales_order_line', 'storage_location'],
+  'Fulfilment.lines[].inventory_item': ['id', 'name', 'sku'],
+  'Fulfilment.lines[].sales_order_line': ['id', 'line_number'],
+  'Fulfilment.lines[].storage_location': ['code', 'id'],
+  'Fulfilment.sales_order': ['id', 'order_number'],
+  'Fulfilment.shipped_by': ['display_name', 'id'],
+  FulfilmentCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   GoodsReceipt: ['id', 'lines', 'purchase_order', 'receipt_number', 'received_at', 'received_by'],
   'GoodsReceipt.CreateGoodsReceiptInput': ['lines', 'received_at'],
   'GoodsReceipt.CreateGoodsReceiptInput.lines[]': ['purchase_order_line_id', 'quantity', 'storage_location_id'],
@@ -1028,6 +1194,20 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'GoodsReceipt.lines[].purchase_order_line': ['id', 'line_number'],
   'GoodsReceipt.lines[].storage_location': ['code', 'id'],
   'GoodsReceipt.purchase_order': ['id', 'order_number'],
+  Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'status', 'total_amount'],
+  'Invoice.PayInvoiceInput': ['acknowledged_return_ids', 'paid_at'],
+  'Invoice.ReverseInvoicePaymentInput': ['reason'],
+  'Invoice.VoidInvoiceInput': ['reason'],
+  'Invoice.customer': ['code', 'id', 'name'],
+  'Invoice.fulfilment': ['fulfilment_number', 'id'],
+  'Invoice.paid_by': ['display_name', 'id'],
+  InvoiceCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  InvoiceLine: ['amount_billed', 'amount_credited', 'fulfilment_line', 'id', 'inventory_item', 'quantity_billed', 'quantity_credited', 'unit_price'],
+  'InvoiceLine.fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
+  'InvoiceLine.fulfilment_line.inventory_item': ['id', 'name', 'sku'],
+  'InvoiceLine.fulfilment_line.sales_order_line': ['id', 'line_number'],
+  'InvoiceLine.inventory_item': ['id', 'name', 'sku'],
+  InvoiceLineCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Item: ['archived_at', 'holds_stock', 'id', 'name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier', 'unit_of_measure_code'],
   'Item.CreateItemInput': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],
   'Item.UpdateItemInput.jsonMergePatch': ['name', 'reorder_point', 'reorder_quantity', 'safety_stock', 'sku', 'supplier_id', 'unit_of_measure_code'],
@@ -1062,6 +1242,17 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
   'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
+  SalesReturn: ['adjustment_decision_owed', 'created_at', 'credit_blocked_by_payment', 'credit_target', 'deducts', 'fulfilment', 'id', 'invoice', 'lines', 'reason', 'recorded_by', 'returned_at', 'sales_return_number'],
+  'SalesReturn.CreateSalesReturnInput': ['lines', 'reason', 'returned_at'],
+  'SalesReturn.CreateSalesReturnInput.lines[]': ['fulfilment_line_id', 'quantity', 'storage_location_id'],
+  'SalesReturn.credit_target': ['id', 'invoice_number'],
+  'SalesReturn.fulfilment': ['fulfilment_number', 'id'],
+  'SalesReturn.invoice': ['id', 'invoice_number'],
+  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_creditable', 'quantity_credited', 'storage_location', 'unit_of_measure_code'],
+  'SalesReturn.lines[].fulfilment_line': ['id', 'inventory_item', 'sales_order_line', 'storage_location'],
+  'SalesReturn.lines[].storage_location': ['code', 'id'],
+  'SalesReturn.recorded_by': ['display_name', 'id'],
+  SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],
@@ -1091,6 +1282,12 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Each served `enum` of a mirrored schema's property, in served order (Revision 7 A-21). */
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  'CreditNote.IssueCreditNoteInput': {
+    reason: ['goods_returned'],
+  },
+  'CreditNote.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   'CustomerAddress.CreateCustomerAddressInput': {
     kind: ['billing', 'shipping'],
   },
@@ -1116,6 +1313,12 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
     status: ['confirmed', 'partially_fulfilled'],
   },
   PurchaseOrderLine: {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'SalesReturn.CreateSalesReturnInput': {
+    reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
+  },
+  'SalesReturn.lines[]': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   SodRowRef: {

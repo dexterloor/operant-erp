@@ -2,8 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import * as SALES from '@/copy/sales';
 import { FULFIL, PICK_QUEUE } from '@/copy/sales';
-import { BUILT_PAGE_HREFS } from '@/lib/routes';
-import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
 
 // Sales S-1a T19 (b4-architecture.md Revision 14 R14-4 "The copy"; sales-plan.md Revision 1c §1c-5): no string producible
 // by any export of `copy/sales.ts` holds a whole-word, case-insensitive `available` (owner ruling R1: on hand, never a
@@ -73,14 +71,12 @@ describe('sales S-1b — the Ship sentences read as written', () => {
   });
 });
 
-// Commit RED L-2: three back-link labels were UX PLACEHOLDERS (`FULFIL.backToOrder`, `.backToFulfilments`, `.backToShipment`),
-// unreachable while their targets are unbuilt. This trips the day a target becomes reachable; the slice that writes the
-// label's final copy removes its line. S-2 wrote `backToOrder`'s FINAL copy (s2-ux-copy.md §4) and built the order page,
-// so its line is gone; the other two stay.
-describe('sales S-1a — the placeholder back-link labels stay unreachable (commit RED L-2)', () => {
-  it('no target of a placeholder label is built yet', () => {
-    expect(BUILT_TARGET_PAGES.shipment, 'UX owes FULFIL.backToShipment before the shipment page is built').toBe(false);
-    expect(BUILT_PAGE_HREFS, 'UX owes FULFIL.backToFulfilments before /fulfilments is built').not.toContain('/fulfilments');
+// Shipments F-1a test 39 (f1-ux-copy.md key 72): the commit RED L-2 placeholder describe is gone — the shipments register and
+// the shipment page are built, and both back-link labels are FINAL. Their words are pinned literally instead.
+describe('Shipments F-1a test 39 — the two shipment back-link labels are final copy', () => {
+  it('Back to shipments · Back to the shipment', () => {
+    expect(FULFIL.backToFulfilments).toBe('Back to shipments');
+    expect(FULFIL.backToShipment).toBe('Back to the shipment');
   });
 });
 
@@ -234,5 +230,94 @@ describe('sales S-6b T-B23 — Delete order reads as UX wrote it, and says nothi
     const all = [...strings(D), D.title('S1'), D.after('S1'), D.afterRestored('S1'), D.interrupted('S1'), D.alreadyDeleted('S1'), D.restoredMeanwhile('S1'), D.noLongerDraftCancellable('S1', 'confirmed'), D.noLongerDraftPartly('S1'), D.noLongerDraft('S1', 'fully shipped'), D.cancelledMeanwhile('S1')];
     expect(all.length).toBeGreaterThanOrEqual(19);
     expect(all.filter(banned)).toEqual([]);
+  });
+});
+
+// Credit family F-3a (f3-ux-copy.md keys 89, 91–94 with R1-1, RF-3, FC-1…FC-5): the words the return surfaces use, pinned word
+// for word, and none says a return is in exactly one view (RECONCILE R-2) or names stock as available.
+describe('Credit family F-3a — the return sentences read as UX wrote them', () => {
+  it('register, page and section sentences', () => {
+    expect(SALES.SALES_RETURNS_LIST.heading).toBe('Returns');
+    expect(SALES.SALES_RETURNS_LIST.shown(1, '', 'All returns')).toBe('1 return shown in All returns.');
+    expect(SALES.SALES_RETURNS_LIST.shown(3, 'RET-1', 'Credit owed')).toBe('3 returns shown in Credit owed. Return number starts with “RET-1”.');
+    expect(SALES.SALES_RETURNS_PAGING.liveRange(2, 'RET-000009', 'RET-000008')).toBe('2 returns shown, newest RET-000009, oldest RET-000008.');
+    expect(SALES.SALES_RETURN_PAGE.noteBlocked).toBe("A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.");
+    expect(SALES.SALES_RETURN_PAGE.noteOwed('INV-000001')).toBe('A credit note is owed for this return, on INV-000001.');
+    expect(SALES.SALES_RETURN_PAGE.noteNone).toBe('No credit note can be issued for this return now.');
+    expect(SALES.SALES_RETURN_PAGE.noteDeducts).toBe("It's set against the shipment's invoice, so it doesn't need a credit note.");
+    expect(SALES.SALES_RETURN_PAGE.decisionOwedReason('RET-000001')).toMatch(/^Before RET-000001 can be credited, someone needs to record/);
+    expect(SALES.RETURNS_FOR_SHIPMENT.liveRange(1, 'RET-000001', 'RET-000001')).toBe('1 return shown, RET-000001.');
+  });
+  it('no return sentence says a return is in exactly one view, or names stock as available', () => {
+    const all = strings({ a: SALES.SALES_RETURNS_LIST, b: SALES.SALES_RETURN_PAGE, c: SALES.RETURNS_FOR_SHIPMENT, d: SALES.SALES_RETURN_CREDIT, e: SALES.SALES_RETURN_REASON, f: SALES.SALES_RETURNS_PAGING });
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((s) => /\bonly (in|one) view\b|\bexactly one\b/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+  });
+});
+
+// Credit family F-3c (f3-ux-copy.md keys 90, 93 R1 `creditNotes*`, 97 R1, 98, 99 R1, 106): the credit-note words, pinned word for
+// word. No sentence says "refund" (key rule §2: credit, never refund), and no amount is baked into a string: the one sentence
+// that carries money takes it already rendered.
+describe('Credit family F-3c — the credit-note sentences read as UX wrote them', () => {
+  it('register, page, the two sections and the reasons', () => {
+    expect(SALES.CREDIT_NOTES_LIST.heading).toBe('Credit notes');
+    expect(SALES.CREDIT_NOTES_LIST.noReturn).toBe('None: no goods came back');
+    expect(SALES.CREDIT_NOTES_LIST.rowLinkName('CN-000002', 'INV-000001')).toBe('CN-000002, crediting INV-000001');
+    expect(SALES.CREDIT_NOTES_LIST.shown(1, '')).toBe('1 credit note shown.');
+    expect(SALES.CREDIT_NOTES_LIST.shown(3, 'CN-1')).toBe('3 credit notes shown. Credit note number starts with “CN-1”.');
+    expect(SALES.CREDIT_NOTES_LIST.noMatch('CN-9')).toBe('No credit note number starts with “CN-9”.');
+    expect(SALES.CREDIT_NOTES_LIST).not.toHaveProperty('noneYetBeforeIssue');
+    expect(SALES.CREDIT_NOTES_LIST.noneYetReturns).toBe('Go to returns');
+    expect(SALES.CREDIT_NOTES_LIST.noneYetPassive).toBe("Credit notes are issued from a return's page.");
+    expect(SALES.CREDIT_NOTES_LIST.noneYet).toBe("No credit notes issued yet. A credit note is issued from a return's page.");
+    expect(SALES.CREDIT_NOTES_PAGING.liveRange(2, 'CN-000009', 'CN-000008')).toBe('2 credit notes shown, newest CN-000009, oldest CN-000008.');
+    expect(SALES.CREDIT_NOTE_PAGE.noReturn).toBe('None: credited without a return');
+    expect(SALES.CREDIT_NOTE_PAGE.noteEffect('20.00 GBP', 'INV-000001')).toBe('It lowers what INV-000001 bills by 20.00 GBP.');
+    expect(SALES.CREDIT_NOTE_PAGE.readOnlyNote).toBe("A credit note can't be changed, deleted or undone.");
+    expect(SALES.CREDIT_NOTE_PAGE.noteAdjustment).toBe('No goods came back for this credit: it was issued without a return, and moved no stock.');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.heading('INV-000001')).toBe('Credit notes for INV-000001');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.empty).toBe('Nothing has been credited on this invoice.');
+    expect(SALES.CREDIT_NOTES_FOR_INVOICE.loadFailed).toBe("This invoice's credit notes couldn't be loaded.");
+    expect(SALES.RETURN_CREDIT_NOTES.heading).toBe('Credit notes for this return');
+    expect(SALES.RETURN_CREDIT_NOTES.empty).toBe('No credit note has been issued for this return.');
+    expect(SALES.RETURN_CREDIT_NOTES.loadFailed).toBe("This return's credit notes couldn't be loaded.");
+    expect(SALES.INVOICE_PAGE.notePartlyCreditedSee).toBe('Its credit notes are listed below.');
+    expect(SALES.INVOICE_PAGE.noteCreditedSee).toBe('Its credit notes are listed below.');
+    expect(SALES.CREDIT_NOTE_REASON).toEqual({ goods_returned: { label: 'Goods returned' }, damaged_goods_kept: { label: 'Received damaged, kept' }, short_shipped: { label: 'Not received' } });
+  });
+  it('no credit-note sentence says refund, or names stock as available', () => {
+    const all = strings({ a: SALES.CREDIT_NOTES_LIST, b: SALES.CREDIT_NOTES_PAGING, c: SALES.CREDIT_NOTE_PAGE, d: SALES.CREDIT_NOTES_FOR_INVOICE, e: SALES.RETURN_CREDIT_NOTES, f: SALES.CREDIT_NOTE_REASON });
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((s) => /\brefund/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+  });
+});
+
+// Credit family F-3d: Issue credit note's sentences, literal (UX key 100 with R1-1, RF-3, FC-2; plant: reword any → red).
+describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => {
+  it('the confirm, the outcomes and the refusals', () => {
+    const I = SALES.ISSUE_CREDIT_NOTE;
+    expect([I.action, I.confirm, I.cancel, I.close]).toEqual(['Issue credit note', 'Issue credit note', 'Go back', 'Close']);
+    expect(I.title('RET-000004')).toBe('Issue a credit note for RET-000004?');
+    expect(I.summaryInvoice('INV-000002')).toBe('Credits: INV-000002');
+    expect(I.body('RET-000004', 'INV-000002')).toBe("It credits INV-000002 for what is still owed on each line that came back on RET-000004, at each order line's price. The amount is worked out when it's issued and shows on the credit note.");
+    expect(I.linePrefix(1, 'SKU-1 — Bolt')).toBe('Order line 1: SKU-1 — Bolt, ');
+    expect(I.bodyFinal).toBe("Once issued, a credit note can't be changed, deleted or undone.");
+    expect(I.issuedArrival('CN-000007', 'INV-000002')).toBe('CN-000007 was issued. It lowers what INV-000002 bills.');
+    expect(I.issuedStayed('CN-000007')).toBe('Credited as CN-000007.');
+    expect(I.issuedMeanwhile('CN-000007')).toBe('CN-000007 now shows for this return, so it has been credited. Nothing more needs pressing.');
+    expect(I.paidNoCredit('INV-000002')).toBe("INV-000002 has been paid, so it can't be credited.");
+    expect(I.changedSinceLoaded('RET-000004')).toBe("RET-000004 changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.");
+    // Commit RED L-2: the remaining shipped members, literal from f3-ux-copy.md key 100 (R1, RF-3, FC-2).
+    expect(I.linesHeading).toBe('What it credits');
+    expect(I.bodyRecord).toBe("The app doesn't tell the customer: let them know yourself.");
+    expect(I.noneYetAfterLoss).toBe("No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.");
+    expect(I.unknownAfterLoss).toBe("We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.");
+    expect(I.nothingToCredit('RET-000004')).toBe('Nothing is left to credit on RET-000004. Reload the page to see where it stands.');
+    expect(I.unitMissing('RET-000004')).toBe("The quantities on RET-000004 can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.");
+    expect(I.goToInvoice('INV-000002')).toBe('Go to INV-000002');
+    expect(I.decisionOwed('RET-000004')).toBe("Some goods on RET-000004 may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.");
+    for (const s of [I.issuedArrival('CN-1', 'INV-1'), I.issuedStayed('CN-1'), I.issuedMeanwhile('CN-1')]) expect(s).not.toMatch(/\d+\.\d|GBP|XTS|£|\$/);
   });
 });

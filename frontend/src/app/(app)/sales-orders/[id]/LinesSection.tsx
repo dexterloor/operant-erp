@@ -11,12 +11,11 @@ import { COULD_NOT_REACH, NOT_ADDED, NOT_DELETED, NOT_RESTORED, NOT_SAVED, REFUS
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { DELETE_SALES_LINE, EDIT_SALES_LINE, RESTORE_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { Button } from '@/components/ui/Button';
-import { unitSpoken } from '@/copy/units';
+import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
-import { renderQuantity } from '@/lib/format/quantity';
 import { loadDeletedSalesOrderLines, loadSalesOrderLinesWithUnits, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
 import type { AddLineState, AddSalesLineAction, SalesLineDeleteAction, SalesLineDeleteResult, SalesLineRestoreAction, SalesLineRestoreResult, SalesLineChange, SaveSalesLineAction } from '@/lib/sales/results';
 import { focusWasLost } from '../../ArchivableList';
@@ -50,15 +49,8 @@ import { ItemChoiceList } from '../ItemChoiceList';
 // lines and their units, the live units as known), Line · Item · Quantity · Unit price · Restore; Restore's outcome is spoken
 // or said above the table under Not restored. `itemNote` shows only while Add, Edit and Delete are all shown.
 
-/** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word. */
-function Qty({ served, unit }: { served: string; unit: string }) {
-  return (
-    <>
-      {renderQuantity(served)} <span aria-hidden="true">{unit}</span>
-      <span className="visually-hidden">{unitSpoken(unit)}</span>
-    </>
-  );
-}
+/** A quantity with its spoken unit (R15-4). */
+const Qty = SpokenQuantity;
 
 export interface LinesSectionProps {
   orderId: string;

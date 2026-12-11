@@ -137,37 +137,28 @@ export const NEW_WAREHOUSE = {
 } as const;
 
 /**
- * A-21: one kind's words. From §2 step 4.5 `optionHelp` shows under the Kind select for the chosen kind and `editHint`
- * in Edit location for the served current kind; `sectionNote` is not rendered (R3-7 "Silent": not decided, step 4.5 D-4).
+ * A-21: one kind's words beyond its label (the labels are family-free, `copy/kinds.ts`, Revision 17 R17-7). From §2 step
+ * 4.5 `optionHelp` shows under the Kind select for the chosen kind and `editHint` in Edit location for the served current
+ * kind; `sectionNote` is not rendered (R3-7 "Silent": not decided, step 4.5 D-4).
  */
-export interface KindCopy {
-  label: string;
+export interface KindHints {
   optionHelp?: string;
   editHint?: string;
   sectionNote?: string;
 }
 
 /**
- * B-5 kind labels, keyed by the served value (`LocationKinds::ALL`). A served value with no entry renders as sent. The
- * keys are held equal to the kinds' list by `test/warehouses/kinds.test.ts` (A-21). Kind-dependent copy is chosen through
- * an entry, never by comparing a kind value in code. The quarantine entry carries B-5's option help, B-6's Edit hint and
- * B-5's under-table note. The parity test holds the keys equal to the served enum (`wireEnum`, §2 step 4.5).
+ * B-5 / B-6 kind hints, keyed by the served value; every key is a served kind (A-21: kind-dependent copy is chosen through an
+ * entry, never by comparing a kind value in code). Only quarantine has words: B-5's option help, B-6's Edit hint and B-5's
+ * under-table note.
  */
-export const KIND_LABELS: Readonly<Record<string, KindCopy>> = {
-  bin: { label: 'Bin' },
-  shelf: { label: 'Shelf' },
-  zone: { label: 'Zone' },
-  staging: { label: 'Staging' },
+export const KIND_HINTS: Readonly<Record<string, KindHints>> = {
   quarantine: {
-    label: 'Quarantine',
     optionHelp: "Stock here is on hold: it's never picked for a shipment.",
     editHint: 'If this location holds stock, only an owner can take it out of quarantine.',
     sectionNote: "Stock in a quarantine location is on hold: it's never picked for a shipment.",
   },
 };
-
-/** The label for a served kind (B-5: a value with no entry renders as sent). */
-export const kindLabel = (kind: string): string => KIND_LABELS[kind]?.label ?? kind;
 
 /** B-5: the Locations section on the warehouse page (§2 steps 4.4, 4.5). */
 export const LOCATIONS_SECTION = {

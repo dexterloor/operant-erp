@@ -1,0 +1,91 @@
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
+import { INVOICE_PAGE, INVOICES_LIST } from '@/copy/sales';
+import { isRecordId } from '@/lib/bff/paths';
+import { serverRead } from '@/lib/bff/server/reads';
+import { viewerMay } from '@/lib/bff/surface';
+import { CREDIT_NOTE_GATES, loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
+import { INVOICE_GATES, loadInvoice, loadInvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import { RETURN_GATES } from '@/lib/sales/returns';
+import { SHIPMENT_GATES } from '@/lib/sales/results';
+import { currentViewer, sessionEndedPath } from '../../currentViewer';
+import { InvoicesDenied } from '../InvoiceStates';
+import { InvoicePage } from './InvoicePage';
+
+// `/invoices/[id]`: one invoice, read-only (Invoices F-2a, f2-fe-lead-design.md D-4, D-5 as revised; UX keys 77, 80). The
+// gates, in order, before `isRecordId` and before any read: INVOICE_GATES — GetInvoice, then ListInvoiceLines (ST-4b naming
+// each one's permission). GetItem is NOT a gate (D-5): a viewer without it opens the page and sees no quantity. Then
+// GetInvoice over the server transport, once per request (shared with the title): 401 → the session-ended notice; 403 →
+// ST-4b; 404 or a non-record id → ST-5; any other failure throws to the error page. Then the lines, and — only for a GetItem
+// holder — each DISTINCT item's unit: 401 → the session-ended notice; any other failure does NOT throw (the facts carry
+// money and stay usable): the lines section shows its own failure with Retry. Only the invoice, the lines reading and four
+// booleans reach the client: `canOpenCustomer` (GetCustomer), `canOpenShipment` (SHIPMENT_GATES), `canReadUnits` (GetItem)
+// and nothing that names a role. Invoices F-2c adds two more booleans, `canPay` (PayInvoice) and `canReverse`
+// (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). No
+// viewer id crosses (R16-5): who recorded a payment is the server's to compare. Invoices F-2d adds `canVoid` (VoidInvoice):
+// Void invoice and `notePaidNoVoid` show only for its holders; the owner rule (B′) is said after the click, never computed here.
+// Credit family F-3c (D-13): the Credit notes section's first page — ListCreditNotes with this invoice's id as its one fixed
+// filter, read in parallel with the lines (both `invoice.view`, so every viewer of this page holds it) — plus
+// `canOpenCreditNote` (CREDIT_NOTE_GATES) and `canOpenReturn` (RETURN_GATES). 401 → the session-ended notice; any other failure
+// crosses as the section's own state, and the facts and actions above stay usable.
+// Credit family F-3e (D-14 as replaced by R-10): two more booleans, `canListReturns` (ListSalesReturns) and `canIssueCredit`
+// (IssueCreditNote). No read here: the Record payment dialog reads the shipment's creditable returns when it opens, for a
+// viewer holding both `canPay` and `canListReturns`, on a pay source status. Still no viewer id crosses (R16-5).
+export const dynamic = 'force-dynamic';
+
+type Params = { params: Promise<{ id: string }> };
+const returnPath = (id: string) => sessionEndedPath(`/invoices/${encodeURIComponent(id)}`);
+
+const invoiceFor = cache(async (id: string) => {
+  const { session } = await currentViewer(returnPath(id));
+  return loadInvoice(serverRead(session), id);
+});
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { id } = await params;
+  const { viewer } = await currentViewer(returnPath(id));
+  const codes = viewer.permissionCodes;
+  if (!isRecordId(id) || !INVOICE_GATES.every((operation) => viewerMay(operation, codes))) return { title: INVOICES_LIST.heading };
+  const i = await invoiceFor(id);
+  return { title: i.kind === 'ok' ? INVOICE_PAGE.title(i.invoice.invoice_number) : INVOICES_LIST.heading };
+}
+
+export default async function Page({ params }: Params) {
+  const { id } = await params;
+  const { session, viewer } = await currentViewer(sessionEndedPath(`/invoices/${encodeURIComponent(id)}`));
+  const back = returnPath(id);
+  const codes = viewer.permissionCodes;
+  const missing = INVOICE_GATES.find((operation) => !viewerMay(operation, codes));
+  if (missing !== undefined) return <InvoicesDenied operation={missing} />;
+  if (!isRecordId(id)) notFound();
+  const first = await invoiceFor(id);
+  if (first.kind === 'session-ended') redirect(back);
+  if (first.kind === 'forbidden') return <InvoicesDenied operation="GetInvoice" />;
+  if (first.kind === 'not-found') notFound();
+  if (first.kind !== 'ok') throw new Error('The invoice could not be read.');
+  const canReadUnits = viewerMay('GetItem', codes);
+  const [lines, creditNotes] = await Promise.all([
+    loadInvoiceLinesWithUnits(serverRead(session), first.invoice.id, canReadUnits),
+    viewerMay('ListCreditNotes', codes) ? loadInvoiceCreditNotes(serverRead(session), first.invoice.id, { q: '', cursor: null }) : Promise.resolve<InvoiceCreditNotesLoad | undefined>(undefined),
+  ]);
+  if (lines.kind === 'session-ended') redirect(back);
+  if (creditNotes?.kind === 'session-ended') redirect(back);
+  return (
+    <InvoicePage
+      invoice={first.invoice}
+      lines={lines}
+      canReadUnits={canReadUnits}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
+      canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
+      canPay={viewerMay('PayInvoice', codes)}
+      canReverse={viewerMay('ReverseInvoicePayment', codes)}
+      canVoid={viewerMay('VoidInvoice', codes)}
+      creditNotes={creditNotes}
+      canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
+      canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
+      canListReturns={viewerMay('ListSalesReturns', codes)}
+      canIssueCredit={viewerMay('IssueCreditNote', codes)}
+    />
+  );
+}

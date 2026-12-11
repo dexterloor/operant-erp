@@ -72,8 +72,14 @@ describe('6.2-3 (RED L-5) — every linked kind opens a record page that is buil
     expect(unbuilt(LINKED_SOURCES)).toEqual([]);
   });
 
-  it('planted control: a shipment row linking to /fulfilments/<id> is red (no such record page)', () => {
-    expect(unbuilt({ ...LINKED_SOURCES, fulfilment: { segment: 'fulfilments' } })).toEqual(['fulfilment']);
+  // Shipments F-1a moved this plant on purpose: `/fulfilments/[id]` is now built, so a shipment row would no longer be red
+  // here (the shipment source still does not link, residual F1-R5: LINKED_SOURCES is unchanged above). Credit family F-3a
+  // moved it again: `/sales-returns/[id]` is now built too, and the customer-return source still does not link (residual
+  // F3-R13; LINKED_SOURCES is unchanged above). Credit family F-3c moved it again (BN-3): `/credit-notes/[id]` is now built, so
+  // the plant names a stock adjustment's record page, which no slice plans (an adjustment is a movement, opened at
+  // /stock-movements/[id]).
+  it('planted control: a stock-adjustment row linking to /stock-adjustments/<id> is red (no such record page)', () => {
+    expect(unbuilt({ ...LINKED_SOURCES, stock_adjustment: { segment: 'stock-adjustments' } })).toEqual(['stock_adjustment']);
   });
 });
 
