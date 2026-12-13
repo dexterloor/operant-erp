@@ -1,0 +1,147 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/Button';
+import { SelectField } from '@/components/ui/SelectField';
+import { LOCATION_KIND_LABELS } from '@/copy/kinds';
+import { STOCK_COUNT_LOCATION_CHOICES } from '@/copy/stock';
+import { readOf } from '@/lib/bff/reads';
+import { loadMarkerLocations, loadMarkerWarehouses, type MarkerLocation, type MarkerWarehouse } from '@/lib/stock/load';
+import { useApiCaller } from '../BffProvider';
+import styles from './Stock.module.css';
+
+// Stock ST-3b (stock-st3-design.md §8; UX `stock-st3-ux-copy.md` §4.2): where one item was counted, for "Count in another
+// location". A warehouse select (`loadMarkerWarehouses`, live), then a location select (`loadMarkerLocations`, live, with its
+// kind). Both read on open, never with the page; a read answered after a newer choice is dropped. What is on record comes from
+// the page's own rows, which are the whole set for the item.
+
+export interface CountPlace {
+  readonly warehouse: MarkerWarehouse;
+  readonly location: MarkerLocation;
+}
+
+type Loaded<T> = { readonly kind: 'loading' } | { readonly kind: 'failed' } | { readonly kind: 'ok'; readonly value: T };
+
+export interface CountLocationChoicesProps {
+  /** Each location with a row for the item, by id: its figure as rendered. */
+  readonly onRecordHere: ReadonlyMap<string, string>;
+  readonly onChoose: (place: CountPlace) => void;
+  readonly onDismiss: () => void;
+}
+
+export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: CountLocationChoicesProps) {
+  const C = STOCK_COUNT_LOCATION_CHOICES;
+  const caller = useApiCaller();
+  const base = useId();
+  const [warehouses, setWarehouses] = useState<Loaded<MarkerWarehouse[]>>({ kind: 'loading' });
+  const [warehouseId, setWarehouseId] = useState('');
+  const [locations, setLocations] = useState<Loaded<MarkerLocation[]> | null>(null);
+  const [locationId, setLocationId] = useState('');
+  const [error, setError] = useState<string | undefined>(undefined);
+  const reads = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    void loadMarkerWarehouses(readOf(caller), false).then(
+      (r) => {
+        if (live) setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : { kind: 'failed' });
+      },
+      () => {
+        if (live) setWarehouses({ kind: 'failed' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [caller]);
+
+  const chooseWarehouse = (id: string) => {
+    setWarehouseId(id);
+    setLocationId('');
+    setError(undefined);
+    const mine = ++reads.current;
+    if (id === '') {
+      setLocations(null);
+      return;
+    }
+    setLocations({ kind: 'loading' });
+    void loadMarkerLocations(readOf(caller), id, false).then(
+      (r) => {
+        if (mine === reads.current) setLocations(r.kind === 'ok' ? { kind: 'ok', value: r.locations } : { kind: 'failed' });
+      },
+      () => {
+        if (mine === reads.current) setLocations({ kind: 'failed' });
+      },
+    );
+  };
+
+  const shownWarehouses = warehouses.kind === 'ok' ? warehouses.value : [];
+  const shownLocations = locations !== null && locations.kind === 'ok' ? locations.value : [];
+  const warehouse = shownWarehouses.find((w) => w.id === warehouseId) ?? null;
+  const location = shownLocations.find((l) => l.id === locationId) ?? null;
+  const kindOf = (kind: string) => LOCATION_KIND_LABELS[kind as keyof typeof LOCATION_KIND_LABELS]?.label ?? kind;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (warehouse === null || location === null) {
+      setError(C.locationRequired);
+      return;
+    }
+    onChoose({ warehouse, location });
+  };
+
+  const locationHints =
+    warehouse === null
+      ? [C.locationWaiting]
+      : locations === null || locations.kind === 'loading'
+        ? []
+        : locations.kind === 'failed'
+          ? [C.locationsLoadFailed]
+          : shownLocations.length === 0
+            ? [C.noLocations(warehouse.name)]
+            : [C.archivedNote, ...(location !== null ? [onRecordHere.has(location.id) ? C.alreadyHere(onRecordHere.get(location.id)!) : C.notHere] : [])];
+
+  return (
+    <form method="post" onSubmit={submit} noValidate className={styles.countForm}>
+      <SelectField
+        id={`${base}-warehouse`}
+        name="count-warehouse"
+        label={C.warehouse}
+        prompt={C.warehousePrompt}
+        options={shownWarehouses.map((w) => w.id)}
+        labelOf={(id) => {
+          const w = shownWarehouses.find((x) => x.id === id);
+          return w === undefined ? id : `${w.code} — ${w.name}`;
+        }}
+        value={warehouseId}
+        onChange={chooseWarehouse}
+        hints={warehouses.kind === 'failed' ? [C.warehousesLoadFailed] : warehouses.kind === 'ok' && shownWarehouses.length === 0 ? [C.noWarehouses] : []}
+      />
+      <SelectField
+        id={`${base}-location`}
+        name="count-location"
+        label={C.location}
+        prompt={C.locationPrompt}
+        options={shownLocations.map((l) => l.id)}
+        labelOf={(id) => {
+          const l = shownLocations.find((x) => x.id === id);
+          return l === undefined ? id : C.locationOption(l.code, kindOf(l.kind));
+        }}
+        value={locationId}
+        onChange={(id) => {
+          setLocationId(id);
+          setError(undefined);
+        }}
+        hints={locationHints}
+        error={error}
+        unavailable={warehouse === null}
+      />
+      <div className={styles.countActions}>
+        <Button type="submit">{C.next}</Button>
+        <Button variant="secondary" onClick={onDismiss}>
+          {C.dismiss}
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -208,8 +208,8 @@ export const STOCK_LEVELS = {
   noneForItem: (sku: string) => `${sku} hasn't been stored in any location yet.`,
   /** `noneForThisItem` (no rows, the item not named). */
   noneForThisItem: "This item hasn't been stored in any location yet.",
-  /** `noneYet` (`tenant_has_rows` false; H-1 slots 1–2): names only the receive flow the web app offers. */
-  noneYet: 'No stock has been recorded yet. In this app, stock is recorded in a location when a delivery is received against a purchase order.',
+  /** `noneYet` (`tenant_has_rows` false; H-1 slots 1–2): the two ways the web app records stock (Stock ST-3b, UX §1). */
+  noneYet: "No stock has been recorded yet. In this app, stock is recorded in a location when a delivery is received against a purchase order, or when it's counted there.",
   /** `noneYetLink` (only with `purchase_order.view`). */
   noneYetLink: 'Go to purchase orders',
   /** `loadFailed` (S-12). */
@@ -338,6 +338,16 @@ export const STOCK_COUNT = {
   /** The figure the form opened with. Not "On hand": the count is checking that figure. */
   onRecord: 'On record',
   onRecordHint: "Includes stock already promised on confirmed sales orders, so count everything that's physically there.",
+  /** Stock ST-3b: under On record (0) where the item has no row in the location yet, in place of `onRecordHint`. */
+  onRecordNoneHint: "Nothing of this item has been recorded here before. If it's from a delivery that hasn't been received yet, receive the purchase order instead.",
+  /** Stock ST-3b: the form's way back to the choice it was opened from. */
+  back: 'Go back',
+  /** Stock ST-3b: count where no row exists yet. One-location view: with rows, and with none (`another` is false then). */
+  countAnother: 'Count another item in this location',
+  countFirst: 'Count an item in this location',
+  /** One-item view: with rows, and with none. */
+  countElsewhere: 'Count in another location',
+  countSomewhere: 'Count in a location',
   counted: 'Counted quantity',
   /** Under Counted while its unit is shown beside it. */
   countedHint: 'Enter everything you counted, not the difference. Use a point for decimals and no commas, for example 2.5.',
@@ -405,4 +415,57 @@ export const STOCK_COUNT = {
   matches: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: '). Nothing was recorded.' }),
   /** Matches, after an earlier press got no answer: that press may still be recorded, so nothing is said about it. */
   matchesUnsure: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: ').' }),
+} as const;
+
+/** Stock ST-3b, UX §4.1: choosing an item to count in one location. The sales choice list's words, redefined here (house rule A-3). */
+export const STOCK_COUNT_ITEM_CHOICES = {
+  title: (code: string) => `Choose an item to count in ${code}`,
+  heading: 'Items',
+  dismiss: 'Go back',
+  archivedNote: "Deleted items aren't listed.",
+  search: 'Search by SKU',
+  placeholder: 'Start of a SKU',
+  hint: "Item names can't be searched. SKUs are matched as typed, so capitals and spaces count.",
+  sku: 'SKU',
+  name: 'Name',
+  unit: 'Unit',
+  here: 'In this location',
+  choose: 'Choose',
+  chooseItem: (sku: string) => `Choose ${sku}`,
+  /** The item already has a row here: choosing it opens that row's count. `{n}` as rendered. */
+  alreadyHere: (n: string) => `On record here: ${n}`,
+  notHere: 'None on record here',
+  shown: (n: number, q: string) => [n === 1 ? '1 item shown.' : `${n} items shown.`, q !== '' ? `SKU starts with “${q}”.` : null].filter(Boolean).join(' '),
+  pageShown: (n: number, first: string, last: string) => (n === 1 ? `1 item shown, ${first}.` : `${n} items shown, ${first} to ${last}.`),
+  searched: (q: string) => `SKU starts with “${q}”.`,
+  pager: { previous: 'Previous', next: 'Next' },
+  noMore: { heading: 'There are no more items here.', body: 'The list changed after the page you were on was loaded.', action: 'Back to the first page' },
+  noneYet: 'No items yet. A count needs an item, and items are added on the Items page.',
+  allArchived: 'No items to choose from. Every item here has been deleted, and a deleted item can be restored from the archived items.',
+  noMatch: (q: string) => `No item's SKU starts with “${q}”.`,
+  clearSearch: 'Clear search',
+  loadFailed: "The items couldn't be loaded.",
+  /** The lost-permission sentence around the permission's label: `STOCK_COUNT`'s, by reference. */
+  forbidden: STOCK_COUNT.forbidden,
+} as const;
+
+/** Stock ST-3b, UX §4.2: choosing where one item was counted. */
+export const STOCK_COUNT_LOCATION_CHOICES = {
+  title: (sku: string) => `Choose where you counted ${sku}`,
+  warehouse: 'Warehouse',
+  warehousePrompt: 'Choose a warehouse',
+  noWarehouses: 'No warehouse can be chosen: none has been created yet, or every one is archived. Warehouses are added and restored on the Warehouses page.',
+  warehousesLoadFailed: "The warehouses couldn't be loaded.",
+  location: 'Location',
+  locationPrompt: 'Choose a location',
+  locationWaiting: 'Choose a warehouse first.',
+  locationOption: (code: string, kind: string) => `${code} — ${kind}`,
+  archivedNote: "Archived locations aren't listed.",
+  noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived. A location can be added or restored on the warehouse's page.`,
+  locationsLoadFailed: "The list of locations couldn't be loaded.",
+  alreadyHere: (n: string) => `On record here: ${n}`,
+  notHere: 'None on record here',
+  locationRequired: 'Choose the location you counted.',
+  next: 'Count in this location',
+  dismiss: 'Go back',
 } as const;

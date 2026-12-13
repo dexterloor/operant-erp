@@ -313,6 +313,16 @@ describe('/stock — (iv) the rest of the check order, the item read and the pic
     expect((await page(OPERATOR, { inventory_item_id: I })).props.item).toMatchObject({ archived: true });
   });
 
+  it('Stock ST-3b: counting where no row exists is offered with the count’s code; in the location view only with ListItems’ codes too', async () => {
+    v.stockRows = [ROWS[0]];
+    const noItems = OPERATOR.filter((c) => c !== 'inventory_item.view');
+    expect((await page([...OPERATOR, 'stock_movement.adjust'], LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: true, itemsPermission: 'inventory_item.view' });
+    expect((await page([...noItems, 'stock_movement.adjust'], LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: false });
+    expect((await page(OPERATOR, LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: false });
+    expect((await page([...OPERATOR, 'stock_movement.adjust'], { inventory_item_id: I })).props).toMatchObject({ canCountNew: true });
+    expect((await page(OPERATOR, { inventory_item_id: I })).props).toMatchObject({ canCountNew: false });
+  });
+
   it('S-14 before S-7 before S-11', async () => {
     const bad = { warehouse_id: W1, inventory_item_id: I };
     expect((await page(NO_STOCK, bad)).type).toBe(StockDenied);

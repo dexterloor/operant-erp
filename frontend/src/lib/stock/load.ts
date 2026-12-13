@@ -191,3 +191,32 @@ export async function loadStockItem(read: Read, id: string, signal?: AbortSignal
   if (!isItemReference(b) || b.id !== id || typeof unit !== 'string' || !isNullableString(archivedAt)) return { kind: 'server-error' };
   return { kind: 'ok', item: { id: b.id, sku: b.sku, name: b.name, unit_of_measure_code: unit, archived_at: archivedAt } };
 }
+
+/** Stock ST-3b: one item a count can be made for where it has no row yet: id, SKU, name and unit. */
+export interface StockItemChoice {
+  readonly id: string;
+  readonly sku: string;
+  readonly name: string;
+  readonly unit_of_measure_code: string;
+}
+/** A `PagedLoad<StockItemChoice>` for the paged list core (structurally; `lib` imports nothing from `app`). */
+export type StockItemChoicesLoad =
+  | { readonly kind: 'ok'; readonly items: StockItemChoice[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+const isItemChoice = (x: unknown): x is StockItemChoice => isItemReference(x) && typeof (x as { unit_of_measure_code?: unknown }).unit_of_measure_code === 'string';
+
+/**
+ * Stock ST-3b (design §8, the `loadSalesItemChoices` shape): `ListItems`, LIVE items only, one page for a cursor and a
+ * search, its query built only by `pageQuery(false, page)` — never `archived` or `limit`. Only id, SKU, name and unit are kept.
+ */
+export async function loadStockItemChoices(read: Read, page: PageRequest, signal?: AbortSignal): Promise<StockItemChoicesLoad> {
+  const a = await read('ListItems', { query: pageQuery(false, page), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isItemChoice) || !isCursor(body?.next_cursor) || !isCursor(body?.previous_cursor) || typeof body?.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(({ id, sku, name, unit_of_measure_code }) => ({ id, sku, name, unit_of_measure_code })), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}

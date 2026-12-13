@@ -2,28 +2,32 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useLayoutEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { RegionError, Skeleton } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
-import { STOCK_COUNT, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_SCOPE, type AroundFigure } from '@/copy/stock';
+import { STOCK_COUNT, STOCK_COUNT_ITEM_CHOICES, STOCK_COUNT_LOCATION_CHOICES, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_SCOPE, type AroundFigure } from '@/copy/stock';
 import { quantitySpoken } from '@/copy/units';
 import type { StockLevel } from '@/lib/api/stock';
+import type { OnRecord } from '@/lib/stock/results';
 import { readOf } from '@/lib/bff/reads';
 import { renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
 import { loadMarkerInputs, type MarkerScope } from '@/lib/stock/levels';
-import { loadStockItem } from '@/lib/stock/load';
-import { stockRowMarker, type Marker } from '@/lib/stock/marker';
+import { loadStockItem, loadStockItemChoices, type StockItemChoice, type StockItemChoicesLoad } from '@/lib/stock/load';
+import { liveLocationMarker, stockRowMarker, type Marker } from '@/lib/stock/marker';
 import { stockCounts } from '@/lib/stock/wired';
 import { focusWasLost } from '../ArchivableList';
 import { useApiCaller } from '../BffProvider';
 import listStyles from '../Lists.module.css';
 import { CountDialog, type CountClosed } from './CountDialog';
+import { CountItemChoices } from './CountItemChoices';
+import { CountLocationChoices, type CountPlace } from './CountLocationChoices';
 import styles from './Stock.module.css';
 
 // Stock on hand's two views (stock-st2-plan.md §2.3, §2.4, §2.6, §3.5; UX `stock-st2-ux-copy.md` §B-3…§B-10). A client
@@ -45,6 +49,13 @@ import styles from './Stock.module.css';
 // rows again. The counted figure shows in its row until new rows arrive. Every Count waits while that read, or a marker
 // Retry, is running, so a form never opens on a row known to be old and never sits over a Retry's own refresh. One held key
 // per item and location (`stockCounts`) lives as long as this view, so closing and reopening a row's form keeps it.
+//
+// Stock ST-3b (design §8): counting where no row exists yet. The one-location view offers Count another item in this location
+// (Count an item… with no rows), the one-item view Count in another location (Count in a location… with no rows). Each opens a
+// choice first (`CountItemChoices`, `CountLocationChoices`; read on open, never with the page), then the same form; Go back
+// returns to the choice. The rows here are the whole set for the location or the item (the loaders refuse a partial answer),
+// so a choice that has a row opens that row's count, with its figure, version and held key; one that has none sends version
+// null against 0. A row that appeared meanwhile is the server's to say (stale, with its figure).
 
 /** One item-scope row: its marker and its warehouse's code (known only where the warehouse's state loaded). */
 export interface ItemRow {
@@ -57,6 +68,11 @@ export interface ItemRow {
 interface CountProps {
   /** Holds the codes Record count needs: without them there is no Count and no word about it. */
   readonly canCount: boolean;
+  /**
+   * Stock ST-3b: may count where no row exists yet, decided on the server (the location view also needs ListItems' codes).
+   * Absent = no such entry.
+   */
+  readonly canCountNew?: boolean | undefined;
   /** The permission code a count needs, for the sentence shown when it was lost meanwhile; null when the contract names none. */
   readonly countPermission: string | null;
   /** Holds ListStockMovements' codes: `itemMovementsLink` (item scope), and `seeChanges` in Count's form. */
@@ -75,6 +91,8 @@ export interface LocationViewProps extends CountProps {
   readonly canOpenItem: boolean;
   /** Holds ListPurchaseOrders' codes: `noneYetLink` only then. */
   readonly canListOrders: boolean;
+  /** ListItems' permission code, for the item choice's lost-permission sentence (Stock ST-3b); null when none is named. */
+  readonly itemsPermission?: string | null | undefined;
 }
 
 export interface ItemViewProps extends CountProps {
@@ -114,15 +132,27 @@ const LocationBadges = ({ marker }: { marker: Marker }) => (
 /** A warehouse's badge: Archived. */
 const WarehouseBadge = ({ marker }: { marker: Marker }) => (marker.warehouseArchived ? <Badge>{STOCK_LOCATION_MARKER.archived}</Badge> : null);
 
-/** The row Count was pressed on, taken once at the press; only the unit and the item's archived state may arrive later. */
+/**
+ * The item and location Count was pressed for, taken once at the press; only the unit and the item's archived state may
+ * arrive later. `rowId` is null where no row exists yet (Stock ST-3b): the form opens on 0 with no version. `back` is the
+ * choice it was opened from, if any.
+ */
 interface CountTarget {
   readonly gen: number;
-  readonly row: StockLevel;
+  readonly item: { readonly id: string; readonly sku: string; readonly name: string };
+  readonly location: { readonly id: string; readonly code: string };
+  readonly warehouseName: string;
+  readonly opened: OnRecord;
+  readonly rowId: string | null;
   readonly marker: Marker;
   readonly warehouseCode: string | null;
   readonly unit: string | null;
   readonly itemArchived: boolean;
+  readonly back: Choosing | null;
 }
+
+/** Stock ST-3b: the choice open before the form, with the first page of items for the location view. */
+type Choosing = { readonly gen: number; readonly kind: 'item'; readonly load: StockItemChoicesLoad } | { readonly gen: number; readonly kind: 'location' };
 
 /** What is said once Count's form has closed: a sentence around a figure, or (no figure) a plain one in `before`. */
 interface CountOutcome extends AroundFigure {
@@ -131,9 +161,9 @@ interface CountOutcome extends AroundFigure {
 }
 
 /** The sentence for a closed form, or null when nothing needs saying. A count is called recorded only by its own answer. */
-function outcomeOf(closed: CountClosed, { row, unit }: CountTarget): CountOutcome | null {
-  const code = row.storage_location.code;
-  const sku = row.inventory_item.sku;
+function outcomeOf(closed: CountClosed, { item, location, unit }: CountTarget): CountOutcome | null {
+  const code = location.code;
+  const sku = item.sku;
   if (closed.kind === 'closed') return closed.unsure ? { before: `${STOCK_COUNT.unsure(sku, code)} ${STOCK_COUNT.unsureNext}`, after: '', figure: null, unit: null } : null;
   const figure = renderEnteredQuantity(closed.counted);
   if (closed.kind === 'matches') return { ...(closed.afterUnanswered ? STOCK_COUNT.matchesUnsure : STOCK_COUNT.matches)(code, sku), figure, unit };
@@ -162,6 +192,20 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const targetRef = useRef<CountTarget | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const countGen = useRef(0);
+  const [choosing, setChoosing] = useState<Choosing | null>(null);
+  const [opening, setOpening] = useState(false);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const choicesHeadingId = useId();
+  // The item choice opens on its search box (or, with no list, on its first button): the sales Add line precedent.
+  const choicesFocus = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        const c = choicesRef.current;
+        return c?.querySelector<HTMLElement>('input[type="search"]') ?? c?.querySelector<HTMLElement>('select, button') ?? null;
+      },
+    }),
+    [],
+  );
   useLayoutEffect(() => {
     rowsRef.current = props.rows;
     targetRef.current = target;
@@ -218,21 +262,115 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     region.announce(STOCK_LOCATION_MARKER.markerChecked);
   };
 
-  const openCount = (e: MouseEvent<HTMLButtonElement>, row: StockLevel, marker: Marker, warehouseCode: string | null) => {
+  /** Opens the form for one item and location: on its row when there is one, else on 0 with no version (Stock ST-3b). */
+  const startCount = (t: Omit<CountTarget, 'gen'>) => {
     const gen = (countGen.current += 1);
-    openerRef.current = e.currentTarget;
     region.clear();
     setOutcome(null);
-    const item = props.scope === 'item' ? props.item : null;
-    setTarget({ gen, row, marker, warehouseCode, unit: item?.unit ?? null, itemArchived: item?.archived ?? false });
-    if (props.scope === 'item' || !props.canOpenItem) return;
+    setChoosing(null);
+    setTarget({ ...t, gen });
+    if (props.scope === 'item' || !props.canOpenItem || t.unit !== null) return;
     // The row carries no unit. The form is usable without it, and an answer for a form closed meanwhile is dropped.
-    void loadStockItem(readOf(caller), row.inventory_item.id).then(
+    void loadStockItem(readOf(caller), t.item.id).then(
       (r) => {
         if (r.kind === 'ok') setTarget((t) => (t !== null && t.gen === gen ? { ...t, unit: r.item.unit_of_measure_code, itemArchived: r.item.archived_at !== null } : t));
       },
       () => undefined,
     );
+  };
+
+  const fromRow = (row: StockLevel, marker: Marker, warehouseCode: string | null, back: Choosing | null): Omit<CountTarget, 'gen'> => {
+    const item = props.scope === 'item' ? props.item : null;
+    return {
+      item: row.inventory_item,
+      location: row.storage_location,
+      warehouseName: row.warehouse.name,
+      opened: { figure: row.qty_on_hand, version: row.version },
+      rowId: row.id,
+      marker,
+      warehouseCode,
+      unit: item?.unit ?? null,
+      itemArchived: item?.archived ?? false,
+      back,
+    };
+  };
+  const openCount = (e: MouseEvent<HTMLButtonElement>, row: StockLevel, marker: Marker, warehouseCode: string | null) => {
+    openerRef.current = e.currentTarget;
+    startCount(fromRow(row, marker, warehouseCode, null));
+  };
+
+  /** Stock ST-3b: Count another item / Count in another location. The item choice reads its first page before it opens. */
+  const openChoice = async (e: MouseEvent<HTMLButtonElement>) => {
+    if (opening || choosing !== null) return;
+    openerRef.current = e.currentTarget;
+    region.clear();
+    setOutcome(null);
+    const gen = (countGen.current += 1);
+    if (props.scope === 'item') {
+      setChoosing({ gen, kind: 'location' });
+      return;
+    }
+    setOpening(true);
+    let load: StockItemChoicesLoad;
+    try {
+      load = await loadStockItemChoices(readOf(caller), { q: '', cursor: null });
+    } catch {
+      load = { kind: 'unreachable' };
+    }
+    setOpening(false);
+    if (gen !== countGen.current || load.kind === 'session-ended') return;
+    setChoosing({ gen, kind: 'item', load });
+  };
+  const closeChoice = () => {
+    setChoosing(null);
+    const opener = openerRef.current;
+    (opener !== null && opener.isConnected ? opener : h1Ref.current)?.focus();
+  };
+  const chooseItem = (chosen: StockItemChoice, back: Choosing) => {
+    if (props.scope !== 'location') return;
+    const row = props.rows.find((r) => r.inventory_item.id === chosen.id);
+    const marker = markers[0]!;
+    if (row !== undefined) {
+      // The choice already carries the item's unit, so the form needn't wait for (or go without) GetItem.
+      startCount({ ...fromRow(row, marker, props.warehouse.code, back), unit: chosen.unit_of_measure_code });
+      return;
+    }
+    startCount({
+      item: { id: chosen.id, sku: chosen.sku, name: chosen.name },
+      location: props.location,
+      warehouseName: props.warehouse.name,
+      opened: { figure: '0', version: null },
+      rowId: null,
+      marker,
+      warehouseCode: props.warehouse.code,
+      unit: chosen.unit_of_measure_code,
+      itemArchived: false,
+      back,
+    });
+  };
+  const choosePlace = (place: CountPlace, back: Choosing) => {
+    if (props.scope !== 'item') return;
+    const at = props.rows.findIndex((r) => r.row.storage_location.id === place.location.id);
+    if (at >= 0) {
+      const r = props.rows[at]!;
+      startCount(fromRow(r.row, markers[at]!, fresh !== null ? (fresh.codes[at] ?? null) : r.warehouseCode, back));
+      return;
+    }
+    const known = props.item ?? props.rows[0]?.row.inventory_item ?? null;
+    if (known === null) return;
+    startCount({
+      item: { id: props.itemId, sku: known.sku, name: known.name },
+      location: { id: place.location.id, code: place.location.code },
+      warehouseName: place.warehouse.name,
+      opened: { figure: '0', version: null },
+      rowId: null,
+      // Live lists only: neither is archived; quarantine (or Status unknown) from the location's own kind, by the marker's rule.
+      marker: liveLocationMarker(place.location.kind),
+      warehouseCode: place.warehouse.code,
+      unit: props.item?.unit ?? null,
+      itemArchived: props.item?.archived ?? false,
+      back,
+    });
   };
 
   const closeCount = (closed: CountClosed) => {
@@ -243,7 +381,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       setTarget(null);
       setOutcome(said);
       // After an earlier press got no answer the row may hold another figure by now, so only the next read says what it is.
-      if (closed.kind === 'recorded' && !closed.afterUnanswered) setPatch({ forRows: rowsRef.current, rowId: counted.row.id, figure: renderEnteredQuantity(closed.counted) });
+      if (closed.kind === 'recorded' && !closed.afterUnanswered && counted.rowId !== null) setPatch({ forRows: rowsRef.current, rowId: counted.rowId, figure: renderEnteredQuantity(closed.counted) });
     });
     const lostAccess = closed.kind === 'closed' && closed.lostAccess;
     const opener = openerRef.current;
@@ -251,6 +389,29 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     if (said !== null) region.announce(`${said.before}${said.figure === null ? '' : quantitySpoken(said.figure, said.unit)}${said.after}`);
     if (closed.kind !== 'closed' || closed.unsure || closed.reread) startReread(() => router.refresh());
   };
+
+  /**
+   * Go back from the form to the choice it came from (only before a press). The item choice reopens on its first page as
+   * first read; the location choice reads again. What is on record here is worked out from the rows again either way.
+   */
+  const backTo = (back: Choosing) => () => {
+    setTarget(null);
+    setChoosing({ ...back, gen: (countGen.current += 1) });
+  };
+  // What is on record here, for the choice: by item in the location view, by location in the item view (the whole set).
+  const onRecordHere = new Map<string, string>(
+    props.scope === 'location' ? props.rows.map((r) => [r.inventory_item.id, renderQuantity(r.qty_on_hand)]) : props.rows.map((r) => [r.row.storage_location.id, renderQuantity(r.row.qty_on_hand)]),
+  );
+  const entrySku = props.scope === 'item' ? (props.item?.sku ?? props.rows[0]?.row.inventory_item.sku ?? null) : null;
+  /** The entry for counting where no row exists, worded by whether rows show. */
+  const entry = (label: string) =>
+    props.canCount && props.canCountNew === true ? (
+      <p className={styles.links}>
+        <Button size="sm" loading={rereading || busy || opening} onClick={(e) => void openChoice(e)}>
+          {label}
+        </Button>
+      </p>
+    ) : null;
 
   const onHandOf = (row: StockLevel) => (patch !== null && patch.forRows === props.rows && patch.rowId === row.id ? patch.figure : renderQuantity(row.qty_on_hand));
   /** One row's Count. `blocked` is the id of the visible reason it can't be used, if there is one. */
@@ -277,20 +438,43 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     target !== null ? (
       <CountDialog
         key={target.gen}
-        item={target.row.inventory_item}
-        location={{ code: target.row.storage_location.code, badges: <LocationBadges marker={target.marker} /> }}
-        warehouse={{ code: target.warehouseCode, name: target.row.warehouse.name }}
+        item={target.item}
+        location={{ code: target.location.code, badges: <LocationBadges marker={target.marker} /> }}
+        warehouse={{ code: target.warehouseCode, name: target.warehouseName }}
         marker={target.marker}
-        opened={{ figure: target.row.qty_on_hand, version: target.row.version }}
+        opened={target.opened}
         unit={target.unit}
         itemArchived={target.itemArchived}
-        count={counts(target.row.inventory_item.id, target.row.storage_location.id)}
+        count={counts(target.item.id, target.location.id)}
         permission={props.countPermission}
-        changesHref={props.canListMovements ? `/stock-movements?inventory_item_id=${target.row.inventory_item.id}` : null}
+        changesHref={props.canListMovements ? `/stock-movements?inventory_item_id=${target.item.id}` : null}
         onSending={setSending}
         onClose={closeCount}
+        onBack={target.back === null ? undefined : backTo(target.back)}
         fallbackFocusRef={h1Ref}
       />
+    ) : choosing !== null ? (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) closeChoice();
+        }}
+        title={choosing.kind === 'item' && props.scope === 'location' ? STOCK_COUNT_ITEM_CHOICES.title(props.location.code) : STOCK_COUNT_LOCATION_CHOICES.title(entrySku ?? '')}
+        description={null}
+        initialFocusRef={choicesFocus}
+        fallbackFocusRef={h1Ref}
+      >
+        <div ref={choicesRef}>
+          {choosing.kind === 'item' ? (
+            <>
+              <CountItemChoices initial={choosing.load} onChoose={(i) => chooseItem(i, choosing)} headingId={choicesHeadingId} onRecordHere={onRecordHere} permission={props.scope === 'location' ? (props.itemsPermission ?? null) : null} />
+              <Button onClick={closeChoice}>{STOCK_COUNT_ITEM_CHOICES.dismiss}</Button>
+            </>
+          ) : (
+            <CountLocationChoices onRecordHere={onRecordHere} onChoose={(p) => choosePlace(p, choosing)} onDismiss={closeChoice} />
+          )}
+        </div>
+      </Dialog>
     ) : null;
 
   const banner = anyUnknown ? (
@@ -355,6 +539,12 @@ export function StockLevelsView(props: StockLevelsViewProps) {
           </p>
         ) : null}
         {outcomeLine}
+        {/* Stock ST-3b: an archived location or warehouse offers no count; with no rows its reason stands in the entry's place. */}
+        {blockedHere === null ? (
+          entry(rows.length > 0 ? STOCK_COUNT.countAnother : STOCK_COUNT.countFirst)
+        ) : rows.length === 0 && props.canCountNew === true ? (
+          <p className={styles.hint}>{blockedHere}</p>
+        ) : null}
         {refreshing ? (
           <Skeleton label={PAGE_STATES.loading} />
         ) : rows.length === 0 ? (
@@ -431,6 +621,12 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         </p>
       ) : null}
       {outcomeLine}
+      {/* Stock ST-3b: not offered when neither the item nor any row gives its SKU, nor for an archived item, whose reason shows (with no rows, in the entry's place). */}
+      {sku !== null && itemBlocked === null ? (
+        entry(shown.length > 0 ? STOCK_COUNT.countElsewhere : STOCK_COUNT.countSomewhere)
+      ) : itemBlocked !== null && shown.length === 0 && props.canCountNew === true ? (
+        <p className={styles.hint}>{itemBlocked}</p>
+      ) : null}
       {refreshing ? (
         <Skeleton label={PAGE_STATES.loading} />
       ) : shown.length === 0 ? (

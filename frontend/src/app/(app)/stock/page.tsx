@@ -152,6 +152,9 @@ export default async function Page({ searchParams }: Props) {
         tenantHasRows={stock.tenantHasRows}
         canOpenItem={viewerMay('GetItem', codes)}
         canListOrders={viewerMay('ListPurchaseOrders', codes)}
+        // Stock ST-3b: Count another item in this location needs ListItems' codes too.
+        canCountNew={count.canCount && viewerMay('ListItems', codes)}
+        itemsPermission={gateCode('ListItems')}
         {...count}
       />
     );
@@ -181,6 +184,10 @@ export default async function Page({ searchParams }: Props) {
       // item read that answered 404 or 403 show under the fallback, without `backToItem` (no link known to fail).
       canOpenItem={viewerMay('GetItem', codes) && !(s.item !== null && (s.item.kind === 'not-found' || s.item.kind === 'forbidden'))}
       canListOrders={viewerMay('ListPurchaseOrders', codes)}
+      // Stock ST-3b: Count in another location needs no code beyond the count's only because the page gate `stockRowsVisible`
+      // (above) already requires ListWarehouses' and ListStorageLocations' codes, the two lists its choice reads. Loosen that gate
+      // and this must name them.
+      canCountNew={count.canCount}
       {...count}
     />
   );

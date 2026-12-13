@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 import { STOCK_LOCATION_MARKER } from '@/copy/stock';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { PICKABLE_KINDS, stockRowMarker, type Loaded, type LocationFact, type Marker, type MarkerInputs, type WarehouseMarkerInputs } from '@/lib/stock/marker';
+import { liveLocationMarker, PICKABLE_KINDS, stockRowMarker, type Loaded, type LocationFact, type Marker, type MarkerInputs, type WarehouseMarkerInputs } from '@/lib/stock/marker';
 import { missingMarkerCodes, stockRowsVisible } from '@/lib/stock/visibility';
 
 // Stock ST-2 (stock-st2-plan.md §7.2; G-47's pin, rule (e)): the two helpers' truth tables, pure. Nothing is mocked or
@@ -118,5 +118,18 @@ describe('the kind pin and the badge word', () => {
 
   it('the Quarantine badge is the location kind’s label (UX rule 4: one spelling)', () => {
     expect(STOCK_LOCATION_MARKER.quarantine).toBe(LOCATION_KIND_LABELS.quarantine!.label);
+  });
+});
+
+describe('liveLocationMarker (Stock ST-3b) — a location chosen from a live list', () => {
+  it('quarantine from its served kind; every pickable kind plain; any other served kind Status unknown; never archived', () => {
+    for (const kind of wireEnum('StorageLocation', 'kind') ?? []) {
+      const m = liveLocationMarker(kind);
+      expect([m.locationArchived, m.warehouseArchived]).toEqual([false, false]);
+      expect(m.quarantine).toBe(kind === 'quarantine');
+      expect(m.unknown).toBe(false);
+    }
+    expect(PICKABLE_KINDS.map((k) => liveLocationMarker(k).quarantine)).toEqual(PICKABLE_KINDS.map(() => false));
+    expect(liveLocationMarker('dock')).toEqual({ quarantine: false, locationArchived: false, warehouseArchived: false, unknown: true });
   });
 });

@@ -451,6 +451,40 @@ describe('axe — stock on hand (stock ST-2)', () => {
     expect(await run()).toEqual([]);
   });
 
+  // Stock ST-3b: the two choices before a count where no row exists, and the form they open on 0.
+  it('the item choice, the location choice and the no-row form: no violations', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
+    const { json, renderWired, stubFetch } = await import('./wired/harness');
+    const I2 = 'c2000000-0000-4000-8000-000000000002';
+    stubFetch([json(200, { items: [{ id: I2, sku: 'NUT-5', name: 'Nut', unit_of_measure_code: 'EA' }], next_cursor: null, previous_cursor: null, tenant_has_rows: true })]);
+    const u = userEvent.setup();
+    const { unmount } = renderWired(
+      <main>
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={NONE} rows={[ROW]} tenantHasRows canOpenItem={false} canListOrders canListMovements canCount canCountNew itemsPermission="inventory_item.view" countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    await u.click(screen.getByRole('button', { name: 'Count another item in this location' }));
+    // Waits on the row's text, not on the button's name, so a nameless Choose is axe's to catch.
+    await screen.findByText('Nut');
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Choose NUT-5' }));
+    await screen.findByRole('textbox', { name: 'Counted quantity' });
+    expect(await run()).toEqual([]);
+    unmount();
+    stubFetch([json(200, { items: [{ id: W, code: 'WH-1', name: 'Main', archived_at: null }], next_cursor: null, tenant_has_rows: true })]);
+    renderWired(
+      <main>
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: NONE, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount canCountNew countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    await u.click(screen.getByRole('button', { name: 'Count in another location' }));
+    await screen.findByRole('option', { name: 'WH-1 — Main' });
+    await u.click(screen.getByRole('button', { name: 'Count in this location' }));
+    await screen.findByText('Choose the location you counted.');
+    expect(await run()).toEqual([]);
+  });
+
   it('step 2, the withheld page and S-9a: no violations', async () => {
     const { StockLocationStep } = await import('@/app/(app)/stock/StockPicker');
     const { StockFailed, StockWithheld } = await import('@/app/(app)/stock/StockStates');

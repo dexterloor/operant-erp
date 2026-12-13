@@ -44,6 +44,15 @@ export const PICKABLE_KINDS: readonly string[] = ['bin', 'shelf', 'zone', 'stagi
 
 const QUARANTINE = 'quarantine';
 
+/**
+ * Stock ST-3b: the marker of a location chosen from a live list (`ListStorageLocations` without `archived`), for a count where
+ * no row exists yet. Neither it nor its warehouse is archived (both lists are live); quarantine and Status unknown come from
+ * its served kind by the same rule as a row's marker, so no screen holds a kind literal.
+ */
+export function liveLocationMarker(kind: string): Marker {
+  return { quarantine: kind === QUARANTINE, locationArchived: false, warehouseArchived: false, unknown: kind !== QUARANTINE && !PICKABLE_KINDS.includes(kind) };
+}
+
 /** The place a marker is computed for: a row, or the one location a scope names. */
 export interface MarkedPlace {
   readonly warehouse: { readonly id: string };

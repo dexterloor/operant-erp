@@ -49,6 +49,12 @@ export interface CountDialogProps {
   /** True from a press until its answer. */
   onSending: (sending: boolean) => void;
   onClose: (closed: CountClosed) => void;
+  /**
+   * Stock ST-3b: the form was opened from a choice of item or location, and Go back returns to it. Offered only until the
+   * first press is sent, on every path after it (no answer, a refusal, Count again), so a press is never left behind
+   * without its outcome: after a press the form ends only through Close or a recorded answer.
+   */
+  onBack?: (() => void) | undefined;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }
 
@@ -80,7 +86,7 @@ const Figure = ({ served, unit }: { served: string; unit: string | null }) => (u
  * earlier press out is never headed Not recorded. When the record moved, Count again takes the figure and version the answer
  * carried, empties Counted and keeps the note; with no figure in the answer there is only Close.
  */
-export function CountDialog({ item, location, warehouse, marker, opened, unit, itemArchived, count, permission, changesHref, onSending, onClose, fallbackFocusRef }: CountDialogProps) {
+export function CountDialog({ item, location, warehouse, marker, opened, unit, itemArchived, count, permission, changesHref, onSending, onClose, onBack, fallbackFocusRef }: CountDialogProps) {
   const [onRecord, setOnRecord] = useState(opened);
   const [counted, setCounted] = useState('');
   const [note, setNote] = useState('');
@@ -88,6 +94,8 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
   const [notice, setNotice] = useState<Notice | null>(null);
   const [stage, setStage] = useState<Stage>({ kind: 'form' });
   const [busy, setBusy] = useState(false);
+  // Stock ST-3b: set by the first press that sends, and never cleared, so Go back can't drop a press's outcome.
+  const [pressed, setPressed] = useState(false);
   const countedRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLInputElement>(null);
   const bannerRef = useRef<HTMLHeadingElement>(null);
@@ -223,6 +231,7 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
       return;
     }
     sending.current = true;
+    setPressed(true);
     setBusy(true);
     onSending(true);
     let r: StockCountResult;
@@ -279,7 +288,8 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
               <dt>{STOCK_COUNT.onRecord}</dt>
               <dd>
                 <Figure served={onRecord.figure} unit={unit} />
-                <p className={styles.hint}>{STOCK_COUNT.onRecordHint}</p>
+                {/* Stock ST-3b: no row yet (version null, figure 0), its own hint in place of the usual one. */}
+                <p className={styles.hint}>{onRecord.version === null ? STOCK_COUNT.onRecordNoneHint : STOCK_COUNT.onRecordHint}</p>
               </dd>
             </>
           )}
@@ -359,6 +369,7 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
           {stage.kind === 'refused' ? null : <p className={styles.hint}>{STOCK_COUNT.finalNote}</p>}
           <div className={styles.countActions}>
             {busy ? null : <Button onClick={dismiss}>{stage.kind === 'refused' ? STOCK_COUNT.close : STOCK_COUNT.cancel}</Button>}
+            {onBack !== undefined && !pressed && !busy && stage.kind === 'form' ? <Button onClick={onBack}>{STOCK_COUNT.back}</Button> : null}
             {stage.kind === 'refused' ? null : (
               <Button type="submit" variant="primary" loading={busy} aria-describedby={change !== null ? previewId : undefined}>
                 {STOCK_COUNT.submit}

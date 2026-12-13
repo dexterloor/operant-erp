@@ -646,7 +646,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // {page,CreditNotePage,not-found}.tsx, app/(app)/invoices/[id]/CreditNotesSection.tsx and
   // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
-  'src/app': 162,
+  'src/app': 164, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1984,6 +1984,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
     expect(withForm).toEqual([
       // Stock ST-3a-2 (G-F2 row): Count's dialog is a <form>; it posts to its own page.
       'src/app/(app)/stock/CountDialog.tsx',
+      // Stock ST-3b: the location choice is a <form> too (Enter goes on to the count); it posts to its own page.
+      'src/app/(app)/stock/CountLocationChoices.tsx',
       'src/components/auth/ChangePasswordForm.tsx',
       'src/components/auth/ForgotPasswordForm.tsx',
       'src/components/auth/ResetPasswordForm.tsx',
@@ -2645,7 +2647,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // sales-returns/ gains ReturnCreditNotesSection.tsx (+1 each); lib/sales gains creditNotes.ts (counted by
     // EXPECTED_COUNTS['src/lib/sales']). The credit-note page, the register and both sections are in the control.
     expect(files).toEqual(expect.arrayContaining(['src/app/(app)/credit-notes/CreditNotesList.tsx', 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/invoices/[id]/CreditNotesSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx', 'src/lib/sales/creditNotes.ts'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 6 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
+    // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 8 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -4606,8 +4609,10 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
   it('the real stock files (both route folders, lib/stock, lib/api/stock.ts) import only the stock family and shared components/lib', () => {
     const files = walk('src').filter((f) => isStockFile(f.file));
     expect(files.map((f) => f.file)).toEqual([
-      // Stock ST-3a-2: Count's form.
+      // Stock ST-3a-2: Count's form. Stock ST-3b: the two choices before it.
       'src/app/(app)/stock/CountDialog.tsx',
+      'src/app/(app)/stock/CountItemChoices.tsx',
+      'src/app/(app)/stock/CountLocationChoices.tsx',
       'src/app/(app)/stock/LocationLinks.tsx',
       'src/app/(app)/stock/StockLevelsView.tsx',
       'src/app/(app)/stock/StockPicker.tsx',
@@ -4719,9 +4724,9 @@ const moneyOnStock = (files: readonly SourceFile[]) => STOCK_SURFACES(files).fil
 describe('architecture — stock ST-1: no money reachable from any movement surface (R11-7)', () => {
   // Stock ST-2 (Revision 12 R12-7): the stock-on-hand folder joins (6 movement + 5 stock-on-hand + 5 lib files).
   // Stock ST-3a-1: + lib/stock/{results,wired}.ts (16 → 18). Stock ST-3a-2: + stock/CountDialog.tsx (→ 19).
-  it('no stock surface reaches lib/format/money through any chain of imports (19 surfaces)', () => {
+  it('no stock surface reaches lib/format/money through any chain of imports (21 surfaces)', () => {
     const files = walk('src');
-    expect(STOCK_SURFACES(files).length).toBe(19);
+    expect(STOCK_SURFACES(files).length).toBe(21); // Stock ST-3b: + the two choices
     expect(moneyOnStock(files)).toEqual([]);
     // Positive control: the closure is real and follows chains (page → list → core and the stock loaders).
     const page = files.find((f) => f.file === 'src/app/(app)/stock-movements/page.tsx')!;
@@ -4865,9 +4870,9 @@ function stockOnHandClientGateViolations(files: readonly SourceFile[]): Violatio
 }
 
 describe('architecture — stock ST-2: R12-4, no client /stock file computes a gate, by any chain', () => {
-  it('the real folder: its three client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
+  it('the real folder: its five client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
     const files = walk('src');
-    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/StockLevelsView.tsx']);
+    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/CountItemChoices.tsx', 'src/app/(app)/stock/CountLocationChoices.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/StockLevelsView.tsx']);
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
     expect([...reachableFrom(files, view)]).toEqual(expect.arrayContaining(['src/lib/bff/surface.ts', 'src/lib/stock/levels.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/load.ts']));
     // The server files of the folder do name gate words (not an empty domain).
@@ -4925,7 +4930,7 @@ function stockClosureTermViolations(files: readonly SourceFile[], terms: readonl
 describe('architecture — stock ST-2: R12-6, no cross-viewer cache on any stock surface, by any chain', () => {
   it('the real stock surfaces reach no cache term; the closure reaches both fetch homes; the page is force-dynamic', () => {
     const files = walk('src');
-    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 6); // Stock ST-3a-2: + CountDialog.tsx
+    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 8); // Stock ST-3a-2: + CountDialog.tsx; ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx
     const page = files.find((f) => f.file === 'src/app/(app)/stock/page.tsx')!;
     expect([...reachableFrom(files, page)]).toEqual(expect.arrayContaining(['src/lib/bff/server/apiClient.ts', 'src/lib/stock/levels.ts']));
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
