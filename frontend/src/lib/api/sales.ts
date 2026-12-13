@@ -565,7 +565,7 @@ export interface IssueCreditNoteInput {
 /**
  * The `IssueCreditNote` refusal rules the return page branches on (f3-ux-copy.md key 100 with R1-1 and RF-3; F-3d). Chosen by
  * rule, never by the served text. Only `numbersExhausted`, `numberRace` and contention render as served; the rest take the
- * page's own words (unit-less quantities, a 0-based line index, a remedy that pushes toward the final route: §4.2).
+ * page's own words (unit-less quantities, a line number counted in the request, a remedy that pushes toward the final route: §4.2).
  */
 export const CREDIT_NOTE_ISSUE_REFUSAL = {
   notPaid: 'invoice.is_not_paid',
@@ -675,7 +675,7 @@ export interface CreateSalesReturnInput {
 /**
  * The `CreateSalesReturn` refusal rules the Record return page branches on (f3-ux-copy.md key 96 with FC-3; F-3b). Chosen by
  * rule, never by the served text. `errorReturnsToOrigin` and `quantityWithinShipped` are said in the page's own words (their
- * served sentences carry a 0-based line index or unit-less quantities); `recordedInErrorInvoiced` in the page's words too.
+ * served sentences carry a line number counted in the request or unit-less quantities); `recordedInErrorInvoiced` in the page's words too.
  * The rest in `SALES_RETURN_SERVED_RULES` render as served.
  */
 export const SALES_RETURN_REFUSAL = {

@@ -1395,7 +1395,7 @@ const isRecordedReturn = (body: unknown): body is { id: string; sales_return_num
  *   page's own list permission), the shipment's first page is re-read through `loadShipmentReturns` and its newest row named;
  *   never "you recorded it" (RF-1 `earlierRecorded`).
  * - **409 by rule:** `quantity_within_shipped`, `recorded_in_error_before_invoice` and `error_returns_to_its_bin` in the page's
- *   own words (never their served sentences: unit-less quantities, a 0-based line index); the served rules pass their sentence.
+ *   own words (never their served sentences: unit-less quantities, a line number counted in the request); the served rules pass their sentence.
  * - **422:** by pointer and code only: a row's location (`storage_location.*`, `unknown_reference`), quantity
  *   (`not_a_positive_decimal`, `stock_level.returned_quantity_fits`), shipment line (`unknown_reference`), `/lines`
  *   (`at_least_one_line`), `/reason`. Indexes are the SENT order's.

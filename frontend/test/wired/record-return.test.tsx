@@ -223,9 +223,9 @@ describe('commit RED H-1, M-1 — no second return after a 201; a fallback refus
 });
 
 describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the earlier press', () => {
-  // Plant: render the served text (0-based "Line 0") → red.
+  // Plant: render the served text ("Line 1 of this request") → red.
   it('error_returns_to_its_bin shows the house banner, never the served sentence; quantity_within_shipped its house sentence', async () => {
-    stubFetch([refused('sales_return.error_returns_to_its_bin', 'Line 0 left from a different location'), refused('sales_return.quantity_within_shipped', 'Order line 1 shipped 2 …')]);
+    stubFetch([refused('sales_return.error_returns_to_its_bin', 'Line 1 of this request left from a different location'), refused('sales_return.quantity_within_shipped', 'Order line 1 shipped 2 …')]);
     show();
     await reason('Shipment recorded by mistake');
     await userEvent.type(qty(1), '1');
@@ -233,7 +233,7 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     await press();
     await screen.findByText(RECORD_RETURN.errorReturnsToOrigin);
     expect(screen.getByText(NOT_RECORDED, { selector: 'p' })).toBeTruthy();
-    expect(document.body.textContent).not.toContain('Line 0');
+    expect(document.body.textContent).not.toContain('of this request');
     await press();
     await screen.findByText(RECORD_RETURN.quantityOver);
     expect(document.body.textContent).not.toContain('Order line 1 shipped');

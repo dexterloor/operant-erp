@@ -207,7 +207,7 @@ describe('F-3d tests 38–43 — the action: path, narrowing, held key, answers'
         rule('credit_note.return_is_against_this_invoice'),
         rule('credit_note.quantity_within_returned', 'Line 0: 3 …'),
         rule('credit_note.quantity_within_billed', 'Line 0: 3 …'),
-        rule('credit_note.line_is_creditable', 'Remove line 0'),
+        rule('credit_note.line_is_creditable', 'Remove line 1 of this request'),
         rule('credit_note.amount_is_positive'),
         rule('credit_note.adjustment_decision_owed', 'CN-000002 …'),
         rule('credit_note.number_series_is_exhausted', 'No more numbers'),

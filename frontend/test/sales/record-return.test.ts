@@ -213,7 +213,7 @@ describe('F-3b tests 28′, 30, 30b′ — the action: its answers and its held 
       CreateSalesReturn: [
         rule('sales_return.quantity_within_shipped', 'Order line 1 shipped 5 …'),
         rule('sales_return.recorded_in_error_before_invoice'),
-        rule('sales_return.error_returns_to_its_bin', 'Line 0 left from a different location'),
+        rule('sales_return.error_returns_to_its_bin', 'Line 1 of this request left from a different location'),
         rule('sales_return.origin_bin_is_live', 'Location S-1 … is archived'),
         rule('warehouse.is_live', 'The warehouse … is archived'),
         rule('stock_level.on_hand_fits', 'Order line 1: taking this back …'),
