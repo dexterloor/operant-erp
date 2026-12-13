@@ -266,7 +266,8 @@ final class WarehouseDeleteTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('warehouse.holds_stock', $this->json()['rule']);
-        self::assertSame('This warehouse still holds stock in 2 locations, so it can\'t be deleted until no stock is left in it.', $this->json()['detail']);
+        self::assertSame('This warehouse still holds stock in 2 locations, so it can\'t be deleted until no stock is left in it. '
+            .'If that stock isn\'t really there, a count can correct the record.', $this->json()['detail']);
         self::assertNull($this->stored($warehouse)['deleted_at']);
     }
 
@@ -283,27 +284,41 @@ final class WarehouseDeleteTest extends PurchaseOrderTestCase
         $this->delete($warehouse);
 
         self::assertSame(409, $this->httpStatus());
-        self::assertSame('This warehouse still holds stock in 1 location, so it can\'t be deleted until no stock is left in it.', $this->json()['detail']);
+        self::assertSame('This warehouse still holds stock in 1 location, so it can\'t be deleted until no stock is left in it. '
+            .'If that stock isn\'t really there, a count can correct the record.', $this->json()['detail']);
     }
 
-    /** G-51 (`UX` U-4): an archived item's stock adds the sentence; the item is archived through `DeleteItem` (204). */
+    /**
+     * G-51 (`UX` U-4; `PO` P-1, 2026-12-14): an archived item's stock adds the sentence. `DeleteItem` refuses an item that
+     * holds stock (G-51's closing work), so the item is deleted at zero while an ordered purchase order names it, and the
+     * whole order is then received (201), which also leaves no open order to answer first (BK-62's route).
+     */
     #[Test]
     public function stockOfAnArchivedItemAddsTheSentence(): void
     {
         $warehouse = $this->seedWarehouse(self::TENANT_A, 'Archived Item Site');
         $location = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'AI-01');
         $item = $this->seedItem(self::TENANT_A, 'SKU-SITE-ARCH');
-        $this->stockIn($item, $location, '1');
+        $order = $this->seedOrder(self::TENANT_A, self::freshNumber('PO'), $this->seedSupplier(self::TENANT_A, 'Archived Item Supplier'), $warehouse,
+            status: PurchaseOrder::STATUS_ORDERED);
+        $line = $this->seedLine(self::TENANT_A, $order, $item, quantity: '1');
         $this->actAsRole(DefaultRoles::OWNER);
         $this->send('DELETE', '/items/'.$item);
-        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused a stocked item: G-51\'s closing work has landed.');
+        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused an item with no stock but an open order: BK-62 has landed. '
+            .(string) $this->client()->getResponse()->getContent());
+        $this->send('POST', '/purchase-orders/'.$order.'/goods-receipts', ['lines' => [
+            ['purchase_order_line_id' => $line, 'quantity' => '1', 'storage_location_id' => $location],
+        ]], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
 
         $this->delete($warehouse);
 
         self::assertSame(409, $this->httpStatus());
+        self::assertSame('warehouse.holds_stock', $this->json()['rule'] ?? null, (string) $this->client()->getResponse()->getContent());
         self::assertSame(\sprintf(WarehouseWriter::HOLDS_STOCK, '1 location').' '.WarehouseWriter::ARCHIVED_ITEM_STOCK, $this->json()['detail']);
         self::assertSame('This warehouse still holds stock in 1 location, so it can\'t be deleted until no stock is left in it. '
-            .'Some or all of that stock belongs to archived items.', $this->json()['detail']);
+            .'If that stock isn\'t really there, a count can correct the record. '
+            .'Some or all of that stock belongs to one or more archived items, and can be counted once they\'re restored.', $this->json()['detail']);
     }
 
     /** `UX` U-3 (mutation M16): open purchase orders are named before open sales orders, and both before stock. */

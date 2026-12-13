@@ -42,8 +42,8 @@ interface SourceFile {
 // The same walk also records, for `src` only, EVERY entry it meets (any extension, directories and symlinks included)
 // into ALL_SRC_ENTRIES, with the contents of every regular file — a file reached through a symlink included, as the
 // backend reads it. A FIFO, socket or device is recorded but never read, so it cannot hang or fail the walk for every guard
-// here (twin RED L-1). The three backend twins at the end of this file (FE-R2 pick route, G-47 stock rows, G-51 stock
-// counts and transfers) read
+// here (twin RED L-1). The backend twins at the end of this file (FE-R2 pick route, G-47 stock rows; G-51 stock counts and
+// transfers until its retirement on 2026-12-14) read
 // ALL_SRC_ENTRIES: Next.js serves `page.js`/`page.jsx` too, and the backend checks they twin search every file under
 // frontend/src for their tokens. The guard-enrolment check (items I-0a, M-2) reads only its directory entries. SNAPSHOT is unchanged by it: same files, same order, same contents.
 interface DiskEntry {
@@ -2335,8 +2335,8 @@ const realSources = (): Record<string, string> =>
   Object.fromEntries(ALL_SRC_ENTRIES.filter((e) => e.source !== null).map((e) => [e.file.slice('src/'.length), e.source!]));
 
 /**
- * The controls that make the walk of the real tree trustworthy, shared by the three frontend tripwire twins in this file
- * (FE-R2, G-47 and G-51), as the backend's OwedAmendmentTripwireTest::frontendTree() is shared by its methods. Pure walk: no
+ * The controls that make the walk of the real tree trustworthy, shared by the frontend tripwire twins in this file
+ * (FE-R2 and G-47; G-51's until it was retired on 2026-12-14), as the backend's OwedAmendmentTripwireTest::frontendTree() is shared by its methods. Pure walk: no
  * method-specific token control lives here (each block keeps its own generated-boundary control).
  */
 function assertFrontendTreeIsWalkable(): void {
@@ -3270,8 +3270,8 @@ describe('architecture — FE-R2: no /sales-orders screen or pick operation with
 // (docs/design/stock-st2-plan.md §5, Revision 1 — FINAL), also under the owner's delegation. The backend check runs only
 // when this app reaches main; this twin runs on every frontend gate. Same rule as the backend method (keep the two in
 // step — a change to one is a change to both).
-// The two messages are held equal, byte for byte, by the G-47 message-parity test below (it reads ../backend/, the G-51
-// precedent), so the twins cannot drift apart unseen.
+// The two messages are held equal, byte for byte, by the G-47 message-parity test below (it reads ../backend/, as the
+// retired G-51 twin did), so the twins cannot drift apart unseen.
 //   The trigger T (outside src/generated/), unchanged: (a) a page served at /stock or below (pageUrl, shared with FE-R2);
 //   (b) source naming ListStockLevels, minus the one navigation-map `operation:` entry in lib/navigation.ts (path AND
 //   shape, never path alone); (c) source naming the stock path /api/v1/stock or /bff/api/stock (not /stock-movements); (d)
@@ -4339,75 +4339,25 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// G-51: no stock count or transfer in the web app while G-51 is open — twin of the backend's
-// OwedAmendmentTripwireTest::noFrontendCountsOrMovesStockWhileG51IsOpen (items I-3; items-i3-design.md Revision 1 —
-// FINAL §1.2 and Revision 0 §6, as corrected by items-i3-red.md "Final RED — on Revision 1" M-2; items-i3-po-sec.md I3-1).
+// The backend tripwire file, read for its inline failure messages (the G-47 and FE-R2 parity tests below). Until
+// 2026-12-14 a G-51 block lived here too, the twin of OwedAmendmentTripwireTest::noFrontendCountsOrMovesStockWhileG51IsOpen
+// (items I-3): no stock count or transfer in the web app while G-51 was open. G-51's closing work retired both twins in
+// one commit (owner ruling 2026-12-14: DeleteItem refuses an item that still holds stock; docs/RESIDUAL_GAPS.md G-51 is
+// narrowed, not closed). The reader and its planted decode controls stay, for the two pins that remain.
 // ---------------------------------------------------------------------------------------------------------------------
-// G-51 (docs/RESIDUAL_GAPS.md, Low; owner PO): an item can be archived while it holds stock, and that stock then cannot
-// be counted or moved between locations until the item is restored. G-51 is NOT closed and nothing here may be read as
-// closing it. Its acceptance for the web app rests on the web app being unable to count or move stock for ANY item.
-// The trigger T (outside src/generated/): (a) source naming CreateStockAdjustment or CreateStockTransfer (word
-// boundaries); (b) the client wiring list wiring either; (c) a page with a URL segment stock-counts, stock-adjustments or
-// stock-transfers, or a segment count or transfer under /stock (IA.md:205-206 puts counts and transfers on /stock as row
-// actions, not routes: arm (c) can only catch a deviation from the IA; (a), (b) and (d) are the arms that catch the
-// planned screen); (d) source naming /stock-movements/adjustments or /stock-movements/transfers under any prefix, never
-// /stock-movements alone (the movements read). T must stay false while G-51 is open. Known limits, as the backend's: a
-// name or path built by concatenation or a template literal evades (a) and (d); a comment naming a token fires them (loud
-// and safe); a route word other than the five evades (c); a source behind a symlinked directory is refused by the walk.
-// The message is held equal to the backend's by the parity test below (it reads ../backend/, the ../contracts/ precedent),
-// so the two cannot drift apart unseen. Ported from origin/main 119adb5, which carries E-6 ("removes no stock ability",
-// re-wrapped; items-i3-po-sec.md I3-8): backend message sha256
-// 73ef349573ef76765d08fde88c033402ca560cce6321463077ae1b1d54e74c04. A later backend change to the message turns the parity test red until it is re-ported here.
 
-/** G-51 trigger (a): the count's and the transfer's operationIds. Collected with a fresh /g in matchAll, never .test() on a shared /g. */
-const STOCK_COUNT_OR_MOVE_OPERATION_TOKEN = '\\b(CreateStockAdjustment|CreateStockTransfer)\\b';
-/** G-51 trigger (d): the two operations' paths, under any prefix; never `/stock-movements` alone. */
-const STOCK_COUNT_OR_MOVE_PATH_TOKEN = /\/stock-movements\/(?:adjustments|transfers)(?![-A-Za-z0-9_])/;
-/** G-51 trigger (c): a URL segment anywhere that names a count or transfer screen. */
-const STOCK_COUNT_OR_MOVE_SEGMENTS: readonly string[] = ['stock-counts', 'stock-adjustments', 'stock-transfers'];
-/** G-51 trigger (c): a URL segment under `/stock` that names a count or transfer screen. */
-const STOCK_COUNT_OR_MOVE_SEGMENTS_UNDER_STOCK: readonly string[] = ['count', 'transfer'];
-const STOCK_COUNT_OR_MOVE_OPERATIONS = ['CreateStockAdjustment', 'CreateStockTransfer'] as const;
-
-/** One line per reason G-51's frontend trigger is true; empty when it is not. Pages first, then sources (byte order), then the client wiring list. */
-function stockCountOrMoveTriggers(pages: readonly string[], sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): string[] {
-  const lines: string[] = [];
-  const screens = pages.filter((page) => {
-    const url = pageUrl(page);
-    if (url === null) return false;
-    const segments = url.split('/').slice(1);
-    if (segments.some((s) => STOCK_COUNT_OR_MOVE_SEGMENTS.includes(s))) return true;
-    return segments[0] === 'stock' && segments.slice(1).some((s) => STOCK_COUNT_OR_MOVE_SEGMENTS_UNDER_STOCK.includes(s));
-  });
-  for (const page of [...screens].sort(byteOrder)) lines.push(`the frontend serves a page at ${pageUrl(page)} (src/app/${page})`);
-  for (const [file, text] of Object.entries(sources).sort(([a], [b]) => byteOrder(a, b))) {
-    if (file.startsWith('generated/')) continue;
-    for (const operation of new Set([...text.matchAll(new RegExp(STOCK_COUNT_OR_MOVE_OPERATION_TOKEN, 'g'))].map((m) => m[1]!))) {
-      lines.push(`src/${file} names ${operation} outside src/generated/`);
-    }
-    if (STOCK_COUNT_OR_MOVE_PATH_TOKEN.test(text)) {
-      lines.push(`src/${file} names a stock count or transfer path (/stock-movements/adjustments or /stock-movements/transfers) outside src/generated/`);
-    }
-  }
-  for (const operation of STOCK_COUNT_OR_MOVE_OPERATIONS) if (clientOps.includes(operation)) lines.push(`${CLIENT_OPS_FILE} wires ${operation} for the browser`);
-  return lines;
-}
-
-/** Relative to `frontend/`: the backend check this block twins, read only for its message (the parity test). */
-const G51_BACKEND_FILE = '../backend/tests/Api/OwedAmendmentTripwireTest.php';
-const G51_BACKEND_METHOD = 'public function noFrontendCountsOrMovesStockWhileG51IsOpen(): void';
-/** The exact source text that opens the real-tree assertion; its message's literals follow it. */
-const G51_BACKEND_ANCHOR = 'self::assertSame([], $lines, "  ".implode("\\n  ", $lines)."\\n\\n"';
+/** Relative to `frontend/`: the backend tripwire file, read only for its messages (the parity tests). */
+const TRIPWIRE_BACKEND_FILE = '../backend/tests/Api/OwedAmendmentTripwireTest.php';
 
 /**
  * A PHP method's inline failure message, read from source (final RED M-2): the method's body ends at the first
  * `\n    }\n` after its signature; from the end of the LAST occurrence of `anchor` in it, literals are read one at a time
- * (`"…"` or `."…"`, sticky), and what follows the last one must be `close` (`);` for G-51's inline assertion, `;` for
- * G-47's `$message = …;`). Never cut at the first `);`: a literal holds `ItemWriter::archive();`. Each literal is
+ * (`"…"` or `."…"`, sticky), and what follows the last one must be `close` (`;` for G-47's and FE-R2's
+ * `$message = …;`; `);` for an inline assertion). Never cut at the first `);`: a literal holds `ItemWriter::archive();`. Each literal is
  * unescaped (`\n` → newline; `\"`, `\\`, `\$` → the character) and joined. Fails closed, by name, when the method, the
- * anchor or the closing text is not where it should be. Shared by the G-51 and G-47 parity tests (`label` names which).
+ * anchor or the closing text is not where it should be. Shared by the G-47 and FE-R2 parity tests (`label` names which).
  */
-function phpInlineMessage(source: string, method: string, anchor: string, close = ');', label = 'G-51'): string {
+function phpInlineMessage(source: string, method: string, anchor: string, close: string, label: string): string {
   const at = source.indexOf(method);
   if (at < 0) throw new Error(`${label} parity: ${method} is not in the backend file, so there is no message to compare.`);
   const end = source.indexOf('\n    }\n', at);
@@ -4427,123 +4377,16 @@ function phpInlineMessage(source: string, method: string, anchor: string, close 
   return parts.map((p) => p.replace(/\\([n"\\$])/g, (_, c: string) => (c === 'n' ? '\n' : c))).join('');
 }
 
-const G51_MESSAGE =
-  'G-51 is open (docs/RESIDUAL_GAPS.md G-51, Low; owner PO): an item can be archived (DeleteItem) while it holds\n' +
-  'stock, and that stock then cannot be counted or moved between locations until the item is restored. Its\n' +
-  'acceptance for the web app rests on the web app being unable to count or move stock for ANY item, so that\n' +
-  'archiving removes no stock ability its user has. The frontend is now wiring a stock count or transfer, so\n' +
-  'that ground is about to become false.\n' +
-  '\n' +
-  "Before this screen ships, PO + UX recommend and the owner decides (a shipped-behaviour change, as G-51's\n" +
-  'Closing work says) between:\n' +
-  "  1. DeleteItem refuses an item with stock in any location (qty_on_hand <> 0): fold archiveUnlessStocked()'s\n" +
-  '     check into ItemWriter::archive(); BulkArchivalTest::aStockedItemIsSkippedWhileTheSingleDeleteStillArchivesIt\n' +
-  "     and StorageLocationDeleteTest's G-51 test then go red by design and move in that commit; or\n" +
-  "  2. G-51 is re-accepted on a ground that is true with a count or transfer screen (the delete dialog's\n" +
-  '     holds_stock warning alone is not that ground: it says the stock exists, not that the new screen\n' +
-  '     will refuse it).\n' +
-  'Then record the decision in docs/RESIDUAL_GAPS.md G-51, and move this check and its frontend twin\n' +
-  '(frontend/test/architecture.test.ts, FE-LEAD) in the same commit, saying so.\n' +
-  '\n' +
-  "The same screen is G-97's hard trigger (docs/RESIDUAL_GAPS.md G-97, Low; owner PO; items batch C3): a used\n" +
-  "item's unit cannot be changed (UpdateItem 409 inventory_item.unit_in_use), and the API's way round -- count\n" +
-  'to zero, close or cancel the open lines, archive, create the new item, count up -- strands stock and\n' +
-  'triggers re-ordering if done out of order. With a count or transfer screen the web app can do part of that\n' +
-  'way round: PO re-rates G-97 in the same commit.';
-
-describe('architecture — G-51: no stock count or transfer while G-51 is open (twin of the backend G-51 check)', () => {
-  it('planted trigger trees: each isolates one rule and is due or not exactly as the backend check says', () => {
-    const admin = ['(app)/admin/page.tsx'];
-    const triggers: [string, string[], Record<string, string>, string[], boolean][] = [
-      ['arm (a): a library file naming CreateStockAdjustment', admin, { 'lib/api/stock.ts': "write('CreateStockAdjustment', body)" }, [], true],
-      ['arm (a): a component naming CreateStockTransfer', admin, { 'components/Move.tsx': 'CreateStockTransfer' }, [], true],
-      ['arm (a) miss: a longer identifier (word boundary after)', admin, { 'lib/x.ts': 'CreateStockAdjustmentDraft' }, [], false],
-      ['arm (a) miss: a longer identifier (word boundary before)', admin, { 'lib/x.ts': 'XCreateStockTransfer' }, [], false],
-      ['arm (a) miss: only the movements read named', admin, { 'lib/x.ts': "read('ListStockMovements')" }, [], false],
-      ['arm (a) miss: both operations only in generated code', admin, { 'generated/api-surface.server.ts': 'CreateStockAdjustment CreateStockTransfer' }, [], false],
-      ['arm (b): the adjustment wired for the browser', admin, {}, ['ListUsers', 'CreateStockAdjustment'], true],
-      ['arm (b): the transfer wired for the browser', admin, {}, ['CreateStockTransfer'], true],
-      ['arm (b) miss: only the movements read wired', admin, {}, ['ListStockMovements'], false],
-      ['arm (c): a /stock-counts page', ['(app)/stock-counts/page.tsx'], {}, [], true],
-      ['arm (c): a page below /stock-adjustments', ['(app)/stock-adjustments/new/page.tsx'], {}, [], true],
-      ['arm (c): a stock-transfers segment deeper down', ['(app)/inventory/stock-transfers/page.tsx'], {}, [], true],
-      ['arm (c): a count page under /stock', ['(app)/stock/count/page.tsx'], {}, [], true],
-      ['arm (c): a transfer page under a /stock item', ['(app)/stock/[id]/transfer/page.tsx'], {}, [], true],
-      ['arm (c): a /stock-counts page under a parallel slot', ['(app)/stock-counts/@panel/page.tsx'], {}, [], true],
-      ["arm (c) miss: the /stock page itself (G-47's trigger, not this one)", ['(app)/stock/page.tsx'], {}, [], false],
-      ['arm (c) miss: a count page outside /stock', ['(app)/items/count/page.tsx'], {}, [], false],
-      ['arm (c) miss: a /stock-movements page', ['(app)/stock-movements/page.tsx'], {}, [], false],
-      ['arm (c) miss: a private folder', ['(app)/_wip/stock-counts/page.tsx'], {}, [], false],
-      ['arm (c) miss: a layout, not a page', ['(app)/stock-counts/layout.tsx'], {}, [], false],
-      ['arm (d): the adjustment path on the server', admin, { 'lib/x.ts': "'/api/v1/stock-movements/adjustments'" }, [], true],
-      ['arm (d): the transfer path through the BFF', admin, { 'lib/x.ts': "bffFetch('/bff/api/stock-movements/transfers', { method: 'POST' })" }, [], true],
-      ['arm (d) miss: the movements read path alone', admin, { 'lib/x.ts': "'/bff/api/stock-movements?item=1'" }, [], false],
-      ['arm (d) miss: a longer path segment', admin, { 'lib/x.ts': "'/api/v1/stock-movements/adjustments-draft'" }, [], false],
-      ['arm (d) miss: both paths only in generated code', admin, { 'generated/api-surface.server.ts': "template: '/api/v1/stock-movements/adjustments', template: '/api/v1/stock-movements/transfers'," }, [], false],
-      ['a frontend with no stock screens', ['(app)/admin/users/page.tsx', '(auth)/login/page.tsx'], {}, ['ListUsers'], false],
-    ];
-    const verdicts = triggers.map(([name, pages, sources, clientOps]) => [name, stockCountOrMoveTriggers(pages, sources, clientOps).length > 0]);
-    expect(verdicts).toEqual(triggers.map(([name, , , , due]) => [name, due]));
-  });
-
-  it('planted control: the trigger lines for a four-reason tree are the exact lines, in order, that a red run prints', () => {
-    expect(stockCountOrMoveTriggers(['(app)/stock/count/page.tsx'], { 'lib/x.ts': "'/bff/api/stock-movements/transfers'", 'components/A.tsx': 'CreateStockTransfer' }, ['CreateStockAdjustment'])).toEqual([
-      'the frontend serves a page at /stock/count (src/app/(app)/stock/count/page.tsx)',
-      'src/components/A.tsx names CreateStockTransfer outside src/generated/',
-      'src/lib/x.ts names a stock count or transfer path (/stock-movements/adjustments or /stock-movements/transfers) outside src/generated/',
-      'scripts/api-surface.client-ops.json wires CreateStockAdjustment for the browser',
-    ]);
-  });
-
-  it('real-tree controls: the walk, the generated boundary and the client wiring list', () => {
-    assertFrontendTreeIsWalkable();
-    const generated = Object.entries(realSources()).filter(
-      ([file, text]) => file.startsWith('generated/') && /\bCreateStockAdjustment\b/.test(text) && /\bCreateStockTransfer\b/.test(text) && STOCK_COUNT_OR_MOVE_PATH_TOKEN.test(text),
-    );
-    expect(generated.length, 'Positive control: src/generated/ no longer names CreateStockAdjustment, CreateStockTransfer and their paths, so excluding it proves nothing about where the boundary is. Re-derive the tokens or the folder.').toBeGreaterThan(0);
-    expect(existsSync(path.join(ROOT, CLIENT_OPS_FILE)), 'Positive control: the client wiring list moved, so arm (b) reads nothing.').toBe(true);
-    const clientOps = realClientOps();
-    expect(Array.isArray(clientOps), 'Positive control: the client wiring list is not a JSON list, so arm (b) reads nothing.').toBe(true);
-    expect(clientOps as unknown[], 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list arm (b) means.').toContain('ListUsers');
-  });
-
-  it('the real tree: the web app neither counts nor moves stock', () => {
-    const lines = stockCountOrMoveTriggers(realPages(), realSources(), realClientOps() as unknown[]);
-    expect(lines, `  ${lines.join('\n  ')}\n\n${G51_MESSAGE}`).toEqual([]);
-  });
-
-  it('planted parity controls: the extractor reads every literal, past a `);` inside one, and fails closed', () => {
-    const method = (message: string) => `class T {\n    public function noFrontendCountsOrMovesStockWhileG51IsOpen(): void\n    {\n        ${G51_BACKEND_ANCHOR}\n            ."first x();\\n"\n            ."second \\"q\\" \\$v\\\\"${message}\n    }\n}\n`;
-    expect(phpInlineMessage(method(');'), G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toBe('first x();\nsecond "q" $v\\');
-    expect(() => phpInlineMessage('class T {}\n', G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toThrow(/is not in the backend file/);
-    expect(() => phpInlineMessage(method(", 'x');"), G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toThrow(/not followed by/);
-    // i3-c1 RED L-4: an escape the reader does not decode (here `\t`) fails closed instead of being compared raw.
-    const tabbed = `class T {\n    public function noFrontendCountsOrMovesStockWhileG51IsOpen(): void\n    {\n        ${G51_BACKEND_ANCHOR}\n            ."a\\tb");\n    }\n}\n`;
-    expect(() => phpInlineMessage(tabbed, G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toThrow(/does not decode/);
-    // i3-c1 fix-RED L-2: a bare `$` (interpolation) and an escaped backslash before `$` fail closed too.
-    const interpolated = `class T {\n    public function noFrontendCountsOrMovesStockWhileG51IsOpen(): void\n    {\n        ${G51_BACKEND_ANCHOR}\n            ."a $v b");\n    }\n}\n`;
-    expect(() => phpInlineMessage(interpolated, G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toThrow(/does not decode/);
-    const backslashThenVariable = `class T {\n    public function noFrontendCountsOrMovesStockWhileG51IsOpen(): void\n    {\n        ${G51_BACKEND_ANCHOR}\n            ."a \\\\$v b");\n    }\n}\n`;
-    expect(() => phpInlineMessage(backslashThenVariable, G51_BACKEND_METHOD, G51_BACKEND_ANCHOR)).toThrow(/does not decode/);
-  });
-
-  it("parity: G51_MESSAGE equals the backend check's inline failure message, character for character", () => {
-    const file = path.join(ROOT, G51_BACKEND_FILE);
-    expect(existsSync(file), `G-51 parity: ${G51_BACKEND_FILE} is not where this reads the backend message, so the two could drift apart unseen.`).toBe(true);
-    expect(phpInlineMessage(readFileSync(file, 'utf8'), G51_BACKEND_METHOD, G51_BACKEND_ANCHOR), 'G51_MESSAGE is no longer the backend text: sync it (the backend owns the canonical message).').toBe(G51_MESSAGE);
-  });
-});
-
 // G-47 message parity (stock-st2-plan.md §6, Revision 1a L-4): the frontend twin's G47_MESSAGE equals the backend twin's
-// `$message` in OwedAmendmentTripwireTest::noFrontendShowsStockRowsWhileG47IsOpen, byte for byte, read by the same
-// extractor as G-51's. Both twins are at C1′ (BK-45, merged back), so the trigger may be true on this tree.
+// `$message` in OwedAmendmentTripwireTest::noFrontendShowsStockRowsWhileG47IsOpen, byte for byte, read by the shared
+// extractor above. Both twins are at C1′ (BK-45, merged back), so the trigger may be true on this tree.
 const G47_BACKEND_METHOD = 'public function noFrontendShowsStockRowsWhileG47IsOpen(): void';
 /** The exact source text that opens the backend message; its literals follow it, and `;` closes it. */
 const G47_BACKEND_ANCHOR = '$message = ';
 
 describe('architecture — G-47: the frontend twin’s failure message is the backend twin’s, byte for byte', () => {
   it('the extractor finds the opening text in the method and reads a non-empty message (not vacuous)', () => {
-    const source = readFileSync(path.join(ROOT, G51_BACKEND_FILE), 'utf8');
+    const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
     const at = source.indexOf(G47_BACKEND_METHOD);
     expect(at, `G-47 parity: ${G47_BACKEND_METHOD} is not in the backend file.`).toBeGreaterThanOrEqual(0);
     expect(source.slice(at, source.indexOf('\n    }\n', at)).includes(G47_BACKEND_ANCHOR), 'G-47 parity: the opening text is not in the method.').toBe(true);
@@ -4554,12 +4397,26 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
   });
 
   it("parity: G47_MESSAGE equals the backend check's message, character for character", () => {
-    const backend = phpInlineMessage(readFileSync(path.join(ROOT, G51_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
+    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(G47_MESSAGE, 'G47_MESSAGE is no longer the backend text: the twins changed apart. Change both in the same step (BK-45; this twin).').toBe(backend);
   });
 
+  it('planted decode controls: the extractor reads every literal, past a `);` inside one, and fails closed', () => {
+    // Moved here from the retired G-51 block (2026-12-14), re-pointed at G-47's method: they prove the reader works for the pins that stay.
+    const T = (body: string) => `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}${body}\n    }\n}\n`;
+    const read = (source: string) => phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
+    expect(read(T('"first x();\\n"\n            ."second \\"q\\" \\$v\\\\";'))).toBe('first x();\nsecond "q" $v\\');
+    expect(() => read('class T {}\n')).toThrow(/is not in the backend file/);
+    expect(() => read(T('"a", \'x\';'))).toThrow(/not followed by/);
+    // i3-c1 RED L-4: an escape the reader does not decode (here `\t`) fails closed instead of being compared raw.
+    expect(() => read(T('"a\\tb";'))).toThrow(/does not decode/);
+    // i3-c1 fix-RED L-2: a bare `$` (interpolation) and an escaped backslash before `$` fail closed too.
+    expect(() => read(T('"a $v b";'))).toThrow(/does not decode/);
+    expect(() => read(T('"a \\\\$v b";'))).toThrow(/does not decode/);
+  });
+
   it('planted parity control: a one-character edit of either side is not equal; the `;` close fails closed when missing', () => {
-    const backend = phpInlineMessage(readFileSync(path.join(ROOT, G51_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
+    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(G47_MESSAGE.replace('G-47 is open', 'G-47 is opem')).not.toBe(backend);
     const unterminated = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b"\n            .$x;\n    }\n}\n`;
     expect(() => phpInlineMessage(unterminated, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toThrow(/G-47 parity: the message is not followed by `;`/);
@@ -4871,12 +4728,11 @@ describe('architecture — stock ST-1: no money reachable from any movement surf
   });
 });
 
-// stock-plan.md §6.1-6: the three tripwire twins reach the real ST-1 files. Each plant is the REAL file's text plus a
+// stock-plan.md §6.1-6: the tripwire twins reach the real ST-1 files (G-51's, the third, was retired on 2026-12-14). Each plant is the REAL file's text plus a
 // comment naming a token (a comment fires them: their stated limit, loud and safe), so a green real tree is proof the
 // folder is inside each walk, not that it was missed. The real-tree controls of each twin stay untouched.
-describe('architecture — stock ST-1: the G-47, G-51 and FE-R2 twins reach the movement folder', () => {
+describe('architecture — stock ST-1: the G-47 and FE-R2 twins reach the movement folder', () => {
   const LIST = 'app/(app)/stock-movements/StockMovementsList.tsx';
-  const DETAIL_PAGE = 'app/(app)/stock-movements/[id]/page.tsx';
   const DETAIL = 'app/(app)/stock-movements/[id]/StockMovementPage.tsx';
   const plant = (file: string, comment: string) => {
     const sources = realSources();
@@ -4891,7 +4747,6 @@ describe('architecture — stock ST-1: the G-47, G-51 and FE-R2 twins reach the 
     expect(clientOps).toEqual(expect.arrayContaining(['ListStockMovements', 'GetStockMovement']));
     // Stock ST-2: G-47's trigger is now true on the real tree (the stock-on-hand screen), but no line names a movement file.
     expect(stockRowTriggers(pages, realSources(), clientOps).filter((line) => line.includes('stock-movements'))).toEqual([]);
-    expect(stockCountOrMoveTriggers(pages, realSources(), clientOps)).toEqual([]);
     // Sales S-1a moved this deliberately: FE-R2's trigger is now TRUE on the real tree (the pick screen, R14-7's pin), but
     // no trigger line names a movement file.
     expect(pickRouteTriggers(pages, realSources(), clientOps).filter((line) => line.includes('stock-movements'))).toEqual([]);
@@ -4900,10 +4755,6 @@ describe('architecture — stock ST-1: the G-47, G-51 and FE-R2 twins reach the 
   it('a comment naming the stock read in the real list file trips G-47', () => {
     // Stock ST-2: the real trigger already holds its six lines; the plant adds the list's.
     expect(stockRowTriggers(realPages(), plant(LIST, ['List', 'Stock', 'Levels'].join('')), realClientOps() as unknown[]).filter((line) => line.includes(LIST))).toEqual([expect.stringContaining(LIST)]);
-  });
-
-  it('a comment naming the count’s operation in the real movement page trips G-51', () => {
-    expect(stockCountOrMoveTriggers(realPages(), plant(DETAIL_PAGE, ['Create', 'Stock', 'Adjustment'].join('')), realClientOps() as unknown[])).toEqual([expect.stringContaining(DETAIL_PAGE)]);
   });
 
   it('a comment naming the pick read in the real movement page component trips FE-R2', () => {
@@ -5282,16 +5133,13 @@ describe('architecture — R17-7: the location kind labels are shared copy (copy
   });
 });
 
-// Stock ST-2 (plan §7.1-9; stock ST-1's §6.1-6 shape): the G-51 twin reaches the stock-on-hand folder. A comment naming the
-// count's operation in the REAL view trips it; the real tree keeps it false.
-describe('architecture — stock ST-2: the G-51 and FE-R2 twins reach the stock-on-hand folder', () => {
-  it('a comment naming the count’s operation in the real /stock view trips G-51; the real tree keeps it false', () => {
+// Stock ST-2 (plan §7.1-9; stock ST-1's §6.1-6 shape): the stock-on-hand folder is in the walk the FE-R2 twin reads. Its
+// G-51 half (a comment naming the count's operation in the REAL view tripped G-51) left with that twin on 2026-12-14.
+describe('architecture — stock ST-2: the FE-R2 twin reaches the stock-on-hand folder', () => {
+  it('the real /stock view is in the walk, and no FE-R2 trigger line names the stock-on-hand folder', () => {
     const VIEW_FILE = 'app/(app)/stock/StockLevelsView.tsx';
     const sources = realSources();
     expect(Object.hasOwn(sources, VIEW_FILE), `${VIEW_FILE} is not in the walk`).toBe(true);
-    expect(stockCountOrMoveTriggers(realPages(), sources, realClientOps() as unknown[])).toEqual([]);
-    const planted = { ...sources, [VIEW_FILE]: `${sources[VIEW_FILE]}\n// ${['Create', 'Stock', 'Adjustment'].join('')}\n` };
-    expect(stockCountOrMoveTriggers(realPages(), planted, realClientOps() as unknown[])).toEqual([expect.stringContaining(VIEW_FILE)]);
     // Sales S-1a moved this deliberately: FE-R2 is true on the real tree; no trigger line names the stock-on-hand folder.
     expect(pickRouteTriggers(realPages(), sources, realClientOps() as unknown[]).filter((line) => line.includes('app/(app)/stock/'))).toEqual([]);
   });
@@ -5697,8 +5545,8 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
   });
 
   it('parity: the extractor finds the backend message (not vacuous) and a one-character edit is not equal', () => {
-    const file = path.join(ROOT, G51_BACKEND_FILE);
-    expect(existsSync(file), `FE-R2 parity: ${G51_BACKEND_FILE} is not where this reads the backend message.`).toBe(true);
+    const file = path.join(ROOT, TRIPWIRE_BACKEND_FILE);
+    expect(existsSync(file), `FE-R2 parity: ${TRIPWIRE_BACKEND_FILE} is not where this reads the backend message.`).toBe(true);
     const backend = phpInlineMessage(readFileSync(file, 'utf8'), PICK_BACKEND_METHOD, PICK_BACKEND_ANCHOR, ';', 'FE-R2');
     expect(backend.length).toBeGreaterThan(1000);
     expect(backend.startsWith('V2-S-1b clause 5')).toBe(true);
@@ -5706,7 +5554,7 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
   });
 
   it("parity: PICK_ROUTE_MESSAGE equals the backend check's $message, character for character", () => {
-    const backend = phpInlineMessage(readFileSync(path.join(ROOT, G51_BACKEND_FILE), 'utf8'), PICK_BACKEND_METHOD, PICK_BACKEND_ANCHOR, ';', 'FE-R2');
+    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), PICK_BACKEND_METHOD, PICK_BACKEND_ANCHOR, ';', 'FE-R2');
     expect(PICK_ROUTE_MESSAGE, 'PICK_ROUTE_MESSAGE is no longer the backend text: sync it (the backend owns the canonical message).').toBe(backend);
   });
 });

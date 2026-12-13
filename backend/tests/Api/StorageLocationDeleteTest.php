@@ -182,7 +182,8 @@ final class StorageLocationDeleteTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), $kind.': '.(string) $this->client()->getResponse()->getContent());
         self::assertSame('storage_location.holds_stock', $this->json()['rule']);
-        self::assertSame('This location still holds stock, so it can\'t be deleted until no stock is left in it.', $this->json()['detail']);
+        self::assertSame('This location still holds stock, so it can\'t be deleted until no stock is left in it. '
+            .'If that stock isn\'t really there, a count can correct the record.', $this->json()['detail']);
         self::assertSame(StorageLocationWriter::HOLDS_STOCK, $this->json()['detail']);
         self::assertNull($this->stored($location)['deleted_at']);
         self::assertSame([], $this->auditRowsOf(AuditEvent::STORAGE_LOCATION_DELETED), 'A refused delete wrote a trail row.');
@@ -214,32 +215,35 @@ final class StorageLocationDeleteTest extends PurchaseOrderTestCase
     }
 
     /**
-     * **`RESIDUAL_GAPS.md` G-51's mechanism** (`wh-loc-delete-roles-red.md` M-4): the item is archived **through `DeleteItem`
-     * (204 asserted), never by owner SQL**, so the day `DeleteItem` refuses a stocked item this test goes red at its first
-     * step — the deliberate move that retires or rewords G-51. Both sentences pinned literally, for all and for part of the
-     * stock being an archived item's (`UX` U-4: one sentence true for both).
+     * **An archived item's stock, as it still arrives** (`RESIDUAL_GAPS.md` G-51, narrowed 2026-12-14; BK-62). `DeleteItem`
+     * refuses an item that holds stock (G-51's closing work), so the archived item's stock comes the way that is still
+     * open: the item is deleted at zero (204) while an ordered purchase order names it, then the order is received into
+     * both locations (201 each). Both refusal sentences pinned literally, for all and for part of the stock being an
+     * archived item's (`UX` U-4: one sentence true for both; `PO` P-1, 2026-12-14: "one or more", and the remedy back).
+     * The day BK-62 makes `DeleteItem` refuse an item an open order names, the first step goes red: the deliberate move.
      */
     #[Test]
     public function aLocationHoldingAnArchivedItemsStockNamesTheItem(): void
     {
-        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Archived Item WH');
-        $all = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'AI-01');
-        $part = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'AI-02');
-        $archived = $this->seedItem(self::TENANT_A, 'SKU-ARCHIVED-HELD');
-        $live = $this->seedItem(self::TENANT_A, 'SKU-LIVE-HELD');
-        $this->stockIn($archived, $all, '3');
-        $this->stockIn($archived, $part, '1');
-        $this->stockIn($live, $part, '2');
+        $po = $this->orderedOrder(self::freshNumber('PO'));
+        $all = $this->seedStorageLocation(self::TENANT_A, $po['warehouse'], 'AI-01');
+        $part = $this->seedStorageLocation(self::TENANT_A, $po['warehouse'], 'AI-02');
+        $this->stockIn($this->seedItem(self::TENANT_A, 'SKU-LIVE-HELD'), $part, '2');
         $this->actAsRole(DefaultRoles::OWNER);
 
-        $this->send('DELETE', '/items/'.$archived);
-        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused a stocked item: G-51\'s closing work has landed — retire or reword G-51 deliberately. '
-            .(string) $this->client()->getResponse()->getContent());
+        $this->send('DELETE', '/items/'.$po['item']);
+        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused an item with no stock but an open order: BK-62 has landed — move '
+            .'G-51 deliberately. '.(string) $this->client()->getResponse()->getContent());
+        $this->receive($po['order'], $po['line'], '3', $all);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->receive($po['order'], $po['line'], '1', $part);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
 
         $sentence = 'This location still holds stock, so it can\'t be deleted until no stock is left in it. '
-            .'Some or all of that stock belongs to archived items.';
+            .'If that stock isn\'t really there, a count can correct the record. '
+            .'Some or all of that stock belongs to one or more archived items, and can be counted once they\'re restored.';
         foreach ([$all, $part] as $location) {
-            $this->delete($warehouse, $location);
+            $this->delete($po['warehouse'], $location);
             self::assertSame(409, $this->httpStatus());
             self::assertSame('storage_location.holds_stock', $this->json()['rule']);
             self::assertSame($sentence, $this->json()['detail']);

@@ -90,11 +90,17 @@ final readonly class WarehouseWriter
     /** API-O-34, second leg. `%s` from {@see self::openSalesOrders()}. */
     public const HAS_OPEN_SALES_ORDERS = 'This warehouse still has %s, so it can\'t be deleted while it has any. Drafts count as open.';
 
-    /** API-O-34, third leg: stock in any of its locations, live or archived. `%s` from {@see self::locations()}. */
-    public const HOLDS_STOCK = 'This warehouse still holds stock in %s, so it can\'t be deleted until no stock is left in it.';
+    /**
+     * API-O-34, third leg: stock in any of its locations, live or archived. `%s` from {@see self::locations()}. The second
+     * sentence since 2026-12-14 (stock ST-3, `docs/design/stock-st3-ux-copy.md` §7; `PO` P-1 in `stock-st3-sec-po.md`).
+     */
+    public const HOLDS_STOCK = 'This warehouse still holds stock in %s, so it can\'t be deleted until no stock is left in it. If that stock isn\'t really there, a count can correct the record.';
 
-    /** Appended with one space when any of that stock is an archived item's (`UX` U-4; `RESIDUAL_GAPS.md` G-51). */
-    public const ARCHIVED_ITEM_STOCK = 'Some or all of that stock belongs to archived items.';
+    /**
+     * Appended with one space when any of that stock is an archived item's (`UX` U-4; `PO` P-1, 2026-12-14: "one or more",
+     * and the remedy back; `RESIDUAL_GAPS.md` G-51).
+     */
+    public const ARCHIVED_ITEM_STOCK = 'Some or all of that stock belongs to one or more archived items, and can be counted once they\'re restored.';
 
     public const COUNTRY_UNSUPPORTED = 'This country isn\'t supported yet.';
 

@@ -90,8 +90,17 @@ final class CreditFamilyUnitTest extends PurchaseOrderTestCase
             }
         }
 
-        // Archived since: the line still names the unit.
+        // Archived since: the line still names the unit. The return put 4 back, and `DeleteItem` refuses an item that still
+        // holds stock (G-51's closing work, 2026-12-14), so every non-zero row of it is counted to 0 first, through the API.
         $this->actAsRole(DefaultRoles::OWNER);
+        $held = $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT storage_location_id::text AS l, version FROM stock_level WHERE inventory_item_id = ?::uuid AND qty_on_hand <> 0', [$item]);
+        self::assertNotSame([], $held, 'Fixture: the return put no stock back, so the delete below proves nothing about it.');
+        foreach ($held as $row) {
+            $this->send('POST', '/stock-movements/adjustments', ['inventory_item_id' => $item, 'storage_location_id' => $row['l'],
+                'counted_quantity' => '0', 'version' => (int) $row['version'], 'note' => 'Cleared for the archive'], ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
+            self::assertSame(201, $this->httpStatus(), 'Fixture: counting the item to 0. '.(string) $this->client()->getResponse()->getContent());
+        }
         $this->send('DELETE', '/items/'.$item);
         self::assertSame(204, $this->httpStatus(), 'Fixture: archiving the item. '.(string) $this->client()->getResponse()->getContent());
         $this->actAsRole(DefaultRoles::FINANCE);

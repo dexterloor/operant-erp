@@ -1,7 +1,7 @@
 // Every stock-family screen sentence (Revision 8 R8-2; b4-architecture.md Revision 11 R11-1: one `stock` family), from
 // `docs/design/stock-ux-copy.md` Revision 0 as amended by `stock-st1-red.md` (which wins for the keys it names: `clear`,
 // `noneForThisItem`, the paging cue, `rowLinkName`, the `inventory_item_id` address). Each entry names its key. Stock ST-1
-// is reading only: `/stock-movements` and `/stock-movements/[id]`. Nothing here offers a count or a move of stock (G-51):
+// is reading only: `/stock-movements` and `/stock-movements/[id]`. Nothing here offers a count or a move of stock:
 // a past count or move is named as a fact, never as an action. No sentence says or implies that stock is available,
 // pickable or in stock (G-7, G-47's R-4). The unit is not served on a movement yet (BK-41): until it is, the Change heading
 // says the figure is in the item's unit (`changeInItemUnit`, owner Q-ST1).
@@ -91,7 +91,7 @@ export const STOCK_MOVEMENTS_LIST = {
   sourceLinkName: (word: string, sku: string, when: string) => `${word} for ${sku}, ${when}`,
   /** `loadFailed`. */
   loadFailed: "The list of stock movements couldn't be loaded.",
-  /** `noneYet` (`tenant_has_rows` false; IA H-1 slots 1–2): names only the receive flow the web app offers (G-51). */
+  /** `noneYet` (`tenant_has_rows` false; IA H-1 slots 1–2): names the receive flow only; it names no count or move. */
   noneYet: 'No stock movements yet. A stock movement is recorded each time stock comes into or goes out of a location, for example when a delivery is received against a purchase order.',
   /** `noneYetLink` (H-1 slot 3, only for a ListPurchaseOrders holder). */
   noneYetLink: 'Go to purchase orders',
@@ -146,7 +146,7 @@ export const STOCK_MOVEMENT_PAGE = {
   title: (label: string, sku: string) => `${label} — ${sku}`,
   /** `locationHint` (always under the Location value; also under Source beside a moved-to/-from location, RED L-10). */
   locationHint: "Shown by its code only. The warehouse it's in, and whether it's a quarantine location, aren't shown here.",
-  /** `readOnlyNote`: a state; names no remedy (a further count or a mirror move is not in the web app, G-51). */
+  /** `readOnlyNote`: a state; names no remedy (a further count or a mirror move is not in the web app). */
   readOnlyNote: "A stock movement can't be changed or deleted.",
   /** `itemMovementsLink(sku)`: this item's movements (the filter, R11-2). */
   itemMovementsLink: (sku: string) => `All movements of ${sku}`,
@@ -208,7 +208,7 @@ export const STOCK_LEVELS = {
   noneForItem: (sku: string) => `${sku} hasn't been stored in any location yet.`,
   /** `noneForThisItem` (no rows, the item not named). */
   noneForThisItem: "This item hasn't been stored in any location yet.",
-  /** `noneYet` (`tenant_has_rows` false; H-1 slots 1–2): names only the receive flow the web app offers (G-51). */
+  /** `noneYet` (`tenant_has_rows` false; H-1 slots 1–2): names only the receive flow the web app offers. */
   noneYet: 'No stock has been recorded yet. In this app, stock is recorded in a location when a delivery is received against a purchase order.',
   /** `noneYetLink` (only with `purchase_order.view`). */
   noneYetLink: 'Go to purchase orders',

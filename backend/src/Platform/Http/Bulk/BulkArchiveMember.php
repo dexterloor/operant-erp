@@ -18,8 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  *
  * **Parity by construction (D-12):** {@see self::archive()} runs EXACTLY the method the single `Delete*` operation's
  * processor runs — one copy of every refusal rule. The single writers call `TenantContext::run()`, which JOINS the bulk's
- * transaction; the coordinator wraps each call in its own savepoint, so a refused member leaves nothing behind. The one
- * deliberate divergence is the item's stock refusal (G-51, D-13), and it lives in that member, not in the coordinator.
+ * transaction; the coordinator wraps each call in its own savepoint, so a refused member leaves nothing behind. There is no
+ * divergence: the item's stock refusal (D-13), the one there was, moved into `DeleteItem` itself on 2026-12-14 (G-51's
+ * closing work), so the item member is the single delete's method like every other.
  *
  * Contract, checked where it can be:
  *  - {@see self::archive()} refuses by throwing `ApiProblem` 404 (`not-found`) or 409 `business-rule-violated` — the only

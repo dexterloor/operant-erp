@@ -359,7 +359,7 @@ describe('axe — Delete item (items I-3)', () => {
     const run = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Delete item' }));
-    expect(screen.getByText('This item still holds stock in at least one location. Stock in quarantine is included.')).toBeInTheDocument();
+    expect(screen.getByText("This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.")).toBeInTheDocument();
     expect(await run()).toEqual([]);
     await u.click(screen.getAllByRole('button', { name: 'Delete item' }).at(-1)!);
     await screen.findByText('Not deleted');

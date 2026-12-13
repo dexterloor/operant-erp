@@ -36,7 +36,7 @@ function sourceText(source: Source, receiptNumber: string | null, partnerLocatio
 /**
  * The movement page (stock-plan.md §2.2; UX B-6 `STOCK_MOVEMENT_PAGE`; IA L-5a; b4-architecture.md Revision 11 R11-3):
  * read-only, no action — a movement is never changed or deleted, which `readOnlyNote` says without naming a remedy (the
- * remedies are not in the web app, G-51). The h1 is the reason and the SKU (a movement has no number). The facts: Date
+ * remedies are not offered on this page). The h1 is the reason and the SKU (a movement has no number). The facts: Date
  * (date and time, the viewer's zone) · What happened · Item (`{sku} — {name}`, a link only for a GetItem holder) · Location
  * (the code, never a link, with the standing hint that it names no warehouse and no quarantine) · Change (signed, the same
  * string as the list's cell, R11-5; its label says the figure is in the item's unit until BK-41) · Source (R11-4; a moved-to
