@@ -297,6 +297,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
     'tenant_settings.edit',
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
+  // Stock ST-3a-1: Record count's six rules, `STOCK_COUNT_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
+  'src/lib/api/stock.ts': ['stock_level.count_matches_on_hand', 'stock_level.count_down_needs_owner', 'stock_level.held_item_needs_owner', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived'],
   // Purchase orders PO-4a (UX D-2: a status refusal is matched by rule code): P9's rule, compared in lib/purchasing/wired.ts.
   // Purchase orders PO-5 (plan R1-5 PO-5 "L1 → … catalogue re-read"): L1's rule, compared in lib/purchasing/wired.ts.
   // Purchase orders PO-7 (plan §2.2 "Stale page", C2 → re-read): the status guard's rule, compared in lib/purchasing/wired.ts.
@@ -435,7 +437,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2a (f2-fe-lead-design.md FA-6) added: lib/sales/invoices.ts (the invoice gate sets, reads and status key).
   // Credit family F-3a added: lib/sales/returns.ts (the return gate sets, reads, credit and reason keys; money-free, R17-3).
   // Credit family F-3c added: lib/sales/creditNotes.ts (the credit-note gate sets, reads and reason key; money-free, R17-2).
-  'src/lib': 97,
+  // Stock ST-3a-1 added: lib/stock/{results,wired}.ts (Record count, the family's first write; no screen yet).
+  'src/lib': 99,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -510,7 +513,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/purchasing': 3,
   // Stock ST-1 (Revision 11 R11-1) added: the movement loaders (with the two narrow cross-family reads) and the source table.
   // Stock ST-2 added: levels.ts (the one lib row file), visibility.ts (the gate helper), marker.ts (the pure row marker).
-  'src/lib/stock': 5,
+  // Stock ST-3a-1 added: results.ts (the count's closed answer) and wired.ts (Record count, one held key per item and location).
+  'src/lib/stock': 7,
   // Sales S-1a (Revision 14 R14-1) added: the sales loaders (the queue, the pick list, the warehouse links, the bounded unit
   // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
   // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
@@ -4521,8 +4525,9 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key. Invoices F-2b (f2-fe-lead-design.md
     // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key. Credit family F-3b
     // (R17-5) added Record return: CreateSalesReturn under the record page's held key. Credit family F-3d (R17-5) added Issue
-    // credit note: IssueCreditNote under the return page's held key (4 → 5).
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote']);
+    // credit note: IssueCreditNote under the return page's held key (4 → 5). Stock ST-3a-1 added Record count:
+    // CreateStockAdjustment under one held key per item and location (5 → 6).
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote', 'src/lib/stock/wired.ts:CreateStockAdjustment']);
     expect(violations).toEqual([]);
   });
 
@@ -4611,8 +4616,10 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       'src/lib/stock/levels.ts',
       'src/lib/stock/load.ts',
       'src/lib/stock/marker.ts',
+      'src/lib/stock/results.ts',
       'src/lib/stock/source.ts',
       'src/lib/stock/visibility.ts',
+      'src/lib/stock/wired.ts',
     ]);
     // Positive control: the check sees the real family and shared imports, the lib files included (not an empty domain).
     const targets = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
@@ -4704,9 +4711,10 @@ const moneyOnStock = (files: readonly SourceFile[]) => STOCK_SURFACES(files).fil
 
 describe('architecture — stock ST-1: no money reachable from any movement surface (R11-7)', () => {
   // Stock ST-2 (Revision 12 R12-7): the stock-on-hand folder joins (6 movement + 5 stock-on-hand + 5 lib files).
-  it('no stock surface reaches lib/format/money through any chain of imports (16 surfaces)', () => {
+  // Stock ST-3a-1: + lib/stock/{results,wired}.ts (16 → 18).
+  it('no stock surface reaches lib/format/money through any chain of imports (18 surfaces)', () => {
     const files = walk('src');
-    expect(STOCK_SURFACES(files).length).toBe(16);
+    expect(STOCK_SURFACES(files).length).toBe(18);
     expect(moneyOnStock(files)).toEqual([]);
     // Positive control: the closure is real and follows chains (page → list → core and the stock loaders).
     const page = files.find((f) => f.file === 'src/app/(app)/stock-movements/page.tsx')!;
@@ -4777,7 +4785,7 @@ describe('architecture — stock ST-1: the quantity and bulk scans read the stoc
     const cap = bulkMaxIds();
     expect(keys).toEqual(expect.arrayContaining(['inventory_item', 'storage_location']));
     const real = walk('src/lib/stock');
-    expect(real.map((f) => f.file)).toEqual(['src/lib/stock/levels.ts', 'src/lib/stock/load.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/source.ts', 'src/lib/stock/visibility.ts']);
+    expect(real.map((f) => f.file)).toEqual(['src/lib/stock/levels.ts', 'src/lib/stock/load.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/results.ts', 'src/lib/stock/source.ts', 'src/lib/stock/visibility.ts', 'src/lib/stock/wired.ts']);
     expect(bulkLiteralViolations(real, keys, cap)).toEqual([]);
     const planted: SourceFile[] = [{ file: 'src/lib/stock/source.ts', source: `export const r = 'storage_location';\nexport const c = ${cap};` }];
     expect(bulkLiteralViolations(planted, keys, cap).map((v) => v.detail)).toEqual(["literal 'storage_location'", `number ${cap}`]);

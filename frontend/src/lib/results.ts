@@ -48,11 +48,16 @@ export interface Refused {
    */
   violations?: readonly Violation[];
   /**
-   * GR-2 H-1 (gr-2-h1-red.md H-1 item 4): set only on a 409 `idempotency-key-conflict` — the Idempotency-Key was already
-   * used by a recorded request with a different body. It tells that answer apart from a 409 `stale-record`, which carries
-   * the same empty `rule` and `message`; never infer it from those.
+   * Set only on the two 409s that carry an empty `rule` and `message`, to tell them apart (never infer either from those):
+   * `idempotency-key-conflict` — the Idempotency-Key was already used by a recorded request with a different body (GR-2
+   * H-1) — and `stale-record` — the record moved since the version that was sent (stock ST-3a-1).
    */
-  problem?: 'idempotency-key-conflict';
+  problem?: 'idempotency-key-conflict' | 'stale-record';
+  /**
+   * Only with `problem: 'stale-record'`: the served `current`, what the record holds now, raw and unchecked. Its shape is
+   * the operation's own, so the one caller that reads it checks it (`lib/stock/wired.ts`); absent if none was served.
+   */
+  current?: unknown;
 }
 
 /** One entry of a 422 problem's `errors[]`, projected (A-19 item 3). `message` is the server's sentence, verbatim. */

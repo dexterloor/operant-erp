@@ -213,6 +213,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_return.create'],
     },
   },
+  CreateStockAdjustment: {
+    method: 'POST',
+    template: '/api/v1/stock-movements/adjustments',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['stock_movement.adjust'],
+    },
+  },
   CreateStorageLocation: {
     method: 'POST',
     template: '/api/v1/warehouses/{id}/locations',
@@ -1259,6 +1269,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'StockLevel.storage_location': ['code', 'id'],
   'StockLevel.warehouse': ['id', 'name'],
   StockMovement: ['id', 'inventory_item', 'occurred_at', 'quantity', 'reason', 'source_id', 'source_type', 'storage_location'],
+  'StockMovement.CreateStockAdjustmentInput': ['counted_quantity', 'inventory_item_id', 'note', 'storage_location_id', 'version'],
   'StockMovement.inventory_item': ['id', 'name', 'sku'],
   'StockMovement.storage_location': ['code', 'id'],
   StorageLocation: ['archived_at', 'code', 'id', 'kind'],

@@ -1,7 +1,8 @@
 // Hand-mirrored from `backend/src/Modules/Inventory/ApiResource/StockMovementResource.php` (served schema `StockMovement`
 // and its two inline references in `contracts/openapi.json`). Checked both ways by C-1 (`test/contract/wireParity.test.ts`;
 // names only). This file imports nothing (A-18; Revision 11 R11-1). Wire field names stay snake_case, as served. Stock
-// ST-1 (stock-plan.md §1.1) mirrors the one shape the movement pages read; nothing is written from the web app.
+// ST-1 (stock-plan.md §1.1) mirrors the one shape the movement pages read. Stock ST-3a-1 adds Record count's body and the
+// refusal rules it branches on.
 // Stock ST-2 (stock-st2-plan.md §4) adds a stock-on-hand row (`StockLevel`, served inline in its collection; mirrored
 // from `StockLevelResource.php`). This file never names the stock read: its importers include the movement pages (G-47).
 
@@ -72,3 +73,29 @@ export interface StockLevel {
   qty_on_hand: string;
   version: number;
 }
+
+/**
+ * Record count's body (`CreateStockAdjustmentInput.php`): one item counted in one location. `counted_quantity` is what is
+ * there, as a decimal string, never the difference. `version` is the one read with the figure it was counted against, and
+ * null where the location shows no row for the item; it must always be sent. `note` says why the stock is corrected.
+ */
+export interface CreateStockAdjustmentInput {
+  inventory_item_id: string;
+  storage_location_id: string;
+  counted_quantity: string;
+  version: number | null;
+  note: string;
+}
+
+/**
+ * The rules a count is refused with (`StockAdjuster.php`), chosen by rule, never by the served text. `matches` is an outcome
+ * rather than a failure. The two owner-only rules leave the form usable; the three archived ones end it.
+ */
+export const STOCK_COUNT_REFUSAL = {
+  matches: 'stock_level.count_matches_on_hand',
+  countDownNeedsOwner: 'stock_level.count_down_needs_owner',
+  heldItemNeedsOwner: 'stock_level.held_item_needs_owner',
+  itemArchived: 'inventory_item.is_archived',
+  warehouseArchived: 'warehouse.is_archived',
+  locationArchived: 'storage_location.is_archived',
+} as const;

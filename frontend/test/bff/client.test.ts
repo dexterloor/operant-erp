@@ -55,7 +55,7 @@ describe('T-P — problem.ts, one case per §6.3 row', () => {
     ['409 business rule', 409, { type: 'urn:erp:problem:business-rule-violated', rule: 'user_role.already_held', message: 'Already has it.' }, 'refused', { rule: 'user_role.already_held', message: 'Already has it.' }],
     ['409 business rule, no message', 409, { type: 'urn:erp:problem:business-rule-violated', rule: 'x.y' }, 'refused', { rule: 'x.y', message: '' }],
     ['409 idempotency-key-conflict', 409, { type: 'urn:erp:problem:idempotency-key-conflict', detail: 'internal' }, 'refused', { rule: '', message: '', problem: 'idempotency-key-conflict' }],
-    ['409 stale-record', 409, { type: 'urn:erp:problem:stale-record', current: {} }, 'refused', { rule: '', message: '' }],
+    ['409 stale-record', 409, { type: 'urn:erp:problem:stale-record', current: {} }, 'refused', { rule: '', message: '', problem: 'stale-record', current: {} }],
     ['422 key expired', 422, { type: 'urn:erp:problem:validation-failed', errors: [{ pointer: '#Idempotency-Key', code: 'key_expired', message: 'x' }] }, 'key-expired'],
     ['422 field', 422, { type: 'urn:erp:problem:validation-failed', errors: [{ pointer: '/name', code: 'name_taken', message: 'That name is taken.' }] }, 'refused', { rule: 'name_taken', message: 'That name is taken.' }],
     ['422 no errors', 422, { type: 'urn:erp:problem:validation-failed' }, 'refused', { rule: '', message: '' }],
@@ -81,10 +81,15 @@ describe('T-P — problem.ts, one case per §6.3 row', () => {
   });
 
   // GR-2 H-1 (gr-2-h1-red.md H-1 item 4): a key conflict is told apart from a stale record by an explicit discriminator,
-  // never inferred from the empty rule and message both carry; no other refusal carries it.
-  it('only a 409 idempotency-key-conflict carries problem: idempotency-key-conflict; stale-record and a business rule do not', async () => {
+  // never inferred from the empty rule and message both carry. Stock ST-3a-1: a stale record names itself too, and
+  // carries the served `current` raw, for the one caller that reads it to check; no other refusal carries either member.
+  it('a key conflict and a stale record each name themselves; only a stale record carries current; a business rule carries neither', async () => {
     expect(await classify(problem(409, { type: 'urn:erp:problem:idempotency-key-conflict', detail: 'internal' }))).toEqual({ kind: 'refused', rule: '', message: '', problem: 'idempotency-key-conflict' });
-    expect(await classify(problem(409, { type: 'urn:erp:problem:stale-record', current: {} }))).toEqual({ kind: 'refused', rule: '', message: '' });
+    const current = { qty_on_hand: '6.000000', version: 5 };
+    expect(await classify(problem(409, { type: 'urn:erp:problem:stale-record', detail: 'internal', current }))).toEqual({ kind: 'refused', rule: '', message: '', problem: 'stale-record', current });
+    expect(await classify(problem(409, { type: 'urn:erp:problem:stale-record' }))).toEqual({ kind: 'refused', rule: '', message: '', problem: 'stale-record' });
+    expect(await classify(problem(409, { type: 'urn:erp:problem:idempotency-key-conflict', current }))).not.toHaveProperty('current');
+    expect(await classify(problem(409, { type: 'urn:erp:problem:business-rule-violated', rule: 'r.s', message: 'm', current }))).toStrictEqual({ kind: 'refused', rule: 'r.s', message: 'm' });
     expect(await classify(problem(409, { type: 'urn:erp:problem:business-rule-violated', rule: 'r.s', message: 'm' }))).toEqual({ kind: 'refused', rule: 'r.s', message: 'm' });
   });
 
@@ -345,8 +350,9 @@ describe('T-R2 — deadline.ts', () => {
   // Invoices F-2d (R-13): `invoiceVoid` joined (Void invoice on the invoice page), pinned to its use.
   // Credit family F-3b (R-5): `salesReturnCreate` joined (Record return), fulfilmentCreate's value.
   // Credit family F-3d (R-6): `creditNoteIssue` joined (Issue credit note), the same value.
+  // Stock ST-3a-1: `stockCount` joined (Record count), `receiptCreate`'s value.
   it('names each per-action bound once', () => {
-    expect(ACTION_DEADLINES_MS).toEqual({ personAction: 30_000, proposalAction: 30_000, checklistSave: 30_000, roleRestore: 30_000, saveRoles: 60_000, warehouseSave: 30_000, warehouseRestore: 30_000, warehouseCreate: 30_000, locationCreate: 30_000, locationSave: 30_000, locationRestore: 30_000, warehouseDelete: 30_000, locationDelete: 30_000, itemSave: 30_000, itemRestore: 30_000, itemDelete: 30_000, itemCreate: 30_000, supplierSave: 30_000, supplierRestore: 30_000, supplierCreate: 30_000, supplierDelete: 30_000, customerSave: 30_000, customerRestore: 30_000, customerCreate: 30_000, customerDelete: 30_000, contactCreate: 30_000, contactSave: 30_000, contactDelete: 30_000, addressCreate: 30_000, addressSave: 30_000, addressDelete: 30_000, entrySave: 30_000, entryCreate: 30_000, entryDelete: 30_000, orderRestore: 30_000, orderCreate: 30_000, orderSave: 30_000, lineCreate: 30_000, lineDelete: 30_000, orderDelete: 30_000, orderCancel: 30_000, orderApprove: 30_000, lineRestore: 30_000, lineSave: 30_000, receiptCreate: 30_000, fulfilmentCreate: 30_000, salesOrderCreate: 30_000, salesOrderSave: 30_000, salesLineCreate: 30_000, salesLineSave: 30_000, salesLineDelete: 30_000, salesLineRestore: 30_000, salesOrderCancel: 30_000, salesOrderConfirm: 30_000, salesOrderRestore: 30_000, salesOrderDelete: 30_000, invoiceIssue: 30_000, invoicePay: 30_000, invoiceReverse: 30_000, invoiceVoid: 30_000, salesReturnCreate: 30_000, creditNoteIssue: 30_000, bulkRun: 30_000, reread: 30_000 });
+    expect(ACTION_DEADLINES_MS).toEqual({ personAction: 30_000, proposalAction: 30_000, checklistSave: 30_000, roleRestore: 30_000, saveRoles: 60_000, warehouseSave: 30_000, warehouseRestore: 30_000, warehouseCreate: 30_000, locationCreate: 30_000, locationSave: 30_000, locationRestore: 30_000, warehouseDelete: 30_000, locationDelete: 30_000, itemSave: 30_000, itemRestore: 30_000, itemDelete: 30_000, itemCreate: 30_000, supplierSave: 30_000, supplierRestore: 30_000, supplierCreate: 30_000, supplierDelete: 30_000, customerSave: 30_000, customerRestore: 30_000, customerCreate: 30_000, customerDelete: 30_000, contactCreate: 30_000, contactSave: 30_000, contactDelete: 30_000, addressCreate: 30_000, addressSave: 30_000, addressDelete: 30_000, entrySave: 30_000, entryCreate: 30_000, entryDelete: 30_000, orderRestore: 30_000, orderCreate: 30_000, orderSave: 30_000, lineCreate: 30_000, lineDelete: 30_000, orderDelete: 30_000, orderCancel: 30_000, orderApprove: 30_000, lineRestore: 30_000, lineSave: 30_000, receiptCreate: 30_000, fulfilmentCreate: 30_000, salesOrderCreate: 30_000, salesOrderSave: 30_000, salesLineCreate: 30_000, salesLineSave: 30_000, salesLineDelete: 30_000, salesLineRestore: 30_000, salesOrderCancel: 30_000, salesOrderConfirm: 30_000, salesOrderRestore: 30_000, salesOrderDelete: 30_000, invoiceIssue: 30_000, invoicePay: 30_000, invoiceReverse: 30_000, invoiceVoid: 30_000, salesReturnCreate: 30_000, creditNoteIssue: 30_000, stockCount: 30_000, bulkRun: 30_000, reread: 30_000 });
   });
 
   it('a deadline aborts its signal at its bound, not before; cancel clears it', async () => {

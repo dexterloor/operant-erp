@@ -36,3 +36,43 @@ export function renderSignedQuantity(served: string): string {
   if (digits.startsWith('-')) return `\u2212${digits.slice(1)}`;
   return /^0+$/.test(digits) ? digits : `+${digits}`;
 }
+
+/**
+ * A figure somebody typed, for display only: `renderQuantity` without the leading zeros it keeps (`007` is accepted and
+ * recorded as 7). What is sent stays as typed. A string that is not a plain decimal is returned as typed.
+ */
+export function renderEnteredQuantity(typed: string): string {
+  return QUANTITY.test(typed) ? renderQuantity(typed).replace(/^(-?)0+(?=\d)/, '$1') : typed;
+}
+
+const DIGITS = '0123456789';
+
+/** A figure of at least zero as its 13 + 6 digits, so two of them compare as text; null for anything else. */
+function digitsOf(figure: string): string | null {
+  const parts = QUANTITY.exec(figure);
+  if (parts === null) return null;
+  const digits = (parts[2] ?? '').padStart(13, '0') + (parts[3] ?? '').padEnd(6, '0');
+  // The server reads a signed zero as zero; any other negative is no count.
+  return parts[1] === '-' && /[1-9]/.test(digits) ? null : digits;
+}
+
+/**
+ * The change from one figure to another, as a decimal string (`-2.5`; rendered by `renderSignedQuantity`): `0` when they are
+ * equal however each is written, and null when either is not a plain figure of at least zero. Subtracted digit by digit on
+ * the strings, because a double cannot carry 13 + 6 digits. It previews a count and says whether it matches; the change that
+ * was recorded is the server's.
+ */
+export function quantityChange(from: string, to: string): string | null {
+  const before = digitsOf(from);
+  const after = digitsOf(to);
+  if (before === null || after === null) return null;
+  const [larger, smaller] = after >= before ? [after, before] : [before, after];
+  let borrow = 0;
+  let difference = '';
+  for (let i = larger.length - 1; i >= 0; i -= 1) {
+    const digit = DIGITS.indexOf(larger.charAt(i)) - DIGITS.indexOf(smaller.charAt(i)) - borrow;
+    borrow = digit < 0 ? 1 : 0;
+    difference = DIGITS.charAt(digit < 0 ? digit + 10 : digit) + difference;
+  }
+  return renderEnteredQuantity(`${after < before ? '-' : ''}${difference.slice(0, 13)}.${difference.slice(13)}`);
+}
