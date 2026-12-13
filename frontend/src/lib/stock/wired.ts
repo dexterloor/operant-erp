@@ -42,7 +42,7 @@ function onRecordNow(current: unknown): OnRecord | null {
 }
 
 /** A 422, by pointer and code only. A field the person can correct wins over anything else the answer names. */
-function invalid(violations: readonly Violation[]): StockCountResult {
+function invalid(violations: readonly Violation[], afterUnanswered: boolean): StockCountResult {
   let counted: CountedError | null = null;
   let note: NoteError | null = null;
   let unknownRecord = false;
@@ -51,8 +51,8 @@ function invalid(violations: readonly Violation[]): StockCountResult {
     else if (v.pointer === '/note') note ??= NOTE_ERRORS[v.code] ?? null;
     else if (RECORD_POINTERS.includes(v.pointer) && v.code === 'unknown_reference') unknownRecord = true;
   }
-  if (counted !== null || note !== null) return { kind: 'invalid', counted, note };
-  return unknownRecord ? { kind: 'unknown-record' } : { kind: 'refused' };
+  if (counted !== null || note !== null) return { kind: 'invalid', counted, note, afterUnanswered };
+  return unknownRecord ? { kind: 'unknown-record' } : { kind: 'refused', afterUnanswered };
 }
 
 /**
@@ -79,7 +79,8 @@ function countAction(caller: ApiCaller, itemId: string, locationId: string, newK
     const deadline = startDeadline(ACTION_DEADLINES_MS.stockCount);
     try {
       const counted = typed.trim();
-      const matchesRecord = quantityChange(onRecord.figure, counted) === '0';
+      // With no row the server holds zero, so any other figure would be a correction, not a match.
+      const matchesRecord = (onRecord.version !== null || isZero(onRecord.figure)) && quantityChange(onRecord.figure, counted) === '0';
       let r;
       try {
         r = await caller.call(
@@ -108,9 +109,9 @@ function countAction(caller: ApiCaller, itemId: string, locationId: string, newK
             return { kind: 'earlier-recorded' };
           }
           if (r.problem === 'stale-record') return { kind: 'stale', now: onRecordNow(r.current) };
-          if (r.violations !== undefined) return invalid(r.violations);
+          if (r.violations !== undefined) return invalid(r.violations, unanswered);
           if (r.rule === STOCK_COUNT_REFUSAL.matches) return { kind: 'matches', afterUnanswered: unanswered };
-          if (r.message === '') return { kind: 'refused' };
+          if (r.message === '') return { kind: 'refused', afterUnanswered: unanswered };
           switch (r.rule) {
             case STOCK_COUNT_REFUSAL.itemArchived:
             case STOCK_COUNT_REFUSAL.warehouseArchived:
@@ -121,8 +122,9 @@ function countAction(caller: ApiCaller, itemId: string, locationId: string, newK
               return { kind: 'served', message: r.message };
           }
         case 'forbidden':
+          return { kind: 'forbidden', afterUnanswered: unanswered };
         case 'session-ended':
-          return { kind: r.kind };
+          return { kind: 'session-ended' };
         case 'unreachable':
           return lost('unreachable');
         default:

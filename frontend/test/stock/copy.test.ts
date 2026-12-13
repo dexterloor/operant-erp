@@ -5,16 +5,18 @@ import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
 import * as STOCK from '@/copy/stock';
-import { reasonWords, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_MOVEMENT_PAGE, STOCK_MOVEMENT_REASON, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING, STOCK_SCOPE, STOCK_WITHHELD } from '@/copy/stock';
+import { reasonWords, STOCK_COUNT, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_MOVEMENT_PAGE, STOCK_MOVEMENT_REASON, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING, STOCK_SCOPE, STOCK_WITHHELD } from '@/copy/stock';
+import { quantitySpoken } from '@/copy/units';
 import type { SourceWord } from '@/lib/stock/source';
 
 // Stock ST-1 (stock-plan.md §6.8; stock-st1-red.md L-12; UX B-0's ban): no stock-family sentence says or implies that stock
 // is available, in stock, reserved or pickable (G-7, G-47's R-4), names a History or audit view (none exists), or offers to
-// undo; and no button or link label offers a count, a move, an adjustment, a transfer or a record (G-51: the web app can
-// do none). A past count or move named as a fact (*Count correction*, *Moved in*) is allowed: it is what happened.
+// undo; and no button or link label offers a move, an adjustment, a transfer or a correction. A past count or move named as a
+// fact (*Count correction*, *Moved in*) is allowed: it is what happened. Stock ST-3a-2: counting is offered now, so `count`
+// and `record` left the list, and Count's own labels joined it; `noteHint` alone may say where the note is kept (the audit log).
 
 const BANNED = /\b(available|in stock|reserved|pickable|history|audit|undo)\b/i;
-const ACTION_WORDS = ['adjustment', 'adjust', 'transfer', 'count', 'move', 'record', 'correct'];
+const ACTION_WORDS = ['adjustment', 'adjust', 'transfer', 'move', 'correct'];
 
 /** Every string a copy value can produce: strings as they are, functions called with sample arguments, objects walked. */
 function strings(value: unknown): string[] {
@@ -57,6 +59,15 @@ const LABELS = (page: { itemMovementsLink: (sku: string) => string; backToList: 
   STOCK_SCOPE.noWarehousesYetLink,
   STOCK_SCOPE.changeWarehouse,
   STOCK_SCOPE.clearFind,
+  // Stock ST-3a-2: Count and its form.
+  STOCK_COUNT.count,
+  STOCK_COUNT.countNameItem('WID-001', 'Widget'),
+  STOCK_COUNT.countNameLocation('A-01', 'WH-1', 'Main'),
+  STOCK_COUNT.submit,
+  STOCK_COUNT.cancel,
+  STOCK_COUNT.close,
+  STOCK_COUNT.countAgain,
+  STOCK_COUNT.seeChanges,
 ];
 const offersAnAction = (label: string) => [...ACTION_WORDS, 'export', 'download'].includes(label.trim().split(/\s+/)[0]!.toLowerCase());
 
@@ -64,15 +75,16 @@ describe('6.8 — the stock copy’s word ban (UX B-0)', () => {
   it('no stock-family string names availability, a reservation, picking, a History or audit view, or undo', () => {
     const all = [...strings(STOCK), ITEM_PAGE.movementsLink];
     expect(all.length).toBeGreaterThan(40);
-    expect(all.filter((s) => BANNED.test(s))).toEqual([]);
+    expect(all.filter((s) => BANNED.test(s))).toEqual([STOCK_COUNT.noteHint]);
+    expect(STOCK_COUNT.noteHint.match(new RegExp(BANNED, 'gi'))).toEqual(['audit']);
   });
 
-  it('no button or link label offers a count, a move, an adjustment, a transfer or a record', () => {
+  it('no button or link label offers a move, an adjustment, a transfer or a correction', () => {
     expect(LABELS().filter(offersAnAction)).toEqual([]);
   });
 
-  it('planted control (M31): "Count again" as a link label, and "available" in a sentence, are red', () => {
-    expect(LABELS({ ...STOCK_MOVEMENT_PAGE, backToList: 'Count again' }).filter(offersAnAction)).toEqual(['Count again']);
+  it('planted control (M31): "Move stock" as a link label, and "available" in a sentence, are red', () => {
+    expect(LABELS({ ...STOCK_MOVEMENT_PAGE, backToList: 'Move stock' }).filter(offersAnAction)).toEqual(['Move stock']);
     expect(BANNED.test('Stock available in A-01.')).toBe(true);
     expect(BANNED.test('No stock movements for WID-001 yet.')).toBe(false);
   });
@@ -117,5 +129,26 @@ describe('stock ST-2 — the stock-on-hand copy (UX stock-st2-ux-copy.md Revisio
     expect(STOCK_WITHHELD.body(['View locations'])).toBe('To see stock here you also need the View locations permission.');
     expect(STOCK_WITHHELD.body(['View locations', 'View warehouses'])).toBe('To see stock here you also need the View locations and View warehouses permissions.');
     expect([STOCK_WITHHELD.heading(1), STOCK_WITHHELD.heading(2)]).toEqual(['Stock on hand needs one more permission.', 'Stock on hand needs two more permissions.']);
+  });
+});
+
+describe('stock ST-3a-2 — Count’s copy (UX stock-st3-ux-copy.md)', () => {
+  const join = (s: { before: string; after: string }, figure: string) => `${s.before}${figure}${s.after}`;
+
+  it('the words no count sentence may use: a difference is never asked for, and nothing promises what can be picked', () => {
+    const all = strings(STOCK_COUNT);
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.filter((x) => /\b(out of stock|free|adjust\w*|undo|version|server)\b/i.test(x))).toEqual([]);
+  });
+
+  it('the parts join into the sentences', () => {
+    expect(join(STOCK_COUNT.recorded('A-01', 'WIDGET-1', '5', '+3'), '8 boxes')).toBe('Count recorded. A-01 now holds 8 boxes of WIDGET-1 (was 5, change +3).');
+    expect(join(STOCK_COUNT.recordedEarlier('A-01', 'WIDGET-1', '5', '+3'), '8 boxes')).toBe('Count recorded. WIDGET-1 in A-01 was counted at 8 boxes (was 5, change +3).');
+    expect(join(STOCK_COUNT.matches('A-01', 'WIDGET-1'), '8')).toBe('Nothing to change: your count of WIDGET-1 in A-01 matches the record (8). Nothing was recorded.');
+    expect(join(STOCK_COUNT.matchesUnsure('A-01', 'WIDGET-1'), '8')).toBe('Nothing to change: your count of WIDGET-1 in A-01 matches the record (8).');
+  });
+
+  it('an announced figure takes its unit as a word, or stays bare', () => {
+    expect([quantitySpoken('8', 'BOX'), quantitySpoken('8', 'EA'), quantitySpoken('8', 'ZZ'), quantitySpoken('8', null)]).toEqual(['8 boxes', '8 each', '8 ZZ', '8']);
   });
 });

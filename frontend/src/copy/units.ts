@@ -23,6 +23,12 @@ export const unitLabel = (code: string): string => UNIT_LABELS[code]?.label ?? c
 export const unitSpoken = (code: string): string => UNIT_LABELS[code]?.spoken ?? code;
 
 /**
+ * Stock ST-3a-2: a figure and its unit as one piece of an announced sentence ("8 boxes"): a status region holds only text, so
+ * it can't hold the shown code beside the read word. `figure` is already rendered; a unit that isn't known is left out.
+ */
+export const quantitySpoken = (figure: string, code: string | null): string => (code === null ? figure : `${figure} ${unitSpoken(code)}`);
+
+/**
  * S-3: the edit field's spoken suffix, full stop included, so the hint after it in the description starts a new
  * sentence (fe-r8-s3-ux.md B refinement).
  */

@@ -1,4 +1,4 @@
-import type { Forbidden, ServerError, SessionEnded, Unreachable } from '../results';
+import type { ServerError, SessionEnded, Unreachable } from '../results';
 
 // Stock ST-3a-1: what Record count takes and what it answers. The union is closed, so the form that shows it needs no
 // network logic and no served code. Nothing here renders: sentences are the copy file's, except the server's own sentence
@@ -38,6 +38,10 @@ export type NoteError = 'blank' | 'too-long';
  * - `invalid`: the fields to mark. At least one is set.
  * - `unknown-record`: the item or the location isn't in this workspace. `refused`: any other refusal, said in general words.
  * - `unreachable` and `server-error`: it can't be told whether the count was recorded.
+ *
+ * `afterUnanswered` on `invalid`, `refused` and `forbidden`: an earlier press got no answer, and the server checks the
+ * permission and the body before it looks for that press, so it may be recorded all the same. Never call it not recorded.
+ * The other refusals come after that look, so the earlier press was not recorded when they were answered.
  */
 export type StockCountResult =
   | { readonly kind: 'recorded'; readonly change: string; readonly afterUnanswered: boolean }
@@ -46,10 +50,10 @@ export type StockCountResult =
   | { readonly kind: 'earlier-recorded' }
   | { readonly kind: 'served'; readonly message: string }
   | { readonly kind: 'archived'; readonly message: string }
-  | { readonly kind: 'invalid'; readonly counted: CountedError | null; readonly note: NoteError | null }
+  | { readonly kind: 'invalid'; readonly counted: CountedError | null; readonly note: NoteError | null; readonly afterUnanswered: boolean }
   | { readonly kind: 'unknown-record' }
-  | { readonly kind: 'refused' }
-  | Forbidden
+  | { readonly kind: 'refused'; readonly afterUnanswered: boolean }
+  | { readonly kind: 'forbidden'; readonly afterUnanswered: boolean }
   | SessionEnded
   | Unreachable
   | ServerError;

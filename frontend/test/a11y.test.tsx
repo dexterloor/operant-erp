@@ -418,16 +418,36 @@ describe('axe — stock on hand (stock ST-2)', () => {
     const { renderWired } = await import('./wired/harness');
     const { unmount } = renderWired(
       <main>
-        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA' }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders />
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
       </main>,
     );
     expect(await run()).toEqual([]);
     unmount();
     renderWired(
       <main>
-        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders />
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders canListMovements canCount countPermission="stock_movement.adjust" />
       </main>,
     );
+    expect(await run()).toEqual([]);
+  });
+
+  // Stock ST-3a-2: Count's form over the view, filled in, then with both field errors.
+  it('the count form, with its preview and with its errors: no violations', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
+    const { problem, renderWired, stubFetch } = await import('./wired/harness');
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/counted_quantity', code: 'negative', message: 'm' }, { pointer: '/note', code: 'blank', message: 'm' }] })]);
+    renderWired(
+      <main>
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Count in Q-01, WH-1 — Main' }));
+    await u.type(screen.getByRole('textbox', { name: 'Counted quantity' }), '3');
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Record count' }));
+    await screen.findByText('Say why the stock is being corrected.');
     expect(await run()).toEqual([]);
   });
 

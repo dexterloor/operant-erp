@@ -1,0 +1,372 @@
+'use client';
+
+import Link from 'next/link';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { Banner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
+import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TextField } from '@/components/ui/TextField';
+import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { PAGE_STATES } from '@/copy/shell';
+import { STOCK_COUNT, STOCK_LEVELS } from '@/copy/stock';
+import { unitSuffixSpoken } from '@/copy/units';
+import { quantityChange, renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
+import type { Marker } from '@/lib/stock/marker';
+import type { CountedError, NoteError, OnRecord, StockCountAction, StockCountResult } from '@/lib/stock/results';
+import styles from './Stock.module.css';
+
+/** How the form closed. `recorded` and `matches` come only from such an answer, never from a lost one. */
+export type CountClosed =
+  | { readonly kind: 'recorded'; readonly counted: string; readonly was: string; readonly change: string; readonly afterUnanswered: boolean }
+  | { readonly kind: 'matches'; readonly counted: string; readonly afterUnanswered: boolean }
+  /**
+   * Closed by the person. `unsure`: it can't be told whether a count was recorded. `reread`: what is on the page may be out
+   * of date. `lostAccess`: the permission is gone, so the Count buttons go with the next read.
+   */
+  | { readonly kind: 'closed'; readonly unsure: boolean; readonly reread: boolean; readonly lostAccess: boolean };
+
+export interface CountDialogProps {
+  item: { readonly sku: string; readonly name: string };
+  /** The location's code, and its badges as the page shows them. */
+  location: { readonly code: string; readonly badges: ReactNode };
+  /** `code` is null where the warehouse's state didn't load. */
+  warehouse: { readonly code: string | null; readonly name: string };
+  marker: Marker;
+  /** The row's figure and version, both from the one row the form was opened on. Read once: a later read of the page never changes them. */
+  opened: OnRecord;
+  /** The item's unit code, or null while (or if) it isn't known. It may arrive while the form is being filled in. */
+  unit: string | null;
+  /** The item's own read says it is archived. The server still decides. */
+  itemArchived: boolean;
+  /** Record count for this item and location, under its held key. */
+  count: StockCountAction;
+  /** The permission a count needs, for the lost-permission sentence's label (null when the contract names none). */
+  permission: string | null;
+  /** Where the item's movements are listed; null when the viewer may not open them. */
+  changesHref: string | null;
+  /** True from a press until its answer. */
+  onSending: (sending: boolean) => void;
+  onClose: (closed: CountClosed) => void;
+  fallbackFocusRef: RefObject<HTMLElement | null>;
+}
+
+interface Notice {
+  readonly gen: number;
+  readonly heading: string;
+  readonly body: ReactNode;
+  readonly stale: boolean;
+}
+
+/**
+ * What the form is doing: being filled in; `refused` for good (the entries stay readable, Close only); `moved` with the new
+ * figure (Count again takes it); `moved` without one, which includes an earlier press having been recorded (Close only).
+ */
+type Stage = { readonly kind: 'form' } | { readonly kind: 'refused' } | { readonly kind: 'moved'; readonly now: OnRecord | null };
+
+/** A figure with its unit when known, shown as the code and read as the word. */
+const Figure = ({ served, unit }: { served: string; unit: string | null }) => (unit === null ? <>{renderQuantity(served)}</> : <SpokenQuantity served={served} unit={unit} />);
+
+/**
+ * Stock ST-3a-2: Count on one row of `/stock` (copy `STOCK_COUNT`). Props only: it reads nothing, knows no gate and sends
+ * through `count`, whose answers are a closed set. Opens on Counted quantity, empty, with the facts in the description.
+ *
+ * Nothing here asks the page to read again: the page does that after the form has closed, so a failed read can never take the
+ * form, the entries or its sentence away. While a count is being sent the form can be neither sent again nor closed.
+ *
+ * A refusal another entry can pass keeps the entries and Record count. One that nothing can pass leaves the entries readable
+ * and Close. A lost answer keeps Record count, which can't count twice. After a lost answer, a refusal that doesn't rule the
+ * earlier press out is never headed Not recorded. When the record moved, Count again takes the figure and version the answer
+ * carried, empties Counted and keeps the note; with no figure in the answer there is only Close.
+ */
+export function CountDialog({ item, location, warehouse, marker, opened, unit, itemArchived, count, permission, changesHref, onSending, onClose, fallbackFocusRef }: CountDialogProps) {
+  const [onRecord, setOnRecord] = useState(opened);
+  const [counted, setCounted] = useState('');
+  const [note, setNote] = useState('');
+  const [errors, setErrors] = useState<{ readonly counted: CountedError | null; readonly note: NoteError | null }>({ counted: null, note: null });
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [stage, setStage] = useState<Stage>({ kind: 'form' });
+  const [busy, setBusy] = useState(false);
+  const countedRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
+  const bannerRef = useRef<HTMLHeadingElement>(null);
+  const previewId = useId();
+  // One request at a time, held outside the render so a second press in the same moment sees it.
+  const sending = useRef(false);
+  const closing = useRef({ unsure: false, reread: false, lostAccess: false });
+  const gen = useRef(0);
+  // Focus moves only after the commit that renders the field (and links its error), so it is read with what is wrong.
+  const [focusTarget, setFocusTarget] = useState<{ readonly gen: number; readonly to: 'counted' | 'note' } | null>(null);
+  useLayoutEffect(() => {
+    if (focusTarget === null) return;
+    (focusTarget.to === 'counted' ? countedRef : noteRef).current?.focus();
+  }, [focusTarget]);
+  const focusField = (to: 'counted' | 'note') => {
+    gen.current += 1;
+    setFocusTarget({ gen: gen.current, to });
+  };
+  const show = (heading: string, body: ReactNode, stale = false) => {
+    setErrors({ counted: null, note: null });
+    gen.current += 1;
+    setNotice({ gen: gen.current, heading, body, stale });
+  };
+  /** A refusal nothing in the form can pass. The page may be out of date, so closing reads it again. */
+  const end = (heading: string, body: ReactNode) => {
+    closing.current.reread = true;
+    setStage({ kind: 'refused' });
+    show(heading, body);
+  };
+
+  const settle = (r: StockCountResult, typed: string) => {
+    switch (r.kind) {
+      case 'recorded':
+        onClose({ kind: 'recorded', counted: typed, was: onRecord.figure, change: r.change, afterUnanswered: r.afterUnanswered });
+        return;
+      case 'matches':
+        onClose({ kind: 'matches', counted: typed, afterUnanswered: r.afterUnanswered });
+        return;
+      case 'invalid':
+        closing.current.unsure = r.afterUnanswered;
+        setNotice(null);
+        setErrors({ counted: r.counted, note: r.note });
+        focusField(r.counted !== null ? 'counted' : 'note');
+        return;
+      case 'served':
+        closing.current.unsure = false;
+        show(NOT_RECORDED, <p>{r.message}</p>);
+        return;
+      case 'archived':
+        closing.current.unsure = false;
+        end(NOT_RECORDED, <p>{r.message}</p>);
+        return;
+      case 'unknown-record':
+        closing.current.unsure = false;
+        end(NOT_RECORDED, <p>{PAGE_STATES.notFoundInline}</p>);
+        return;
+      case 'refused':
+        closing.current.unsure = r.afterUnanswered;
+        if (r.afterUnanswered) end(STOCK_COUNT.unsure(item.sku, location.code), <p>{STOCK_COUNT.unsureNext}</p>);
+        else end(NOT_RECORDED, <p>{REFUSED_WITHOUT_MESSAGE}</p>);
+        return;
+      case 'forbidden': {
+        closing.current.unsure = r.afterUnanswered;
+        closing.current.lostAccess = true;
+        const label = (permission !== null ? PERMISSION_LABELS[permission]?.label : undefined) ?? '';
+        end(
+          r.afterUnanswered ? STOCK_COUNT.unsure(item.sku, location.code) : NOT_RECORDED,
+          <p>
+            {STOCK_COUNT.forbidden.before}
+            <em>{label}</em>
+            {STOCK_COUNT.forbidden.after}
+          </p>,
+        );
+        return;
+      }
+      case 'earlier-recorded':
+        closing.current = { ...closing.current, unsure: false, reread: true };
+        setStage({ kind: 'moved', now: null });
+        show(NOT_RECORDED, <p>{STOCK_COUNT.earlierRecorded}</p>);
+        return;
+      case 'stale':
+        closing.current = { ...closing.current, unsure: false, reread: true };
+        setStage({ kind: 'moved', now: r.now });
+        show(STOCK_COUNT.staleHeading, staleBody(r.now, typed), true);
+        return;
+      case 'unreachable':
+      case 'server-error':
+        closing.current = { ...closing.current, unsure: true, reread: true };
+        show(r.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG, <p>{STOCK_COUNT.interrupted}</p>);
+        return;
+      case 'session-ended':
+        // The sign-in notice takes over.
+        return;
+    }
+  };
+
+  const staleBody = (now: OnRecord | null, typed: string) => (
+    <>
+      {now === null ? (
+        <p>{STOCK_COUNT.staleBodyUnknown(typed)}</p>
+      ) : quantityChange(onRecord.figure, now.figure) === '0' ? (
+        <p>
+          {STOCK_COUNT.staleBodySame.now}
+          <Figure served={now.figure} unit={unit} />
+          {STOCK_COUNT.staleBodySame.counted(typed)}
+        </p>
+      ) : (
+        <p>
+          {STOCK_COUNT.staleBody.was}
+          <Figure served={onRecord.figure} unit={unit} />
+          {STOCK_COUNT.staleBody.now}
+          <Figure served={now.figure} unit={unit} />
+          {STOCK_COUNT.staleBody.counted(typed)}
+        </p>
+      )}
+      <p>{now === null ? STOCK_COUNT.staleUnknownNext : STOCK_COUNT.staleNext}</p>
+      {changesHref !== null ? (
+        <p>
+          <Link href={changesHref}>{STOCK_COUNT.seeChanges}</Link>
+        </p>
+      ) : null}
+    </>
+  );
+
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (sending.current || stage.kind !== 'form') return;
+    const typed = counted.trim();
+    if (typed === '') {
+      setNotice(null);
+      setErrors({ counted: 'empty', note: null });
+      focusField('counted');
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    onSending(true);
+    let r: StockCountResult;
+    try {
+      r = await count({ counted, note, onRecord });
+    } catch {
+      r = { kind: 'unreachable' };
+    }
+    sending.current = false;
+    setBusy(false);
+    onSending(false);
+    settle(r, typed);
+  };
+
+  const dismiss = () => {
+    if (!sending.current) onClose({ kind: 'closed', ...closing.current });
+  };
+
+  const countAgain = (now: OnRecord) => {
+    setOnRecord(now);
+    setCounted('');
+    setNotice(null);
+    setStage({ kind: 'form' });
+    focusField('counted');
+  };
+
+  const entered = counted.trim();
+  const change = stage.kind === 'form' ? quantityChange(onRecord.figure, entered) : null;
+  const hint = [unit === null ? STOCK_COUNT.quantityHintNoUnit : STOCK_COUNT.countedHint, marker.quarantine ? STOCK_COUNT.quarantineHint : marker.unknown ? STOCK_COUNT.quarantineUnknownHint : null]
+    .filter((h) => h !== null)
+    .join(' ');
+  const moved = stage.kind === 'moved';
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+      title={STOCK_COUNT.title(item.sku, location.code)}
+      description={
+        <dl className={styles.facts}>
+          <dt>{STOCK_LEVELS.item}</dt>
+          <dd>{STOCK_LEVELS.itemCell(item.sku, item.name)}</dd>
+          <dt>{STOCK_LEVELS.location}</dt>
+          <dd>
+            {location.code}
+            {location.badges}
+          </dd>
+          <dt>{STOCK_LEVELS.warehouse}</dt>
+          <dd>{warehouse.code !== null ? STOCK_LEVELS.warehouseCell(warehouse.code, warehouse.name) : warehouse.name}</dd>
+          {moved ? null : (
+            <>
+              <dt>{STOCK_COUNT.onRecord}</dt>
+              <dd>
+                <Figure served={onRecord.figure} unit={unit} />
+                <p className={styles.hint}>{STOCK_COUNT.onRecordHint}</p>
+              </dd>
+            </>
+          )}
+        </dl>
+      }
+      initialFocusRef={countedRef}
+      fallbackFocusRef={fallbackFocusRef}
+      busy={busy}
+      refusal={
+        notice
+          ? {
+              id: String(notice.gen),
+              headingRef: bannerRef,
+              content: (
+                <Banner tone={notice.stale ? 'warning' : 'danger'} live={notice.stale ? 'alert' : 'none'} heading={notice.heading} ref={bannerRef}>
+                  {notice.body}
+                </Banner>
+              ),
+            }
+          : null
+      }
+    >
+      {moved ? (
+        <>
+          <Button onClick={dismiss}>{stage.now === null ? STOCK_COUNT.close : STOCK_COUNT.cancel}</Button>
+          {stage.now === null ? null : (
+            <Button variant="primary" onClick={() => countAgain(stage.now!)}>
+              {STOCK_COUNT.countAgain}
+            </Button>
+          )}
+        </>
+      ) : (
+        <form method="post" noValidate className={styles.countForm} onSubmit={(e) => void onSubmit(e)}>
+          {itemArchived && stage.kind === 'form' ? <p className={styles.notice}>{STOCK_COUNT.archivedItem(item.sku)}</p> : null}
+          <TextField
+            ref={countedRef}
+            id="count-counted"
+            name="counted"
+            label={STOCK_COUNT.counted}
+            hint={hint}
+            // Always given, empty while the unit isn't known: the box must not be made anew when the unit arrives mid-typing.
+            suffix={{ shown: unit ?? '', spoken: unit === null ? '' : unitSuffixSpoken(unit) }}
+            error={errors.counted !== null ? STOCK_COUNT.countedErrors[errors.counted] : undefined}
+            value={counted}
+            onChange={(e) => setCounted(e.target.value)}
+            readOnly={stage.kind === 'refused'}
+            inputMode="decimal"
+            autoComplete="off"
+          />
+          {change !== null ? (
+            <p id={previewId} className={styles.hint}>
+              {change === '0' ? (
+                STOCK_COUNT.previewSame
+              ) : (
+                <>
+                  {STOCK_COUNT.preview.change(renderSignedQuantity(change))}
+                  <Figure served={onRecord.figure} unit={unit} />
+                  {STOCK_COUNT.preview.to}
+                  <Figure served={renderEnteredQuantity(entered)} unit={unit} />
+                  {STOCK_COUNT.preview.end}
+                </>
+              )}
+            </p>
+          ) : null}
+          <TextField
+            ref={noteRef}
+            id="count-note"
+            name="note"
+            label={STOCK_COUNT.note}
+            hint={STOCK_COUNT.noteHint}
+            error={errors.note !== null ? STOCK_COUNT.noteErrors[errors.note] : undefined}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            readOnly={stage.kind === 'refused'}
+            autoComplete="off"
+          />
+          {stage.kind === 'refused' ? null : <p className={styles.hint}>{STOCK_COUNT.finalNote}</p>}
+          <div className={styles.countActions}>
+            {busy ? null : <Button onClick={dismiss}>{stage.kind === 'refused' ? STOCK_COUNT.close : STOCK_COUNT.cancel}</Button>}
+            {stage.kind === 'refused' ? null : (
+              <Button type="submit" variant="primary" loading={busy} aria-describedby={change !== null ? previewId : undefined}>
+                {STOCK_COUNT.submit}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}

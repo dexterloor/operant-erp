@@ -152,10 +152,14 @@ describe('loadMarkerInputs', () => {
 });
 
 describe('loadStockItem — the one-item view’s item read (pre-commit RED L-6)', () => {
-  it('keeps the id, SKU, name and unit; an answer naming another item, or without a unit, is a server error', async () => {
+  it('keeps the id, SKU, name, unit and archived state; an answer naming another item, or without a unit, is a server error', async () => {
     const { loadStockItem } = await import('@/lib/stock/load');
-    const item = { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA', reorder_point: '0.000000' };
-    expect(await loadStockItem(recorder({ GetItem: ok(item) }).read, I)).toEqual({ kind: 'ok', item: { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA' } });
+    const item = { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA', reorder_point: '0.000000', archived_at: null };
+    expect(await loadStockItem(recorder({ GetItem: ok(item) }).read, I)).toEqual({ kind: 'ok', item: { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA', archived_at: null } });
+    // Whether it is archived, for Count; an answer that doesn't say is a server error, never a guess.
+    const gone = await loadStockItem(recorder({ GetItem: ok({ ...item, archived_at: '2026-12-01T00:00:00Z' }) }).read, I);
+    expect(gone.kind === 'ok' && gone.item.archived_at).toBe('2026-12-01T00:00:00Z');
+    expect(await loadStockItem(recorder({ GetItem: ok({ ...item, archived_at: undefined }) }).read, I)).toEqual({ kind: 'server-error' });
     expect(await loadStockItem(recorder({ GetItem: ok({ ...item, id: W }) }).read, I)).toEqual({ kind: 'server-error' });
     expect(await loadStockItem(recorder({ GetItem: ok({ ...item, unit_of_measure_code: undefined }) }).read, I)).toEqual({ kind: 'server-error' });
     expect(await loadStockItem(recorder({ GetItem: { kind: 'not-found' } }).read, I)).toEqual({ kind: 'not-found' });

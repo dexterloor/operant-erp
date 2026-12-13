@@ -1,9 +1,9 @@
 // Every stock-family screen sentence (Revision 8 R8-2; b4-architecture.md Revision 11 R11-1: one `stock` family), from
 // `docs/design/stock-ux-copy.md` Revision 0 as amended by `stock-st1-red.md` (which wins for the keys it names: `clear`,
 // `noneForThisItem`, the paging cue, `rowLinkName`, the `inventory_item_id` address). Each entry names its key. Stock ST-1
-// is reading only: `/stock-movements` and `/stock-movements/[id]`. Nothing here offers a count or a move of stock:
-// a past count or move is named as a fact, never as an action. No sentence says or implies that stock is available,
-// pickable or in stock (G-7, G-47's R-4). The unit is not served on a movement yet (BK-41): until it is, the Change heading
+// is reading only: `/stock-movements` and `/stock-movements/[id]`. On those pages a past count or move is named as a fact,
+// never as an action; the one action here is Record count (Stock ST-3a-2, `STOCK_COUNT`), and nothing offers a move. No
+// sentence says or implies that stock is available, pickable or in stock (G-7, G-47's R-4). The unit is not served on a movement yet (BK-41): until it is, the Change heading
 // says the figure is in the item's unit (`changeInItemUnit`, owner Q-ST1).
 // Stock ST-2 (`stock-st2-ux-copy.md` Revision 1 + 1a) adds Stock on hand (`/stock`): its badges, its hint and the page
 // shown when a marker permission is missing. No stock-on-hand sentence says a location's stock can be picked or is free;
@@ -146,7 +146,7 @@ export const STOCK_MOVEMENT_PAGE = {
   title: (label: string, sku: string) => `${label} — ${sku}`,
   /** `locationHint` (always under the Location value; also under Source beside a moved-to/-from location, RED L-10). */
   locationHint: "Shown by its code only. The warehouse it's in, and whether it's a quarantine location, aren't shown here.",
-  /** `readOnlyNote`: a state; names no remedy (a further count or a mirror move is not in the web app). */
+  /** `readOnlyNote`: a state; names no remedy (a further count is made on `/stock`, not here; a mirror move is not in the web app). */
   readOnlyNote: "A stock movement can't be changed or deleted.",
   /** `itemMovementsLink(sku)`: this item's movements (the filter, R11-2). */
   itemMovementsLink: (sku: string) => `All movements of ${sku}`,
@@ -304,4 +304,105 @@ export const STOCK_WITHHELD = {
     labels.length === 1 ? `To see stock here you also need the ${labels[0]} permission.` : `To see stock here you also need the ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]} permissions.`,
   /** `why`. */
   why: "It's needed so that each location can be marked when its stock is in quarantine or archived. Your workspace administrator can grant it.",
+} as const;
+
+/** A sentence around its one figure, which goes between the two parts with its unit when that is known. */
+export interface AroundFigure {
+  readonly before: string;
+  readonly after: string;
+}
+
+/**
+ * Stock ST-3a-2 `STOCK_COUNT` (UX `stock-st3-ux-copy.md`, as corrected by its review): Count on a row of `/stock`, the form
+ * it opens, and what is said once the form has closed. A phrase that holds a figure with its unit is given as its parts, so
+ * the figure is shown as the unit's code and read as its word. The page joins the parts: on screen with the code, announced
+ * with `quantitySpoken` (`copy/units`). No sentence says what can be picked, and none says where else
+ * an item is stored or held.
+ */
+export const STOCK_COUNT = {
+  /** The row's button, in both views. */
+  count: 'Count',
+  /** Its name in the one-location view; it starts with the visible label. */
+  countNameItem: (sku: string, name: string) => `Count ${sku} — ${name}`,
+  /** Its name in the one-item view. A code is unique only inside its warehouse; the warehouse's own code may be unknown. */
+  countNameLocation: (code: string, warehouseCode: string | null, warehouse: string) => (warehouseCode === null ? `Count in ${code}, ${warehouse}` : `Count in ${code}, ${warehouseCode} — ${warehouse}`),
+  /** The button column's heading. */
+  actions: 'Actions',
+  /** Why Count can't be used, beside it (facts the page already shows). */
+  archivedLocation: (code: string) => `${code} is archived, so stock can't be counted in it until it's restored.`,
+  archivedWarehouse: (warehouse: string) => `${warehouse} is archived, so stock can't be counted in it until it's restored.`,
+  archivedItem: (sku: string) => `${sku} is archived, so its stock can't be counted until it's restored.`,
+
+  /** The form's heading: it names both, because the person may be holding a list. */
+  title: (sku: string, code: string) => `Count ${sku} in ${code}`,
+  /** The figure the form opened with. Not "On hand": the count is checking that figure. */
+  onRecord: 'On record',
+  onRecordHint: "Includes stock already promised on confirmed sales orders, so count everything that's physically there.",
+  counted: 'Counted quantity',
+  /** Under Counted while its unit is shown beside it. */
+  countedHint: 'Enter everything you counted, not the difference. Use a point for decimals and no commas, for example 2.5.',
+  /** Under Counted while the unit isn't known. */
+  quantityHintNoUnit: "In the item's unit. Enter everything you counted, not the difference. Use a point for decimals and no commas, for example 2.5.",
+  /** Added under Counted for every reader: a rule of the location, never a statement about the reader. */
+  quarantineHint: 'This is a quarantine location, so only an owner can count its stock down.',
+  quarantineUnknownHint: 'If this is a quarantine location, only an owner can count its stock down.',
+  /** `preview(change, from, to)`: *"Change: {change}. The record would go from {from} to {to}."*, as its parts. */
+  preview: { change: (change: string) => `Change: ${change}. The record would go from `, to: ' to ', end: '.' },
+  previewSame: 'Same as the record. Record count checks it and changes nothing, so no reason is needed.',
+  note: 'Why does the count differ?',
+  noteHint:
+    "Say what happened to the stock, and leave out people's names. The note is kept in the audit log with your name, can't be changed or deleted, and isn't shown on the stock pages.",
+  /** Above the buttons. */
+  finalNote: "A recorded count can't be changed or deleted. It's corrected by recording another count.",
+  submit: 'Record count',
+  cancel: 'Cancel',
+  /** The only button once nothing in the form can succeed. */
+  close: 'Close',
+
+  /** Beside Counted, by what is wrong with it. */
+  countedErrors: {
+    empty: "Enter the quantity you counted, or 0 if there's none.",
+    'not-a-number': 'Enter a number like 12 or 12.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.',
+    negative: "A count can't be less than zero. Enter everything you counted, not the difference.",
+  },
+  /** Beside Note, by what is wrong with it. */
+  noteErrors: {
+    blank: 'Say why the stock is being corrected.',
+    'too-long': 'The note must be at most 500 characters.',
+  },
+
+  /** 403: around the permission's label. */
+  forbidden: { before: 'This needs the ', after: ' permission, which you no longer have. Your workspace administrator can grant it.' },
+  /** No answer: the form stays, and pressing again can't count twice. */
+  interrupted: "We can't tell whether the count was recorded. Keep this open and press Record count again: it won't be recorded twice.",
+  /** An earlier press was recorded and its answer lost; this one, with other entries, wasn't. */
+  earlierRecorded: "Your earlier attempt was recorded, so this one wasn't. Close this to see the figure now on record. If it isn't right, count again.",
+  /**
+   * `closedUnsure(sku, code)`, on the page after the form closes while it can't be told whether the count was recorded:
+   * the two sentences joined. In the form, the first heads a refusal that can't rule an earlier press out.
+   */
+  unsure: (sku: string, code: string) => `We can't tell whether your count of ${sku} in ${code} was recorded.`,
+  unsureNext: 'Check its figure before you count it again.',
+
+  /** The record moved while the form was open. */
+  staleHeading: 'Not recorded: the stock here changed while you were counting.',
+  /** `staleBody(was, now, counted)`, as its parts; `counted` is as typed. */
+  staleBody: { was: 'When you started, the record showed ', now: '. It now shows ', counted: (counted: string) => `. You counted ${counted}.` },
+  /** `staleBodySame(now, counted)`: the figure went away and came back. */
+  staleBodySame: { now: 'The record changed after you started, and shows ', counted: (counted: string) => ` again. You counted ${counted}.` },
+  /** The new figure isn't known. */
+  staleBodyUnknown: (counted: string) => `The figure on record has changed since you started. You counted ${counted}.`,
+  staleUnknownNext: 'Close this to see it, then count again.',
+  staleNext: 'Count this location again and enter what you find.',
+  countAgain: 'Count again',
+  /** Link to the item's movements. */
+  seeChanges: 'See what changed',
+
+  /** After the form has closed. `was` and `change` carry no unit: the sentence says it once. */
+  recorded: (code: string, sku: string, was: string, change: string): AroundFigure => ({ before: `Count recorded. ${code} now holds `, after: ` of ${sku} (was ${was}, change ${change}).` }),
+  /** Recorded, after an earlier press got no answer: "now holds" may no longer be true. */
+  recordedEarlier: (code: string, sku: string, was: string, change: string): AroundFigure => ({ before: `Count recorded. ${sku} in ${code} was counted at `, after: ` (was ${was}, change ${change}).` }),
+  matches: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: '). Nothing was recorded.' }),
+  /** Matches, after an earlier press got no answer: that press may still be recorded, so nothing is said about it. */
+  matchesUnsure: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: ').' }),
 } as const;

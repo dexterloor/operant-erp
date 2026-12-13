@@ -166,18 +166,20 @@ export async function loadMarkerWarehouses(read: Read, archived: boolean, signal
   return { kind: 'ok', warehouses: items.map(asMarkerWarehouse), tenantHasRows: body.tenant_has_rows };
 }
 
-/** One item as Stock on hand's one-item view reads it: its id, SKU, name and unit (the Unit column; UX §B-4). */
+/** One item as Stock on hand reads it: its id, SKU, name, unit (the Unit column; UX §B-4) and whether it is archived (Count). */
 export interface StockItem {
   readonly id: string;
   readonly sku: string;
   readonly name: string;
   readonly unit_of_measure_code: string;
+  readonly archived_at: string | null;
 }
 export type StockItemLoad = { readonly kind: 'ok'; readonly item: StockItem } | { readonly kind: ReadFailure };
 
 /**
- * A narrow `GetItem` (R11-1) for the one-item view: the item's id, SKU, name and unit. An item's unit cannot change once
- * any stock row names it, so it is exactly the unit the rows' figures are in (UX A-2). Only the four members are checked,
+ * A narrow `GetItem` (R11-1) for the one-item view, and for Count's form in the one-location view: the item's id, SKU, name,
+ * unit and archived state. An item's unit cannot change once
+ * any stock row names it, so it is exactly the unit the rows' figures are in (UX A-2). Only the five members are checked,
  * and an answer naming another item is a server error (never another item's unit beside these rows).
  */
 export async function loadStockItem(read: Read, id: string, signal?: AbortSignal): Promise<StockItemLoad> {
@@ -185,5 +187,7 @@ export async function loadStockItem(read: Read, id: string, signal?: AbortSignal
   if (a.kind !== 'ok') return a;
   const b = a.body;
   const unit = isObject(b) ? b.unit_of_measure_code : undefined;
-  return isItemReference(b) && b.id === id && typeof unit === 'string' ? { kind: 'ok', item: { id: b.id, sku: b.sku, name: b.name, unit_of_measure_code: unit } } : { kind: 'server-error' };
+  const archivedAt = isObject(b) ? b.archived_at : undefined;
+  if (!isItemReference(b) || b.id !== id || typeof unit !== 'string' || !isNullableString(archivedAt)) return { kind: 'server-error' };
+  return { kind: 'ok', item: { id: b.id, sku: b.sku, name: b.name, unit_of_measure_code: unit, archived_at: archivedAt } };
 }

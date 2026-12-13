@@ -112,6 +112,11 @@ describe('stock ST-3a-1: a count that matches needs no reason', () => {
     for (const counted of ['8', '5.000001', '', 'abc', '-5']) expect(await noteSent({ counted, note: '' }), counted).toBe('');
   });
 
+  it('a figure with no row behind it never counts as a match: the note goes as typed', async () => {
+    expect(await noteSent({ counted: '5', note: '', onRecord: { figure: '5', version: null } })).toBe('');
+    expect(await noteSent({ counted: '0', note: '', onRecord: { figure: '0', version: null } })).toBe(MATCHING_NOTE);
+  });
+
   it('a written note is always sent as written, also on a matching count', async () => {
     expect(await noteSent({ counted: '5', note: ' Checked twice ' })).toBe(' Checked twice ');
   });
@@ -227,6 +232,22 @@ describe('stock ST-3a-1: an earlier press with no answer', () => {
     }
   });
 
+  // The server checks the permission and the body's shape before it looks for an earlier press under the same key, so these
+  // three can come back although the first press was recorded. They keep the doubt, and the key.
+  it.each([
+    ['a lost permission', { kind: 'forbidden' }, 'forbidden'],
+    ['a general refusal', fields(['/version', 'required']), 'refused'],
+    ['a refusal with no sentence', refusal('', ''), 'refused'],
+    ['a field to correct', fields(['/note', 'blank']), 'invalid'],
+  ] as [string, Answer, string][])('%s after it can’t say the earlier press was not recorded', async (_name, answer, kind) => {
+    const { caller, sent } = scripted({ kind: 'unreachable' }, answer, created());
+    const record = stockCounts(caller, counting)(ITEM, PLACE);
+    await record(ENTRY);
+    expect(await record(ENTRY)).toMatchObject({ kind, afterUnanswered: true });
+    expect(await record(ENTRY)).toMatchObject({ kind: 'recorded', afterUnanswered: true });
+    expect(new Set(sent.map((s) => s.key)).size).toBe(1);
+  });
+
   it('a refusal is an answer: it neither raises the doubt nor settles an earlier one', async () => {
     const answered = scripted(stale(NOW), created());
     const a = stockCounts(answered.caller, counting)(ITEM, PLACE);
@@ -301,11 +322,11 @@ describe('stock ST-3a-1: the refusals', () => {
   });
 
   it('a refusal served with no sentence is the general one', async () => {
-    for (const rule of [STOCK_COUNT_REFUSAL.itemArchived, STOCK_COUNT_REFUSAL.heldItemNeedsOwner, '']) expect(await press(refusal(rule, '')), rule).toEqual({ kind: 'refused' });
+    for (const rule of [STOCK_COUNT_REFUSAL.itemArchived, STOCK_COUNT_REFUSAL.heldItemNeedsOwner, '']) expect(await press(refusal(rule, '')), rule).toEqual({ kind: 'refused', afterUnanswered: false });
   });
 
   it('403 and 401 come back as answered', async () => {
-    expect(await press({ kind: 'forbidden' })).toEqual({ kind: 'forbidden' });
+    expect(await press({ kind: 'forbidden' })).toEqual({ kind: 'forbidden', afterUnanswered: false });
     expect(await press({ kind: 'session-ended' })).toEqual({ kind: 'session-ended' });
   });
 });
@@ -320,11 +341,11 @@ describe('stock ST-3a-1: field errors by pointer and code, never by the served t
     ['/note', 'blank', { counted: null, note: 'blank' }],
     ['/note', 'too_long', { counted: null, note: 'too-long' }],
   ])('%s %s', async (pointer, code, errors) => {
-    expect(await press(fields([pointer, code]))).toEqual({ kind: 'invalid', ...errors });
+    expect(await press(fields([pointer, code]))).toEqual({ kind: 'invalid', ...errors, afterUnanswered: false });
   });
 
   it('Counted and Note together, in either order, beside an entry that is not a field’s', async () => {
-    const both = { kind: 'invalid', counted: 'negative', note: 'blank' };
+    const both = { kind: 'invalid', counted: 'negative', note: 'blank', afterUnanswered: false };
     expect(await press(fields(['/counted_quantity', 'negative'], ['/note', 'blank']))).toEqual(both);
     expect(await press(fields(['/version', 'not_an_integer'], ['/note', 'blank'], ['/counted_quantity', 'negative']))).toEqual(both);
   });
@@ -332,14 +353,14 @@ describe('stock ST-3a-1: field errors by pointer and code, never by the served t
   it('an unknown item or location is its own answer; anything else is the general refusal', async () => {
     for (const pointer of ['/inventory_item_id', '/storage_location_id']) expect(await press(fields([pointer, 'unknown_reference'])), pointer).toEqual({ kind: 'unknown-record' });
     for (const [pointer, code] of [['/version', 'required'], ['/inventory_item_id', 'not_a_uuid'], ['/note', 'not_a_string'], ['/counted_quantity', 'a_new_code'], ['/elsewhere', 'blank'], ['/note', 'unknown_reference']] as const) {
-      expect(await press(fields([pointer, code])), `${pointer} ${code}`).toEqual({ kind: 'refused' });
+      expect(await press(fields([pointer, code])), `${pointer} ${code}`).toEqual({ kind: 'refused', afterUnanswered: false });
     }
     // The served sentence says "blank", the pointer and the code don't.
-    expect(await press({ kind: 'refused', rule: 'x', message: 'Say why the stock is being corrected.', violations: [{ pointer: '/version', code: 'x', message: 'Say why the stock is being corrected.' }] })).toEqual({ kind: 'refused' });
+    expect(await press({ kind: 'refused', rule: 'x', message: 'Say why the stock is being corrected.', violations: [{ pointer: '/version', code: 'x', message: 'Say why the stock is being corrected.' }] })).toEqual({ kind: 'refused', afterUnanswered: false });
   });
 
   it('a 422 with no readable entry is the general refusal, never its first served sentence', async () => {
-    expect(await press({ kind: 'refused', rule: '', message: 'First, malformed.', violations: [] })).toEqual({ kind: 'refused' });
+    expect(await press({ kind: 'refused', rule: '', message: 'First, malformed.', violations: [] })).toEqual({ kind: 'refused', afterUnanswered: false });
   });
 });
 
