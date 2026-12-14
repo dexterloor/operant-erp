@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SelectField } from '@/components/ui/SelectField';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
+import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { STOCK_COUNT_LOCATION_CHOICES } from '@/copy/stock';
 import { readOf } from '@/lib/bff/reads';
 import { loadMarkerLocations, loadMarkerWarehouses, type MarkerLocation, type MarkerWarehouse } from '@/lib/stock/load';
@@ -25,7 +26,13 @@ export interface CountPlace {
   readonly location: MarkerLocation;
 }
 
-type Loaded<T> = { readonly kind: 'loading' } | { readonly kind: 'failed' } | { readonly kind: 'ok'; readonly value: T };
+type Loaded<T> = { readonly kind: 'loading' } | { readonly kind: 'failed' } | { readonly kind: 'forbidden' } | { readonly kind: 'ok'; readonly value: T };
+
+/** UX §14.2: the permission codes of the two reads, for the lost-permission sentence when one answers 403; null when none is named. */
+export interface LocationChoicePermissions {
+  readonly warehouses: string | null;
+  readonly locations: string | null;
+}
 
 /** The choice's words: the count's set, or Move's (which adds two sentences about the excluded source). */
 export interface LocationChoiceWords {
@@ -45,6 +52,8 @@ export interface LocationChoiceWords {
   readonly locationRequired: string;
   readonly next: string;
   readonly dismiss: string;
+  /** UX §14.2: the house lost-permission sentence around a refusing read's permission label. */
+  readonly forbidden: { readonly before: string; readonly after: string };
   readonly sourceNote?: (from: string) => string;
   readonly noOtherLocations?: (warehouse: string) => string;
 }
@@ -61,9 +70,13 @@ export interface CountLocationChoicesProps {
   readonly figuresKnown?: boolean | undefined;
   /** The warehouse (and location) the choice opens on. */
   readonly initial?: { readonly warehouseId: string; readonly locationId: string | null } | null | undefined;
+  /** UX §14.2: ListWarehouses' and ListStorageLocations' permission codes, passed from the page. */
+  readonly permissions?: LocationChoicePermissions | undefined;
 }
 
-export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclude = null, words, figuresKnown = true, initial = null }: CountLocationChoicesProps) {
+const NO_PERMISSIONS: LocationChoicePermissions = { warehouses: null, locations: null };
+
+export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclude = null, words, figuresKnown = true, initial = null, permissions = NO_PERMISSIONS }: CountLocationChoicesProps) {
   const C: LocationChoiceWords = words ?? STOCK_COUNT_LOCATION_CHOICES;
   const caller = useApiCaller();
   const base = useId();
@@ -94,7 +107,7 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
         if (mine !== reads.current) return;
         setServed(r.kind === 'ok' ? r.locations : []);
         const listed = r.kind === 'ok' ? r.locations.filter((l) => l.id !== exclude?.id) : [];
-        setLocations(r.kind === 'ok' ? { kind: 'ok', value: listed } : { kind: 'failed' });
+        setLocations(r.kind === 'ok' ? { kind: 'ok', value: listed } : r.kind === 'forbidden' ? { kind: 'forbidden' } : { kind: 'failed' });
         const preset = presetLocation.current;
         presetLocation.current = null;
         if (preset !== null && listed.some((l) => l.id === preset)) setLocationId(preset);
@@ -110,7 +123,7 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
     void loadMarkerWarehouses(readOf(caller), false).then(
       (r) => {
         if (!live) return;
-        setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : { kind: 'failed' });
+        setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : r.kind === 'forbidden' ? { kind: 'forbidden' } : { kind: 'failed' });
         const start = opening.current?.warehouseId ?? null;
         if (r.kind === 'ok' && start !== null && r.warehouses.some((w) => w.id === start)) chooseWarehouse(start);
       },
@@ -149,14 +162,28 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
       ? [C.locationWaiting]
       : locations === null || locations.kind === 'loading'
         ? []
-        : locations.kind === 'failed'
+        : locations.kind === 'failed' || locations.kind === 'forbidden'
           ? [C.locationsLoadFailed]
           : shownLocations.length === 0
             ? [sourceLeftOut && C.noOtherLocations !== undefined ? C.noOtherLocations(warehouse.name) : C.noLocations(warehouse.name)]
             : [C.archivedNote, ...sourceNote, ...(location !== null && figuresKnown ? [onRecordHere.has(location.id) ? C.alreadyHere(onRecordHere.get(location.id)!) : C.notHere] : [])];
 
+  // UX §14.2: a read refused with 403 names its permission where its select would be; that select (and Next) is not rendered.
+  const denied = (code: string | null) => (
+    <p>
+      {C.forbidden.before}
+      <em>{(code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? ''}</em>
+      {C.forbidden.after}
+    </p>
+  );
+  const warehousesDenied = warehouses.kind === 'forbidden';
+  const locationsDenied = locations !== null && locations.kind === 'forbidden';
+
   return (
     <form method="post" onSubmit={submit} noValidate className={styles.countForm}>
+      {warehousesDenied ? (
+        denied(permissions.warehouses)
+      ) : (
       <SelectField
         id={`${base}-warehouse`}
         name="count-warehouse"
@@ -171,6 +198,10 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
         onChange={chooseWarehouse}
         hints={warehouses.kind === 'failed' ? [C.warehousesLoadFailed] : warehouses.kind === 'ok' && shownWarehouses.length === 0 ? [C.noWarehouses] : []}
       />
+      )}
+      {warehousesDenied ? null : locationsDenied ? (
+        denied(permissions.locations)
+      ) : (
       <SelectField
         id={`${base}-location`}
         name="count-location"
@@ -190,8 +221,9 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
         error={error}
         unavailable={warehouse === null}
       />
+      )}
       <div className={styles.countActions}>
-        <Button type="submit">{C.next}</Button>
+        {warehousesDenied || locationsDenied ? null : <Button type="submit">{C.next}</Button>}
         <Button variant="secondary" onClick={onDismiss}>
           {C.dismiss}
         </Button>

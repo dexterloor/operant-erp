@@ -320,6 +320,48 @@ describe('ST-3b — Count in another location', () => {
     expect(reads).toEqual(['/warehouses', `/warehouses/${W2}/locations`]);
   });
 
+  // UX §14.2 (stock-st3b-commit-red L-3): a 403 on either read names that read's permission where its select would be.
+  const CHOICE_CODES = { warehouses: 'warehouse.view', locations: 'storage_location.view' } as const;
+  const sentence = (label: string) => `${STOCK_COUNT_LOCATION_CHOICES.forbidden.before}${label}${STOCK_COUNT_LOCATION_CHOICES.forbidden.after}`;
+  it('UX §14.2: ListWarehouses answers 403: its lost-permission sentence, no select, no Count in this location; Go back stays', async () => {
+    server((p) => (p === '/warehouses' ? problem(403, 'permission-denied') : route(p)));
+    const u = userEvent.setup();
+    render(page(itemView({ locationChoicePermissions: CHOICE_CODES })));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    await waitFor(() => expect(dialog().textContent).toContain(sentence('View warehouses')));
+    expect(dialog().textContent).not.toContain(STOCK_COUNT_LOCATION_CHOICES.warehousesLoadFailed);
+    expect(within(dialog()).queryByRole('combobox')).toBeNull();
+    expect(within(dialog()).queryByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next })).toBeNull();
+    expect(within(dialog()).getByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.dismiss })).toBeInTheDocument();
+  });
+
+  it('UX §14.2: ListStorageLocations answers 403: the warehouse select stays, the location select is replaced by its sentence', async () => {
+    server((p) => (p === `/warehouses/${W2}/locations` ? problem(403, 'permission-denied') : route(p)));
+    const u = userEvent.setup();
+    render(page(itemView({ locationChoicePermissions: CHOICE_CODES })));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    const w = await waitFor(() => within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse }));
+    await waitFor(() => expect(within(w).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+    await u.selectOptions(w, W2);
+    await waitFor(() => expect(dialog().textContent).toContain(sentence('View locations')));
+    expect(dialog().textContent).not.toContain(STOCK_COUNT_LOCATION_CHOICES.locationsLoadFailed);
+    expect(within(dialog()).queryByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location })).toBeNull();
+    expect(within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse })).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next })).toBeNull();
+    // Another warehouse's list answers: the location select comes back.
+    await u.selectOptions(w, W1);
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location })).toBeInTheDocument());
+  });
+
+  it('UX §14.2: a server error on the read still says it could not be loaded (not the permission sentence)', async () => {
+    server((p) => (p === '/warehouses' ? json(500, {}) : route(p)));
+    const u = userEvent.setup();
+    render(page(itemView({ locationChoicePermissions: CHOICE_CODES })));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    await waitFor(() => expect(dialog().textContent).toContain(STOCK_COUNT_LOCATION_CHOICES.warehousesLoadFailed));
+    expect(dialog().textContent).not.toContain(STOCK_COUNT_LOCATION_CHOICES.forbidden.after);
+  });
+
   // stock-st3b-commit-red L-4 and L-5, for the location choice.
   it('focus: the choice opens on its warehouse select; Count in this location moves it to Counted; Go back returns it to the warehouse select', async () => {
     server(route);

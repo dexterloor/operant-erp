@@ -12,7 +12,7 @@ import { StockLevelsView, type ItemRow, type ItemViewProps, type LocationViewPro
 import { StockFailed } from '@/app/(app)/stock/StockStates';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
-import { STOCK_COUNT, STOCK_LEVELS, STOCK_MOVE } from '@/copy/stock';
+import { STOCK_COUNT, STOCK_LEVELS, STOCK_MOVE, STOCK_MOVE_DESTINATION } from '@/copy/stock';
 import type { CreateStockTransferInput, StockLevel } from '@/lib/api/stock';
 import type { Marker } from '@/lib/stock/marker';
 import { clearTabStores } from '@/lib/bff/tabStore';
@@ -663,6 +663,43 @@ describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
     await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
     await waitFor(() => expect(dialog().textContent).toContain(REFUSED_WITHOUT_MESSAGE));
     expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE.dontMakeThisMove })).toBeNull();
+  });
+});
+
+describe('Move — guard commit RED L-1a', () => {
+  it('closing after a refusal made before the key lookup asks for no refresh, as after a field refusal', async () => {
+    server([invalid(['/inventory_item_id', 'required'])]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await waitFor(() => expect(dialog().textContent).toContain(REFUSED_WITHOUT_MESSAGE));
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('Move — UX §14.2: a 403 on the destination choice’s reads', () => {
+  it('ListStorageLocations answers 403: that read’s permission is named where the location select would be; Cancel stays', async () => {
+    server([]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/locations')) return problem(403, 'permission-denied');
+        if (url.includes('/warehouses')) return list([warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', 'North')]);
+        return json(404, {});
+      }),
+    );
+    show(host({ locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } }));
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    const said = `${STOCK_MOVE_DESTINATION.forbidden.before}View locations${STOCK_MOVE_DESTINATION.forbidden.after}`;
+    await waitFor(() => expect(dialog().textContent).toContain(said));
+    expect(dialog().textContent).not.toContain(STOCK_MOVE_DESTINATION.locationsLoadFailed);
+    expect(within(dialog()).queryByRole('combobox', { name: 'Location' })).toBeNull();
+    expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE_DESTINATION.next })).toBeNull();
+    expect(within(dialog()).getByRole('button', { name: STOCK_MOVE_DESTINATION.dismiss })).toBeInTheDocument();
   });
 });
 

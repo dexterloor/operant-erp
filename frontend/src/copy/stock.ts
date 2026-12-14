@@ -475,6 +475,8 @@ export const STOCK_COUNT_LOCATION_CHOICES = {
   locationRequired: 'Choose the location you counted.',
   next: 'Count in this location',
   dismiss: 'Go back',
+  /** UX §14.2: a 403 on either read; `STOCK_COUNT`'s sentence, by reference. */
+  forbidden: STOCK_COUNT.forbidden,
 } as const;
 
 /** Joins a quantity the person typed with its unit code, when known (QR-5: echoed as typed). */

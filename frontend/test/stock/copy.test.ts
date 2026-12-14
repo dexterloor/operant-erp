@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_PAGE } from '@/copy/items';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
@@ -191,5 +193,23 @@ describe('stock ST-3c-2 — Move’s words that make a promise, pinned literally
     // UX §14.1 (ST-3c-2 commit RED L-4).
     expect(STOCK_MOVE.thisAttemptRefusedField(1)).toBe('This attempt was refused. The reason is beside the marked field below.');
     expect(STOCK_MOVE.thisAttemptRefusedField(2)).toBe('This attempt was refused. The reasons are beside the marked fields below.');
+  });
+});
+
+// UX §14.2: the location choice's 403 sentence (the house lost-permission sentence around the refusing read's label), and the
+// two codes passed from the page, never computed below it.
+describe('UX §14.2 — the location choice names the refusing read’s permission', () => {
+  it('both choices use the house sentence, exactly', () => {
+    for (const f of [STOCK.STOCK_COUNT_LOCATION_CHOICES.forbidden, STOCK_MOVE_DESTINATION.forbidden]) {
+      expect(f.before).toBe('This needs the ');
+      expect(f.after).toBe(' permission, which you no longer have. Your workspace administrator can grant it.');
+    }
+  });
+
+  it('the page passes ListWarehouses’ and ListStorageLocations’ codes to the count and to Move', () => {
+    const page = readFileSync(path.resolve(__dirname, '../../src/app/(app)/stock/page.tsx'), 'utf8');
+    expect(page).toMatch(/const locationChoicePermissions = \{ warehouses: gateCode\('ListWarehouses'\), locations: gateCode\('ListStorageLocations'\) \};/);
+    expect(page).toMatch(/const count = \{[^\n]*locationChoicePermissions \};/);
+    expect(page).toMatch(/const move = \{[^\n]*locationChoicePermissions \};/);
   });
 });

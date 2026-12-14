@@ -109,9 +109,11 @@ export default async function Page({ searchParams }: Props) {
   const addressed = addressedStock(query);
   const unreachable = (kind: string) => kind === 'unreachable';
   // Count on a row (Stock ST-3a-2): decided here and passed down; the view computes no gate.
-  const count = { canCount: viewerMay('CreateStockAdjustment', codes), countPermission: gateCode('CreateStockAdjustment'), canListMovements: viewerMay('ListStockMovements', codes) };
+  // UX §14.2: the location choice's two reads, named in its sentence if one answers 403 mid-session.
+  const locationChoicePermissions = { warehouses: gateCode('ListWarehouses'), locations: gateCode('ListStorageLocations') };
+  const count = { canCount: viewerMay('CreateStockAdjustment', codes), countPermission: gateCode('CreateStockAdjustment'), canListMovements: viewerMay('ListStockMovements', codes), locationChoicePermissions };
   // Move on a row (Stock ST-3c-2): decided here; the host and the view compute no gate.
-  const move = { viewerId: viewer.id, canMove: viewerMay('CreateStockTransfer', codes), movePermission: gateCode('CreateStockTransfer'), canListMovements: count.canListMovements };
+  const move = { viewerId: viewer.id, canMove: viewerMay('CreateStockTransfer', codes), movePermission: gateCode('CreateStockTransfer'), canListMovements: count.canListMovements, locationChoicePermissions };
   const hosted = (node: ReactNode, rowsReadId: string | null = null, figures: StockFigures = {}) =>
     move.canMove || count.canCount ? (
       <StockMoveHost {...move} rowsReadId={rowsReadId} figures={figures}>

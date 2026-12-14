@@ -24,7 +24,8 @@ const declarations = (body: string): Decls =>
  * order, from comment-stripped CSS (owed-commit RED L-2: a later override must be seen, not only the first rule).
  */
 function rules(css: string, selector: string): Decls[] {
-  const end = new RegExp(`(^|[\\s>+~])${selector.replaceAll('.', '\\.')}(:[\\w-]+(\\([^)]*\\))?)*$`);
+  // Guard commit RED L-2a: a compound (`span.badge`, `.a.badge`) counts too, so only the class's own name must end the selector.
+  const end = new RegExp(`(^|[\\s>+~\\w\\]\\)-])${selector.replaceAll('.', '\\.')}(:[\\w-]+(\\([^)]*\\))?)*$`);
   const found: Decls[] = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (m[1]!.split(',').some((s) => end.test(s.trim()))) found.push(declarations(m[2]!));
@@ -50,11 +51,17 @@ describe('ST3-R2 — no space before punctuation in the accessible name', () => 
     const component = readFileSync(path.resolve(__dirname, '../src/components/ui/SpokenQuantity.tsx'), 'utf8');
     expect(component).toMatch(/<span className="visually-hidden visually-hidden-inline">\{unitSpoken\(unit\)\}<\/span>/);
     expect(component).not.toMatch(/className="visually-hidden">/);
-    const modifier = rules(read('src/styles/globals.css'), '.visually-hidden.visually-hidden-inline');
+    const css = read('src/styles/globals.css');
+    // L-2a: every rule whose selector ends in the modifier, whatever comes before it in the compound (either class order, a tag).
+    const modifier = rules(css, '.visually-hidden-inline');
     expect(staysInFlowInline(modifier)).toBe(true);
     // M-2: in flow, the word must still never be seen: no size and no colour, in every rule that sets either.
     expect(alwaysSets(modifier, 'font-size', '0')).toBe(true);
     expect(alwaysSets(modifier, 'color', 'transparent')).toBe(true);
+    // L-2a: a rule on `.visually-hidden` (alone, or the compound written the other way round) must not give the word a size or a
+    // colour. Not seen (a disclosed limit of a source scan): a rule ending in `.visually-hidden` that sets display or position (the
+    // base rule's own `position: absolute` is what the modifier overrides), and an ancestor's or a universal `!important`.
+    expect(rules(css, '.visually-hidden').every((d) => !('font-size' in d) && !('color' in d))).toBe(true);
   });
 
   it('a location badge is inline, not inline-block', () => {
@@ -72,6 +79,9 @@ describe('ST3-R2 — no space before punctuation in the accessible name', () => 
     expect(staysInFlowInline(rules('.x { display: inline; } @media (min-width: 1px) { .x:hover { display: block; } }', '.x'))).toBe(false);
     expect(staysInFlowInline(rules('.x { display: inline; } .x-other { display: block; } .x::before { display: block; }', '.x'))).toBe(true);
     expect(rules('.a, .y .x { color: red; }', '.x')).toEqual([{ color: 'red' }]);
+    // L-2a: a compound with a tag or another class before it is seen.
+    expect(staysInFlowInline(rules('.x { display: inline; } span.x { display: block; }', '.x'))).toBe(false);
+    expect(staysInFlowInline(rules('.x { display: inline; } .y.x { position: absolute; }', '.x'))).toBe(false);
     // M-2: a missing or changed hiding declaration is refused.
     expect(alwaysSets(rules('.x { font-size: 0; }', '.x'), 'font-size', '0')).toBe(true);
     expect(alwaysSets(rules('.x { display: inline; }', '.x'), 'font-size', '0')).toBe(false);

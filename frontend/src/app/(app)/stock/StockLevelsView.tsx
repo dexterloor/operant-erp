@@ -27,7 +27,7 @@ import { useApiCaller } from '../BffProvider';
 import listStyles from '../Lists.module.css';
 import { CountDialog, type CountClosed } from './CountDialog';
 import { CountItemChoices } from './CountItemChoices';
-import { CountLocationChoices, type CountPlace } from './CountLocationChoices';
+import { CountLocationChoices, type CountPlace, type LocationChoicePermissions } from './CountLocationChoices';
 import { countSentence, useStockMove, type CountFacts, type CountSentence } from './StockMoveHost';
 import styles from './Stock.module.css';
 
@@ -85,6 +85,8 @@ interface CountProps {
   readonly countPermission: string | null;
   /** Holds ListStockMovements' codes: `itemMovementsLink` (item scope), and `seeChanges` in Count's form. */
   readonly canListMovements: boolean;
+  /** UX §14.2: the location choice's two reads' permission codes, for its lost-permission sentence. Absent = none named. */
+  readonly locationChoicePermissions?: LocationChoicePermissions | undefined;
 }
 
 export interface LocationViewProps extends CountProps {
@@ -559,7 +561,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <Button onClick={closeChoice}>{STOCK_COUNT_ITEM_CHOICES.dismiss}</Button>
             </>
           ) : (
-            <CountLocationChoices onRecordHere={onRecordHere} onChoose={(p) => choosePlace(p, choosing)} onDismiss={closeChoice} />
+            <CountLocationChoices onRecordHere={onRecordHere} onChoose={(p) => choosePlace(p, choosing)} onDismiss={closeChoice} permissions={props.locationChoicePermissions} />
           )}
         </div>
       </Dialog>

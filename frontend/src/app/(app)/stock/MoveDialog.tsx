@@ -15,7 +15,7 @@ import { unitSuffixSpoken } from '@/copy/units';
 import { quantityChange, quantitySum, renderEnteredQuantity } from '@/lib/format/quantity';
 import { liveLocationMarker, type Marker } from '@/lib/stock/marker';
 import { figureKey, type MoveDestination, type PendingMove, type StockFigures, type StockMoveAction, type StockMoveResult } from '@/lib/stock/results';
-import { CountLocationChoices, type CountPlace } from './CountLocationChoices';
+import { CountLocationChoices, type CountPlace, type LocationChoicePermissions } from './CountLocationChoices';
 import styles from './Stock.module.css';
 
 // Stock ST-3c-2 (stock-st3c-design.md Revision 1 §4, §5, §6, as fixed by stock-st3c-final-red.md H-A, M-A, M-B, L-1; UX
@@ -75,6 +75,8 @@ export interface MoveDialogProps {
   /** Said in the form when a recorded move of this item isn't yet in the figures (Revision 1 §7 step 6). */
   readonly recordedNotShown: string | null;
   readonly permission: string | null;
+  /** UX §14.2: the destination choice's two reads' permission codes. */
+  readonly choicePermissions?: LocationChoicePermissions | undefined;
   readonly changesHref: string | null;
   readonly onSending: (sending: boolean) => void;
   readonly onClose: (closed: MoveClosed) => void;
@@ -188,7 +190,8 @@ export function MoveDialog(props: MoveDialogProps) {
     // offers only what its UX row offers.
     setBeforeLookup(r.kind === 'forbidden' || r.kind === 'invalid' || (r.kind === 'refused' && r.beforeLookup));
     outcome.current.unreachable = r.kind === 'unreachable';
-    if (r.kind !== 'invalid' && r.kind !== 'session-ended') outcome.current.answered = true;
+    // Guard commit RED L-1a: a refusal before the key lookup answered nothing about the move, as `invalid` doesn't.
+    if (r.kind !== 'invalid' && r.kind !== 'session-ended' && !(r.kind === 'refused' && r.beforeLookup)) outcome.current.answered = true;
     const form = (over: Partial<Extract<Mode, { kind: 'form' }>> = {}) => setMode({ kind: 'form', destination, ended: false, conflict: false, submitOffered: true, changeOffered: false, ...over });
     switch (r.kind) {
       case 'moved':
@@ -379,6 +382,7 @@ export function MoveDialog(props: MoveDialogProps) {
             words={STOCK_MOVE_DESTINATION}
             figuresKnown={figuresKnown}
             initial={mode.initial}
+            permissions={props.choicePermissions}
           />
         </div>
       </Dialog>

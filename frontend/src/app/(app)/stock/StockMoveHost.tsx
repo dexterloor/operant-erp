@@ -17,6 +17,7 @@ import { pendingMoves, type PendingMoves } from '@/lib/stock/pendingMoves';
 import { figureKey, type LastCount, type LastMove, type LastOutcome, type PendingMove, type StockFigures } from '@/lib/stock/results';
 import { stockMoves } from '@/lib/stock/wired';
 import { useApiCaller } from '../BffProvider';
+import type { LocationChoicePermissions } from './CountLocationChoices';
 import { badgeWords, MoveDialog, type MoveClosed, type MoveSource } from './MoveDialog';
 import styles from './Stock.module.css';
 
@@ -45,6 +46,8 @@ export interface StockMoveHostProps {
   /** The permission code Move needs, for the lost-permission sentence; null when the contract names none. */
   readonly movePermission: string | null;
   readonly canListMovements: boolean;
+  /** UX §14.2: the destination choice's two reads' permission codes. Absent = none named. */
+  readonly locationChoicePermissions?: LocationChoicePermissions | undefined;
   /** Minted per render that read rows; null when this render read none. */
   readonly rowsReadId: string | null;
   /** The figures this render read, with their markers (final RED L-2). */
@@ -164,7 +167,7 @@ function useHydrated(): boolean {
   );
 }
 
-export function StockMoveHost({ viewerId, canMove, movePermission, canListMovements, rowsReadId, figures, children }: StockMoveHostProps) {
+export function StockMoveHost({ viewerId, canMove, movePermission, canListMovements, locationChoicePermissions, rowsReadId, figures, children }: StockMoveHostProps) {
   const router = useRouter();
   const caller = useApiCaller();
   const region = useLiveRegion();
@@ -317,6 +320,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
           }}
           recordedNotShown={pendingLast === null ? null : STOCK_MOVE.recordedNotShown(pendingLast.quantity, pendingLast.unit, pendingLast.sourceCode, pendingLast.destinationCode)}
           permission={movePermission}
+          choicePermissions={locationChoicePermissions}
           changesHref={canListMovements ? `/stock-movements?${new URLSearchParams({ inventory_item_id: target.item.id }).toString()}` : null}
           onSending={setSending}
           onClose={close}
