@@ -101,6 +101,8 @@ export default async function Page({ searchParams }: Props) {
   if (!stockRowsVisible(codes)) return <StockWithheld missing={missingMarkerCodes(codes)} />;
   const addressed = addressedStock(query);
   const unreachable = (kind: string) => kind === 'unreachable';
+  // Count on a row (Stock ST-3a-2): decided here and passed down; the view computes no gate.
+  const count = { canCount: viewerMay('CreateStockAdjustment', codes), countPermission: gateCode('CreateStockAdjustment'), canListMovements: viewerMay('ListStockMovements', codes) };
 
   if (addressed.kind === 'warehouses' || addressed.kind === 'bad') {
     const w = await warehouseStep(ended);
@@ -150,6 +152,10 @@ export default async function Page({ searchParams }: Props) {
         tenantHasRows={stock.tenantHasRows}
         canOpenItem={viewerMay('GetItem', codes)}
         canListOrders={viewerMay('ListPurchaseOrders', codes)}
+        // Stock ST-3b: Count another item in this location needs ListItems' codes too.
+        canCountNew={count.canCount && viewerMay('ListItems', codes)}
+        itemsPermission={gateCode('ListItems')}
+        {...count}
       />
     );
   }
@@ -165,7 +171,7 @@ export default async function Page({ searchParams }: Props) {
   if (s.item !== null && s.item.kind === 'not-found' && s.stock.rows.length === 0) return <StockUnknownItem />;
   const facts = s.facts;
   const rows = s.stock.rows.map((row) => ({ row, marker: stockRowMarker(row, facts.inputs), warehouseCode: facts.warehouseCodes.get(row.warehouse.id) ?? null }));
-  const item = s.item !== null && s.item.kind === 'ok' ? { sku: s.item.item.sku, name: s.item.item.name, unit: s.item.item.unit_of_measure_code } : null;
+  const item = s.item !== null && s.item.kind === 'ok' ? { sku: s.item.item.sku, name: s.item.item.name, unit: s.item.item.unit_of_measure_code, archived: s.item.item.archived_at !== null } : null;
   return (
     <StockLevelsView
       key={`item:${i}`}
@@ -177,8 +183,12 @@ export default async function Page({ searchParams }: Props) {
       // UX D-4 option (a) (stock-st2-ux-d4.md, as corrected by stock-st2-ux-d4-red.md; copy doc Rev 1c): rows beside an
       // item read that answered 404 or 403 show under the fallback, without `backToItem` (no link known to fail).
       canOpenItem={viewerMay('GetItem', codes) && !(s.item !== null && (s.item.kind === 'not-found' || s.item.kind === 'forbidden'))}
-      canListMovements={viewerMay('ListStockMovements', codes)}
       canListOrders={viewerMay('ListPurchaseOrders', codes)}
+      // Stock ST-3b: Count in another location needs no code beyond the count's only because the page gate `stockRowsVisible`
+      // (above) already requires ListWarehouses' and ListStorageLocations' codes, the two lists its choice reads. Loosen that gate
+      // and this must name them.
+      canCountNew={count.canCount}
+      {...count}
     />
   );
 }

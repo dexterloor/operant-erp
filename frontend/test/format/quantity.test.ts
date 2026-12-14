@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
+import { quantityChange, renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
 
 // STATES.md QR-2 (trailing zeros trimmed, a whole number carries no point), QR-4 (zero is `0`, never blank) and QR-1's
 // second implementation (items-ux-copy.md R1-18): `renderQuantity` must agree with `QuantityRendering::render()` on QR-2's
@@ -87,5 +87,63 @@ describe('renderSignedQuantity — a movement’s change', () => {
       const signed = renderSignedQuantity(served);
       expect(signed.slice(1)).toBe(unsigned.replace(/^-/, ''));
     }
+  });
+});
+
+// Stock ST-3a-1: the count form's preview, and how it knows a count matches. Digit by digit on strings, so a 13 + 6 digit
+// figure loses nothing; the answer is a decimal string that `renderSignedQuantity` renders.
+describe('quantityChange — from the figure on record to the count', () => {
+  it.each([
+    ['5.000000', '8', '3'],
+    ['8.000000', '5', '-3'],
+    ['0.100000', '0.3', '0.2'],
+    ['0.300000', '0.1', '-0.2'],
+    ['1.000000', '0.999999', '-0.000001'],
+    ['10.000000', '9.5', '-0.5'],
+    ['1000000000000.000000', '0.000001', '-999999999999.999999'],
+    ['0.000001', '1234567890123.123456', '1234567890123.123455'],
+    ['0', '9999999999999.999999', '9999999999999.999999'],
+    ['5', '0012.50', '7.5'],
+  ])('%s → %s is %s', (from, to, change) => {
+    expect(quantityChange(from, to)).toBe(change);
+  });
+
+  it('a double would get these wrong, so the rows above can tell the two apart', () => {
+    expect(String(0.3 - 0.1)).not.toBe('0.2');
+    expect(String(Number('1234567890123.123456') - Number('0.000001'))).not.toBe('1234567890123.123455');
+  });
+
+  it('equal figures are 0, however each is written; a signed zero is a zero, as the server reads it', () => {
+    for (const [from, to] of [['5.000000', '5'], ['5.000000', '005.0'], ['0.000000', '0'], ['0.000000', '-0'], ['0.000000', '-0.00'], ['9999999999999.999999', '9999999999999.999999']] as const) {
+      expect(quantityChange(from, to), `${from} and ${to}`).toBe('0');
+    }
+  });
+
+  it('no answer for anything that is not a plain figure of at least zero', () => {
+    for (const odd of ['', ' ', 'abc', '1,5', '.5', '5.', '+5', '-5', '-0.000001', '1e3', '12345678901234', '1.0000001', ' 5']) {
+      expect(quantityChange('5.000000', odd), `to '${odd}'`).toBeNull();
+      expect(quantityChange(odd, '5.000000'), `from '${odd}'`).toBeNull();
+    }
+  });
+});
+
+describe('renderEnteredQuantity — a typed figure, for display only', () => {
+  it.each([
+    ['007', '7'],
+    ['-0', '0'],
+    ['-00.000', '0'],
+    ['000', '0'],
+    ['0.50', '0.5'],
+    ['00.5', '0.5'],
+    ['010', '10'],
+    ['12', '12'],
+    ['1234567890123.123456', '1234567890123.123456'],
+  ])('%s → %s', (typed, shown) => {
+    expect(renderEnteredQuantity(typed)).toBe(shown);
+  });
+
+  it('renderQuantity still returns a served figure’s zeros as they are; a typed string that is not a figure comes back as typed', () => {
+    expect(renderQuantity('007')).toBe('007');
+    for (const odd of ['', 'abc', '1,5', '00000000000007']) expect(renderEnteredQuantity(odd)).toBe(odd);
   });
 });

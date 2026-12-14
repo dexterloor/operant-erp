@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Modules\Inventory\ApiResource\State\ItemBulkArchiveMember;
 use App\Modules\Inventory\Application\ItemWriter;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\SharedKernel\ValueObject\AuditEvent;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
 
@@ -78,6 +80,127 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
         self::assertSame('inventory_item.is_archived', $this->json()['rule']);
         self::assertSame($before, $this->stored($item), 'A refused delete moved the row.');
         self::assertCount(1, $this->auditRowsOf(AuditEvent::INVENTORY_ITEM_DELETED), 'A refused delete wrote a trail row.');
+    }
+
+    /**
+     * **G-51's closing work (owner ruling 2026-12-14; `docs/design/g51-delete-stocked-item-recommendation.md` Revision 1 —
+     * FINAL).** `DeleteItem` refuses an item while any location holds stock of it: an ordinary bin, a quarantine location
+     * (owner-only to count down, G-44), and a location since archived (its stock still blocks that location's warehouse).
+     * 409 `inventory_item.holds_stock`, the `UX` final sentence pinned literally (it names no method, never "count it to
+     * zero": RED M-2), nothing moved and no trail row. One case per run: a refused request closes the shared entity manager.
+     * *Mutations:* drop the check (→ 204), or read only non-quarantine locations (→ the quarantine case 204).
+     */
+    #[Test]
+    #[DataProvider('whereTheStockIs')]
+    public function anItemHoldingStockIsNotDeleted(string $kind, bool $locationArchived): void
+    {
+        $item = $this->seedItem(self::TENANT_A, 'AUD-STK-'.strtoupper($kind).($locationArchived ? '-ARC' : ''));
+        $location = $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'WH STK '.$kind), 'STK-01', $kind);
+        $this->stockIn($item, $location, '0.000001');
+        if ($locationArchived) {
+            $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE storage_location SET deleted_at = now() WHERE id = ?::uuid', [$location]);
+        }
+        $before = $this->stored($item);
+
+        $this->send('DELETE', '/items/'.$item);
+
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('inventory_item.holds_stock', $this->json()['rule']);
+        self::assertSame('This item still holds stock, so it can\'t be deleted until no stock of it is left.', $this->json()['detail']);
+        self::assertSame(ItemWriter::HOLDS_STOCK, $this->json()['detail']);
+        self::assertSame($before, $this->stored($item), 'A refused delete moved the row.');
+        self::assertSame([], $this->auditRowsOf(AuditEvent::INVENTORY_ITEM_DELETED), 'A refused delete wrote a trail row.');
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function whereTheStockIs(): iterable
+    {
+        yield 'a bin' => ['bin', false];
+        yield 'a quarantine location only' => ['quarantine', false];
+        yield 'a location since archived' => ['bin', true];
+    }
+
+    /** Zero rows do not block (G-47: a zero row is kept, and "any stock" means a non-zero on-hand). */
+    #[Test]
+    public function anItemWhoseOnlyStockRowIsZeroIsDeleted(): void
+    {
+        $item = $this->seedItem(self::TENANT_A, 'AUD-ZERO');
+        $this->stockIn($item, $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'WH ZERO'), 'Z-01'), '0');
+
+        $this->send('DELETE', '/items/'.$item);
+
+        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertCount(1, $this->auditRowsOf(AuditEvent::INVENTORY_ITEM_DELETED));
+    }
+
+    /**
+     * **The order of the checks (RED M-3).** An item already archived that still holds stock (deleted before 2026-12-14, or
+     * stocked by a receipt since: G-51's remainder) is told it is archived, never "still holds stock", which would send the
+     * reader to a count that refuses an archived item. *Mutation:* ask the stock first → `inventory_item.holds_stock` here.
+     */
+    #[Test]
+    public function anItemBothArchivedAndStockedIsToldItIsArchived(): void
+    {
+        $item = $this->seedItem(self::TENANT_A, 'AUD-ARC-STK');
+        $this->stockIn($item, $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'WH ARC STK'), 'AS-01'), '3');
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$item]);
+        $before = $this->stored($item);
+
+        $this->send('DELETE', '/items/'.$item);
+
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('inventory_item.is_archived', $this->json()['rule']);
+        self::assertSame($before, $this->stored($item), 'A refused delete moved the row.');
+    }
+
+    /**
+     * **Where the stock read sits in `archive()`: a text pin, not behaviour evidence.** The order the design fixes is lock →
+     * archived → the stock read, its own statement → its refusal → the UPDATE → the trail row. A stock read moved after the
+     * UPDATE (but before the trail row) behaves the same, because the refusal rolls the UPDATE back in the same transaction,
+     * so no request can see it; this reads the method's own source instead. The statements are the class constants, never
+     * transcribed here.
+     */
+    #[Test]
+    public function theStockReadSitsAfterTheArchivedCheckAndBeforeTheUpdate(): void
+    {
+        $method = new \ReflectionMethod(ItemWriter::class, 'archive');
+        $lines = \array_slice(file((string) $method->getFileName()) ?: [], $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1);
+        $body = implode('', $lines);
+        $at = static function (string $needle) use ($body): int {
+            $position = strpos($body, $needle);
+            self::assertIsInt($position, 'ItemWriter::archive() no longer contains '.$needle.', so this pin reads nothing.');
+            self::assertSame($position, strrpos($body, $needle), 'ItemWriter::archive() contains '.$needle.' more than once.');
+
+            return $position;
+        };
+        $order = [
+            'self::DELETE_LOCK' => $at('self::DELETE_LOCK'),
+            "\$row['archived']" => $at("\$row['archived']"),
+            'self::STOCKED' => $at('self::STOCKED'),
+            "'inventory_item.holds_stock'" => $at("'inventory_item.holds_stock'"),
+            'self::ARCHIVE,' => $at('self::ARCHIVE,'),
+            '->recordDeleted(' => $at('->recordDeleted('),
+        ];
+        $sorted = $order;
+        asort($sorted);
+        self::assertSame(array_keys($order), array_keys($sorted), 'ItemWriter::archive() no longer runs lock → archived → stock → refusal → UPDATE → trail row.');
+    }
+
+    /**
+     * **One rule, one place: a text pin, not behaviour evidence.** Bulk archival used to reach the stock read through its own
+     * writer method, in a transaction of its own before the single delete's (the D-13 divergence, ended 2026-12-14). Bulk now
+     * calls {@see ItemWriter::archive()}, so the writer runs {@see ItemWriter::STOCKED} in exactly one place. A second path
+     * that runs it again cannot be seen on the wire (bulk answers counts only, E-14), so this reads the class's source.
+     */
+    #[Test]
+    public function theStockReadRunsInOnePlaceAndBulkUsesIt(): void
+    {
+        $writer = (string) file_get_contents((string) (new \ReflectionClass(ItemWriter::class))->getFileName());
+        self::assertSame(1, substr_count($writer, '->fetchOne(self::STOCKED'), 'ItemWriter runs the stock read in more than one place (or none): the single and bulk deletes must share one rule.');
+        $member = new \ReflectionMethod(ItemBulkArchiveMember::class, 'archive');
+        $body = implode('', \array_slice(file((string) $member->getFileName()) ?: [], $member->getStartLine() - 1, $member->getEndLine() - $member->getStartLine() + 1));
+        self::assertSame(1, substr_count($body, '$this->writer->'), 'ItemBulkArchiveMember::archive() no longer makes exactly one writer call.');
+        self::assertStringContainsString('$this->writer->archive($id);', $body, 'ItemBulkArchiveMember::archive() no longer calls the single delete.');
     }
 
     #[Test]
@@ -193,6 +316,13 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
 
     /** Read by the holder inside its own transaction, just before its COMMIT, and by the test afterwards. */
     private const STAMPS = 'SELECT deleted_at::text AS deleted_at, updated_at::text AS updated_at FROM inventory_item WHERE id = ?::uuid';
+
+    private function stockIn(string $item, string $location, string $quantity): void
+    {
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            'INSERT INTO stock_level (id, tenant_id, inventory_item_id, storage_location_id, qty_on_hand) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::numeric)',
+            [Uuid::v4()->toRfc4122(), self::TENANT_A, $item, $location, $quantity]);
+    }
 
     /** @return array{deleted_at: ?string, updated_at: string} */
     private function stored(string $id): array

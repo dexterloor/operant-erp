@@ -27,6 +27,7 @@ const v = vi.hoisted(() => ({
   locations: {} as Record<string, string>, // `${id}:${archived}` → kind (default ok)
   warehouses: {} as Record<string, string>, // `${archived}` → kind (default ok)
   item: 'ok' as string,
+  itemArchivedAt: null as string | null,
 }));
 
 vi.mock('@/app/(app)/currentViewer', async (actual) => ({
@@ -83,7 +84,7 @@ vi.mock('@/lib/stock/load', async (actual) => {
     },
     loadStockItem: async (_read: unknown, i: string) => {
       v.calls.push(['loadStockItem', i]);
-      return v.item === 'ok' ? { kind: 'ok', item: { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA' } } : { kind: v.item };
+      return v.item === 'ok' ? { kind: 'ok', item: { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA', archived_at: v.itemArchivedAt } } : { kind: v.item };
     },
   };
 });
@@ -114,6 +115,7 @@ beforeEach(() => {
   v.locations = {};
   v.warehouses = {};
   v.item = 'ok';
+  v.itemArchivedAt = null;
 });
 
 type Q = Record<string, string | string[] | undefined>;
@@ -250,7 +252,7 @@ describe('/stock — the G-47 gate on the server page', () => {
       [LP, NONE, 'WH-1'],
       [L2, { ...NONE, warehouseArchived: true }, 'WH-2'],
     ]);
-    expect(el.props.item).toEqual({ sku: 'WID-001', name: 'Widget', unit: 'EA' });
+    expect(el.props.item).toEqual({ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false });
     const reads = v.calls.map((c) => JSON.stringify(c)).sort();
     expect(reads).toEqual(
       [
@@ -299,6 +301,28 @@ describe('/stock — the G-47 gate on the server page', () => {
 });
 
 describe('/stock — (iv) the rest of the check order, the item read and the picker', () => {
+  it('Count: offered in both views only with its own code, which is passed for the lost-permission sentence; the item’s archived state goes with it', async () => {
+    v.stockRows = [ROWS[0]];
+    for (const query of [{ inventory_item_id: I }, LOCATION_Q(LQ)]) {
+      const without = await page([...OPERATOR, 'stock_movement.view'], query);
+      expect(without.props).toMatchObject({ canCount: false, canListMovements: true });
+      const withIt = await page([...OPERATOR, 'stock_movement.adjust'], query);
+      expect(withIt.props).toMatchObject({ canCount: true, countPermission: 'stock_movement.adjust', canListMovements: false });
+    }
+    v.itemArchivedAt = '2026-12-01T00:00:00Z';
+    expect((await page(OPERATOR, { inventory_item_id: I })).props.item).toMatchObject({ archived: true });
+  });
+
+  it('Stock ST-3b: counting where no row exists is offered with the count’s code; in the location view only with ListItems’ codes too', async () => {
+    v.stockRows = [ROWS[0]];
+    const noItems = OPERATOR.filter((c) => c !== 'inventory_item.view');
+    expect((await page([...OPERATOR, 'stock_movement.adjust'], LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: true, itemsPermission: 'inventory_item.view' });
+    expect((await page([...noItems, 'stock_movement.adjust'], LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: false });
+    expect((await page(OPERATOR, LOCATION_Q(LQ))).props).toMatchObject({ canCountNew: false });
+    expect((await page([...OPERATOR, 'stock_movement.adjust'], { inventory_item_id: I })).props).toMatchObject({ canCountNew: true });
+    expect((await page(OPERATOR, { inventory_item_id: I })).props).toMatchObject({ canCountNew: false });
+  });
+
   it('S-14 before S-7 before S-11', async () => {
     const bad = { warehouse_id: W1, inventory_item_id: I };
     expect((await page(NO_STOCK, bad)).type).toBe(StockDenied);

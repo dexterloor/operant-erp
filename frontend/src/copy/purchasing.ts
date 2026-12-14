@@ -672,7 +672,7 @@ export const GOODS_RECEIPT_PAGE = {
  * location per order line in this build (S-8); no received-date field (S-9); no cost or total on the page (D-6). Every
  * Receiving-now box starts EMPTY beside *Still to come* (PO D-12), so `prefillNote` is final RED M-8 (a)'s text, not R1-B's.
  * `onHandTooLarge(n)` is final RED M-1's client sentence for R3 (`stock_level.on_hand_fits`; UX BE-P12's text), shown instead
- * of the served one, which names a stock count the app cannot take; deleted when BK-34 lands. `action` is the order page's
+ * of the served one; its last sentence names the count `/stock` now takes (Stock ST-3a-2); deleted when BK-34 lands. `action` is the order page's
  * Receive action (R1a-1 row 11 "Actions this commit adds").
  */
 export const RECEIVE = {
@@ -739,7 +739,7 @@ export const RECEIVE = {
   /** FINAL (UX, ux-batch A-4; gr-2-red.md M-1; D-16): the receive page when the order's warehouse has no live location. */
   noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived, so nothing can be received into it yet. A location can be added or restored on the warehouse's page.`,
   lineErrorUnplaced: (n: number, sentence: string) => `Line ${n}: ${sentence}`,
-  onHandTooLarge: (n: string | number) => `Order line ${n}: receiving this would take the stock of this item in this location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong.`,
+  onHandTooLarge: (n: string | number) => `Order line ${n}: receiving this would take the stock of this item in this location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong, and a count can correct it.`,
   /** FINAL (UX, ux-batch B-1; gr-2-red.md L-3): R3 when the served sentence names no order line (D-1's fallback). */
-  onHandTooLargeUnnamed: 'Receiving this would take the stock of one of these items in its location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong.',
+  onHandTooLargeUnnamed: 'Receiving this would take the stock of one of these items in its location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong, and a count can correct it.',
 } as const;

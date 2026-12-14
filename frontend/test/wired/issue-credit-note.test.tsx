@@ -235,6 +235,17 @@ describe('F-3d tests 41–43 — after the press', () => {
     dialog = await openAndConfirm();
     await waitFor(() => expect(paragraphs().join(' ')).toContain(ISSUE_CREDIT_NOTE.issuedMeanwhile('CN-000007')));
     expect(screen.queryByRole('dialog')).toBeNull();
+    // The Credit notes section lists the note here too. Plant: drop `earlier-issued` from the setSection condition → red.
+    expect(within(notesSection()).getByRole('link', { name: 'CN-000007' })).toBeTruthy();
+  });
+
+  // A conflict proves an earlier press from this page went through, so with the section never loaded the newest note is named.
+  // Plant: `known !== null ? x.notes.items.find((n) => !known.has(n.id)) : undefined` in the earlier-issued arm → red.
+  it('409 idempotency-key-conflict with the Credit notes section never loaded: names the newest note', async () => {
+    stubFetch([problem(409, 'idempotency-key-conflict'), listed(NOTE, OLD_NOTE), json(200, R)]);
+    show({ creditNotes: { kind: 'server-error' } });
+    await openAndConfirm();
+    await waitFor(() => expect(paragraphs().join(' ')).toContain(ISSUE_CREDIT_NOTE.issuedMeanwhile('CN-000007')));
   });
 
   it('a lost answer without ListCreditNotes reads nothing more and says unknownAfterLoss', async () => {

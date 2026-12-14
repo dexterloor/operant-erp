@@ -214,6 +214,8 @@ export const ACTION_DEADLINES_MS = {
    * after an `idempotency-key-conflict` or a lost answer, for a viewer who may list them.
    */
   creditNoteIssue: 30_000,
+  /** Record count (stock ST-3a-1): the request alone; the page reads its rows again after the form closes. */
+  stockCount: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

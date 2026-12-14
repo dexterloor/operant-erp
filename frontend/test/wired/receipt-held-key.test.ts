@@ -104,7 +104,7 @@ const rows: Row[] = [
   { name: 'any 409 whose re-read shows a non-receivable order', first: { CreateGoodsReceipt: [refusal('purchase_order.status_transition_is_legal')], GetPurchaseOrder: [ok(RECEIVED)] }, rotates: false },
   { name: 'any other 409 (receivable re-read)', first: { CreateGoodsReceipt: [refusal('some.other_rule')], GetPurchaseOrder: [ok(ORDER)] }, rotates: false },
   { name: 'any other 409 (re-read failed)', first: { CreateGoodsReceipt: [refusal('some.other_rule')], GetPurchaseOrder: [{ kind: 'server-error' }] }, rotates: false },
-  { name: '409 stale-record (no discriminator, receivable re-read)', first: { CreateGoodsReceipt: [refusal('', { message: '' })], GetPurchaseOrder: [ok(ORDER)] }, rotates: false },
+  { name: '409 stale-record (its own discriminator, receivable re-read)', first: { CreateGoodsReceipt: [refusal('', { message: '', problem: 'stale-record', current: {} })], GetPurchaseOrder: [ok(ORDER)] }, rotates: false },
 ];
 
 describe('GR-2 H-1 (f): receiptCreate holds its key until it is consumed', () => {

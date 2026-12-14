@@ -81,13 +81,13 @@ final readonly class ItemWriter
      * check and the second's UPDATE, waiting on the first's row lock, then re-matched and moved `deleted_at` forward.
      * `FOR UPDATE`, not `FOR NO KEY UPDATE`: it also waits for an in-flight stock write's `KEY SHARE` on the item (the
      * `stock_movement` FK, or `StockAdjuster` / `StockTransferrer`'s explicit item read), so an archive and a stock write
-     * serialise. The single delete reads no stock; the reasons are that an explicit `FOR KEY SHARE` liveness read (the
-     * count, the transfer) is only effective against a lock it conflicts with — a count or transfer racing an archive now
-     * waits and is refused as archived, where before it posted (owner notice, `g5-c2a-red.md` M-2) — parity with the bulk
-     * archival's lock (design R1 M-4), and G-51's eventual stocked-item refusal. It is the ONLY item row lock this operation
-     * takes; the audit INSERT afterwards also takes `KEY SHARE` on the actor's `app_user` row through its FK, which conflicts
-     * with nothing `src/` takes on `app_user` (no `FOR UPDATE` there). So it cannot close a cycle with a multi-line stock
-     * writer (final RED M-3; structural, with the waits and answers measured in `ItemDeleteLockOrderTest`).
+     * serialise. The reasons: an explicit `FOR KEY SHARE` liveness read (the count, the transfer) is only effective
+     * against a lock it conflicts with — a count or transfer racing an archive now waits and is refused as archived, where
+     * before it posted (owner notice, `g5-c2a-red.md` M-2); and the stock refusal that reads after it (G-51's closing work,
+     * 2026-12-14) sees any stock write that got there first. It is the ONLY item row lock this operation takes; the audit
+     * INSERT afterwards also takes `KEY SHARE` on the actor's `app_user` row through its FK, which conflicts with nothing
+     * `src/` takes on `app_user` (no `FOR UPDATE` there). So it cannot close a cycle with a multi-line stock writer (final
+     * RED M-3; structural, with the waits and answers measured in `ItemDeleteLockOrderTest`).
      */
     public const DELETE_LOCK = 'SELECT deleted_at IS NOT NULL AS archived FROM inventory_item WHERE id = ?::uuid FOR UPDATE';
 
@@ -156,19 +156,25 @@ final readonly class ItemWriter
     public const UNIT_IN_USE = 'This item\'s unit can\'t be changed because stock, orders or supplier catalogues already record quantities in it.';
 
     /**
-     * The bulk-only stock read (G5-C2, {@see self::archiveUnlessStocked()}): any non-zero on-hand in any location, any kind,
-     * quarantine included — the same "any stock" `storage_location.holds_stock` means. A read of `stock_level`, never a
+     * `DeleteItem`'s stock read (G5-C2's bulk-only read until 2026-12-14; since then {@see self::archive()}'s, for the single
+     * delete and every bulk member alike): any non-zero on-hand in any location, any kind, quarantine and archived
+     * locations included — the same "any stock" `storage_location.holds_stock` means. A read of `stock_level`, never a
      * write, so TB-6's *"anything touching stock_level"* (writes) is not crossed (`UX` to confirm the reading).
      *
-     * **Built from {@see ItemRow::HOLDS_STOCK} since items batch C2 (BK-27)**, so the bulk refusal and the `holds_stock` an
-     * item read serves are one predicate, not two copies that agree today (`ItemHoldsStockTest` pins the containment; a
-     * copy that drifted by one character would leave every behaviour test green). Item-addressed: no row for an id the
-     * caller cannot see, which `archiveUnlessStocked()` never asks about (it locks the item first).
+     * **Built from {@see ItemRow::HOLDS_STOCK} since items batch C2 (BK-27)**, so the refusal and the `holds_stock` an item
+     * read serves are one predicate, not two copies that agree today (`ItemHoldsStockTest` pins the containment; a copy
+     * that drifted by one character would leave every behaviour test green). Item-addressed: no row for an id the caller
+     * cannot see, which `archive()` never asks about (it locks the item first).
      */
     public const STOCKED = 'SELECT '.ItemRow::HOLDS_STOCK.' FROM inventory_item i WHERE i.id = ?::uuid';
 
-    /** Never shown: a bulk answers counts only (E-14). Here so the refusal is a named rule like every other. */
-    public const HOLDS_STOCK_IN_BULK = 'This item still holds stock, so it is not archived in bulk.';
+    /**
+     * 409 `inventory_item.holds_stock` (G-51's closing work, owner ruling 2026-12-14; `docs/design/
+     * g51-delete-stocked-item-recommendation.md` Revision 1 — FINAL; `UX` final, `PO` P-3 version A in
+     * `docs/design/stock-st3-sec-po.md`). It names the condition and no method: it never advises counting to zero, since a
+     * count records what is on the shelf (RED M-2). No quantity, location or count (`SEC` S-4: one yes/no, G-46 item 8).
+     */
+    public const HOLDS_STOCK = 'This item still holds stock, so it can\'t be deleted until no stock of it is left.';
 
     /** The archive, live rows only: 0 rows means another delete committed first (refused, no audit row). */
     public const ARCHIVE = 'UPDATE inventory_item SET deleted_at = now(), updated_at = now() WHERE id = ?::uuid AND deleted_at IS NULL';
@@ -404,10 +410,20 @@ final readonly class ItemWriter
     }
 
     /**
-     * API-21 branch 3 — 204, and no body. In one `TenantContext::run()`: {@see self::DELETE_LOCK} (a non-uuid, absent or
-     * foreign id → 404); archived → 409 `inventory_item.is_archived`; {@see self::ARCHIVE}, whose live-row predicate and
-     * row-count check refuse the same way should the lock ever be weakened; then `inventory_item.deleted`, `{}`, after
-     * the UPDATE, in its transaction — a refusal writes none (G5-C2a).
+     * API-21 branch 3 — 204, and no body. In one `TenantContext::run()`, in this order: {@see self::DELETE_LOCK} (a
+     * non-uuid, absent or foreign id → 404); archived → 409 `inventory_item.is_archived`; {@see self::STOCKED}, its own
+     * statement after the lock → 409 `inventory_item.holds_stock` ({@see self::HOLDS_STOCK}); {@see self::ARCHIVE}, whose
+     * live-row predicate and row-count check refuse the same way should the lock ever be weakened; then
+     * `inventory_item.deleted`, `{}`, after the UPDATE, in its transaction — a refusal writes none (G5-C2a).
+     *
+     * **The stock refusal (G-51's closing work, owner ruling 2026-12-14).** Archived is asked FIRST, so a repeat delete of
+     * an item that is both archived and stocked is told the truth ("already archived"), never "still holds stock", which
+     * would send the reader to a count that refuses an archived item (`g51-delete-stocked-item-red.md` M-3). The lock is
+     * taken BEFORE the stock read: the item `FOR UPDATE` conflicts with every stock writer's `KEY SHARE` on the item (the
+     * `stock_movement` FK; `StockAdjuster` / `StockTransferrer`'s explicit read), so the read sees any write that got there
+     * first. Point-in-time all the same: a receipt or a return that waits on this lock posts once it is released, against
+     * the just-archived item (G-51's measured note; G-51 is narrowed, not closed: BK-62). The bulk archival's item member
+     * calls this method, so single and bulk are one rule.
      */
     public function archive(string $id): void
     {
@@ -430,6 +446,11 @@ final readonly class ItemWriter
                 throw self::alreadyArchived();
             }
 
+            // Its own statement, after the lock and the archived check (M-3's order).
+            if (true === $connection->fetchOne(self::STOCKED, [$id])) {
+                throw ApiProblem::businessRuleViolated('inventory_item.holds_stock', self::HOLDS_STOCK);
+            }
+
             if (1 !== $connection->executeStatement(self::ARCHIVE, [$id])) {
                 throw self::alreadyArchived();
             }
@@ -442,44 +463,6 @@ final readonly class ItemWriter
                 itemId: $id,
             );
         });
-    }
-
-    /**
-     * **The bulk archival's item member** (G5-C2, 2026-10-22; design §5.2's one deliberate divergence, D-13; final RED M-4):
-     * the single {@see self::archive()}, preceded by the stock refusal the single delete does not make (G-51, accepted and
-     * shipped: `DeleteItem` archives a stocked item). Not applying it would hand `admin`, who holds `inventory_item.delete`
-     * and `stock_movement.adjust`, a mass version of G-51.
-     *
-     * {@see self::DELETE_LOCK} FIRST — the item `FOR UPDATE`, which conflicts with every stock writer's `KEY SHARE` on the
-     * item (the `stock_movement` FK, `StockAdjuster` / `StockTransferrer`'s explicit read) — THEN {@see self::STOCKED}, so
-     * the read sees any receipt that got there first (M-4). Point-in-time all the same (RED `g5-c2-red.md` L-7): a receipt
-     * that waits on this lock posts once it is released, against the just-archived item (G-51's measured note), so stock can
-     * still arrive on an item archived in bulk — the same as for `DeleteItem`. Then the single
-     * {@see self::archive()}, which re-takes the same lock in the same transaction and runs every one of its own rules.
-     * Absent or foreign → 404; stocked → 409 `inventory_item.holds_stock`: both are "not applied" to the bulk, which never
-     * says why (E-14), so the sentence is never shown to anyone.
-     *
-     * Pinned two-way by `BulkArchivalTest::aStockedItemIsSkippedWhileTheSingleDeleteStillArchivesIt`: the day G-51's own
-     * closing work makes `DeleteItem` refuse a stocked item, that test reddens and this method folds into {@see self::archive()}.
-     * Runs only inside the bulk's tenancy transaction (it joins it).
-     */
-    public function archiveUnlessStocked(string $id): void
-    {
-        if (!Uuid::isValid($id)) {
-            throw ApiProblem::notFound();
-        }
-
-        $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id): void {
-            $connection = $em->getConnection();
-            if (false === $connection->fetchAssociative(self::DELETE_LOCK, [$id])) {
-                throw ApiProblem::notFound();
-            }
-            if (true === $connection->fetchOne(self::STOCKED, [$id])) {
-                throw ApiProblem::businessRuleViolated('inventory_item.holds_stock', self::HOLDS_STOCK_IN_BULK);
-            }
-        });
-
-        $this->archive($id);
     }
 
     /**

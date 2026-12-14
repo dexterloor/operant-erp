@@ -359,7 +359,7 @@ describe('axe — Delete item (items I-3)', () => {
     const run = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Delete item' }));
-    expect(screen.getByText('This item still holds stock in at least one location. Stock in quarantine is included.')).toBeInTheDocument();
+    expect(screen.getByText("This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.")).toBeInTheDocument();
     expect(await run()).toEqual([]);
     await u.click(screen.getAllByRole('button', { name: 'Delete item' }).at(-1)!);
     await screen.findByText('Not deleted');
@@ -418,16 +418,70 @@ describe('axe — stock on hand (stock ST-2)', () => {
     const { renderWired } = await import('./wired/harness');
     const { unmount } = renderWired(
       <main>
-        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA' }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders />
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
       </main>,
     );
     expect(await run()).toEqual([]);
     unmount();
     renderWired(
       <main>
-        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders />
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders canListMovements canCount countPermission="stock_movement.adjust" />
       </main>,
     );
+    expect(await run()).toEqual([]);
+  });
+
+  // Stock ST-3a-2: Count's form over the view, filled in, then with both field errors.
+  it('the count form, with its preview and with its errors: no violations', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
+    const { problem, renderWired, stubFetch } = await import('./wired/harness');
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/counted_quantity', code: 'negative', message: 'm' }, { pointer: '/note', code: 'blank', message: 'm' }] })]);
+    renderWired(
+      <main>
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Count in Q-01, WH-1 — Main' }));
+    await u.type(screen.getByRole('textbox', { name: 'Counted quantity' }), '3');
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Record count' }));
+    await screen.findByText('Say why the stock is being corrected.');
+    expect(await run()).toEqual([]);
+  });
+
+  // Stock ST-3b: the two choices before a count where no row exists, and the form they open on 0.
+  it('the item choice, the location choice and the no-row form: no violations', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
+    const { json, renderWired, stubFetch } = await import('./wired/harness');
+    const I2 = 'c2000000-0000-4000-8000-000000000002';
+    stubFetch([json(200, { items: [{ id: I2, sku: 'NUT-5', name: 'Nut', unit_of_measure_code: 'EA' }], next_cursor: null, previous_cursor: null, tenant_has_rows: true })]);
+    const u = userEvent.setup();
+    const { unmount } = renderWired(
+      <main>
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={NONE} rows={[ROW]} tenantHasRows canOpenItem={false} canListOrders canListMovements canCount canCountNew itemsPermission="inventory_item.view" countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    await u.click(screen.getByRole('button', { name: 'Count another item in this location' }));
+    // Waits on the row's text, not on the button's name, so a nameless Choose is axe's to catch.
+    await screen.findByText('Nut');
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Choose NUT-5' }));
+    await screen.findByRole('textbox', { name: 'Counted quantity' });
+    expect(await run()).toEqual([]);
+    unmount();
+    stubFetch([json(200, { items: [{ id: W, code: 'WH-1', name: 'Main', archived_at: null }], next_cursor: null, tenant_has_rows: true })]);
+    renderWired(
+      <main>
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: NONE, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount canCountNew countPermission="stock_movement.adjust" />
+      </main>,
+    );
+    await u.click(screen.getByRole('button', { name: 'Count in another location' }));
+    await screen.findByRole('option', { name: 'WH-1 — Main' });
+    await u.click(screen.getByRole('button', { name: 'Count in this location' }));
+    await screen.findByText('Choose the location you counted.');
     expect(await run()).toEqual([]);
   });
 

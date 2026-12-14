@@ -47,11 +47,13 @@ const unit = () => screen.queryByRole('combobox', { name: 'Unit of measure' });
 const ddAfter = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
 /** A distinctive fixture for `ItemWriter::UNIT_IN_USE` (I-4). */
 const IN_USE = 'Fixture: this unit is in use, so it was refused.';
-/** items-ux-copy.md FINAL F-1, verbatim (I3-2). */
+/** stock-st3-sec-po.md P-3 version A (G-51's closing work, owner ruling 2026-12-14). */
 const BODY =
-  "It moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, it isn't due for reordering, and any stock of it can't be counted or moved between locations. Orders that already name it keep showing it, and can still be received and shipped.";
-/** items-i3-ux.md Revision 1 — FINAL F-1 stock line (L-2 as amended; the final RED §G chose it). */
-const HOLDS = 'This item still holds stock in at least one location. Stock in quarantine is included.';
+  "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it, and can still be received and shipped. Any stock of it that arrives after this can't be counted or moved between locations until it's restored.";
+/** stock-st3-red.md L-10 (version A's warning). */
+const HOLDS = "This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.";
+/** `ItemWriter::HOLDS_STOCK` (backend), the server's refusal since G-51's closing work. */
+const STOCK_REFUSAL = "This item still holds stock, so it can't be deleted until no stock of it is left.";
 const AFTER = "A-1 was deleted. It's now in the archived items.";
 /** items-i4-ux.md "S-2 sentences" (`DELETE_ITEM.afterRestored`, U4-24): a 204 whose re-read commits a live item. */
 const AFTER_RESTORED = 'A-1 was deleted, and has since been restored.';
@@ -109,6 +111,8 @@ describe('/items/[id] — Delete item: the offer and the dialog (F-1, I3-2…I3-
     const paragraphs = [...description.querySelectorAll('p')].map((p) => p.textContent);
     expect(paragraphs).toEqual([HOLDS, BODY]);
     expect(description.textContent!.startsWith(HOLDS)).toBe(true);
+    // No pre-check (g51 RED M-1): the page's reading may be out of date, so Delete item stays and the server decides.
+    expect(within(dialog()).getByRole('button', { name: 'Delete item' })).toBeInTheDocument();
   });
 
   it('holds_stock false: no stock line; the description is exactly the body', async () => {
@@ -248,6 +252,20 @@ describe('/items/[id] — Delete item: answers (F-2)', () => {
     await tick();
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('409 holds_stock (G-51): "Not deleted" + the server sentence; Close only; Close re-reads and the page stays live', async () => {
+    const calls = stubFetch([refused('inventory_item.holds_stock', STOCK_REFUSAL), json(200, STOCKED)]);
+    const u = userEvent.setup();
+    show({ i: STOCKED });
+    await openAndConfirm(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(STOCK_REFUSAL);
+    expect(within(dialog()).queryByRole('button', { name: 'Delete item' })).toBeNull();
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']));
+    expect(screen.queryByText(ARCHIVED_BANNER)).toBeNull();
+    expect(deleteButton()).toBeInTheDocument();
   });
 
   it('interrupted, Escape, the re-read finds it archived (the press committed): the h1 takes focus, never <body> (H-1 b)', async () => {

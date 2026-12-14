@@ -44,6 +44,18 @@ export const PICKABLE_KINDS: readonly string[] = ['bin', 'shelf', 'zone', 'stagi
 
 const QUARANTINE = 'quarantine';
 
+/** A served kind this file knows: quarantine or a pickable kind. One predicate for both markers (stock-st3b-amend-red L-3). */
+const knownKind = (k: string): boolean => k === QUARANTINE || PICKABLE_KINDS.includes(k);
+
+/**
+ * Stock ST-3b: the marker of a location chosen from a live list (`ListStorageLocations` without `archived`), for a count where
+ * no row exists yet. Neither it nor its warehouse is archived (both lists are live); quarantine and Status unknown come from
+ * its served kind by the same rule as a row's marker, so no screen holds a kind literal.
+ */
+export function liveLocationMarker(kind: string): Marker {
+  return { quarantine: kind === QUARANTINE, locationArchived: false, warehouseArchived: false, unknown: !knownKind(kind) };
+}
+
 /** The place a marker is computed for: a row, or the one location a scope names. */
 export interface MarkedPlace {
   readonly warehouse: { readonly id: string };
@@ -70,7 +82,6 @@ export function stockRowMarker(place: MarkedPlace, inputs: MarkerInputs): Marker
   const warehouseArchived = e.archivedAt.kind === 'loaded' && e.archivedAt.value !== null;
   const locationArchived = archivedHits.length >= 1 && liveHits.length === 0;
   const quarantine = hits.length >= 1 && hits.every((f) => f.kind === QUARANTINE);
-  const knownKind = (k: string) => k === QUARANTINE || PICKABLE_KINDS.includes(k);
   const unknown =
     e.archivedAt.kind === 'failed' ||
     e.live.kind === 'failed' ||

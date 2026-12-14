@@ -18,7 +18,8 @@ use Symfony\Component\Uid\Uuid;
  *
  * **Why no deadlock is possible here, and what is measured instead.** A cycle needs each side to hold a lock the other
  * wants. `DeleteItem` takes exactly one row lock ({@see ItemWriter::DELETE_LOCK}, then {@see ItemWriter::ARCHIVE} on the
- * same row) and then only an `audit_log` INSERT (whose trigger reads the trail without locking). So against a multi-line
+ * same row) (since 2026-12-14 also `ItemWriter::STOCKED`, a plain read that takes no row
+ * lock) and then only an `audit_log` INSERT (whose trigger reads the trail without locking). So against a multi-line
  * receipt or fulfilment whose lines run `[B, A]`, the writer holds B and waits on A, and `DeleteItem` wants nothing B
  * holds: one side waits, the other commits. The cycle M-3 describes needs a SECOND item lock on the archiving side, which
  * only the bulk archival (G5-C2) will take — its pairs are measured there.
@@ -29,7 +30,9 @@ use Symfony\Component\Uid\Uuid;
  * answers afterwards. Deadlock-freedom rests on the structural argument above, not on these runs.
  *
  * Each race is a real second connection (`support/hold_order_lock.php`) and fails if the request never waited:
- *  - **the delete first** (the writer's own statements, uncommitted) ∥ each shipped stock writer over HTTP with the deleted
+ *  - **the delete first** (the writer's two locking statements, `DELETE_LOCK` and `ARCHIVE`, uncommitted; its stock
+ *    read takes no lock and is left out, so the stocked fixtures here stage a lock race that `DeleteItem` itself would now
+ *    refuse — lock-order evidence only) ∥ each shipped stock writer over HTTP with the deleted
  *    item on its LAST line: the writer waits on the item, then answers as recorded below — never a 500, never `40P01`;
  *  - **the stock writer first** (its two item `KEY SHARE`s, lines `[B, A]`, uncommitted) ∥ `DeleteItem(A)`: the delete
  *    waits, then archives (204).

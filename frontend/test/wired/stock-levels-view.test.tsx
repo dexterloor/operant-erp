@@ -52,7 +52,7 @@ const ITEM_ROWS: ItemRow[] = [
   { row: R_P, marker: NONE, warehouseCode: 'WH-1' },
   { row: R_2, marker: { ...NONE, warehouseArchived: true }, warehouseCode: 'WH-2' },
 ];
-const itemProps = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I, item: { sku: 'WID-001', name: 'Widget', unit: 'EA' }, rows: ITEM_ROWS, tenantHasRows: true, canOpenItem: true, canListMovements: true, canListOrders: true, ...over });
+const itemProps = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I, item: { sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }, rows: ITEM_ROWS, tenantHasRows: true, canOpenItem: true, canListMovements: true, canListOrders: true, canCount: false, countPermission: 'stock_movement.adjust', ...over });
 const locationProps = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',
   warehouse: { id: W1, code: 'WH-1', name: 'Main' },
@@ -62,6 +62,9 @@ const locationProps = (over: Partial<LocationViewProps> = {}): LocationViewProps
   tenantHasRows: true,
   canOpenItem: true,
   canListOrders: true,
+  canListMovements: true,
+  canCount: false,
+  countPermission: 'stock_movement.adjust',
   ...over,
 });
 
@@ -414,7 +417,7 @@ describe('/stock — the location links (step 2)', () => {
 });
 
 describe('/stock — the word ban (7.5-7)', () => {
-  it('no text says available, in stock, out of stock, reserved, pickable or free; no control offers a count, move, transfer, adjustment, record, export or download', () => {
+  it('no text says available, in stock, out of stock, reserved, pickable or free; without Count’s permission no control offers a count, move, transfer, adjustment, record, export or download', () => {
     for (const ui of [<StockLevelsView key="i" {...itemProps()} />, <StockLevelsView key="l" {...locationProps({ marker: { ...NONE, unknown: true } })} />, <LocationLinks key="k" links={[]} />]) {
       const { container, unmount } = renderWired(ui);
       expect(container.textContent ?? '').not.toMatch(/\b(available|in stock|out of stock|reserved|pickable|free)\b/i);

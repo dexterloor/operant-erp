@@ -435,7 +435,7 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
     show();
     await enter(u, 3, '1');
     await confirmInDialog(u);
-    await screen.findByText('Order line 3: receiving this would take the stock of this item in this location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong.');
+    await screen.findByText('Order line 3: receiving this would take the stock of this item in this location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong, and a count can correct it.');
     expect(document.body.textContent ?? '').not.toMatch(/stock count/);
   });
 
@@ -689,7 +689,7 @@ describe('ux-batch-2026-11-19.md B (GR-2 RED lows): L-3, L-4, L-6', () => {
     show();
     await enter(u, 1, '1');
     await confirmInDialog(u);
-    await screen.findByText('Receiving this would take the stock of one of these items in its location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong.');
+    await screen.findByText('Receiving this would take the stock of one of these items in its location past the largest quantity that can be recorded. Nothing was received. The figure on record there may be wrong, and a count can correct it.');
     expect(screen.getByText('Not recorded')).toHaveFocus();
     expect(document.body.textContent ?? '').not.toContain("This change wasn't made.");
     expect(document.body.textContent ?? '').not.toContain('overflow');

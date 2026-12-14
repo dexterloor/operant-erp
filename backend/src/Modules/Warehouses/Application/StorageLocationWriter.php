@@ -128,14 +128,20 @@ final readonly class StorageLocationWriter
     /** `DeleteStorageLocation` repeated (ST-9; `UX` U-1 C3). */
     public const ALREADY_ARCHIVED = 'This location is already archived. It\'s in this warehouse\'s archived locations.';
 
-    /** `DeleteStorageLocation` on a location holding stock, any kind, quarantine included (owner Q-1; `UX` U-1 C3). Passive. */
-    public const HOLDS_STOCK = 'This location still holds stock, so it can\'t be deleted until no stock is left in it.';
+    /**
+     * `DeleteStorageLocation` on a location holding stock, any kind, quarantine included (owner Q-1; `UX` U-1 C3). Passive.
+     * Its second sentence since 2026-12-14 (stock ST-3, `docs/design/stock-st3-ux-copy.md` §7; `PO` P-1 in
+     * `stock-st3-sec-po.md`): a remedy that names no figure and never says to count to zero, true for a reader who can't
+     * count (passive), and said only once the web app can count.
+     */
+    public const HOLDS_STOCK = 'This location still holds stock, so it can\'t be deleted until no stock is left in it. If that stock isn\'t really there, a count can correct the record.';
 
     /**
      * Appended to {@see self::HOLDS_STOCK} with one space when any of the stock is an archived item's (`UX` U-4, design
-     * Revision 2 L-5): one sentence true for "some" and "all". `RESIDUAL_GAPS.md` G-51.
+     * Revision 2 L-5): one sentence true for "some" and "all"; "one or more" because `HeldStock` counts locations, not
+     * items (`PO` P-1, 2026-12-14, which gives the remedy back). `RESIDUAL_GAPS.md` G-51.
      */
-    public const ARCHIVED_ITEM_STOCK = 'Some or all of that stock belongs to archived items.';
+    public const ARCHIVED_ITEM_STOCK = 'Some or all of that stock belongs to one or more archived items, and can be counted once they\'re restored.';
 
     /** `RestoreStorageLocation` on a location of an archived warehouse (owner Q-2 (a); `UX` U-1). Passive (R-3). */
     public const WAREHOUSE_ARCHIVED_ON_RESTORE = 'This location\'s warehouse is archived, so the location can\'t be restored until the warehouse is restored.';

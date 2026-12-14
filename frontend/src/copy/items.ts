@@ -169,15 +169,23 @@ export const RESTORE_ITEM = {
 
 /**
  * B-5 Delete item (RULED) + items-i3-ux.md Revision 1 — FINAL F-1 (I-3): the page action on a live item, its dialog, and
- * what it says after. Heading `NOT_DELETED`. `holdsStock` (NEW, F-1 as amended by L-2) is shown only when the committed
- * item's `holds_stock` is true, first in the dialog's description; it names no figure, place or sale word (I3-3, M-4).
+ * what it says after. Heading `NOT_DELETED`. `holdsStock` is shown only when the committed item's `holds_stock` is true,
+ * first in the dialog's description; it names no figure, place or sale word (I3-3, M-4). Since G-51's closing work (owner
+ * ruling 2026-12-14) the server refuses an item that still holds stock (409 `inventory_item.holds_stock`); the dialog does
+ * no pre-check and keeps Delete item, because the page's reading may be out of date (g51 RED M-1), and the server's
+ * sentence then shows under "Not deleted" like any refusal.
  */
 export const DELETE_ITEM = {
   action: 'Delete item',
   title: (sku: string, name: string) => `Delete ${sku} — ${name}?`,
-  holdsStock: 'This item still holds stock in at least one location. Stock in quarantine is included.',
-  /** items-ux-copy.md FINAL F-1, verbatim (I3-2; PO confirmed as G-51's interim, items-i3-po-sec.md P-4). */
-  body: "It moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, it isn't due for reordering, and any stock of it can't be counted or moved between locations. Orders that already name it keep showing it, and can still be received and shipped.",
+  /** stock-st3-red.md L-10 ("Which text wins", version A). */
+  holdsStock: "This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.",
+  /**
+   * stock-st3-sec-po.md P-3 version A (`PO`): "Once it's deleted" so it does not contradict the warning above it. The last
+   * sentence holds because a receipt still posts to an archived item (G-51's remainder, BK-62); it names no returns until
+   * a test shows one posting (g51 RED debate D-3).
+   */
+  body: "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it, and can still be received and shipped. Any stock of it that arrives after this can't be counted or moved between locations until it's restored.",
   confirm: 'Delete item',
   cancel: 'Cancel',
   /** ST-9b: after a refusal other than P1, a 403 or an interrupted press, the Delete button is removed and only this remains. */

@@ -18,6 +18,7 @@
   "CreateSalesOrder",
   "CreateSalesOrderLine",
   "CreateSalesReturn",
+  "CreateStockAdjustment",
   "CreateStorageLocation",
   "CreateSupplier",
   "CreateSupplierProduct",

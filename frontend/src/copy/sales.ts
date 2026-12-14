@@ -1455,7 +1455,10 @@ export const RECORD_RETURN = {
   quantityFits: 'This is more than one location can hold on record. Split it across locations, or record it as two returns.',
   quantityOver: "More is being returned on a line than this shipment shipped of it, counting what has already come back. Check the quantities against the shipment's lines and its earlier returns.",
   inErrorInvoiced: (shipment: string) => `${shipment} has been invoiced, so it can no longer be recorded as a shipment made by mistake. Choose another reason.`,
-  /** FC-3: the house banner for `error_returns_to_its_bin` (never the served sentence: its line index is 0-based). */
+  /**
+   * FC-3: the house banner for `error_returns_to_its_bin`, never the served sentence: its line number is the line's place in
+   * the request, which a reader would take for one of the order lines this page names.
+   */
   errorReturnsToOrigin: 'A shipment recorded by mistake puts every line back where it was picked from. Set each line to its first location, or choose a different reason.',
   changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
   /** RF-1: under COULD_NOT_REACH / WENT_WRONG; the form stays editable and keeps its entries. */

@@ -30,8 +30,9 @@ use Symfony\Component\Uid\Uuid;
  * 409 business-rule-violated — design L-3), else a bulk would 500 on it.
  *
  * What these cases cannot show: a member whose single writer were edited would move both sides together (parity holds by
- * construction: one method). That is the point, not a gap — the one deliberate divergence (the stocked item) is pinned
- * two-way by {@see self::aStockedItemIsSkippedWhileTheSingleDeleteStillArchivesIt}.
+ * construction: one method). That is the point, not a gap. The one divergence there was (the stocked item, D-13) ended on
+ * 2026-12-14, when `DeleteItem` began refusing a stocked item itself (G-51's closing work): the item parity case carries
+ * a stocked twin, and {@see self::aStockedItemIsRefusedSinglyAndInBulk} names the rule.
  */
 final class BulkArchivalTest extends PurchaseOrderTestCase
 {
@@ -54,10 +55,13 @@ final class BulkArchivalTest extends PurchaseOrderTestCase
         $this->assertParity('inventory_item', 'inventory_item.deleted', function (string $t): array {
             $archived = $this->seedItem(self::TENANT_A, 'BLK-ARC-'.$t);
             $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$archived]);
+            $stocked = $this->seedItem(self::TENANT_A, 'BLK-STK-'.$t);
+            $this->stock($stocked, $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'WH ITM '.$t), 'S-01'), '2');
 
             return [
                 'good' => [$this->seedItem(self::TENANT_A, 'BLK-OK-'.$t), '/items/%s', 204],
                 'archived' => [$archived, '/items/%s', 409],
+                'holds stock (G-51)' => [$stocked, '/items/%s', 409],
                 'foreign' => [$this->seedItem(self::TENANT_B, 'BLK-FOR-'.$t), '/items/%s', 404],
                 'absent' => [Uuid::v4()->toRfc4122(), '/items/%s', 404],
             ];
@@ -196,27 +200,33 @@ final class BulkArchivalTest extends PurchaseOrderTestCase
     // -----------------------------------------------------------------------
 
     /**
-     * **G-51, pinned two-way** (design §5.2, D-13): the single `DeleteItem` archives a stocked item (shipped, accepted); the
-     * bulk does not. The day `DeleteItem` refuses one, the single half reddens and `ItemWriter::archiveUnlessStocked()`
-     * folds away with this test. *Mutation:* drop the bulk-only check → the bulk half reddens.
+     * **G-51's closing work (owner ruling 2026-12-14): single and bulk are one rule.** A stocked item is refused by the
+     * single `DeleteItem` (409 `inventory_item.holds_stock`, nothing written) and skipped by the bulk, whose member is the
+     * same {@see \App\Modules\Inventory\Application\ItemWriter::archive()}. Until that day the single delete archived it
+     * and only the bulk refused (D-13). Stock held only in a quarantine location counts. *Mutation:* drop the stock check
+     * from `archive()` → both halves redden.
      */
     #[Test]
-    public function aStockedItemIsSkippedWhileTheSingleDeleteStillArchivesIt(): void
+    public function aStockedItemIsRefusedSinglyAndInBulk(): void
     {
         $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH G51');
         $bin = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'G51');
+        $quarantine = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'G51-Q', 'quarantine');
         $single = $this->seedItem(self::TENANT_A, 'BLK-G51-S');
         $bulk = $this->seedItem(self::TENANT_A, 'BLK-G51-B');
         $this->stock($single, $bin, '4');
-        $this->stock($bulk, $bin, '4');
+        $this->stock($bulk, $quarantine, '4');
 
         $this->send('DELETE', '/items/'.$single);
-        self::assertSame(204, $this->httpStatus(), 'G-51: the single delete still archives a stocked item. If this is now refused, delete the bulk-only check.');
+        self::assertSame(409, $this->httpStatus(), 'G-51: the single delete archived a stocked item. '.(string) $this->client()->getResponse()->getContent());
+        self::assertSame('inventory_item.holds_stock', $this->json()['rule']);
+        self::assertFalse($this->archived('inventory_item', $single), 'A refused single delete archived the item.');
 
         $this->bulk('inventory_item', [$bulk]);
         self::assertSame(['requested' => 1, 'applied' => 0], $this->json());
-        self::assertFalse($this->archived('inventory_item', $bulk), 'A stocked item was archived in bulk (G-51 at scale).');
-        self::assertSame([], array_values(array_filter($this->auditRowsOf('inventory_item.deleted'), static fn (array $r): bool => $r['subject_id'] === $bulk)));
+        self::assertFalse($this->archived('inventory_item', $bulk), 'An item with stock only in quarantine was archived in bulk.');
+        self::assertSame([], array_values(array_filter($this->auditRowsOf('inventory_item.deleted'),
+            static fn (array $r): bool => \in_array($r['subject_id'], [$single, $bulk], true))));
     }
 
     /** G-44's bypass, named for the tripwire: stocked quarantine is refused per member, exactly as the single delete refuses it. */

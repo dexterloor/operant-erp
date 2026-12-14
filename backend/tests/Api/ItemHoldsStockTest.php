@@ -6,22 +6,27 @@ namespace App\Tests\Api;
 
 use App\Modules\Inventory\Application\ItemRow;
 use App\Modules\Inventory\Application\ItemWriter;
+use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
+use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * **BK-27 — an item read says whether the item still holds stock** (`docs/design/owed-to-backend.md` BK-27; items batch
  * C2, `docs/session13/items-batch-design.md` "Revision 1 — FINAL"; `SEC` `docs/session13/items-batch-sec-arch.md` S-1 as
- * corrected by its RED M-1). The web app's delete dialog warns from it (`RESIDUAL_GAPS.md` G-51's interim).
+ * corrected by its RED M-1). The web app's delete dialog warns from it (version A since G-51's closing work, 2026-12-14; `DeleteItem`
+ * refuses such an item).
  *
  * `holds_stock` is {@see ItemRow::HOLDS_STOCK}: any `stock_level` row of the item with `qty_on_hand <> 0`, in any location
  * of any kind. Held here:
  *  - true for stock held only in a QUARANTINE bin (so it is not "available": G-47), false for a zero row and for no row;
- *  - true on an ARCHIVED item, read through `ListItems?archived=true` (G-51's case);
+ *  - true on an ARCHIVED item, read through `ListItems?archived=true` (G-51's case). Since `DeleteItem` refuses a stocked
+ *    item (G-51's closing work, 2026-12-14), the archived item gets its stock the way that still happens: deleted at
+ *    zero, then a receipt on an order line that already names it (G-51's remainder, BK-62);
  *  - the same answer on `GetItem`, `ListItems`, the `UpdateItem` response and the `RestoreItem` response (one `ItemRow`);
  *  - the item EXPORT's header names the column and its cell carries the same answer (`SEC` RED M-1: pinned on purpose,
  *    not by accident of the header being derived from `ItemResource`);
- *  - {@see ItemWriter::STOCKED} — the bulk refusal's read — contains {@see ItemRow::HOLDS_STOCK} verbatim. Behaviour
+ *  - {@see ItemWriter::STOCKED} — `DeleteItem`'s stock refusal's read — contains {@see ItemRow::HOLDS_STOCK} verbatim. Behaviour
  *    cannot hold that: two copies that agree today pass every behaviour test, and a copy that drifts by one character
  *    (`<> 0` → `> 0`) passes them too, because no writer leaves a negative on-hand. So the containment is a text pin.
  */
@@ -55,9 +60,10 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
     {
         $sku = 'HS-A-'.$this->suffix();
         $item = $this->seedItem(self::TENANT_A, $sku);
-        $this->stock($item, $this->bin('bin'), '5');
+        $order = $this->orderedLine($item);
         $this->send('DELETE', '/items/'.$item);
-        self::assertSame(204, $this->httpStatus(), 'Fixture: the single delete no longer archives a stocked item (G-51 moved).');
+        self::assertSame(204, $this->httpStatus(), 'Fixture: an item with no stock is no longer archived. '.(string) $this->client()->getResponse()->getContent());
+        $this->receive($order, '5');
 
         $this->send('GET', '/items?'.http_build_query(['archived' => 'true', 'q' => $sku]));
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
@@ -71,9 +77,22 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
     {
         $sku = 'HS-S-'.$this->suffix();
         $stocked = $this->seedItem(self::TENANT_A, $sku);
-        $this->stock($stocked, $this->bin('bin'), '2');
+        $order = $this->orderedLine($stocked);
         $emptySku = 'HS-E-'.$this->suffix();
         $empty = $this->seedItem(self::TENANT_A, $emptySku);
+
+        // Delete and restore first: `DeleteItem` refuses a stocked item (G-51's closing work, 2026-12-14), so the stocked
+        // item is deleted at zero and its stock arrives on an order line that already names it, before the restore.
+        foreach ([[$stocked, $order, true], [$empty, null, false]] as [$id, $line, $expected]) {
+            $this->send('DELETE', '/items/'.$id);
+            self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            if (null !== $line) {
+                $this->receive($line, '2');
+            }
+            $this->send('POST', '/items/'.$id.'/restoration');
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            self::assertSame($expected, $this->json()['holds_stock'], 'The RestoreItem response is not what the stock says.');
+        }
 
         foreach ([[$stocked, $sku, true], [$empty, $emptySku, false]] as [$id, $itemSku, $expected]) {
             self::assertSame($expected, $this->getHoldsStock($id), 'GetItem');
@@ -87,12 +106,6 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
             $this->send('PATCH', '/items/'.$id, ['name' => 'Renamed '.$itemSku]);
             self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
             self::assertSame($expected, $this->json()['holds_stock'], 'The UpdateItem response disagrees with GetItem.');
-
-            $this->send('DELETE', '/items/'.$id);
-            self::assertSame(204, $this->httpStatus());
-            $this->send('POST', '/items/'.$id.'/restoration');
-            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-            self::assertSame($expected, $this->json()['holds_stock'], 'The RestoreItem response disagrees with GetItem.');
         }
     }
 
@@ -120,10 +133,10 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
     }
 
     #[Test]
-    public function theBulkRefusalReadsTheSamePredicateAsTheItemRead(): void
+    public function theDeleteRefusalReadsTheSamePredicateAsTheItemRead(): void
     {
         self::assertStringContainsString(ItemRow::HOLDS_STOCK, ItemWriter::STOCKED,
-            'ItemWriter::STOCKED no longer embeds ItemRow::HOLDS_STOCK: the bulk refusal and the holds_stock an item read serves '
+            'ItemWriter::STOCKED no longer embeds ItemRow::HOLDS_STOCK: the delete refusal (single and bulk) and the holds_stock an item read serves '
             .'are now two copies of one predicate, which every behaviour test passes while they agree, and many when they do not.');
         self::assertStringContainsString(ItemRow::HOLDS_STOCK, ItemRow::COLUMNS, 'ItemRow::COLUMNS no longer serves ItemRow::HOLDS_STOCK.');
         self::assertStringContainsString('qty_on_hand <> 0', ItemRow::HOLDS_STOCK, 'HOLDS_STOCK no longer means "any non-zero on-hand".');
@@ -157,6 +170,34 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
         $this->insertAsOwnerForTenant(self::TENANT_A,
             'INSERT INTO stock_level (id, tenant_id, inventory_item_id, storage_location_id, qty_on_hand) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::numeric)',
             [Uuid::v4()->toRfc4122(), self::TENANT_A, $item, $bin, $qty]);
+    }
+
+    /**
+     * An ordered purchase order with one line of 10 of the item, into a fresh warehouse and bin.
+     *
+     * @return array{order: string, line: string, bin: string}
+     */
+    private function orderedLine(string $item): array
+    {
+        $tag = $this->suffix();
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH HS PO '.$tag);
+        $order = $this->seedOrder(self::TENANT_A, self::freshNumber('PO'), $this->seedSupplier(self::TENANT_A, 'Sup HS '.$tag), $warehouse,
+            status: PurchaseOrder::STATUS_ORDERED);
+
+        return [
+            'order' => $order,
+            'line' => $this->seedLine(self::TENANT_A, $order, $item, quantity: '10'),
+            'bin' => $this->seedStorageLocation(self::TENANT_A, $warehouse, 'HS-PO-'.$tag),
+        ];
+    }
+
+    /** @param array{order: string, line: string, bin: string} $order */
+    private function receive(array $order, string $quantity): void
+    {
+        $this->send('POST', '/purchase-orders/'.$order['order'].'/goods-receipts', ['lines' => [
+            ['purchase_order_line_id' => $order['line'], 'quantity' => $quantity, 'storage_location_id' => $order['bin']],
+        ]], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(201, $this->httpStatus(), 'Fixture: the receipt onto the deleted item. '.(string) $this->client()->getResponse()->getContent());
     }
 
     private function suffix(): string
