@@ -207,7 +207,9 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
         item: { id: itemId, sku: entry.shown.sku },
         source: { id: sourceId, code: entry.shown.sourceCode, warehouseName: entry.shown.sourceWarehouse },
         unit: entry.shown.unit,
-        figureAtOpen: entry.shown.figureAtOpen,
+        // One figure per run of sends (roles final RED M-1 F-1): the figure when the move was started. A run starts when no
+        // send is listed (a new entry, or after Don't make this move or a refusal before the lookup emptied the list).
+        figureAtOpen: before !== null && before.sends.length > 0 ? before.figureAtOpen : entry.shown.figureAtOpen,
         sends: last !== undefined && sameSend(last, sendNow) ? before!.sends : [...(before?.sends ?? []), sendNow],
         state: 'unanswered',
         unansweredEver: true,

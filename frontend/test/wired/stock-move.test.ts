@@ -6,8 +6,8 @@ import { STOCK_MOVE_REFUSAL, type CreateStockTransferInput } from '@/lib/api/sto
 import type { ApiCaller, ApiResult, CallOptions } from '@/lib/bff/apiCall';
 import { heldKey } from '@/lib/bff/heldKey';
 import type { TabStore } from '@/lib/bff/tabStore';
-import { pendingMoves, type PendingMoves } from '@/lib/stock/pendingMoves';
-import type { MoveEntry, StockMoveResult } from '@/lib/stock/results';
+import { parseLastCount, parseLastMove, parsePendingMove, pendingMoves, STORED_SHAPES } from '@/lib/stock/pendingMoves';
+import type { LastCount, MoveEntry, StockMoveResult } from '@/lib/stock/results';
 import { stockCounts, stockMoves } from '@/lib/stock/wired';
 
 // Stock ST-3c-1 (stock-st3c-design.md Revision 1 §2, §6, §7 step 1, as fixed by stock-st3c-final-red.md H-A and M-B): Move's
@@ -19,8 +19,9 @@ const OTHER_VIEWER = 'e1b2c3d4-0000-4000-8000-0000000000a2';
 const ITEM = 'a1b2c3d4-0000-4000-8000-000000000001';
 const SOURCE = '91b2c3d4-0000-4000-8000-0000000000d1';
 const OTHER_SOURCE = '91b2c3d4-0000-4000-8000-0000000000d2';
-const DEST = { id: '91b2c3d4-0000-4000-8000-0000000000e1', code: 'B-02', warehouseName: 'Main', kind: 'bin' };
-const OTHER_DEST = { id: '91b2c3d4-0000-4000-8000-0000000000e2', code: 'Q-01', warehouseName: 'North', kind: 'quarantine' };
+const WAREHOUSE = '81b2c3d4-0000-4000-8000-0000000000c1';
+const DEST = { id: '91b2c3d4-0000-4000-8000-0000000000e1', code: 'B-02', warehouseId: WAREHOUSE, warehouseName: 'Main', kind: 'bin' };
+const OTHER_DEST = { id: '91b2c3d4-0000-4000-8000-0000000000e2', code: 'Q-01', warehouseId: '81b2c3d4-0000-4000-8000-0000000000c2', warehouseName: 'North', kind: 'quarantine' };
 const ROWS_READ = 'r0000000-0000-4000-8000-000000000001';
 const ENTRY: MoveEntry = {
   destination: DEST,
@@ -414,14 +415,15 @@ describe('stock ST-3c-1: the store (M-T12, M-T12b, M-T13)', () => {
     expect(s.store.list()).toEqual([]);
   });
 
-  it('M-T13: with no storage (here, no browser), the real tab store falls back to memory: the key holds within the document, and kept is false', async () => {
-    const store: PendingMoves = pendingMoves(VIEWER);
+  // M-T13 (a browser that refuses storage) moved to test/stock/tab-store.test.ts in ST-3c-1b: it needs a browser, because on the
+  // server the real tab store now holds nothing at all (roles review item 4).
+  it('on the server (no window) the real tab store holds nothing: no key is kept between presses, and kept is false', async () => {
+    const store = pendingMoves(VIEWER);
     expect(store.kept).toBe(false);
     const s = scripted(NO_ANSWER, created());
     const action = stockMoves(s.caller, store, counting)(ITEM, SOURCE);
     await action.send(ENTRY);
-    await action.send(ENTRY);
-    expect(s.sent[0]!.key).toBe(s.sent[1]!.key);
+    expect(action.pending()).toBeNull();
   });
 });
 
@@ -444,5 +446,92 @@ describe('stock ST-3c-1: the codes are the server’s (M-T24)', () => {
     const unexplained: string[] = [];
     for (const [pointer, code] of served) if ((await press(fields([pointer, code]))).kind !== 'invalid') unexplained.push(`${pointer} ${code}`);
     expect(unexplained).toEqual(['/note not_a_string']);
+  });
+});
+
+describe('stock ST-3c-1b: one figure per run of sends (roles final RED M-1 F-1)', () => {
+  it('a send after a lost answer keeps the figure the run started with; after Don’t make this move, the next run takes the new one', async () => {
+    const s = setup(NO_ANSWER, NO_ANSWER, SHORT, NO_ANSWER);
+    const action = s.moves(ITEM, SOURCE);
+    const shown = (figureAtOpen: string): MoveEntry => ({ ...ENTRY, shown: { ...ENTRY.shown, figureAtOpen } });
+    await action.send(shown('10.000000'));
+    expect(action.pending()?.figureAtOpen).toBe('10.000000');
+    await action.send(shown('7.000000'));
+    expect(action.pending()?.figureAtOpen).toBe('10.000000');
+    await action.send(shown('7.000000'));
+    expect(action.pending()?.state).toBe('answered');
+    action.drop();
+    await action.send(shown('5.000000'));
+    expect(action.pending()?.figureAtOpen).toBe('5.000000');
+  });
+});
+
+describe('stock ST-3c-1b: the stored shapes, by version (roles review item 5, M-4; final RED L-2)', () => {
+  it('the key lists accepted at v: 1 are pinned here literally; a change to any of them needs a new v and a reader for this one', () => {
+    expect(Object.keys(STORED_SHAPES)).toEqual(['1']);
+    expect(STORED_SHAPES[1]).toEqual({
+      entry: ['v', 'key', 'item', 'source', 'unit', 'figureAtOpen', 'sends', 'state', 'unansweredEver', 'announced'],
+      item: ['id', 'sku'],
+      source: ['id', 'code', 'warehouseName'],
+      send: ['destination', 'quantity', 'noteSent', 'at'],
+      destination: ['id', 'code', 'warehouseId', 'warehouseName', 'kind'],
+      lastMove: ['v', 'kind', 'itemId', 'sku', 'sourceId', 'sourceCode', 'destinationId', 'destinationCode', 'quantity', 'unit', 'afterUnanswered', 'rowsReadIdAtRecord', 'phase', 'spokeRecorded', 'spokeFigures'],
+      lastCount: ['v', 'kind', 'outcome', 'sku', 'locationCode', 'counted', 'was', 'change', 'unit', 'unreachable', 'rowsReadIdAtRecord', 'resaid'],
+    });
+  });
+
+  // Written by hand, as the v: 1 code writes them: never built from the current types or writer, so a key added to both the
+  // writer and the parser at v: 1 turns these red.
+  const V1_ENTRY =
+    '{"v":1,"key":"00000000-0000-4000-8000-000000000001","item":{"id":"a1b2c3d4-0000-4000-8000-000000000001","sku":"WIDGET-1"},"source":{"id":"91b2c3d4-0000-4000-8000-0000000000d1","code":"A-01","warehouseName":"Main"},"unit":"box","figureAtOpen":"12.000000","sends":[{"destination":{"id":"91b2c3d4-0000-4000-8000-0000000000e1","code":"B-02","warehouseId":"81b2c3d4-0000-4000-8000-0000000000c1","warehouseName":"Main","kind":"bin"},"quantity":"5","noteSent":true,"at":"2026-12-14T02:00:00.000Z"}],"state":"unanswered","unansweredEver":true,"announced":false}';
+  const V1_LAST_MOVE =
+    '{"v":1,"kind":"move","itemId":"a1b2c3d4-0000-4000-8000-000000000001","sku":"WIDGET-1","sourceId":"91b2c3d4-0000-4000-8000-0000000000d1","sourceCode":"A-01","destinationId":"91b2c3d4-0000-4000-8000-0000000000e1","destinationCode":"B-02","quantity":"5","unit":"box","afterUnanswered":false,"rowsReadIdAtRecord":"r1","phase":"updating","spokeRecorded":false,"spokeFigures":false}';
+  const V1_LAST_COUNT =
+    '{"v":1,"kind":"count","outcome":"recorded","sku":"WIDGET-1","locationCode":"A-01","counted":"15","was":"12.000000","change":"3.000000","unit":"box","unreachable":false,"rowsReadIdAtRecord":"r1","resaid":false}';
+
+  it('a literal v: 1 entry, last move and last count each parse', () => {
+    expect(parsePendingMove(JSON.parse(V1_ENTRY))).toMatchObject({ v: 1, key: '00000000-0000-4000-8000-000000000001', sends: [{ destination: { warehouseId: WAREHOUSE } }] });
+    expect(parseLastMove(JSON.parse(V1_LAST_MOVE))).toMatchObject({ kind: 'move', quantity: '5' });
+    expect(parseLastCount(JSON.parse(V1_LAST_COUNT))).toMatchObject({ kind: 'count', outcome: 'recorded', change: '3.000000' });
+  });
+
+  it('a value with another v, or none, is not read by any reader', () => {
+    for (const [fixture, parse] of [[V1_ENTRY, parsePendingMove], [V1_LAST_MOVE, parseLastMove], [V1_LAST_COUNT, parseLastCount]] as const) {
+      const o = JSON.parse(fixture) as Record<string, unknown>;
+      expect(parse({ ...o, v: 2 })).toBeNull();
+      const noV = { ...o };
+      delete noV.v;
+      expect(parse(noV)).toBeNull();
+    }
+  });
+});
+
+describe('stock ST-3c-1b: the last count is kept as figures, never as a sentence (roles review item 6; final RED L-1)', () => {
+  const COUNT: LastCount = {
+    v: 1, kind: 'count', outcome: 'recorded', sku: 'WIDGET-1', locationCode: 'A-01', counted: '15', was: '12.000000', change: '3.000000',
+    unit: 'box', unreachable: false, rowsReadIdAtRecord: ROWS_READ, resaid: false,
+  };
+
+  it('every outcome kind is kept and read back as written, through the store', () => {
+    for (const outcome of ['unsure', 'matches', 'matchesAfterUnanswered', 'recorded', 'recordedAfterUnanswered'] as const) {
+      const s = setup();
+      const record: LastCount = outcome === 'unsure' ? { ...COUNT, outcome, was: null, change: null } : outcome.startsWith('matches') ? { ...COUNT, outcome, change: null } : { ...COUNT, outcome };
+      s.store.writeLast(record);
+      expect(s.store.readLast(), outcome).toEqual(record);
+    }
+  });
+
+  it('a decrease is kept signed; the typed and served figures are plain decimals', () => {
+    expect(parseLastCount({ ...COUNT, change: '-2.500000' })).toMatchObject({ change: '-2.500000' });
+    for (const bad of [{ change: '−2' }, { change: '+2' }, { counted: '-1' }, { was: '-1' }, { counted: '1,5' }, { counted: 15 }]) {
+      expect(parseLastCount({ ...COUNT, ...bad }), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it('a record with a sentence in it, an unknown outcome, or any extra key is not read', () => {
+    for (const bad of [{ before: 'A-01 now holds ' }, { after: '.' }, { figure: '15' }, { note: 'x' }]) {
+      expect(parseLastCount({ ...COUNT, ...bad }), JSON.stringify(bad)).toBeNull();
+    }
+    expect(parseLastCount({ ...COUNT, outcome: 'recorded but differently' })).toBeNull();
   });
 });

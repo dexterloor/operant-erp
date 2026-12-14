@@ -1,3 +1,4 @@
+import type { Marker } from './marker';
 import type { ServerError, SessionEnded, Unreachable } from '../results';
 
 // Stock ST-3a-1: what Record count takes and what it answers. The union is closed, so the form that shows it needs no
@@ -65,10 +66,11 @@ export type StockCounts = (itemId: string, locationId: string) => StockCountActi
 
 // Stock ST-3c-1 (stock-st3c-design.md Revision 1, as fixed by stock-st3c-final-red.md): what Move takes and answers.
 
-/** A destination as the choice showed it: id, code, its warehouse's name and its served kind. */
+/** A destination as the choice showed it: id, code, its warehouse (id, for Change the move, and name) and its served kind. */
 export interface MoveDestination {
   readonly id: string;
   readonly code: string;
+  readonly warehouseId: string;
   readonly warehouseName: string;
   readonly kind: string;
 }
@@ -148,6 +150,35 @@ export interface LastMove {
   readonly spokeFigures: boolean;
 }
 
+/** Which count sentence was said: recorded or matches (each plain, or after a lost answer), or can't tell. */
+export type CountOutcomeKind = 'unsure' | 'matches' | 'matchesAfterUnanswered' | 'recorded' | 'recordedAfterUnanswered';
+
+/**
+ * Stock ST-3c-2 (stock-st3c-final-red.md item 13; ST3-R1; roles review item 6): the last count outcome said on `/stock`, kept in
+ * the same record as a move's, written before any refresh so it is said again once if the view goes away. Structured, never a
+ * sentence: the words are rendered from the copy when it is read back. The figures are raw, never rendered (roles final RED
+ * L-1): `counted` as typed and `was` as served (each a plain decimal), `change` as served (signed); each null where the outcome
+ * has none. `unreachable`: the form closed after a press got no answer for lack of a connection, so the page was not read
+ * again. `resaid`: said again already.
+ */
+export interface LastCount {
+  readonly v: 1;
+  readonly kind: 'count';
+  readonly outcome: CountOutcomeKind;
+  readonly sku: string;
+  readonly locationCode: string;
+  readonly counted: string | null;
+  readonly was: string | null;
+  readonly change: string | null;
+  readonly unit: string | null;
+  readonly unreachable: boolean;
+  readonly rowsReadIdAtRecord: string | null;
+  readonly resaid: boolean;
+}
+
+/** The last stock outcome said on `/stock`: a move's or a count's. */
+export type LastOutcome = LastMove | LastCount;
+
 /** What is wrong with Quantity: nothing entered, not a number, more digits than a quantity holds, or not above zero. */
 export type MoveQuantityError = 'empty' | 'not-a-number' | 'too-large' | 'not-positive';
 
@@ -197,3 +228,14 @@ export interface StockMoveAction {
 }
 /** The one action for an item and a source location. */
 export type StockMoves = (itemId: string, sourceId: string) => StockMoveAction;
+
+/**
+ * Stock ST-3c-2 (final RED L-2): one figure a `/stock` render read, with its location's marker, for Move's preview and its
+ * outcome line. Keyed by `figureKey(itemId, locationId)`.
+ */
+export interface StockFigure {
+  readonly qty: string;
+  readonly marker: Marker;
+}
+export type StockFigures = Readonly<Record<string, StockFigure>>;
+export const figureKey = (itemId: string, locationId: string): string => `${itemId}:${locationId}`;

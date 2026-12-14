@@ -7003,13 +7003,93 @@ function stockStorageViolations(files: readonly SourceFile[]): string[] {
   return out;
 }
 
+/**
+ * Stock ST-3c-1b (stock-st3c-roles-recommendation.md Revision 1 item 7 (iii), (iv); roles final RED item 7): the second pass,
+ * over the stock files' closure (the sales rule's shape, final RED M-7 there). A non-stock file reached from a stock file, outside
+ * `src/generated/`, may name a storage term only if listed here, and may hold a top-level `new Map/Set/WeakMap/WeakSet` (other
+ * than the ReadonlySet/ReadonlyMap constant shape) only if listed. Both lists are exact, re-derived from the real closure, each
+ * entry with its reason, and checked both ways.
+ */
+const STOCK_STORAGE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/lib/bff/tabStore.ts': 'the per-tab store itself: sessionStorage under erp.tab. only (pending moves and the last outcome, never a row)',
+  'src/app/(app)/BffProvider.tsx': 'keeps the session marker in sessionStorage (one value, not rows)',
+  'src/lib/bff/apiCall.ts': 'names sessionStorage in comments only',
+};
+const STOCK_MODULE_STATE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/lib/bff/tabStore.ts': 'the fallback for refused storage; every access guarded on the server (roles review item 4)',
+  'src/lib/format/dates.ts': 'a formatter memo keyed by zone and form; holds no row',
+  'src/lib/bff/server/session.ts': 'a WeakMap keyed per request object (TOKENS); server only, holds no row',
+  'src/lib/bff/server/origin.ts': 'a WeakSet keyed per request object (OWN); server only, holds no row',
+};
+
+/** Item 7 (iv) in the stock files themselves: no top-level `new Map/Set/WeakMap/WeakSet` but the readonly constant shape. */
+function stockModuleStateViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (!isStockFile(sf.file)) continue;
+    for (const n of topLevelNews(sf)) if (TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)) out.push(`${sf.file}: a top-level new ${n.ctor}`);
+  }
+  return out;
+}
+
+function stockClosureViolations(files: readonly SourceFile[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set<string>();
+  for (const sf of files.filter((f) => isStockFile(f.file))) {
+    for (const f of reachableFrom(files, sf)) {
+      if (isStockFile(f) || under(f, 'src/generated')) continue;
+      const target = byFile.get(f);
+      if (target === undefined) continue;
+      if (!Object.hasOwn(STOCK_STORAGE_ALLOWED, f)) for (const [name, pattern] of STORAGE_TERMS) if (pattern.test(target.source)) out.add(`${sf.file} reaches ${f}: ${name}`);
+      if (!Object.hasOwn(STOCK_MODULE_STATE_ALLOWED, f)) for (const n of topLevelNews(target)) if (TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)) out.add(`${sf.file} reaches ${f}: a top-level new ${n.ctor}`);
+    }
+  }
+  return [...out].sort();
+}
+
 describe('architecture — stock ST-3c-1: only pendingMoves.ts reaches the tab store, and no stock file names storage', () => {
   it('the real tree: no violation, and pendingMoves.ts does reach the tab store (not an empty domain)', () => {
     const real = walk('src');
     expect(stockStorageViolations(real)).toEqual([]);
+    expect(stockModuleStateViolations(real)).toEqual([]);
     const pending = real.find((f) => f.file === 'src/lib/stock/pendingMoves.ts')!;
     expect(specifiersOf(pending).map((sp) => targetOf(pending.file, sp))).toContain('src/lib/bff/tabStore');
     expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((f) => f.file === 'src/lib/bff/tabStore.ts')!.source))).toBe(true);
+  });
+
+  it('the closure pass (roles item 7 (iii), (iv)): the real tree is clean; each allow-list entry is reached and needed, both ways', () => {
+    const real = walk('src');
+    expect(stockClosureViolations(real)).toEqual([]);
+    const closure = new Set(real.filter((f) => isStockFile(f.file)).flatMap((f) => [...reachableFrom(real, f)]));
+    for (const f of Object.keys(STOCK_STORAGE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the stock closure: drop its STOCK_STORAGE_ALLOWED entry`).toBe(true);
+      expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((x) => x.file === f)!.source)), `${f} names no storage term: drop its entry`).toBe(true);
+    }
+    const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    for (const [f, why] of Object.entries(STOCK_STORAGE_ALLOWED)) {
+      if (!/comments? only/.test(why)) continue;
+      expect(STORAGE_TERMS.filter(([, p]) => p.test(stripComments(real.find((x) => x.file === f)!.source))).map(([n]) => n), `${f}: a storage term outside a comment`).toEqual([]);
+    }
+    for (const f of Object.keys(STOCK_MODULE_STATE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the stock closure: drop its STOCK_MODULE_STATE_ALLOWED entry`).toBe(true);
+      expect(topLevelNews(real.find((x) => x.file === f)!).some((n) => TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)), `${f} holds no top-level new state: drop its entry`).toBe(true);
+    }
+  });
+
+  it('the closure pass, planted (roles item 7): a second importer of the tab store, a top-level new Map in a stock file, a new storage-naming file reached from wired.ts are red', () => {
+    const real = walk('src');
+    const at = (file: string) => real.find((f) => f.file === file)!;
+    const view = at('src/app/(app)/stock/StockLevelsView.tsx');
+    expect(stockStorageViolations([...real, { file: view.file, source: `${view.source}\nexport const k = () => sessionStorage.length;` }])).toContain(`${view.file}: sessionStorage`);
+    const levels = at('src/lib/stock/levels.ts');
+    expect(stockStorageViolations([...real, { file: levels.file, source: `${levels.source}\nimport { tabStore } from '../bff/tabStore';` }])).toContain(`${levels.file}: imports the tab store`);
+    // A new file reached from wired.ts that names storage or holds module state, and a top-level new Map in a stock file.
+    const wired = at('src/lib/stock/wired.ts');
+    const withHelper = (source: string) => [...real, { file: 'src/lib/format/remember.ts', source }, { file: wired.file, source: `${wired.source}\nimport { r } from '../format/remember';` }];
+    expect(stockClosureViolations(withHelper("export const r = (x: string) => sessionStorage.setItem('erp.tab.rows', x);"))).toContain('src/lib/stock/wired.ts reaches src/lib/format/remember.ts: sessionStorage');
+    expect(stockClosureViolations(withHelper('const rows = new Map();\nexport const r = rows;'))).toContain('src/lib/stock/wired.ts reaches src/lib/format/remember.ts: a top-level new Map');
+    expect(stockClosureViolations(withHelper("const KNOWN: ReadonlySet<string> = new Set(['a']);\nexport const r = KNOWN;"))).toEqual([]);
+    expect(stockModuleStateViolations([...real, { file: levels.file, source: `${levels.source}\nconst memo = new Map();\nexport const m = memo;` }])).toContain(`${levels.file}: a top-level new Map`);
   });
 
   it('planted: a storage term in another stock file, in pendingMoves.ts itself, or the tab store imported elsewhere is red', () => {

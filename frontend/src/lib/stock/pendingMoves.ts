@@ -1,7 +1,7 @@
 import { tabStore, type TabStore } from '../bff/tabStore';
 import type { KeySlot } from '../bff/heldKey';
 import { isRecordId } from '../bff/paths';
-import type { LastMove, MoveDestination, MoveSend, PendingMove } from './results';
+import type { CountOutcomeKind, LastCount, LastMove, LastOutcome, MoveDestination, MoveSend, PendingMove } from './results';
 
 // Stock ST-3c (stock-st3c-design.md Revision 1 §2.2 and §7, as fixed by stock-st3c-final-red.md H-A, M-A, M-B, L-5, L-6,
 // L-10): a person's pending stock moves, and the last stock outcome said on /stock, kept per browser tab. This is the only
@@ -28,8 +28,8 @@ export interface PendingMoves {
   list(): PendingMove[];
   /** The held key's slot for one item and source: reads and writes the entry's `key`, so every holder agrees. */
   slot(itemId: string, sourceId: string): KeySlot;
-  readLast(): LastMove | null;
-  writeLast(last: LastMove | null): void;
+  readLast(): LastOutcome | null;
+  writeLast(last: LastOutcome | null): void;
 }
 
 const MOVE = 'erp.tab.stock.move.';
@@ -39,6 +39,25 @@ const SIGNED_DECIMAL = /^-?\d{1,13}(?:\.\d{1,6})?$/;
 const STATES: readonly string[] = ['unanswered', 'answered', 'dropped', 'idle'];
 const PHASES: readonly string[] = ['updating', 'refreshed', 'stale'];
 
+/**
+ * Every stored shape, by version (roles review item 5, M-4): the key lists the parsers accept. Any change to a stored shape
+ * bumps `v` and keeps a reader for every earlier `v`; a test pins these lists and parses a fixture of each earlier `v`.
+ * Today there is `v: 1` only. (The destination's `warehouseId` joined it at `v: 1` before this ran outside tests.)
+ */
+export const STORED_SHAPES = {
+  1: {
+    entry: ['v', 'key', 'item', 'source', 'unit', 'figureAtOpen', 'sends', 'state', 'unansweredEver', 'announced'],
+    item: ['id', 'sku'],
+    source: ['id', 'code', 'warehouseName'],
+    send: ['destination', 'quantity', 'noteSent', 'at'],
+    destination: ['id', 'code', 'warehouseId', 'warehouseName', 'kind'],
+    lastMove: ['v', 'kind', 'itemId', 'sku', 'sourceId', 'sourceCode', 'destinationId', 'destinationCode', 'quantity', 'unit', 'afterUnanswered', 'rowsReadIdAtRecord', 'phase', 'spokeRecorded', 'spokeFigures'],
+    lastCount: ['v', 'kind', 'outcome', 'sku', 'locationCode', 'counted', 'was', 'change', 'unit', 'unreachable', 'rowsReadIdAtRecord', 'resaid'],
+  },
+} as const;
+const V1 = STORED_SHAPES[1];
+const COUNT_OUTCOMES: readonly string[] = ['unsure', 'matches', 'matchesAfterUnanswered', 'recorded', 'recordedAfterUnanswered'];
+
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const isText = (x: unknown): x is string => typeof x === 'string';
 const isId = (x: unknown): x is string => isText(x) && isRecordId(x);
@@ -46,25 +65,32 @@ const isFlag = (x: unknown): x is boolean => typeof x === 'boolean';
 const hasExactly = (o: Record<string, unknown>, names: readonly string[]) => Object.keys(o).length === names.length && names.every((n) => Object.hasOwn(o, n));
 
 function destinationOf(x: unknown): MoveDestination | null {
-  if (!isObject(x) || !hasExactly(x, ['id', 'code', 'warehouseName', 'kind'])) return null;
-  const { id, code, warehouseName, kind } = x;
-  return isId(id) && isText(code) && isText(warehouseName) && isText(kind) ? { id, code, warehouseName, kind } : null;
+  if (!isObject(x) || !hasExactly(x, V1.destination)) return null;
+  const { id, code, warehouseId, warehouseName, kind } = x;
+  return isId(id) && isText(code) && isId(warehouseId) && isText(warehouseName) && isText(kind) ? { id, code, warehouseId, warehouseName, kind } : null;
 }
 
 function sendOf(x: unknown): MoveSend | null {
-  if (!isObject(x) || !hasExactly(x, ['destination', 'quantity', 'noteSent', 'at'])) return null;
+  if (!isObject(x) || !hasExactly(x, V1.send)) return null;
   const destination = destinationOf(x.destination);
   const { quantity, noteSent, at } = x;
   return destination !== null && isText(quantity) && isFlag(noteSent) && isText(at) ? { destination, quantity, noteSent, at } : null;
 }
 
-/** A stored entry, exactly as written, or null: a value of any other shape is dropped (only tampering can make one). */
+/**
+ * A stored entry, exactly as written, or null: a value of any other shape is dropped (only tampering can make one). Dispatched
+ * on `v`: a reader per version ever written outside tests (`STORED_SHAPES`).
+ */
 export function parsePendingMove(x: unknown): PendingMove | null {
-  if (!isObject(x) || !hasExactly(x, ['v', 'key', 'item', 'source', 'unit', 'figureAtOpen', 'sends', 'state', 'unansweredEver', 'announced'])) return null;
+  return isObject(x) && x.v === 1 ? pendingMoveV1(x) : null;
+}
+
+function pendingMoveV1(x: Record<string, unknown>): PendingMove | null {
+  if (!hasExactly(x, V1.entry)) return null;
   const { v, key, item, source, unit, figureAtOpen, sends, state, unansweredEver, announced } = x;
   if (v !== 1 || !(key === null || isId(key)) || !isObject(item) || !isObject(source) || !Array.isArray(sends)) return null;
-  if (!hasExactly(item, ['id', 'sku']) || !isId(item.id) || !isText(item.sku)) return null;
-  if (!hasExactly(source, ['id', 'code', 'warehouseName']) || !isId(source.id) || !isText(source.code) || !isText(source.warehouseName)) return null;
+  if (!hasExactly(item, V1.item) || !isId(item.id) || !isText(item.sku)) return null;
+  if (!hasExactly(source, V1.source) || !isId(source.id) || !isText(source.code) || !isText(source.warehouseName)) return null;
   if (!(unit === null || isText(unit)) || !isText(figureAtOpen) || !DECIMAL.test(figureAtOpen)) return null;
   if (!isText(state) || !STATES.includes(state) || !isFlag(unansweredEver) || !isFlag(announced)) return null;
   const parsed: MoveSend[] = [];
@@ -87,12 +113,13 @@ export function parsePendingMove(x: unknown): PendingMove | null {
   };
 }
 
-const LAST_NAMES = ['v', 'kind', 'itemId', 'sku', 'sourceId', 'sourceCode', 'destinationId', 'destinationCode', 'quantity', 'unit', 'afterUnanswered', 'rowsReadIdAtRecord', 'phase', 'spokeRecorded', 'spokeFigures'] as const;
-
-/** A stored last-move record, exactly as written, or null. */
+/** A stored last-move record, exactly as written, or null (dispatched on `v`). */
 export function parseLastMove(x: unknown): LastMove | null {
-  if (!isObject(x) || !hasExactly(x, LAST_NAMES)) return null;
-  const r = x;
+  return isObject(x) && x.v === 1 ? lastMoveV1(x) : null;
+}
+
+function lastMoveV1(r: Record<string, unknown>): LastMove | null {
+  if (!hasExactly(r, V1.lastMove)) return null;
   if (r.v !== 1 || r.kind !== 'move') return null;
   if (!isId(r.itemId) || !isText(r.sku) || !isId(r.sourceId) || !isText(r.sourceCode) || !isId(r.destinationId) || !isText(r.destinationCode)) return null;
   if (!isText(r.quantity) || !SIGNED_DECIMAL.test(r.quantity) || !(r.unit === null || isText(r.unit)) || !isFlag(r.afterUnanswered)) return null;
@@ -113,6 +140,34 @@ export function parseLastMove(x: unknown): LastMove | null {
     phase: r.phase as LastMove['phase'],
     spokeRecorded: r.spokeRecorded,
     spokeFigures: r.spokeFigures,
+  };
+}
+
+const decimalOrNull = (x: unknown): x is string | null => x === null || (isText(x) && DECIMAL.test(x));
+const signedOrNull = (x: unknown): x is string | null => x === null || (isText(x) && SIGNED_DECIMAL.test(x));
+
+/** A stored last-count record, exactly as written, or null (dispatched on `v`). No field holds a sentence (roles review item 6). */
+export function parseLastCount(x: unknown): LastCount | null {
+  return isObject(x) && x.v === 1 ? lastCountV1(x) : null;
+}
+
+function lastCountV1(r: Record<string, unknown>): LastCount | null {
+  if (!hasExactly(r, V1.lastCount) || r.kind !== 'count' || !isText(r.outcome) || !COUNT_OUTCOMES.includes(r.outcome)) return null;
+  if (!isText(r.sku) || !isText(r.locationCode) || !decimalOrNull(r.counted) || !decimalOrNull(r.was) || !signedOrNull(r.change) || !(r.unit === null || isText(r.unit))) return null;
+  if (!isFlag(r.unreachable) || !(r.rowsReadIdAtRecord === null || isText(r.rowsReadIdAtRecord)) || !isFlag(r.resaid)) return null;
+  return {
+    v: 1,
+    kind: 'count',
+    outcome: r.outcome as CountOutcomeKind,
+    sku: r.sku,
+    locationCode: r.locationCode,
+    counted: r.counted,
+    was: r.was,
+    change: r.change,
+    unit: r.unit,
+    unreachable: r.unreachable,
+    rowsReadIdAtRecord: r.rowsReadIdAtRecord,
+    resaid: r.resaid,
   };
 }
 
@@ -158,7 +213,10 @@ export function pendingMoves(viewerId: string, store: TabStore = tabStore()): Pe
   const write = (move: PendingMove) => backing.set(entryKey(move.item.id, move.source.id), JSON.stringify(move));
   const clear = (itemId: string, sourceId: string) => backing.remove(entryKey(itemId, sourceId));
   return {
-    kept: usable && backing.persistent(),
+    // Read only when asked (after mount): working it out writes a probe to the tab (roles review item 3).
+    get kept() {
+      return usable && backing.persistent();
+    },
     read,
     write,
     clear,
@@ -184,7 +242,10 @@ export function pendingMoves(viewerId: string, store: TabStore = tabStore()): Pe
         clear: () => clear(itemId, sourceId),
       };
     },
-    readLast: () => parseLastMove(readJson(backing.get(lastKey))),
+    readLast() {
+      const stored = readJson(backing.get(lastKey));
+      return parseLastMove(stored) ?? parseLastCount(stored);
+    },
     writeLast(last) {
       if (last === null) backing.remove(lastKey);
       else backing.set(lastKey, JSON.stringify(last));

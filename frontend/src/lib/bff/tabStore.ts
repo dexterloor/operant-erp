@@ -22,6 +22,12 @@ export interface TabStore {
 /** The fallback for a browser that refuses storage: this document only. */
 const memory: Map<string, string> = new Map();
 
+/**
+ * On the server there is no tab (roles review item 4, C-1): every call does nothing and reads nothing, and the module's memory
+ * map is never touched there, so one viewer's render can never see what another's put in it.
+ */
+const onServer = () => typeof window === 'undefined';
+
 function storage(): Storage | null {
   try {
     return typeof window === 'undefined' ? null : window.sessionStorage;
@@ -48,12 +54,14 @@ export function tabStore(): TabStore {
   return {
     get(key) {
       own(key);
+      if (onServer()) return null;
       const s = storage();
       const stored = s === null ? null : attempt(() => s.getItem(key), null);
       return stored ?? memory.get(key) ?? null;
     },
     set(key, value) {
       own(key);
+      if (onServer()) return;
       const s = storage();
       const stored =
         s !== null &&
@@ -67,12 +75,14 @@ export function tabStore(): TabStore {
     },
     remove(key) {
       own(key);
+      if (onServer()) return;
       memory.delete(key);
       const s = storage();
       if (s !== null) attempt(() => s.removeItem(key), undefined);
     },
     keys(prefix) {
       own(prefix);
+      if (onServer()) return [];
       const found = new Set([...memory.keys()].filter((k) => k.startsWith(prefix)));
       const s = storage();
       if (s !== null) {
@@ -85,6 +95,7 @@ export function tabStore(): TabStore {
       return [...found];
     },
     persistent() {
+      if (onServer()) return false;
       const s = storage();
       if (s === null) return false;
       return attempt(() => {
@@ -102,6 +113,7 @@ export function tabStore(): TabStore {
  * tab, or a session that ends, clears nothing here.
  */
 export function clearTabStores(): void {
+  if (onServer()) return;
   for (const k of [...memory.keys()]) if (k.startsWith(TAB_PREFIX)) memory.delete(k);
   const s = storage();
   if (s === null) return;
