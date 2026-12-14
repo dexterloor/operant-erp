@@ -319,7 +319,7 @@ describe('stock ST-3c-1: the answers (M-T11, M-T15b, M-T16, M-T17)', () => {
     for (const rule of [STOCK_MOVE_REFUSAL.warehouseArchived, STOCK_MOVE_REFUSAL.locationArchived]) expect(await press(refusal(rule, 'The location you’re moving stock to is archived'))).toMatchObject({ kind: 'place-archived' });
     // A sentence that reads like an archived place under another rule is that rule's.
     expect(await press(refusal('transaction.contention', 'The location you’re moving stock from is archived'))).toMatchObject({ kind: 'served', rule: 'transaction.contention' });
-    expect(await press(refusal(STOCK_MOVE_REFUSAL.itemArchived, ''))).toEqual({ kind: 'refused', afterUnanswered: false });
+    expect(await press(refusal(STOCK_MOVE_REFUSAL.itemArchived, ''))).toEqual({ kind: 'refused', afterUnanswered: false, beforeLookup: false });
     expect(await press(CONFLICT)).toEqual({ kind: 'earlier-recorded' });
     expect(await press({ kind: 'session-ended' })).toEqual({ kind: 'session-ended' });
     expect(await press({ kind: 'forbidden' })).toEqual({ kind: 'forbidden', afterUnanswered: false });
@@ -340,8 +340,8 @@ describe('stock ST-3c-1: the answers (M-T11, M-T15b, M-T16, M-T17)', () => {
     for (const p of ['/inventory_item_id', '/source_storage_location_id']) expect(await press(fields([p, 'unknown_reference']))).toEqual({ kind: 'unknown-record', afterUnanswered: false });
     expect(await press(fields(['/destination_storage_location_id', 'unknown_reference']))).toEqual({ kind: 'destination-unknown', afterUnanswered: false });
     expect(await press(fields(['/source_storage_location_id', 'unknown_reference'], ['/destination_storage_location_id', 'unknown_reference']))).toEqual({ kind: 'unknown-record', afterUnanswered: false });
-    for (const [p, c] of [['/note', 'not_a_string'], ['/inventory_item_id', 'required'], ['/elsewhere', 'x']] as const) expect(await press(fields([p, c])), `${p} ${c}`).toEqual({ kind: 'refused', afterUnanswered: false });
-    expect(await press({ kind: 'refused', rule: '', message: 'm', violations: [] })).toEqual({ kind: 'refused', afterUnanswered: false });
+    for (const [p, c] of [['/note', 'not_a_string'], ['/inventory_item_id', 'required'], ['/elsewhere', 'x']] as const) expect(await press(fields([p, c])), `${p} ${c}`).toEqual({ kind: 'refused', afterUnanswered: false, beforeLookup: true });
+    expect(await press({ kind: 'refused', rule: '', message: 'm', violations: [] })).toEqual({ kind: 'refused', afterUnanswered: false, beforeLookup: true });
   });
 });
 

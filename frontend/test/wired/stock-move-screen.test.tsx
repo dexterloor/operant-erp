@@ -11,6 +11,7 @@ import { countSentence, StockMoveHost, type StockMoveHostProps } from '@/app/(ap
 import { StockLevelsView, type ItemRow, type ItemViewProps, type LocationViewProps } from '@/app/(app)/stock/StockLevelsView';
 import { StockFailed } from '@/app/(app)/stock/StockStates';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
 import { STOCK_COUNT, STOCK_LEVELS, STOCK_MOVE } from '@/copy/stock';
 import type { CreateStockTransferInput, StockLevel } from '@/lib/api/stock';
 import type { Marker } from '@/lib/stock/marker';
@@ -647,6 +648,20 @@ describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
     await within(dialog()).findByRole('button', { name: STOCK_MOVE.dontMakeThisMove });
     await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
     await waitFor(() => expect(dialog().textContent).toContain('permission'));
+    expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE.dontMakeThisMove })).toBeNull();
+  });
+
+  it('owed-commit RED L-1: after a refusal, a 422 naming no field we mark does not offer Don’t make this move', async () => {
+    server(['lost', SHORTAGE(), invalid(['/inventory_item_id', 'required'])]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    await within(dialog()).findByRole('button', { name: STOCK_MOVE.dontMakeThisMove });
+    expect(dialog().textContent).not.toContain(REFUSED_WITHOUT_MESSAGE);
+    await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
+    await waitFor(() => expect(dialog().textContent).toContain(REFUSED_WITHOUT_MESSAGE));
     expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE.dontMakeThisMove })).toBeNull();
   });
 });

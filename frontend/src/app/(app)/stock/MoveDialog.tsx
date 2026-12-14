@@ -184,8 +184,9 @@ export function MoveDialog(props: MoveDialogProps) {
   const formDestination = mode.kind === 'form' ? mode.destination : null;
 
   const settle = (r: StockMoveResult, destination: MoveDestination) => {
-    // ST-3c-2 commit RED L-3: a refusal before the key lookup (403, a shape 422) offers only what its UX row offers.
-    setBeforeLookup(r.kind === 'forbidden' || r.kind === 'invalid');
+    // ST-3c-2 commit RED L-3: a refusal before the key lookup (403, a shape 422, a 422 naming no field we mark — owed-commit RED L-1)
+    // offers only what its UX row offers.
+    setBeforeLookup(r.kind === 'forbidden' || r.kind === 'invalid' || (r.kind === 'refused' && r.beforeLookup));
     outcome.current.unreachable = r.kind === 'unreachable';
     if (r.kind !== 'invalid' && r.kind !== 'session-ended') outcome.current.answered = true;
     const form = (over: Partial<Extract<Mode, { kind: 'form' }>> = {}) => setMode({ kind: 'form', destination, ended: false, conflict: false, submitOffered: true, changeOffered: false, ...over });

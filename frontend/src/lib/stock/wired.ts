@@ -334,11 +334,11 @@ function moveRefusal(r: Refused, then: { answered(): void; unchanged(): void; co
       else if (x.pointer === DESTINATION && x.code === 'same_as_source') destination = 'same-as-source';
     }
     if (quantity !== null || note !== null || destination !== null) return { kind: 'invalid', quantity, note, destination, afterUnanswered };
-    return { kind: 'refused', afterUnanswered };
+    return { kind: 'refused', afterUnanswered, beforeLookup: true };
   }
   // Every 409 rule comes after the key lookup.
   then.answered();
-  if (r.message === '') return { kind: 'refused', afterUnanswered };
+  if (r.message === '') return { kind: 'refused', afterUnanswered, beforeLookup: false };
   switch (r.rule) {
     case STOCK_MOVE_REFUSAL.itemArchived:
       return { kind: 'item-archived', message: r.message, afterUnanswered };

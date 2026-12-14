@@ -193,7 +193,8 @@ export type MoveQuantityError = 'empty' | 'not-a-number' | 'too-large' | 'not-po
  * - `item-archived`: nothing in the form can pass. `place-archived`: another destination may.
  * - `destination-unknown`: the destination is not in this workspace any more. `unknown-record`: the item or the source.
  * - `invalid`: before the lookup; the fields to mark (at least one set).
- * - `refused`: any other refusal, in general words.
+ * - `refused`: any other refusal, in general words. `beforeLookup`: refused before the server looked for the key (a 422 whose
+ *   fields none of the others name), so the pending move's state is unchanged and an earlier answer is not this one's.
  * - `unreachable`, `server-error`: no answer; it can't be told whether the move was recorded.
  */
 export type StockMoveResult =
@@ -211,7 +212,7 @@ export type StockMoveResult =
       readonly destination: 'same-as-source' | null;
       readonly afterUnanswered: boolean;
     }
-  | { readonly kind: 'refused'; readonly afterUnanswered: boolean }
+  | { readonly kind: 'refused'; readonly afterUnanswered: boolean; readonly beforeLookup: boolean }
   | { readonly kind: 'forbidden'; readonly afterUnanswered: boolean }
   | SessionEnded
   | Unreachable
