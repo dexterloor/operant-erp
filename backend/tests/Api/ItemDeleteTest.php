@@ -317,7 +317,6 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
     /** Read by the holder inside its own transaction, just before its COMMIT, and by the test afterwards. */
     private const STAMPS = 'SELECT deleted_at::text AS deleted_at, updated_at::text AS updated_at FROM inventory_item WHERE id = ?::uuid';
 
-    /** @return array{deleted_at: ?string, updated_at: string} */
     private function stockIn(string $item, string $location, string $quantity): void
     {
         $this->insertAsOwnerForTenant(self::TENANT_A,
@@ -325,6 +324,7 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
             [Uuid::v4()->toRfc4122(), self::TENANT_A, $item, $location, $quantity]);
     }
 
+    /** @return array{deleted_at: ?string, updated_at: string} */
     private function stored(string $id): array
     {
         return $this->storedIn(self::TENANT_A, $id);

@@ -6,7 +6,7 @@ import { MINOR_UNITS } from '@/lib/format/money';
 // The money table's anchor (purchase-orders-trim-red.md C-2; purchase-orders-ruling.md Q-3, 2026-11-17). `renderMoney`
 // holds a four-row table of minor units because the backend serves none (BK-39, keyed to G-37's closing work). This
 // test holds that table equal to the one place the backend writes currencies: the `INSERT INTO currency` of the first
-// migration. It reads backend source, never a database (the G-51 parity test's precedent, which reads ../backend/ for a
+// migration. It reads backend source, never a database (the G-47 and FE-R2 parity tests' precedent, which reads ../backend/ for a
 // message). It is red, never skipped, when ../backend/migrations is not there.
 //
 // What it does: walk every migration; find every statement that writes the `currency` table under any write keyword
@@ -21,7 +21,7 @@ import { MINOR_UNITS } from '@/lib/format/money';
 // (`$this->connection->insert('currency', …)`) rather than SQL text. A migration that writes `currency` either way passes
 // this test; the review of that migration is what catches it.
 
-/** Relative to `frontend/` (vitest's working directory), as the G-51 parity test reads `../backend/tests/…`. */
+/** Relative to `frontend/` (vitest's working directory), as the G-47 and FE-R2 parity tests read `../backend/tests/…`. */
 const MIGRATIONS_DIR = '../backend/migrations';
 
 const WRITE = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|COPY|TRUNCATE(?:\s+TABLE)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?public"?\s*\.\s*)?"?currency"?(?![\w"])/gi;

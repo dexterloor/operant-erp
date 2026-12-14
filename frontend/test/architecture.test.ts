@@ -4365,7 +4365,7 @@ const TRIPWIRE_BACKEND_FILE = '../backend/tests/Api/OwedAmendmentTripwireTest.ph
  * A PHP method's inline failure message, read from source (final RED M-2): the method's body ends at the first
  * `\n    }\n` after its signature; from the end of the LAST occurrence of `anchor` in it, literals are read one at a time
  * (`"…"` or `."…"`, sticky), and what follows the last one must be `close` (`;` for G-47's and FE-R2's
- * `$message = …;`; `);` for an inline assertion). Never cut at the first `);`: a literal holds `ItemWriter::archive();`. Each literal is
+ * `$message = …;`; no caller uses another close since the G-51 twin was retired on 2026-12-14). Never cut at the first `);`: a literal may hold one (the decode controls plant `x();`). Each literal is
  * unescaped (`\n` → newline; `\"`, `\\`, `\$` → the character) and joined. Fails closed, by name, when the method, the
  * anchor or the closing text is not where it should be. Shared by the G-47 and FE-R2 parity tests (`label` names which).
  */

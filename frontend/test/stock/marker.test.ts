@@ -123,7 +123,7 @@ describe('the kind pin and the badge word', () => {
 
 describe('liveLocationMarker (Stock ST-3b) — a location chosen from a live list', () => {
   it('quarantine from its served kind; every pickable kind plain; any other served kind Status unknown; never archived', () => {
-    for (const kind of wireEnum('StorageLocation', 'kind') ?? []) {
+    for (const kind of wireEnum('StorageLocation', 'kind')) {
       const m = liveLocationMarker(kind);
       expect([m.locationArchived, m.warehouseArchived]).toEqual([false, false]);
       expect(m.quarantine).toBe(kind === 'quarantine');

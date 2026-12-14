@@ -52,7 +52,7 @@ export interface CountDialogProps {
   /**
    * Stock ST-3b: the form was opened from a choice of item or location, and Go back returns to it. Offered only until the
    * first press is sent, on every path after it (no answer, a refusal, Count again), so a press is never left behind
-   * without its outcome: after a press the form ends only through Close or a recorded answer.
+   * without its outcome: after a press the form ends only through Cancel or Close (or Escape), or a recorded answer.
    */
   onBack?: (() => void) | undefined;
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -63,6 +63,11 @@ interface Notice {
   readonly heading: string;
   readonly body: ReactNode;
   readonly stale: boolean;
+  /**
+   * The record moved: what the body is built from, during render, so a unit read answered after the stale answer still
+   * reaches the two figures (stock-st3a2-commit-red L-3).
+   */
+  readonly moved?: { readonly now: OnRecord | null; readonly typed: string };
 }
 
 /**
@@ -114,10 +119,10 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
     gen.current += 1;
     setFocusTarget({ gen: gen.current, to });
   };
-  const show = (heading: string, body: ReactNode, stale = false) => {
+  const show = (heading: string, body: ReactNode, stale = false, moved?: Notice['moved']) => {
     setErrors({ counted: null, note: null });
     gen.current += 1;
-    setNotice({ gen: gen.current, heading, body, stale });
+    setNotice({ gen: gen.current, heading, body, stale, ...(moved !== undefined ? { moved } : {}) });
   };
   /** A refusal nothing in the form can pass. The page may be out of date, so closing reads it again. */
   const end = (heading: string, body: ReactNode) => {
@@ -179,7 +184,7 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
       case 'stale':
         closing.current = { ...closing.current, unsure: false, reread: true };
         setStage({ kind: 'moved', now: r.now });
-        show(STOCK_COUNT.staleHeading, staleBody(r.now, typed), true);
+        show(STOCK_COUNT.staleHeading, null, true, { now: r.now, typed });
         return;
       case 'unreachable':
       case 'server-error':
@@ -304,8 +309,8 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
               id: String(notice.gen),
               headingRef: bannerRef,
               content: (
-                <Banner tone={notice.stale ? 'warning' : 'danger'} live={notice.stale ? 'alert' : 'none'} heading={notice.heading} ref={bannerRef}>
-                  {notice.body}
+                <Banner tone={notice.stale ? 'warning' : 'danger'} live="none" heading={notice.heading} ref={bannerRef}>
+                  {notice.moved !== undefined ? staleBody(notice.moved.now, notice.moved.typed) : notice.body}
                 </Banner>
               ),
             }

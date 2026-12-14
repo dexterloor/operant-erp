@@ -14,7 +14,8 @@ use Symfony\Component\Uid\Uuid;
 /**
  * **BK-27 — an item read says whether the item still holds stock** (`docs/design/owed-to-backend.md` BK-27; items batch
  * C2, `docs/session13/items-batch-design.md` "Revision 1 — FINAL"; `SEC` `docs/session13/items-batch-sec-arch.md` S-1 as
- * corrected by its RED M-1). The web app's delete dialog warns from it (`RESIDUAL_GAPS.md` G-51's interim).
+ * corrected by its RED M-1). The web app's delete dialog warns from it (version A since G-51's closing work, 2026-12-14; `DeleteItem`
+ * refuses such an item).
  *
  * `holds_stock` is {@see ItemRow::HOLDS_STOCK}: any `stock_level` row of the item with `qty_on_hand <> 0`, in any location
  * of any kind. Held here:

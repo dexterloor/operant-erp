@@ -182,6 +182,24 @@ describe('ST-3b — Count another item in this location', () => {
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: STOCK_COUNT_ITEM_CHOICES.chooseItem('NUT-5') })).toBeInTheDocument());
   });
 
+  // stock-st3b-commit-red L-4 and L-5: where focus lands when the choice opens, on the switch to the form, and on Go back.
+  it('focus: the choice opens on its search box; Choose moves it to Counted; Go back returns it to the search box', async () => {
+    server(() => items([item(I2, 'NUT-5', 'Nut')]));
+    const u = userEvent.setup();
+    render(page(locationView()));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countAnother }));
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: STOCK_COUNT_ITEM_CHOICES.chooseItem('NUT-5') })).toBeInTheDocument());
+    const search = () => within(dialog()).getByRole('searchbox', { name: STOCK_COUNT_ITEM_CHOICES.search });
+    await waitFor(() => expect(search()).toHaveFocus());
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT_ITEM_CHOICES.chooseItem('NUT-5') }));
+    await waitFor(() => expect(within(dialog()).getByRole('textbox', { name: STOCK_COUNT.counted })).toHaveFocus());
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT.back }));
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: STOCK_COUNT_ITEM_CHOICES.chooseItem('NUT-5') })).toBeInTheDocument());
+    await waitFor(() => expect(search()).toHaveFocus());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(search()).toHaveFocus();
+  });
+
   /** Reads answer the item list; counts answer in order (a function throws: no answer). */
   function queued(posts: (Response | (() => never))[]) {
     const queue = [...posts];
@@ -300,6 +318,27 @@ describe('ST-3b — Count in another location', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ inventory_item_id: I1, storage_location_id: L3, counted_quantity: '2', version: null, note: 'Found some' });
     expect(reads).toEqual(['/warehouses', `/warehouses/${W2}/locations`]);
+  });
+
+  // stock-st3b-commit-red L-4 and L-5, for the location choice.
+  it('focus: the choice opens on its warehouse select; Count in this location moves it to Counted; Go back returns it to the warehouse select', async () => {
+    server(route);
+    const u = userEvent.setup();
+    render(page(itemView()));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    const warehouseSelect = () => within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse });
+    await waitFor(() => expect(within(warehouseSelect()).getByRole('option', { name: 'WH-1 — Main' })).toBeInTheDocument());
+    await waitFor(() => expect(warehouseSelect()).toHaveFocus());
+    await u.selectOptions(warehouseSelect(), W1);
+    const l = within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location });
+    await waitFor(() => expect(within(l).getByRole('option', { name: 'A-01 — Bin' })).toBeInTheDocument());
+    await u.selectOptions(l, L1);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next }));
+    await waitFor(() => expect(within(dialog()).getByRole('textbox', { name: STOCK_COUNT.counted })).toHaveFocus());
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT.back }));
+    await waitFor(() => expect(warehouseSelect()).toHaveFocus());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(warehouseSelect()).toHaveFocus();
   });
 
   it('a location that already has a row opens that row’s count (its version)', async () => {

@@ -383,9 +383,13 @@ describe('Count — the record moved', () => {
     const u = userEvent.setup();
     await open(u);
     await record(u, '8');
-    const alert = await within(dialog()).findByRole('alert');
-    const heading = within(alert).getByText('Not recorded: the stock here changed while you were counting.');
+    // stock-st3a2-commit-red L-2 (UX TO CONFIRM): the stale banner is not a live region; the dialog moves focus to its
+    // heading, which reads the heading and then the body once (as for the danger banners).
+    const heading = await within(dialog()).findByText('Not recorded: the stock here changed while you were counting.');
+    const alert = heading.parentElement!.parentElement!;
     expect(heading).toHaveFocus();
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    expect(alert.closest('[role="alert"],[aria-live]')).toBeNull();
     expect(shownText(alert)).toContain('When you started, the record showed 5 BOX. It now shows 6 BOX. You counted 8.');
     expect(atText(alert)).toContain('the record showed 5 boxes. It now shows 6 boxes.');
     expect(shownText(alert)).toContain('Count this location again and enter what you find.');
@@ -412,7 +416,8 @@ describe('Count — the record moved', () => {
     const u = userEvent.setup();
     await open(u);
     await record(u, '8');
-    const alert = await within(dialog()).findByRole('alert');
+    const alert = (await within(dialog()).findByText('Not recorded: the stock here changed while you were counting.')).parentElement!.parentElement!;
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
     expect(shownText(alert)).toContain('The record changed after you started, and shows 5 BOX again. You counted 8.');
     expect(within(alert).queryByRole('link')).toBeNull();
     await u.click(within(dialog()).getByRole('button', { name: 'Count again' }));
@@ -691,6 +696,20 @@ describe('Count — the unit in the one-location view', () => {
     await record(u, '8');
     await gone();
     expect(shownText(outcome()!)).toBe('Count recorded. A-01 now holds 8 of WIDGET-1 (was 5, change +3).');
+  });
+
+  it('a unit answered after the record moved still reaches the two figures (stock-st3a2-commit-red L-3)', async () => {
+    const answer = held();
+    server([stale({ qty_on_hand: '6.000000', version: 5 })], () => (answer.reply as () => Promise<Response>)());
+    show(locationView());
+    const u = userEvent.setup();
+    await open(u, COUNT_WIDGET);
+    await record(u, '8');
+    const heading = await within(dialog()).findByText('Not recorded: the stock here changed while you were counting.');
+    const banner = heading.parentElement!.parentElement!;
+    expect(shownText(banner)).toContain('When you started, the record showed 5. It now shows 6. You counted 8.');
+    await act(async () => answer.release(itemAnswer()));
+    await waitFor(() => expect(shownText(banner)).toContain('When you started, the record showed 5 KG. It now shows 6 KG. You counted 8.'));
   });
 
   it('is not read without the item’s permission, nor in the one-item view', async () => {
