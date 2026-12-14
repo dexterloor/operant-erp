@@ -470,6 +470,8 @@ export const STOCK_COUNT_LOCATION_CHOICES = {
   archivedNote: "Archived locations aren't listed.",
   noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived. A location can be added or restored on the warehouse's page.`,
   locationsLoadFailed: "The list of locations couldn't be loaded.",
+  /** ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists (a location's code, a warehouse's name). */
+  noLongerListed: (word: string) => `${word} isn't listed any more. Choose another.`,
   alreadyHere: (n: string) => `On record here: ${n}`,
   notHere: 'None on record here',
   locationRequired: 'Choose the location you counted.',
@@ -604,6 +606,8 @@ export const STOCK_MOVE_DESTINATION = {
   noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived. A location can be added or restored on the warehouse's page.`,
   noOtherLocations: (warehouse: string) => `${warehouse} has no other location that isn't archived. Choose another warehouse, or add a location on the warehouse's page.`,
   locationsLoadFailed: "The list of locations couldn't be loaded.",
+  /** ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists (a location's code, a warehouse's name). */
+  noLongerListed: (word: string) => `${word} isn't listed any more. Choose another.`,
   alreadyHere: (n: string) => `On record here: ${n}`,
   notHere: 'None on record here',
   locationRequired: STOCK_MOVE.destinationRequired,

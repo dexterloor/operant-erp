@@ -15,7 +15,7 @@ import { unitSuffixSpoken } from '@/copy/units';
 import { quantityChange, quantitySum, renderEnteredQuantity } from '@/lib/format/quantity';
 import { liveLocationMarker, type Marker } from '@/lib/stock/marker';
 import { figureKey, type MoveDestination, type PendingMove, type StockFigures, type StockMoveAction, type StockMoveResult } from '@/lib/stock/results';
-import { CountLocationChoices, type CountPlace, type LocationChoicePermissions } from './CountLocationChoices';
+import { CountLocationChoices, type ChoiceInitial, type CountPlace, type LocationChoicePermissions } from './CountLocationChoices';
 import styles from './Stock.module.css';
 
 // Stock ST-3c-2 (stock-st3c-design.md Revision 1 §4, §5, §6, as fixed by stock-st3c-final-red.md H-A, M-A, M-B, L-1; UX
@@ -76,7 +76,7 @@ export interface MoveDialogProps {
   readonly recordedNotShown: string | null;
   readonly permission: string | null;
   /** UX §14.2: the destination choice's two reads' permission codes. */
-  readonly choicePermissions?: LocationChoicePermissions | undefined;
+  readonly choicePermissions: LocationChoicePermissions;
   readonly changesHref: string | null;
   readonly onSending: (sending: boolean) => void;
   readonly onClose: (closed: MoveClosed) => void;
@@ -96,7 +96,7 @@ const Around = ({ words, served, unit, badge = '' }: { words: AroundFigure; serv
 
 type Mode =
   /** The destination choice; `initial` presets it (the source's warehouse, or the last send's destination). */
-  | { readonly kind: 'choose'; readonly initial: { readonly warehouseId: string; readonly locationId: string | null } | null }
+  | { readonly kind: 'choose'; readonly initial: ChoiceInitial | null }
   /** The form. `ended`: nothing here can pass (entries readable). `conflict`: an earlier attempt was recorded. */
   | { readonly kind: 'form'; readonly destination: MoveDestination; readonly ended: boolean; readonly conflict: boolean; readonly submitOffered: boolean; readonly changeOffered: boolean }
   /** No answer: `cause` as this document saw it (null after a reload). */
@@ -120,12 +120,17 @@ function lastSendOf(entry: PendingMove | null) {
   return entry === null || entry.sends.length === 0 ? null : entry.sends[entry.sends.length - 1]!;
 }
 
+/** ST3-R3: Move's opening default, the source's warehouse: the person never chose it, so it never speaks (`kept: false`). */
+function sourceWarehouse(source: MoveSource['source']): ChoiceInitial | null {
+  return source.warehouseId === null ? null : { warehouse: { id: source.warehouseId, name: source.warehouseName }, location: null, kept: false };
+}
+
 export function MoveDialog(props: MoveDialogProps) {
   const { target, move, figures, figuresKnown } = props;
   const { item, source, unit } = target;
   const opening = move.pending();
   const startMode = (): Mode => {
-    if (opening === null || opening.sends.length === 0 || opening.state === 'idle' || opening.state === 'dropped') return { kind: 'choose', initial: source.warehouseId === null ? null : { warehouseId: source.warehouseId, locationId: null } };
+    if (opening === null || opening.sends.length === 0 || opening.state === 'idle' || opening.state === 'dropped') return { kind: 'choose', initial: sourceWarehouse(source) };
     if (opening.state === 'unanswered') return { kind: 'unknown', cause: null, gen: 0 };
     return { kind: 'answered' };
   };
@@ -332,8 +337,8 @@ export function MoveDialog(props: MoveDialogProps) {
       setQuantity(last.quantity);
       setNote(last.noteSent ? (props.rememberedNote ?? '') : '');
     }
-    const warehouseId = d?.warehouseId ?? source.warehouseId;
-    setMode({ kind: 'choose', initial: warehouseId === null ? null : { warehouseId, locationId: d?.id ?? null } });
+    // ST3-R3: Go back / Change the move keeps the place the person chose, so a value no longer listed is said (st3-r3-red M-3).
+    setMode({ kind: 'choose', initial: d === null ? sourceWarehouse(source) : { warehouse: { id: d.warehouseId, name: d.warehouseName }, location: { id: d.id, code: d.code }, kept: true } });
   };
 
   const startNew = () => {
@@ -343,7 +348,7 @@ export function MoveDialog(props: MoveDialogProps) {
     setNote('');
     setPressed(false);
     outcome.current = { ...outcome.current, unreachable: false };
-    setMode({ kind: 'choose', initial: source.warehouseId === null ? null : { warehouseId: source.warehouseId, locationId: null } });
+    setMode({ kind: 'choose', initial: sourceWarehouse(source) });
   };
 
   const dontMake = () => {

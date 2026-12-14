@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
@@ -31,7 +31,7 @@ const I2 = 'c2000000-0000-4000-8000-000000000002';
 const I3 = 'c3000000-0000-4000-8000-000000000003';
 const NONE: Marker = { quarantine: false, locationArchived: false, warehouseArchived: false, unknown: false };
 const A1: StockLevel = { id: 'd1000000-0000-4000-8000-000000000001', inventory_item: { id: I1, sku: 'WIDGET-1', name: 'Widget' }, storage_location: { id: L1, code: 'A-01' }, warehouse: { id: W1, name: 'Main' }, qty_on_hand: '5.000000', version: 4 };
-const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true } as const;
+const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true, locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } } as const;
 const locationView = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',
   warehouse: { id: W1, code: 'WH-1', name: 'Main' },
@@ -381,6 +381,137 @@ describe('ST-3b — Count in another location', () => {
     await waitFor(() => expect(warehouseSelect()).toHaveFocus());
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     expect(warehouseSelect()).toHaveFocus();
+  });
+
+  // ST3-R3 (st3-r3-red.md item 6; UX §14.3 Revision 1 FINAL): Go back keeps the place; a kept value no longer listed is said once.
+  describe('ST3-R3 — Go back keeps the warehouse and location', () => {
+    type Reply = Response | Promise<Response>;
+    const live = { warehouses: [warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', 'North')] as unknown[], w2: [location(L2, 'B-02'), location(L3, 'Q-09', 'quarantine')] as unknown[], w2Reply: null as (() => Reply) | null };
+    const reset = () => {
+      live.warehouses = [warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', 'North')];
+      live.w2 = [location(L2, 'B-02'), location(L3, 'Q-09', 'quarantine')];
+      live.w2Reply = null;
+    };
+    const stub = () =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+          const path = String(input).replace(/^.*\/bff\/api\/v1/, '').replace(/^.*\/bff\/api/, '');
+          if (path === '/warehouses') return json(200, { items: live.warehouses, next_cursor: null, tenant_has_rows: true });
+          if (path === `/warehouses/${W2}/locations`) return live.w2Reply !== null ? live.w2Reply() : json(200, { items: live.w2, next_cursor: null });
+          if (path === `/warehouses/${W1}/locations`) return json(200, { items: [location(L1, 'A-01')], next_cursor: null });
+          return json(404, {});
+        }),
+      );
+    const warehouseSelect = () => within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse });
+    const locationSelect = () => within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location });
+    const announced = () => [...dialog().querySelectorAll('[role="status"]')].map((n) => n.textContent ?? '');
+    /** Opens the choice, picks W2 and `at`, goes to the form, then changes the lists with `meanwhile` and presses Go back. */
+    async function chooseThenBack(u: ReturnType<typeof userEvent.setup>, at: string, meanwhile: () => void = () => {}) {
+      render(page(itemView({ locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } })));
+      await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+      await waitFor(() => expect(within(warehouseSelect()).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+      await u.selectOptions(warehouseSelect(), W2);
+      await waitFor(() => expect(within(locationSelect()).getByRole('option', { name: at === L2 ? 'B-02 — Bin' : 'Q-09 — Quarantine' })).toBeInTheDocument());
+      await u.selectOptions(locationSelect(), at);
+      await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next }));
+      await within(dialog()).findByRole('textbox', { name: STOCK_COUNT.counted });
+      meanwhile();
+      await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT.back }));
+    }
+
+    it('(a) both values are kept, focus stays on Warehouse, and nothing is said', async () => {
+      reset();
+      stub();
+      const u = userEvent.setup();
+      await chooseThenBack(u, L2);
+      await waitFor(() => expect(locationSelect()).toHaveValue(L2));
+      expect(warehouseSelect()).toHaveValue(W2);
+      expect(warehouseSelect()).toHaveFocus();
+      expect(dialog().textContent).not.toContain("isn't listed any more");
+    });
+
+    it('(c) a kept location the re-read no longer lists: Location is empty, its hint says so, said once, not marked invalid', async () => {
+      reset();
+      stub();
+      const u = userEvent.setup();
+      await chooseThenBack(u, L3, () => {
+        live.w2 = [location(L2, 'B-02')];
+      });
+      const said = STOCK_COUNT_LOCATION_CHOICES.noLongerListed('Q-09');
+      await waitFor(() => expect(dialog().textContent).toContain(said));
+      expect(warehouseSelect()).toHaveValue(W2);
+      expect(locationSelect()).toHaveValue('');
+      expect(locationSelect()).not.toHaveAttribute('aria-invalid', 'true');
+      expect(announced().filter((t) => t === said)).toHaveLength(1);
+      // The person's own change drops the hint at once.
+      await u.selectOptions(locationSelect(), L2);
+      expect(dialog().textContent).not.toContain(said);
+    });
+
+    it('(d) a kept warehouse no longer listed: both fields empty; the warehouse hint and the announcement use its name', async () => {
+      reset();
+      stub();
+      const u = userEvent.setup();
+      await chooseThenBack(u, L2, () => {
+        live.warehouses = [warehouse(W1, 'WH-1', 'Main')];
+      });
+      const said = STOCK_COUNT_LOCATION_CHOICES.noLongerListed('North');
+      await waitFor(() => expect(dialog().textContent).toContain(said));
+      expect(warehouseSelect()).toHaveValue('');
+      expect(locationSelect()).toHaveValue('');
+      expect(announced().filter((t) => t === said)).toHaveLength(1);
+    });
+
+    it('(e) a failed or refused re-read keeps no preset and says nothing about it', async () => {
+      for (const reply of [() => json(500, {}), () => problem(403, 'permission-denied')]) {
+        reset();
+        stub();
+        const u = userEvent.setup();
+        await chooseThenBack(u, L3, () => {
+          live.w2Reply = reply;
+        });
+        await waitFor(() => expect(dialog().textContent).toMatch(/couldn't be loaded|no longer have/));
+        expect(dialog().textContent).not.toContain("isn't listed any more");
+        cleanup();
+      }
+    });
+
+    it('(g) the person changes the warehouse before the kept location’s list arrives: no preset applied, nothing said', async () => {
+      reset();
+      stub();
+      const u = userEvent.setup();
+      let release: (r: Response) => void = () => {};
+      await chooseThenBack(u, L3, () => {
+        live.w2Reply = () => new Promise<Response>((r) => (release = r));
+      });
+      await waitFor(() => expect(warehouseSelect()).toHaveValue(W2));
+      await u.selectOptions(warehouseSelect(), W1);
+      await waitFor(() => expect(within(locationSelect()).getByRole('option', { name: 'A-01 — Bin' })).toBeInTheDocument());
+      expect(locationSelect()).toHaveValue('');
+      expect(dialog().textContent).not.toContain("isn't listed any more");
+      expect(announced().join('')).toBe('');
+      await act(async () => release(json(200, { items: [location(L2, 'B-02')], next_cursor: null })));
+      live.w2Reply = null;
+      await u.selectOptions(warehouseSelect(), W2);
+      await waitFor(() => expect(within(locationSelect()).getByRole('option', { name: 'B-02 — Bin' })).toBeInTheDocument());
+      expect(locationSelect()).toHaveValue('');
+      expect(dialog().textContent).not.toContain("isn't listed any more");
+      expect(announced().join('')).toBe('');
+    });
+
+    it('(h) changing the warehouse after the presets clears the location', async () => {
+      reset();
+      stub();
+      const u = userEvent.setup();
+      await chooseThenBack(u, L2);
+      await waitFor(() => expect(locationSelect()).toHaveValue(L2));
+      await u.selectOptions(warehouseSelect(), W1);
+      await waitFor(() => expect(within(locationSelect()).getByRole('option', { name: 'A-01 — Bin' })).toBeInTheDocument());
+      await u.selectOptions(warehouseSelect(), W2);
+      await waitFor(() => expect(within(locationSelect()).getByRole('option', { name: 'B-02 — Bin' })).toBeInTheDocument());
+      expect(locationSelect()).toHaveValue('');
+    });
   });
 
   it('a location that already has a row opens that row’s count (its version)', async () => {

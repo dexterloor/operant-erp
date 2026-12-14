@@ -42,7 +42,7 @@ const level = (n: number, over: Partial<StockLevel> = {}): StockLevel => ({
 const A1 = level(1);
 const B2 = level(2, { storage_location: { id: L2, code: 'B-02' }, warehouse: { id: W2, name: 'Old' }, qty_on_hand: '2.000000', version: 9 });
 const rowsOf = (...rows: StockLevel[]): ItemRow[] => rows.map((row) => ({ row, marker: NONE, warehouseCode: row.warehouse.id === W1 ? 'WH-1' : 'WH-2' }));
-const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true } as const;
+const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true, locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } } as const;
 const itemView = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I1, item: { sku: 'WIDGET-1', name: 'Widget', unit: 'BOX', archived: false }, rows: rowsOf(A1, B2), tenantHasRows: true, canOpenItem: true, canListOrders: true, ...COUNTS, ...over });
 const locationView = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',

@@ -86,7 +86,7 @@ interface CountProps {
   /** Holds ListStockMovements' codes: `itemMovementsLink` (item scope), and `seeChanges` in Count's form. */
   readonly canListMovements: boolean;
   /** UX §14.2: the location choice's two reads' permission codes, for its lost-permission sentence. Absent = none named. */
-  readonly locationChoicePermissions?: LocationChoicePermissions | undefined;
+  readonly locationChoicePermissions: LocationChoicePermissions;
 }
 
 export interface LocationViewProps extends CountProps {
@@ -162,7 +162,8 @@ interface CountTarget {
 }
 
 /** Stock ST-3b: the choice open before the form, with the first page of items for the location view. */
-type Choosing = { readonly gen: number; readonly kind: 'item'; readonly load: StockItemChoicesLoad } | { readonly gen: number; readonly kind: 'location' };
+// ST3-R3 (st3-r3-red M-4): the location choice remembers the place chosen from it, so Go back reopens on it.
+type Choosing = { readonly gen: number; readonly kind: 'item'; readonly load: StockItemChoicesLoad } | { readonly gen: number; readonly kind: 'location'; readonly place: CountPlace | null };
 
 /** What is said once Count's form has closed (the shared renderer's sentence). */
 interface CountOutcome extends CountSentence {
@@ -344,7 +345,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     setOutcome(null);
     const gen = (countGen.current += 1);
     if (props.scope === 'item') {
-      setChoosing({ gen, kind: 'location' });
+      setChoosing({ gen, kind: 'location', place: null });
       return;
     }
     setOpening(true);
@@ -385,8 +386,9 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       back,
     });
   };
-  const choosePlace = (place: CountPlace, back: Choosing) => {
+  const choosePlace = (place: CountPlace, choice: Choosing) => {
     if (props.scope !== 'item') return;
+    const back: Choosing = choice.kind === 'location' ? { ...choice, place } : choice;
     const at = props.rows.findIndex((r) => r.row.storage_location.id === place.location.id);
     if (at >= 0) {
       const r = props.rows[at]!;
@@ -561,7 +563,13 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <Button onClick={closeChoice}>{STOCK_COUNT_ITEM_CHOICES.dismiss}</Button>
             </>
           ) : (
-            <CountLocationChoices onRecordHere={onRecordHere} onChoose={(p) => choosePlace(p, choosing)} onDismiss={closeChoice} permissions={props.locationChoicePermissions} />
+            <CountLocationChoices
+              onRecordHere={onRecordHere}
+              onChoose={(p) => choosePlace(p, choosing)}
+              onDismiss={closeChoice}
+              permissions={props.locationChoicePermissions}
+              initial={choosing.place && { warehouse: { id: choosing.place.warehouse.id, name: choosing.place.warehouse.name }, location: { id: choosing.place.location.id, code: choosing.place.location.code }, kept: true }}
+            />
           )}
         </div>
       </Dialog>

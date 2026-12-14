@@ -47,7 +47,7 @@ export interface StockMoveHostProps {
   readonly movePermission: string | null;
   readonly canListMovements: boolean;
   /** UX §14.2: the destination choice's two reads' permission codes. Absent = none named. */
-  readonly locationChoicePermissions?: LocationChoicePermissions | undefined;
+  readonly locationChoicePermissions: LocationChoicePermissions;
   /** Minted per render that read rows; null when this render read none. */
   readonly rowsReadId: string | null;
   /** The figures this render read, with their markers (final RED L-2). */

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SelectField } from '@/components/ui/SelectField';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
@@ -47,6 +48,8 @@ export interface LocationChoiceWords {
   readonly archivedNote: string;
   readonly noLocations: (warehouse: string) => string;
   readonly locationsLoadFailed: string;
+  /** ST3-R3 (UX §14.3): a kept value the re-read no longer lists; `word` is the location's code or the warehouse's name. */
+  readonly noLongerListed: (word: string) => string;
   readonly alreadyHere: (n: string) => string;
   readonly notHere: string;
   readonly locationRequired: string;
@@ -69,14 +72,25 @@ export interface CountLocationChoicesProps {
   /** False where the page's rows say nothing about the listed locations: no on-record hint is shown. */
   readonly figuresKnown?: boolean | undefined;
   /** The warehouse (and location) the choice opens on. */
-  readonly initial?: { readonly warehouseId: string; readonly locationId: string | null } | null | undefined;
-  /** UX §14.2: ListWarehouses' and ListStorageLocations' permission codes, passed from the page. */
-  readonly permissions?: LocationChoicePermissions | undefined;
+  readonly initial?: ChoiceInitial | null | undefined;
+  /** UX §14.2: ListWarehouses' and ListStorageLocations' permission codes, passed from the page (required: 403-commit RED L-1). */
+  readonly permissions: LocationChoicePermissions;
 }
 
-const NO_PERMISSIONS: LocationChoicePermissions = { warehouses: null, locations: null };
+/**
+ * ST3-R3 (UX §14.3 Revision 1 FINAL; st3-r3-red.md M-3): what the choice opens on. `kept` is true only for a place the person
+ * chose (the count's Go back; Move's Go back / Change the move): only then is a value the re-read no longer lists said. Move's
+ * opening default (the source's warehouse) is `kept: false` and never speaks.
+ */
+export interface ChoiceInitial {
+  readonly warehouse: { readonly id: string; readonly name: string };
+  readonly location: { readonly id: string; readonly code: string } | null;
+  readonly kept: boolean;
+}
 
-export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclude = null, words, figuresKnown = true, initial = null, permissions = NO_PERMISSIONS }: CountLocationChoicesProps) {
+type Dropped = { readonly field: 'warehouse-select' | 'location-select'; readonly word: string };
+
+export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclude = null, words, figuresKnown = true, initial = null, permissions }: CountLocationChoicesProps) {
   const C: LocationChoiceWords = words ?? STOCK_COUNT_LOCATION_CHOICES;
   const caller = useApiCaller();
   const base = useId();
@@ -87,9 +101,22 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
   const [error, setError] = useState<string | undefined>(undefined);
   const [served, setServed] = useState<MarkerLocation[]>([]);
   const reads = useRef(0);
-  // The location to select once its warehouse's list arrives (Change the move), taken once.
-  const presetLocation = useRef<string | null>(initial?.locationId ?? null);
+  // The location to select once its warehouse's list arrives, taken once; dropped as soon as the person changes either select.
+  const presetLocation = useRef<{ readonly id: string; readonly code: string } | null>(initial?.location ?? null);
   const opening = useRef(initial);
+  // ST3-R3: a kept value the re-read no longer lists: its field's hint, and one announcement.
+  const [dropped, setDropped] = useState<Dropped | null>(null);
+  const region = useLiveRegion();
+  const say = (d: Dropped) => {
+    setDropped(d);
+    region.announce(C.noLongerListed(d.word));
+  };
+  /** The person's own change to either select: the pending preset and its hint go at once. */
+  const personChanged = () => {
+    presetLocation.current = null;
+    setDropped(null);
+    region.clear();
+  };
 
   const chooseWarehouse = (id: string) => {
     setWarehouseId(id);
@@ -110,7 +137,9 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
         setLocations(r.kind === 'ok' ? { kind: 'ok', value: listed } : r.kind === 'forbidden' ? { kind: 'forbidden' } : { kind: 'failed' });
         const preset = presetLocation.current;
         presetLocation.current = null;
-        if (preset !== null && listed.some((l) => l.id === preset)) setLocationId(preset);
+        if (preset === null || r.kind !== 'ok') return;
+        if (listed.some((l) => l.id === preset.id)) setLocationId(preset.id);
+        else if (opening.current?.kept === true) say({ field: 'location-select', word: preset.code });
       },
       () => {
         if (mine === reads.current) setLocations({ kind: 'failed' });
@@ -124,8 +153,13 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
       (r) => {
         if (!live) return;
         setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : r.kind === 'forbidden' ? { kind: 'forbidden' } : { kind: 'failed' });
-        const start = opening.current?.warehouseId ?? null;
-        if (r.kind === 'ok' && start !== null && r.warehouses.some((w) => w.id === start)) chooseWarehouse(start);
+        const start = opening.current?.warehouse ?? null;
+        if (r.kind !== 'ok' || start === null) return;
+        if (r.warehouses.some((w) => w.id === start.id)) chooseWarehouse(start.id);
+        else {
+          presetLocation.current = null;
+          if (opening.current?.kept === true) say({ field: 'warehouse-select', word: start.name });
+        }
       },
       () => {
         if (live) setWarehouses({ kind: 'failed' });
@@ -157,6 +191,7 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
   // Stock ST-3c-2: the source was in this warehouse's served list and is left out.
   const sourceLeftOut = exclude !== null && served.some((l) => l.id === exclude.id);
   const sourceNote = sourceLeftOut && C.sourceNote !== undefined ? [C.sourceNote(exclude.code)] : [];
+  const droppedHint = (field: Dropped['field']) => (dropped !== null && dropped.field === field ? [C.noLongerListed(dropped.word)] : []);
   const locationHints =
     warehouse === null
       ? [C.locationWaiting]
@@ -195,8 +230,11 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
           return w === undefined ? id : `${w.code} — ${w.name}`;
         }}
         value={warehouseId}
-        onChange={chooseWarehouse}
-        hints={warehouses.kind === 'failed' ? [C.warehousesLoadFailed] : warehouses.kind === 'ok' && shownWarehouses.length === 0 ? [C.noWarehouses] : []}
+        onChange={(id) => {
+          personChanged();
+          chooseWarehouse(id);
+        }}
+        hints={[...droppedHint('warehouse-select'), ...(warehouses.kind === 'failed' ? [C.warehousesLoadFailed] : warehouses.kind === 'ok' && shownWarehouses.length === 0 ? [C.noWarehouses] : [])]}
       />
       )}
       {warehousesDenied ? null : locationsDenied ? (
@@ -214,14 +252,16 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclud
         }}
         value={locationId}
         onChange={(id) => {
+          personChanged();
           setLocationId(id);
           setError(undefined);
         }}
-        hints={locationHints}
+        hints={[...droppedHint('location-select'), ...locationHints]}
         error={error}
         unavailable={warehouse === null}
       />
       )}
+      <LiveRegion message={region.message} visuallyHidden />
       <div className={styles.countActions}>
         {warehousesDenied || locationsDenied ? null : <Button type="submit">{C.next}</Button>}
         <Button variant="secondary" onClick={onDismiss}>

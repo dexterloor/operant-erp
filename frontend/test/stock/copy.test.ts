@@ -213,3 +213,13 @@ describe('UX §14.2 — the location choice names the refusing read’s permissi
     expect(page).toMatch(/const move = \{[^\n]*locationChoicePermissions \};/);
   });
 });
+
+// ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists.
+describe('ST3-R3 — noLongerListed', () => {
+  it('says the code or name, exactly, in both choices', () => {
+    for (const f of [STOCK.STOCK_COUNT_LOCATION_CHOICES.noLongerListed, STOCK_MOVE_DESTINATION.noLongerListed]) {
+      expect(f('Q-09')).toBe("Q-09 isn't listed any more. Choose another.");
+      expect(f('North')).toBe("North isn't listed any more. Choose another.");
+    }
+  });
+});

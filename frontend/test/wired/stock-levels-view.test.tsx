@@ -52,7 +52,7 @@ const ITEM_ROWS: ItemRow[] = [
   { row: R_P, marker: NONE, warehouseCode: 'WH-1' },
   { row: R_2, marker: { ...NONE, warehouseArchived: true }, warehouseCode: 'WH-2' },
 ];
-const itemProps = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I, item: { sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }, rows: ITEM_ROWS, tenantHasRows: true, canOpenItem: true, canListMovements: true, canListOrders: true, canCount: false, countPermission: 'stock_movement.adjust', ...over });
+const itemProps = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I, item: { sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }, rows: ITEM_ROWS, tenantHasRows: true, canOpenItem: true, canListMovements: true, canListOrders: true, canCount: false, countPermission: 'stock_movement.adjust', locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' }, ...over });
 const locationProps = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',
   warehouse: { id: W1, code: 'WH-1', name: 'Main' },
@@ -64,7 +64,7 @@ const locationProps = (over: Partial<LocationViewProps> = {}): LocationViewProps
   canListOrders: true,
   canListMovements: true,
   canCount: false,
-  countPermission: 'stock_movement.adjust',
+  countPermission: 'stock_movement.adjust', locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' },
   ...over,
 });
 

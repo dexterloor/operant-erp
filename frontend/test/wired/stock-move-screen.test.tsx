@@ -55,7 +55,7 @@ const A1 = level(1);
 const B2 = level(2, { storage_location: { id: L2, code: 'B-02' }, qty_on_hand: '3.000000' });
 const ZERO = level(3, { storage_location: { id: LQ, code: 'Z-09' }, qty_on_hand: '0.000000' });
 const rowsOf = (...rows: StockLevel[]): ItemRow[] => rows.map((row) => ({ row, marker: NONE, warehouseCode: 'WH-1' }));
-const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true } as const;
+const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true, locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } } as const;
 const itemView = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I1, item: { sku: 'WIDGET-1', name: 'Widget', unit: 'BOX', archived: false }, rows: rowsOf(A1, B2), tenantHasRows: true, canOpenItem: true, canListOrders: true, canCountNew: true, ...COUNTS, ...over });
 const locationView = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',
@@ -76,6 +76,7 @@ const host = (over: Partial<Omit<StockMoveHostProps, 'children'>> = {}): Omit<St
   canMove: true,
   movePermission: 'stock_movement.adjust',
   canListMovements: true,
+  locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' },
   rowsReadId: R1,
   figures: figuresOf([A1, B2]),
   ...over,
@@ -663,6 +664,45 @@ describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
     await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
     await waitFor(() => expect(dialog().textContent).toContain(REFUSED_WITHOUT_MESSAGE));
     expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE.dontMakeThisMove })).toBeNull();
+  });
+});
+
+describe('Move — ST3-R3: Go back keeps the destination; the opening default never speaks', () => {
+  it('(b) Go back from the form reopens the choice on the warehouse and location chosen', async () => {
+    server([]);
+    show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    const location = await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(within(location).getAllByRole('option').length).toBeGreaterThan(1));
+    await u.selectOptions(location, within(location).getByRole('option', { name: 'B-02 — Bin' }));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await within(dialog()).findByRole('textbox', { name: 'Quantity to move' });
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.back }));
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: 'Location' })).toHaveValue(L2));
+    expect(within(dialog()).getByRole('combobox', { name: 'Warehouse' })).toHaveValue(W1);
+    expect(dialog().textContent).not.toContain("isn't listed any more");
+  });
+
+  it('(f) the opening default (the source’s warehouse), gone from the list, is never said', async () => {
+    server([]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/locations')) return list([location(LQ, 'Q-01', 'quarantine')]);
+        if (url.includes('/warehouses')) return list([warehouse(W2, 'WH-2', 'North')]);
+        return json(404, {});
+      }),
+    );
+    show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    const w = await within(dialog()).findByRole('combobox', { name: 'Warehouse' });
+    await waitFor(() => expect(within(w).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+    expect(w).toHaveValue('');
+    expect(dialog().textContent).not.toContain(STOCK_MOVE_DESTINATION.noLongerListed('Main'));
+    expect(dialog().textContent).not.toContain("isn't listed any more");
   });
 });
 
