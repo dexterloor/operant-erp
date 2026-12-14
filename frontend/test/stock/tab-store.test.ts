@@ -130,3 +130,65 @@ describe('Move in a browser that refuses storage (M-T13; moved here in ST-3c-1b)
     expect(window.sessionStorage.length).toBe(0);
   });
 });
+
+describe('tabStore: a refused write after a good one (commit RED M-1)', () => {
+  it('the newer value is read back, the older stored one is gone, and the store says it is not persistent', () => {
+    const s = tabStore();
+    s.set('erp.tab.k', 'a');
+    expect(s.persistent()).toBe(true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError');
+    });
+    s.set('erp.tab.k', 'b');
+    expect(s.get('erp.tab.k')).toBe('b');
+    expect(window.sessionStorage.getItem('erp.tab.k')).toBeNull();
+    expect(s.persistent()).toBe(false);
+  });
+
+  it('when storage can neither take the newer value nor drop the older one, the newer (in memory) is still the one read', () => {
+    const s = tabStore();
+    s.set('erp.tab.k', 'a');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError');
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+      throw new Error('SecurityError');
+    });
+    s.set('erp.tab.k', 'b');
+    expect(window.sessionStorage.getItem('erp.tab.k')).toBe('a');
+    expect(s.get('erp.tab.k')).toBe('b');
+  });
+
+  it('Move: the entry is stored, the key write refused, the answer lost: the next press sends the same key', async () => {
+    const real = Storage.prototype.setItem;
+    let n = 0;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      // The pending move's first write (the entry, no key yet) is accepted; its second (the key) is refused.
+      if (k.startsWith('erp.tab.stock.move.') && (n += 1) === 2) throw new Error('QuotaExceededError');
+      return real.call(this, k, v);
+    });
+    const store = pendingMoves('e1b2c3d4-0000-4000-8000-0000000000a1');
+    const keys: (string | undefined)[] = [];
+    const caller: ApiCaller = {
+      async call(_op, _params, _body, options) {
+        keys.push(options?.idempotencyKey);
+        return { kind: 'unreachable' };
+      },
+      operation() {
+        throw new Error('not used');
+      },
+    };
+    const action = stockMoves(caller, store)('a1b2c3d4-0000-4000-8000-000000000001', '91b2c3d4-0000-4000-8000-0000000000d1');
+    const entry = {
+      destination: { id: '91b2c3d4-0000-4000-8000-0000000000e1', code: 'B-02', warehouseId: '81b2c3d4-0000-4000-8000-0000000000c1', warehouseName: 'Main', kind: 'bin' },
+      quantity: '5',
+      note: '',
+      shown: { sku: 'WIDGET-1', sourceCode: 'A-01', sourceWarehouse: 'Main', unit: 'box', figureAtOpen: '12.000000' },
+      rowsReadId: null,
+    };
+    await action.send(entry);
+    await action.send(entry);
+    expect(keys[0]).toBeDefined();
+    expect(keys[1]).toBe(keys[0]);
+  });
+});

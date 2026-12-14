@@ -5,8 +5,9 @@ import type { CountOutcomeKind, LastCount, LastMove, LastOutcome, MoveDestinatio
 
 // Stock ST-3c (stock-st3c-design.md Revision 1 §2.2 and §7, as fixed by stock-st3c-final-red.md H-A, M-A, M-B, L-5, L-6,
 // L-10): a person's pending stock moves, and the last stock outcome said on /stock, kept per browser tab. This is the only
-// stock file that reaches a stored value, and only through `lib/bff/tabStore.ts`; it keeps pending move requests and the
-// last outcome, never a row, and no figure other than the one the form opened with.
+// stock file that reaches a stored value, and only through `lib/bff/tabStore.ts`. It keeps the pending moves (each with the
+// figure the move was started with and the quantities sent) and the last outcome's figures (a move's quantity; a count's
+// counted, on-record and change figures), never a row (commit RED L-5).
 //
 // Why it outlives the dialog, the view and a reload: a move has no version, so the only thing that stops a move landing
 // twice is its Idempotency-Key, held until a definitive answer (M-1). The key lives here, write-ahead, beside every body sent

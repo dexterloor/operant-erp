@@ -186,15 +186,31 @@ const sameSend = (a: MoveSend, b: MoveSend) => a.destination.id === b.destinatio
  */
 function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sourceId: string, newKey: () => string): StockMoveAction {
   const held = heldKey(newKey, store.slot(itemId, sourceId));
+  let inFlight = false;
   return {
     pending: () => store.read(itemId, sourceId),
     drop() {
       const now = store.read(itemId, sourceId);
       if (now === null || now.state !== 'answered') return;
       // Final RED H-A: the key is kept, so an earlier request still running at the server can land at most once.
-      store.write({ ...now, sends: [], state: 'dropped', unansweredEver: true, announced: false });
+      // Commit RED L-2: whether an earlier send got no answer is kept as it was (a plain refusal leaves it false).
+      store.write({ ...now, sends: [], state: 'dropped', unansweredEver: now.unansweredEver, announced: false });
     },
     send: async (entry: MoveEntry): Promise<StockMoveResult> => {
+      // Commit RED L-3: one send at a time per item and source; a second while one is out is a programming error (the screen
+      // waits on the first).
+      if (inFlight) throw new Error('A move for this item and source is already being sent.');
+      inFlight = true;
+      try {
+        return await sendOnce(entry);
+      } finally {
+        inFlight = false;
+      }
+    },
+  };
+
+  async function sendOnce(entry: MoveEntry): Promise<StockMoveResult> {
+    {
       const quantity = entry.quantity.trim();
       const noteText = entry.note.trim() === '' ? null : entry.note;
       const sendNow: MoveSend = { destination: entry.destination, quantity, noteSent: noteText !== null, at: new Date().toISOString() };
@@ -216,6 +232,9 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
         announced: before?.announced ?? false,
       };
       store.write(out);
+      // Commit RED L-1: the key is taken (minted and stored) before the network try, so a store that can't hold it is a thrown
+      // error, never a lost answer about a request that was never sent. The call below reads the same key back from the slot.
+      held.key();
       const earlierUnanswered = before?.unansweredEver ?? false;
       /** Answered after the key lookup: the key held no record then. */
       const answered = () => {
@@ -289,8 +308,8 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
       } finally {
         deadline.cancel();
       }
-    },
-  };
+    }
+  }
 }
 
 /** A refused move, by problem, pointer, code and rule; never by the served text. */

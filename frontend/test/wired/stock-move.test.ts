@@ -417,12 +417,13 @@ describe('stock ST-3c-1: the store (M-T12, M-T12b, M-T13)', () => {
 
   // M-T13 (a browser that refuses storage) moved to test/stock/tab-store.test.ts in ST-3c-1b: it needs a browser, because on the
   // server the real tab store now holds nothing at all (roles review item 4).
-  it('on the server (no window) the real tab store holds nothing: no key is kept between presses, and kept is false', async () => {
+  it('on the server (no window) the real tab store holds nothing, so a press is refused before any request (commit RED L-1, L-6)', async () => {
     const store = pendingMoves(VIEWER);
     expect(store.kept).toBe(false);
-    const s = scripted(NO_ANSWER, created());
+    const s = scripted(NO_ANSWER);
     const action = stockMoves(s.caller, store, counting)(ITEM, SOURCE);
-    await action.send(ENTRY);
+    await expect(action.send(ENTRY)).rejects.toThrow();
+    expect(s.sent).toEqual([]);
     expect(action.pending()).toBeNull();
   });
 });
@@ -533,5 +534,31 @@ describe('stock ST-3c-1b: the last count is kept as figures, never as a sentence
       expect(parseLastCount({ ...COUNT, ...bad }), JSON.stringify(bad)).toBeNull();
     }
     expect(parseLastCount({ ...COUNT, outcome: 'recorded but differently' })).toBeNull();
+  });
+});
+
+describe('stock ST-3c-1c: the commit RED’s fixes (L-1, L-2, L-3)', () => {
+  it('L-1: a move the store can’t hold is a thrown error before any request, never a lost answer', async () => {
+    const s = setup(created());
+    await expect(s.moves(ITEM, SOURCE).send({ ...ENTRY, shown: { ...ENTRY.shown, figureAtOpen: '1,200' } })).rejects.toThrow();
+    expect(s.sent).toEqual([]);
+  });
+
+  it('L-2: Don’t make this move after a plain refusal leaves “no answer lost” as it was: the next 201 is this press', async () => {
+    const s = setup(SHORT, created());
+    const action = s.moves(ITEM, SOURCE);
+    expect(await action.send(ENTRY)).toMatchObject({ kind: 'served', afterUnanswered: false });
+    action.drop();
+    expect(action.pending()).toMatchObject({ state: 'dropped', unansweredEver: false });
+    expect(await action.send(ENTRY)).toEqual({ kind: 'moved', afterUnanswered: false });
+  });
+
+  it('L-3: a second send for the same item and source while one is out is refused at once, and sends nothing', async () => {
+    const s = setup(created());
+    const action = s.moves(ITEM, SOURCE);
+    const first = action.send(ENTRY);
+    await expect(action.send(ENTRY)).rejects.toThrow();
+    expect(await first).toEqual({ kind: 'moved', afterUnanswered: false });
+    expect(s.sent).toHaveLength(1);
   });
 });

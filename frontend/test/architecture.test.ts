@@ -6985,11 +6985,16 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
 // ---------------------------------------------------------------------------------------------------------------------
 // Stock ST-3c-1 (stock-st3c-design.md Revision 1 §2.2, final RED L-8; ARCH TO CONFIRM): the stock storage rule. No stock
 // file names a storage term, and only `lib/stock/pendingMoves.ts` reaches the per-tab store (`lib/bff/tabStore.ts`). It keeps
-// pending move requests and the last outcome, never a row, and no figure but the one the form opened with.
+// the pending moves (with the figure each was started with and the quantities sent) and the last outcome's figures, never a
+// row (commit RED L-5).
 // ---------------------------------------------------------------------------------------------------------------------
 
 const TAB_STORE_MODULE = 'src/lib/bff/tabStore';
 const TAB_STORE_USERS: readonly string[] = ['src/lib/stock/pendingMoves.ts'];
+/** Commit RED L-7: every importer of the tab store in the whole tree, by name: the pending moves, and the shell's sign-out clear. */
+const TAB_STORE_IMPORTERS: readonly string[] = ['src/app/(app)/AppShell.tsx', 'src/lib/stock/pendingMoves.ts'];
+const tabStoreImporters = (files: readonly SourceFile[]) =>
+  files.filter((sf) => specifiersOf(sf).some((spec) => targetOf(sf.file, spec).replace(/\.tsx?$/, '') === TAB_STORE_MODULE)).map((sf) => sf.file).sort();
 
 function stockStorageViolations(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
@@ -7090,6 +7095,12 @@ describe('architecture — stock ST-3c-1: only pendingMoves.ts reaches the tab s
     expect(stockClosureViolations(withHelper('const rows = new Map();\nexport const r = rows;'))).toContain('src/lib/stock/wired.ts reaches src/lib/format/remember.ts: a top-level new Map');
     expect(stockClosureViolations(withHelper("const KNOWN: ReadonlySet<string> = new Set(['a']);\nexport const r = KNOWN;"))).toEqual([]);
     expect(stockModuleStateViolations([...real, { file: levels.file, source: `${levels.source}\nconst memo = new Map();\nexport const m = memo;` }])).toContain(`${levels.file}: a top-level new Map`);
+  });
+
+  it('the whole tree: the tab store’s importers are exactly the pending moves and the shell (commit RED L-7); a third is red', () => {
+    const real = walk('src');
+    expect(tabStoreImporters(real)).toEqual(TAB_STORE_IMPORTERS);
+    expect(tabStoreImporters([...real, { file: 'src/app/(app)/items/Remember.tsx', source: "import { tabStore } from '@/lib/bff/tabStore';" }])).toContain('src/app/(app)/items/Remember.tsx');
   });
 
   it('planted: a storage term in another stock file, in pendingMoves.ts itself, or the tab store imported elsewhere is red', () => {

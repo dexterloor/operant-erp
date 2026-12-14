@@ -55,9 +55,11 @@ export function tabStore(): TabStore {
     get(key) {
       own(key);
       if (onServer()) return null;
+      // Memory first (commit RED M-1): it holds only values storage refused, so when it holds one, that one is the newer.
+      const held = memory.get(key);
+      if (held !== undefined) return held;
       const s = storage();
-      const stored = s === null ? null : attempt(() => s.getItem(key), null);
-      return stored ?? memory.get(key) ?? null;
+      return s === null ? null : attempt(() => s.getItem(key), null);
     },
     set(key, value) {
       own(key);
@@ -69,9 +71,14 @@ export function tabStore(): TabStore {
           s.setItem(key, value);
           return true;
         }, false);
-      // The memory copy is the fallback only: a value storage holds is never kept twice, so the two cannot disagree.
+      // A value storage accepted is not kept in memory too. A refused one is kept in memory, and the older value storage still
+      // holds for the key is removed (commit RED M-1): after a reload the key is then absent (the screen warns of that), never
+      // read back as an older copy.
       if (stored) memory.delete(key);
-      else memory.set(key, value);
+      else {
+        memory.set(key, value);
+        if (s !== null) attempt(() => s.removeItem(key), undefined);
+      }
     },
     remove(key) {
       own(key);
@@ -96,6 +103,8 @@ export function tabStore(): TabStore {
     },
     persistent() {
       if (onServer()) return false;
+      // While memory holds any value, a reload would lose it (commit RED M-1; roles final RED L-5: measured on every ask).
+      if ([...memory.keys()].some((k) => k.startsWith(TAB_PREFIX))) return false;
       const s = storage();
       if (s === null) return false;
       return attempt(() => {
