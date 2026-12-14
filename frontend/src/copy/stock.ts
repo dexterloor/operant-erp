@@ -550,6 +550,9 @@ export const STOCK_MOVE = {
   startNewMove: 'Start a new move',
   afterUnansweredHeading: (sku: string, from: string) => `We can't tell whether your earlier move of ${sku} from ${from} was recorded.`,
   thisAttemptRefused: 'This attempt was refused:',
+  /** UX §14.1 (ST-3c-2 commit RED L-4): after a lost answer, when the reasons are beside the fields (`n` fields marked). */
+  thisAttemptRefusedField: (n: number) =>
+    n === 1 ? 'This attempt was refused. The reason is beside the marked field below.' : 'This attempt was refused. The reasons are beside the marked fields below.',
 
   dontMakeThisMove: "Don't make this move",
   /** UX §13 Revision 1 (roles review H-1): the promise is tied to this tab. */

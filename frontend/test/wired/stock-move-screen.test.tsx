@@ -595,6 +595,62 @@ describe('Move — every press with no answer is said (ST-3c-2 commit RED M-2)',
   });
 });
 
+const invalid = (...errors: [string, string][]) => problem(422, 'validation-failed', { errors: errors.map(([pointer, code]) => ({ pointer, code, message: 'The served text.' })) });
+
+describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
+  it('L-1: opening Move on another row and cancelling leaves "may be out of date" and Refresh figures until a read', async () => {
+    server(['lost']);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    expect(document.body.textContent).toContain(STOCK_MOVE.mayBeOutOfDate);
+    await u.click(screen.getByRole('button', { name: /^Move from B-02/ }));
+    await screen.findByRole('dialog');
+    await u.keyboard('{Escape}');
+    await gone();
+    expect(document.body.textContent).toContain(STOCK_MOVE.mayBeOutOfDate);
+    expect(screen.getAllByRole('button', { name: STOCK_MOVE.refreshFigures }).length).toBeGreaterThan(0);
+  });
+
+  it('L-2, L-4: a destination refused as the source after a lost answer: the field-reason line, no colon line, and Change the move', async () => {
+    server(['lost', invalid(['/destination_storage_location_id', 'same_as_source'])]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    expect(await within(dialog()).findByText(STOCK_MOVE.thisAttemptRefusedField(1))).toBeInTheDocument();
+    expect(dialog().textContent).not.toContain(STOCK_MOVE.thisAttemptRefused);
+    expect(within(dialog()).getByRole('button', { name: STOCK_MOVE.changeMove })).toBeInTheDocument();
+  });
+
+  it('L-4: two fields refused after a lost answer: the plural field-reason line', async () => {
+    server(['lost', invalid(['/quantity', 'not_positive'], ['/note', 'too_long'])]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    expect(await within(dialog()).findByText(STOCK_MOVE.thisAttemptRefusedField(2))).toBeInTheDocument();
+  });
+
+  it('L-3: after a refusal, a press refused before the key lookup (403) does not offer Don’t make this move', async () => {
+    server(['lost', SHORTAGE(), problem(403, 'permission-denied')]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    await within(dialog()).findByRole('button', { name: STOCK_MOVE.dontMakeThisMove });
+    await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
+    await waitFor(() => expect(dialog().textContent).toContain('permission'));
+    expect(within(dialog()).queryByRole('button', { name: STOCK_MOVE.dontMakeThisMove })).toBeNull();
+  });
+});
+
 describe('Move — the host reads the tab only after hydration (no mismatch; roles final RED M-3 F-3)', () => {
   it('a pending move and a last move in the tab: the server render (no window, so an empty store) and the hydrating render agree; the notice and the line appear after', async () => {
     server(['lost']);

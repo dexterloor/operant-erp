@@ -6,7 +6,9 @@
 
 /* A badge is words (Quarantine, Archived, Status unknown); the border only frames them, colour never carries the meaning. */
 .badge {
-  display: inline-block;
+  /* ST3-R2: inline, not inline-block, so the accessible name reads "Q-01 Quarantine, by SKU" with no space before the comma. */
+  display: inline;
+  white-space: nowrap;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);

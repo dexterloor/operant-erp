@@ -133,6 +133,7 @@ export function MoveDialog(props: MoveDialogProps) {
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
+  const [beforeLookup, setBeforeLookup] = useState(false);
   // Set by the first press that sends (or when the dialog opens on a sent move), never cleared: Go back can't drop a press.
   const [pressed, setPressed] = useState(opening !== null && opening.sends.length > 0 && opening.state !== 'dropped' && opening.state !== 'idle');
   const sending = useRef(false);
@@ -160,12 +161,15 @@ export function MoveDialog(props: MoveDialogProps) {
     gen.current += 1;
     setNotice({ gen: gen.current, heading, body, tone });
   };
-  /** A refusal's heading and its first line: after a lost answer, never "Not moved" (M-B). */
-  const refusal = (afterUnanswered: boolean, body: ReactNode) =>
+  /**
+   * A refusal's heading and its first line: after a lost answer, never "Not moved" (M-B). `fields`: the reasons are beside that
+   * many marked fields, so the line says so instead of promising a sentence after a colon (UX §14.1; commit RED L-4).
+   */
+  const refusal = (afterUnanswered: boolean, body: ReactNode, fields = 0) =>
     show(
       afterUnanswered ? STOCK_MOVE.afterUnansweredHeading(item.sku, source.code) : NOT_MOVED,
       <>
-        {afterUnanswered ? <p>{STOCK_MOVE.thisAttemptRefused}</p> : null}
+        {afterUnanswered ? <p>{fields > 0 ? STOCK_MOVE.thisAttemptRefusedField(fields) : STOCK_MOVE.thisAttemptRefused}</p> : null}
         {body}
       </>,
     );
@@ -180,6 +184,8 @@ export function MoveDialog(props: MoveDialogProps) {
   const formDestination = mode.kind === 'form' ? mode.destination : null;
 
   const settle = (r: StockMoveResult, destination: MoveDestination) => {
+    // ST-3c-2 commit RED L-3: a refusal before the key lookup (403, a shape 422) offers only what its UX row offers.
+    setBeforeLookup(r.kind === 'forbidden' || r.kind === 'invalid');
     outcome.current.unreachable = r.kind === 'unreachable';
     if (r.kind !== 'invalid' && r.kind !== 'session-ended') outcome.current.answered = true;
     const form = (over: Partial<Extract<Mode, { kind: 'form' }>> = {}) => setMode({ kind: 'form', destination, ended: false, conflict: false, submitOffered: true, changeOffered: false, ...over });
@@ -222,17 +228,18 @@ export function MoveDialog(props: MoveDialogProps) {
       case 'destination-unknown':
         form({ submitOffered: false, changeOffered: true });
         setErrors({ ...NO_ERRORS, destination: STOCK_MOVE.destinationNotFound });
-        if (r.afterUnanswered) refusal(true, null);
+        if (r.afterUnanswered) refusal(true, null, 1);
         else setNotice(null);
         return;
       case 'invalid': {
-        form();
+        // ST-3c-2 commit RED L-2: a destination refused as the source offers Change the move (UX §5.1).
+        form({ changeOffered: r.destination === 'same-as-source' });
         setErrors({
           destination: r.destination === 'same-as-source' ? STOCK_MOVE.sameAsSource : null,
           quantity: r.quantity === null ? null : QUANTITY_WORDS[r.quantity],
           note: r.note === null ? null : STOCK_MOVE.noteTooLong,
         });
-        if (r.afterUnanswered) refusal(true, null);
+        if (r.afterUnanswered) refusal(true, null, [r.destination, r.quantity, r.note].filter((x) => x !== null).length);
         else setNotice(null);
         if (r.quantity !== null) focusField('quantity');
         else if (r.note !== null) focusField('note');
@@ -417,7 +424,7 @@ export function MoveDialog(props: MoveDialogProps) {
     </dl>
   );
 
-  const offerDrop = entry !== null && entry.state === 'answered';
+  const offerDrop = entry !== null && entry.state === 'answered' && !beforeLookup;
   const dropButton = offerDrop ? (
     <>
       {entry.unansweredEver ? <p className={styles.hint}>{props.kept ? STOCK_MOVE.dontMakeHint : STOCK_MOVE.dontMakeHintNotKept}</p> : null}

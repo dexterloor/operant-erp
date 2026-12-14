@@ -188,5 +188,8 @@ describe('stock ST-3c-2 — Move’s words that make a promise, pinned literally
     );
     expect(STOCK_MOVE.figureAtOpen('A-01')).toEqual({ before: 'When you started this move, A-01 held ', after: '.' });
     expect(STOCK_MOVE.moreThanHeld('A-01')).toEqual({ before: "That's more than the ", after: ' on record in A-01 when you started this move.' });
+    // UX §14.1 (ST-3c-2 commit RED L-4).
+    expect(STOCK_MOVE.thisAttemptRefusedField(1)).toBe('This attempt was refused. The reason is beside the marked field below.');
+    expect(STOCK_MOVE.thisAttemptRefusedField(2)).toBe('This attempt was refused. The reasons are beside the marked fields below.');
   });
 });

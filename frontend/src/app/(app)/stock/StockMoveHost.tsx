@@ -196,7 +196,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
     if (refreshing || open !== null) return;
     openerRef.current = opener;
     region.clear();
-    setOutOfDate(null);
+    // ST-3c-2 commit RED L-1: "may be out of date" stays until a read retires it (`outOfDate.at === rowsReadId`), not on opening.
     const g = (gen.current += 1);
     setOpen({ gen: g, request, openedRowsReadId: rowsReadId });
     if (request.unit !== null || !request.canReadItem) return;

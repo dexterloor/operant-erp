@@ -11,7 +11,8 @@ export function SpokenQuantity({ served, unit }: { served: string; unit: string 
   return (
     <>
       {renderQuantity(served)} <span aria-hidden="true">{unit}</span>
-      <span className="visually-hidden">{unitSpoken(unit)}</span>
+      {/* ST3-R2: in flow, so no space is read between the unit's word and the punctuation after it. */}
+      <span className="visually-hidden visually-hidden-inline">{unitSpoken(unit)}</span>
     </>
   );
 }
