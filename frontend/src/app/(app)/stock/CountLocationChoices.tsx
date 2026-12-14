@@ -14,6 +14,11 @@ import styles from './Stock.module.css';
 // location". A warehouse select (`loadMarkerWarehouses`, live), then a location select (`loadMarkerLocations`, live, with its
 // kind). Both read on open, never with the page; a read answered after a newer choice is dropped. What is on record comes from
 // the page's own rows, which are the whole set for the item.
+//
+// Stock ST-3c-2 (stock-st3c-design.md Revision 1 §5): Move's destination choice is this one, with optional props that default to
+// the count's behaviour: `exclude` leaves the source out of the list (and says so); `words` is the copy set; `figuresKnown`
+// false hides the on-record hints where the page's rows say nothing about other locations (the one-location view); `initial`
+// opens on a warehouse (the source's) and, for Change the move, a location. Every live location is offered, with its served kind.
 
 export interface CountPlace {
   readonly warehouse: MarkerWarehouse;
@@ -22,15 +27,44 @@ export interface CountPlace {
 
 type Loaded<T> = { readonly kind: 'loading' } | { readonly kind: 'failed' } | { readonly kind: 'ok'; readonly value: T };
 
+/** The choice's words: the count's set, or Move's (which adds two sentences about the excluded source). */
+export interface LocationChoiceWords {
+  readonly warehouse: string;
+  readonly warehousePrompt: string;
+  readonly noWarehouses: string;
+  readonly warehousesLoadFailed: string;
+  readonly location: string;
+  readonly locationPrompt: string;
+  readonly locationWaiting: string;
+  readonly locationOption: (code: string, kind: string) => string;
+  readonly archivedNote: string;
+  readonly noLocations: (warehouse: string) => string;
+  readonly locationsLoadFailed: string;
+  readonly alreadyHere: (n: string) => string;
+  readonly notHere: string;
+  readonly locationRequired: string;
+  readonly next: string;
+  readonly dismiss: string;
+  readonly sourceNote?: (from: string) => string;
+  readonly noOtherLocations?: (warehouse: string) => string;
+}
+
 export interface CountLocationChoicesProps {
   /** Each location with a row for the item, by id: its figure as rendered. */
   readonly onRecordHere: ReadonlyMap<string, string>;
   readonly onChoose: (place: CountPlace) => void;
   readonly onDismiss: () => void;
+  /** Stock ST-3c-2: a location not to list (Move's source), with its code for the sentence that says so. */
+  readonly exclude?: { readonly id: string; readonly code: string } | null | undefined;
+  readonly words?: LocationChoiceWords | undefined;
+  /** False where the page's rows say nothing about the listed locations: no on-record hint is shown. */
+  readonly figuresKnown?: boolean | undefined;
+  /** The warehouse (and location) the choice opens on. */
+  readonly initial?: { readonly warehouseId: string; readonly locationId: string | null } | null | undefined;
 }
 
-export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: CountLocationChoicesProps) {
-  const C = STOCK_COUNT_LOCATION_CHOICES;
+export function CountLocationChoices({ onRecordHere, onChoose, onDismiss, exclude = null, words, figuresKnown = true, initial = null }: CountLocationChoicesProps) {
+  const C: LocationChoiceWords = words ?? STOCK_COUNT_LOCATION_CHOICES;
   const caller = useApiCaller();
   const base = useId();
   const [warehouses, setWarehouses] = useState<Loaded<MarkerWarehouse[]>>({ kind: 'loading' });
@@ -38,27 +72,17 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: Coun
   const [locations, setLocations] = useState<Loaded<MarkerLocation[]> | null>(null);
   const [locationId, setLocationId] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
+  const [served, setServed] = useState<MarkerLocation[]>([]);
   const reads = useRef(0);
-
-  useEffect(() => {
-    let live = true;
-    void loadMarkerWarehouses(readOf(caller), false).then(
-      (r) => {
-        if (live) setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : { kind: 'failed' });
-      },
-      () => {
-        if (live) setWarehouses({ kind: 'failed' });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [caller]);
+  // The location to select once its warehouse's list arrives (Change the move), taken once.
+  const presetLocation = useRef<string | null>(initial?.locationId ?? null);
+  const opening = useRef(initial);
 
   const chooseWarehouse = (id: string) => {
     setWarehouseId(id);
     setLocationId('');
     setError(undefined);
+    setServed([]);
     const mine = ++reads.current;
     if (id === '') {
       setLocations(null);
@@ -67,13 +91,40 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: Coun
     setLocations({ kind: 'loading' });
     void loadMarkerLocations(readOf(caller), id, false).then(
       (r) => {
-        if (mine === reads.current) setLocations(r.kind === 'ok' ? { kind: 'ok', value: r.locations } : { kind: 'failed' });
+        if (mine !== reads.current) return;
+        setServed(r.kind === 'ok' ? r.locations : []);
+        const listed = r.kind === 'ok' ? r.locations.filter((l) => l.id !== exclude?.id) : [];
+        setLocations(r.kind === 'ok' ? { kind: 'ok', value: listed } : { kind: 'failed' });
+        const preset = presetLocation.current;
+        presetLocation.current = null;
+        if (preset !== null && listed.some((l) => l.id === preset)) setLocationId(preset);
       },
       () => {
         if (mine === reads.current) setLocations({ kind: 'failed' });
       },
     );
   };
+
+  useEffect(() => {
+    let live = true;
+    void loadMarkerWarehouses(readOf(caller), false).then(
+      (r) => {
+        if (!live) return;
+        setWarehouses(r.kind === 'ok' ? { kind: 'ok', value: r.warehouses } : { kind: 'failed' });
+        const start = opening.current?.warehouseId ?? null;
+        if (r.kind === 'ok' && start !== null && r.warehouses.some((w) => w.id === start)) chooseWarehouse(start);
+      },
+      () => {
+        if (live) setWarehouses({ kind: 'failed' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // The choice reads its warehouses once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caller]);
+
 
   const shownWarehouses = warehouses.kind === 'ok' ? warehouses.value : [];
   const shownLocations = locations !== null && locations.kind === 'ok' ? locations.value : [];
@@ -90,6 +141,9 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: Coun
     onChoose({ warehouse, location });
   };
 
+  // Stock ST-3c-2: the source was in this warehouse's served list and is left out.
+  const sourceLeftOut = exclude !== null && served.some((l) => l.id === exclude.id);
+  const sourceNote = sourceLeftOut && C.sourceNote !== undefined ? [C.sourceNote(exclude.code)] : [];
   const locationHints =
     warehouse === null
       ? [C.locationWaiting]
@@ -98,8 +152,8 @@ export function CountLocationChoices({ onRecordHere, onChoose, onDismiss }: Coun
         : locations.kind === 'failed'
           ? [C.locationsLoadFailed]
           : shownLocations.length === 0
-            ? [C.noLocations(warehouse.name)]
-            : [C.archivedNote, ...(location !== null ? [onRecordHere.has(location.id) ? C.alreadyHere(onRecordHere.get(location.id)!) : C.notHere] : [])];
+            ? [sourceLeftOut && C.noOtherLocations !== undefined ? C.noOtherLocations(warehouse.name) : C.noLocations(warehouse.name)]
+            : [C.archivedNote, ...sourceNote, ...(location !== null && figuresKnown ? [onRecordHere.has(location.id) ? C.alreadyHere(onRecordHere.get(location.id)!) : C.notHere] : [])];
 
   return (
     <form method="post" onSubmit={submit} noValidate className={styles.countForm}>

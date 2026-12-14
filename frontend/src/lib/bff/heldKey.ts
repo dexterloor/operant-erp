@@ -32,6 +32,8 @@ export function heldKey(newKey: () => string, slot?: KeySlot): HeldKey {
         if (held !== null) return held;
         const minted = newKey();
         slot.write(minted);
+        // Commit RED (1c) L-B: a key the slot can't give back (a store that dropped it, or a key it won't keep) is never sent.
+        if (slot.read() !== minted) throw new Error('The held key could not be kept.');
         return minted;
       },
       consumed() {

@@ -544,6 +544,13 @@ describe('stock ST-3c-1c: the commit RED’s fixes (L-1, L-2, L-3)', () => {
     expect(s.sent).toEqual([]);
   });
 
+  it('1c L-B: a minted key the slot can’t keep (not a record id) is never sent: the press is refused before any request', async () => {
+    const tab = fakeTab();
+    const s = scripted(created());
+    await expect(stockMoves(s.caller, pendingMoves(VIEWER, tab), () => 'not-a-uuid')(ITEM, SOURCE).send(ENTRY)).rejects.toThrow();
+    expect(s.sent).toEqual([]);
+  });
+
   it('L-2: Don’t make this move after a plain refusal leaves “no answer lost” as it was: the next 201 is this press', async () => {
     const s = setup(SHORT, created());
     const action = s.moves(ITEM, SOURCE);

@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { cache } from 'react';
+import { cache, type ReactNode } from 'react';
 import { STOCK_LEVELS, STOCK_SCOPE } from '@/copy/stock';
 import { serverRead } from '@/lib/bff/server/reads';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
 import { addressedStock, loadMarkerInputs, loadStockForItem, loadStockForLocation } from '@/lib/stock/levels';
 import { loadMarkerLocations, loadMarkerWarehouse, loadMarkerWarehouses, loadStockItem } from '@/lib/stock/load';
 import { stockRowMarker } from '@/lib/stock/marker';
+import { figureKey, type StockFigures } from '@/lib/stock/results';
 import { missingMarkerCodes, stockRowsVisible } from '@/lib/stock/visibility';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
+import { StockMoveHost } from './StockMoveHost';
 import { StockLevelsView } from './StockLevelsView';
 import { StockLocationStep, StockWarehouseStep } from './StockPicker';
 import { StockDenied, StockFailed, StockUnknownItem, StockUnknownLocation, StockUnknownWarehouse, StockWithheld } from './StockStates';
@@ -26,6 +28,11 @@ import { StockDenied, StockFailed, StockUnknownItem, StockUnknownLocation, Stock
 // of the reads that answered 403 (S-15). `generateMetadata` applies steps 1–3 the same way and reads only through the
 // same per-request `cache()` loaders (React's per-request cache, never a cross-viewer one; primitive arguments only).
 // No cross-viewer cache on this page or anything it reaches (Revision 12 R12-6); network access is G-1's two homes.
+//
+// Stock ST-3c-2 (stock-st3c-design.md Revision 1 §3, §7; final RED L-2): Move is decided here (`CreateStockTransfer`) and
+// passed down. Every branch after the two gates is put inside the one `StockMoveHost` (for a viewer who may count or move), so
+// the host outlives a refresh whose child changes and a switch of scope. A render that read rows mints a `rowsReadId` and hands
+// the host those rows' figures, each with its marker computed here as for the rows; any other render passes null and none.
 export const dynamic = 'force-dynamic';
 
 type Query = Record<string, string | string[] | undefined>;
@@ -103,45 +110,56 @@ export default async function Page({ searchParams }: Props) {
   const unreachable = (kind: string) => kind === 'unreachable';
   // Count on a row (Stock ST-3a-2): decided here and passed down; the view computes no gate.
   const count = { canCount: viewerMay('CreateStockAdjustment', codes), countPermission: gateCode('CreateStockAdjustment'), canListMovements: viewerMay('ListStockMovements', codes) };
+  // Move on a row (Stock ST-3c-2): decided here; the host and the view compute no gate.
+  const move = { viewerId: viewer.id, canMove: viewerMay('CreateStockTransfer', codes), movePermission: gateCode('CreateStockTransfer'), canListMovements: count.canListMovements };
+  const hosted = (node: ReactNode, rowsReadId: string | null = null, figures: StockFigures = {}) =>
+    move.canMove || count.canCount ? (
+      <StockMoveHost {...move} rowsReadId={rowsReadId} figures={figures}>
+        {node}
+      </StockMoveHost>
+    ) : (
+      node
+    );
 
   if (addressed.kind === 'warehouses' || addressed.kind === 'bad') {
     const w = await warehouseStep(ended);
     if (w.kind === 'session-ended') redirect(ended);
-    if (w.kind === 'forbidden') return <StockWithheld missing={gatesOf(['ListWarehouses'])} />;
-    if (w.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.warehouses} unreachable={unreachable(w.kind)} />;
-    return <StockWarehouseStep warehouses={w.warehouses} tenantHasRows={w.tenantHasRows} badAddress={addressed.kind === 'bad'} />;
+    if (w.kind === 'forbidden') return hosted(<StockWithheld missing={gatesOf(['ListWarehouses'])} />);
+    if (w.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.warehouses} unreachable={unreachable(w.kind)} />);
+    return hosted(<StockWarehouseStep warehouses={w.warehouses} tenantHasRows={w.tenantHasRows} badAddress={addressed.kind === 'bad'} />);
   }
 
   if (addressed.kind === 'locations') {
     const [warehouse, locations] = await locationStep(ended, addressed.warehouseId);
     if (warehouse.kind === 'session-ended' || locations.kind === 'session-ended') redirect(ended);
     const forbidden = [...(warehouse.kind === 'forbidden' ? ['GetWarehouse'] : []), ...(locations.kind === 'forbidden' ? ['ListStorageLocations'] : [])];
-    if (forbidden.length > 0) return <StockWithheld missing={gatesOf(forbidden)} />;
-    if (warehouse.kind === 'not-found') return <StockUnknownWarehouse />;
-    if (warehouse.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.warehouseLoadFailed} unreachable={unreachable(warehouse.kind)} />;
-    if (locations.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.locations} unreachable={unreachable(locations.kind)} />;
-    return <StockLocationStep warehouse={warehouse.warehouse} locations={locations.locations} />;
+    if (forbidden.length > 0) return hosted(<StockWithheld missing={gatesOf(forbidden)} />);
+    if (warehouse.kind === 'not-found') return hosted(<StockUnknownWarehouse />);
+    if (warehouse.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.warehouseLoadFailed} unreachable={unreachable(warehouse.kind)} />);
+    if (locations.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.locations} unreachable={unreachable(locations.kind)} />);
+    return hosted(<StockLocationStep warehouse={warehouse.warehouse} locations={locations.locations} />);
   }
 
   if (addressed.kind === 'location') {
     const { warehouseId: w, locationId: l } = addressed;
     const s = await locationScope(ended, w, l);
     if (s.facts.kind === 'session-ended') redirect(ended);
-    if (s.facts.kind === 'forbidden') return <StockWithheld missing={gatesOf(s.facts.operations)} />;
+    if (s.facts.kind === 'forbidden') return hosted(<StockWithheld missing={gatesOf(s.facts.operations)} />);
     const { warehouse, lists } = { warehouse: s.facts.warehouse!, lists: s.facts.lists.get(w)! };
-    if (warehouse.kind === 'not-found') return <StockUnknownWarehouse />;
-    if (warehouse.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.warehouseLoadFailed} unreachable={unreachable(warehouse.kind)} />;
+    if (warehouse.kind === 'not-found') return hosted(<StockUnknownWarehouse />);
+    if (warehouse.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.warehouseLoadFailed} unreachable={unreachable(warehouse.kind)} />);
     if (s.location === null) {
-      if (lists.live.kind === 'ok' && lists.archived.kind === 'ok') return <StockUnknownLocation warehouseId={w} warehouse={warehouse.warehouse.name} />;
+      if (lists.live.kind === 'ok' && lists.archived.kind === 'ok') return hosted(<StockUnknownLocation warehouseId={w} warehouse={warehouse.warehouse.name} />);
       const failed = lists.live.kind !== 'ok' ? lists.live.kind : lists.archived.kind;
-      return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.locations} unreachable={unreachable(failed)} />;
+      return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_SCOPE.pickerLoadFailed.locations} unreachable={unreachable(failed)} />);
     }
     const stock = s.stock!;
     if (stock.kind === 'session-ended') redirect(ended);
-    if (stock.kind === 'forbidden') return <StockDenied />;
-    if (stock.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.titleLocation(s.location.code, warehouse.warehouse.name)} body={STOCK_LEVELS.loadFailed} unreachable={unreachable(stock.kind)} />;
+    if (stock.kind === 'forbidden') return hosted(<StockDenied />);
+    if (stock.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.titleLocation(s.location.code, warehouse.warehouse.name)} body={STOCK_LEVELS.loadFailed} unreachable={unreachable(stock.kind)} />);
     const marker = stockRowMarker({ warehouse: { id: w }, storage_location: { id: l } }, s.facts.inputs);
-    return (
+    const locationFigures: StockFigures = Object.fromEntries(stock.rows.map((r) => [figureKey(r.inventory_item.id, l), { qty: r.qty_on_hand, marker }]));
+    return hosted(
       <StockLevelsView
         key={`location:${w}:${l}`}
         scope="location"
@@ -156,23 +174,26 @@ export default async function Page({ searchParams }: Props) {
         canCountNew={count.canCount && viewerMay('ListItems', codes)}
         itemsPermission={gateCode('ListItems')}
         {...count}
-      />
+      />,
+      crypto.randomUUID(),
+      locationFigures,
     );
   }
 
   const i = addressed.itemId;
   const s = await itemScope(ended, i, viewerMay('GetItem', codes));
   if (s.stock.kind === 'session-ended') redirect(ended);
-  if (s.stock.kind === 'forbidden') return <StockDenied />;
-  if (s.stock.kind !== 'ok') return <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.loadFailed} unreachable={unreachable(s.stock.kind)} />;
+  if (s.stock.kind === 'forbidden') return hosted(<StockDenied />);
+  if (s.stock.kind !== 'ok') return hosted(<StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.loadFailed} unreachable={unreachable(s.stock.kind)} />);
   if (s.facts === null || s.facts.kind === 'session-ended') redirect(ended);
-  if (s.facts.kind === 'forbidden') return <StockWithheld missing={gatesOf(s.facts.operations)} />;
+  if (s.facts.kind === 'forbidden') return hosted(<StockWithheld missing={gatesOf(s.facts.operations)} />);
   if (s.item !== null && s.item.kind === 'session-ended') redirect(ended);
-  if (s.item !== null && s.item.kind === 'not-found' && s.stock.rows.length === 0) return <StockUnknownItem />;
+  if (s.item !== null && s.item.kind === 'not-found' && s.stock.rows.length === 0) return hosted(<StockUnknownItem />);
   const facts = s.facts;
   const rows = s.stock.rows.map((row) => ({ row, marker: stockRowMarker(row, facts.inputs), warehouseCode: facts.warehouseCodes.get(row.warehouse.id) ?? null }));
   const item = s.item !== null && s.item.kind === 'ok' ? { sku: s.item.item.sku, name: s.item.item.name, unit: s.item.item.unit_of_measure_code, archived: s.item.item.archived_at !== null } : null;
-  return (
+  const itemFigures: StockFigures = Object.fromEntries(rows.map((r) => [figureKey(i, r.row.storage_location.id), { qty: r.row.qty_on_hand, marker: r.marker }]));
+  return hosted(
     <StockLevelsView
       key={`item:${i}`}
       scope="item"
@@ -189,6 +210,8 @@ export default async function Page({ searchParams }: Props) {
       // and this must name them.
       canCountNew={count.canCount}
       {...count}
-    />
+    />,
+    crypto.randomUUID(),
+    itemFigures,
   );
 }

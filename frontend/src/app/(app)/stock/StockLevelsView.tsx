@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { RegionError, Skeleton } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
@@ -12,12 +12,12 @@ import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRe
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
-import { STOCK_COUNT, STOCK_COUNT_ITEM_CHOICES, STOCK_COUNT_LOCATION_CHOICES, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_SCOPE, type AroundFigure } from '@/copy/stock';
+import { STOCK_COUNT, STOCK_COUNT_ITEM_CHOICES, STOCK_COUNT_LOCATION_CHOICES, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_MOVE, STOCK_SCOPE } from '@/copy/stock';
 import { quantitySpoken } from '@/copy/units';
 import type { StockLevel } from '@/lib/api/stock';
 import type { OnRecord } from '@/lib/stock/results';
 import { readOf } from '@/lib/bff/reads';
-import { renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
+import { quantityChange, renderEnteredQuantity, renderQuantity } from '@/lib/format/quantity';
 import { loadMarkerInputs, type MarkerScope } from '@/lib/stock/levels';
 import { loadStockItem, loadStockItemChoices, type StockItemChoice, type StockItemChoicesLoad } from '@/lib/stock/load';
 import { liveLocationMarker, stockRowMarker, type Marker } from '@/lib/stock/marker';
@@ -28,6 +28,7 @@ import listStyles from '../Lists.module.css';
 import { CountDialog, type CountClosed } from './CountDialog';
 import { CountItemChoices } from './CountItemChoices';
 import { CountLocationChoices, type CountPlace } from './CountLocationChoices';
+import { countSentence, useStockMove, type CountFacts, type CountSentence } from './StockMoveHost';
 import styles from './Stock.module.css';
 
 // Stock on hand's two views (stock-st2-plan.md §2.3, §2.4, §2.6, §3.5; UX `stock-st2-ux-copy.md` §B-3…§B-10). A client
@@ -56,6 +57,13 @@ import styles from './Stock.module.css';
 // returns to the choice. The rows here are the whole set for the location or the item (the loaders refuse a partial answer),
 // so a choice that has a row opens that row's count, with its figure, version and held key; one that has none sends version
 // null against 0. A row that appeared meanwhile is the server's to say (stale, with its figure).
+//
+// Stock ST-3c-2 (stock-st3c-design.md Revision 1 §3; final RED L-4 and item 13): Move beside Count on each row, for a viewer the
+// server says may move (`useStockMove().canMove`); it opens in the host (`StockMoveHost`), which owns the page's one refresh.
+// Every read of the page goes through it (`refresh()`), and Count and Move wait while it runs (`refreshing`). Move is unusable,
+// with its reason beside it, on an archived item, location or warehouse, and on a row with none on record. The count adopts
+// M-A's two rules: after a press that couldn't reach the server, closing doesn't read the page again (the line offers Refresh
+// figures), and the outcome is written to the tab before any read, so the host says it again once if this view goes away.
 
 /** One item-scope row: its marker and its warehouse's code (known only where the warehouse's state loaded). */
 export interface ItemRow {
@@ -154,27 +162,38 @@ interface CountTarget {
 /** Stock ST-3b: the choice open before the form, with the first page of items for the location view. */
 type Choosing = { readonly gen: number; readonly kind: 'item'; readonly load: StockItemChoicesLoad } | { readonly gen: number; readonly kind: 'location' };
 
-/** What is said once Count's form has closed: a sentence around a figure, or (no figure) a plain one in `before`. */
-interface CountOutcome extends AroundFigure {
-  readonly figure: string | null;
-  readonly unit: string | null;
+/** What is said once Count's form has closed (the shared renderer's sentence). */
+interface CountOutcome extends CountSentence {
+  /** Item 13: the last press couldn't reach the server, so the page wasn't read again. */
+  readonly unreachable?: boolean;
 }
 
-/** The sentence for a closed form, or null when nothing needs saying. A count is called recorded only by its own answer. */
-function outcomeOf(closed: CountClosed, { item, location, unit }: CountTarget): CountOutcome | null {
-  const code = location.code;
-  const sku = item.sku;
-  if (closed.kind === 'closed') return closed.unsure ? { before: `${STOCK_COUNT.unsure(sku, code)} ${STOCK_COUNT.unsureNext}`, after: '', figure: null, unit: null } : null;
-  const figure = renderEnteredQuantity(closed.counted);
-  if (closed.kind === 'matches') return { ...(closed.afterUnanswered ? STOCK_COUNT.matchesUnsure : STOCK_COUNT.matches)(code, sku), figure, unit };
-  return { ...(closed.afterUnanswered ? STOCK_COUNT.recordedEarlier : STOCK_COUNT.recorded)(code, sku, renderQuantity(closed.was), renderSignedQuantity(closed.change)), figure, unit };
+/**
+ * The facts of a closed form's outcome, or null when nothing needs saying. A count is called recorded only by its own answer.
+ * Raw figures (the typed count, the served on-record figure and change), so the tab keeps no sentence (roles review item 6).
+ */
+function factsOf(closed: CountClosed, { item, location, unit }: CountTarget): CountFacts | null {
+  const at = { sku: item.sku, locationCode: location.code, unit };
+  if (closed.kind === 'closed') return closed.unsure ? { ...at, outcome: 'unsure', counted: null, was: null, change: null } : null;
+  if (closed.kind === 'matches') return { ...at, outcome: closed.afterUnanswered ? 'matchesAfterUnanswered' : 'matches', counted: closed.counted, was: null, change: null };
+  return { ...at, outcome: closed.afterUnanswered ? 'recordedAfterUnanswered' : 'recorded', counted: closed.counted, was: closed.was, change: closed.change };
 }
 
 /** S-9a, S-12, S-13's shared error (its heading by cause), whose Retry re-runs the page on the server. */
 export function StockLoadFailed({ body, unreachable }: { body: string; unreachable: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  return <RegionError heading={unreachable ? COULD_NOT_REACH : WENT_WRONG} body={body} retrying={pending} autoFocus={false} onRetry={() => start(() => router.refresh())} />;
+  // Stock ST-3c-2 (final RED L-4): through the host's one refresh where there is one.
+  const host = useStockMove();
+  return (
+    <RegionError
+      heading={unreachable ? COULD_NOT_REACH : WENT_WRONG}
+      body={body}
+      retrying={pending || (host?.refreshing ?? false)}
+      autoFocus={false}
+      onRetry={() => (host !== null ? host.refresh() : start(() => router.refresh()))}
+    />
+  );
 }
 
 export function StockLevelsView(props: StockLevelsViewProps) {
@@ -215,7 +234,20 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const [patch, setPatch] = useState<{ readonly forRows: unknown; readonly rowId: string; readonly figure: string } | null>(null);
   const [sending, setSending] = useState(false);
   const waiting = useWaitStatus(sending, PAGE_STATES.saving);
-  const [rereading, startReread] = useTransition();
+  const [ownRereading, startReread] = useTransition();
+  const host = useStockMove();
+  const rereading = ownRereading || (host?.refreshing ?? false);
+  /** The page's one read (through the host where there is one; final RED L-4). */
+  const reread = () => (host !== null ? host.refresh() : startReread(() => router.refresh()));
+  const canMove = host?.canMove ?? false;
+  // Item 13: the host says a count again only once the view that said it has gone.
+  const viewId = useId();
+  const attach = host?.attach;
+  useEffect(() => {
+    if (attach === undefined) return;
+    attach(viewId);
+    return () => attach(null);
+  }, [attach, viewId]);
   // A Retry's result and a refresh in progress are tied to the rows they were made for: new rows (a refresh answered, or a
   // new address) make both stale by identity, so a refresh answered with rows shows them (plan L-12).
   const [retried, setRetried] = useState<{ readonly forRows: unknown; readonly markers: readonly Marker[]; readonly codes: readonly (string | null)[] } | null>(null);
@@ -243,7 +275,8 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     if (rowsRef.current !== forRows) return;
     if (r.kind === 'forbidden') {
       setRefreshingFor(forRows);
-      router.refresh();
+      if (host !== null) host.refresh();
+      else router.refresh();
       return;
     }
     // A 401: the caller's session hooks show the session-ended notice.
@@ -376,18 +409,23 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const closeCount = (closed: CountClosed) => {
     const counted = targetRef.current;
     if (counted === null) return;
-    const said = outcomeOf(closed, counted);
+    const facts = factsOf(closed, counted);
+    const said = facts === null ? null : countSentence(facts);
+    // Item 13 (M-A): after a press that couldn't reach the server the page isn't read again; Refresh figures does it.
+    const unreachable = closed.kind === 'closed' && closed.unreachable;
+    // Item 13: the outcome reaches the tab before any read, so it is said again if this view goes away.
+    if (facts !== null && host !== null) host.recordCount({ ...facts, unreachable }, viewId);
     flushSync(() => {
       setTarget(null);
-      setOutcome(said);
+      setOutcome(said === null ? null : { ...said, unreachable });
       // After an earlier press got no answer the row may hold another figure by now, so only the next read says what it is.
       if (closed.kind === 'recorded' && !closed.afterUnanswered && counted.rowId !== null) setPatch({ forRows: rowsRef.current, rowId: counted.rowId, figure: renderEnteredQuantity(closed.counted) });
     });
     const lostAccess = closed.kind === 'closed' && closed.lostAccess;
     const opener = openerRef.current;
     (opener !== null && opener.isConnected && !lostAccess ? opener : h1Ref.current)?.focus();
-    if (said !== null) region.announce(`${said.before}${said.figure === null ? '' : quantitySpoken(said.figure, said.unit)}${said.after}`);
-    if (closed.kind !== 'closed' || closed.unsure || closed.reread) startReread(() => router.refresh());
+    if (said !== null) region.announce(`${said.before}${said.figure === null ? '' : quantitySpoken(said.figure, said.unit)}${said.after}${unreachable ? ` ${STOCK_COUNT.mayBeOutOfDate}` : ''}`);
+    if (!unreachable && (closed.kind !== 'closed' || closed.unsure || closed.reread)) reread();
   };
 
   /**
@@ -420,6 +458,42 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       {STOCK_COUNT.count}
     </Button>
   );
+  /** Stock ST-3c-2: a row with none on record offers no move (ST-4f middle arm, a served fact). */
+  const nothingOnRecord = (row: StockLevel) => quantityChange(row.qty_on_hand, '0') === '0';
+  const nothingId = `${reasonId}-nothing`;
+  /** One row's Move. `blocked` is the id of the visible reason it can't be used, if there is one. */
+  const moveButton = (row: StockLevel, marker: Marker, warehouseCode: string | null, name: string, blocked: string | undefined) => (
+    <Button
+      size="sm"
+      aria-label={name}
+      loading={rereading || busy}
+      unavailableReasonId={blocked ?? (nothingOnRecord(row) ? nothingId : undefined)}
+      onClick={(e) =>
+        host?.open(
+          {
+            item: { id: row.inventory_item.id, sku: row.inventory_item.sku, name: row.inventory_item.name },
+            source: { id: row.storage_location.id, code: row.storage_location.code, warehouseId: row.warehouse.id, warehouseCode, warehouseName: row.warehouse.name },
+            marker,
+            figureAtOpen: row.qty_on_hand,
+            unit: props.scope === 'item' ? (props.item?.unit ?? null) : null,
+            canReadItem: props.scope === 'location' && props.canOpenItem,
+            figuresKnown: props.scope === 'item',
+          },
+          e.currentTarget,
+        )
+      }
+    >
+      {STOCK_MOVE.move}
+    </Button>
+  );
+  /** One sentence per table for the rows with none on record (UX §1). */
+  const nothingNote = (rows: readonly StockLevel[]) =>
+    canMove && rows.some(nothingOnRecord) ? (
+      <p id={nothingId} className={styles.hint}>
+        {STOCK_MOVE.nothingHere}
+      </p>
+    ) : null;
+  const actions = props.canCount || canMove;
   const statusRegions = (
     <>
       <LiveRegion message={region.message} visuallyHidden />
@@ -432,6 +506,18 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         {outcome.before}
         {outcome.figure === null ? null : outcome.unit === null ? outcome.figure : <SpokenQuantity served={outcome.figure} unit={outcome.unit} />}
         {outcome.after}
+        {outcome.unreachable === true ? (
+          <>
+            {' '}
+            {STOCK_COUNT.mayBeOutOfDate}{' '}
+            <Button size="sm" loading={rereading} onClick={() => {
+              setOutcome({ ...outcome, unreachable: false });
+              reread();
+            }}>
+              {STOCK_COUNT.refreshFigures}
+            </Button>
+          </>
+        ) : null}
       </p>
     ) : null;
   const countDialog =
@@ -510,6 +596,8 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     const marker = markers[0]!;
     // One sentence for the whole table, the warehouse's first, as the server answers.
     const blockedHere = !props.canCount ? null : marker.warehouseArchived ? STOCK_COUNT.archivedWarehouse(warehouse.name) : marker.locationArchived ? STOCK_COUNT.archivedLocation(location.code) : null;
+    const moveBlockedHere = !canMove ? null : marker.warehouseArchived ? STOCK_MOVE.archivedWarehouse(warehouse.name) : marker.locationArchived ? STOCK_MOVE.archivedLocation(location.code) : null;
+    const moveReasonId = `${reasonId}-move`;
     const rows = [...props.rows].sort((a, b) => byCodeUnits(a.inventory_item.sku, b.inventory_item.sku) || byCodeUnits(a.id, b.id));
     return (
       <section className={listStyles.page}>
@@ -537,6 +625,13 @@ export function StockLevelsView(props: StockLevelsViewProps) {
           <p id={reasonId} className={styles.hint}>
             {blockedHere}
           </p>
+        ) : null}
+        {moveBlockedHere !== null && rows.length > 0 ? (
+          <p id={moveReasonId} className={styles.hint}>
+            {moveBlockedHere}
+          </p>
+        ) : moveBlockedHere === null && rows.length > 0 ? (
+          nothingNote(rows)
         ) : null}
         {outcomeLine}
         {/* Stock ST-3b: an archived location or warehouse offers no count; with no rows its reason stands in the entry's place. */}
@@ -569,7 +664,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                 <th scope="col" aria-describedby={hintId}>
                   {STOCK_LEVELS.onHandInItemUnit}
                 </th>
-                {props.canCount ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
+                {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -579,8 +674,11 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                   <tr key={r.id}>
                     <td data-label={STOCK_LEVELS.item}>{props.canOpenItem ? <Link href={`/items/${r.inventory_item.id}`}>{text}</Link> : text}</td>
                     <td data-label={STOCK_LEVELS.onHandInItemUnit}>{onHandOf(r)}</td>
-                    {props.canCount ? (
-                      <td data-label={STOCK_COUNT.actions}>{countButton(r, marker, warehouse.code, STOCK_COUNT.countNameItem(r.inventory_item.sku, r.inventory_item.name), blockedHere !== null ? reasonId : undefined)}</td>
+                    {actions ? (
+                      <td data-label={STOCK_COUNT.actions}>
+                        {props.canCount ? countButton(r, marker, warehouse.code, STOCK_COUNT.countNameItem(r.inventory_item.sku, r.inventory_item.name), blockedHere !== null ? reasonId : undefined) : null}
+                        {canMove ? moveButton(r, marker, warehouse.code, STOCK_MOVE.moveNameItem(r.inventory_item.sku, r.inventory_item.name), moveBlockedHere !== null ? moveReasonId : undefined) : null}
+                      </td>
                     ) : null}
                   </tr>
                 );
@@ -599,6 +697,8 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const shown = props.rows.map((r, n) => ({ row: r.row, marker: markers[n]!, code: fresh !== null ? (fresh.codes[n] ?? null) : r.warehouseCode }));
   shown.sort((a, b) => byCodeUnits(a.row.storage_location.code, b.row.storage_location.code) || byCodeUnits(a.code ?? '', b.code ?? '') || byCodeUnits(a.row.id, b.row.id));
   const itemBlocked = props.canCount && item !== null && item.archived ? STOCK_COUNT.archivedItem(item.sku) : null;
+  const itemMoveBlocked = canMove && item !== null && item.archived ? STOCK_MOVE.archivedItem(item.sku) : null;
+  const itemMoveReasonId = `${reasonId}-move`;
   const onHandHeading = item !== null ? STOCK_LEVELS.onHand : STOCK_LEVELS.onHandInItemUnit;
   return (
     <section className={listStyles.page}>
@@ -619,6 +719,13 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         <p id={reasonId} className={styles.hint}>
           {itemBlocked}
         </p>
+      ) : null}
+      {itemMoveBlocked !== null && shown.length > 0 ? (
+        <p id={itemMoveReasonId} className={styles.hint}>
+          {itemMoveBlocked}
+        </p>
+      ) : itemMoveBlocked === null ? (
+        nothingNote(shown.map((x) => x.row))
       ) : null}
       {outcomeLine}
       {/* Stock ST-3b: not offered when neither the item nor any row gives its SKU, nor for an archived item, whose reason shows (with no rows, in the entry's place). */}
@@ -648,11 +755,13 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                 {onHandHeading}
               </th>
               {item !== null ? <th scope="col">{STOCK_LEVELS.unit}</th> : null}
-              {props.canCount ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
+              {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
             </tr>
           </thead>
           <tbody>
             {shown.map(({ row, marker, code }) => {
+              const moveBlockedRow = !canMove || itemMoveBlocked !== null ? null : marker.warehouseArchived ? STOCK_MOVE.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_MOVE.archivedLocation(row.storage_location.code) : null;
+              const moveRowReasonId = `${reasonId}-move-${row.id}`;
               const blockedRow = !props.canCount || itemBlocked !== null ? null : marker.warehouseArchived ? STOCK_COUNT.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_COUNT.archivedLocation(row.storage_location.code) : null;
               const rowReasonId = `${reasonId}-${row.id}`;
               return (
@@ -667,12 +776,18 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                   </td>
                   <td data-label={onHandHeading}>{onHandOf(row)}</td>
                   {item !== null ? <td data-label={STOCK_LEVELS.unit}>{item.unit}</td> : null}
-                  {props.canCount ? (
+                  {actions ? (
                     <td data-label={STOCK_COUNT.actions}>
-                      {countButton(row, marker, code, STOCK_COUNT.countNameLocation(row.storage_location.code, code, row.warehouse.name), itemBlocked !== null ? reasonId : blockedRow !== null ? rowReasonId : undefined)}
+                      {props.canCount ? countButton(row, marker, code, STOCK_COUNT.countNameLocation(row.storage_location.code, code, row.warehouse.name), itemBlocked !== null ? reasonId : blockedRow !== null ? rowReasonId : undefined) : null}
                       {blockedRow !== null ? (
                         <span id={rowReasonId} className={styles.reason}>
                           {blockedRow}
+                        </span>
+                      ) : null}
+                      {canMove ? moveButton(row, marker, code, STOCK_MOVE.moveNameLocation(row.storage_location.code, code, row.warehouse.name), itemMoveBlocked !== null ? itemMoveReasonId : moveBlockedRow !== null ? moveRowReasonId : undefined) : null}
+                      {moveBlockedRow !== null ? (
+                        <span id={moveRowReasonId} className={styles.reason}>
+                          {moveBlockedRow}
                         </span>
                       ) : null}
                     </td>

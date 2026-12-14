@@ -527,11 +527,11 @@ describe('Count — refused', () => {
 const UNSURE = "We can't tell whether your count of WIDGET-1 in A-01 was recorded. Check its figure before you count it again.";
 describe('Count — no answer', () => {
   it.each([
-    ['no connection', () => 'lost' as const, "We couldn't reach the server."],
-    ['a 5xx', () => json(500, {}), 'Something went wrong on our side.'],
-    ['a 201 that isn’t a recorded count', () => json(201, {}), 'Something went wrong on our side.'],
-    ['a 404', () => problem(404, 'not-found'), 'Something went wrong on our side.'],
-  ])('%s: the form stays; closing it says it can’t tell, once, and reads the page once; the reopened form keeps the key', async (_name, answer, heading) => {
+    ['no connection', () => 'lost' as const, "We couldn't reach the server.", true],
+    ['a 5xx', () => json(500, {}), 'Something went wrong on our side.', false],
+    ['a 201 that isn’t a recorded count', () => json(201, {}), 'Something went wrong on our side.', false],
+    ['a 404', () => problem(404, 'not-found'), 'Something went wrong on our side.', false],
+  ])('%s: the form stays; closing it says it can’t tell, once; it reads the page once, except with no connection (item 13: Refresh figures does); the reopened form keeps the key', async (_name, answer, heading, unreachable) => {
     const { sent } = server([answer(), conflict()]);
     show();
     const region = textsOf(status());
@@ -544,10 +544,16 @@ describe('Count — no answer', () => {
     expect(nav.refresh).not.toHaveBeenCalled();
     await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     await gone();
-    expect(outcome()!.textContent).toBe(UNSURE);
-    await waitFor(() => expect(region.texts.filter((t) => t !== '')).toEqual([UNSURE]));
+    const said = unreachable ? `${UNSURE} ${STOCK_COUNT.mayBeOutOfDate}` : UNSURE;
+    expect(outcome()!.textContent).toBe(unreachable ? `${said} ${STOCK_COUNT.refreshFigures}` : said);
+    await waitFor(() => expect(region.texts.filter((t) => t !== '')).toEqual([said]));
     region.stop();
     expect(document.body.textContent).not.toContain('Count recorded');
+    if (unreachable) {
+      // M-T32's count twin (final RED item 13): no read on close after no connection; Refresh figures reads the page.
+      expect(nav.refresh).not.toHaveBeenCalled();
+      await u.click(screen.getByRole('button', { name: STOCK_COUNT.refreshFigures }));
+    }
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     await open(u);
     await record(u, '9');
@@ -792,6 +798,6 @@ describe('Count — the form on its own', () => {
     await record(u, '8');
     expect(await within(dialog()).findByText("We couldn't reach the server.")).toHaveFocus();
     await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
-    expect(onClose).toHaveBeenCalledWith({ kind: 'closed', unsure: true, reread: true, lostAccess: false });
+    expect(onClose).toHaveBeenCalledWith({ kind: 'closed', unsure: true, reread: true, lostAccess: false, unreachable: true });
   });
 });
