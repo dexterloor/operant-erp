@@ -381,7 +381,8 @@ function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refresh
       return;
     }
     if (!now.resaid) {
-      announce([countSpoken(now), now.unreachable ? STOCK_COUNT.mayBeOutOfDate : null, rowsReadId === null ? STOCK_COUNT.listStale : null].filter((x) => x !== null).join(' '));
+      // Commit RED (ST-3c-2) M-1: "may be out of date" only while no newer read happened since the count was recorded.
+      announce([countSpoken(now), now.unreachable && rowsReadId === now.rowsReadIdAtRecord ? STOCK_COUNT.mayBeOutOfDate : null, rowsReadId === null ? STOCK_COUNT.listStale : null].filter((x) => x !== null).join(' '));
       store.writeLast({ ...now, resaid: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -447,14 +448,16 @@ function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refresh
   } else if (lineShown && last !== null && last.kind === 'count' && countHere) {
     const stale = rowsReadId === null;
     const said = countSentence(last);
+    // M-1: the page hasn't been read since the press that couldn't reach the server.
+    const outOfDate = last.unreachable && rowsReadId === last.rowsReadIdAtRecord;
     line = (
       <p className={styles.notice} data-count-outcome="">
         {said.before}
         {said.figure === null ? null : said.unit === null ? said.figure : <SpokenQuantity served={said.figure} unit={said.unit} />}
         {said.after}
-        {last.unreachable ? ` ${STOCK_COUNT.mayBeOutOfDate}` : null}
+        {outOfDate ? ` ${STOCK_COUNT.mayBeOutOfDate}` : null}
         {stale ? ` ${STOCK_COUNT.listStale}` : null}
-        {stale || last.unreachable ? (
+        {stale || outOfDate ? (
           <>
             {' '}
             <Button size="sm" loading={refreshing} onClick={refresh}>

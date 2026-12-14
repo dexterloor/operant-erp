@@ -535,6 +535,66 @@ describe('Count — item 13 (ST3-R1): its outcome reaches the tab before any rea
   });
 });
 
+describe('Count — "may be out of date" only until the page is read again (ST-3c-2 commit RED M-1)', () => {
+  const UNSURE = "We can't tell whether your count of WIDGET-1 in A-01 was recorded. Check its figure before you count it again.";
+  const record = (rowsReadIdAtRecord: string) =>
+    pendingMoves(VIEWER).writeLast({
+      v: 1, kind: 'count', outcome: 'unsure', sku: 'WIDGET-1', locationCode: 'A-01', counted: null, was: null, change: null, unit: 'BOX',
+      unreachable: true, rowsReadIdAtRecord, resaid: false,
+    });
+  const failed = <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.loadFailed} unreachable={false} />;
+
+  it('the host, on the render the count was recorded on: said with "may be out of date" and Refresh figures', async () => {
+    record(R1);
+    show(host({ rowsReadId: R1 }), failed);
+    await waitFor(() => expect(moveRegion().textContent).toBe(`${UNSURE} ${STOCK_COUNT.mayBeOutOfDate}`));
+    expect(document.querySelector('[data-count-outcome]')!.textContent).toBe(`${UNSURE} ${STOCK_COUNT.mayBeOutOfDate} ${STOCK_COUNT.refreshFigures}`);
+  });
+
+  it('the host, remounted on a newer read: neither the line nor the announcement says it, and no Refresh figures', async () => {
+    record(R1);
+    show(host({ rowsReadId: R2 }), failed);
+    await waitFor(() => expect(moveRegion().textContent).toBe(UNSURE));
+    const line = document.querySelector<HTMLElement>('[data-count-outcome]')!;
+    expect(line.textContent).toBe(UNSURE);
+    expect(within(line).queryByRole('button', { name: STOCK_COUNT.refreshFigures })).toBeNull();
+  });
+
+  it('the view, after a press with no connection: said until new rows arrive, then not', async () => {
+    server(['lost']);
+    const r = show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Count in A-01, WH-1 — Main' }));
+    await u.type(within(dialog()).getByRole('textbox', { name: 'Counted quantity' }), '8');
+    await u.type(within(dialog()).getByRole('textbox', { name: 'Why does the count differ?' }), 'Found some');
+    await u.click(within(dialog()).getByRole('button', { name: 'Record count' }));
+    await within(dialog()).findByText("We couldn't reach the server.");
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await gone();
+    const line = () => document.querySelector<HTMLElement>('[data-count-outcome]')!;
+    expect(line().textContent).toBe(`${UNSURE} ${STOCK_COUNT.mayBeOutOfDate} ${STOCK_COUNT.refreshFigures}`);
+    const fresh = [level(1, { qty_on_hand: '8.000000' }), B2];
+    r.again(host({ rowsReadId: R2, figures: figuresOf(fresh) }), view(itemView({ rows: rowsOf(...fresh) })));
+    expect(line().textContent).toBe(UNSURE);
+    expect(within(line()).queryByRole('button', { name: STOCK_COUNT.refreshFigures })).toBeNull();
+  });
+});
+
+describe('Move — every press with no answer is said (ST-3c-2 commit RED M-2)', () => {
+  it('Send again, twice with no answer: after the second, the banner heading holds focus again', async () => {
+    server(['lost', 'lost', 'lost']);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    await waitFor(() => expect(within(dialog()).getByText(STOCK_MOVE.unknownHeading)).toHaveFocus());
+    within(dialog()).getByRole('button', { name: 'Send again' }).focus();
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    await waitFor(() => expect(within(dialog()).getByText(STOCK_MOVE.unknownHeading)).toHaveFocus());
+  });
+});
+
 describe('Move — the host reads the tab only after hydration (no mismatch; roles final RED M-3 F-3)', () => {
   it('a pending move and a last move in the tab: the server render (no window, so an empty store) and the hydrating render agree; the notice and the line appear after', async () => {
     server(['lost']);

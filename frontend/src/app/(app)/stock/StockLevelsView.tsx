@@ -166,6 +166,8 @@ type Choosing = { readonly gen: number; readonly kind: 'item'; readonly load: St
 interface CountOutcome extends CountSentence {
   /** Item 13: the last press couldn't reach the server, so the page wasn't read again. */
   readonly unreachable?: boolean;
+  /** Commit RED (ST-3c-2) M-1: the rows on screen when it was said; "may be out of date" holds only while they are. */
+  readonly forRows?: unknown;
 }
 
 /**
@@ -417,7 +419,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     if (facts !== null && host !== null) host.recordCount({ ...facts, unreachable }, viewId);
     flushSync(() => {
       setTarget(null);
-      setOutcome(said === null ? null : { ...said, unreachable });
+      setOutcome(said === null ? null : { ...said, unreachable, forRows: rowsRef.current });
       // After an earlier press got no answer the row may hold another figure by now, so only the next read says what it is.
       if (closed.kind === 'recorded' && !closed.afterUnanswered && counted.rowId !== null) setPatch({ forRows: rowsRef.current, rowId: counted.rowId, figure: renderEnteredQuantity(closed.counted) });
     });
@@ -506,7 +508,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         {outcome.before}
         {outcome.figure === null ? null : outcome.unit === null ? outcome.figure : <SpokenQuantity served={outcome.figure} unit={outcome.unit} />}
         {outcome.after}
-        {outcome.unreachable === true ? (
+        {outcome.unreachable === true && outcome.forRows === props.rows ? (
           <>
             {' '}
             {STOCK_COUNT.mayBeOutOfDate}{' '}

@@ -98,7 +98,8 @@ type Mode =
   /** The form. `ended`: nothing here can pass (entries readable). `conflict`: an earlier attempt was recorded. */
   | { readonly kind: 'form'; readonly destination: MoveDestination; readonly ended: boolean; readonly conflict: boolean; readonly submitOffered: boolean; readonly changeOffered: boolean }
   /** No answer: `cause` as this document saw it (null after a reload). */
-  | { readonly kind: 'unknown'; readonly cause: 'unreachable' | 'server-error' | null }
+  /** `gen`: one per press with no answer, so the state's banner takes focus and is said again each time (commit RED M-2). */
+  | { readonly kind: 'unknown'; readonly cause: 'unreachable' | 'server-error' | null; readonly gen: number }
   /** Opened on an answered entry with no live refusal. */
   | { readonly kind: 'answered' };
 
@@ -123,7 +124,7 @@ export function MoveDialog(props: MoveDialogProps) {
   const opening = move.pending();
   const startMode = (): Mode => {
     if (opening === null || opening.sends.length === 0 || opening.state === 'idle' || opening.state === 'dropped') return { kind: 'choose', initial: source.warehouseId === null ? null : { warehouseId: source.warehouseId, locationId: null } };
-    if (opening.state === 'unanswered') return { kind: 'unknown', cause: null };
+    if (opening.state === 'unanswered') return { kind: 'unknown', cause: null, gen: 0 };
     return { kind: 'answered' };
   };
   const [mode, setMode] = useState<Mode>(startMode);
@@ -254,7 +255,8 @@ export function MoveDialog(props: MoveDialogProps) {
       case 'unreachable':
       case 'server-error':
         setNotice(null);
-        setMode({ kind: 'unknown', cause: r.kind });
+        gen.current += 1;
+        setMode({ kind: 'unknown', cause: r.kind, gen: gen.current });
         return;
       case 'session-ended':
         // The sign-in notice takes over.
@@ -481,7 +483,7 @@ export function MoveDialog(props: MoveDialogProps) {
         fallbackFocusRef={props.fallbackFocusRef}
         busy={busy}
         refusal={{
-          id: `${mode.kind}-${sends.length}`,
+          id: mode.kind === 'unknown' ? `unknown-${mode.gen}` : `answered-${sends.length}`,
           headingRef: bannerRef,
           content: (
             <Banner tone="warning" live={mode.kind === 'unknown' ? 'alert' : 'none'} heading={heading} ref={bannerRef}>
