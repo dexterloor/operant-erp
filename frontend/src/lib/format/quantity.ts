@@ -76,3 +76,24 @@ export function quantityChange(from: string, to: string): string | null {
   }
   return renderEnteredQuantity(`${after < before ? '-' : ''}${difference.slice(0, 13)}.${difference.slice(13)}`);
 }
+
+/**
+ * The sum of two figures of at least zero, as a decimal string (stock ST-3c: what a move's destination would then hold),
+ * rendered as typed figures are; null when either is not a plain figure of at least zero, or the sum needs more than 13
+ * digits before the point (no quantity can hold it, and the server decides). Added digit by digit on the strings, as
+ * `quantityChange` subtracts. It previews a move; the figure that results is the server's.
+ */
+export function quantitySum(a: string, b: string): string | null {
+  const left = digitsOf(a);
+  const right = digitsOf(b);
+  if (left === null || right === null) return null;
+  let carry = 0;
+  let sum = '';
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    const digit = DIGITS.indexOf(left.charAt(i)) + DIGITS.indexOf(right.charAt(i)) + carry;
+    carry = digit >= 10 ? 1 : 0;
+    sum = DIGITS.charAt(digit % 10) + sum;
+  }
+  if (carry === 1) return null;
+  return renderEnteredQuantity(`${sum.slice(0, 13)}.${sum.slice(13)}`);
+}

@@ -216,6 +216,8 @@ export const ACTION_DEADLINES_MS = {
   creditNoteIssue: 30_000,
   /** Record count (stock ST-3a-1): the request alone; the page reads its rows again after the form closes. */
   stockCount: 30_000,
+  /** Move (stock ST-3c-1): the request alone; the page reads its rows again after the dialog closes. */
+  stockMove: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

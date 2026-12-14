@@ -1,0 +1,115 @@
+// Stock ST-3c (stock-st3c-design.md Revision 1 §2.2): a small per-tab key-value store. It keeps a value for the life of the
+// browser tab (it survives a reload and a page that changes under it) and never beyond: another tab, a closed tab or a new
+// browser session sees nothing. It is backed by the tab's sessionStorage, with an in-memory fallback for a browser that
+// refuses storage (the BffProvider.tsx pattern); the fallback lasts only for this document, and `persistent()` says which
+// one is in use so a screen can warn against a reload. Every key starts `erp.tab.`, so a sign-out can clear them all.
+//
+// It holds only what a caller puts in it. Today that is the one caller `lib/stock/pendingMoves.ts`: a person's own pending
+// stock moves and the last stock outcome, never a row read from the server.
+
+export const TAB_PREFIX = 'erp.tab.';
+
+export interface TabStore {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+  /** Every key held under the prefix, in no particular order. */
+  keys(prefix: string): string[];
+  /** True when values survive a reload of this tab; false when only the in-memory fallback holds them. */
+  persistent(): boolean;
+}
+
+/** The fallback for a browser that refuses storage: this document only. */
+const memory: Map<string, string> = new Map();
+
+function storage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function attempt<T>(f: () => T, fallback: T): T {
+  try {
+    return f();
+  } catch {
+    return fallback;
+  }
+}
+
+const PROBE = `${TAB_PREFIX}probe`;
+
+/** The tab's store. Only keys under `erp.tab.` are accepted. */
+export function tabStore(): TabStore {
+  const own = (key: string) => {
+    if (!key.startsWith(TAB_PREFIX)) throw new Error(`${key} is not a tab-store key.`);
+  };
+  return {
+    get(key) {
+      own(key);
+      const s = storage();
+      const stored = s === null ? null : attempt(() => s.getItem(key), null);
+      return stored ?? memory.get(key) ?? null;
+    },
+    set(key, value) {
+      own(key);
+      const s = storage();
+      const stored =
+        s !== null &&
+        attempt(() => {
+          s.setItem(key, value);
+          return true;
+        }, false);
+      // The memory copy is the fallback only: a value storage holds is never kept twice, so the two cannot disagree.
+      if (stored) memory.delete(key);
+      else memory.set(key, value);
+    },
+    remove(key) {
+      own(key);
+      memory.delete(key);
+      const s = storage();
+      if (s !== null) attempt(() => s.removeItem(key), undefined);
+    },
+    keys(prefix) {
+      own(prefix);
+      const found = new Set([...memory.keys()].filter((k) => k.startsWith(prefix)));
+      const s = storage();
+      if (s !== null) {
+        const n = attempt(() => s.length, 0);
+        for (let i = 0; i < n; i += 1) {
+          const k = attempt(() => s.key(i), null);
+          if (k !== null && k.startsWith(prefix)) found.add(k);
+        }
+      }
+      return [...found];
+    },
+    persistent() {
+      const s = storage();
+      if (s === null) return false;
+      return attempt(() => {
+        s.setItem(PROBE, '1');
+        const back = s.getItem(PROBE);
+        s.removeItem(PROBE);
+        return back === '1';
+      }, false);
+    },
+  };
+}
+
+/**
+ * Removes every `erp.tab.` value of this tab, everyone's (an explicit sign-out in this tab, AppShell). A sign-out in another
+ * tab, or a session that ends, clears nothing here.
+ */
+export function clearTabStores(): void {
+  for (const k of [...memory.keys()]) if (k.startsWith(TAB_PREFIX)) memory.delete(k);
+  const s = storage();
+  if (s === null) return;
+  const all: string[] = [];
+  const n = attempt(() => s.length, 0);
+  for (let i = 0; i < n; i += 1) {
+    const k = attempt(() => s.key(i), null);
+    if (k !== null && k.startsWith(TAB_PREFIX)) all.push(k);
+  }
+  for (const k of all) attempt(() => s.removeItem(k), undefined);
+}

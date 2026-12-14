@@ -99,3 +99,28 @@ export const STOCK_COUNT_REFUSAL = {
   warehouseArchived: 'warehouse.is_archived',
   locationArchived: 'storage_location.is_archived',
 } as const;
+
+/**
+ * Move's body (`CreateStockTransferInput.php`, stock ST-3c): one item from one location to another, in one quantity.
+ * `quantity` is the typed decimal string, never a number. `note` is optional; absent, null and blank are one value.
+ */
+export interface CreateStockTransferInput {
+  inventory_item_id: string;
+  source_storage_location_id: string;
+  destination_storage_location_id: string;
+  quantity: string;
+  note: string | null;
+}
+
+/**
+ * The rules a move is refused with (`StockTransferrer.php`), chosen by rule, never by the served text. The archived rules
+ * name the side only in words, so the code never tells the source from the destination.
+ */
+export const STOCK_MOVE_REFUSAL = {
+  itemArchived: 'inventory_item.is_archived',
+  warehouseArchived: 'warehouse.is_archived',
+  locationArchived: 'storage_location.is_archived',
+  releaseNeedsOwner: 'stock_level.release_needs_owner',
+  shortage: 'stock_level.on_hand_covers_the_transfer',
+  overflow: 'stock_level.on_hand_fits',
+} as const;

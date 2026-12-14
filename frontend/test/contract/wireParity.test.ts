@@ -11,7 +11,7 @@ import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInpu
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
 import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
-import type { CreateStockAdjustmentInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
+import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 
 // C-1 (b3b §14): every hand-written wire type in lib/api has exactly the served property names. The literal is a
@@ -141,6 +141,7 @@ const MIRRORED: Record<string, string[]> = {
   'StockMovement.storage_location': keysOf<StockMovementLocationReference>()({ id: true, code: true }),
   // Stock ST-3a-1: Record count's body.
   'StockMovement.CreateStockAdjustmentInput': keysOf<CreateStockAdjustmentInput>()({ inventory_item_id: true, storage_location_id: true, counted_quantity: true, version: true, note: true }),
+  'StockMovement.CreateStockTransferInput': keysOf<CreateStockTransferInput>()({ inventory_item_id: true, source_storage_location_id: true, destination_storage_location_id: true, quantity: true, note: true }),
   // Stock ST-2 (stock-st2-plan.md §7.6): the stock-on-hand row (served inline in its collection) and its three references.
   StockLevel: keysOf<StockLevel>()({ id: true, inventory_item: true, storage_location: true, warehouse: true, qty_on_hand: true, version: true }),
   'StockLevel.inventory_item': keysOf<StockLevelItemReference>()({ id: true, sku: true, name: true }),

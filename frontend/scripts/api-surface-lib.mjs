@@ -98,6 +98,8 @@ const MIRRORED = {
   'StockMovement.storage_location': ['StockMovement', 'properties', 'storage_location'],
   // Stock ST-3a-1: Record count's body.
   'StockMovement.CreateStockAdjustmentInput': ['StockMovement.CreateStockAdjustmentInput'],
+  // Stock ST-3c-1: Move's body.
+  'StockMovement.CreateStockTransferInput': ['StockMovement.CreateStockTransferInput'],
   // Stock ST-2: the stock-on-hand row is served inline in its collection (no top-level schema of its own).
   StockLevel: ['StockLevelCollection', 'properties', 'items', 'items'],
   'StockLevel.inventory_item': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
