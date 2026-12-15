@@ -5,17 +5,17 @@ import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import type { RedeemResetAction, RedeemResetResult } from '@/lib/auth/results';
 
 // Copy typed here from docs/design/ux-copy-frontend.md §1.4, independently of src/copy.
-const REFUSED_BODY = 'Each link works once, for 30 minutes, and setting a new password ends any others. Ask for a new link to try again.';
+const REFUSED_BODY = 'Each link works once, for a limited time, and setting a password ends any other links. Ask for a new link to try again.';
 const REFUSED_BODY_2 = "If a new link doesn't arrive, ask the person who manages your workspace.";
-const DONE_BODY = "You've been signed out everywhere, including other tabs and devices. Sign in with your new password.";
+const DONE_BODY = "You're signed out everywhere, including other tabs and devices. Sign in with your new password.";
 const NEVER_SENT_CLAIM = /emailed|email sent|we've sent|we have sent|check your inbox|sent you/i;
 /** CONFIRMED (ux-confirm-followup.md §3; first proposed as b3b-followup C-6), typed here independently of src/copy. */
-const INTERRUPTED_BODY = "We can't tell whether your new password was set. Try signing in with it. If that doesn't work, press Set password again, or ask for a new link.";
+const INTERRUPTED_BODY = "We can't tell whether your password was set. Try signing in with it. If that doesn't work, press Set password again, or ask for a new link.";
 /** The 429 lines (confirm-pass-2026-10-30-final-red.md Spar round 2, amendment 1), typed here independently of src/copy. */
 const RATE_LIMITED_NOTHING_CHANGED = 'Too many attempts.Try again in a few minutes.Nothing was changed.';
-const RATE_LIMITED_EARLIER_TRY = 'Too many attempts.Try again in a few minutes.An earlier try may already have set your new password: try signing in with it.';
+const RATE_LIMITED_EARLIER_TRY = 'Too many attempts.Try again in a few minutes.An earlier try may already have set your password: try signing in with it.';
 /** B4 (b4-doubt-ux.md Revision 1 + RED round-1 amendments): the earlier-try sentence, typed here independently of src/copy. */
-const EARLIER_TRY = 'An earlier try may already have set your new password: try signing in with it.';
+const EARLIER_TRY = 'An earlier try may already have set your password: try signing in with it.';
 const NOT_SENT = 'Something went wrong on our side.Try again in a moment.';
 
 const TOKEN = 'tok_9f8e7d6c5b4a39281706f5e4d3c2b1a0ZZZ';
@@ -183,7 +183,7 @@ describe('ResetPasswordForm — the form and its results', () => {
   it('renders the form word for word', () => {
     openLink();
     renderPage(vi.fn());
-    expect(screen.getByRole('heading', { level: 1, name: 'Set a new password' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Set your password' })).toBeInTheDocument();
     const field = screen.getByLabelText('New password');
     expect(field).toHaveAttribute('autocomplete', 'new-password');
     expect(field).toHaveAttribute('type', 'password');
@@ -234,6 +234,10 @@ describe('ResetPasswordForm — the form and its results', () => {
     expect(screen.getByRole('heading', { level: 1, name: "This link can't be used" })).toHaveFocus();
     expect(screen.getByText(REFUSED_BODY)).toBeInTheDocument();
     expect(screen.getByText(REFUSED_BODY_2)).toBeInTheDocument();
+    // The page serves reset links (30 minutes) and invitation links (72 hours) and cannot tell them apart, so the card
+    // names no duration at all (reset-page-copy-fix-red.md L-2).
+    const card = screen.getByRole('heading', { level: 1, name: "This link can't be used" }).parentElement as HTMLElement;
+    expect(card.textContent).not.toMatch(/\d+\s*(minute|hour)/i);
     expect(screen.getByRole('link', { name: 'Ask for a new link' })).toHaveAttribute('href', '/forgot-password');
     // Never the shell's "session ended" notice.
     expect(document.body.textContent).not.toMatch(/signed out|session/i);
@@ -342,7 +346,7 @@ describe('ResetPasswordForm — the form and its results', () => {
       await submit();
       expect(screen.getByRole('status')).toHaveTextContent(INTERRUPTED_BODY);
       await submit();
-      expect(screen.getByRole('status')).toHaveTextContent(/^Something went wrong on our side\.Try again in a moment\.An earlier try may already have set your new password: try signing in with it\.$/);
+      expect(screen.getByRole('status')).toHaveTextContent(/^Something went wrong on our side\.Try again in a moment\.An earlier try may already have set your password: try signing in with it\.$/);
       expect(document.body.textContent).not.toContain('Nothing was changed.');
       unmount();
     }

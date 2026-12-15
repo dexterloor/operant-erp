@@ -17,7 +17,7 @@ export const REQUEST_RESET = {
   title: 'Reset your password',
   heading: 'Reset your password',
   intro:
-    "Enter the workspace name and email you sign in with. If they belong to an active account, we'll send a link to set a new password.",
+    "Enter the workspace name and email you sign in with. If they belong to an active account, we'll send a link to set your password.",
   workspaceLabel: 'Workspace',
   emailLabel: 'Email',
   submit: 'Send link',
@@ -36,14 +36,14 @@ export const REQUEST_RESET = {
   resultBody:
     "If that email belongs to an active account in that workspace, we'll send it a link. The link works once, for 30 minutes, and we send at most three links for one account in 24 hours.",
   resultBody2:
-    "Your password hasn't changed. If no email arrives in a few minutes, check the workspace name and email, or ask the person who manages your workspace.",
+    "Your sign-in details haven't changed. If no email arrives in a few minutes, check the workspace name and email, or ask the person who manages your workspace.",
   tryDifferent: 'Try different details',
 } as const;
 
 /** §1.4 — `/reset-password`. */
 export const SET_PASSWORD = {
-  title: 'Set a new password',
-  heading: 'Set a new password',
+  title: 'Set your password',
+  heading: 'Set your password',
   passwordLabel: 'New password',
   passwordHint: 'At least 12 characters.',
   show: 'Show password',
@@ -57,16 +57,16 @@ export const SET_PASSWORD = {
    * "Spar round 2", amendment 1), the not-sent banner's second line, and the line under the refusal card's heading
    * (B4, b4-doubt-ux.md Revision 1 §R1-4). One string for the three results; the text is unchanged.
    */
-  earlierTryMaySet: 'An earlier try may already have set your new password: try signing in with it.',
+  earlierTryMaySet: 'An earlier try may already have set your password: try signing in with it.',
   /** 401 — one state for every cause; also shown, without calling the API, when there is no token. */
   refusedHeading: "This link can't be used",
   refusedBody:
-    'Each link works once, for 30 minutes, and setting a new password ends any others. Ask for a new link to try again.',
+    'Each link works once, for a limited time, and setting a password ends any other links. Ask for a new link to try again.',
   refusedBody2: "If a new link doesn't arrive, ask the person who manages your workspace.",
   askForNewLink: 'Ask for a new link',
   /** 200. */
   doneHeading: 'Password set',
-  doneBody: "You've been signed out everywhere, including other tabs and devices. Sign in with your new password.",
+  doneBody: "You're signed out everywhere, including other tabs and devices. Sign in with your new password.",
   signIn: 'Sign in',
   /** Announced politely when Sign in appears (§1.4 "The wait"). */
   signInNow: 'You can sign in now.',
@@ -75,7 +75,7 @@ export const SET_PASSWORD = {
    * BOTH interrupted notices on this page (unreachable, server error), under the unchanged R1-1 headings: a redeem that
    * reached the server may have set the password even though the answer was lost.
    */
-  interruptedBody: "We can't tell whether your new password was set. Try signing in with it. If that doesn't work, press Set password again, or ask for a new link.",
+  interruptedBody: "We can't tell whether your password was set. Try signing in with it. If that doesn't work, press Set password again, or ask for a new link.",
 } as const;
 
 /** §1.5, D2 = yes (owner ruling 2026-10-27, package P-A) — `/account/password`. */

@@ -7,11 +7,11 @@ import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import type { RedeemResetResult, RequestResetResult } from '@/lib/auth/results';
 
 // Copy typed here from docs/design/ux-copy-frontend.md §1.3, independently of src/copy, so a drift in either is caught.
-const INTRO = "Enter the workspace name and email you sign in with. If they belong to an active account, we'll send a link to set a new password.";
+const INTRO = "Enter the workspace name and email you sign in with. If they belong to an active account, we'll send a link to set your password.";
 const RESULT_BODY =
   "If that email belongs to an active account in that workspace, we'll send it a link. The link works once, for 30 minutes, and we send at most three links for one account in 24 hours.";
 const RESULT_BODY_2 =
-  "Your password hasn't changed. If no email arrives in a few minutes, check the workspace name and email, or ask the person who manages your workspace.";
+  "Your sign-in details haven't changed. If no email arrives in a few minutes, check the workspace name and email, or ask the person who manages your workspace.";
 const SHARED_LIMIT = 'This limit is shared with signing in, so it can also come from other people on the same network.';
 /** The R1-1 house headings, typed here (forgot-heading-ux.md §3). */
 const COULD_NOT_REACH = "We couldn't reach the server.";
