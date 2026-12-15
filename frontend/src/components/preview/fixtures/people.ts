@@ -34,7 +34,7 @@ export const PERSON_ACTIVE: User = {
   margin_exposure: false,
 };
 
-/** Deleted while active: Restore's "will be able to sign in again" body. Delete took every role away (§2.1 E1). */
+/** Deleted while active: Restore's "will be able to sign in" body. Delete took every role away (§2.1 E1). */
 export const PERSON_DELETED_ACTIVE: User = {
   id: '00000000-0000-4000-8000-000000000003',
   email: 'person.two@example.com',

@@ -1,5 +1,8 @@
 // Copy for deleting and restoring a person, word for word from docs/design/ux-copy-frontend.md §2.2–§2.3 (UX FINAL,
-// R1 M-3) and R4-1's person strings. Templates are functions; components never concatenate. A server refusal sentence
+// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1) and
+// R4-1's person strings. Templates are functions; components never concatenate. The "Forgot your password?" label is
+// typed here as a literal (a copy module may import only from lib/api/*); PersonLifecycle.test.tsx ties it to
+// FORGOT_LINK.label. A server refusal sentence
 // is NEVER stored here (ST-3, review L-6): the dialogs render the result's `message` as the server sends it.
 // Interrupted, forbidden and no-message texts: docs/design/b4-owed-copy.md Revision 2 (FINAL) > Revision 1 (R1-1, R1-3,
 // R1-5, R1-7). O-1 (R1-10) changes none of the strings used here ("Deleted", "Deleted on", "This person was deleted on
@@ -14,7 +17,9 @@ export const DELETE_PERSON = {
   body1: (name: string) =>
     `${name} will be signed out everywhere and won't be able to sign in. Every role they have will be taken away, and any role proposals for them or made by them will end.`,
   body2:
-    "They'll move to the archived people. If you restore them later, they'll sign in with their old password but get no roles back: someone will have to give them their roles again.",
+    "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.",
+  /** A third paragraph (person-dialog-copy-fix-red.md M-1): true whether or not the person has a password yet. */
+  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`,
   confirm: 'Delete person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was deleted. They're now in the archived people.`,
@@ -25,12 +30,17 @@ export const DELETE_PERSON = {
   afterRestored: (name: string) => `${name} was deleted, and has since been restored.`,
 } as const;
 
-/** §2.3 Restore. Exactly one body is rendered, chosen by the served `is_active` (R1, RED M-3). */
+/**
+ * §2.3 Restore. One branch, chosen by the served `is_active` (R1, RED M-3), never both: `bodyActive` + `bodyNoPassword`
+ * when true, `bodySwitchedOff` alone when false.
+ */
 export const RESTORE_PERSON = {
   action: 'Restore person',
   title: (name: string) => `Restore ${name}?`,
   bodyActive: (name: string) =>
-    `${name} will be able to sign in again, with their old password. No roles come back, so they won't be able to do anything until someone gives them a role.`,
+    `${name} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`,
+  /** Rendered only with `bodyActive` (person-dialog-copy-fix-red.md M-1). */
+  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
   bodySwitchedOff: (name: string) =>
     `${name}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`,
   confirm: 'Restore person',
