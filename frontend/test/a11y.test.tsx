@@ -418,14 +418,14 @@ describe('axe — stock on hand (stock ST-2)', () => {
     const { renderWired } = await import('./wired/harness');
     const { unmount } = renderWired(
       <main>
-        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true, unknown: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" locationChoicePermissions={{ warehouses: 'warehouse.view', locations: 'storage_location.view' }} />
       </main>,
     );
     expect(await run()).toEqual([]);
     unmount();
     renderWired(
       <main>
-        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders canListMovements canCount countPermission="stock_movement.adjust" />
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={{ ...NONE, quarantine: true, warehouseArchived: true }} rows={[ROW]} tenantHasRows canOpenItem canListOrders canListMovements canCount countPermission="stock_movement.adjust" locationChoicePermissions={{ warehouses: 'warehouse.view', locations: 'storage_location.view' }} />
       </main>,
     );
     expect(await run()).toEqual([]);
@@ -439,7 +439,7 @@ describe('axe — stock on hand (stock ST-2)', () => {
     stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/counted_quantity', code: 'negative', message: 'm' }, { pointer: '/note', code: 'blank', message: 'm' }] })]);
     renderWired(
       <main>
-        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" />
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: { ...NONE, quarantine: true }, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount countPermission="stock_movement.adjust" locationChoicePermissions={{ warehouses: 'warehouse.view', locations: 'storage_location.view' }} />
       </main>,
     );
     const u = userEvent.setup();
@@ -461,7 +461,7 @@ describe('axe — stock on hand (stock ST-2)', () => {
     const u = userEvent.setup();
     const { unmount } = renderWired(
       <main>
-        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={NONE} rows={[ROW]} tenantHasRows canOpenItem={false} canListOrders canListMovements canCount canCountNew itemsPermission="inventory_item.view" countPermission="stock_movement.adjust" />
+        <StockLevelsView scope="location" warehouse={{ id: W, code: 'WH-1', name: 'Main' }} location={{ id: L, code: 'Q-01' }} marker={NONE} rows={[ROW]} tenantHasRows canOpenItem={false} canListOrders canListMovements canCount canCountNew itemsPermission="inventory_item.view" countPermission="stock_movement.adjust" locationChoicePermissions={{ warehouses: 'warehouse.view', locations: 'storage_location.view' }} />
       </main>,
     );
     await u.click(screen.getByRole('button', { name: 'Count another item in this location' }));
@@ -475,7 +475,7 @@ describe('axe — stock on hand (stock ST-2)', () => {
     stubFetch([json(200, { items: [{ id: W, code: 'WH-1', name: 'Main', archived_at: null }], next_cursor: null, tenant_has_rows: true })]);
     renderWired(
       <main>
-        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: NONE, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount canCountNew countPermission="stock_movement.adjust" />
+        <StockLevelsView scope="item" itemId={I} item={{ sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }} rows={[{ row: ROW, marker: NONE, warehouseCode: 'WH-1' }]} tenantHasRows canOpenItem canListMovements canListOrders canCount canCountNew countPermission="stock_movement.adjust" locationChoicePermissions={{ warehouses: 'warehouse.view', locations: 'storage_location.view' }} />
       </main>,
     );
     await u.click(screen.getByRole('button', { name: 'Count in another location' }));

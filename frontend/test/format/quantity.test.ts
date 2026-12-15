@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quantityChange, renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
+import { quantityChange, quantitySum, renderEnteredQuantity, renderQuantity, renderSignedQuantity } from '@/lib/format/quantity';
 
 // STATES.md QR-2 (trailing zeros trimmed, a whole number carries no point), QR-4 (zero is `0`, never blank) and QR-1's
 // second implementation (items-ux-copy.md R1-18): `renderQuantity` must agree with `QuantityRendering::render()` on QR-2's
@@ -145,5 +145,26 @@ describe('renderEnteredQuantity — a typed figure, for display only', () => {
   it('renderQuantity still returns a served figure’s zeros as they are; a typed string that is not a figure comes back as typed', () => {
     expect(renderQuantity('007')).toBe('007');
     for (const odd of ['', 'abc', '1,5', '00000000000007']) expect(renderEnteredQuantity(odd)).toBe(odd);
+  });
+});
+
+describe('quantitySum — what a move’s destination would then hold (stock ST-3c-1, M-T22)', () => {
+  it.each([
+    ['3', '2', '5'],
+    ['0.5', '0.5', '1'],
+    ['9.999999', '0.000001', '10'],
+    ['5.000000', '0', '5'],
+    ['0', '0', '0'],
+    ['1234567890123.123456', '0', '1234567890123.123456'],
+    ['9999999999998.5', '1.4', '9999999999999.9'],
+    ['007', '1', '8'],
+  ])('%s + %s = %s, carrying across the point, as strings', (a, b, sum) => {
+    expect(quantitySum(a, b)).toBe(sum);
+  });
+
+  it('null past 13 digits before the point, and for anything that is not a figure of at least zero', () => {
+    expect(quantitySum('9999999999999.999999', '0.000001')).toBeNull();
+    expect(quantitySum('9999999999999', '1')).toBeNull();
+    for (const [a, b] of [['-1', '2'], ['abc', '1'], ['1', ''], ['1,5', '1'], ['1.1234567', '1']]) expect(quantitySum(a!, b!), `${a} ${b}`).toBeNull();
   });
 });

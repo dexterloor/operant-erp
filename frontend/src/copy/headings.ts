@@ -18,6 +18,8 @@ export const NOT_CANCELLED = 'Not cancelled';
 export const NOT_APPROVED = 'Not approved';
 /** GR-2: Record receipt refused (UX B-0 heading rule: Record/Receive → Not recorded; purchase-orders-ux-copy.md :168). */
 export const NOT_RECORDED = 'Not recorded';
+/** Stock ST-3c-2: a refused stock move (stock-st3c-ux-copy.md §0; the heading rule: Move → Not moved). */
+export const NOT_MOVED = 'Not moved';
 /** Sales S-1b: Ship refused (s1b-ux-copy.md key 31; the heading rule: Ship → Not shipped). */
 export const NOT_SHIPPED = 'Not shipped';
 /** Invoices F-2b: Issue invoice refused (f2-ux-copy.md key 86; the heading rule: Issue → Not issued). */

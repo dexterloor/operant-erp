@@ -95,6 +95,7 @@ const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
 const { StockLocationStep, StockWarehouseStep } = await import('@/app/(app)/stock/StockPicker');
 const { LocationLinks } = await import('@/app/(app)/stock/LocationLinks');
 const { StockDenied, StockFailed, StockUnknownItem, StockUnknownLocation, StockUnknownWarehouse, StockWithheld } = await import('@/app/(app)/stock/StockStates');
+const { StockMoveHost } = await import('@/app/(app)/stock/StockMoveHost');
 const { STOCK_LEVELS, STOCK_SCOPE } = await import('@/copy/stock');
 
 const OPERATOR = ['stock_level.view', 'storage_location.view', 'warehouse.view', 'inventory_item.view']; // V-1 (+ the item read)
@@ -119,11 +120,17 @@ beforeEach(() => {
 });
 
 type Q = Record<string, string | string[] | undefined>;
-const page = async (codes: string[], query: Q = {}) => {
+/** The page's answer as returned: for a viewer who may count or move, the Move host around the branch (Stock ST-3c-2). */
+const pageRaw = async (codes: string[], query: Q = {}) => {
   v.codes = codes;
   const el = await Page({ searchParams: Promise.resolve(query) });
   expect(isValidElement(el)).toBe(true);
   return el as ReactElement<Record<string, unknown>>;
+};
+/** The branch the page chose, inside the host when there is one. */
+const page = async (codes: string[], query: Q = {}) => {
+  const el = await pageRaw(codes, query);
+  return (el.type === StockMoveHost ? el.props.children : el) as ReactElement<Record<string, unknown>>;
 };
 const title = async (codes: string[], query: Q = {}) => {
   v.codes = codes;
@@ -432,5 +439,34 @@ describe('/stock — (iv) the rest of the check order, the item read and the pic
     v.locations = {};
     v.warehouses = { false: 'forbidden' };
     expect((await page(OPERATOR)).props.missing).toEqual(['warehouse.view']);
+  });
+});
+
+describe('/stock — Stock ST-3c-2: Move is decided on the server and its host wraps the branch (M-T19, final RED L-2)', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('no host and no Move without the code; with it, the host gets the gate as a boolean and the permission code', async () => {
+    v.stockRows = [ROWS[0]];
+    for (const query of [{ inventory_item_id: I }, LOCATION_Q(LQ)]) {
+      expect((await pageRaw(OPERATOR, query)).type).not.toBe(StockMoveHost);
+      const host = await pageRaw([...OPERATOR, 'stock_movement.adjust'], query);
+      expect(host.type).toBe(StockMoveHost);
+      expect(host.props).toMatchObject({ canMove: true, movePermission: 'stock_movement.adjust', viewerId: 'viewer-id-from-the-server' });
+    }
+  });
+
+  it('a render that read rows mints a fresh render id and hands the host each figure with its marker; any other passes null', async () => {
+    v.stockRows = [ROWS[0]];
+    const first = await pageRaw([...OPERATOR, 'stock_movement.adjust'], { inventory_item_id: I });
+    const second = await pageRaw([...OPERATOR, 'stock_movement.adjust'], { inventory_item_id: I });
+    expect(first.props.rowsReadId).toMatch(UUID);
+    expect(second.props.rowsReadId).not.toBe(first.props.rowsReadId);
+    const rows = (first.props.children as ReactElement<{ rows: { row: { storage_location: { id: string }; qty_on_hand: string }; marker: unknown }[] }>).props.rows;
+    const figures = first.props.figures as Record<string, { qty: string; marker: unknown }>;
+    expect(Object.keys(figures)).toEqual(rows.map((r) => `${I}:${r.row.storage_location.id}`));
+    for (const r of rows) expect(figures[`${I}:${r.row.storage_location.id}`]).toEqual({ qty: r.row.qty_on_hand, marker: r.marker });
+    v.stock = 'server-error';
+    const failed = await pageRaw([...OPERATOR, 'stock_movement.adjust'], { inventory_item_id: I });
+    expect([failed.type, (failed.props.children as ReactElement).type, failed.props.rowsReadId, failed.props.figures]).toEqual([StockMoveHost, StockFailed, null, {}]);
   });
 });

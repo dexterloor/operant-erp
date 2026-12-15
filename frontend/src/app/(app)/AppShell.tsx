@@ -10,6 +10,7 @@ import { SHELL } from '@/copy/shell';
 import { useThemePreference } from '@/components/theme/useThemePreference';
 import { assignLocation } from '@/lib/auth/results';
 import { signOut } from '@/lib/bff/authCalls';
+import { clearTabStores } from '@/lib/bff/tabStore';
 
 const reloadDocument = () => window.location.reload();
 
@@ -42,7 +43,12 @@ export function AppShell({ viewer, workspaceSignInName, children, reload = reloa
   const failureHeading = useRef<HTMLParagraphElement>(null);
   const leave = async () => {
     const r = await signOut();
-    if (r.kind === 'signed-out') assignLocation(r.redirect);
+    if (r.kind === 'signed-out') {
+      // Stock ST-3c (Revision 1 §2.2): an explicit sign-out removes what this tab kept (pending stock moves), everyone's.
+      // A sign-out that failed leaves the person signed in, so their pending moves stay.
+      clearTabStores();
+      assignLocation(r.redirect);
+    }
     else setSignOutFailure((cur) => ({ n: (cur?.n ?? 0) + 1, cause: r.kind }));
   };
   const failureCount = signOutFailure?.n ?? 0;

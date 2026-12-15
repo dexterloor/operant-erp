@@ -36,7 +36,8 @@ const dialog = () => screen.getByRole('dialog');
 /** `TransactionContention::MESSAGE` (backend/src/Platform/Http/Problem/TransactionContention.php:32), RED L-4. */
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const W7 = "This warehouse still has 1 open purchase order, so it can't be deleted while it has any. Drafts count as open.";
-const L8 = "This location still holds stock, so it can't be deleted until no stock is left in it.";
+/** `StorageLocationWriter::HOLDS_STOCK` as served since `b506cde` (two sentences; stock-st3-branch-red.md L-4). */
+const L8 = "This location still holds stock, so it can't be deleted until no stock is left in it. If that stock isn't really there, a count can correct the record.";
 
 const showWarehouse = (o: { w?: Warehouse; canDelete?: boolean; canRestore?: boolean } = {}) =>
   renderWired(<WarehousePage initial={o.w ?? MAIN} canEdit={false} canRestore={o.canRestore ?? true} canDelete={o.canDelete ?? true} />);

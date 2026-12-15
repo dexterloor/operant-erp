@@ -104,3 +104,41 @@ describe('AppShell — a sign-out that did not work says so (b3b-followup C-8)',
     expect(screen.getAllByText(SIGN_OUT_FAILED)).toHaveLength(1);
   });
 });
+
+// Stock ST-3c-1 (stock-st3c-design.md Revision 1 §2.2, M-T12c; final RED L-6): an explicit sign-out in this tab removes every
+// `erp.tab.` value (pending stock moves, everyone's) on a `signed-out` answer, before the navigation; a sign-out that failed
+// leaves them, because the person is still signed in. Other values in the tab are never touched.
+describe('AppShell — a sign-out clears this tab’s kept values (stock ST-3c-1)', () => {
+  beforeEach(() => {
+    io.signOut.mockReset();
+    io.assign.mockReset();
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem('erp.tab.stock.move.a.b.c', '{}');
+    window.sessionStorage.setItem('erp.tab.stock.last.a', '{}');
+    window.sessionStorage.setItem('erp.bff.marker', 'kept');
+  });
+
+  it('signed-out: every erp.tab. value is gone before the navigation; other values stay', async () => {
+    let atNavigation: (string | null)[] = [];
+    io.assign.mockImplementation(() => (atNavigation = [window.sessionStorage.getItem('erp.tab.stock.move.a.b.c'), window.sessionStorage.getItem('erp.tab.stock.last.a')]));
+    io.signOut.mockResolvedValue({ kind: 'signed-out', redirect: '/login' });
+    const u = userEvent.setup();
+    show(vi.fn());
+    await signOutFromMenu(u);
+    await waitFor(() => expect(io.assign).toHaveBeenCalledWith('/login'));
+    expect(atNavigation).toEqual([null, null]);
+    expect(window.sessionStorage.getItem('erp.bff.marker')).toBe('kept');
+  });
+
+  for (const kind of ['unreachable', 'server-error'] as const) {
+    it(`${kind}: nothing is cleared`, async () => {
+      io.signOut.mockResolvedValue({ kind });
+      const u = userEvent.setup();
+      show(vi.fn());
+      await signOutFromMenu(u);
+      await screen.findByText(SIGN_OUT_FAILED);
+      expect(window.sessionStorage.getItem('erp.tab.stock.move.a.b.c')).toBe('{}');
+      expect(window.sessionStorage.getItem('erp.tab.stock.last.a')).toBe('{}');
+    });
+  }
+});

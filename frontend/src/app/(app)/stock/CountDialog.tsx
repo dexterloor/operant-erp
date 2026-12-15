@@ -23,9 +23,11 @@ export type CountClosed =
   | { readonly kind: 'matches'; readonly counted: string; readonly afterUnanswered: boolean }
   /**
    * Closed by the person. `unsure`: it can't be told whether a count was recorded. `reread`: what is on the page may be out
-   * of date. `lostAccess`: the permission is gone, so the Count buttons go with the next read.
+   * of date. `lostAccess`: the permission is gone, so the Count buttons go with the next read. `unreachable` (Stock ST-3c-2,
+   * item 13; M-A): the last press couldn't reach the server, so the page is not read again on close (in this Next version a
+   * read with no connection reloads the page); the page offers Refresh figures instead.
    */
-  | { readonly kind: 'closed'; readonly unsure: boolean; readonly reread: boolean; readonly lostAccess: boolean };
+  | { readonly kind: 'closed'; readonly unsure: boolean; readonly reread: boolean; readonly lostAccess: boolean; readonly unreachable: boolean };
 
 export interface CountDialogProps {
   item: { readonly sku: string; readonly name: string };
@@ -107,7 +109,7 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
   const previewId = useId();
   // One request at a time, held outside the render so a second press in the same moment sees it.
   const sending = useRef(false);
-  const closing = useRef({ unsure: false, reread: false, lostAccess: false });
+  const closing = useRef({ unsure: false, reread: false, lostAccess: false, unreachable: false });
   const gen = useRef(0);
   // Focus moves only after the commit that renders the field (and links its error), so it is read with what is wrong.
   const [focusTarget, setFocusTarget] = useState<{ readonly gen: number; readonly to: 'counted' | 'note' } | null>(null);
@@ -132,6 +134,8 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
   };
 
   const settle = (r: StockCountResult, typed: string) => {
+    // Item 13: only the last answer decides whether closing may read the page again.
+    closing.current.unreachable = r.kind === 'unreachable';
     switch (r.kind) {
       case 'recorded':
         onClose({ kind: 'recorded', counted: typed, was: onRecord.figure, change: r.change, afterUnanswered: r.afterUnanswered });

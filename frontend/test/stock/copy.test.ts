@@ -1,11 +1,13 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_PAGE } from '@/copy/items';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
 import * as STOCK from '@/copy/stock';
-import { reasonWords, STOCK_COUNT, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_MOVEMENT_PAGE, STOCK_MOVEMENT_REASON, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING, STOCK_SCOPE, STOCK_WITHHELD } from '@/copy/stock';
+import { reasonWords, STOCK_COUNT, STOCK_LEVELS, STOCK_MOVE, STOCK_MOVE_DESTINATION, STOCK_LOCATION_MARKER, STOCK_MOVEMENT_PAGE, STOCK_MOVEMENT_REASON, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING, STOCK_SCOPE, STOCK_WITHHELD } from '@/copy/stock';
 import { quantitySpoken } from '@/copy/units';
 import type { SourceWord } from '@/lib/stock/source';
 
@@ -14,9 +16,11 @@ import type { SourceWord } from '@/lib/stock/source';
 // undo; and no button or link label offers a move, an adjustment, a transfer or a correction. A past count or move named as a
 // fact (*Count correction*, *Moved in*) is allowed: it is what happened. Stock ST-3a-2: counting is offered now, so `count`
 // and `record` left the list, and Count's own labels joined it; `noteHint` alone may say where the note is kept (the audit log).
+// Stock ST-3c-2 (UX `stock-st3c-ux-copy.md` §12): moving is offered now, so `move` left the list as `count` did, Move's labels
+// joined it, and `STOCK_MOVE.noteHint` joined `STOCK_COUNT.noteHint` as the only strings that say `audit`.
 
 const BANNED = /\b(available|in stock|reserved|pickable|history|audit|undo)\b/i;
-const ACTION_WORDS = ['adjustment', 'adjust', 'transfer', 'move', 'correct'];
+const ACTION_WORDS = ['adjustment', 'adjust', 'transfer', 'correct'];
 
 /** Every string a copy value can produce: strings as they are, functions called with sample arguments, objects walked. */
 function strings(value: unknown): string[] {
@@ -68,6 +72,25 @@ const LABELS = (page: { itemMovementsLink: (sku: string) => string; backToList: 
   STOCK_COUNT.close,
   STOCK_COUNT.countAgain,
   STOCK_COUNT.seeChanges,
+  STOCK_COUNT.refreshFigures,
+  // Stock ST-3c-2: Move, its choice and its form.
+  STOCK_MOVE.move,
+  STOCK_MOVE.moveNameItem('WID-001', 'Widget'),
+  STOCK_MOVE.moveNameLocation('A-01', 'WH-1', 'Main'),
+  STOCK_MOVE.back,
+  STOCK_MOVE.submit,
+  STOCK_MOVE.cancel,
+  STOCK_MOVE.close,
+  STOCK_MOVE.sendAgain,
+  STOCK_MOVE.changeMove,
+  STOCK_MOVE.startNewMove,
+  STOCK_MOVE.dontMakeThisMove,
+  STOCK_MOVE.checkMove,
+  STOCK_MOVE.seeChanges('A-01'),
+  STOCK_MOVE.seeItemView('WID-001'),
+  STOCK_MOVE.refreshFigures,
+  STOCK_MOVE_DESTINATION.next,
+  STOCK_MOVE_DESTINATION.dismiss,
 ];
 const offersAnAction = (label: string) => [...ACTION_WORDS, 'export', 'download'].includes(label.trim().split(/\s+/)[0]!.toLowerCase());
 
@@ -75,16 +98,18 @@ describe('6.8 — the stock copy’s word ban (UX B-0)', () => {
   it('no stock-family string names availability, a reservation, picking, a History or audit view, or undo', () => {
     const all = [...strings(STOCK), ITEM_PAGE.movementsLink];
     expect(all.length).toBeGreaterThan(40);
-    expect(all.filter((s) => BANNED.test(s))).toEqual([STOCK_COUNT.noteHint]);
+    expect(all.filter((s) => BANNED.test(s))).toEqual([STOCK_COUNT.noteHint, STOCK_MOVE.noteHint]);
     expect(STOCK_COUNT.noteHint.match(new RegExp(BANNED, 'gi'))).toEqual(['audit']);
+    expect(STOCK_MOVE.noteHint.match(new RegExp(BANNED, 'gi'))).toEqual(['audit']);
   });
 
   it('no button or link label offers a move, an adjustment, a transfer or a correction', () => {
     expect(LABELS().filter(offersAnAction)).toEqual([]);
   });
 
-  it('planted control (M31): "Move stock" as a link label, and "available" in a sentence, are red', () => {
-    expect(LABELS({ ...STOCK_MOVEMENT_PAGE, backToList: 'Move stock' }).filter(offersAnAction)).toEqual(['Move stock']);
+  it('planted control (M31): "Transfer stock" as a link label, and "available" in a sentence, are red', () => {
+    // Stock ST-3c-2: "move" left ACTION_WORDS (moving is offered now), so the planted label is a transfer.
+    expect(LABELS({ ...STOCK_MOVEMENT_PAGE, backToList: 'Transfer stock' }).filter(offersAnAction)).toEqual(['Transfer stock']);
     expect(BANNED.test('Stock available in A-01.')).toBe(true);
     expect(BANNED.test('No stock movements for WID-001 yet.')).toBe(false);
   });
@@ -138,7 +163,9 @@ describe('stock ST-3a-2 — Count’s copy (UX stock-st3-ux-copy.md)', () => {
   it('the words no count sentence may use: a difference is never asked for, and nothing promises what can be picked', () => {
     const all = strings(STOCK_COUNT);
     expect(all.length).toBeGreaterThan(50);
-    expect(all.filter((x) => /\b(out of stock|free|adjust\w*|undo|version|server)\b/i.test(x))).toEqual([]);
+    // Stock ST-3c-2 (item 13; UX stock-st3c-ux-copy.md §10): mayBeOutOfDate says why the page wasn't read again, and is the one
+    // count sentence that names the server.
+    expect(all.filter((x) => /\b(out of stock|free|adjust\w*|undo|version|server)\b/i.test(x))).toEqual([STOCK_COUNT.mayBeOutOfDate]);
   });
 
   it('the parts join into the sentences', () => {
@@ -150,5 +177,49 @@ describe('stock ST-3a-2 — Count’s copy (UX stock-st3-ux-copy.md)', () => {
 
   it('an announced figure takes its unit as a word, or stays bare', () => {
     expect([quantitySpoken('8', 'BOX'), quantitySpoken('8', 'EA'), quantitySpoken('8', 'ZZ'), quantitySpoken('8', null)]).toEqual(['8 boxes', '8 each', '8 ZZ', '8']);
+  });
+});
+
+describe('stock ST-3c-2 — Move’s words that make a promise, pinned literally (roles final RED L-3; UX §13)', () => {
+  it('Don’t make this move’s two hints, and the figure the move was started with', () => {
+    expect(STOCK_MOVE.dontMakeHint).toBe(
+      "An earlier attempt that got no answer may still be recorded once. If you make this move again from this tab, it can't be recorded twice, unless you sign out here first. Check the figures before you make it anywhere else.",
+    );
+    expect(STOCK_MOVE.dontMakeHintNotKept).toBe(
+      "An earlier attempt that got no answer may still be recorded once. This browser isn't keeping this move, so if the page reloads, making it again could record it twice. Check the figures before you make it again.",
+    );
+    expect(STOCK_MOVE.figureAtOpen('A-01')).toEqual({ before: 'When you started this move, A-01 held ', after: '.' });
+    expect(STOCK_MOVE.moreThanHeld('A-01')).toEqual({ before: "That's more than the ", after: ' on record in A-01 when you started this move.' });
+    // UX §14.1 (ST-3c-2 commit RED L-4).
+    expect(STOCK_MOVE.thisAttemptRefusedField(1)).toBe('This attempt was refused. The reason is beside the marked field below.');
+    expect(STOCK_MOVE.thisAttemptRefusedField(2)).toBe('This attempt was refused. The reasons are beside the marked fields below.');
+  });
+});
+
+// UX §14.2: the location choice's 403 sentence (the house lost-permission sentence around the refusing read's label), and the
+// two codes passed from the page, never computed below it.
+describe('UX §14.2 — the location choice names the refusing read’s permission', () => {
+  it('both choices use the house sentence, exactly', () => {
+    for (const f of [STOCK.STOCK_COUNT_LOCATION_CHOICES.forbidden, STOCK_MOVE_DESTINATION.forbidden]) {
+      expect(f.before).toBe('This needs the ');
+      expect(f.after).toBe(' permission, which you no longer have. Your workspace administrator can grant it.');
+    }
+  });
+
+  it('the page passes ListWarehouses’ and ListStorageLocations’ codes to the count and to Move', () => {
+    const page = readFileSync(path.resolve(__dirname, '../../src/app/(app)/stock/page.tsx'), 'utf8');
+    expect(page).toMatch(/const locationChoicePermissions = \{ warehouses: gateCode\('ListWarehouses'\), locations: gateCode\('ListStorageLocations'\) \};/);
+    expect(page).toMatch(/const count = \{[^\n]*locationChoicePermissions \};/);
+    expect(page).toMatch(/const move = \{[^\n]*locationChoicePermissions \};/);
+  });
+});
+
+// ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists.
+describe('ST3-R3 — noLongerListed', () => {
+  it('says the code or name, exactly, in both choices', () => {
+    for (const f of [STOCK.STOCK_COUNT_LOCATION_CHOICES.noLongerListed, STOCK_MOVE_DESTINATION.noLongerListed]) {
+      expect(f('Q-09')).toBe("Q-09 isn't listed any more. Choose another.");
+      expect(f('North')).toBe("North isn't listed any more. Choose another.");
+    }
   });
 });

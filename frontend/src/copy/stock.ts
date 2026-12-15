@@ -2,7 +2,8 @@
 // `docs/design/stock-ux-copy.md` Revision 0 as amended by `stock-st1-red.md` (which wins for the keys it names: `clear`,
 // `noneForThisItem`, the paging cue, `rowLinkName`, the `inventory_item_id` address). Each entry names its key. Stock ST-1
 // is reading only: `/stock-movements` and `/stock-movements/[id]`. On those pages a past count or move is named as a fact,
-// never as an action; the one action here is Record count (Stock ST-3a-2, `STOCK_COUNT`), and nothing offers a move. No
+// never as an action; the actions are on Stock on hand only: Record count (Stock ST-3a-2, `STOCK_COUNT`) and Move (Stock
+// ST-3c-2, `STOCK_MOVE`, `STOCK_MOVE_DESTINATION`, `stock-st3c-ux-copy.md` FINAL). No
 // sentence says or implies that stock is available, pickable or in stock (G-7, G-47's R-4). The unit is not served on a movement yet (BK-41): until it is, the Change heading
 // says the figure is in the item's unit (`changeInItemUnit`, owner Q-ST1).
 // Stock ST-2 (`stock-st2-ux-copy.md` Revision 1 + 1a) adds Stock on hand (`/stock`): its badges, its hint and the page
@@ -415,6 +416,12 @@ export const STOCK_COUNT = {
   matches: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: '). Nothing was recorded.' }),
   /** Matches, after an earlier press got no answer: that press may still be recorded, so nothing is said about it. */
   matchesUnsure: (code: string, sku: string): AroundFigure => ({ before: `Nothing to change: your count of ${sku} in ${code} matches the record (`, after: ').' }),
+
+  /** Stock ST-3c-2 (item 13; UX `stock-st3c-ux-copy.md` §10): after a press that couldn't reach the server, the page isn't read again. */
+  refreshFigures: 'Refresh figures',
+  mayBeOutOfDate: "We couldn't reach the server, so the figures on this page may be out of date.",
+  /** Added to the outcome said again on a render whose rows didn't load. */
+  listStale: "We couldn't load the list again, so it may be out of date.",
 } as const;
 
 /** Stock ST-3b, UX §4.1: choosing an item to count in one location. The sales choice list's words, redefined here (house rule A-3). */
@@ -463,9 +470,148 @@ export const STOCK_COUNT_LOCATION_CHOICES = {
   archivedNote: "Archived locations aren't listed.",
   noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived. A location can be added or restored on the warehouse's page.`,
   locationsLoadFailed: "The list of locations couldn't be loaded.",
+  /** ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists (a location's code, a warehouse's name). */
+  noLongerListed: (word: string) => `${word} isn't listed any more. Choose another.`,
   alreadyHere: (n: string) => `On record here: ${n}`,
   notHere: 'None on record here',
   locationRequired: 'Choose the location you counted.',
   next: 'Count in this location',
   dismiss: 'Go back',
+  /** UX §14.2: a 403 on either read; `STOCK_COUNT`'s sentence, by reference. */
+  forbidden: STOCK_COUNT.forbidden,
+} as const;
+
+/** Joins a quantity the person typed with its unit code, when known (QR-5: echoed as typed). */
+const typed = (q: string, unit: string | null) => (unit === null ? q : `${q} ${unit}`);
+
+/**
+ * Stock ST-3c-2 `STOCK_MOVE` (UX `stock-st3c-ux-copy.md` FINAL §1, §2, §4–§7): Move on a row of `/stock`, its form, the states
+ * after a press, the notice of moves that need checking and the outcome line. A phrase holding a served figure with its unit is
+ * given as its parts (`AroundFigure`). `{q}` is a quantity as the person typed it; `unit` is its unit code when known.
+ */
+export const STOCK_MOVE = {
+  move: 'Move',
+  moveNameItem: (sku: string, name: string) => `Move ${sku} — ${name}`,
+  moveNameLocation: (from: string, wcode: string | null, fromWh: string) => (wcode === null ? `Move from ${from}, ${fromWh}` : `Move from ${from}, ${wcode} — ${fromWh}`),
+  archivedLocation: (from: string) => `${from} is archived, so stock can't be moved out of it until it's restored.`,
+  archivedWarehouse: (fromWh: string) => `${fromWh} is archived, so stock can't be moved out of it until it's restored.`,
+  archivedItem: (sku: string) => `${sku} is archived, so its stock can't be moved until it's restored.`,
+  nothingHere: "None on record here, so there's nothing to move.",
+
+  title: (sku: string, from: string) => `Move ${sku} from ${from}`,
+  item: 'Item',
+  itemValue: (sku: string, name: string) => `${sku} — ${name}`,
+  fromLabel: 'From',
+  place: (code: string, wcode: string | null, wh: string) => (wcode === null ? `${code}, ${wh}` : `${code}, ${wcode} — ${wh}`),
+  toLabel: 'To',
+  onRecordFrom: (from: string) => `On record in ${from}`,
+  onRecordHint: 'Includes stock already promised on confirmed sales orders.',
+  back: 'Go back',
+  holdHint: (to: string) => `${to} is a quarantine location, so the stock you move there will be held in quarantine.`,
+
+  quantity: 'Quantity to move',
+  quantityHint: 'Use a point for decimals and no commas, for example 2.5.',
+  quantityHintNoUnit: "In the item's unit. Use a point for decimals and no commas, for example 2.5.",
+  previewFrom: (from: string): AroundFigure => ({ before: `${from} would then hold `, after: '.' }),
+  previewTo: (to: string): AroundFigure => ({ before: `${to} would then hold `, after: '.' }),
+  previewNote: 'These figures assume nothing else changes first.',
+  moreThanHeld: (from: string): AroundFigure => ({ before: "That's more than the ", after: ` on record in ${from} when you started this move.` }),
+
+  note: 'Note (optional)',
+  noteHint:
+    "Say why the stock is moving, if it helps, and leave out people's names. The note is kept in the audit log with your name, can't be changed or deleted, and isn't shown on the stock pages.",
+
+  submit: 'Move stock',
+  cancel: 'Cancel',
+  close: 'Close',
+  finalNote: "A recorded move can't be changed or deleted. It's corrected by moving the stock back.",
+  quantityRequired: 'Enter the quantity to move.',
+  destinationRequired: 'Choose where the stock is going.',
+
+  unknownHeading: "We can't tell whether the move was recorded.",
+  sentOne: 'You sent:',
+  sentMany: 'You sent these, in this order. At most one of them can be recorded:',
+  sendLine: (q: string, unit: string | null, sku: string, from: string, to: string) => `${typed(q, unit)} of ${sku} from ${from} to ${to}`,
+  unknownSafe: "Send again repeats the last one exactly. Whatever you send from here, the stock can't be moved twice.",
+  /** UX §13 (L-6): the stored figure is from when the move was started, whichever opening shows it. */
+  figureAtOpen: (from: string): AroundFigure => ({ before: `When you started this move, ${from} held `, after: '.' }),
+  figureNow: (from: string): AroundFigure => ({ before: `${from} now holds `, after: '.' }),
+  figuresNote: "Other people's changes move these figures too, so they can't show whether your move was recorded.",
+  noteNotKept: "Your note isn't kept when the page reloads, so Send again sends the move without it. To add it again, choose Change the move.",
+  dontReload: "This move can't be kept if the page reloads, so don't reload or leave this page until it's settled.",
+  seeChanges: (from: string) => `See what changed in ${from}`,
+  sendAgain: 'Send again',
+  changeMove: 'Change the move',
+
+  destinationNotFound: "We couldn't find that location. It may have been deleted. Choose Change the move to pick another.",
+  sameAsSource: 'Choose a location other than the one the stock is moving from.',
+  quantityNotANumber: 'Enter a number like 12 or 12.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.',
+  quantityNotPositive: 'The quantity to move must be more than zero.',
+  noteTooLong: 'The note must be at most 500 characters.',
+  /** 403: around the permission's label (`STOCK_COUNT`'s, by reference). */
+  forbidden: STOCK_COUNT.forbidden,
+  earlierRecorded: (sku: string, from: string) => `An earlier attempt at this move was recorded, so this one wasn't. Close this to see the figures now, and check them before you move more ${sku} out of ${from}.`,
+  startNewMove: 'Start a new move',
+  afterUnansweredHeading: (sku: string, from: string) => `We can't tell whether your earlier move of ${sku} from ${from} was recorded.`,
+  thisAttemptRefused: 'This attempt was refused:',
+  /** UX §14.1 (ST-3c-2 commit RED L-4): after a lost answer, when the reasons are beside the fields (`n` fields marked). */
+  thisAttemptRefusedField: (n: number) =>
+    n === 1 ? 'This attempt was refused. The reason is beside the marked field below.' : 'This attempt was refused. The reasons are beside the marked fields below.',
+
+  dontMakeThisMove: "Don't make this move",
+  /** UX §13 Revision 1 (roles review H-1): the promise is tied to this tab. */
+  dontMakeHint:
+    "An earlier attempt that got no answer may still be recorded once. If you make this move again from this tab, it can't be recorded twice, unless you sign out here first. Check the figures before you make it anywhere else.",
+  /** Roles final RED M-2 F-2(b) (UX TO CONFIRM, ships with these words): the browser isn't keeping the move (storage refused). */
+  dontMakeHintNotKept:
+    "An earlier attempt that got no answer may still be recorded once. This browser isn't keeping this move, so if the page reloads, making it again could record it twice. Check the figures before you make it again.",
+  dropped: (sku: string, from: string) => `You won't be asked about this move of ${sku} from ${from} again.`,
+
+  noticeHeading: (n: number) => (n === 1 ? '1 move needs checking' : `${n} moves need checking`),
+  pendingNotice: (q: string, unit: string | null, sku: string, from: string, to: string) => `${typed(q, unit)} of ${sku} from ${from} to ${to}: we can't tell whether it was recorded.`,
+  refusedNotice: (q: string, unit: string | null, sku: string, from: string, to: string) => `${typed(q, unit)} of ${sku} from ${from} to ${to}: refused when last sent.`,
+  refusedAfterLostNotice: (q: string, unit: string | null, sku: string, from: string, to: string) =>
+    `${typed(q, unit)} of ${sku} from ${from} to ${to}: refused when last sent, and an earlier attempt got no answer.`,
+  checkMove: 'Check this move',
+  checkMoveName: (sku: string, from: string) => `Check this move of ${sku} from ${from}`,
+  noticeAnnounce: (n: number) => (n === 1 ? "1 move needs checking. It's listed at the top of the page." : `${n} moves need checking. They're listed at the top of the page.`),
+
+  moved: (q: string, unit: string | null, sku: string, from: string, to: string) => `Moved ${typed(q, unit)} of ${sku} from ${from} to ${to}.`,
+  recordedAfterUnanswered: (q: string, unit: string | null, sku: string, from: string, to: string) =>
+    `A move of ${typed(q, unit)} of ${sku} from ${from} to ${to} is recorded, once. It may be your earlier attempt rather than the last one.`,
+  updatingFigures: 'Updating the figures…',
+  nowHolds: (code: string): AroundFigure => ({ before: `${code} now holds `, after: '' }),
+  and: ', and ',
+  end: '.',
+  seeItemView: (sku: string) => `See ${sku} in every location`,
+  notRefreshed: "The figures on this page couldn't be updated, so they're from before this move.",
+  mayBeOutOfDate: "We couldn't reach the server, so the figures on this page may be out of date.",
+  refreshFigures: 'Refresh figures',
+  recordedNotShown: (q: string, unit: string | null, from: string, to: string) => `Your move of ${typed(q, unit)} from ${from} to ${to} is recorded, but the figures here don't show it yet.`,
+} as const;
+
+/** Stock ST-3c-2, UX §3: choosing where the stock is going. Every key of `STOCK_COUNT_LOCATION_CHOICES`, redefined (house rule A-3). */
+export const STOCK_MOVE_DESTINATION = {
+  title: (sku: string, from: string) => `Choose where to move ${sku} from ${from}`,
+  warehouse: 'Warehouse',
+  warehousePrompt: 'Choose a warehouse',
+  noWarehouses: 'No warehouse can be chosen: none has been created yet, or every one is archived. Warehouses are added and restored on the Warehouses page.',
+  warehousesLoadFailed: "The warehouses couldn't be loaded.",
+  location: 'Location',
+  locationPrompt: 'Choose a location',
+  locationWaiting: 'Choose a warehouse first.',
+  locationOption: (code: string, kind: string) => `${code} — ${kind}`,
+  archivedNote: "Archived locations aren't listed.",
+  sourceNote: (from: string) => `${from} isn't listed: it's where the stock is now.`,
+  noLocations: (warehouse: string) => `${warehouse} has no locations that aren't archived. A location can be added or restored on the warehouse's page.`,
+  noOtherLocations: (warehouse: string) => `${warehouse} has no other location that isn't archived. Choose another warehouse, or add a location on the warehouse's page.`,
+  locationsLoadFailed: "The list of locations couldn't be loaded.",
+  /** ST3-R3, UX §14.3 Revision 1 FINAL: a kept value the re-read no longer lists (a location's code, a warehouse's name). */
+  noLongerListed: (word: string) => `${word} isn't listed any more. Choose another.`,
+  alreadyHere: (n: string) => `On record here: ${n}`,
+  notHere: 'None on record here',
+  locationRequired: STOCK_MOVE.destinationRequired,
+  next: 'Move to this location',
+  dismiss: 'Cancel',
+  forbidden: STOCK_MOVE.forbidden,
 } as const;

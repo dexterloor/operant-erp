@@ -298,7 +298,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
   // Stock ST-3a-1: Record count's six rules, `STOCK_COUNT_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
-  'src/lib/api/stock.ts': ['stock_level.count_matches_on_hand', 'stock_level.count_down_needs_owner', 'stock_level.held_item_needs_owner', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived'],
+  // Stock ST-3c-1: then Move's six, `STOCK_MOVE_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
+  'src/lib/api/stock.ts': ['stock_level.count_matches_on_hand', 'stock_level.count_down_needs_owner', 'stock_level.held_item_needs_owner', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived', 'stock_level.release_needs_owner', 'stock_level.on_hand_covers_the_transfer', 'stock_level.on_hand_fits'],
   // Purchase orders PO-4a (UX D-2: a status refusal is matched by rule code): P9's rule, compared in lib/purchasing/wired.ts.
   // Purchase orders PO-5 (plan R1-5 PO-5 "L1 → … catalogue re-read"): L1's rule, compared in lib/purchasing/wired.ts.
   // Purchase orders PO-7 (plan §2.2 "Stale page", C2 → re-read): the status guard's rule, compared in lib/purchasing/wired.ts.
@@ -438,7 +439,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3a added: lib/sales/returns.ts (the return gate sets, reads, credit and reason keys; money-free, R17-3).
   // Credit family F-3c added: lib/sales/creditNotes.ts (the credit-note gate sets, reads and reason key; money-free, R17-2).
   // Stock ST-3a-1 added: lib/stock/{results,wired}.ts (Record count, the family's first write; no screen yet).
-  'src/lib': 99,
+  // Stock ST-3c-1 added: lib/bff/tabStore.ts and lib/stock/pendingMoves.ts (Move's per-tab pending moves; no screen yet).
+  'src/lib': 101,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -514,7 +516,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-1 (Revision 11 R11-1) added: the movement loaders (with the two narrow cross-family reads) and the source table.
   // Stock ST-2 added: levels.ts (the one lib row file), visibility.ts (the gate helper), marker.ts (the pure row marker).
   // Stock ST-3a-1 added: results.ts (the count's closed answer) and wired.ts (Record count, one held key per item and location).
-  'src/lib/stock': 7,
+  // Stock ST-3c-1 added: pendingMoves.ts (Move's pending moves and the last outcome, per tab).
+  'src/lib/stock': 8,
   // Sales S-1a (Revision 14 R14-1) added: the sales loaders (the queue, the pick list, the warehouse links, the bounded unit
   // join), results.ts (the gate sets, the zero helper, the sent search) and arrival.ts (R14-3's built-page table).
   // Sales S-1b added: wired.ts (Ship under its held key, and the GetPickList re-read).
@@ -589,7 +592,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // B-3b C7 added: lib/permissions/{load,wired}.ts; app/(app)/ArchivableList.tsx (the list both pages share; moved from admin/ by Revision 7 A-16, count unchanged),
   // app/(app)/admin/roles/{page,RolesList,RoleStates}.tsx, app/(app)/admin/roles/[id]/{page,RolePage,not-found}.tsx.
   // Purchase orders GR-2 H-1 added: lib/bff/heldKey.ts (gr-2-h1-spar.md converged text; its guard is at the end of this file).
-  'src/lib/bff': 17,
+  // Stock ST-3c-1 added: lib/bff/tabStore.ts (the per-tab store under pending stock moves; stock-st3c-design.md R1 §2.2).
+  'src/lib/bff': 18,
   'src/lib/bff/server': 7,
   // b3b-followup C-2 added: app/error.tsx, app/(app)/error.tsx, app/not-found.tsx.
   // c10 commit B added: app/bff/me/password/route.ts; moved (count unchanged) app/account/password/{page,
@@ -646,7 +650,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // {page,CreditNotePage,not-found}.tsx, app/(app)/invoices/[id]/CreditNotesSection.tsx and
   // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
-  'src/app': 164, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx
+  'src/app': 166, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1986,6 +1990,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/app/(app)/stock/CountDialog.tsx',
       // Stock ST-3b: the location choice is a <form> too (Enter goes on to the count); it posts to its own page.
       'src/app/(app)/stock/CountLocationChoices.tsx',
+      // Stock ST-3c-2 (G-F2 row): Move's form; it posts to its own page.
+      'src/app/(app)/stock/MoveDialog.tsx',
       'src/components/auth/ChangePasswordForm.tsx',
       'src/components/auth/ForgotPasswordForm.tsx',
       'src/components/auth/ResetPasswordForm.tsx',
@@ -2648,7 +2654,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // EXPECTED_COUNTS['src/lib/sales']). The credit-note page, the register and both sections are in the control.
     expect(files).toEqual(expect.arrayContaining(['src/app/(app)/credit-notes/CreditNotesList.tsx', 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/invoices/[id]/CreditNotesSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx', 'src/lib/sales/creditNotes.ts'].map((file) => expect.objectContaining({ file }))));
     // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 8 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
+    // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (8 → 10; the move's preview is string arithmetic only).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -4535,7 +4542,8 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     // (R17-5) added Record return: CreateSalesReturn under the record page's held key. Credit family F-3d (R17-5) added Issue
     // credit note: IssueCreditNote under the return page's held key (4 → 5). Stock ST-3a-1 added Record count:
     // CreateStockAdjustment under one held key per item and location (5 → 6).
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote', 'src/lib/stock/wired.ts:CreateStockAdjustment']);
+    // Stock ST-3c-1: + Move, whose holder is backed by the pending move's slot (amendment A-1).
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote', 'src/lib/stock/wired.ts:CreateStockAdjustment', 'src/lib/stock/wired.ts:CreateStockTransfer']);
     expect(violations).toEqual([]);
   });
 
@@ -4551,12 +4559,15 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
       { file: 'src/lib/stock/Ok.ts', source: `${imp}const held = heldKey(() => crypto.randomUUID());\nexport const ok = (caller) => caller.call('IssueCreditNote', {}, {}, { signal: undefined, idempotencyKey: held.key() });` },
       { file: 'src/lib/stock/Alias.ts', source: "import { heldKey as hold } from '../bff/heldKey';\nconst h = hold(() => 'x');\nexport const ok2 = (caller) => caller.call('CreateSalesReturn', {}, {}, { idempotencyKey: h.key() });" },
       { file: 'src/lib/stock/PerPress.ts', source: `${imp}export const p = (caller) => async () => { const h = heldKey(() => 'x'); return caller.call('CreateFulfilment', {}, {}, { idempotencyKey: h.key() }); };` },
+      // Stock ST-3c-1 (amendment A-1): a slot-backed holder made once per item and source passes; one made per press fails.
+      { file: 'src/lib/stock/Slot.ts', source: `${imp}export const s = (caller, slot) => { const held = heldKey(() => 'x', slot); return { send: async () => caller.call('CreateStockTransfer', {}, {}, { idempotencyKey: held.key() }) }; };` },
+      { file: 'src/lib/stock/SlotPerPress.ts', source: `${imp}export const s2 = (caller, slot) => ({ send: async () => { const held = heldKey(() => 'x', slot); return caller.call('CreateStockTransfer', {}, {}, { idempotencyKey: held.key() }); } });` },
       // Not listed: the rule does not apply to a draft create; generated modules are never scanned; Function.prototype.call is not a caller.
       { file: 'src/lib/stock/Other.ts', source: "export const o = (caller, newKey) => caller.call('CreatePurchaseOrder', {}, {}, { idempotencyKey: newKey() });" },
       { file: 'src/lib/stock/Fn.ts', source: 'export const f = (g, self, a) => g.call(self, a);' },
       { file: 'src/generated/x.ts', source: "export const g = (caller) => caller.call('CreateGoodsReceipt', {}, {}, {});" },
     ];
-    expect(heldKeyViolations(planted).violations.map((v) => v.file)).toEqual(['src/lib/stock/A.ts', 'src/lib/stock/B.ts', 'src/lib/stock/C.ts', 'src/lib/stock/D.ts', 'src/lib/stock/Dyn.ts', 'src/lib/stock/E.ts', 'src/lib/stock/PerPress.ts']);
+    expect(heldKeyViolations(planted).violations.map((v) => v.file)).toEqual(['src/lib/stock/A.ts', 'src/lib/stock/B.ts', 'src/lib/stock/C.ts', 'src/lib/stock/D.ts', 'src/lib/stock/Dyn.ts', 'src/lib/stock/E.ts', 'src/lib/stock/PerPress.ts', 'src/lib/stock/SlotPerPress.ts']);
   });
 });
 
@@ -4614,7 +4625,10 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       'src/app/(app)/stock/CountItemChoices.tsx',
       'src/app/(app)/stock/CountLocationChoices.tsx',
       'src/app/(app)/stock/LocationLinks.tsx',
+      // Stock ST-3c-2: Move's form and its host.
+      'src/app/(app)/stock/MoveDialog.tsx',
       'src/app/(app)/stock/StockLevelsView.tsx',
+      'src/app/(app)/stock/StockMoveHost.tsx',
       'src/app/(app)/stock/StockPicker.tsx',
       'src/app/(app)/stock/StockStates.tsx',
       'src/app/(app)/stock/page.tsx',
@@ -4628,6 +4642,8 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       'src/lib/stock/levels.ts',
       'src/lib/stock/load.ts',
       'src/lib/stock/marker.ts',
+      // Stock ST-3c-1: Move's per-tab pending moves.
+      'src/lib/stock/pendingMoves.ts',
       'src/lib/stock/results.ts',
       'src/lib/stock/source.ts',
       'src/lib/stock/visibility.ts',
@@ -4724,9 +4740,9 @@ const moneyOnStock = (files: readonly SourceFile[]) => STOCK_SURFACES(files).fil
 describe('architecture — stock ST-1: no money reachable from any movement surface (R11-7)', () => {
   // Stock ST-2 (Revision 12 R12-7): the stock-on-hand folder joins (6 movement + 5 stock-on-hand + 5 lib files).
   // Stock ST-3a-1: + lib/stock/{results,wired}.ts (16 → 18). Stock ST-3a-2: + stock/CountDialog.tsx (→ 19).
-  it('no stock surface reaches lib/format/money through any chain of imports (21 surfaces)', () => {
+  it('no stock surface reaches lib/format/money through any chain of imports (24 surfaces)', () => {
     const files = walk('src');
-    expect(STOCK_SURFACES(files).length).toBe(21); // Stock ST-3b: + the two choices
+    expect(STOCK_SURFACES(files).length).toBe(24); // Stock ST-3b: + the two choices. ST-3c-1: + lib/stock/pendingMoves.ts. ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
     expect(moneyOnStock(files)).toEqual([]);
     // Positive control: the closure is real and follows chains (page → list → core and the stock loaders).
     const page = files.find((f) => f.file === 'src/app/(app)/stock-movements/page.tsx')!;
@@ -4797,7 +4813,7 @@ describe('architecture — stock ST-1: the quantity and bulk scans read the stoc
     const cap = bulkMaxIds();
     expect(keys).toEqual(expect.arrayContaining(['inventory_item', 'storage_location']));
     const real = walk('src/lib/stock');
-    expect(real.map((f) => f.file)).toEqual(['src/lib/stock/levels.ts', 'src/lib/stock/load.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/results.ts', 'src/lib/stock/source.ts', 'src/lib/stock/visibility.ts', 'src/lib/stock/wired.ts']);
+    expect(real.map((f) => f.file)).toEqual(['src/lib/stock/levels.ts', 'src/lib/stock/load.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/pendingMoves.ts', 'src/lib/stock/results.ts', 'src/lib/stock/source.ts', 'src/lib/stock/visibility.ts', 'src/lib/stock/wired.ts']);
     expect(bulkLiteralViolations(real, keys, cap)).toEqual([]);
     const planted: SourceFile[] = [{ file: 'src/lib/stock/source.ts', source: `export const r = 'storage_location';\nexport const c = ${cap};` }];
     expect(bulkLiteralViolations(planted, keys, cap).map((v) => v.detail)).toEqual(["literal 'storage_location'", `number ${cap}`]);
@@ -4870,9 +4886,10 @@ function stockOnHandClientGateViolations(files: readonly SourceFile[]): Violatio
 }
 
 describe('architecture — stock ST-2: R12-4, no client /stock file computes a gate, by any chain', () => {
-  it('the real folder: its five client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
+  it('the real folder: its seven client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
     const files = walk('src');
-    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/CountItemChoices.tsx', 'src/app/(app)/stock/CountLocationChoices.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/StockLevelsView.tsx']);
+    // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (the gate is decided in page.tsx and passed as booleans).
+    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/CountItemChoices.tsx', 'src/app/(app)/stock/CountLocationChoices.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/MoveDialog.tsx', 'src/app/(app)/stock/StockLevelsView.tsx', 'src/app/(app)/stock/StockMoveHost.tsx']);
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
     expect([...reachableFrom(files, view)]).toEqual(expect.arrayContaining(['src/lib/bff/surface.ts', 'src/lib/stock/levels.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/load.ts']));
     // The server files of the folder do name gate words (not an empty domain).
@@ -4930,7 +4947,7 @@ function stockClosureTermViolations(files: readonly SourceFile[], terms: readonl
 describe('architecture — stock ST-2: R12-6, no cross-viewer cache on any stock surface, by any chain', () => {
   it('the real stock surfaces reach no cache term; the closure reaches both fetch homes; the page is force-dynamic', () => {
     const files = walk('src');
-    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 8); // Stock ST-3a-2: + CountDialog.tsx; ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx
+    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 10); // Stock ST-3a-2: + CountDialog.tsx; ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx; ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
     const page = files.find((f) => f.file === 'src/app/(app)/stock/page.tsx')!;
     expect([...reachableFrom(files, page)]).toEqual(expect.arrayContaining(['src/lib/bff/server/apiClient.ts', 'src/lib/stock/levels.ts']));
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
@@ -6969,5 +6986,165 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     expect(creditNoteReaderOffenders(plants)).toEqual([`${plants[0]!.file}: loadCreditNotes`, `${plants[1]!.file}: loadCreditNote`, `${plants[2]!.file}: * as namespace`]);
     // Money-free names stay outside the pin.
     expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, loadCreditNoteUnits } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stock ST-3c-1 (stock-st3c-design.md Revision 1 §2.2, final RED L-8; ARCH TO CONFIRM): the stock storage rule. No stock
+// file names a storage term, and only `lib/stock/pendingMoves.ts` reaches the per-tab store (`lib/bff/tabStore.ts`). It keeps
+// the pending moves (with the figure each was started with and the quantities sent) and the last outcome's figures, never a
+// row (commit RED L-5).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const TAB_STORE_MODULE = 'src/lib/bff/tabStore';
+const TAB_STORE_USERS: readonly string[] = ['src/lib/stock/pendingMoves.ts'];
+/** Commit RED L-7: every importer of the tab store in the whole tree, by name: the pending moves, and the shell's sign-out clear. */
+const TAB_STORE_IMPORTERS: readonly string[] = ['src/app/(app)/AppShell.tsx', 'src/lib/stock/pendingMoves.ts'];
+const tabStoreImporters = (files: readonly SourceFile[]) =>
+  files.filter((sf) => specifiersOf(sf).some((spec) => targetOf(sf.file, spec).replace(/\.tsx?$/, '') === TAB_STORE_MODULE)).map((sf) => sf.file).sort();
+
+function stockStorageViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (!isStockFile(sf.file)) continue;
+    for (const [name, pattern] of STORAGE_TERMS) if (pattern.test(sf.source)) out.push(`${sf.file}: ${name}`);
+    for (const spec of specifiersOf(sf)) {
+      if (targetOf(sf.file, spec).replace(/\.tsx?$/, '') === TAB_STORE_MODULE && !TAB_STORE_USERS.includes(sf.file)) out.push(`${sf.file}: imports the tab store`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Stock ST-3c-1b (stock-st3c-roles-recommendation.md Revision 1 item 7 (iii), (iv); roles final RED item 7): the second pass,
+ * over the stock files' closure (the sales rule's shape, final RED M-7 there). A non-stock file reached from a stock file, outside
+ * `src/generated/`, may name a storage term only if listed here, and may hold a top-level `new Map/Set/WeakMap/WeakSet` (other
+ * than the ReadonlySet/ReadonlyMap constant shape) only if listed. Both lists are exact, re-derived from the real closure, each
+ * entry with its reason, and checked both ways.
+ */
+const STOCK_STORAGE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/lib/bff/tabStore.ts': 'the per-tab store itself: sessionStorage under erp.tab. only (pending moves and the last outcome, never a row)',
+  'src/app/(app)/BffProvider.tsx': 'keeps the session marker in sessionStorage (one value, not rows)',
+  'src/lib/bff/apiCall.ts': 'names sessionStorage in comments only',
+};
+const STOCK_MODULE_STATE_ALLOWED: Readonly<Record<string, string>> = {
+  'src/lib/bff/tabStore.ts': 'the fallback for refused storage; every access guarded on the server (roles review item 4)',
+  'src/lib/format/dates.ts': 'a formatter memo keyed by zone and form; holds no row',
+  'src/lib/bff/server/session.ts': 'a WeakMap keyed per request object (TOKENS); server only, holds no row',
+  'src/lib/bff/server/origin.ts': 'a WeakSet keyed per request object (OWN); server only, holds no row',
+};
+
+/** Item 7 (iv) in the stock files themselves: no top-level `new Map/Set/WeakMap/WeakSet` but the readonly constant shape. */
+function stockModuleStateViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (!isStockFile(sf.file)) continue;
+    for (const n of topLevelNews(sf)) if (TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)) out.push(`${sf.file}: a top-level new ${n.ctor}`);
+  }
+  return out;
+}
+
+function stockClosureViolations(files: readonly SourceFile[]): string[] {
+  const byFile = new Map(files.map((f) => [f.file, f] as const));
+  const out = new Set<string>();
+  for (const sf of files.filter((f) => isStockFile(f.file))) {
+    for (const f of reachableFrom(files, sf)) {
+      if (isStockFile(f) || under(f, 'src/generated')) continue;
+      const target = byFile.get(f);
+      if (target === undefined) continue;
+      if (!Object.hasOwn(STOCK_STORAGE_ALLOWED, f)) for (const [name, pattern] of STORAGE_TERMS) if (pattern.test(target.source)) out.add(`${sf.file} reaches ${f}: ${name}`);
+      if (!Object.hasOwn(STOCK_MODULE_STATE_ALLOWED, f)) for (const n of topLevelNews(target)) if (TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)) out.add(`${sf.file} reaches ${f}: a top-level new ${n.ctor}`);
+    }
+  }
+  return [...out].sort();
+}
+
+describe('architecture — stock ST-3c-1: only pendingMoves.ts reaches the tab store, and no stock file names storage', () => {
+  it('the real tree: no violation, and pendingMoves.ts does reach the tab store (not an empty domain)', () => {
+    const real = walk('src');
+    expect(stockStorageViolations(real)).toEqual([]);
+    expect(stockModuleStateViolations(real)).toEqual([]);
+    const pending = real.find((f) => f.file === 'src/lib/stock/pendingMoves.ts')!;
+    expect(specifiersOf(pending).map((sp) => targetOf(pending.file, sp))).toContain('src/lib/bff/tabStore');
+    expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((f) => f.file === 'src/lib/bff/tabStore.ts')!.source))).toBe(true);
+  });
+
+  it('the closure pass (roles item 7 (iii), (iv)): the real tree is clean; each allow-list entry is reached and needed, both ways', () => {
+    const real = walk('src');
+    expect(stockClosureViolations(real)).toEqual([]);
+    const closure = new Set(real.filter((f) => isStockFile(f.file)).flatMap((f) => [...reachableFrom(real, f)]));
+    for (const f of Object.keys(STOCK_STORAGE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the stock closure: drop its STOCK_STORAGE_ALLOWED entry`).toBe(true);
+      expect(STORAGE_TERMS.some(([, p]) => p.test(real.find((x) => x.file === f)!.source)), `${f} names no storage term: drop its entry`).toBe(true);
+    }
+    const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    for (const [f, why] of Object.entries(STOCK_STORAGE_ALLOWED)) {
+      if (!/comments? only/.test(why)) continue;
+      expect(STORAGE_TERMS.filter(([, p]) => p.test(stripComments(real.find((x) => x.file === f)!.source))).map(([n]) => n), `${f}: a storage term outside a comment`).toEqual([]);
+    }
+    for (const f of Object.keys(STOCK_MODULE_STATE_ALLOWED)) {
+      expect(closure.has(f), `${f} is not in the stock closure: drop its STOCK_MODULE_STATE_ALLOWED entry`).toBe(true);
+      expect(topLevelNews(real.find((x) => x.file === f)!).some((n) => TOP_LEVEL_NEW_STATE.test(n.ctor) && !isReadonlyConstantShape(n)), `${f} holds no top-level new state: drop its entry`).toBe(true);
+    }
+  });
+
+  it('the closure pass, planted (roles item 7): a second importer of the tab store, a top-level new Map in a stock file, a new storage-naming file reached from wired.ts are red', () => {
+    const real = walk('src');
+    const at = (file: string) => real.find((f) => f.file === file)!;
+    const view = at('src/app/(app)/stock/StockLevelsView.tsx');
+    expect(stockStorageViolations([...real, { file: view.file, source: `${view.source}\nexport const k = () => sessionStorage.length;` }])).toContain(`${view.file}: sessionStorage`);
+    const levels = at('src/lib/stock/levels.ts');
+    expect(stockStorageViolations([...real, { file: levels.file, source: `${levels.source}\nimport { tabStore } from '../bff/tabStore';` }])).toContain(`${levels.file}: imports the tab store`);
+    // A new file reached from wired.ts that names storage or holds module state, and a top-level new Map in a stock file.
+    const wired = at('src/lib/stock/wired.ts');
+    const withHelper = (source: string) => [...real, { file: 'src/lib/format/remember.ts', source }, { file: wired.file, source: `${wired.source}\nimport { r } from '../format/remember';` }];
+    expect(stockClosureViolations(withHelper("export const r = (x: string) => sessionStorage.setItem('erp.tab.rows', x);"))).toContain('src/lib/stock/wired.ts reaches src/lib/format/remember.ts: sessionStorage');
+    expect(stockClosureViolations(withHelper('const rows = new Map();\nexport const r = rows;'))).toContain('src/lib/stock/wired.ts reaches src/lib/format/remember.ts: a top-level new Map');
+    expect(stockClosureViolations(withHelper("const KNOWN: ReadonlySet<string> = new Set(['a']);\nexport const r = KNOWN;"))).toEqual([]);
+    expect(stockModuleStateViolations([...real, { file: levels.file, source: `${levels.source}\nconst memo = new Map();\nexport const m = memo;` }])).toContain(`${levels.file}: a top-level new Map`);
+  });
+
+  it('the whole tree: the tab store’s importers are exactly the pending moves and the shell (commit RED L-7); a third is red', () => {
+    const real = walk('src');
+    expect(tabStoreImporters(real)).toEqual(TAB_STORE_IMPORTERS);
+    expect(tabStoreImporters([...real, { file: 'src/app/(app)/items/Remember.tsx', source: "import { tabStore } from '@/lib/bff/tabStore';" }])).toContain('src/app/(app)/items/Remember.tsx');
+  });
+
+  it('planted: a storage term in another stock file, in pendingMoves.ts itself, or the tab store imported elsewhere is red', () => {
+    const planted: SourceFile[] = [
+      { file: 'src/lib/stock/wired.ts', source: "export const k = () => sessionStorage.getItem('erp.tab.x');" },
+      { file: 'src/app/(app)/stock/StockLevelsView.tsx', source: "export const k = () => localStorage.getItem('x');" },
+      { file: 'src/lib/stock/pendingMoves.ts', source: "export const k = () => window.sessionStorage.length;" },
+      { file: 'src/app/(app)/stock/page.tsx', source: "import { tabStore } from '@/lib/bff/tabStore';" },
+      { file: 'src/lib/stock/pendingMoves.ts', source: "import { tabStore } from '../bff/tabStore';" },
+      { file: 'src/app/(app)/items/Z.tsx', source: "export const k = () => sessionStorage.getItem('x');" },
+    ];
+    expect(stockStorageViolations(planted)).toEqual([
+      'src/lib/stock/wired.ts: sessionStorage',
+      'src/app/(app)/stock/StockLevelsView.tsx: localStorage',
+      'src/lib/stock/pendingMoves.ts: sessionStorage',
+      'src/app/(app)/stock/page.tsx: imports the tab store',
+    ]);
+  });
+});
+
+// Stock ST-3c-2 (stock-st3c-design.md Revision 1 §3, M-T19; final RED H-5): Move decides nothing about the owner. No stock file
+// names the owner's marker code or the owner marker, so no screen can offer, hide or warn about a release by the actor's role:
+// the server decides the release after the click.
+const OWNER_TERMS = /\bOWNER_MARKER\b|tenant_settings\.edit|\bcanRelease\b/;
+const ownerTermFiles = (files: readonly { file: string; source: string }[]) => files.filter((f) => isStockFile(f.file) && OWNER_TERMS.test(f.source)).map((f) => f.file);
+
+describe('architecture — stock ST-3c-2: no stock file names the owner marker (M-T19)', () => {
+  it('the real stock files name none, and the scan reads Move’s two files', () => {
+    const files = walk('src');
+    expect(files.filter((f) => isStockFile(f.file)).map((f) => f.file)).toEqual(expect.arrayContaining(['src/app/(app)/stock/MoveDialog.tsx', 'src/app/(app)/stock/StockMoveHost.tsx']));
+    expect(ownerTermFiles(files)).toEqual([]);
+  });
+
+  it('planted controls: the marker, its code or a canRelease prop in a stock file are red', () => {
+    for (const plant of ["import { OWNER_MARKER } from '@/lib/api/roles';", "codes.includes('tenant_settings.edit')", 'canRelease: boolean']) {
+      expect(ownerTermFiles([{ file: 'src/app/(app)/stock/MoveDialog.tsx', source: plant }])).toEqual(['src/app/(app)/stock/MoveDialog.tsx']);
+    }
+    expect(ownerTermFiles([{ file: 'src/app/(app)/admin/users/[id]/page.tsx', source: "import { OWNER_MARKER } from '@/lib/api/roles';" }])).toEqual([]);
   });
 });
