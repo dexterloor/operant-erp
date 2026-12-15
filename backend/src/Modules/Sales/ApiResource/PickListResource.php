@@ -13,6 +13,7 @@ use App\Modules\Sales\Application\PickListLineView;
 use App\Modules\Sales\Application\PickListView;
 use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesNamedRef;
+use App\Modules\Sales\Application\SalesOrderViews;
 use App\Platform\Security\PermissionGate;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
@@ -95,7 +96,8 @@ final class PickListResource
         public string $id,
         #[SerializedName('order_number')]
         public string $orderNumber,
-        /** One of `SalesOrder::STATUS_*` — B1N-12: the actor who shipped sees the order's resulting status. */
+        /** One of `SalesOrderViews::PICK_LIST_STATUSES` (the statuses the read can return; never `draft`) — B1N-12: the actor who shipped sees the order's resulting status. */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => SalesOrderViews::PICK_LIST_STATUSES])]
         public string $status,
         #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
         public SalesCustomerRef $customer,

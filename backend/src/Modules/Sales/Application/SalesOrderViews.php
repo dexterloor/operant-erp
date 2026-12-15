@@ -56,6 +56,50 @@ final class SalesOrderViews
     public const SEGMENT_NAMES = ['open', 'draft', 'fulfilled', 'cancelled'];
 
     /**
+     * **Every status a sales order can be in — the served `SalesOrder.status` enum (BK-51).** The entity's own
+     * `STATUS_*` constants, in their declaration order, never literals (API-15, §8.3a (c)).
+     *
+     * It is still a list somebody wrote, so it is not trusted as written: `OrderStatusSchemaTest` holds it, in order,
+     * against reflection over `SalesOrder`'s `STATUS_*` constants and, as a set, against the live
+     * `sales_order_status_values` CHECK; and it holds `SEGMENTS` to a partition of it. A sixth status reddens those
+     * tests until it is added here and to a segment together.
+     *
+     * @var non-empty-list<string>
+     */
+    public const STATUSES = [
+        SalesOrder::STATUS_DRAFT,
+        SalesOrder::STATUS_CONFIRMED,
+        SalesOrder::STATUS_PARTIALLY_FULFILLED,
+        SalesOrder::STATUS_FULFILLED,
+        SalesOrder::STATUS_CANCELLED,
+    ];
+
+    /**
+     * **The statuses released to the warehouse** — `GetPickList`'s `status IN (?, ?, ?)` branch
+     * ({@see PickListReader::readInside()} binds exactly this list). The read's other branch, `cancelled` once
+     * confirmed, is bound there as `SalesOrder::STATUS_CANCELLED`.
+     *
+     * @var non-empty-list<string>
+     */
+    public const PICK_LIST_RELEASED = [
+        SalesOrder::STATUS_CONFIRMED,
+        SalesOrder::STATUS_PARTIALLY_FULFILLED,
+        SalesOrder::STATUS_FULFILLED,
+    ];
+
+    /**
+     * **The statuses `GetPickList` can return — the served `PickList.status` enum (BK-37).** Never `draft`; `cancelled`
+     * only once confirmed (`ordered_at IS NOT NULL`). The reader and the resource bind this one list, the pick queue's
+     * shape (`PickQueueEntryResource` serves `SEGMENTS['open']`, which its reader binds).
+     *
+     * `OrderStatusSchemaTest::thePickListServesExactlyTheStatusesItsReadReturns` measures the read over every status
+     * the live CHECK admits and holds the answering set to the served enum and to "every status except `draft`".
+     *
+     * @var non-empty-list<string>
+     */
+    public const PICK_LIST_STATUSES = [...self::PICK_LIST_RELEASED, SalesOrder::STATUS_CANCELLED];
+
+    /**
      * **The statuses whose rows may carry no `ordered_at`.**
      *
      * ⚠ **On `sales_order` this is a CODE fact, and on `purchase_order` the same

@@ -18,6 +18,7 @@ use App\Modules\Purchasing\ApiResource\State\DeletePurchaseOrderProcessor;
 use App\Modules\Purchasing\ApiResource\State\PurchaseOrderProvider;
 use App\Modules\Purchasing\ApiResource\State\RestorePurchaseOrderProcessor;
 use App\Modules\Purchasing\ApiResource\State\UpdatePurchaseOrderProcessor;
+use App\Modules\Purchasing\Application\PurchaseOrderViews;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
@@ -269,7 +270,8 @@ final class PurchaseOrderResource
         public ?string $expectedAt,
         #[SerializedName('order_number')]
         public string $orderNumber,
-        /** One of `PurchaseOrder::STATUS_*`. */
+        /** One of `PurchaseOrder::STATUS_*`, served as the enum {@see PurchaseOrderViews::STATUSES} (BK-51). */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => PurchaseOrderViews::STATUSES])]
         public string $status,
         #[SerializedName('total_amount')]
         public string $totalAmount,

@@ -31,9 +31,16 @@ use Symfony\Component\Uid\Uuid;
  * drafts exist. **Status first, `ordered_at` only for the cancelled branch**
  * (`-sec-red.md` F-8): `sales_order` has no CHECK tying `ordered_at` to status,
  * so the predicate does not lean on one for the statuses that decide it alone.
- * The statuses are **bound** from `SalesOrder::STATUS_*`, never written as SQL
- * literals (API-15). `fulfilled` is readable because B1N-12's re-read after a
- * `CreateFulfilment` 201 depends on it.
+ * The statuses are **bound**, never written as SQL literals (API-15): the
+ * released branch from `SalesOrderViews::PICK_LIST_RELEASED` and the cancelled
+ * branch from `SalesOrder::STATUS_CANCELLED`. `PickListResource` serves
+ * `SalesOrderViews::PICK_LIST_STATUSES` (that list plus `cancelled`) as the
+ * `PickList.status` enum (BK-37), so the read and the served enum come from one
+ * constant; `OrderStatusSchemaTest::thePickListServesExactlyTheStatusesItsReadReturns`
+ * measures the read against both. The `IN (?, ?, ?)` placeholders are written by
+ * hand: if `PICK_LIST_RELEASED` changes size, the bind fails loudly on its
+ * parameter count rather than silently. `fulfilled` is readable because
+ * B1N-12's re-read after a `CreateFulfilment` 201 depends on it.
  *
  * ---------------------------------------------------------------------------
  * What it projects
@@ -96,7 +103,7 @@ final readonly class PickListReader
                AND (so.status IN (?, ?, ?) OR (so.status = ? AND so.ordered_at IS NOT NULL))
             SQL, [
                 $orderId,
-                SalesOrder::STATUS_CONFIRMED, SalesOrder::STATUS_PARTIALLY_FULFILLED, SalesOrder::STATUS_FULFILLED,
+                ...SalesOrderViews::PICK_LIST_RELEASED,
                 SalesOrder::STATUS_CANCELLED,
             ]);
 

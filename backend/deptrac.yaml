@@ -593,8 +593,8 @@ deptrac:
       # `ListInvoices`' segments expand `Invoice::STATUS_*` (C4) -- `SalesOrderViews`' shape exactly.
       - App\Modules\Sales\Infrastructure\Entity\Invoice   # A-7
     App\Modules\Sales\Application\PickListReader:
-      # `GetPickList` (sales step 5 C3, 2026-09-22) binds the four statuses of its visibility predicate from
-      # `SalesOrder::STATUS_*` rather than spelling them as SQL literals (API-15) -- `SalesOrderViews`' and
+      # `GetPickList` (sales step 5 C3, 2026-09-22) binds `SalesOrderViews::PICK_LIST_RELEASED` and
+      # `SalesOrder::STATUS_CANCELLED` (BK-37, 2026-12-04) rather than spelling them as SQL literals (API-15) -- `SalesOrderViews`' and
       # `SalesOrderLineRow`'s shape exactly, and not a new one. Its read model is an Application view
       # (`PickListView`), so it adds no `Application -> ApiResource` pair.
       - App\Modules\Sales\Infrastructure\Entity\SalesOrder   # A-7

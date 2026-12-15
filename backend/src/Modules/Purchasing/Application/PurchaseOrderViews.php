@@ -60,6 +60,24 @@ final class PurchaseOrderViews
     public const SEGMENT_NAMES = ['open', 'draft', 'received', 'cancelled'];
 
     /**
+     * **Every status a purchase order can be in — the served `PurchaseOrder.status` enum (BK-51).** The entity's own
+     * `STATUS_*` constants, in their declaration order, never literals (API-15, §8.3a (c)).
+     *
+     * It is still a list somebody wrote, so it is not trusted as written: `OrderStatusSchemaTest` holds it, in order,
+     * against reflection over `PurchaseOrder`'s `STATUS_*` constants and, as a set, against the live
+     * `purchase_order_status_values` CHECK; and it holds `SEGMENTS` to a partition of it.
+     *
+     * @var non-empty-list<string>
+     */
+    public const STATUSES = [
+        PurchaseOrder::STATUS_DRAFT,
+        PurchaseOrder::STATUS_ORDERED,
+        PurchaseOrder::STATUS_PARTIALLY_RECEIVED,
+        PurchaseOrder::STATUS_RECEIVED,
+        PurchaseOrder::STATUS_CANCELLED,
+    ];
+
+    /**
      * **The statuses `purchase_order_ordered_at_set` exempts from carrying an
      * `ordered_at`** — the constraint's own first disjunct, written as this
      * module's constants rather than as literals (API-15).

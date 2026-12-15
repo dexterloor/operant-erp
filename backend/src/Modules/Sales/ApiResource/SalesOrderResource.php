@@ -19,6 +19,7 @@ use App\Modules\Sales\ApiResource\State\RestoreSalesOrderProcessor;
 use App\Modules\Sales\ApiResource\State\SalesOrderProvider;
 use App\Modules\Sales\ApiResource\State\UpdateSalesOrderProcessor;
 use App\Modules\Sales\Application\SalesCustomerRef;
+use App\Modules\Sales\Application\SalesOrderViews;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
@@ -290,7 +291,8 @@ final class SalesOrderResource
         public string $currencyCode,
         #[SerializedName('order_number')]
         public string $orderNumber,
-        /** One of `SalesOrder::STATUS_*`. */
+        /** One of `SalesOrder::STATUS_*`, served as the enum {@see SalesOrderViews::STATUSES} (BK-51). */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => SalesOrderViews::STATUSES])]
         public string $status,
         #[SerializedName('total_amount')]
         public string $totalAmount,
