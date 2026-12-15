@@ -87,24 +87,6 @@ a {
   border: 0;
 }
 
-/*
- * ST3-R2: a hidden word read inside a sentence (with `.visually-hidden`, so it is still hidden from sight). In flow and inline,
- * so the accessible name gets no space around it: an out-of-flow span adds one ("36 each ." in Chromium's tree, measured
- * 2026-12-14). Zero-size, transparent text instead of the clip.
- */
-.visually-hidden.visually-hidden-inline {
-  position: static !important;
-  display: inline;
-  width: auto;
-  height: auto;
-  margin: 0;
-  overflow: visible;
-  clip: auto;
-  font-size: 0;
-  line-height: 0;
-  color: transparent;
-}
-
 /* §6: the commit highlight. Colour only, so it survives reduced motion (--motion-highlight stays 1200 ms there). */
 @keyframes erp-highlight {
   from {
