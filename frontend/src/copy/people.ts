@@ -126,3 +126,29 @@ export const USERS_LIST = {
 export const PERSON_PAGE = {
   rereadFailed: "We couldn't load this person's details again, so what's shown may be out of date.",
 } as const;
+
+/**
+ * Edit person, rename only (edit-person-rename-design.md §3 as corrected by edit-person-rename-red.md M-2, M-3, L-4).
+ * UX TO CONFIRM: every string here (`hint*` also PO, G-66). No string here says "renamed"; `saved`, `savedOwn` and
+ * `unchanged` are said only after a 200, built from the answer, never from what was typed. The forbidden sentence reuses
+ * `PERSON_FORBIDDEN.before`/`.after` around the `app_user.edit` label from `copy/permissionLabels.ts` (red L-4).
+ */
+export const PERSON_NAME = {
+  /** Section heading and field label (reuses the People list's column name). */
+  heading: USERS_LIST.name,
+  label: USERS_LIST.name,
+  /** G-66, said before the save (red M-2: documents only — History keeps the name written at the time). */
+  hintOther: 'Older documents that name this person will show the new name too.',
+  hintOwn: 'Older documents that name you will show your new name too.',
+  /** The one client check: empty once spaces at either end are taken off. */
+  empty: 'Enter a name.',
+  save: 'Save name',
+  saveNothing: 'Nothing to save.',
+  saved: (before: string, after: string) => `${before} is now called ${after}.`,
+  savedOwn: (after: string) => `Your name is now ${after}.`,
+  /** A 200 whose served name is the one shown before (the server trimmed what was typed down to it). */
+  unchanged: (after: string) => `The name is still ${after}. Nothing was changed.`,
+  /** Lost connection, timeout or 5xx after the PATCH was sent (red M-3: resending the same name is harmless). */
+  interrupted: (before: string) => `We can't tell whether ${before}'s name was changed. Press Save name to try again.`,
+  interruptedOwn: "We can't tell whether your name was changed. Press Save name to try again.",
+} as const;

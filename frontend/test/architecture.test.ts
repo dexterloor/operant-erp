@@ -297,6 +297,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
     'tenant_settings.edit',
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
+  // Edit person (rename only; edit-person-rename-design.md D-8): the Save's archived rule, `PERSON_SAVE_REFUSAL`, compared
+  // in lib/people/wired.ts `renamePerson` only. ARCH TO CONFIRM this home (the customers family's precedent).
+  'src/lib/api/users.ts': ['app_user.is_archived'],
   // Stock ST-3a-1: Record count's six rules, `STOCK_COUNT_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
   // Stock ST-3c-1: then Move's six, `STOCK_MOVE_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
   'src/lib/api/stock.ts': ['stock_level.count_matches_on_hand', 'stock_level.count_down_needs_owner', 'stock_level.held_item_needs_owner', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived', 'inventory_item.is_archived', 'warehouse.is_archived', 'storage_location.is_archived', 'stock_level.release_needs_owner', 'stock_level.on_hand_covers_the_transfer', 'stock_level.on_hand_fits'],
@@ -482,7 +485,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2d (FA-6) added: components/sales/VoidInvoiceDialog.tsx (Void invoice's reason dialog).
   // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
-  'src/components': 95,
+  // Edit person (rename) added: components/people/PersonNameForm.tsx.
+  'src/components': 96,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -556,7 +560,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   'src/components/permissions': 3,
   'src/components/bulk': 6,
-  'src/components/people': 4,
+  // Edit person (rename) added: components/people/PersonNameForm.tsx.
+  'src/components/people': 5,
   // Revision 7 step 4.1 added: WarehouseForm.tsx. Step 4.2 added: WarehouseRestoreActions.tsx. Step 4.3 added:
   // WarehouseCreateForm.tsx. Step 4.4 added: LocationForm.tsx (the code-only Edit location dialog). Step 4.5 added:
   // AddLocationForm.tsx and KindField.tsx. Revision 8 R8-3 (items I-0a) moved out: DeleteDialog.tsx and
@@ -803,7 +808,8 @@ describe('architecture — AST literal backstop (RED H-5 item 4, Revision 2 C-2)
       { file: 'src/components/roles/RoleOption.tsx', source: 'export const t = `invoice.view`;\nexport const u = (x: string) => `${x}finance.view${x}`;' },
       { file: 'src/lib/bulk/selection.ts', source: "export const isOwner = (n: string) => n === 'owner';" },
       { file: 'src/lib/api/roles.ts', source: "export const REFUSAL = { separationOfDuty: 'user_role.separation_of_duty' } as const;\nexport type K = 'user_role.already_held';\nexport function f() { return 'user_role.leak'; }" },
-      { file: 'src/lib/api/users.ts', source: "export type Code = 'invoice.view' | 'invoice.issue';\nexport const leak = 'invoice.pay';" },
+      // Edit person (rename) made lib/api/users.ts a refusal home; the non-home lib/api control moved to lib/api/items.ts.
+      { file: 'src/lib/api/items.ts', source: "export type Code = 'invoice.view' | 'invoice.issue';\nexport const leak = 'invoice.pay';" },
       { file: 'src/lib/people/x.ts', source: "import y from 'a.b';\nexport const ok = 'Delete person';" },
     ];
     const got = literalViolations(planted, ['owner']).map((v) => `${v.file} — ${v.detail}`);
@@ -813,7 +819,7 @@ describe('architecture — AST literal backstop (RED H-5 item 4, Revision 2 C-2)
       "src/components/roles/RoleOption.tsx — literal 'finance.view'",
       "src/lib/bulk/selection.ts — literal 'owner'",
       "src/lib/api/roles.ts — literal 'user_role.leak'",
-      "src/lib/api/users.ts — literal 'invoice.pay'",
+      "src/lib/api/items.ts — literal 'invoice.pay'",
     ]);
   });
 
@@ -2012,6 +2018,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       // Items I-2 (G-F2 row): the create page's form.
       'src/components/items/ItemCreateForm.tsx',
       'src/components/items/ItemForm.tsx',
+      // Edit person (rename only; G-F2 row): the person page's Name form posts to its own page.
+      'src/components/people/PersonNameForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
       'src/components/purchasing/AddLineRow.tsx',

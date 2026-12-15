@@ -3,7 +3,7 @@
 // Framework-free: no react, next or component import (architecture.test.ts).
 
 import type { User } from '../api/users';
-import type { Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
+import type { FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
 /** What either action can answer besides success. A refusal's `message` is the server's sentence (ST-3), verbatim. */
 export type PersonActionFailure = Refused | NotFound | Forbidden | SessionEnded | Unreachable | ServerError;
@@ -38,3 +38,27 @@ export type RestorePersonResult = { kind: 'restored'; person: User } | PersonAct
  */
 export type DeletePersonAction = () => Promise<DeletePersonResult>;
 export type RestorePersonAction = () => Promise<RestorePersonResult>;
+
+/** The one field Edit person sends (edit-person-rename-red.md M-4: the body is built in `wired.ts` only). */
+export type PersonNameField = 'display_name';
+
+/**
+ * `PATCH /api/v1/users/{id}` with `{display_name}` alone (`UpdateUser`). `saved` carries the 200 body, which is the
+ * person (`GetUser`'s `User`), committed with no second read (edit-person-rename-red.md H-1, the `restorePerson` shape).
+ * `invalid` is a 422 mapped onto the field (its other sentences at form level), all verbatim. `refused-archived`: the
+ * archived rule, after which the person was read again and committed, so the page now shows the deleted person and the
+ * server's sentence under **Not saved**. Any other refusal is `refused`, shown as sent. On `saved`, `sentAsOf` is the
+ * stamp taken when the PATCH was sent: the page drops the sentence (and the body) when it committed a deleted person
+ * after that (the items page's UX M-3 rule; red L-3).
+ */
+export type RenamePersonResult =
+  | { kind: 'saved'; person: User; sentAsOf: number }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<PersonNameField>; formErrors: string[] }
+  | { kind: 'refused-archived'; message: string }
+  | PersonActionFailure;
+
+/**
+ * Edit person's Save. Takes the name as typed (red L-1: the server's trim is the one rule) and nothing else, so no caller
+ * can add `is_active` or the whole person to the body (red M-4). A thrown action is treated as `unreachable`.
+ */
+export type RenamePersonAction = (name: string) => Promise<RenamePersonResult>;

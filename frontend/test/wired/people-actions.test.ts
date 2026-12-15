@@ -173,9 +173,94 @@ describe('T-I1 — the key header is sent exactly when the wired write requires 
   it.each([
     ['DeleteUser', () => wiring().actions.deletePerson(), [empty(204), json(200, user())]],
     ['RestoreUser', () => wiring().actions.restorePerson(), [json(200, user())]],
+    ['UpdateUser', () => wiring().actions.renamePerson('Ada King'), [json(200, user({ display_name: 'Ada King' }))]],
   ] as const)('%s', async (opId, run, replies) => {
     const calls = stubFetch([...replies]);
     await run();
     expect(calls[0]!.headers.has('idempotency-key')).toBe(operation(opId).idempotencyKeyRequired);
+  });
+});
+
+// Edit person, rename only (edit-person-rename-design.md T-2 as corrected by edit-person-rename-red.md H-1, M-4, L-1).
+describe('Edit person (UpdateUser, rename only) — T-2', () => {
+  const ARCHIVED = "This person's account has been deleted, so it can't be changed.";
+
+  it('PATCH /users/{id} with a body whose keys are exactly display_name, the name AS TYPED (no client trim); the 200 is committed with no second read', async () => {
+    const calls = stubFetch([json(200, user({ display_name: 'Ada King' }))]);
+    const { actions, setPerson, order } = wiring();
+    const r = await actions.renamePerson('  Ada King ');
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`]);
+    const body = JSON.parse(calls[0]!.body!) as Record<string, unknown>;
+    expect(Object.keys(body)).toEqual(['display_name']);
+    expect(body).toEqual({ display_name: '  Ada King ' });
+    expect(r).toEqual({ kind: 'saved', person: user({ display_name: 'Ada King' }), sentAsOf: 0 });
+    expect(setPerson).toHaveBeenCalledTimes(1);
+    expect(setPerson.mock.calls[0]![0]).toEqual(user({ display_name: 'Ada King' }));
+    expect(order).toEqual(['set:live', 'committed']);
+  });
+
+  it('sentAsOf is the stamp taken when the PATCH was sent, and goes to setPerson with the body', async () => {
+    stubFetch([json(200, user({ display_name: 'Ada King' }))]);
+    let n = 6;
+    const setPerson = vi.fn(async () => {});
+    const actions = personActions({ caller: testCaller(), id: ID, setPerson, stamp: () => ++n });
+    expect(await actions.renamePerson('Ada King')).toMatchObject({ kind: 'saved', sentAsOf: 7 });
+    expect(setPerson).toHaveBeenCalledWith(user({ display_name: 'Ada King' }), 7);
+  });
+
+  it('422 with a /display_name entry → invalid on the field, verbatim; other pointers at form level', async () => {
+    stubFetch([
+      problem(422, 'validation-failed', { errors: [{ pointer: '/display_name', code: 'too_long', message: 'A name can be at most 100 characters.' }] }),
+      problem(422, 'validation-failed', { errors: [{ pointer: '/display_name', code: 'blank', message: 'Enter a name.' }, { pointer: '', code: 'x', message: 'Something else.' }] }),
+    ]);
+    const { actions, setPerson } = wiring();
+    expect(await actions.renamePerson('x'.repeat(101))).toEqual({ kind: 'invalid', fieldErrors: { display_name: 'A name can be at most 100 characters.' }, formErrors: [] });
+    expect(await actions.renamePerson(' ')).toEqual({ kind: 'invalid', fieldErrors: { display_name: 'Enter a name.' }, formErrors: ['Something else.'] });
+    expect(setPerson).not.toHaveBeenCalled();
+  });
+
+  it('a 422 with no well-formed errors[] → refused, as sent', async () => {
+    stubFetch([problem(422, 'validation-failed')]);
+    const r = await wiring().actions.renamePerson('Ada King');
+    expect(r.kind).toBe('refused');
+  });
+
+  it('409 app_user.is_archived → re-reads GetUser, commits the deleted person, THEN resolves refused-archived with the server sentence', async () => {
+    const calls = stubFetch([refused('app_user.is_archived', ARCHIVED), json(200, user({ archived_at: '2026-12-15T03:00:00Z' }))]);
+    const { actions, order } = wiring();
+    expect(await actions.renamePerson('Ada King')).toEqual({ kind: 'refused-archived', message: ARCHIVED });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`, `GET /bff/api/users/${ID}`]);
+    expect(order).toEqual(['set:2026-12-15T03:00:00Z', 'committed']);
+  });
+
+  it('other 409s (contention, actor inactive) → refused, verbatim; nothing re-read, nothing set', async () => {
+    const calls = stubFetch([refused('transaction.contention', 'Someone else was changing this. Try again.'), refused('user_role.actor_is_inactive', 'Your account is switched off.')]);
+    const { actions, setPerson } = wiring();
+    expect(await actions.renamePerson('Ada King')).toEqual({ kind: 'refused', rule: 'transaction.contention', message: 'Someone else was changing this. Try again.' });
+    expect(await actions.renamePerson('Ada King')).toEqual({ kind: 'refused', rule: 'user_role.actor_is_inactive', message: 'Your account is switched off.' });
+    expect(calls).toHaveLength(2);
+    expect(setPerson).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['403', () => problem(403, 'permission-denied'), 'forbidden'],
+    ['404', () => problem(404, 'not-found'), 'not-found'],
+    ['5xx', () => json(503, {}), 'server-error'],
+    ['a 200 that is not a person', () => json(200, { id: ID }), 'server-error'],
+  ] as const)('%s → %s', async (_n, reply, kind) => {
+    stubFetch([reply()]);
+    expect((await wiring().actions.renamePerson('Ada King')).kind).toBe(kind);
+  });
+
+  it('a thrown fetch → unreachable', async () => {
+    stubFetch([() => {
+      throw new TypeError('fetch failed');
+    }]);
+    expect((await wiring().actions.renamePerson('Ada King')).kind).toBe('unreachable');
+  });
+
+  it('401 → session-ended', async () => {
+    stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    expect((await wiring().actions.renamePerson('Ada King')).kind).toBe('session-ended');
   });
 });

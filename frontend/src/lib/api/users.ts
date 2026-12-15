@@ -8,8 +8,8 @@
 // `contracts/openapi.json` (C-1 mirror `User.roles[]`, test/contract/wireParity.test.ts) and no longer taken from the
 // backend source by hand.
 //
-// Wire field names stay snake_case, as served, so codegen is a drop-in. Types only: this file imports nothing
-// (architecture.test.ts) and holds no value.
+// Wire field names stay snake_case, as served, so codegen is a drop-in. This file imports nothing (architecture.test.ts).
+// It holds one value: `PERSON_SAVE_REFUSAL`, the one rule the person family branches on (a refusal home, A-18 S-2).
 
 /** API-23b: a role reference is its id and display field only — never its permission list. */
 export interface RoleReference {
@@ -31,3 +31,22 @@ export interface User {
   /** PC-12 clause 3's union warning over `roles[]`: a warning, never a refusal. */
   margin_exposure: boolean;
 }
+
+/**
+ * `UpdateUser`'s merge-patch body (`User.UpdateUserInput.jsonMergePatch`, mirrored exactly by C-1). Edit person sends
+ * `display_name` alone, never `is_active`: a body holding `is_active` can switch a person back on, or strip roles left on a
+ * switched-off person (edit-person-rename-red.md M-4). `lib/people/wired.ts` builds the body, in one place.
+ */
+export interface UpdateUserInput {
+  display_name?: string;
+  is_active?: boolean;
+}
+
+/**
+ * The person Save's archived rule (`UserUpdate.php`, "This person's account has been deleted, so it can't be changed."),
+ * compared in `lib/people/wired.ts` `renamePerson` only: the person is read again and the page turns to the deleted
+ * person, with the server's sentence under **Not saved**. Every other refusal is shown as sent.
+ */
+export const PERSON_SAVE_REFUSAL = {
+  archived: 'app_user.is_archived',
+} as const;

@@ -4,20 +4,22 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
+import { PersonNameForm } from '@/components/people/PersonNameForm';
 import { RolePicker } from '@/components/roles/RolePicker';
 import { RoleProposals } from '@/components/roles/RoleProposals';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Chip } from '@/components/ui/Chip';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
-import { COULD_NOT_REACH, NOT_CONFIRMED, NOT_REJECTED, NOT_SAVED, NOT_WITHDRAWN, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, NOT_CONFIRMED, NOT_REJECTED, NOT_SAVED, NOT_WITHDRAWN, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERSON, PERSON_PAGE } from '@/copy/people';
 import { PERSON_DELETED_WHILE_OPEN, ROLES_FORBIDDEN, ROLES_FORBIDDEN_SENTENCE } from '@/copy/roles';
 import type { User } from '@/lib/api/users';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
+import { gateCode } from '@/lib/bff/surface';
 import { loadPersonView, type PersonView, type ViewGates } from '@/lib/people/load';
-import type { DeleteTakeover } from '@/lib/people/results';
+import type { DeleteTakeover, RenamePersonAction } from '@/lib/people/results';
 import { personActions } from '@/lib/people/wired';
 import { loadProposalPage } from '@/lib/roles/load';
 import type { RereadResult } from '@/lib/roles/results';
@@ -32,6 +34,8 @@ export interface PersonPageGates extends ViewGates {
   readonly delete: boolean;
   /** ConfirmRoleGrantProposal's codes AND the owner marker (§9.3, M-1). */
   readonly confirm: boolean;
+  /** UpdateUser's codes: Edit person's Name field (rename only), on a live person (edit-person-rename-design.md D-2). */
+  readonly edit: boolean;
 }
 
 export interface PersonPageProps {
@@ -92,6 +96,12 @@ function wroteSomething(c: RereadContext): boolean {
  * page applies it in `onPageTookOver` (required), after the dialog's close has committed, with `flushSync` — so
  * focus moves once, straight to the region error's heading (or the swap page's `<h1>`), and the component writes the
  * after-message only after that.
+ *
+ * Edit person, rename only (edit-person-rename-red.md H-1, L-3): a Save's 200 is the person and is committed with no
+ * re-read; its sentence goes to the page-level status region, then the router cache is refreshed once (`onSaved`). A
+ * rename sent before the page committed a deleted person is dropped, body and sentence (the items page's UX M-3 rule,
+ * by stamp). The archived refusal turns the page to the deleted person under **Not saved** and the server's sentence;
+ * a 404 swaps to ST-5.
  */
 export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   const caller = useApiCaller();
@@ -122,6 +132,10 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   // R-13b: a swap after no successful write; its effect refreshes only if the restore's refresh is still owed then.
   const [restoreSwapGen, setRestoreSwapGen] = useState(0);
   const id = initial.person.id;
+  // Edit person (red L-3): stamps for the rename's `sentAsOf`, and the stamp of the last deleted person committed.
+  const stampRef = useRef(0);
+  const stamp = useCallback(() => ++stampRef.current, []);
+  const deletedAsOf = useRef(0);
 
   const gatesNow = useCallback((): ViewGates => ({ assign: gates.assign && !lostRef.current.assign, view: gates.view && !lostRef.current.view }), [gates.assign, gates.view]);
 
@@ -171,10 +185,11 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
           setFocusH1((n) => n + 1);
         }
       }
+      if (r.view.person.archived_at !== null) deletedAsOf.current = stamp();
       await setView(r.view);
       return r.lost.assign ? { kind: 'failed', failure: 'forbidden' } : { kind: 'ok' };
     },
-    [caller, id, gatesNow, setView, announcePage],
+    [caller, id, gatesNow, setView, announcePage, stamp],
   );
 
   // After a re-read the page took over: focus the banner's heading, else the page h1 (§10 "Focus").
@@ -188,7 +203,10 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   }, [focusH1]);
 
   const setPersonOnly = useCallback(
-    async (person: User) => {
+    async (person: User, sentAsOf?: number) => {
+      // A rename's own 200 body, sent before the page committed a deleted person: the person was deleted since (red L-3).
+      if (sentAsOf !== undefined && sentAsOf < deletedAsOf.current) return;
+      if (person.archived_at !== null) deletedAsOf.current = stamp();
       const wasArchived = viewRef.current.person.archived_at !== null;
       await setView({ ...viewRef.current, person });
       // A restore brings the person back: their offered roles were read for a deleted person, so read them again.
@@ -198,7 +216,7 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
         void reread(d.signal, { kind: 'none' }).finally(() => d.cancel());
       }
     },
-    [setView, gatesNow, reread],
+    [setView, gatesNow, reread, stamp],
   );
 
   const failed = useCallback((f: ReadFailure) => {
@@ -243,7 +261,25 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   // Each wrapper calls the latest callback when the action runs, never while rendering: the factories only store them,
   // so the refs those callbacks read are read after render (the lint rule cannot see that the factories do not call).
   // eslint-disable-next-line react-hooks/refs -- stored, not called, during render
-  const lifecycle = useMemo(() => personActions({ caller, id, setPerson: (p) => setPersonOnly(p) }), [caller, id, setPersonOnly]);
+  const lifecycle = useMemo(() => personActions({ caller, id, setPerson: (p, s) => setPersonOnly(p, s), stamp }), [caller, id, setPersonOnly, stamp]);
+  // Edit person: the archived refusal is the page's to say (the form has unmounted with the live person); a 404 swaps.
+  const rename = useCallback<RenamePersonAction>(
+    async (name) => {
+      const r = await lifecycle.renamePerson(name);
+      if (r.kind === 'refused-archived') setBanner((cur) => ({ gen: (cur?.gen ?? 0) + 1, heading: NOT_SAVED, body: <p>{r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE}</p> }));
+      else if (r.kind === 'not-found') setSwap('not-found');
+      return r;
+    },
+    [lifecycle],
+  );
+  // A rename's sentence is not spoken over a deleted person committed after it was sent (red L-3).
+  const announceRenamed = useCallback(
+    (text: string, sentAsOf: number) => {
+      if (sentAsOf < deletedAsOf.current) return;
+      announcePage(text);
+    },
+    [announcePage],
+  );
   // eslint-disable-next-line react-hooks/refs -- stored, not called, during render
   const picker = useMemo(() => pickerActions({ caller, personId: id, reread: (s, c) => reread(s, c) }), [caller, id, reread]);
   const proposals = useMemo(
@@ -269,6 +305,16 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
     // Once per takeover only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [takeoverRefreshGen]);
+  // Edit person (red H-1, D-10): one refresh per rename, after the commit that shows its sentence (the People list's Name
+  // column and the tab title are server-rendered). The form's `onSaved` runs right after it writes the sentence, before
+  // that commit, so it only asks; this effect refreshes once the sentence is on screen.
+  const [renamedGen, setRenamedGen] = useState(0);
+  const onRenamed = useCallback(() => setRenamedGen((g) => g + 1), []);
+  useEffect(() => {
+    if (renamedGen > 0) refreshRouterCache();
+    // Once per rename only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renamedGen]);
   // R-13b: a swap after no write refreshes only if the restore's own refresh has still not run when this effect does.
   useEffect(() => {
     if (restoreSwapGen > 0 && restoreRefreshOwed.current) {
@@ -308,6 +354,9 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
         </h1>
         {!live ? <Chip tone="neutral">{PERSON.deletedChip}</Chip> : null}
       </header>
+      {/* g66-rename-sec-rating-red.md H-1 + M-1: the email under the name, for every GetUser viewer, so a person is not
+          told apart by a name alone (names are not unique and anyone with UpdateUser's codes may change one). UX TO CONFIRM. */}
+      <p className={styles.footer}>{person.email}</p>
       {/* The page-level status region: mounted from first render and never inside a part that unmounts (R2-M1). */}
       <LiveRegion message={pageStatus.message} visuallyHidden />
       {banner ? (
@@ -322,6 +371,18 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
           body={PERSON_PAGE.rereadFailed}
           retrying={retrying}
           onRetry={() => void retry()}
+        />
+      ) : null}
+      {gates.edit && live ? (
+        <PersonNameForm
+          person={person}
+          own={own}
+          rename={rename}
+          editCode={gateCode('UpdateUser')}
+          announce={announceRenamed}
+          fallbackFocusRef={h1}
+          onSaved={onRenamed}
+          onSaveStarted={pageStatus.clear}
         />
       ) : null}
       <PersonLifecycleActions

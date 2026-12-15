@@ -6,7 +6,7 @@ const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: nav.refresh }) }));
 import { PersonPage } from '@/app/(app)/admin/users/[id]/PersonPage';
 import { formatDate } from '@/lib/format/dates';
-import { ID, TZ, VIEWER_ID, empty, json, problem, refused, renderWired, stubFetch, user } from './harness';
+import { ID, TZ, VIEWER_ID, empty, held, json, problem, refused, renderWired, stubFetch, user } from './harness';
 
 // ux-copy-b3b.md C5-2 and b3b-design.md §9.1 / §10: the person page wires Delete / Restore person through the BFF; a
 // delete whose re-read fails shows the after-message AND the region error (focus on the region error's heading); a
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 const DELETED = user({ archived_at: '2026-10-28T10:00:00Z' });
-const NO_ROLES = { delete: true, assign: false, view: false, confirm: false };
+const NO_ROLES = { delete: true, assign: false, view: false, confirm: false, edit: false };
 const show = ({ person = user(), canDelete = true, viewerId = VIEWER_ID }: { person?: ReturnType<typeof user>; canDelete?: boolean; viewerId?: string } = {}) =>
   renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, delete: canDelete }} />);
 
@@ -310,5 +310,131 @@ describe('/admin/users/[id] — wired', () => {
     v.unmount();
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     expect(atRefresh).toEqual(['(no message)']);
+  });
+});
+
+// Edit person, rename only (edit-person-rename-design.md T-3/T-4 as corrected by edit-person-rename-red.md H-1, M-4, L-3)
+// and the email under the name (g66-rename-sec-rating-red.md H-1 + M-1).
+describe('/admin/users/[id] — Edit person (rename only) and the email under the name', () => {
+  const KING = user({ display_name: 'Ada King' });
+  const ARCHIVED_SENTENCE = "This person's account has been deleted, so it can't be changed.";
+  const showEdit = ({ person = user(), viewerId = VIEWER_ID, edit = true }: { person?: ReturnType<typeof user>; viewerId?: string; edit?: boolean } = {}) =>
+    renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, edit }} />);
+  const nameField = () => screen.queryByRole('textbox', { name: 'Name' });
+  async function rename(u: ReturnType<typeof userEvent.setup>, name: string) {
+    await u.clear(nameField()!);
+    await u.type(nameField()!, name);
+    await u.click(screen.getByRole('button', { name: 'Save name' }));
+  }
+
+  it('the header shows the email to every viewer, with or without the edit gate', () => {
+    showEdit({ edit: false });
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' });
+    expect(h1.closest('section')!.textContent).toContain('ada@example.test');
+    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
+  });
+
+  it('the Name field is shown only with UpdateUser\'s gate, on a live person (also when switched off); never on a deleted person', () => {
+    const a = showEdit({ edit: false });
+    expect(nameField()).toBeNull();
+    a.unmount();
+    const b = showEdit({ person: DELETED });
+    expect(nameField()).toBeNull();
+    b.unmount();
+    const c = showEdit({ person: user({ is_active: false }) });
+    expect(nameField()).toHaveValue('Ada Lovelace');
+    c.unmount();
+    showEdit();
+    expect(nameField()).toHaveValue('Ada Lovelace');
+  });
+
+  it('Save: ONE PATCH whose body keys are exactly display_name (as typed), no second read; h1 and status region say it; focus on the h1; one refresh, after the sentence', async () => {
+    const calls = stubFetch([json(200, KING)]);
+    const atRefresh: string[] = [];
+    nav.refresh.mockImplementation(() => atRefresh.push(screen.getAllByRole('status').map((r) => r.textContent).join('|')));
+    const u = userEvent.setup();
+    showEdit();
+    await rename(u, 'Ada King ');
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Ada King' });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`]);
+    const body = JSON.parse(calls[0]!.body!) as Record<string, unknown>;
+    expect(Object.keys(body)).toEqual(['display_name']);
+    expect(body.display_name).toBe('Ada King ');
+    expect(screen.getAllByRole('status').map((r) => r.textContent)).toContain('Ada Lovelace is now called Ada King.');
+    await waitFor(() => expect(h1).toHaveFocus());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(atRefresh[0]).toContain('Ada Lovelace is now called Ada King.');
+    expect(nameField()).toHaveValue('Ada King');
+  });
+
+  it('own page: "Your name is now …", the h1 keeps "(you)"', async () => {
+    stubFetch([json(200, KING)]);
+    const u = userEvent.setup();
+    showEdit({ viewerId: ID });
+    expect(nameField()).toHaveAccessibleDescription('Older documents that name you will show your new name too.');
+    await rename(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ada King (you)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status').map((r) => r.textContent)).toContain('Your name is now Ada King.');
+  });
+
+  it('409 app_user.is_archived → the page turns to the deleted person; Not saved + the server sentence, focus on it; the form is gone; no refresh', async () => {
+    const calls = stubFetch([refused('app_user.is_archived', ARCHIVED_SENTENCE), json(200, DELETED)]);
+    const u = userEvent.setup();
+    showEdit();
+    await rename(u, 'Ada King');
+    expect(await screen.findByText(ARCHIVED_SENTENCE)).toBeInTheDocument();
+    const heading = screen.getByText('Not saved');
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByText('Deleted')).toBeInTheDocument();
+    expect(nameField()).toBeNull();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`, `GET /bff/api/users/${ID}`]);
+    expect(nav.refresh).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/now called|Your name is now/);
+  });
+
+  it('404 → ST-5, with no other sentence', async () => {
+    stubFetch([problem(404, 'not-found')]);
+    const u = userEvent.setup();
+    showEdit();
+    await rename(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: "We couldn't find that." })).toBeInTheDocument();
+  });
+
+  // T-4: no refusal ever reads as a rename.
+  it.each([
+    ['409 contention', () => refused('transaction.contention', 'Someone else was changing this. Try again.'), 'Someone else was changing this. Try again.'],
+    ['409 actor inactive', () => refused('user_role.actor_is_inactive', 'Your account is switched off.'), 'Your account is switched off.'],
+    ['422', () => problem(422, 'validation-failed', { errors: [{ pointer: '/display_name', code: 'invalid_character', message: 'A name cannot hold an invisible character.' }] }), 'A name cannot hold an invisible character.'],
+    ['403', () => problem(403, 'permission-denied'), 'Rename people and switch their accounts off and on (switching off takes away all their roles)'],
+    ['5xx', () => json(500, {}), "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
+    ['unreachable', () => () => {
+      throw new TypeError('fetch failed');
+    }, "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
+  ] as const)('T-4 %s: the page never says "now called" or "Your name is now"; the h1 keeps the old name; no refresh', async (_n, reply, shown) => {
+    stubFetch([reply()]);
+    const u = userEvent.setup();
+    showEdit();
+    await rename(u, 'Ada King');
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/now called|Your name is now/);
+    expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(nameField()).toHaveValue('Ada King');
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it('red L-3: a rename answered after the page committed the person\'s deletion is dropped — body and sentence', async () => {
+    const patch = held();
+    stubFetch([patch.reply, empty(204), json(200, DELETED)]);
+    const u = userEvent.setup();
+    showEdit();
+    await rename(u, 'Ada King');
+    await deleteIt(u);
+    expect(await screen.findByText("Ada Lovelace was deleted. They're now in the archived people.")).toBeInTheDocument();
+    patch.release(json(200, KING));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(screen.getByText('Deleted')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/now called/);
   });
 });

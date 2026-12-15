@@ -1103,6 +1103,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['supplier_product.edit'],
     },
   },
+  UpdateUser: {
+    method: 'PATCH',
+    template: '/api/v1/users/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['app_user.edit'],
+    },
+  },
   UpdateWarehouse: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}',
@@ -1295,6 +1305,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SupplierProduct.UpdateSupplierProductInput.jsonMergePatch': ['lead_time_days', 'minimum_order_quantity', 'supplier_sku', 'unit_cost'],
   SupplierReference: ['id', 'name'],
   User: ['archived_at', 'display_name', 'email', 'id', 'is_active', 'margin_exposure', 'roles'],
+  'User.UpdateUserInput.jsonMergePatch': ['display_name', 'is_active'],
   'User.roles[]': ['id', 'name'],
   UserDisplayReference: ['display_name', 'id'],
   Warehouse: ['archived_at', 'code', 'country_code', 'id', 'name'],

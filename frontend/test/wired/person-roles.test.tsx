@@ -21,7 +21,7 @@ afterEach(() => {
 
 const BUYER = role(ROLE_A, 'Buyer');
 const FINANCE = role(ROLE_B, 'Finance');
-const ALL: PersonPageGates = { delete: true, assign: true, view: true, confirm: true };
+const ALL: PersonPageGates = { delete: true, assign: true, view: true, confirm: true, edit: false };
 const view = (over: Partial<PersonView> = {}): PersonView => ({
   person: user(),
   access: { offered: [offered(ROLE_A, 'Buyer'), offered(ROLE_B, 'Finance')], pending: [], page: page([]) },
@@ -66,7 +66,7 @@ describe('the person page wires the picker (§9.2) and re-reads the whole page (
   it('a viewer with Delete and without role.assign: no picker, no offered-roles or proposals read ever; delete works (M-4)', async () => {
     const calls = stubFetch([empty(204), json(200, user({ archived_at: '2026-10-28T10:00:00Z' }))]);
     const u = userEvent.setup();
-    show({ delete: true, assign: false, view: false, confirm: false }, view({ access: null, catalogue: null }));
+    show({ delete: true, assign: false, view: false, confirm: false, edit: false }, view({ access: null, catalogue: null }));
     expect(screen.queryByRole('button', { name: PICKER.save })).toBeNull();
     await u.click(screen.getByRole('button', { name: 'Delete person' }));
     await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete person' }));
@@ -77,7 +77,7 @@ describe('the person page wires the picker (§9.2) and re-reads the whole page (
   it('a viewer without role.assign / role.view restores a person: only the restore is sent, no role read (M-4)', async () => {
     const calls = stubFetch([json(200, user())]);
     const u = userEvent.setup();
-    show({ delete: true, assign: false, view: false, confirm: false }, view({ person: user({ archived_at: '2026-10-28T10:00:00Z' }), access: null, catalogue: null }));
+    show({ delete: true, assign: false, view: false, confirm: false, edit: false }, view({ person: user({ archived_at: '2026-10-28T10:00:00Z' }), access: null, catalogue: null }));
     await u.click(screen.getByRole('button', { name: 'Restore person' }));
     await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore person' }));
     await screen.findByText(/was restored/);
