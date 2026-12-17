@@ -539,7 +539,63 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('warehouse.is_live', $this->json()['rule']);
+        // BK-61 (*Mutation, run:* M8): the writer's sentence, not Inventory's (which named the warehouse's raw id).
+        self::assertSame("This order's warehouse is archived, so nothing can be received until it's restored.", $this->json()['detail']);
+        self::assertSame(GoodsReceiptWriter::RECEIVE_WAREHOUSE_ARCHIVED, $this->json()['detail']);
         $this->assertNothingReceived($po, PurchaseOrder::STATUS_ORDERED);
+    }
+
+    /**
+     * BK-61: two lines of one item into one bin whose quantities, added up over this receipt, pass the largest level are
+     * refused at the line whose addition crossed the limit (`StockReceiver::summedLevelDeltas()`), by its pointer, with the
+     * writer's sentence: no item or location id and no 0-based "Line 1:" (the shipped text before BK-61). Nothing is
+     * written. The bound is inclusive (positive control).
+     *
+     * *Mutation, run:* BK-61 M4, M5, M6, M9, M10 (`docs/session13/bk61-build-progress.md`).
+     */
+    #[Test]
+    public function twoLinesOfOneItemIntoOneBinThatSumPastTheLargestLevelAreRefusedAtTheSecond(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Acme SUM');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH SUM');
+        $bin = $this->seedLocation(self::TENANT_A, $warehouse, 'A-01');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-SUM');
+        $order = $this->seedOrder(self::TENANT_A, 'PO-000001', $supplier, $warehouse, status: PurchaseOrder::STATUS_ORDERED);
+        $l1 = $this->seedLine(self::TENANT_A, $order, $item, lineNumber: 1, quantity: '9999999999999.000000', unitCost: '0.0000');
+        $l2 = $this->seedLine(self::TENANT_A, $order, $item, lineNumber: 2, quantity: '1.000000', unitCost: '0.0000');
+
+        $this->receive($order, [
+            ['purchase_order_line_id' => $l1, 'quantity' => '9999999999999', 'storage_location_id' => $bin],
+            ['purchase_order_line_id' => $l2, 'quantity' => '1', 'storage_location_id' => $bin],
+        ]);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $message = "This item's quantity received into this location, added up over this receipt, is more than the largest quantity that can be recorded.";
+        self::assertSame([[
+            'pointer' => '/lines/1/quantity',
+            'code' => 'stock_level.received_quantity_fits',
+            'message' => $message,
+        ]], $this->json()['errors']);
+        self::assertSame(GoodsReceiptWriter::RECEIVED_QUANTITY_TOO_LARGE, $message);
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM goods_receipt WHERE purchase_order_id = ?::uuid', [$order]), 'A refused receipt left a goods_receipt row.');
+        self::assertSame([['q' => '0.000000'], ['q' => '0.000000']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT quantity_received::text AS q FROM purchase_order_line WHERE purchase_order_id = ?::uuid ORDER BY line_number', [$order]),
+            'A refused receipt moved an order line.');
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM stock_movement WHERE storage_location_id = ?::uuid', [$bin]), 'A refused receipt moved stock.');
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM stock_level WHERE storage_location_id = ?::uuid', [$bin]), 'A refused receipt wrote a level.');
+        self::assertSame([['s' => PurchaseOrder::STATUS_ORDERED]], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT status AS s FROM purchase_order WHERE id = ?::uuid', [$order]));
+
+        $this->receive($order, [
+            ['purchase_order_line_id' => $l1, 'quantity' => '9999999999999', 'storage_location_id' => $bin],
+            ['purchase_order_line_id' => $l2, 'quantity' => '0.999999', 'storage_location_id' => $bin],
+        ]);
+        self::assertSame(201, $this->httpStatus(), 'The bound is inclusive: a receipt whose sum lands exactly on the maximum fits. '.(string) $this->client()->getResponse()->getContent());
+        self::assertSame([['q' => '9999999999999.999999']], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT qty_on_hand::text AS q FROM stock_level WHERE storage_location_id = ?::uuid', [$bin]));
     }
 
     /**

@@ -108,6 +108,15 @@ final readonly class FulfilmentWriter
     /** `GoodsReceiptWriter::MAXIMUM_LINES`, for its reason: the work is done holding the order's row lock. */
     public const MAXIMUM_LINES = 200;
 
+    /** A pick from an archived or quarantine location (`storage_location.is_pickable`; BK-61, UX TO CONFIRM). */
+    public const PICK_LOCATION_NOT_PICKABLE = 'Stock can\'t be picked from this location: it\'s archived, or it\'s a quarantine location.';
+
+    /** A pick from a location outside the order's warehouse (`storage_location.belongs_to_fulfilling_warehouse`; BK-61, UX TO CONFIRM). */
+    public const PICK_LOCATION_ELSEWHERE = 'This location isn\'t in this order\'s warehouse.';
+
+    /** A shipment from an archived warehouse (`warehouse.is_live`, a 409; BK-61, UX TO CONFIRM). */
+    public const SHIP_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so nothing can be shipped until it\'s restored.';
+
     private const CLOCK_SKEW_SECONDS = 60;
 
     private const IDEMPOTENCY_INDEX = 'fulfilment_idem_unique';
@@ -378,6 +387,8 @@ final readonly class FulfilmentWriter
      * `fulfilment.create`, all of which hold `stock_level.view`; a composed role without it is `SEC`'s recorded
      * acceptance (PC-9's second exception).
      *
+     * No branch passes `$e->getMessage()` on (BK-61; `StockRefusalTranslationTest`).
+     *
      * @param list<array{orderLine: string, quantity: string, bin: string}> $lines
      * @param array<string, array<string, mixed>>                           $live
      * @param array<string, string>                                         $codes
@@ -409,16 +420,20 @@ final readonly class FulfilmentWriter
         }
 
         if ('warehouse.is_live' === $e->rule()) {
-            return ApiProblem::businessRuleViolated($e->rule(), $e->getMessage());
+            return ApiProblem::businessRuleViolated($e->rule(), self::SHIP_WAREHOUSE_ARCHIVED);
         }
 
         $index = $e->lineIndex();
-        if (null !== $index && str_starts_with($e->rule(), 'storage_location.')) {
-            return ApiProblem::validationFailed([self::error($index, 'storage_location_id', $e->rule(), $e->getMessage())]);
+        if (null !== $index && 'storage_location.is_pickable' === $e->rule()) {
+            return ApiProblem::validationFailed([self::error($index, 'storage_location_id', $e->rule(), self::PICK_LOCATION_NOT_PICKABLE)]);
+        }
+        if (null !== $index && 'storage_location.belongs_to_fulfilling_warehouse' === $e->rule()) {
+            return ApiProblem::validationFailed([self::error($index, 'storage_location_id', $e->rule(), self::PICK_LOCATION_ELSEWHERE)]);
         }
 
-        // posted-once and no-lines cannot arrive from here: the id is minted above and the list is non-empty; a
-        // quantity refusal cannot either, `lines()` applied the same check first. A caller bug, a 500.
+        // Inventory's own messages are its internal contract (ids, a 0-based line index) and never reach a caller (BK-61).
+        // posted-once and no-lines cannot arrive from here: the id is minted above and the list is non-empty; a quantity
+        // refusal cannot either, `lines()` applied the same check first. Any other rule is unforeseen: a 500, never a pass-through.
         return $e;
     }
 

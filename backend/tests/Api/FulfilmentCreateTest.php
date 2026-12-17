@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Modules\Sales\Application\FulfilmentWriter;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\SharedKernel\ValueObject\AuditEvent;
@@ -241,18 +242,23 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
             $this->json()['detail']);
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, string}> */
     public static function locationsThatCannotBePicked(): iterable
     {
-        yield 'a quarantine location (R2)' => ['quarantine', 'storage_location.is_pickable'];
-        yield 'an archived location (R2)' => ['archived', 'storage_location.is_pickable'];
-        yield 'a location of another warehouse' => ['elsewhere', 'storage_location.belongs_to_fulfilling_warehouse'];
+        yield 'a quarantine location (R2)' => ['quarantine', 'storage_location.is_pickable', "Stock can't be picked from this location: it's archived, or it's a quarantine location."];
+        yield 'an archived location (R2)' => ['archived', 'storage_location.is_pickable', "Stock can't be picked from this location: it's archived, or it's a quarantine location."];
+        yield 'a location of another warehouse' => ['elsewhere', 'storage_location.belongs_to_fulfilling_warehouse', "This location isn't in this order's warehouse."];
     }
 
-    /** R2 at the write: pointed at the line's `storage_location_id`, and nothing moves. */
+    /**
+     * R2 at the write: pointed at the line's `storage_location_id`, and nothing moves. The sentence is the writer's own
+     * (BK-61): no id, no 0-based "Line 0", pinned by literal and by constant.
+     *
+     * *Mutation, run:* BK-61 M1, M2, M3 (`docs/session13/bk61-build-progress.md`).
+     */
     #[Test]
     #[DataProvider('locationsThatCannotBePicked')]
-    public function aLocationThatCannotBePickedIsRefusedAtTheLine(string $case, string $rule): void
+    public function aLocationThatCannotBePickedIsRefusedAtTheLine(string $case, string $rule, string $message): void
     {
         $f = $this->confirmedOrder('SO-171000', ['5']);
         $warehouse = 'elsewhere' === $case ? $this->seedWarehouse(self::TENANT_A, 'Elsewhere') : $f['warehouse'];
@@ -265,9 +271,38 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
         $this->fulfil($f['order'], [['sales_order_line_id' => $f['lines'][0], 'quantity' => '1', 'storage_location_id' => $bin]]);
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame([['pointer' => '/lines/0/storage_location_id', 'code' => $rule]],
-            array_map(static fn (array $e): array => ['pointer' => $e['pointer'], 'code' => $e['code']], $this->json()['errors']));
+        self::assertSame([['pointer' => '/lines/0/storage_location_id', 'code' => $rule, 'message' => $message]], $this->json()['errors']);
+        self::assertSame($message, 'storage_location.is_pickable' === $rule ? FulfilmentWriter::PICK_LOCATION_NOT_PICKABLE : FulfilmentWriter::PICK_LOCATION_ELSEWHERE);
+        self::assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-|\bLines? \d/i', $this->json()['errors'][0]['message']);
         $this->assertNothingMoved($f, [$bin => '9.000000']);
+    }
+
+    /**
+     * BK-61: a location that cannot be picked on a LATER line is named at that line's pointer (the request's index), and
+     * the sentence carries no line number. `StockDepleter` checks every line before any decrement, so nothing moves.
+     *
+     * *Mutation, run:* BK-61 M1 (`docs/session13/bk61-build-progress.md`).
+     */
+    #[Test]
+    public function aBinThatCannotBePickedOnALaterLineIsNamedAtThatLine(): void
+    {
+        $f = $this->confirmedOrder('SO-171500', ['5', '5']);
+        $good = $this->stockedBin($f['warehouse'], 'A-01', $f['items'][0], '9');
+        $held = $this->seedBin($f['warehouse'], 'Q-01', 'quarantine');
+        $this->stock($f['items'][1], $held, '9');
+
+        $this->fulfil($f['order'], [
+            ['sales_order_line_id' => $f['lines'][0], 'quantity' => '1', 'storage_location_id' => $good],
+            ['sales_order_line_id' => $f['lines'][1], 'quantity' => '1', 'storage_location_id' => $held],
+        ]);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([[
+            'pointer' => '/lines/1/storage_location_id',
+            'code' => 'storage_location.is_pickable',
+            'message' => "Stock can't be picked from this location: it's archived, or it's a quarantine location.",
+        ]], $this->json()['errors']);
+        $this->assertNothingMoved($f, [$good => '9.000000', $held => '9.000000']);
     }
 
     #[Test]
@@ -359,6 +394,9 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('warehouse.is_live', $this->json()['rule']);
+        // BK-61 (*Mutation, run:* M7): the writer's sentence, not Inventory's (which named the warehouse's raw id).
+        self::assertSame("This order's warehouse is archived, so nothing can be shipped until it's restored.", $this->json()['detail']);
+        self::assertSame(FulfilmentWriter::SHIP_WAREHOUSE_ARCHIVED, $this->json()['detail']);
     }
 
     /** @return iterable<string, array{string}> */
