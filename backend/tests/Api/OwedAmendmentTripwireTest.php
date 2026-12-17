@@ -4204,15 +4204,17 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      *
      * It does NOT see: SQL the owner runs outside the code (psql with the owner DSN, G-12); test classes (TenancyTestCase,
      * AuthTestCase, TenantSettingsStorageTest insert tenants, and this arm's own probe); non-PHP files (infra/ scripts,
-     * .sql, YAML, the Makefile, bin/console, bin/phpunit) and PHP outside the three directories (config/, public/, tools/);
+     * .sql, YAML, the Makefile); PHP files without a .php extension (bin/console, bin/phpunit, or any new extension-less
+     * script under bin/) and PHP outside the three directories (config/, public/, tools/);
      * a table name passed to insert() in a variable or any class constant, or by a named table: argument that is not the
      * first argument; pg_insert, pg_copy_from and the PDO pgsql copy methods (none is used today); a lower-case merge/copy
-     * into an unknown name such as TENANT (read as prose by the shared parser); a Tenant made through a use-as alias,
-     * reflection or clone; SQL assembled from keyword-less pieces, and database functions or triggers; an UPDATE that turns
-     * a demo workspace into a customer's. The demo seed itself creates any slug on any database whose comment is
-     * erp-local-demo. It detects the trigger, not whether CreateUserInvitation was built. 63a's source predicate
-     * (g89WorkspaceArmPresent) is also satisfied by this method's message text; the anti-vacuity assertions are shown to
-     * fail by mutations MT-11 and MT-11b, not by 63a.
+     * into an unknown name such as TENANT (read as prose by the shared parser); a Tenant made through a use-as alias, a
+     * variable or expression class name (`new $c`, `new (…)`), a subclass of Tenant, reflection or clone; SQL assembled from
+     * keyword-less pieces, and database functions or triggers; an UPDATE that turns a demo workspace into a customer's.
+     * The demo seed itself creates any slug on any database whose comment is erp-local-demo. It detects the trigger, not
+     * whether CreateUserInvitation was built. 63a's source predicate (g89WorkspaceArmPresent) is also satisfied by this
+     * method's message text; the anti-vacuity assertions are shown to fail by mutations MT-11, MT-11b and MT-11c, not by
+     * 63a.
      */
     #[Test]
     public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void
@@ -4225,9 +4227,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         $root = \dirname(__DIR__, 2);
         $byFile = [];
         $lines = [];
+        $read = [];
         foreach (['src', 'bin', 'migrations'] as $dir) {
             foreach (PhpSourceScan::phpFilesUnder($root.'/'.$dir) as $path) {
                 $at = substr($path, \strlen($root) + 1);
+                $read[$dir][] = $at;
                 foreach (self::workspaceCreationsIn((string) file_get_contents($path), $at) as [$class, $route, $where, $detail]) {
                     $byFile[$at][$class][] = $route;
                     $lines[] = '  '.$where.' '.$class.' '.$route.('' === $detail ? '' : ' — '.$detail);
@@ -4244,6 +4248,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             .'workspace: it has gone blind.');
         self::assertArrayHasKey('migrations/Version20260906000100.php', $byFile, 'The scan no longer sees the sentinel tenant '
             .'in backend/migrations/Version20260906000100.php: it has gone blind there.');
+        // Nothing under backend/src creates a workspace today, so no pin below would miss that directory.
+        self::assertContains('src/Platform/Tenancy/Entity/Tenant.php', $read['src'] ?? [], 'The scan no longer reads backend/src: it has gone blind there.');
 
         $message = "A place in backend/src, backend/bin or backend/migrations now creates a workspace (a row in tenant), or writes a table\n"
             ."this scan cannot read (it fails closed), and it is not the demo seed (backend/bin/demo-seed.php) or the sentinel\n"
@@ -4301,7 +4307,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             public function p9(): void { $this->c->executeStatement('INSERT INTO TENANT (id) VALUES (?)'); }
             public function p10(): void { $this->c->executeStatement("INSERT INTO {$t} (id) VALUES (?)"); }
             public function p11(): void { $c->insert('tenant', ['id' => 'x']); $qb->insert('"public"."tenant"'); $c->insert(table: 'tenant', data: []); }
-            public function p12(): void { $a = new Tenant('x'); $b = new \App\Platform\Tenancy\Entity\Tenant('x'); }
+            public function p12(): void { $a = new Tenant('x'); $b = new \App\Platform\Tenancy\Entity\Tenant('x'); $d = new tenant('x'); }
             public function p13(): void { $this->c->executeStatement('DO $$BEGIN EXECUTE $q$INSERT INTO tenant (id) VALUES (1)$q$; END$$'); }
             public function negatives(): void
             {
@@ -4324,7 +4330,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
 
     /**
      * BK-63b: read off the first run (2026-12-17) and pinned as `[class, route, at]`, each line checked against the probe's
-     * planted forms (P1…P13, all found; no negative found). Routes 1+2 first, then 3, then 4.
+     * planted forms (P1…P13, all found; no negative found). P12's lower-case row was added on 2026-12-18. Routes 1+2 first,
+     * then 3, then 4.
      */
     private const WORKSPACE_CREATION_PROBE_EXPECTED = [
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:7'], // P2, the private const
@@ -4346,6 +4353,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'insert-call', 'probe:26'], // P11, named table:
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, short name
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, fully qualified
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, lower-case
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:43'], // new self in a class named Tenant
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:44'], // new static in a class named Tenant
     ];
@@ -4428,14 +4436,15 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
                     }
                 }
             }
-            // Route 4: new Tenant / new …\Tenant, or new self / new static inside a class named Tenant.
+            // Route 4: new Tenant / new …\Tenant, or new self / new static inside a class named Tenant. PHP class names are
+            // case-insensitive, so both comparisons are too.
             if (\T_NEW === $token[0] && isset($tokens[$i + 1])) {
                 $next = $tokens[$i + 1];
                 if (\is_array($next) && \in_array($next[0], [\T_STRING, \T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED, \T_NAME_RELATIVE], true)
-                    && 1 === preg_match('/(?:^|\\\\)Tenant$/D', $next[1])) {
+                    && 1 === preg_match('/(?:^|\\\\)Tenant$/Di', $next[1])) {
                     $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
                 } elseif (\is_array($next) && ((\T_STRING === $next[0] && 0 === strcasecmp('self', $next[1])) || \T_STATIC === $next[0])
-                    && 'Tenant' === $classAt[$i]) {
+                    && 0 === strcasecmp('Tenant', (string) $classAt[$i])) {
                     $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
                 }
             }
