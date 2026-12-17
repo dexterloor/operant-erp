@@ -125,6 +125,8 @@ export const USERS_LIST = {
    * D-8, §4.3). UX TO CONFIRM the words, and whether "Active" above it reads as "can sign in".
    */
   noPasswordYet: 'No password yet',
+  /** The live view's header link to `/admin/users/new`, shown only with the create's codes (add-person-design.md D-2). UX TO CONFIRM ("Add person" vs F-7's "New user"). */
+  addPerson: 'Add person',
 } as const;
 
 /** NEW (ux-copy-b3b.md C5-2, RED M-4, unified): the person page's read failed after first paint, incl. after a delete. */
@@ -182,4 +184,40 @@ export const NO_PASSWORD = {
   email: (email: string) => `their email: ${email}`,
   body2:
     'Once their account is switched on, they can use "Forgot your password?" on the sign-in page to choose a password. Each link works for 30 minutes, and we send at most three links to one person in 24 hours.',
+} as const;
+
+/**
+ * `/admin/users/new`, Add person (add-person-design.md D-1…D-7, D-10, §4.1 as revised by Revision 1 R1-C and
+ * add-person-final-red.md L-1). DRAFT: every string is UX TO CONFIRM; `emailHint` and `invitationHint` SEC TO CONFIRM too,
+ * `deletedHint` PO TO CONFIRM too. A 201 does not prove the invitation was sent (the mail is queued after the commit), so
+ * nothing here says the person "gets" or "got" an email: "we'll email them" is what the server does once the create
+ * commits. The roles sentence names where roles are given, not who may give them: adding people does not bring the right
+ * to give roles (final RED L-1). The 72 hours is tied by test/people/no-password.test.ts to
+ * `IssueInvitationHandler::LINK_LIFETIME_SECONDS`. A server refusal sentence is never stored here (ST-3).
+ */
+export const NEW_PERSON = {
+  /** h1, `<title>` and the submit button. */
+  heading: 'Add person',
+  /** ST-4b's noun for `/admin/users/new` without the create's codes: "You don't have access to adding people." */
+  deniedResource: 'adding people',
+  nameLabel: USERS_LIST.name,
+  emailLabel: USERS_LIST.email,
+  emailHint: "Their invitation goes to this address. It's also the email they'll sign in with.",
+  /**
+   * Under Email (D-10): a hint, not a check. It states where a deleted person can be restored, not that the reader may
+   * restore them: RestoreUser needs `app_user.delete`, which adding people does not bring (commit C RED L-1). UX TO CONFIRM.
+   */
+  deletedHint:
+    'If they were in this workspace before and were deleted, they can be restored from the archived people instead. Adding them again starts a new account without their history.',
+  /** Under the form, before the button (G-89 `$message` item 3: the invitation's lifetime). */
+  invitationHint: "We'll email them a link to choose a password. The link works for 72 hours. Roles are given on their page once they're added.",
+  submit: 'Add person',
+  cancel: 'Cancel',
+  /** The one client check on Email (D-4); the name reuses `PERSON_NAME.empty`. */
+  emailEmpty: 'Enter an email address.',
+  /** Spoken on the new person's page, with the served name (D-7). */
+  after: (name: string) => `${name} was added.`,
+  /** A lost answer (D-6): the create does not replay, so never "press Add person to try again". */
+  interrupted: (name: string, email: string) => `We can't tell whether ${name} was added. Look for ${email} in the list of people before you try again.`,
+  interruptedNoName: "We can't tell whether the person was added. Check the list of people before you try again.",
 } as const;

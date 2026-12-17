@@ -36,6 +36,8 @@ const MIRRORED = {
   User: ['User'],
   // People, Edit person (rename only): the person editor's merge-patch body; only `display_name` is ever sent.
   'User.UpdateUserInput.jsonMergePatch': ['User.UpdateUserInput.jsonMergePatch'],
+  // People, Add person: the create's body; exactly `email` and `display_name` are sent.
+  'User.CreateUserInput': ['User.CreateUserInput'],
   RoleReference: ['RoleReference'],
   'User.roles[]': ['User', 'properties', 'roles', 'items'],
   Role: ['Role'],

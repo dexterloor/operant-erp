@@ -10,7 +10,7 @@ import { UsersList } from './UsersList';
 
 // `/admin/users` (b3b-design.md §10 "First render", §10b; ux-copy-b3b.md C5-1). The gate is the contract's; the first
 // read runs the pure loader over the server transport. 401 → the session-ended notice; 403 → ST-4b; any other failure
-// renders the list's region error (first load) with Retry.
+// renders the list's region error (first load) with Retry. Add person shows only with the create's codes (add-person D-2).
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: USERS_LIST.heading };
@@ -24,5 +24,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const first = await loadUsers(serverRead(session), archived);
   if (first.kind === 'session-ended') redirect(sessionEndedPath('/admin/users', query));
   if (first.kind === 'forbidden') return <PeopleDenied />;
-  return <UsersList initial={first} initialArchived={archived} viewerId={viewer.id} />;
+  return <UsersList initial={first} initialArchived={archived} viewerId={viewer.id} canCreate={viewerMay('CreateUser', viewer.permissionCodes)} />;
 }

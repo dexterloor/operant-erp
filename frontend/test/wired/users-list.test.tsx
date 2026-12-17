@@ -301,3 +301,30 @@ describe('/admin/users — FE-R4: what the status region holds while a search is
     expect(log.texts).toEqual(['']);
   });
 });
+
+// T-C6 (add-person-design.md D-2): the header's Add person link, live view only, before Archived, only with `canCreate`.
+describe('/admin/users — Add person in the header (add person commit C)', () => {
+  it('with canCreate: an Add person link to /admin/users/new, before Archived', () => {
+    show(<UsersList initial={{ kind: 'ok', users: [ADA, ME] }} viewerId={VIEWER_ID} canCreate />);
+    const link = screen.getByRole('link', { name: 'Add person' });
+    expect(link).toHaveAttribute('href', '/admin/users/new');
+    expect(link.compareDocumentPosition(screen.getByRole('button', { name: 'Archived' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('without canCreate: no Add person', () => {
+    show();
+    expect(screen.queryByRole('link', { name: 'Add person' })).toBeNull();
+  });
+
+  it('the Archived view never shows Add person, and its toggle still switches back', async () => {
+    stubFetch([json(200, page([OLD])), json(200, page([ADA, ME]))]);
+    const u = userEvent.setup();
+    show(<UsersList initial={{ kind: 'ok', users: [ADA, ME] }} viewerId={VIEWER_ID} canCreate />);
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('link', { name: 'Add person' })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.getByRole('link', { name: 'Add person' })).toBeInTheDocument();
+  });
+});

@@ -3,7 +3,7 @@ import type { Collection } from '@/lib/api/envelope';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
-import type { RoleReference, UpdateUserInput, User } from '@/lib/api/users';
+import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
@@ -34,6 +34,8 @@ const MIRRORED: Record<string, string[]> = {
   'User.roles[]': keysOf<RoleReference>()({ id: true, name: true }),
   // Edit person (rename only): the merge-patch body, mirrored exactly; only `display_name` is ever sent (red M-4).
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
+  // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
+  'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),
   Role: keysOf<Role>()({
     id: true,
     name: true,

@@ -488,7 +488,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
-  'src/components': 97,
+  // Add person commit C added: components/people/PersonCreateForm.tsx.
+  'src/components': 98,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -564,7 +565,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
-  'src/components/people': 6,
+  // Add person commit C added: components/people/PersonCreateForm.tsx.
+  'src/components/people': 7,
   // Revision 7 step 4.1 added: WarehouseForm.tsx. Step 4.2 added: WarehouseRestoreActions.tsx. Step 4.3 added:
   // WarehouseCreateForm.tsx. Step 4.4 added: LocationForm.tsx (the code-only Edit location dialog). Step 4.5 added:
   // AddLocationForm.tsx and KindField.tsx. Revision 8 R8-3 (items I-0a) moved out: DeleteDialog.tsx and
@@ -660,7 +662,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // {page,CreditNotePage,not-found}.tsx, app/(app)/invoices/[id]/CreditNotesSection.tsx and
   // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
-  'src/app': 166, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Add person commit C added: app/(app)/admin/users/new/{page,NewPersonPage}.tsx (the Add person page).
+  'src/app': 168, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2024,6 +2027,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/items/ItemCreateForm.tsx',
       'src/components/items/ItemForm.tsx',
       // Edit person (rename only; G-F2 row): the person page's Name form posts to its own page.
+      // Add person commit C (G-F2 row): the create page's form posts to its own page.
+      'src/components/people/PersonCreateForm.tsx',
       'src/components/people/PersonNameForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
@@ -4521,7 +4526,13 @@ function g89Triggers(pages: readonly string[], sources: Readonly<Record<string, 
 }
 
 /** G-89: the trigger lines the real tree is allowed to produce. Moved only by the commit G89_MESSAGE describes. */
-const G89_PIN: readonly string[] = [];
+const G89_PIN: readonly string[] = [
+  'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/page.tsx)',
+  'src/app/(app)/admin/users/new/page.tsx names CreateUser outside src/generated/',
+  'src/app/(app)/admin/users/page.tsx names CreateUser outside src/generated/',
+  'src/lib/people/wired.ts names CreateUser outside src/generated/',
+  'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+];
 
 /** Relative to `frontend/`: the BK-63b handler whose first-password body the twin mirror looks for. */
 const G89_HANDLER_FILE = '../backend/src/Modules/UserManagement/Infrastructure/Messaging/PasswordResetRequestedHandler.php';

@@ -263,6 +263,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['supplier_product.edit'],
     },
   },
+  CreateUser: {
+    method: 'POST',
+    template: '/api/v1/users',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['app_user.create'],
+    },
+  },
   CreateWarehouse: {
     method: 'POST',
     template: '/api/v1/warehouses',
@@ -1305,6 +1315,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SupplierProduct.UpdateSupplierProductInput.jsonMergePatch': ['lead_time_days', 'minimum_order_quantity', 'supplier_sku', 'unit_cost'],
   SupplierReference: ['id', 'name'],
   User: ['archived_at', 'display_name', 'email', 'has_password', 'id', 'is_active', 'margin_exposure', 'roles'],
+  'User.CreateUserInput': ['display_name', 'email'],
   'User.UpdateUserInput.jsonMergePatch': ['display_name', 'is_active'],
   'User.roles[]': ['id', 'name'],
   UserDisplayReference: ['display_name', 'id'],

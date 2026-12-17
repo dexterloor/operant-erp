@@ -49,6 +49,17 @@ export interface UpdateUserInput {
 }
 
 /**
+ * The create's body (`User.CreateUserInput`, mirrored exactly by C-1): an email and a name, both required, and nothing
+ * else. There is no role, switch or password member: roles are given on the person's page afterwards (owner ruling
+ * 2026-09-15), and the person chooses their own password from the emailed link. `lib/people/wired.ts` builds the body, in
+ * one place, from the two fields as typed (add-person-design.md D-3).
+ */
+export interface CreateUserInput {
+  email: string;
+  display_name: string;
+}
+
+/**
  * The person Save's archived rule (`UserUpdate.php`, "This person's account has been deleted, so it can't be changed."),
  * compared in `lib/people/wired.ts` `renamePerson` only: the person is read again and the page turns to the deleted
  * person, with the server's sentence under **Not saved**. Every other refusal is shown as sent.

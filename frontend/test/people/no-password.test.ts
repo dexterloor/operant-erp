@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FORGOT_LINK } from '@/copy/password';
-import { NO_PASSWORD, USERS_LIST } from '@/copy/people';
+import { NEW_PERSON, NO_PASSWORD, USERS_LIST } from '@/copy/people';
 
-// add-person-design.md commit B ("show who hasn't got a password yet"), Revision 1 R1-B as amended by
+// add-person-design.md commit B ("show who hasn't got a password yet") and commit C (Add person's strings, R1-C1 and
+// final RED L-1, M-3's M10a), Revision 1 R1-B as amended by
 // add-person-final-red.md M-3 and L-4: T-B3 (phrases the no-password strings must never use), T-B4 (each figure tied, per
 // string and per phrase, to the backend constant it states) and T-B6 (the person page's server file passes the notice's
 // two server-side values).
@@ -41,6 +42,24 @@ const SHOWN: readonly (readonly [string, string])[] = [
   ['USERS_LIST.noPasswordYet', USERS_LIST.noPasswordYet],
 ];
 
+/** Every string Add person can show (commit C; §4.2's ban covers `NEW_PERSON` too), templates called with sample values. */
+const ADD_PERSON_SHOWN: readonly (readonly [string, string])[] = [
+  ['NEW_PERSON.heading', NEW_PERSON.heading],
+  ['NEW_PERSON.deniedResource', NEW_PERSON.deniedResource],
+  ['NEW_PERSON.nameLabel', NEW_PERSON.nameLabel],
+  ['NEW_PERSON.emailLabel', NEW_PERSON.emailLabel],
+  ['NEW_PERSON.emailHint', NEW_PERSON.emailHint],
+  ['NEW_PERSON.deletedHint', NEW_PERSON.deletedHint],
+  ['NEW_PERSON.invitationHint', NEW_PERSON.invitationHint],
+  ['NEW_PERSON.submit', NEW_PERSON.submit],
+  ['NEW_PERSON.cancel', NEW_PERSON.cancel],
+  ['NEW_PERSON.emailEmpty', NEW_PERSON.emailEmpty],
+  ['NEW_PERSON.after', NEW_PERSON.after('Ann Lee')],
+  ['NEW_PERSON.interrupted', NEW_PERSON.interrupted('Ann Lee', 'ann@example.test')],
+  ['NEW_PERSON.interruptedNoName', NEW_PERSON.interruptedNoName],
+  ['USERS_LIST.addPerson', USERS_LIST.addPerson],
+];
+
 /**
  * §4.2's list (G-89 `$message` item 2 and SEC §5): the strings say only the present fact and what to tell the person,
  * never that they were invited, that an invitation is pending or was sent, or that they can or can never sign in.
@@ -55,6 +74,26 @@ describe('T-B3 — the no-password strings never claim more than the present fac
   it('no banned phrase in any string or template the notice and the list can show', () => {
     expect(SHOWN.length).toBe(Object.keys(NO_PASSWORD).length + 1);
     expect(bannedIn(SHOWN)).toEqual([]);
+  });
+
+  it('Add person (commit C): no banned phrase in any NEW_PERSON string or template, nor the list\'s Add person link', () => {
+    expect(ADD_PERSON_SHOWN.length).toBe(Object.keys(NEW_PERSON).length + 1);
+    expect(bannedIn(ADD_PERSON_SHOWN)).toEqual([]);
+  });
+
+  it('Add person never says the person gets or got an email: a 201 does not prove a send (R1-C1)', () => {
+    for (const [name, text] of ADD_PERSON_SHOWN) expect(text, name).not.toMatch(/they(?:'ll| will)? get|they got|was sent|has been sent/i);
+    expect(NEW_PERSON.invitationHint).toContain("We'll email them a link to choose a password.");
+  });
+
+  it('Add person\'s roles sentence says where roles are given, not that the adder may give them (final RED L-1)', () => {
+    expect(NEW_PERSON.invitationHint).toContain("Roles are given on their page once they're added.");
+    expect(NEW_PERSON.invitationHint).not.toMatch(/you can give/i);
+  });
+
+  it('Add person\'s deleted-person hint says where a person can be restored, not that the adder may restore them (commit C RED L-1)', () => {
+    expect(NEW_PERSON.deletedHint).toContain('they can be restored from the archived people instead.');
+    expect(NEW_PERSON.deletedHint).not.toMatch(/\brestore them\b|you can restore/i);
   });
 
   it('positive control: a planted phrase, in any case, is found (and the shipped negation "can\'t sign in" is not)', () => {
@@ -90,6 +129,10 @@ describe('T-B4 — each figure is the server\'s, per string and per phrase (fina
 
   it('body1: the invitation link works for the invitation handler\'s lifetime', () => {
     expect(NO_PASSWORD.body1).toContain(`works for ${invitationHours()} hours`);
+  });
+
+  it('NEW_PERSON.invitationHint: the invitation link works for the invitation handler\'s lifetime (its own string, M10a)', () => {
+    expect(NEW_PERSON.invitationHint).toContain(`works for ${invitationHours()} hours`);
   });
 
   it('body2: the reset link\'s lifetime, the cap as a word, and the cap\'s window', () => {

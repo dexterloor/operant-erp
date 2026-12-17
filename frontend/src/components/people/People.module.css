@@ -109,3 +109,16 @@
   margin: 0;
   padding-inline-start: var(--space-7);
 }
+
+/* add-person-design.md D-1: the Add person form (the create pages' column). Tokens only. */
+.createForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 32rem;
+}
+
+.createNote {
+  margin: 0;
+  color: var(--fg-muted);
+}
