@@ -2496,6 +2496,12 @@
                         "type": "string"
                     },
                     "status": {
+                        "enum": [
+                            "confirmed",
+                            "partially_fulfilled",
+                            "fulfilled",
+                            "cancelled"
+                        ],
                         "type": "string"
                     },
                     "warehouse": {
@@ -2764,6 +2770,13 @@
                         ]
                     },
                     "status": {
+                        "enum": [
+                            "draft",
+                            "ordered",
+                            "partially_received",
+                            "received",
+                            "cancelled"
+                        ],
                         "type": "string"
                     },
                     "supplier": {
@@ -3626,6 +3639,13 @@
                         "type": "string"
                     },
                     "status": {
+                        "enum": [
+                            "draft",
+                            "confirmed",
+                            "partially_fulfilled",
+                            "fulfilled",
+                            "cancelled"
+                        ],
                         "type": "string"
                     },
                     "total_amount": {

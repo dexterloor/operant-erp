@@ -617,7 +617,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `ship_to_country_code` | string | yes | no |  |  |
 | `ship_to_line` | string | yes | no |  |  |
 | `ship_to_postal_code` | string | yes | no |  |  |
-| `status` | string | yes | no |  |  |
+| `status` | string: `confirmed`, `partially_fulfilled`, `fulfilled`, `cancelled` | yes | no |  |  |
 | `warehouse` | object | yes | no |  |  |
 | `warehouse.id` | string (`uuid`) | yes | no |  |  |
 | `warehouse.name` | string | yes | no |  |  |
@@ -680,7 +680,7 @@ One field defect.
 | `id` | string (`uuid`) | yes | no |  |  |
 | `order_number` | string | yes | no |  |  |
 | `ordered_at` | string (`date-time`) | yes | yes |  |  |
-| `status` | string | yes | no |  |  |
+| `status` | string: `draft`, `ordered`, `partially_received`, `received`, `cancelled` | yes | no |  |  |
 | `supplier` | [NamedReference](schemas.md#namedreference) | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
 | `warehouse` | [NamedReference](schemas.md#namedreference) | yes | no |  |  |
@@ -929,7 +929,7 @@ One field defect.
 | `ship_to_country_code` | string | yes | no |  |  |
 | `ship_to_line` | string | yes | no |  |  |
 | `ship_to_postal_code` | string | yes | no |  |  |
-| `status` | string | yes | no |  |  |
+| `status` | string: `draft`, `confirmed`, `partially_fulfilled`, `fulfilled`, `cancelled` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
 | `warehouse` | [SalesNamedReference](schemas.md#salesnamedreference) | yes | no |  |  |
 

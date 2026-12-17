@@ -1342,11 +1342,20 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   Permission: {
     margin_side: ['cost', 'sale', 'none'],
   },
+  PickList: {
+    status: ['confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled'],
+  },
   PickQueueEntry: {
     status: ['confirmed', 'partially_fulfilled'],
   },
+  PurchaseOrder: {
+    status: ['draft', 'ordered', 'partially_received', 'received', 'cancelled'],
+  },
   PurchaseOrderLine: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  SalesOrder: {
+    status: ['draft', 'confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled'],
   },
   'SalesReturn.CreateSalesReturnInput': {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],

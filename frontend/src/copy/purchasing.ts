@@ -39,7 +39,7 @@ export const PURCHASE_ORDER_STATUS: Readonly<Record<string, { label: string; spo
   received: { label: 'Received', spoken: 'received in full' },
   cancelled: { label: 'Cancelled', spoken: 'cancelled' },
 };
-/** A served status's label; an unknown one renders as served (no enum is served: R8-5's raw-value fallback; FE-R10 candidate). */
+/** A served status's label; an unknown one renders as served (the keys above equal the served enum, held by the C-1 test; a value added later falls back). */
 export const statusLabel = (status: string) => (Object.hasOwn(PURCHASE_ORDER_STATUS, status) ? PURCHASE_ORDER_STATUS[status]!.label : status);
 /** A served status's B-0 spoken words, for sentences; an unknown one as served (the label's fallback). */
 export const statusSpoken = (status: string) => (Object.hasOwn(PURCHASE_ORDER_STATUS, status) ? PURCHASE_ORDER_STATUS[status]!.spoken : status);

@@ -13,6 +13,8 @@ import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipme
 import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
 import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
+import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
+import { SALES_STATUS } from '@/copy/sales';
 
 // C-1 (b3b §14): every hand-written wire type in lib/api has exactly the served property names. The literal is a
 // `Record<keyof T, true>`, so typecheck fails when the type gains or loses a member the literal does not list, and this
@@ -252,6 +254,23 @@ const MARGIN_SIDES: Record<Permission['margin_side'], true> = { cost: true, sale
 describe('C-1 — the literal unions of the hand-written lib/api types equal the served enums', () => {
   it('Permission.margin_side has exactly the served values', () => {
     expect(Object.keys(MARGIN_SIDES).sort()).toEqual(wireEnum('Permission', 'margin_side').sort());
+  });
+});
+
+// BK-51 + BK-37 (`3e335ce`): the served `status` of `SalesOrder`, `PickList` and `PurchaseOrder` is an enum. The two status
+// label maps are hand-written mirrors of it (purchase-orders-plan.md R-1, "until BK-37"): each map's keys equal its served
+// enum, and every served pick-list status has a sales label. The maps' raw-value fallback stays for a value added later.
+describe('C-1 — the status label maps cover exactly the served status enums', () => {
+  it('SALES_STATUS has exactly the served SalesOrder statuses', () => {
+    expect(Object.keys(SALES_STATUS).sort()).toEqual(wireEnum('SalesOrder', 'status').sort());
+  });
+
+  it('every served PickList status has a SALES_STATUS label', () => {
+    for (const s of wireEnum('PickList', 'status')) expect(Object.keys(SALES_STATUS), s).toContain(s);
+  });
+
+  it('PURCHASE_ORDER_STATUS has exactly the served PurchaseOrder statuses', () => {
+    expect(Object.keys(PURCHASE_ORDER_STATUS).sort()).toEqual(wireEnum('PurchaseOrder', 'status').sort());
   });
 });
 
