@@ -175,33 +175,29 @@ export function PersonNameForm({ person, own, rename, editCode, announce, fallba
     settle(r, before);
   };
 
-  const headingId = 'person-name-heading';
   return (
-    <section className={styles.surface} aria-labelledby={headingId}>
-      <h2 id={headingId}>{PERSON_NAME.heading}</h2>
-      <form method="post" noValidate className={styles.surface} onSubmit={(e) => void onSubmit(e)}>
-        {notice ? (
-          <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
-            {typeof notice.body === 'string' ? <p>{notice.body}</p> : notice.body}
-          </Banner>
-        ) : null}
-        <TextField
-          ref={fieldRef}
-          id="person-name"
-          name="display_name"
-          label={PERSON_NAME.label}
-          hint={own ? PERSON_NAME.hintOwn : PERSON_NAME.hintOther}
-          error={fieldError}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          autoComplete="off"
-        />
-        <div className={styles.actions}>
-          <Button type="submit" variant="primary" loading={busy} unavailableReason={nothing ? PERSON_NAME.saveNothing : undefined}>
-            {PERSON_NAME.save}
-          </Button>
-        </div>
-      </form>
-    </section>
+    <form method="post" noValidate className={styles.surface} onSubmit={(e) => void onSubmit(e)}>
+      {notice ? (
+        <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
+          {typeof notice.body === 'string' ? <p>{notice.body}</p> : notice.body}
+        </Banner>
+      ) : null}
+      <TextField
+        ref={fieldRef}
+        id="person-name"
+        name="display_name"
+        label={PERSON_NAME.label}
+        hint={own ? PERSON_NAME.hintOwn : PERSON_NAME.hintOther}
+        error={fieldError}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        autoComplete="off"
+      />
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" loading={busy} unavailableReason={nothing ? PERSON_NAME.saveNothing : undefined}>
+          {PERSON_NAME.save}
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -330,7 +330,14 @@ describe('/admin/users/[id] — Edit person (rename only) and the email under th
   it('the header shows the email to every viewer, with or without the edit gate', () => {
     showEdit({ edit: false });
     const h1 = screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' });
-    expect(h1.closest('section')!.textContent).toContain('ada@example.test');
+    expect(h1.closest('header')!.textContent).toContain('ada@example.test');
+    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
+  });
+
+  it('the header shows the email of a deleted person too (g66-rename-sec-rating-red.md M-1: live or deleted)', () => {
+    showEdit({ person: DELETED, edit: false });
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' });
+    expect(h1.closest('header')!.textContent).toContain('ada@example.test');
     expect(screen.getByText('ada@example.test')).toBeInTheDocument();
   });
 
@@ -407,10 +414,10 @@ describe('/admin/users/[id] — Edit person (rename only) and the email under th
     ['409 actor inactive', () => refused('user_role.actor_is_inactive', 'Your account is switched off.'), 'Your account is switched off.'],
     ['422', () => problem(422, 'validation-failed', { errors: [{ pointer: '/display_name', code: 'invalid_character', message: 'A name cannot hold an invisible character.' }] }), 'A name cannot hold an invisible character.'],
     ['403', () => problem(403, 'permission-denied'), 'Rename people and switch their accounts off and on (switching off takes away all their roles)'],
-    ['5xx', () => json(500, {}), "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
+    ['5xx', () => json(500, {}), "We can't tell whether Ada Lovelace was renamed. Press Save name to try again."],
     ['unreachable', () => () => {
       throw new TypeError('fetch failed');
-    }, "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
+    }, "We can't tell whether Ada Lovelace was renamed. Press Save name to try again."],
   ] as const)('T-4 %s: the page never says "now called" or "Your name is now"; the h1 keeps the old name; no refresh', async (_n, reply, shown) => {
     stubFetch([reply()]);
     const u = userEvent.setup();

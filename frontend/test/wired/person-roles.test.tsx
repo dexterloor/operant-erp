@@ -209,6 +209,14 @@ describe('the Waiting group (§9.3) through the page', () => {
     expect(calls[0]!.url).toBe(`/bff/api/role-grant-proposals/${PROPOSAL_1}/confirmation`);
     expect(calls).toHaveLength(6);
   });
+
+  it("each proposal button is described by the role's name and then the person's email (edit-person-rename-ux-confirm.md L-5)", () => {
+    const pending = proposal(PROPOSAL_1, ROLE_B, 'Finance');
+    show(ALL, view({ access: { offered: [offered(ROLE_A, 'Buyer'), offered(ROLE_B, 'Finance')], pending: [pending], page: page([pending]) } }));
+    for (const name of ['Confirm', 'Reject', 'Withdraw']) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Finance ada@example.test');
+    }
+  });
 });
 
 // R-15 (r15-red.md > r15-recommendation.md §3): the page wires the picker's and the Waiting group's reports to its one

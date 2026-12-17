@@ -51,7 +51,7 @@ async function typeName(u: ReturnType<typeof userEvent.setup>, field: HTMLElemen
 describe('PersonNameForm — T-1', () => {
   it('the Name field carries the served name; the hint is joined to it (aria-describedby); others and own wording', () => {
     const { field } = setup();
-    expect(screen.getByRole('heading', { level: 2, name: 'Name' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Name' })).toBeNull();
     expect(field()).toHaveValue('Ada Lovelace');
     expect(field()).toHaveAccessibleDescription('Older documents that name this person will show the new name too.');
   });
@@ -136,8 +136,8 @@ describe('PersonNameForm — T-1', () => {
   it.each([
     ['refused (server sentence verbatim)', { kind: 'refused', rule: 'transaction.contention', message: 'Someone else was changing this. Try again.' }, 'Not saved', 'Someone else was changing this. Try again.'],
     ['refused, no message', { kind: 'refused', rule: 'x.y', message: '' }, 'Not saved', REFUSED_WITHOUT_MESSAGE],
-    ['unreachable', { kind: 'unreachable' }, "We couldn't reach the server.", "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
-    ['server-error', { kind: 'server-error' }, 'Something went wrong on our side.', "We can't tell whether Ada Lovelace's name was changed. Press Save name to try again."],
+    ['unreachable', { kind: 'unreachable' }, "We couldn't reach the server.", "We can't tell whether Ada Lovelace was renamed. Press Save name to try again."],
+    ['server-error', { kind: 'server-error' }, 'Something went wrong on our side.', "We can't tell whether Ada Lovelace was renamed. Press Save name to try again."],
   ] as const)('%s → banner, focus on its heading, field keeps the typed value, nothing announced', async (_n, answer, heading, body) => {
     const { save, field, announce, onSaved, u } = setup({ answer: answer as RenamePersonResult });
     await typeName(u, field(), 'Ada King');

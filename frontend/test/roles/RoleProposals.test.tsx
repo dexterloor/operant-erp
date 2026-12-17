@@ -1,4 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
+import { RoleProposals } from '@/components/roles/RoleProposals';
+import { TooltipProvider } from '@/components/ui/Tooltip';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JONAS, OFFERED_JONAS_BY_ADMIN, PROPOSAL_BY_OTHER, PROPOSAL_EXPIRED, PROPOSAL_FINANCE, PROPOSAL_REFUSALS, page } from '@/components/preview/fixtures/roles';
@@ -300,5 +303,45 @@ describe('RoleProposals — R-15, the report after an action', () => {
       v.unmount();
     }
     expect(r.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoleProposals — whose proposal (edit-person-rename-ux-confirm.md L-5)', () => {
+  const WAREHOUSE = { ...PROPOSAL_BY_OTHER, role: { ...PROPOSAL_BY_OTHER.role, name: 'Warehouse operator' } };
+  const actions = {
+    confirm: async () => ({ kind: 'unreachable' as const }),
+    reject: async () => ({ kind: 'unreachable' as const }),
+    withdraw: async () => ({ kind: 'unreachable' as const }),
+    reread: async () => ({ kind: 'ok' as const }),
+    onPage: () => undefined,
+  };
+  const renderGroup = (subjectDescriptionId?: string) =>
+    render(
+      <TooltipProvider delayDuration={0}>
+        <p id="subject-email">ada@example.test</p>
+        <RoleProposals
+          proposals={page([WAREHOUSE])}
+          canConfirm
+          actions={actions}
+          fallbackFocusRef={createRef<HTMLElement>()}
+          timeZone="Asia/Manila"
+          marginExposure={false}
+          subjectDescriptionId={subjectDescriptionId}
+        />
+      </TooltipProvider>,
+    );
+
+  it("given the subject's id: Confirm, Reject and Withdraw are described by the role's name, then the email", () => {
+    renderGroup('subject-email');
+    for (const name of [WAITING.confirm, WAITING.reject, WAITING.withdraw]) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Warehouse operator ada@example.test');
+    }
+  });
+
+  it("without it: the role's name alone", () => {
+    renderGroup();
+    for (const name of [WAITING.confirm, WAITING.reject, WAITING.withdraw]) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Warehouse operator');
+    }
   });
 });

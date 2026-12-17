@@ -134,8 +134,7 @@ export const PERSON_PAGE = {
  * `PERSON_FORBIDDEN.before`/`.after` around the `app_user.edit` label from `copy/permissionLabels.ts` (red L-4).
  */
 export const PERSON_NAME = {
-  /** Section heading and field label (reuses the People list's column name). */
-  heading: USERS_LIST.name,
+  /** Field label (reuses the People list's column name). The form has no heading of its own: it sits under the page's <h1>. */
   label: USERS_LIST.name,
   /** G-66, said before the save (red M-2: documents only — History keeps the name written at the time). */
   hintOther: 'Older documents that name this person will show the new name too.',
@@ -149,6 +148,6 @@ export const PERSON_NAME = {
   /** A 200 whose served name is the one shown before (the server trimmed what was typed down to it). */
   unchanged: (after: string) => `The name is still ${after}. Nothing was changed.`,
   /** Lost connection, timeout or 5xx after the PATCH was sent (red M-3: resending the same name is harmless). */
-  interrupted: (before: string) => `We can't tell whether ${before}'s name was changed. Press Save name to try again.`,
+  interrupted: (before: string) => `We can't tell whether ${before} was renamed. Press Save name to try again.`,
   interruptedOwn: "We can't tell whether your name was changed. Press Save name to try again.",
 } as const;

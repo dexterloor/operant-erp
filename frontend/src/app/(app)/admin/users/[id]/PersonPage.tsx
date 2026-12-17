@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
@@ -121,6 +121,7 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   const [banner, setBanner] = useState<PageBanner | null>(null);
   const [retrying, setRetrying] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
+  const emailId = useId();
   const bannerHeading = useRef<HTMLParagraphElement>(null);
   const pageStatus = useLiveRegion();
   const announcePage = pageStatus.announce;
@@ -353,10 +354,12 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
           {own ? PERSON.ownName(person.display_name) : person.display_name}
         </h1>
         {!live ? <Chip tone="neutral">{PERSON.deletedChip}</Chip> : null}
+        {/* g66-rename-sec-rating-red.md H-1 + M-1: the email under the name, live or deleted, for every GetUser viewer, so a
+            person is not told apart by a name alone (names are not unique and anyone with UpdateUser's codes may change one).
+            Inside the header on its own row, plain text (edit-person-rename-ux-confirm.md L-3); it also describes the
+            proposal buttons (L-5). */}
+        <p id={emailId} className={styles.subtitle}>{person.email}</p>
       </header>
-      {/* g66-rename-sec-rating-red.md H-1 + M-1: the email under the name, for every GetUser viewer, so a person is not
-          told apart by a name alone (names are not unique and anyone with UpdateUser's codes may change one). UX TO CONFIRM. */}
-      <p className={styles.footer}>{person.email}</p>
       {/* The page-level status region: mounted from first render and never inside a part that unmounts (R2-M1). */}
       <LiveRegion message={pageStatus.message} visuallyHidden />
       {banner ? (
@@ -411,7 +414,7 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
             actions={picker}
             onRolesChanged={refreshRouterCache}
           />
-          {!own ? <RoleProposals proposals={access.page} canConfirm={gates.confirm} actions={proposals} fallbackFocusRef={h1} timeZone={timeZone} marginExposure={person.margin_exposure} onProposalChanged={refreshRouterCache} /> : null}
+          {!own ? <RoleProposals proposals={access.page} canConfirm={gates.confirm} actions={proposals} fallbackFocusRef={h1} timeZone={timeZone} marginExposure={person.margin_exposure} onProposalChanged={refreshRouterCache} subjectDescriptionId={emailId} /> : null}
         </>
       ) : null}
     </section>
