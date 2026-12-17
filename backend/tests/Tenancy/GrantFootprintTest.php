@@ -2484,8 +2484,11 @@ final class GrantFootprintTest extends TenancyTestCase
      * tripwire is armed rather than green over nothing. (ii) is false today (measured: no Dockerfile or platform config,
      * compose holds `postgres`, `pgbouncer` and, from Mail-C0, the local `mailpit`), so it ships green.
      *
-     * **Name-shaped, and these have no code signal at all (spar T-3):** a first non-demo tenant, hosted (Neon) credentials
-     * and a dashboard-configured deploy. Those triggers stay prose in G-10. Planted controls, same test: a file list with a
+     * **Name-shaped (spar T-3):** a first non-demo tenant, hosted (Neon) credentials and a dashboard-configured deploy
+     * have no code signal of their own; they stay prose in G-10. (Since BK-63b,
+     * OwedAmendmentTripwireTest::noWorkspaceIsCreatedOutsideTheDemoSeed goes red on PHP code that creates a workspace; its
+     * message carries G-89 and lists the other first-non-demo gaps by grep, so it does not carry G-10's closing work.)
+     * Planted controls, same test: a file list with a
      * `Dockerfile` → red; a manifest giving `erp_ai` `INSERT` → red; the real tree → green.
      */
     #[Test]

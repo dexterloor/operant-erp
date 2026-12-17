@@ -20,6 +20,7 @@ use App\Platform\Tenancy\Entity\Tenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\ValueObject\AuditEvent;
 use App\Tests\Auth\AuthTestCase;
+use App\Tests\Support\PhpSourceScan;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\AbstractLogger;
@@ -484,6 +485,140 @@ final class PasswordResetHandlerTest extends AuthTestCase
 
     // ------------------------------------------------------------------------------------------------------------------
 
+    /**
+     * **T-B1 (G-89, BK-63b):** a person with no password (password_mac IS NULL, the rows User.has_password reports false)
+     * who asks for a link gets the first-password mail: its own subject and body, never the reset wording. Same token,
+     * purpose `reset`, same trail row. Mutations MB-1, MB-2, MB-4, MB-5, MB-7, MB-8, MB-11 → red.
+     */
+    #[Test]
+    public function aPersonWithNoPasswordIsAskedToChooseOne(): void
+    {
+        [$tenant, $user] = $this->uncredentialedLiveUser();
+
+        $this->request(self::SLUG, self::EMAIL);
+        $this->drain();
+
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame([self::EMAIL], array_map(static fn ($a): string => $a->getAddress(), $mail->getTo()));
+        self::assertSame('Choose your password', $mail->getSubject());
+        self::assertSame(
+            "Someone asked for a link to your account in the workspace \"".self::SLUG."\". Your account has no password yet.\n\n"
+            ."To choose your password, open this link. It works once, for 30 minutes:\n\n<link>\n\n"
+            ."Then sign in with the workspace name \"".self::SLUG."\" and this email address. If you did not ask for this, ignore this "
+            ."message: nothing changes until the link is used.\n",
+            $this->linkReplaced((string) $mail->getTextBody()),
+            'A person with no password did not get the first-password mail.',
+        );
+
+        $rows = $this->tokens($tenant);
+        self::assertCount(1, $rows);
+        self::assertSame($user, $rows[0]['user_id']);
+        self::assertSame('reset', $rows[0]['purpose']);
+        $trail = $this->trail($tenant);
+        self::assertCount(1, $trail);
+        self::assertSame(AuditEvent::AUTH_PASSWORD_RESET_ISSUED, $trail[0]['event_type']);
+    }
+
+    /** **T-B2 (BK-63b):** a person with a password still gets the reset mail, byte for byte. MB-1, MB-9 → red. */
+    #[Test]
+    public function aPersonWithAPasswordStillGetsTheResetMail(): void
+    {
+        $this->liveUser();
+
+        $this->request(self::SLUG, self::EMAIL);
+        $this->drain();
+
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame('Reset your password', $mail->getSubject());
+        self::assertSame(
+            "Someone asked to reset the password for your account in the workspace \"".self::SLUG."\".\n\n"
+            ."To choose a new password, open this link. It works once, for 30 minutes:\n\n<link>\n\n"
+            ."If you did not ask for this, ignore this message. Your password has not changed.\n",
+            $this->linkReplaced((string) $mail->getTextBody()),
+            'A person with a password did not get the reset mail.',
+        );
+    }
+
+    /**
+     * **T-B3 (BK-63b):** the first-password subject and body, read as constants (BK-63a's g89PackageMissing reads the
+     * body by reflection too): non-empty, one link token, a workspace token, never the word reset, the real link lifetime,
+     * a subject of its own; and the body constant is used by code exactly once, so no comment can stand in for the use.
+     * MB-2, MB-4…MB-8, MB-10, MB-11 → red.
+     */
+    #[Test]
+    public function theFirstPasswordMailSaysChooseNotReset(): void
+    {
+        $class = new \ReflectionClass(PasswordResetRequestedHandler::class);
+        foreach (['FIRST_PASSWORD_BODY', 'FIRST_PASSWORD_SUBJECT'] as $name) {
+            self::assertTrue($class->hasConstant($name), $name.' is missing.');
+            self::assertIsString($class->getConstant($name));
+            self::assertNotSame('', $class->getConstant($name), $name.' is empty.');
+        }
+        $body = (string) $class->getConstant('FIRST_PASSWORD_BODY');
+        $subject = (string) $class->getConstant('FIRST_PASSWORD_SUBJECT');
+
+        self::assertSame(1, substr_count($body, '{link}'), 'The first-password body must hold the link exactly once.');
+        self::assertGreaterThanOrEqual(1, substr_count($body, '{workspace}'), 'The first-password body must name the workspace.');
+        self::assertSame(0, preg_match('/reset/i', $body), 'The first-password body talks about a reset.');
+        self::assertSame(0, preg_match('/reset/i', $subject), 'The first-password subject talks about a reset.');
+        self::assertStringContainsString((PasswordResetRequestedHandler::LINK_LIFETIME_SECONDS / 60).' minutes', $body,
+            'The first-password body states a link lifetime the handler does not use.');
+        self::assertNotSame('You have been added to a workspace', $subject, 'The first-password subject is the invitation subject.');
+        self::assertNotSame(PasswordResetRequestedHandler::RESET_SUBJECT, $subject, 'The first-password subject is the reset subject.');
+
+        $file = (string) $class->getFileName();
+        $source = (string) file_get_contents($file);
+        $code = '';
+        foreach (token_get_all($source) as $token) {
+            if (\is_array($token) && (\T_COMMENT === $token[0] || \T_DOC_COMMENT === $token[0])) {
+                continue;
+            }
+            $code .= \is_array($token) ? $token[1] : $token;
+        }
+        self::assertSame(1, preg_match_all('/\bself::FIRST_PASSWORD_BODY\b/', $code), 'The first-password body is not used by code exactly once.');
+        self::assertSame(1, preg_match_all('/\bself::FIRST_PASSWORD_BODY\b/', $source),
+            'A comment names self::FIRST_PASSWORD_BODY; write the bare name in comments, so only the code use matches.');
+    }
+
+    /**
+     * **T-B4 (BK-63b):** the reset worker reads only whether a password is on file, never the value: every literal that
+     * names password_mac in the handler is the nullness read. MB-3 → red.
+     */
+    #[Test]
+    public function theResetWorkerReadsOnlyWhetherAPasswordIsOnFile(): void
+    {
+        $nullnessOnly = static function (string $all): bool {
+            $named = substr_count($all, 'password_mac');
+
+            return $named >= 1 && $named === preg_match_all('/\bpassword_mac IS NULL AS uncredentialed\b/', $all);
+        };
+        self::assertFalse($nullnessOnly('SELECT password_mac FROM app_user'), 'Control: a value read must be refused.');
+        self::assertTrue($nullnessOnly('password_mac IS NULL AS uncredentialed'), 'Control: the nullness read must pass.');
+
+        $file = (string) (new \ReflectionClass(PasswordResetRequestedHandler::class))->getFileName();
+        $scan = PhpSourceScan::scan((string) file_get_contents($file));
+        $values = [];
+        foreach ($scan['methods'] as $method) {
+            foreach ($method['literals'] as $literal) {
+                $values[] = $literal['value'];
+            }
+        }
+        foreach ($scan['outside'] as $literal) {
+            $values[] = $literal['value'];
+        }
+        foreach ($scan['constants'] as $constant) {
+            foreach ($constant['literals'] as $literal) {
+                $values[] = $literal['value'];
+            }
+        }
+        self::assertTrue($nullnessOnly(implode("\n", $values)),
+            'PasswordResetRequestedHandler reads password_mac other than as password_mac IS NULL AS uncredentialed.');
+    }
+
     /** @return array{0: string, 1: string} tenant and user ids of a live, sealed user */
     private function liveUser(): array
     {
@@ -492,6 +627,23 @@ final class PasswordResetHandlerTest extends AuthTestCase
         $this->sealIdentity($tenant, $user, self::EMAIL);
 
         return [$tenant, $user];
+    }
+
+    /** @return array{0: string, 1: string} tenant and user ids of a live, sealed user with no password on file */
+    private function uncredentialedLiveUser(): array
+    {
+        [$tenant, $user] = $this->liveUser();
+        $this->executeAsOwnerForTenant($tenant, 'UPDATE app_user SET password_mac = NULL WHERE id = ?::uuid', [$user]);
+
+        return [$tenant, $user];
+    }
+
+    /** The mail body with its one link (the shipped T-M4 pattern) replaced by <link>. */
+    private function linkReplaced(string $body): string
+    {
+        self::assertSame(1, preg_match_all('~https?://\S*/reset-password#token=[A-Za-z0-9_-]{86}\b~', $body), 'No single link in the mail.');
+
+        return (string) preg_replace('~https?://\S*/reset-password#token=[A-Za-z0-9_-]{86}\b~', '<link>', $body);
     }
 
     private function sealIdentity(string $tenant, string $user, string $email): void

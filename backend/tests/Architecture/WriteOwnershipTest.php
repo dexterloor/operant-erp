@@ -2182,9 +2182,14 @@ final class WriteOwnershipTest extends KernelTestCase
     }
 
     /**
+     * Also called by OwedAmendmentTripwireTest::noWorkspaceIsCreatedOutsideTheDemoSeed (BK-63b), which reads the keys
+     * class, at, statement, table and problem; a change to this function or its return shape moves that arm's probe too.
+     * Extract it into tests/Support/ (with a before/after dump of this class's findings) when a third caller appears, or
+     * a change to its return shape the arm must absorb.
+     *
      * @return list<array{class: string, module: string, where: string, at: string, statement: string, table: ?string, problem: ?string}>
      */
-    private static function statementsIn(string $source, string $at): array
+    public static function statementsIn(string $source, string $at): array
     {
         $scan = PhpSourceScan::scan($source);
         $namespace = $scan['namespace'];

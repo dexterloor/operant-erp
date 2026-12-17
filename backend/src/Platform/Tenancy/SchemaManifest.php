@@ -348,12 +348,12 @@ final class SchemaManifest
             //   UserDeletion   -> delete()              deleted_at, sessions_valid_after, updated_at
             //                     (G4-C2, Version20261023000300; a SOFT delete)
             // Nothing else in `src/` writes a user, and nothing hard-deletes one.
-            // Reads through the table SELECT: UserReader reads only password_mac IS NOT NULL (User.has_password,
-            // G-89 (c)); never the value (UserReadTest::NULLNESS_ONLY, hasPasswordReadsOnlyTheNullnessOfTheSeal).
             //   UserCreation   -> one DBAL INSERT       id, tenant_id, email, password_hash, display_name, identity_mac
             //                     (U-C1b CreateUser, Version20261027000100; column-level INSERT, NEVER password_mac:
             //                     an inserted pre-sealed credential is the one write that must not exist — GrantFootprintTest
             //                     H5; is_active / deleted_at / sessions_valid_after / timestamps take their defaults)
+            // Reads through the table SELECT: UserReader reads only password_mac IS NOT NULL (User.has_password,
+            // G-89 (c)); never the value (UserReadTest::NULLNESS_ONLY, hasPasswordReadsOnlyTheNullnessOfTheSeal).
             // Provisioning (a new workspace's first owner) grants its own when it is built.
             // L-9 (Mail-C1 carry item 4): the FIRST writer of `email` after insert must re-seal identity_mac in the
             // same statement and grant UPDATE (identity_mac) with itself; it must also decide what the one-per-account
@@ -392,6 +392,8 @@ final class SchemaManifest
                 // it through its table SELECT and INSERTs it (U-C1b, sealed by CreateUser). password_mac joined at U-C1b
                 // (Version20261027000100) with its caller, IssueInvitationHandler: an invitation goes only to a person with
                 // no credential (`password_mac IS NULL`) — read, never the value.
+                // From BK-63b PasswordResetRequestedHandler reads it the same way, to send a person with no password the
+                // first-password mail; no grant change.
                 DatabaseRoles::WORKER => ['SELECT' => ['id', 'tenant_id', 'email', 'is_active', 'deleted_at', 'identity_mac', 'password_mac']],
             ],
         ],

@@ -9,6 +9,7 @@ use App\Modules\UserManagement\Domain\DutyCatalogueFingerprint;
 use App\Modules\UserManagement\Domain\SeparationOfDuty;
 use App\Modules\UserManagement\Infrastructure\Messaging\PasswordResetRequestedHandler;
 use App\Platform\Security\PermissionRequirement;
+use App\Tests\Architecture\WriteOwnershipTest;
 use App\Tests\Support\GeneratedSpec;
 use App\Tests\Support\PhpSourceScan;
 use App\Tests\Support\ResidualGapsDocument;
@@ -982,6 +983,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * (the dynamic-segment allow-list is empty), so a person must teach the walk before adding one. A config value
      * imported from another module (`next.config.ts` already imports `./src/lib/bff/loopback`) is invisible to a
      * text search of the config. An intercepting segment (`(..)x`) is kept verbatim (see below).
+     * **Blind spot shared with noFrontendCallsCreateUserWhileG89IsOpen:** an intercepting segment ABOVE `sales-orders`
+     * (for example `(app)/@modal/(.)sales-orders/[id]/fulfil/page.tsx`) keeps its `(.)` prefix in the URL model, so the
+     * page is not seen at `/sales-orders` or below; the route scan does not see it.
      *
      * **Symlinks (twin RED M-1).** The `src/app` walk refuses any symlink. The `src` source walk reads a file
      * symlink's target (`isFile()` follows it) but does NOT descend into a directory symlink
@@ -3835,8 +3839,12 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * **Honest limits.** A call naming neither the operation nor the collection path (a computed string, a path built
      * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. A dynamic or catch-all segment
      * under `/admin/users` (`[id]`, `[...x]`, `[[...x]]`) that renders Add person at `/admin/users/new` is invisible to
-     * (a); (b) and (d) carry it. The "first non-demo tenant" half of G-89's trigger has no mechanism here (BK-63b's arm
-     * pins the code that creates a workspace). The walk domain is {@see self::frontendTree()}'s (`src/app` pages, `src/`
+     * (a); (b) and (d) carry it. Shared with noFrontendShipsWithoutThePickRouteCarry: an intercepting segment ABOVE
+     * `users` (for example `(app)/admin/@modal/(.)users/new/page.tsx`) is not seen by the route scan, (a) included; (b)
+     * and (d) carry it. The "first non-demo tenant" half of G-89's trigger is not checked here: it is detected,
+     * for PHP code in backend/src, backend/bin and backend/migrations only, by noWorkspaceIsCreatedOutsideTheDemoSeed
+     * (BK-63b), which refuses PHP code it reads, other than the demo seed, that creates a workspace a person can sign in
+     * to; SQL the owner runs stays outside it. The walk domain is {@see self::frontendTree()}'s (`src/app` pages, `src/`
      * sources); `frontend/test` is not scanned.
      *
      * **Where it runs.** Merge-time backstop. The real-time guard is its frontend twin, the G-89 block of
@@ -3922,11 +3930,26 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         self::assertFalse(self::g89WorkspaceArmPresent($aTest, 'self::assertTrue(true);'), 'Planted control: a body not naming demo-seed.php is no arm.');
         self::assertFalse(self::g89WorkspaceArmPresent($aTest, "// backend/bin/demo-seed.php\n"), 'Planted control: a body that asserts nothing is no arm.');
         self::assertFalse(self::g89WorkspaceArmPresent($notATest, $goodArm), 'Planted control: a private method without #[Test] is no arm.');
+        $publicNotATest = new \ReflectionMethod(new class {
+            public function t(): void
+            {
+            }
+        }, 't');
+        $testNotPublic = new \ReflectionMethod(new class {
+            #[Test]
+            protected function t(): void
+            {
+            }
+        }, 't');
+        self::assertFalse(self::g89WorkspaceArmPresent($publicNotATest, $goodArm), 'Planted control: a public method without #[Test] is no arm.');
+        self::assertFalse(self::g89WorkspaceArmPresent($testNotPublic, $goodArm), 'Planted control: a #[Test] method that is not public is no arm.');
         self::assertTrue(self::g89WorkspaceArmPresent($aTest, $goodArm), 'Planted control: a public #[Test] body naming demo-seed.php and asserting is the arm.');
         $used = "    public const FIRST_PASSWORD_BODY = 'x';\n    \$body = strtr(self::FIRST_PASSWORD_BODY, []);";
         self::assertFalse(self::g89FirstPasswordBodyPresent(null, $used), 'Planted control: no constant is no body.');
         self::assertFalse(self::g89FirstPasswordBodyPresent('', $used), 'Planted control: an empty constant is no body.');
         self::assertFalse(self::g89FirstPasswordBodyPresent('x', "    public const FIRST_PASSWORD_BODY = 'x';"), 'Planted control: a constant the handler never uses is no body.');
+        self::assertFalse(self::g89FirstPasswordBodyPresent('x', "    /** {@see self::FIRST_PASSWORD_BODY} */\n    public const FIRST_PASSWORD_BODY = 'x';"),
+            'Planted control: a docblock naming the constant is no use of it.');
         self::assertTrue(self::g89FirstPasswordBodyPresent('x', $used), 'Planted control: a non-empty constant the handler uses is the body.');
 
         // 3. Real-tree controls.
@@ -3956,6 +3979,10 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         self::assertNotNull($plumbing['method'], 'Positive control: the probe does not find a method this class holds.');
         self::assertStringContainsString('self::G89_PIN', $plumbing['methodSource'],
             'Positive control: the probe does not read the source of a method this class holds.');
+        // Upper bound (bk63a-commit-red.md L-4). Each needle is built from two pieces, because this method's own source
+        // holds these lines and would otherwise always contain it.
+        self::assertStringNotContainsString('const '.'G89_PIN', $plumbing['methodSource'], 'Positive control: the probe reads past the end of the method.');
+        self::assertStringNotContainsString("G-89's frontend ".'trigger', $plumbing['methodSource'], 'Positive control: the probe reads the docblock above the method.');
         self::assertSame(1800, $plumbing['constant'], 'Positive control: the probe does not read a constant the handler holds.');
         self::assertStringContainsString('const LINK_LIFETIME_SECONDS', $plumbing['handlerSource'],
             'Positive control: the probe does not read the handler source.');
@@ -4120,12 +4147,21 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     }
 
     /**
-     * BK-63b's first-password body is present (texts-RED M-1): a non-empty string, used in the handler as
-     * `self::FIRST_PASSWORD_BODY` (the declaration reads `const FIRST_PASSWORD_BODY`, so any match is a use).
+     * BK-63b's first-password body is present (texts-RED M-1): a non-empty string, used in the handler's CODE as
+     * `self::FIRST_PASSWORD_BODY` (the declaration reads `const FIRST_PASSWORD_BODY`, and comments are dropped before
+     * matching, so a docblock naming it is no use; `bk63a-commit-red.md` L-1).
      */
     private static function g89FirstPasswordBodyPresent(?string $value, string $handlerSource): bool
     {
-        return null !== $value && '' !== $value && 1 === preg_match('/\bself::FIRST_PASSWORD_BODY\b/', $handlerSource);
+        $code = '';
+        foreach (token_get_all(str_starts_with($handlerSource, '<?php') ? $handlerSource : "<?php\n".$handlerSource) as $token) {
+            if (\is_array($token) && (\T_COMMENT === $token[0] || \T_DOC_COMMENT === $token[0])) {
+                continue;
+            }
+            $code .= \is_array($token) ? $token[1] : $token;
+        }
+
+        return null !== $value && '' !== $value && 1 === preg_match('/\bself::FIRST_PASSWORD_BODY\b/', $code);
     }
 
     /**
@@ -4151,6 +4187,261 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             'constant' => $handler->hasConstant($constantName) ? $handler->getConstant($constantName) : null,
             'handlerSource' => (string) file_get_contents((string) $handler->getFileName()),
         ];
+    }
+
+    /**
+     * **G-89 / BK-63b: in the PHP it reads, a workspace is created only by the demo seed (and the sentinel migration).**
+     * This arm's domain is PHP SOURCE under backend/src, backend/bin and backend/migrations, not the generated spec this
+     * class's header describes, and it reads no docs, so it runs wherever the code is. Owner ruling 2026-12-15 (no resend
+     * for now, accepted at Low only while every workspace is a demo one): before the first non-demo workspace,
+     * CreateUserInvitation is built.
+     *
+     * Four routes: a raw INSERT/MERGE/COPY into tenant (WriteOwnershipTest::statementsIn, so quoted, schema-qualified,
+     * escaped, commented, heredoc and dollar-quoted forms); any such statement whose table the scan cannot read, which fails
+     * closed; an insert('tenant', …) call (DBAL or query builder, also with a named table: argument); and a Tenant
+     * constructed (new Tenant, or new self / new static inside a class named Tenant). The pin is exact, both ways, and its
+     * route lists are de-duplicated, so a second statement of a known route in a pinned place does not move it.
+     *
+     * It does NOT see: SQL the owner runs outside the code (psql with the owner DSN, G-12); test classes (TenancyTestCase,
+     * AuthTestCase, TenantSettingsStorageTest insert tenants, and this arm's own probe); non-PHP files (infra/ scripts,
+     * .sql, YAML, the Makefile, bin/console, bin/phpunit) and PHP outside the three directories (config/, public/, tools/);
+     * a table name passed to insert() in a variable or any class constant, or by a named table: argument that is not the
+     * first argument; pg_insert, pg_copy_from and the PDO pgsql copy methods (none is used today); a lower-case merge/copy
+     * into an unknown name such as TENANT (read as prose by the shared parser); a Tenant made through a use-as alias,
+     * reflection or clone; SQL assembled from keyword-less pieces, and database functions or triggers; an UPDATE that turns
+     * a demo workspace into a customer's. The demo seed itself creates any slug on any database whose comment is
+     * erp-local-demo. It detects the trigger, not whether CreateUserInvitation was built. 63a's source predicate
+     * (g89WorkspaceArmPresent) is also satisfied by this method's message text; the anti-vacuity assertions are shown to
+     * fail by mutations MT-11 and MT-11b, not by 63a.
+     */
+    #[Test]
+    public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void
+    {
+        $firstThree = static fn (array $f): array => \array_slice($f, 0, 3);
+        self::assertSame(self::WORKSPACE_CREATION_PROBE_EXPECTED, array_map($firstThree, self::workspaceCreationsIn(self::WORKSPACE_CREATION_PROBE, 'probe')),
+            'The workspace-creation scan misreads its probe: every planted form must be found and no negative. If this is red, '
+            .'the pin below holds over the wrong set.');
+
+        $root = \dirname(__DIR__, 2);
+        $byFile = [];
+        $lines = [];
+        foreach (['src', 'bin', 'migrations'] as $dir) {
+            foreach (PhpSourceScan::phpFilesUnder($root.'/'.$dir) as $path) {
+                $at = substr($path, \strlen($root) + 1);
+                foreach (self::workspaceCreationsIn((string) file_get_contents($path), $at) as [$class, $route, $where, $detail]) {
+                    $byFile[$at][$class][] = $route;
+                    $lines[] = '  '.$where.' '.$class.' '.$route.('' === $detail ? '' : ' — '.$detail);
+                }
+            }
+        }
+        foreach ($byFile as $file => $classes) {
+            foreach ($classes as $class => $routes) {
+                $byFile[$file][$class] = array_values(array_unique($routes));
+            }
+        }
+
+        self::assertArrayHasKey('bin/demo-seed.php', $byFile, 'The scan no longer sees backend/bin/demo-seed.php creating a '
+            .'workspace: it has gone blind.');
+        self::assertArrayHasKey('migrations/Version20260906000100.php', $byFile, 'The scan no longer sees the sentinel tenant '
+            .'in backend/migrations/Version20260906000100.php: it has gone blind there.');
+
+        $message = "A place in backend/src, backend/bin or backend/migrations now creates a workspace (a row in tenant), or writes a table\n"
+            ."this scan cannot read (it fails closed), and it is not the demo seed (backend/bin/demo-seed.php) or the sentinel\n"
+            ."migration; or a pinned place changed how it does so, or no longer does.\n"
+            ."For a write the scan cannot read, write the table name as a lower-case literal SchemaManifest name (the problem text\n"
+            ."below says why it could not be read); if that table is not tenant, nothing else is owed here. A migration cannot be\n"
+            ."edited: pin it in WORKSPACE_CREATORS as unresolved, with a comment naming the table.\n"
+            ."G-89 (RESIDUAL_GAPS.md): on 2026-12-15 the owner ruled no resend of a lost or expired invitation for now, accepted at Low\n"
+            ."only while every workspace is a demo one. Before the first non-demo workspace is created, build (b) CreateUserInvitation\n"
+            ."(a 'Resend invitation' operation, about 1-2 working days; docs/design/g89-resend-recommendation.md Revision 1 FINAL).\n"
+            ."Then move WORKSPACE_CREATORS in the same commit that adds the new place.\n"
+            ."Other gaps carry the same trigger, the first non-demo tenant or workspace. List the lines with\n"
+            ."grep -n 'first non-demo' docs/RESIDUAL_GAPS.md and read each entry before that workspace is created.\n"
+            ."This check reads PHP source only: SQL the owner runs outside the code, and test classes, are outside it. Found:\n"
+            .implode("\n", $lines);
+        self::assertSame(self::WORKSPACE_CREATORS, $byFile, $message);
+    }
+
+    /**
+     * G-89 / BK-63b: the places allowed to create a workspace, file => class => routes. Moved only by the commit that adds
+     * a place, after the steps in noWorkspaceIsCreatedOutsideTheDemoSeed's message. Entries in scan order: backend/src,
+     * then bin, then migrations, each by path; assertSame compares order too.
+     */
+    private const WORKSPACE_CREATORS = [
+        'bin/demo-seed.php' => ['ErpDemoSeed\\Seeder' => ['statement']],
+        // The sentinel tenant (no person can sign in to it), seeded by the first schema migration.
+        'migrations/Version20260906000100.php' => ['DoctrineMigrations\\Version20260906000100' => ['statement']],
+    ];
+
+    /** BK-63b: every planted form the workspace-creation scan must find, and negatives it must not (the docblock, `tenant_settings`, a read, an UPDATE, a COPY TO, an option name, a static call, `new self` outside a class named Tenant). */
+    private const WORKSPACE_CREATION_PROBE = <<<'PHP'
+        <?php
+        namespace App\Probe\Workspace;
+
+        /** A docblock is not code: INSERT INTO tenant (id) VALUES (?) */
+        final class WorkspaceProbe
+        {
+            private const SQL = 'INSERT INTO tenant (id) VALUES (?)';
+            private const NOWDOC = <<<'SQL'
+                INSERT INTO tenant (id) VALUES (?)
+                SQL;
+            public function p1(): void { $this->c->executeStatement('INSERT INTO tenant (id) VALUES (?)'); }
+            public function p2(): void { $this->c->executeStatement(self::SQL); $this->c->executeStatement(self::NOWDOC); }
+            public function p3(): void { $this->c->executeStatement("INSERT\tINTO\ntenant (id) VALUES (?)"); }
+            public function p4(): void { $this->c->executeStatement('INSERT INTO "tenant" (id) VALUES (?)'); }
+            public function p5(): void { $this->c->executeStatement('INSERT INTO public.tenant (id) VALUES (?)'); $this->c->executeStatement('INSERT INTO "public"."tenant" (id) VALUES (?)'); }
+            public function p6(): void
+            {
+                $this->c->executeStatement(<<<SQL
+                    INSERT INTO tenant (id) VALUES ({$x})
+                    SQL);
+            }
+            public function p7(): void { $this->c->executeStatement('INSERT /* x */ INTO tenant (id) VALUES (?)'); }
+            public function p8(): void { $this->c->executeStatement('MERGE INTO tenant t USING (SELECT 1 AS id) s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)'); $this->c->executeStatement('COPY tenant (id) FROM STDIN'); }
+            public function p9(): void { $this->c->executeStatement('INSERT INTO TENANT (id) VALUES (?)'); }
+            public function p10(): void { $this->c->executeStatement("INSERT INTO {$t} (id) VALUES (?)"); }
+            public function p11(): void { $c->insert('tenant', ['id' => 'x']); $qb->insert('"public"."tenant"'); $c->insert(table: 'tenant', data: []); }
+            public function p12(): void { $a = new Tenant('x'); $b = new \App\Platform\Tenancy\Entity\Tenant('x'); }
+            public function p13(): void { $this->c->executeStatement('DO $$BEGIN EXECUTE $q$INSERT INTO tenant (id) VALUES (1)$q$; END$$'); }
+            public function negatives(): void
+            {
+                $this->c->executeStatement('INSERT INTO tenant_settings (id) VALUES (?)');
+                $this->c->fetchOne('SELECT id FROM tenant');
+                $this->c->executeStatement('UPDATE tenant SET status = ?');
+                $this->c->executeStatement('COPY tenant TO STDOUT');
+                $this->addOption('tenant', null);
+                Tenant::statusPermitsLogin('active');
+                $s = new self();
+            }
+        }
+
+        final class Tenant
+        {
+            public static function make(): self { return new self(); }
+            public static function late(): static { return new static(); }
+        }
+        PHP;
+
+    /**
+     * BK-63b: read off the first run (2026-12-17) and pinned as `[class, route, at]`, each line checked against the probe's
+     * planted forms (P1…P13, all found; no negative found). Routes 1+2 first, then 3, then 4.
+     */
+    private const WORKSPACE_CREATION_PROBE_EXPECTED = [
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:7'], // P2, the private const
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:9'], // P2, the nowdoc const
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:11'], // P1
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:13'], // P3, escaped whitespace
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:14'], // P4, quoted
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:15'], // P5, schema-qualified
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:15'], // P5, both parts quoted
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:19'], // P6, heredoc
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:22'], // P7, a comment inside
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:23'], // P8, MERGE
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:23'], // P8, COPY FROM
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'unresolved', 'probe:24'], // P9, upper-case name
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'unresolved', 'probe:25'], // P10, interpolated
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:28'], // P13, dollar-quoted
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'insert-call', 'probe:26'], // P11, DBAL
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'insert-call', 'probe:26'], // P11, query builder, quoted and qualified
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'insert-call', 'probe:26'], // P11, named table:
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, short name
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, fully qualified
+        ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:43'], // new self in a class named Tenant
+        ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:44'], // new static in a class named Tenant
+    ];
+
+    /**
+     * BK-63b: the places in `$source` that create a workspace, as `[class, route, at, detail]`. Routes 1 and 2 come from
+     * WriteOwnershipTest::statementsIn (an INSERT, MERGE or COPY into tenant: statement; one whose table the scan cannot
+     * read: unresolved, failing closed); route 3 is an insert('tenant', …) call (insert-call); route 4 is a constructed
+     * Tenant (new-tenant). Routes 3 and 4 name the innermost enclosing named class, as namespace\Class, tracked by brace
+     * depth; (file) outside any class. Order: routes 1+2, then 3, then 4. Detail is the statement text plus its problem
+     * (routes 1 and 2), otherwise empty.
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    private static function workspaceCreationsIn(string $source, string $at): array
+    {
+        $out = [];
+        foreach (WriteOwnershipTest::statementsIn($source, $at) as $s) {
+            if (1 !== preg_match('/^(?:INSERT|MERGE|COPY)\b/i', $s['statement'])) {
+                continue;
+            }
+            if ('tenant' === $s['table']) {
+                $out[] = [$s['class'], 'statement', $s['at'], $s['statement']];
+            } elseif (null === $s['table']) {
+                $out[] = [$s['class'], 'unresolved', $s['at'], $s['statement'].(null === $s['problem'] ? '' : ' ('.$s['problem'].')')];
+            }
+        }
+
+        $namespace = PhpSourceScan::scan($source)['namespace'];
+        $tokens = array_values(array_filter(token_get_all($source), static fn ($t): bool => !\is_array($t)
+            || !\in_array($t[0], [\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT], true)));
+        $classAt = [];
+        $depth = 0;
+        $stack = [];
+        $pending = null;
+        foreach ($tokens as $i => $token) {
+            $text = \is_array($token) ? $token[1] : $token;
+            if (\is_array($token) && \in_array($token[0], [\T_CLASS, \T_INTERFACE, \T_TRAIT, \T_ENUM], true)
+                && isset($tokens[$i + 1]) && \is_array($tokens[$i + 1]) && \T_STRING === $tokens[$i + 1][0]
+                && !(isset($tokens[$i - 1]) && \is_array($tokens[$i - 1]) && \T_DOUBLE_COLON === $tokens[$i - 1][0])) {
+                $pending = $tokens[$i + 1][1];
+            }
+            if ('{' === $text || (\is_array($token) && \in_array($token[0], [\T_CURLY_OPEN, \T_DOLLAR_OPEN_CURLY_BRACES], true))) {
+                ++$depth;
+                if (null !== $pending) {
+                    $stack[] = [$pending, $depth];
+                    $pending = null;
+                }
+            } elseif ('}' === $text) {
+                if ([] !== $stack && end($stack)[1] === $depth) {
+                    array_pop($stack);
+                }
+                --$depth;
+            }
+            $classAt[$i] = [] === $stack ? null : end($stack)[0];
+        }
+        $name = static fn (?string $class): string => ltrim($namespace.'\\'.($class ?? '(file)'), '\\');
+        $line = static fn (int $i): string => $at.':'.(\is_array($tokens[$i]) ? $tokens[$i][2] : '?');
+
+        $inserts = [];
+        $news = [];
+        foreach ($tokens as $i => $token) {
+            if (!\is_array($token)) {
+                continue;
+            }
+            // Route 3: ->insert( / ?->insert( / ::insert(, then optionally table:, then a literal naming tenant.
+            if (\in_array($token[0], [\T_OBJECT_OPERATOR, \T_NULLSAFE_OBJECT_OPERATOR, \T_DOUBLE_COLON], true)
+                && isset($tokens[$i + 1], $tokens[$i + 2]) && \is_array($tokens[$i + 1]) && \T_STRING === $tokens[$i + 1][0]
+                && 0 === strcasecmp('insert', $tokens[$i + 1][1]) && '(' === $tokens[$i + 2]) {
+                $j = $i + 3;
+                if (isset($tokens[$j], $tokens[$j + 1]) && \is_array($tokens[$j]) && \T_STRING === $tokens[$j][0]
+                    && 'table' === $tokens[$j][1] && ':' === $tokens[$j + 1]) {
+                    $j += 2;
+                }
+                if (isset($tokens[$j]) && \is_array($tokens[$j]) && \T_CONSTANT_ENCAPSED_STRING === $tokens[$j][0]) {
+                    $literal = $tokens[$j][1];
+                    $value = PhpSourceScan::decode(substr($literal, 1, -1), "'" === $literal[0] ? 'single' : 'double');
+                    if (1 === preg_match('/\A\s*(?:"?public"?\.)?"?tenant"?\s*\z/i', $value)) {
+                        $inserts[] = [$name($classAt[$i]), 'insert-call', $line($j), ''];
+                    }
+                }
+            }
+            // Route 4: new Tenant / new …\Tenant, or new self / new static inside a class named Tenant.
+            if (\T_NEW === $token[0] && isset($tokens[$i + 1])) {
+                $next = $tokens[$i + 1];
+                if (\is_array($next) && \in_array($next[0], [\T_STRING, \T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED, \T_NAME_RELATIVE], true)
+                    && 1 === preg_match('/(?:^|\\\\)Tenant$/D', $next[1])) {
+                    $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
+                } elseif (\is_array($next) && ((\T_STRING === $next[0] && 0 === strcasecmp('self', $next[1])) || \T_STATIC === $next[0])
+                    && 'Tenant' === $classAt[$i]) {
+                    $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
+                }
+            }
+        }
+
+        return [...$out, ...$inserts, ...$news];
     }
 
     /**
