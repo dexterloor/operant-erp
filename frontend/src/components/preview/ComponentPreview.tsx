@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { StatusMessages, type StatusMessage } from '@/components/ui/StatusMessages';
 import { NoPasswordNotice } from '@/components/people/NoPasswordNotice';
+import { PersonCreateForm } from '@/components/people/PersonCreateForm';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
 import { BulkBar } from '@/components/bulk/BulkBar';
 import { BulkHeaderCheckbox } from '@/components/bulk/BulkHeaderCheckbox';
@@ -25,7 +26,7 @@ import { PERSON, USERS_LIST } from '@/copy/people';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { LIST_STATES } from '@/copy/shell';
 import type { User } from '@/lib/api/users';
-import type { DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
+import type { CreatePersonResult, DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
 import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
 import { RoleRestoreActions } from '@/components/permissions/RoleRestoreActions';
 import type { Role } from '@/lib/api/roles';
@@ -42,6 +43,7 @@ import {
   UNLABELLED_PERMISSION,
 } from './fixtures/permissions';
 import {
+  CREATE_REFUSALS,
   DELETE_REFUSALS,
   FIXTURE_ONLY,
   PERSON_ACTIVE,
@@ -227,6 +229,7 @@ export function ComponentPreview() {
         <PrimitivesPreview />
 
         <PeoplePreview />
+        <PersonCreatePreview />
         <BulkPreview />
         <PermissionsPreview />
         <RoleRestorePreview />
@@ -406,6 +409,40 @@ const PREVIEW_CAP = 3;
  * surface's parent: it calls `useBulkSelection`, renders the column, the bar, the banner zone and the after-message, and
  * re-reads after a finished run (here: drops the applied rows). Preview-only labels are not product copy.
  */
+/** Add person's form (add person commit C) against a chosen preview answer: success, a refusal, or a lost answer. */
+function PersonCreatePreview() {
+  const [answer, setAnswer] = useState<'ok' | 'unreachable' | number>('ok');
+  const [added, setAdded] = useState<string | null>(null);
+  const h = useRef<HTMLHeadingElement>(null);
+  const create = async ({ display_name, email }: { display_name: string; email: string }): Promise<CreatePersonResult> => {
+    if (answer === 'unreachable') return { kind: 'unreachable' };
+    if (typeof answer === 'number') return CREATE_REFUSALS[answer] ?? { kind: 'server-error' };
+    return { kind: 'created', person: { ...PERSON_NO_PASSWORD, display_name, email } };
+  };
+  return (
+    <section className={styles.section} aria-labelledby="pv-person-create" data-fixture={FIXTURE_ONLY}>
+      <h2 id="pv-person-create" ref={h} tabIndex={-1}>
+        Add person
+      </h2>
+      <div className={styles.row}>
+        <Button size="sm" aria-pressed={answer === 'ok'} onClick={() => setAnswer('ok')}>
+          Add person answer: success
+        </Button>
+        {CREATE_REFUSALS.map((r, i) => (
+          <Button key={r.rule} size="sm" aria-pressed={answer === i} onClick={() => setAnswer(i)}>
+            {`Add person answer: refusal ${i + 1}`}
+          </Button>
+        ))}
+        <Button size="sm" aria-pressed={answer === 'unreachable'} onClick={() => setAnswer('unreachable')}>
+          Add person answer: unreachable
+        </Button>
+      </div>
+      {added !== null ? <p className={styles.muted}>{added}</p> : null}
+      <PersonCreateForm key={String(answer)} create={create} createCode="app_user.create" onCreated={(p) => setAdded(p.display_name)} fallbackFocusRef={h} />
+    </section>
+  );
+}
+
 function BulkPreview() {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [archivedView, setArchivedView] = useState(false);

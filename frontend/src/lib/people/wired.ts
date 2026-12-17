@@ -1,10 +1,10 @@
-import { PERSON_SAVE_REFUSAL, type UpdateUserInput, type User } from '../api/users';
+import { PERSON_SAVE_REFUSAL, type CreateUserInput, type UpdateUserInput, type User } from '../api/users';
 import type { ApiCaller, ApiResult } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { loadPerson } from './load';
-import type { DeletePersonAction, PersonActionFailure, PersonNameField, RenamePersonAction, RestorePersonAction } from './results';
+import { CREATE_PERSON_FIELDS, type CreatePersonAction, type DeletePersonAction, type PersonActionFailure, type PersonNameField, type RenamePersonAction, type RestorePersonAction } from './results';
 
 // Delete / Restore person over the BFF (b3b-design.md §9.1; replaces `unwired.ts` on the person page). One 30 s deadline
 // per action covers the request AND its re-read (§6.2 rule R-2 item 2). Caller contract (lib/people/results.ts): resolve
@@ -113,4 +113,29 @@ export function personActions(w: PersonWiring): { deletePerson: DeletePersonActi
   };
 
   return { deletePerson, restorePerson, renamePerson };
+}
+
+// Add person over the BFF (add-person-design.md D-3, D-5, D-6). The create requires an Idempotency-Key but never replays
+// on it: a repeat is refused by the live-email rule. So a fresh key is minted for EVERY press (`newKey`, the
+// `warehouseCreate` precedent) and never stored: a held key buys nothing here. The body is built here, in one place,
+// copied by name from the two fields as typed (never a spread, never trimmed or lower-cased: the server's normalisation is
+// the one rule), so no caller can add a role, a switch or a password. One 30 s deadline covers the request alone: the
+// page navigates to the new person, whose page reads them. No refusal rule is compared: every 409 is shown as sent.
+export function personCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): CreatePersonAction {
+  return async (values) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.personCreate);
+    try {
+      const body: CreateUserInput = { display_name: values.display_name, email: values.email };
+      const r = await caller.call('CreateUser', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
+      if (r.kind !== 'ok') {
+        if (r.kind === 'refused' && r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CREATE_PERSON_FIELDS) };
+        // A 428 (no key) cannot happen while a key is always sent; it, a 429 and an expired key are `server-error`.
+        return personFailureOf(r);
+      }
+      if (!isUser(r.body)) return { kind: 'server-error' };
+      return { kind: 'created', person: r.body };
+    } finally {
+      deadline.cancel();
+    }
+  };
 }

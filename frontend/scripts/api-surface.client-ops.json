@@ -23,6 +23,7 @@
   "CreateStorageLocation",
   "CreateSupplier",
   "CreateSupplierProduct",
+  "CreateUser",
   "CreateWarehouse",
   "DeleteCustomer",
   "DeleteCustomerAddress",

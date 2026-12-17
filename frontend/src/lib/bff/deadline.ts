@@ -5,6 +5,11 @@
 export const ACTION_DEADLINES_MS = {
   /** Delete / Restore person, request + re-read. */
   personAction: 30_000,
+  /**
+   * Add a person: the request alone (the page navigates to the new person, which reads them). The server derives the
+   * password seal's key material outside its transaction, so this is slower than a plain insert (add-person-design.md D-6).
+   */
+  personCreate: 30_000,
   /** Confirm / Reject / Withdraw, request + re-read. */
   proposalAction: 30_000,
   /** Checklist save, request + re-read. */

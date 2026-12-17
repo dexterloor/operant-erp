@@ -95,3 +95,11 @@ export const RESTORE_REFUSALS: Refused[] = [
   // UserLiveness.php:66 (reached only when a database edit left a role behind)
   refused('app_user.marker_needs_owner', 'Only an owner can do this, because this person holds a role that makes them an owner.'),
 ];
+
+/** Add person refusals, as served (add person commit C). The client keeps no copy of these sentences. */
+export const CREATE_REFUSALS: Refused[] = [
+  // UserCreation.php:60, thrown at :118
+  refused('app_user.email_taken', 'Someone in this workspace already uses this email address.'),
+  // RoleAdministrationActor.php:90 (CREATE_INACTIVE)
+  refused('user_role.actor_is_inactive', "Your account is not active, so you can't add anyone."),
+];

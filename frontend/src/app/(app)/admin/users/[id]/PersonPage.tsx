@@ -25,6 +25,7 @@ import { personActions } from '@/lib/people/wired';
 import { loadProposalPage } from '@/lib/roles/load';
 import type { RereadResult } from '@/lib/roles/results';
 import { pickerActions, proposalActions, type RereadContext } from '@/lib/roles/wired';
+import { useArrivalMessage } from '../../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../../BffProvider';
 import { useCommittedState } from '../../../useCommittedState';
 import { PeopleDenied, PersonNotFound } from '../PeopleStates';
@@ -130,6 +131,9 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
   const bannerHeading = useRef<HTMLParagraphElement>(null);
   const pageStatus = useLiveRegion();
   const announcePage = pageStatus.announce;
+  // After Add person (add-person-design.md D-7): the create page left *"{name} was added."* for this address; it is
+  // spoken once, after RouteFocus has moved focus to the h1 (the `CustomerPage` precedent).
+  useArrivalMessage(`/admin/users/${initial.person.id}`, announcePage);
   const [focusH1, setFocusH1] = useState(0);
   // FE-R1: a refresh the page owes because it took over after a write that succeeded (see the docblock).
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
