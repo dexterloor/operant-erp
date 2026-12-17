@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { NoPasswordNotice } from '@/components/people/NoPasswordNotice';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
 import { PersonNameForm } from '@/components/people/PersonNameForm';
 import { RolePicker } from '@/components/roles/RolePicker';
@@ -24,6 +25,7 @@ import { personActions } from '@/lib/people/wired';
 import { loadProposalPage } from '@/lib/roles/load';
 import type { RereadResult } from '@/lib/roles/results';
 import { pickerActions, proposalActions, type RereadContext } from '@/lib/roles/wired';
+import { useArrivalMessage } from '../../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../../BffProvider';
 import { useCommittedState } from '../../../useCommittedState';
 import { PeopleDenied, PersonNotFound } from '../PeopleStates';
@@ -44,6 +46,10 @@ export interface PersonPageProps {
   /** GetCurrentUser's id. */
   viewerId: string;
   gates: PersonPageGates;
+  /** The workspace name as the viewer typed it at sign-in (`session.workspaceTyped`), for the no-password notice (D-9). */
+  workspaceSignInName: string;
+  /** `signInAddress()`, read on the server; null when the public origin is not configured (the notice then says so). */
+  signInAddress: string | null;
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -103,7 +109,7 @@ function wroteSomething(c: RereadContext): boolean {
  * by stamp). The archived refusal turns the page to the deleted person under **Not saved** and the server's sentence;
  * a 404 swaps to ST-5.
  */
-export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
+export function PersonPage({ initial, viewerId, gates, workspaceSignInName, signInAddress }: PersonPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -125,6 +131,9 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   const bannerHeading = useRef<HTMLParagraphElement>(null);
   const pageStatus = useLiveRegion();
   const announcePage = pageStatus.announce;
+  // After Add person (add-person-design.md D-7): the create page left *"{name} was added."* for this address; it is
+  // spoken once, after RouteFocus has moved focus to the h1 (the `CustomerPage` precedent).
+  useArrivalMessage(`/admin/users/${initial.person.id}`, announcePage);
   const [focusH1, setFocusH1] = useState(0);
   // FE-R1: a refresh the page owes because it took over after a write that succeeded (see the docblock).
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
@@ -345,6 +354,9 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
   const { person, access, catalogue } = view;
   const live = person.archived_at === null;
   const own = person.id === viewerId;
+  // add-person-design.md D-8: only a live person, not your own page, and only when the served value is exactly false (a
+  // missing value claims nothing). A deleted person's Restore dialog already says it (`RESTORE_PERSON.bodyNoPassword`).
+  const noPassword = live && !own && person.has_password === false;
   const showAccess = gates.assign && !lost.assign && access !== null && live;
   const pendingRoleIds = new Set((access?.pending ?? []).map((p) => p.role.id));
   return (
@@ -360,6 +372,9 @@ export function PersonPage({ initial, viewerId, gates }: PersonPageProps) {
             proposal buttons (L-5). */}
         <p id={emailId} className={styles.subtitle}>{person.email}</p>
       </header>
+      {/* Under the email line, above the name form (D-8). It follows the committed `person`: a re-read, delete, restore or
+          rename shows or hides it with no other wiring. */}
+      {noPassword ? <NoPasswordNotice name={person.display_name} email={person.email} workspace={workspaceSignInName} address={signInAddress} /> : null}
       {/* The page-level status region: mounted from first render and never inside a part that unmounts (R2-M1). */}
       <LiveRegion message={pageStatus.message} visuallyHidden />
       {banner ? (

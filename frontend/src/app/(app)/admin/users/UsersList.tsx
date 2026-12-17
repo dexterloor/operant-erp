@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { DateTime } from '@/components/ui/DateTime';
 import { PERSON, USERS_LIST } from '@/copy/people';
@@ -8,8 +9,9 @@ import type { Read } from '@/lib/bff/reads';
 import { formatList } from '@/lib/format/lists';
 import { loadUsers, type UsersLoad } from '@/lib/people/load';
 import { useViewerTimeZone } from '../../BffProvider';
-import { ArchivableList, searchEmptyStates, type Column, type ListLoad } from '../../ArchivableList';
+import { ArchivableList, ArchivedToggle, searchEmptyStates, type Column, type HeaderView, type ListLoad } from '../../ArchivableList';
 import { useArchivedAddress } from '../../useArchivedAddress';
+import styles from '../../Lists.module.css';
 import { PeopleDenied } from './PeopleStates';
 
 export { SEARCH_SETTLE_MS } from '../../ArchivableList';
@@ -23,19 +25,40 @@ const matches = (u: User, lowerQ: string) => u.email.toLowerCase().startsWith(lo
 const asList = (r: UsersLoad): ListLoad<User> => (r.kind === 'ok' ? { kind: 'ok', items: r.users } : r);
 const load = async (read: Read, archived: boolean, signal: AbortSignal) => asList(await loadUsers(read, archived, signal));
 
+/**
+ * Add person (add-person-design.md D-2): with the create's codes, the live view's header shows **Add person**, a link to
+ * `/admin/users/new`, before **Archived** (the `CustomersList` precedent). The Archived view shows the same toggle the list
+ * shows by default, pressed. Without the codes the list keeps its default header.
+ */
+export const headerFor = (canCreate: boolean) =>
+  function header({ archived, busy, switchTo, viewControlRef }: HeaderView) {
+    const toggle = <ArchivedToggle ref={viewControlRef} archived={archived} busy={busy} onClick={() => switchTo(!archived)} label={USERS_LIST.archived} />;
+    return canCreate && !archived ? (
+      <>
+        <Link href="/admin/users/new">{USERS_LIST.addPerson}</Link>
+        {toggle}
+      </>
+    ) : (
+      toggle
+    );
+  };
+
 export interface UsersListProps {
   /** The first render's ListUsers answer (the view `initialArchived` names). A 401 and a 403 never reach here: the server page handles them. */
   initial: UsersLoad;
   /** The view `initial` holds, from the address (b3b-followup C-4). */
   initialArchived?: boolean;
   viewerId: string;
+  /** The viewer holds the create's codes (read by the server page from the contract): the live view offers Add person. */
+  canCreate?: boolean;
 }
 
 /**
  * `/admin/users` (ux-copy-b3b.md C5-1): Name · Email · Roles · Status live; Name · Email · Deleted on archived (a deleted
  * person holds no roles, E-15g). The live view has no empty state: the viewer is always a live row.
  */
-export function UsersList({ initial, initialArchived = false, viewerId }: UsersListProps) {
+export function UsersList({ initial, initialArchived = false, viewerId, canCreate = false }: UsersListProps) {
+  const header = useMemo(() => (canCreate ? headerFor(true) : undefined), [canCreate]);
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useArchivedAddress();
   const columns = (archived: boolean): Column<User>[] => [
@@ -45,7 +68,21 @@ export function UsersList({ initial, initialArchived = false, viewerId }: UsersL
       ? [{ header: PERSON.deletedOnColumn, cell: (u: User) => (u.archived_at !== null ? <DateTime value={u.archived_at} form="date" timeZone={timeZone} /> : null) }]
       : [
           { header: USERS_LIST.roles, cell: (u: User) => (u.roles.length > 0 ? formatList(u.roles.map((r) => r.name)) : USERS_LIST.noRoles) },
-          { header: USERS_LIST.status, cell: (u: User) => (u.is_active ? USERS_LIST.active : USERS_LIST.switchedOff) },
+          {
+            header: USERS_LIST.status,
+            // add-person-design.md D-8: a second line only where the served value is exactly false (absent claims nothing).
+            cell: (u: User) => (
+              <>
+                {u.is_active ? USERS_LIST.active : USERS_LIST.switchedOff}
+                {u.has_password === false ? (
+                  <>
+                    <br />
+                    <span className={styles.muted}>{USERS_LIST.noPasswordYet}</span>
+                  </>
+                ) : null}
+              </>
+            ),
+          },
         ]),
   ];
   return (
@@ -57,6 +94,7 @@ export function UsersList({ initial, initialArchived = false, viewerId }: UsersL
       matches={matches}
       columns={columns}
       copy={USERS_LIST}
+      header={header}
       empty={EMPTY}
       archivedView={ARCHIVED_VIEW}
       denied={<PeopleDenied />}

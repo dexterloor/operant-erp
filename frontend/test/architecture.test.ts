@@ -443,7 +443,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3c added: lib/sales/creditNotes.ts (the credit-note gate sets, reads and reason key; money-free, R17-2).
   // Stock ST-3a-1 added: lib/stock/{results,wired}.ts (Record count, the family's first write; no screen yet).
   // Stock ST-3c-1 added: lib/bff/tabStore.ts and lib/stock/pendingMoves.ts (Move's per-tab pending moves; no screen yet).
-  'src/lib': 101,
+  // Add person commit B added: lib/bff/server/publicOrigin.ts (the public origin and the sign-in address).
+  'src/lib': 102,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -486,7 +487,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
-  'src/components': 96,
+  // Add person commit B added: components/people/NoPasswordNotice.tsx.
+  // Add person commit C added: components/people/PersonCreateForm.tsx.
+  'src/components': 98,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -561,7 +564,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/permissions': 3,
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
-  'src/components/people': 5,
+  // Add person commit B added: components/people/NoPasswordNotice.tsx.
+  // Add person commit C added: components/people/PersonCreateForm.tsx.
+  'src/components/people': 7,
   // Revision 7 step 4.1 added: WarehouseForm.tsx. Step 4.2 added: WarehouseRestoreActions.tsx. Step 4.3 added:
   // WarehouseCreateForm.tsx. Step 4.4 added: LocationForm.tsx (the code-only Edit location dialog). Step 4.5 added:
   // AddLocationForm.tsx and KindField.tsx. Revision 8 R8-3 (items I-0a) moved out: DeleteDialog.tsx and
@@ -598,8 +603,10 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // app/(app)/admin/roles/{page,RolesList,RoleStates}.tsx, app/(app)/admin/roles/[id]/{page,RolePage,not-found}.tsx.
   // Purchase orders GR-2 H-1 added: lib/bff/heldKey.ts (gr-2-h1-spar.md converged text; its guard is at the end of this file).
   // Stock ST-3c-1 added: lib/bff/tabStore.ts (the per-tab store under pending stock moves; stock-st3c-design.md R1 §2.2).
-  'src/lib/bff': 18,
-  'src/lib/bff/server': 7,
+  // Add person commit B added: lib/bff/server/publicOrigin.ts. walk() is recursive, so it moves both keys (final RED L-3):
+  // 'src/lib/bff' 18 → 19 (11 own + 8 under server/) and 'src/lib/bff/server' 7 → 8.
+  'src/lib/bff': 19,
+  'src/lib/bff/server': 8,
   // b3b-followup C-2 added: app/error.tsx, app/(app)/error.tsx, app/not-found.tsx.
   // c10 commit B added: app/bff/me/password/route.ts; moved (count unchanged) app/account/password/{page,
   // ChangePasswordRoute}.tsx → app/(app)/account/password/ (Revision 6 A-13).
@@ -655,7 +662,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // {page,CreditNotePage,not-found}.tsx, app/(app)/invoices/[id]/CreditNotesSection.tsx and
   // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
-  'src/app': 166, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Add person commit C added: app/(app)/admin/users/new/{page,NewPersonPage}.tsx (the Add person page).
+  'src/app': 168, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2019,6 +2027,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/items/ItemCreateForm.tsx',
       'src/components/items/ItemForm.tsx',
       // Edit person (rename only; G-F2 row): the person page's Name form posts to its own page.
+      // Add person commit C (G-F2 row): the create page's form posts to its own page.
+      'src/components/people/PersonCreateForm.tsx',
       'src/components/people/PersonNameForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
@@ -2222,7 +2232,9 @@ describe('architecture — G-8: the session id reaches only the account-page rou
 // stops that. Nor can the URL model see a page that serves /sales-orders through a dynamic first segment (`[x]`, `[...x]`,
 // `[[...x]]` at the app root), a middleware/proxy rewrite, a `rewrites()`/`redirects()` in next.config, or a config value
 // imported from another module; the real-tree controls refuse the first three while none exists (twin RED M-2), and a
-// person must teach the walk before adding one. The walk reads file symlinks and refuses any symlink under src; the
+// person must teach the walk before adding one. Nor does antecedent (a) see an intercepting segment above `sales-orders`
+// (`(app)/@modal/(.)sales-orders/[id]/page.tsx` → /(.)sales-orders/[id]; a limit shared with the backend twin and with
+// G-89's, add-person-a-commit-red.md Info-1); antecedent (b) carries such a page once it names either operation. The walk reads file symlinks and refuses any symlink under src; the
 // backend reads file links but does not descend into directory links. The old last control ("the trigger is still false")
 // is REPLACED from sales S-1a by b4-architecture.md Revision 14 R14-7 (the block "FE-R2 pick pin" at the end of this file):
 // an exact pin of the trigger lines (`pickRouteTriggers`), whose message is PICK_PIN_PREAMBLE then PICK_ROUTE_MESSAGE.
@@ -4443,7 +4455,10 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
   });
 
   it('planted parity control: a one-character edit of either side is not equal; the `;` close fails closed when missing', () => {
-    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
+    // Read through a variable (add-person-a-commit-red.md L-1, as D-3 did for G-89): the parity test above is then G-47's
+    // one literal real-file call, so the twin roster goes red if that comparison test is removed.
+    const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
+    const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(G47_MESSAGE.replace('G-47 is open', 'G-47 is opem')).not.toBe(backend);
     const unterminated = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b"\n            .$x;\n    }\n}\n`;
     expect(() => phpInlineMessage(unterminated, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toThrow(/G-47 parity: the message is not followed by `;`/);
@@ -4451,6 +4466,421 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
     expect(phpInlineMessage(ok, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toBe('a\nb');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// G-89 (Low; owner PO + UX; docs/RESIDUAL_GAPS.md G-89): the frontend twin of
+// OwedAmendmentTripwireTest::noFrontendCallsCreateUserWhileG89IsOpen (BK-63a), ported line for line
+// (docs/design/add-person-design.md Revision 0 §6 as amended by Revision 1 — FINAL R1-A and add-person-final-red.md M-1,
+// M-2, L-5, L-7). A lost, expired, dropped or killed invitation has no resend; until G-89's package lands (BK-63b in main
+// and merged back), no frontend file may name CreateUser outside src/generated/, name the users collection path, wire
+// CreateUser for the browser, or serve a page at or below /admin/users/new (Add person). The pin G89_PIN keeps those
+// lines empty; moving it is the deliberate act G89_MESSAGE describes, and it moves only in the commit that lands Add
+// person on track/frontend-shell, never on its draft branch.
+//
+// One stated difference from the backend (the FE-R2/G-47 precedent): the backend reads `User.has_password` from the spec
+// it regenerates; this twin's mitigation-present control reads the committed ../contracts/openapi.json.
+//
+// The consequent (R1-A3, the twin mirror): once the pin is non-empty, the backend file must declare BK-63b's workspace
+// arm and the handler must use its first-password body. This mirror checks a DECLARATION and a USE only; the backend's
+// own predicates (a public #[Test] body naming demo-seed.php and asserting; a non-empty constant) are the real guard.
+// Its limits (add-person-a-commit-red.md L-2; also FE-R23): a nowdoc, heredoc or block comment holding the two declaration
+// lines at four spaces also satisfies the method predicate, and a comment naming self::FIRST_PASSWORD_BODY (for example
+// `// self::FIRST_PASSWORD_BODY` or `{@see self::FIRST_PASSWORD_BODY}`) satisfies the use predicate, even with no such
+// constant declared.
+//
+// A limit shared with the backend twin (add-person-a-commit-red.md Info-1): trigger (a) sees an intercepting segment only
+// below /admin/users/. An intercepting segment above `users` renders Add person at /admin/users/new with a derived URL
+// that does not start /admin/users/ (`(app)/admin/@modal/(.)users/new/page.tsx` → /admin/(.)users/new;
+// `(app)/x/(..)admin/users/new/page.tsx`), so (a) is quiet on both twins; (b) and (d) carry such a page.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** G-89 trigger (b): the create operation's operationId, whole word (`CreateUserInput`, `CreateUserInvitation` do not count). */
+const G89_OPERATION_TOKEN = /\bCreateUser\b/;
+/** G-89 trigger (c): the users collection path, not a member, sub-resource or longer path. Comments count (fail-closed). */
+const G89_PATH_TOKEN = /(?:\/api\/v1|\/bff\/api)\/users(?![-/A-Za-z0-9_{])/;
+/** G-89 trigger (a), backend final RED L-1: an intercepting segment that renders Add person under /admin/users/. */
+const G89_INTERCEPTED_NEW = /^(?:\(\.{1,3}\))+new$/;
+
+/**
+ * G-89's trigger lines: pages, then (b), then (c), then (d), each group in byte order, as the backend's g89Triggers().
+ * `pages`: files relative to src/app. `sources`: file contents keyed by path relative to src. `clientOps`: the client
+ * wiring list.
+ */
+function g89Triggers(pages: readonly string[], sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): string[] {
+  const lines: string[] = [];
+  const addPersonPages = pages.filter((page) => {
+    const url = pageUrl(page);
+    if (url === null) return false;
+    if (url === '/admin/users/new' || url.startsWith('/admin/users/new/')) return true;
+    if (!url.startsWith('/admin/users/')) return false;
+    return url.split('/').slice(3).some((segment) => G89_INTERCEPTED_NEW.test(segment));
+  });
+  for (const page of [...addPersonPages].sort(byteOrder)) lines.push(`the frontend serves a page at or below /admin/users/new (src/app/${page})`);
+  const outside = Object.keys(sources)
+    .filter((file) => !file.startsWith('generated/'))
+    .sort(byteOrder);
+  for (const file of outside) if (G89_OPERATION_TOKEN.test(sources[file]!)) lines.push(`src/${file} names CreateUser outside src/generated/`);
+  for (const file of outside) if (G89_PATH_TOKEN.test(sources[file]!)) lines.push(`src/${file} names the users collection path outside src/generated/`);
+  if (clientOps.includes('CreateUser')) lines.push(`${CLIENT_OPS_FILE} wires CreateUser for the browser`);
+  return lines;
+}
+
+/** G-89: the trigger lines the real tree is allowed to produce. Moved only by the commit G89_MESSAGE describes. */
+const G89_PIN: readonly string[] = [
+  'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/page.tsx)',
+  'src/app/(app)/admin/users/new/page.tsx names CreateUser outside src/generated/',
+  'src/app/(app)/admin/users/page.tsx names CreateUser outside src/generated/',
+  'src/lib/people/wired.ts names CreateUser outside src/generated/',
+  'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+];
+
+/** Relative to `frontend/`: the BK-63b handler whose first-password body the twin mirror looks for. */
+const G89_HANDLER_FILE = '../backend/src/Modules/UserManagement/Infrastructure/Messaging/PasswordResetRequestedHandler.php';
+/** The twin mirror's method predicate (final RED M-1 fix 1): a test DECLARATION at the class's indentation, never a planted string or a docblock. */
+const G89_ARM_DECLARATION = /^ {4}#\[Test\]\n {4}public function noWorkspaceIsCreatedOutsideTheDemoSeed\(\): void\n/m;
+/** The twin mirror's constant predicate (final RED M-1 fix 2): a use, whole word. */
+const G89_BODY_USE = /\bself::FIRST_PASSWORD_BODY\b/;
+/** The backend's consequent lines (g89PackageMissing), copied from the landed file. */
+const G89_ARM_MISSING = 'BK-63b missing: OwedAmendmentTripwireTest::noWorkspaceIsCreatedOutsideTheDemoSeed (a public #[Test] method naming demo-seed.php and asserting)';
+const G89_BODY_MISSING = 'BK-63b missing: PasswordResetRequestedHandler::FIRST_PASSWORD_BODY (a non-empty string the handler uses as self::FIRST_PASSWORD_BODY)';
+
+/**
+ * The twin mirror (R1-A3 as amended by final RED M-1): `[]` while the pin is empty, whatever the sources hold; otherwise
+ * one `BK-63b missing: ` line per BK-63b artefact the backend sources do not declare or use. Weaker than the backend's
+ * predicates (it does not read the arm's body or the constant's value); it is what keeps the frontend pin from moving
+ * before 63b, on a tree that has not yet merged main back.
+ */
+function g89MirrorMissing(pin: readonly string[], tripwireSource: string, handlerSource: string): string[] {
+  if (pin.length === 0) return [];
+  const missing: string[] = [];
+  if (!G89_ARM_DECLARATION.test(tripwireSource)) missing.push(G89_ARM_MISSING);
+  if (!G89_BODY_USE.test(handlerSource)) missing.push(G89_BODY_MISSING);
+  return missing;
+}
+
+/** The two backend files the mirror reads, through one helper, so the real call and its real-tree control cannot diverge. */
+const g89MirrorSources = (): { tripwire: string; handler: string } => ({
+  tripwire: readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'),
+  handler: readFileSync(path.join(ROOT, G89_HANDLER_FILE), 'utf8'),
+});
+
+const G89_MESSAGE =
+  'G-89 (Low; owner PO + UX; docs/RESIDUAL_GAPS.md G-89): a lost, expired, dropped or killed invitation has no resend.\n' +
+  'Its first trigger ("a front end for /admin/users") was crossed on 2026-10-28 by d0806d2 and went unrecorded; it was\n' +
+  "re-anchored under the owner's delegation to: the first frontend commit that names CreateUser outside src/generated/,\n" +
+  'names the users collection path, wires CreateUser for the browser, or serves a page at or below /admin/users/new\n' +
+  '(Add person).\n' +
+  '\n' +
+  'This pin keeps those lines empty. Moving it is the deliberate act that says all of these hold IN THAT COMMIT:\n' +
+  "  0. The frontend twin of this check existed on track/frontend-shell before Add person's build began\n" +
+  '     (docs/design/people-g89-final-red.md H-3).\n' +
+  "  1. The resend question stays as the owner answered it on 2026-12-15: no resend for now, accepted at Low (G-89's\n" +
+  '     ruling bullet). If the owner later orders (b) a CreateUserInvitation operation or (d) an operator re-send, G-89\n' +
+  '     records the new answer and its date. Under (b) the moving commit also demands CreateUserInvitation in the spec\n' +
+  '     (keyed on the operationId) and T-U8b goes red by design.\n' +
+  "  2. User.has_password is served (G-89 (c), docs/session13/g89-has-password-design.md). Screens say a person \"hasn't\n" +
+  '     got a password yet" only where has_password is false;\n' +
+  "     until a screen shows it, the switch-off / switch-on / delete / restore confirmations keep (a)'s words;\n" +
+  '     never "never signed in", "has never set a password" or\n' +
+  '     "can sign in" (SQL can clear or forge the seal, G-12; a seal under a retired key reads true, G-75).\n' +
+  '  3. Add person says how long the invitation lasts (IssueInvitationHandler::LINK_LIFETIME_SECONDS). It also gives the\n' +
+  '     admin four facts to pass on if the invitation is lost: the sign-in web address; the workspace name exactly as it\n' +
+  '     is typed at sign-in; the email saved for the person; and that, once the account is switched on, they can use\n' +
+  "     'Forgot your password?', where a link lasts 30 minutes and at most three are sent to that person in 24 hours\n" +
+  '     (PasswordResetRequestedHandler::LINK_LIFETIME_SECONDS and LINKS_PER_DAY; G-78). It promises no more: no mail\n' +
+  '     goes to a switched-off person.\n' +
+  '  4. The /reset-password copy fix and the Delete/Restore "old password" copy fix have landed (owner notice N-2).\n' +
+  '  5. The frontend twin in frontend/test/architecture.test.ts moves in the same commit; its G89_MESSAGE equals this\n' +
+  '     text byte for byte.\n' +
+  '  6. BK-63b has landed. When a person with no password asks for a reset link, the mail (subject and text) asks them\n' +
+  '     to choose a password for that workspace and does not talk about a reset\n' +
+  '     (PasswordResetRequestedHandler::FIRST_PASSWORD_BODY). And noWorkspaceIsCreatedOutsideTheDemoSeed lets no PHP\n' +
+  '     code it reads, except backend/bin/demo-seed.php, create a workspace a person can sign in to (test classes and\n' +
+  '     SQL run by the owner are outside it); its message asks for CreateUserInvitation before the first non-demo\n' +
+  "     workspace. In main, this check's consequent (g89PackageMissing) goes red if the pin moves before both exist\n" +
+  '     and are in use. It cannot judge the wording or the scan: read the mail and the check before moving the pin.\n' +
+  '     Sources: docs/design/g89-resend-recommendation.md Revision 1 FINAL and its owner ruling of 2026-12-15 (G-89).\n' +
+  'Do not hand-edit this pin to green.';
+
+describe('architecture — G-89: no Add person, CreateUser call or users-collection path while G-89 is open (twin of the backend G-89 check)', () => {
+  it('planted controls: the backend table, name for name and verdict for verdict', () => {
+    const page = (p: string) => g89Triggers([p], {}, []);
+    const source = (text: string, file = 'lib/people/wired.ts') => g89Triggers([], { [file]: text }, []);
+    expect(g89Triggers([], {}, []), 'Planted control: an empty tree must hold no trigger line.').toEqual([]);
+    expect(source(`export const add = (caller: any) => caller.call('CreateUser', {}, {});`), 'Planted control: a call naming CreateUser outside src/generated/ must trip (b).').toEqual(['src/lib/people/wired.ts names CreateUser outside src/generated/']);
+    expect(source(`  CreateUser: { template: '/api/v1/users' },`, 'generated/api-surface.server.ts'), 'Planted control: CreateUser and the users path named only in src/generated/ must not trip.').toEqual([]);
+    expect(source(`type T = CreateUserInput;`), 'Planted control: CreateUserInput is not CreateUser.').toEqual([]);
+    expect(source(`caller.call('CreateUserInvitation', {}, {});`), 'Planted control: CreateUserInvitation is not CreateUser.').toEqual([]);
+    expect(source(`// CreateUser`), 'Planted control: a comment naming CreateUser must trip (b) (fail-closed).').toEqual(['src/lib/people/wired.ts names CreateUser outside src/generated/']);
+    for (const text of ["fetch('/bff/api/users', {});", "const u = '/bff/api/users?q=a';", "const u = '/api/v1/users';"]) {
+      expect(source(text), `Planted control: ${text} must trip (c).`).toEqual(['src/lib/people/wired.ts names the users collection path outside src/generated/']);
+    }
+    for (const text of ["const u = '/bff/api/users/{id}';", "const u = '/api/v1/users/x/offered-roles';", "const u = '/bff/api/users-export';"]) {
+      expect(source(text), `Planted control: ${text} is not the users collection path.`).toEqual([]);
+    }
+    expect(g89Triggers([], {}, ['ListUsers', 'CreateUser']), 'Planted control: CreateUser in the client wiring list must trip (d).').toEqual(['scripts/api-surface.client-ops.json wires CreateUser for the browser']);
+    expect(g89Triggers([], {}, ['ListUsers']), 'Planted control: ListUsers alone must not trip (d).').toEqual([]);
+    for (const tripping of [
+      '(app)/admin/users/new/page.tsx',
+      '(app)/admin/(people)/users/new/page.tsx',
+      '(app)/admin/users/new/x/page.tsx',
+      '(app)/admin/users/new/[step]/page.tsx',
+      '(app)/admin/users/@modal/(.)new/page.tsx',
+      '(app)/admin/users/[id]/(..)new/page.tsx',
+    ]) {
+      expect(page(tripping), `Planted control: ${tripping} must trip (a).`).toEqual([`the frontend serves a page at or below /admin/users/new (src/app/${tripping})`]);
+    }
+    for (const quiet of [
+      '(app)/admin/users/[id]/page.tsx',
+      '_wip/admin/users/new/page.tsx',
+      '(app)/admin/users/new/route.ts',
+      '(dev)/component-preview/admin/users/new/page.tsx',
+      '(app)/admin/users/newer/page.tsx',
+      '(app)/customers/@modal/(.)new/page.tsx',
+    ]) {
+      expect(page(quiet), `Planted control: ${quiet} must not trip (a).`).toEqual([]);
+    }
+    expect(
+      g89Triggers(['(app)/admin/users/new/b/page.tsx', '(app)/admin/users/new/a/page.tsx'], { 'z.ts': 'CreateUser', 'a.ts': "CreateUser '/bff/api/users'" }, ['CreateUser']),
+      'Planted control: lines are pages first, then (b), (c), (d), each group in byte order.',
+    ).toEqual([
+      'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/a/page.tsx)',
+      'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/b/page.tsx)',
+      'src/a.ts names CreateUser outside src/generated/',
+      'src/z.ts names CreateUser outside src/generated/',
+      'src/a.ts names the users collection path outside src/generated/',
+      'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+    ]);
+  });
+
+  it('real-tree controls: the walk, the generated boundary, the people files and the client wiring list', () => {
+    assertFrontendTreeIsWalkable();
+    const sources = realSources();
+    const generated = Object.entries(sources).filter(([file, text]) => file.startsWith('generated/') && G89_OPERATION_TOKEN.test(text));
+    expect(generated.length, 'Positive control: src/generated/ no longer names CreateUser, so excluding it proves nothing about where the boundary is. Re-derive the token or the folder.').toBeGreaterThan(0);
+    const generatedPath = Object.entries(sources).filter(([file, text]) => file.startsWith('generated/') && G89_PATH_TOKEN.test(text));
+    expect(generatedPath.length, 'Positive control: src/generated/ no longer holds the users collection path, so excluding it proves nothing. Re-derive the token or the folder.').toBeGreaterThan(0);
+    const people = Object.entries(sources).filter(([file, text]) => !file.startsWith('generated/') && /\bRestoreUser\b/.test(text));
+    expect(people.length, 'Positive control: no file outside src/generated/ names RestoreUser, so the walk is not reading the people files (src/lib/people/wired.ts) a CreateUser call would sit beside.').toBeGreaterThan(0);
+    expect(existsSync(path.join(ROOT, CLIENT_OPS_FILE)), 'Positive control: the client wiring list moved, so trigger (d) reads nothing.').toBe(true);
+    const clientOps = realClientOps();
+    expect(Array.isArray(clientOps), 'Positive control: the client wiring list is not a JSON list, so trigger (d) reads nothing.').toBe(true);
+    expect(clientOps as unknown[], 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list trigger (d) means.').toContain('ListUsers');
+  });
+
+  it('mitigation present: the committed contract serves User.has_password as a required, non-null boolean (G-89 (c))', () => {
+    const contract = path.join(ROOT, CONTRACT_FILE);
+    expect(existsSync(contract), `Positive control: ${CONTRACT_FILE} is not where this reads the contract.`).toBe(true);
+    const user = asObject(asObject(asObject(JSON.parse(readFileSync(contract, 'utf8'))).components).schemas).User;
+    expect(asObject(asObject(user).properties).has_password, 'G-89 (c): the committed contract no longer serves User.has_password as a non-null boolean.').toEqual({ type: 'boolean' });
+    expect(asObject(user).required as unknown[], 'G-89 (c): User.has_password is no longer required.').toContain('has_password');
+  });
+
+  it('the twin mirror (R1-A3, final RED M-1): planted controls on the pure function', () => {
+    const ARM = '    #[Test]\n    public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void\n    {\n        self::assertSame([], []);\n    }\n';
+    const USE = "    public const FIRST_PASSWORD_BODY = 'x';\n    $body = strtr(self::FIRST_PASSWORD_BODY, []);\n";
+    expect(g89MirrorMissing([], '', ''), 'Planted control: an empty pin owes nothing, whatever the sources hold.').toEqual([]);
+    expect(g89MirrorMissing(['x'], '', USE), 'Planted control: a moved pin without the workspace arm.').toEqual([G89_ARM_MISSING]);
+    expect(g89MirrorMissing(['x'], ARM, ''), 'Planted control: a moved pin without the first-password body.').toEqual([G89_BODY_MISSING]);
+    expect(g89MirrorMissing(['x'], '', ''), 'Planted control: a moved pin with neither, in the backend order.').toEqual([G89_ARM_MISSING, G89_BODY_MISSING]);
+    expect(g89MirrorMissing(['x'], ARM, USE), 'Planted control: a moved pin with both owes nothing.').toEqual([]);
+    // M-1 fix 3: the name only inside a quoted PHP string, or only in a docblock, is not a declaration.
+    const quoted = "        $plant = \"    #[Test]\\n    public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void\\n\";\n        $other = 'public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void {}';\n";
+    expect(g89MirrorMissing(['x'], quoted, USE), 'Planted control: the method named only inside a quoted PHP string is missing.').toEqual([G89_ARM_MISSING]);
+    const multiline = '        $plant = "\n        #[Test]\n        public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void\n        {}\n";\n';
+    expect(multiline).toContain('\n        #[Test]\n');
+    expect(g89MirrorMissing(['x'], multiline, USE), 'Planted control: a multi-line planted string at a deeper indentation is not a declaration.').toEqual([G89_ARM_MISSING]);
+    const docblock = '    /**\n     * {@see self::noWorkspaceIsCreatedOutsideTheDemoSeed()}\n     * public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void\n     */\n';
+    expect(g89MirrorMissing(['x'], docblock, USE), 'Planted control: the method named only in a docblock line is missing.').toEqual([G89_ARM_MISSING]);
+    expect(g89MirrorMissing(['x'], ARM, '    $body = self::FIRST_PASSWORD_BODYX;\n'), 'Planted control: self::FIRST_PASSWORD_BODYX is not the body.').toEqual([G89_BODY_MISSING]);
+    // The old M24, kept as a planted control (final RED M-1 fix 5): the handler's use deleted.
+    expect(g89MirrorMissing(['x'], ARM, USE.replace('self::FIRST_PASSWORD_BODY', 'self::OTHER')), 'Planted control: a handler that no longer uses the body.').toEqual([G89_BODY_MISSING]);
+  });
+
+  it('the twin mirror, real tree (final RED M-1 fix 4): a forced pin reads both backend files and finds BK-63b present (merged back from main)', () => {
+    expect(existsSync(path.join(ROOT, G89_HANDLER_FILE)), `Positive control: ${G89_HANDLER_FILE} moved, so the mirror would read nothing. Re-derive the path.`).toBe(true);
+    const { tripwire, handler } = g89MirrorSources();
+    expect(handler, 'Positive control: the handler file no longer declares the class the mirror means.').toContain('class PasswordResetRequestedHandler');
+    expect(tripwire, 'Positive control: the tripwire file no longer holds the backend G-89 arm.').toContain(G89_BACKEND_METHOD);
+    // BK-63b is in main (29f04f6) and merged back, so a forced pin owes nothing. Until that merge-back this read
+    // [G89_ARM_MISSING, G89_BODY_MISSING]; the merge-back commit moved it deliberately (frontend side of hand check 6).
+    // It stays non-vacuous through the planted controls above, which still name each missing artefact.
+    expect(g89MirrorMissing(['x'], tripwire, handler)).toEqual([]);
+  });
+
+  it('the consequent, then the pin: the real tree holds no G-89 trigger line beyond G89_PIN', () => {
+    const { tripwire, handler } = g89MirrorSources();
+    const missing = g89MirrorMissing(G89_PIN, tripwire, handler);
+    expect(missing, `  ${missing.join('\n  ')}\n\n${G89_MESSAGE}`).toEqual([]);
+    const lines = g89Triggers(realPages(), realSources(), realClientOps() as unknown[]);
+    expect(lines, `  ${lines.join('\n  ')}\n\n${G89_MESSAGE}`).toEqual([...G89_PIN]);
+  });
+});
+
+// G-89 message parity (add-person-design.md §6.2 item 5): the frontend twin's G89_MESSAGE equals the backend twin's
+// `$message` in OwedAmendmentTripwireTest::noFrontendCallsCreateUserWhileG89IsOpen, byte for byte, read by the shared
+// extractor above (the backend writes it as double-quoted literals only, the last `$message = ` in the method).
+const G89_BACKEND_METHOD = 'public function noFrontendCallsCreateUserWhileG89IsOpen(): void';
+/** The exact source text that opens the backend message; its literals follow it, and `;` closes it. */
+const G89_BACKEND_ANCHOR = '$message = ';
+
+describe('architecture — G-89: the frontend twin’s failure message is the backend twin’s, byte for byte', () => {
+  it('the extractor finds the opening text in the method and reads a non-empty message (not vacuous)', () => {
+    const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
+    const at = source.indexOf(G89_BACKEND_METHOD);
+    expect(at, `G-89 parity: ${G89_BACKEND_METHOD} is not in the backend file.`).toBeGreaterThanOrEqual(0);
+    expect(source.slice(at, source.indexOf('\n    }\n', at)).includes(G89_BACKEND_ANCHOR), 'G-89 parity: the opening text is not in the method.').toBe(true);
+    const backend = phpInlineMessage(source, G89_BACKEND_METHOD, G89_BACKEND_ANCHOR, ';', 'G-89');
+    expect(backend.length).toBeGreaterThan(1000);
+    expect(G89_MESSAGE.length).toBeGreaterThan(1000);
+    expect(backend.startsWith('G-89 (Low;')).toBe(true);
+  });
+
+  it("parity: G89_MESSAGE equals the backend check's message, character for character", () => {
+    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), G89_BACKEND_METHOD, G89_BACKEND_ANCHOR, ';', 'G-89');
+    expect(G89_MESSAGE, 'G89_MESSAGE is no longer the backend text: the twins changed apart. Change both in the same step (BK-63a; this twin).').toBe(backend);
+  });
+
+  it('planted parity controls: a one-character edit of either side is not equal; the decode plants hold on this method too', () => {
+    // Read through a variable, not the literal real-file call: the twin roster counts only the parity test's call above, so
+    // removing that one call goes red there (mutation M27).
+    const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
+    const backend = phpInlineMessage(source, G89_BACKEND_METHOD, G89_BACKEND_ANCHOR, ';', 'G-89');
+    expect(G89_MESSAGE.replace('G-89 (Low;', 'G-89 (Lov;')).not.toBe(backend);
+    expect(G89_MESSAGE).not.toBe(backend.replace('G-89 (Low;', 'G-89 (Lov;'));
+    const T = (body: string) => `class T {\n    ${G89_BACKEND_METHOD}\n    {\n        ${G89_BACKEND_ANCHOR}${body}\n    }\n}\n`;
+    const read = (source: string) => phpInlineMessage(source, G89_BACKEND_METHOD, G89_BACKEND_ANCHOR, ';', 'G-89');
+    expect(read(T('"first x();\\n"\n            ."second \\"q\\" \\$v\\\\";'))).toBe('first x();\nsecond "q" $v\\');
+    expect(() => read('class T {}\n')).toThrow(/G-89 parity: .* is not in the backend file/);
+    expect(() => read(T('"a\\tb";'))).toThrow(/does not decode/);
+    expect(() => read(T('"a"\n            .$x;'))).toThrow(/G-89 parity: the message is not followed by `;`/);
+    // The LAST `$message = ` is the one read (the backend writes its message last in the method).
+    expect(read(T('"early";\n        $message = "late";'))).toBe('late');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The twin roster (BK-63: "every backend noFrontend… method has a twin"; add-person-design.md Revision 0 §6.3 as amended
+// by R1-A5 and add-person-final-red.md M-2, L-5, L-7). Every `noFrontend…` method in the backend tripwire file has a
+// `const <X>_BACKEND_METHOD` here naming it, every such constant names a backend method that exists, and each constant
+// is the method argument of a parity call that reads the REAL backend file (literally
+// `phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), <X>_BACKEND_METHOD, …`).
+//
+// Self-read guard (final RED M-2): both frontend-side scans read this file with the roster's own block removed. The block
+// is bounded by two marker comments; the slicing code builds the marker text from fragments, so only the markers
+// themselves match, and each must occur exactly once. The planted sources inside the block are built from fragments too,
+// so no line of them begins `const …_BACKEND_METHOD` (R1-A5).
+//
+// Honest limits: it proves that each backend frontend tripwire has a PARITY-TESTED MESSAGE here. It does not prove the
+// twins' clauses match; that rests on the shared planted tables, compared by review (as the G-47 twin states). An arm that
+// scans the frontend but is not named `noFrontend…` is invisible to the roster: OwedAmendmentTripwireTest::
+// noSalesOrderPageShipsBeforeTheShipForm is the existing instance (it reads frontendTree(); its twin is the ship-form
+// implication in the FE-R2 pick-pin block, which has no `_BACKEND_METHOD` parity constant). The roster reads only
+// backend/tests/Api/OwedAmendmentTripwireTest.php: a frontend-reading arm in any other backend file is invisible to it
+// (add-person-a-commit-red.md L-3; moot today, as that is the only backend file that reads frontend/). Rule (b) proves a
+// literal real-file call exists, not that its result is compared: each twin keeps exactly one such call, in its parity
+// test, so removing that test goes red, but replacing only its equality with a no-op would not (L-1).
+// ---------------------------------------------------------------------------------------------------------------------
+
+// TWIN-ROSTER-BEGIN
+
+const ROSTER_MARKER_BEGIN = ['//', 'TWIN-ROSTER-' + 'BEGIN'].join(' ');
+const ROSTER_MARKER_END = ['//', 'TWIN-ROSTER-' + 'END'].join(' ');
+/** This file, relative to `frontend/`: the roster reads its `_BACKEND_METHOD` constants and its real-file parity calls. */
+const ROSTER_FRONTEND_FILE = 'test/architecture.test.ts';
+/** The literal prefix of a parity call on the real backend file; the constant's identifier must follow it. */
+const ROSTER_REAL_CALL = ['phpInline', 'Message(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), ', "'utf8'), "].join('');
+
+/** The text the roster scans: this file without the roster's own block. Throws unless each marker occurs exactly once, in order. */
+function rosterScanText(text: string): string {
+  const count = (marker: string) => text.split(marker).length - 1;
+  if (count(ROSTER_MARKER_BEGIN) !== 1 || count(ROSTER_MARKER_END) !== 1) throw new Error('twin roster: each roster marker must occur exactly once in the file, so the block it excludes is the roster’s own.');
+  const begin = text.indexOf(ROSTER_MARKER_BEGIN);
+  const end = text.indexOf(ROSTER_MARKER_END);
+  if (end < begin) throw new Error('twin roster: the end marker comes before the begin marker.');
+  return text.slice(0, begin) + text.slice(end + ROSTER_MARKER_END.length);
+}
+
+/** Every `noFrontend…` method the backend file declares (any visibility or spacing: fail-closed). */
+function rosterBackendSet(backend: string): string[] {
+  return [...new Set([...backend.matchAll(/\bfunction\s+(noFrontend[A-Za-z0-9_]*)\s*\(/g)].map((m) => m[1]!))].sort(byteOrder);
+}
+
+/** Every column-0 `const <X>_BACKEND_METHOD = '…';` declaration, with the method its string names (null when it does not parse). */
+function rosterFrontendConstants(frontend: string): { id: string; method: string | null }[] {
+  return [...frontend.matchAll(/^const ([A-Z0-9_]+)_BACKEND_METHOD = '([^']+)';$/gm)].map((m) => ({
+    id: `${m[1]!}_BACKEND_METHOD`,
+    method: /function\s+(noFrontend\w+)\s*\(/.exec(m[2]!)?.[1] ?? null,
+  }));
+}
+
+/** The roster's defects: empty backend set, an unparsed constant, either set not in the other, a constant with no real-file parity call. */
+function twinRosterDefects(backend: string, frontend: string): string[] {
+  const defects: string[] = [];
+  const backendSet = rosterBackendSet(backend);
+  if (backendSet.length === 0) defects.push('the backend tripwire file declares no noFrontend… method, so the roster would hold over nothing');
+  const constants = rosterFrontendConstants(frontend);
+  for (const c of constants) if (c.method === null) defects.push(`${c.id} does not name a noFrontend… method the roster can read`);
+  const frontendSet = constants.flatMap((c) => (c.method === null ? [] : [c.method]));
+  for (const method of backendSet) if (!frontendSet.includes(method)) defects.push(`backend method ${method} has no _BACKEND_METHOD constant here (no twin)`);
+  for (const c of constants) if (c.method !== null && !backendSet.includes(c.method)) defects.push(`${c.id} names ${c.method}, which the backend file no longer declares`);
+  for (const c of constants) if (!frontend.includes(`${ROSTER_REAL_CALL}${c.id}`)) defects.push(`${c.id} is not the method argument of any parity call on the real backend file`);
+  return defects;
+}
+
+describe('architecture — the twin roster: every backend noFrontend… tripwire has a parity-tested twin here', () => {
+  const decl = (prefix: string, method: string) => ['con', 'st ', prefix, '_BACKEND_METHOD = ', `'public function ${method}(): void';`].join('');
+  const realCall = (prefix: string) => `    const m = ${ROSTER_REAL_CALL}${prefix}_BACKEND_METHOD, ANCHOR, ';', 'X');`;
+  const backendOf = (...methods: string[]) => methods.map((m) => `    #[Test]\n    public function ${m}(): void\n    {\n    }\n`).join('\n');
+  const frontendOf = (...entries: [string, string][]) => entries.flatMap(([p, m]) => [decl(p, m), realCall(p)]).join('\n');
+
+  it('planted controls: each rule goes red, and a matched pair is green', () => {
+    expect(twinRosterDefects(backendOf('noFrontendA'), frontendOf(['A', 'noFrontendA'])), 'Planted control: one method, one constant, one real-file call is green.').toEqual([]);
+    expect(twinRosterDefects(backendOf('noFrontendA', 'noFrontendX'), frontendOf(['A', 'noFrontendA']))).toEqual(['backend method noFrontendX has no _BACKEND_METHOD constant here (no twin)']);
+    expect(twinRosterDefects(backendOf('noFrontendA'), frontendOf(['A', 'noFrontendA'], ['B', 'noFrontendGone']))).toEqual(['B_BACKEND_METHOD names noFrontendGone, which the backend file no longer declares']);
+    expect(twinRosterDefects('', frontendOf(['A', 'noFrontendA']))).toEqual([
+      'the backend tripwire file declares no noFrontend… method, so the roster would hold over nothing',
+      'A_BACKEND_METHOD names noFrontendA, which the backend file no longer declares',
+    ]);
+    // A private or oddly spaced declaration still counts (fail-closed).
+    expect(rosterBackendSet('    private  function   noFrontendX ( ): void\n')).toEqual(['noFrontendX']);
+    // A constant used by no real-file call is red; a call on a synthetic source does not count.
+    const synthetic = `${decl('A', 'noFrontendA')}\n    const m = phpInlineMessage(source, A_BACKEND_METHOD, ANCHOR, ';', 'X');`;
+    expect(twinRosterDefects(backendOf('noFrontendA'), synthetic)).toEqual(['A_BACKEND_METHOD is not the method argument of any parity call on the real backend file']);
+    // A name only in a comment is not counted on the frontend side; an indented declaration is not a declaration.
+    const commented = `// const A_BACKEND_METHOD = 'public function noFrontendA(): void';\n  ${decl('A', 'noFrontendA')}\n${realCall('A')}`;
+    expect(twinRosterDefects(backendOf('noFrontendA'), commented)).toEqual(['backend method noFrontendA has no _BACKEND_METHOD constant here (no twin)']);
+    // A constant whose string names no noFrontend… method fails closed.
+    const unparsed = `${['con', 'st ', 'A', "_BACKEND_METHOD = 'public function somethingElse(): void';"].join('')}\n${realCall('A')}`;
+    expect(twinRosterDefects(backendOf('noFrontendA'), unparsed)).toEqual([
+      'A_BACKEND_METHOD does not name a noFrontend… method the roster can read',
+      'backend method noFrontendA has no _BACKEND_METHOD constant here (no twin)',
+    ]);
+  });
+
+  it('planted controls: the scan text excludes the roster block, and the markers must each occur once', () => {
+    const outside = `${decl('A', 'noFrontendA')}\n`;
+    const inside = `${decl('B', 'noFrontendB')}\n${realCall('B')}\n`;
+    const text = `${outside}${ROSTER_MARKER_BEGIN}\n${inside}${ROSTER_MARKER_END}\n${realCall('A')}\n`;
+    expect(rosterFrontendConstants(rosterScanText(text)).map((c) => c.id)).toEqual(['A_BACKEND_METHOD']);
+    expect(rosterScanText(text)).not.toContain(`${ROSTER_REAL_CALL}B_BACKEND_METHOD`);
+    expect(() => rosterScanText(`${text}${ROSTER_MARKER_BEGIN}\n`)).toThrow(/exactly once/);
+    expect(() => rosterScanText(outside)).toThrow(/exactly once/);
+    expect(() => rosterScanText(`${ROSTER_MARKER_END}\n${ROSTER_MARKER_BEGIN}\n`)).toThrow(/end marker comes before/);
+  });
+
+  it('the real tree: the backend set equals the frontend set, both of size three, and each constant has a real-file parity call', () => {
+    const backend = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
+    const frontend = rosterScanText(readFileSync(path.join(ROOT, ROSTER_FRONTEND_FILE), 'utf8'));
+    expect(frontend.trim().length, 'Positive control: the roster scan text is empty.').toBeGreaterThan(1000);
+    // Final RED L-7: the sizes are asserted, so an empty extraction cannot pass by set equality.
+    expect(rosterBackendSet(backend)).toEqual(['noFrontendCallsCreateUserWhileG89IsOpen', 'noFrontendShipsWithoutThePickRouteCarry', 'noFrontendShowsStockRowsWhileG47IsOpen']);
+    expect(rosterFrontendConstants(frontend).map((c) => c.id).sort(byteOrder)).toEqual(['G47_BACKEND_METHOD', 'G89_BACKEND_METHOD', 'PICK_BACKEND_METHOD']);
+    expect(twinRosterDefects(backend, frontend)).toEqual([]);
+  });
+});
+
+// TWIN-ROSTER-END
 
 // ---------------------------------------------------------------------------------------------------------------------
 // GR-2 H-1 (gr-2-h1-spar.md converged text; first RED gr-2-h1-red.md M-1; round-2 RED gr-2-round2-red.md M-1, M-2, L-2, L-3;

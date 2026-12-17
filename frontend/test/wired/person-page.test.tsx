@@ -20,7 +20,7 @@ afterEach(() => {
 const DELETED = user({ archived_at: '2026-10-28T10:00:00Z' });
 const NO_ROLES = { delete: true, assign: false, view: false, confirm: false, edit: false };
 const show = ({ person = user(), canDelete = true, viewerId = VIEWER_ID }: { person?: ReturnType<typeof user>; canDelete?: boolean; viewerId?: string } = {}) =>
-  renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, delete: canDelete }} />);
+  renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, delete: canDelete }} workspaceSignInName="acme" signInAddress={null} />);
 
 async function deleteIt(u: ReturnType<typeof userEvent.setup>) {
   await u.click(screen.getByRole('button', { name: 'Delete person' }));
@@ -319,7 +319,7 @@ describe('/admin/users/[id] — Edit person (rename only) and the email under th
   const KING = user({ display_name: 'Ada King' });
   const ARCHIVED_SENTENCE = "This person's account has been deleted, so it can't be changed.";
   const showEdit = ({ person = user(), viewerId = VIEWER_ID, edit = true }: { person?: ReturnType<typeof user>; viewerId?: string; edit?: boolean } = {}) =>
-    renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, edit }} />);
+    renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...NO_ROLES, edit }} workspaceSignInName="acme" signInAddress={null} />);
   const nameField = () => screen.queryByRole('textbox', { name: 'Name' });
   async function rename(u: ReturnType<typeof userEvent.setup>, name: string) {
     await u.clear(nameField()!);

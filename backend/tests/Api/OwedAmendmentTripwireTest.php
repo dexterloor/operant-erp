@@ -3818,7 +3818,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * `CreateUserInput` and `CreateUserInvitation` do not count; comments count, fail-closed); (c) source outside
      * `src/generated/` naming the users collection path (`/api/v1/users` or `/bff/api/users`, not followed by `/`, `-`,
      * a word character or `{`); (d) `frontend/scripts/api-surface.client-ops.json` wiring `CreateUser` for the browser.
-     * The pin {@see self::G89_PIN} keeps those lines empty.
+     * The pin {@see self::G89_PIN} holds exactly the five lines Add person produces (it was empty until Add person was merged
+     * into main); any other line, or one of the five going away, is red.
      *
      * **The consequent ({@see self::g89PackageMissing()}, `s90-bk63a-texts-red.md` H-1 and M-1).** Once the pin is
      * non-empty, BK-63b's two artefacts must exist and be in use: a public `#[Test]` method
@@ -3827,14 +3828,14 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * string the handler uses as `self::FIRST_PASSWORD_BODY` ({@see self::g89FirstPasswordBodyPresent()}). Both are read
      * through one probe ({@see self::g89Probe()}), the constant by reflection, which ignores visibility. Each missing
      * artefact is one line starting `BK-63b missing: `, a prefix the message does not hold, so a red run shows which
-     * assertion failed; the consequent is asserted BEFORE the pin. It is vacuous on today's tree by design (the pin is
-     * `[]`); its planted controls keep it from being an empty-set check. **Honest limit:** a deliberate stub that asserts
-     * nothing real, or a body constant used for the wrong person, still passes; BK-63b's literal body pins and its
-     * mutations are the real guard. This is the backstop that keeps Add person out of main until they exist.
+     * assertion failed; the consequent is asserted BEFORE the pin. It is live since the pin moved: removing either artefact
+     * turns this method red. **Honest limit:** a deliberate stub that asserts nothing real, or a body constant used for the
+     * wrong person, still passes; BK-63b's literal body pins and its mutations are the real guard. This is the backstop that
+     * kept Add person out of main until both existed, and keeps both there while Add person is.
      *
-     * **Where Add person is built (`s90-bk63a-texts-red.md` M-2).** Add person is built on a draft branch, not on
-     * `track/frontend-shell`, until BK-63b is in main and merged back. Its twin pin moves only in the commit that lands it
-     * on `track/frontend-shell` after that merge-back.
+     * **How Add person reached main (`s90-bk63a-texts-red.md` M-2).** It was built on a draft branch while BK-63b was not in
+     * main. Its twin pin moved in `f0d9e6d`, the commit that landed it on `track/frontend-shell` after BK-63b was merged
+     * back; this pin moved in the merge of that branch into main.
      *
      * **Honest limits.** A call naming neither the operation nor the collection path (a computed string, a path built
      * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. A dynamic or catch-all segment
@@ -3848,11 +3849,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * sources); `frontend/test` is not scanned.
      *
      * **Where it runs.** Merge-time backstop. The real-time guard is its frontend twin, the G-89 block of
-     * `frontend/test/architecture.test.ts` (`FE-LEAD`): it lands in the frontend commit that takes this one (forced by
-     * the `User` mirror's parity test, `frontend/test/contract/wireParity.test.ts`), so it precedes Add person's build.
-     * Until it exists, a frontend commit naming `CreateUser` is caught only when it merges into main. The message below is
-     * the twin's `G89_MESSAGE` byte for byte; the twin reads it from this file, so it is written as double-quoted
-     * literals only, the last `$message = ` in this method.
+     * `frontend/test/architecture.test.ts` (`FE-LEAD`), in the frontend since `8501777`, before Add person's build began.
+     * The two pins hold the same five lines in the same order, kept equal by hand. The message below is the twin's
+     * `G89_MESSAGE` byte for byte; the twin reads it from this file, so it is written as double-quoted literals only, the
+     * last `$message = ` in this method. Its sentence "This pin keeps those lines empty" describes the pin before it moved;
+     * it stays because both twins carry the same text.
      */
     #[Test]
     public function noFrontendCallsCreateUserWhileG89IsOpen(): void
@@ -3868,7 +3869,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             'Planted control: CreateUser and the users path named only in src/generated/ must not trip.');
         self::assertSame([], $source('type T = CreateUserInput;'), 'Planted control: CreateUserInput is not CreateUser.');
         self::assertSame([], $source("caller.call('CreateUserInvitation', {}, {});"),
-            'Planted control: CreateUserInvitation is not CreateUser (a (b)-answer operation is held by the consequent the moving commit adds).');
+            'Planted control: CreateUserInvitation is not CreateUser (if the owner later orders it, the commit that builds it adds its own check).');
         self::assertSame(['src/lib/people/wired.ts names CreateUser outside src/generated/'], $source('// CreateUser'),
             'Planted control: a comment naming CreateUser must trip (b) (fail-closed).');
         foreach (["fetch('/bff/api/users', {});", "const u = '/bff/api/users?q=a';", "const u = '/api/v1/users';"] as $text) {
@@ -4044,7 +4045,13 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     }
 
     /** G-89: the trigger lines the real tree is allowed to produce. Moved only by the commit the message describes. */
-    private const G89_PIN = [];
+    private const G89_PIN = [
+        'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/page.tsx)',
+        'src/app/(app)/admin/users/new/page.tsx names CreateUser outside src/generated/',
+        'src/app/(app)/admin/users/page.tsx names CreateUser outside src/generated/',
+        'src/lib/people/wired.ts names CreateUser outside src/generated/',
+        'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+    ];
 
     /** G-89 trigger (b): the create operation's operationId, whole word (`CreateUserInput`, `CreateUserInvitation` do not count). */
     private const G89_OPERATION_TOKEN = '/\bCreateUser\b/';

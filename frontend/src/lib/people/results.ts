@@ -2,7 +2,7 @@
 // kinds in `lib/results.ts`). The component renders what these say; B-3b maps BFF responses onto them.
 // Framework-free: no react, next or component import (architecture.test.ts).
 
-import type { User } from '../api/users';
+import type { CreateUserInput, User } from '../api/users';
 import type { FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
 /** What either action can answer besides success. A refusal's `message` is the server's sentence (ST-3), verbatim. */
@@ -62,3 +62,28 @@ export type RenamePersonResult =
  * can add `is_active` or the whole person to the body (red M-4). A thrown action is treated as `unreachable`.
  */
 export type RenamePersonAction = (name: string) => Promise<RenamePersonResult>;
+
+/** Add person's two fields, in screen order (add-person-design.md D-3): Name, then Email. A 422 can name either. */
+export const CREATE_PERSON_FIELDS = ['display_name', 'email'] as const satisfies readonly (keyof CreateUserInput & string)[];
+export type PersonCreateField = (typeof CREATE_PERSON_FIELDS)[number];
+/** What the form holds, as typed: nothing is trimmed or lower-cased here (the server's normalisation is the one rule). */
+export type CreatePersonValues = Record<PersonCreateField, string>;
+
+/**
+ * The create (`User.CreateUserInput`; an Idempotency-Key is required but never replayed on, so a fresh one per press). `created`
+ * carries the 201 body, the person as served. `invalid` is a 422 mapped onto the form, verbatim. Every 409 is `refused`,
+ * shown under **Not added** as sent (the email-taken and inactive-actor rules alike; no rule is compared). A lost answer
+ * pressed again is refused by the email rule for the person it did add: no second person, no second invitation.
+ */
+export type CreatePersonResult =
+  | { kind: 'created'; person: User }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<PersonCreateField>; formErrors: string[] }
+  | Refused
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** Add person's press: the body is built from the two values as typed, in `lib/people/wired.ts` only. A throw is `unreachable`. */
+export type CreatePersonAction = (values: CreatePersonValues) => Promise<CreatePersonResult>;

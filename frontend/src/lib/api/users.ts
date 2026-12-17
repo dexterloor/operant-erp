@@ -30,6 +30,12 @@ export interface User {
   roles: RoleReference[];
   /** PC-12 clause 3's union warning over `roles[]`: a warning, never a refusal. */
   margin_exposure: boolean;
+  /**
+   * G-89 (c), BK-63a: whether a password is on file for this person. Read-only. A screen may say a person "hasn't got a
+   * password yet" only where this is `false` (strictly); `true` claims nothing about signing in (SQL can clear or forge
+   * the seal, G-12; a seal under a retired key reads true, G-75).
+   */
+  has_password: boolean;
 }
 
 /**
@@ -40,6 +46,17 @@ export interface User {
 export interface UpdateUserInput {
   display_name?: string;
   is_active?: boolean;
+}
+
+/**
+ * The create's body (`User.CreateUserInput`, mirrored exactly by C-1): an email and a name, both required, and nothing
+ * else. There is no role, switch or password member: roles are given on the person's page afterwards (owner ruling
+ * 2026-09-15), and the person chooses their own password from the emailed link. `lib/people/wired.ts` builds the body, in
+ * one place, from the two fields as typed (add-person-design.md D-3).
+ */
+export interface CreateUserInput {
+  email: string;
+  display_name: string;
 }
 
 /**

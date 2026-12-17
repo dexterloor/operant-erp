@@ -75,6 +75,34 @@ describe('/admin/users — the live view', () => {
   });
 });
 
+// T-B2 (add-person-design.md D-8, §4.3): the Status cell's second line, "No password yet", exactly where the served
+// `has_password` is false, live view only. Every row sets `has_password` explicitly (add-person-a-commit-red.md Info-3).
+describe('/admin/users — who hasn\'t got a password yet', () => {
+  const NONE = user({ id: 'p1', email: 'ann@example.test', display_name: 'Ann Lee', has_password: false });
+  const OFF = user({ id: 'p2', email: 'bo@example.test', display_name: 'Bo Ng', has_password: false, is_active: false });
+  const HAS = user({ id: 'p3', email: 'cy@example.test', display_name: 'Cy Ode', has_password: true });
+  const ABSENT: Partial<ReturnType<typeof user>> = user({ id: 'p4', email: 'di@example.test', display_name: 'Di Fox', has_password: false });
+  delete ABSENT.has_password;
+  const statusCells = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[3]!);
+
+  it('live view: a second line only on has_password === false rows (never on true or a missing value)', () => {
+    show(<UsersList initial={{ kind: 'ok', users: [NONE, OFF, HAS, ABSENT as ReturnType<typeof user>] }} viewerId={VIEWER_ID} />);
+    expect(statusCells().map((c) => c.textContent)).toEqual(['ActiveNo password yet', 'Switched offNo password yet', 'Active', 'Active']);
+    expect(within(statusCells()[0]!).getByText('No password yet')).toBeInTheDocument();
+    expect(screen.getAllByText('No password yet')).toHaveLength(2);
+  });
+
+  it('the Archived view shows no password line (its columns are Name, Email, Deleted on)', async () => {
+    stubFetch([json(200, page([{ ...OLD, has_password: false }, { ...NEW, has_password: false }]))]);
+    const u = userEvent.setup();
+    show(<UsersList initial={{ kind: 'ok', users: [HAS] }} viewerId={VIEWER_ID} />);
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText('No password yet')).toBeNull();
+  });
+});
+
 describe('/admin/users — the Archived view', () => {
   it('fetches ?archived=true; columns Name · Email · Deleted on; most recently deleted first, with its caption; announced', async () => {
     const calls = stubFetch([json(200, page([OLD, NEW]))]);
@@ -271,5 +299,32 @@ describe('/admin/users — FE-R4: what the status region holds while a search is
     await wait(SEARCH_SETTLE_MS + 200);
     log.stop();
     expect(log.texts).toEqual(['']);
+  });
+});
+
+// T-C6 (add-person-design.md D-2): the header's Add person link, live view only, before Archived, only with `canCreate`.
+describe('/admin/users — Add person in the header (add person commit C)', () => {
+  it('with canCreate: an Add person link to /admin/users/new, before Archived', () => {
+    show(<UsersList initial={{ kind: 'ok', users: [ADA, ME] }} viewerId={VIEWER_ID} canCreate />);
+    const link = screen.getByRole('link', { name: 'Add person' });
+    expect(link).toHaveAttribute('href', '/admin/users/new');
+    expect(link.compareDocumentPosition(screen.getByRole('button', { name: 'Archived' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('without canCreate: no Add person', () => {
+    show();
+    expect(screen.queryByRole('link', { name: 'Add person' })).toBeNull();
+  });
+
+  it('the Archived view never shows Add person, and its toggle still switches back', async () => {
+    stubFetch([json(200, page([OLD])), json(200, page([ADA, ME]))]);
+    const u = userEvent.setup();
+    show(<UsersList initial={{ kind: 'ok', users: [ADA, ME] }} viewerId={VIEWER_ID} canCreate />);
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('link', { name: 'Add person' })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.getByRole('link', { name: 'Add person' })).toBeInTheDocument();
   });
 });

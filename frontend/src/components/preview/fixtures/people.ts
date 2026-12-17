@@ -22,6 +22,7 @@ export const PERSON_SELF: User = {
   archived_at: null,
   roles: [{ id: '10000000-0000-4000-8000-000000000002', name: 'admin' }],
   margin_exposure: false,
+  has_password: true,
 };
 
 export const PERSON_ACTIVE: User = {
@@ -32,6 +33,19 @@ export const PERSON_ACTIVE: User = {
   archived_at: null,
   roles: [{ id: '10000000-0000-4000-8000-000000000006', name: 'sales_rep' }],
   margin_exposure: false,
+  has_password: true,
+};
+
+/** Live, not you, and no password on file yet: the person page's no-password notice (add-person-design.md D-8). */
+export const PERSON_NO_PASSWORD: User = {
+  id: '00000000-0000-4000-8000-000000000005',
+  email: 'person.four@example.com',
+  display_name: 'Sample New Person',
+  is_active: true,
+  archived_at: null,
+  roles: [],
+  margin_exposure: false,
+  has_password: false,
 };
 
 /** Deleted while active: Restore's "will be able to sign in" body. Delete took every role away (§2.1 E1). */
@@ -43,6 +57,7 @@ export const PERSON_DELETED_ACTIVE: User = {
   archived_at: '2026-10-22T06:05:00Z',
   roles: [],
   margin_exposure: false,
+  has_password: true,
 };
 
 /** Deleted while switched off: Restore's "will come back switched off" body (§2.1 E8). */
@@ -54,6 +69,7 @@ export const PERSON_DELETED_SWITCHED_OFF: User = {
   archived_at: '2026-10-09T01:30:00Z',
   roles: [],
   margin_exposure: false,
+  has_password: true,
 };
 
 const refused = (rule: string, message: string): Refused => ({ kind: 'refused', rule, message });
@@ -78,4 +94,12 @@ export const RESTORE_REFUSALS: Refused[] = [
   refused('app_user.is_not_archived', "This person's account hasn't been deleted, so there is nothing to restore."),
   // UserLiveness.php:66 (reached only when a database edit left a role behind)
   refused('app_user.marker_needs_owner', 'Only an owner can do this, because this person holds a role that makes them an owner.'),
+];
+
+/** Add person refusals, as served (add person commit C). The client keeps no copy of these sentences. */
+export const CREATE_REFUSALS: Refused[] = [
+  // UserCreation.php:60, thrown at :118
+  refused('app_user.email_taken', 'Someone in this workspace already uses this email address.'),
+  // RoleAdministrationActor.php:90 (CREATE_INACTIVE)
+  refused('user_role.actor_is_inactive', "Your account is not active, so you can't add anyone."),
 ];

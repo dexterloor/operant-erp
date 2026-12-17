@@ -3,7 +3,7 @@ import type { Collection } from '@/lib/api/envelope';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
-import type { RoleReference, UpdateUserInput, User } from '@/lib/api/users';
+import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
@@ -26,7 +26,7 @@ const keysOf =
     Object.keys(r).sort();
 
 const MIRRORED: Record<string, string[]> = {
-  User: keysOf<User>()({ id: true, email: true, display_name: true, is_active: true, archived_at: true, roles: true, margin_exposure: true }),
+  User: keysOf<User>()({ id: true, email: true, display_name: true, is_active: true, archived_at: true, roles: true, margin_exposure: true, has_password: true }),
   RoleReference: keysOf<RoleReference>()({ id: true, name: true }),
   // The item of `User.roles` itself, not only the component of the same name: the served description now types it as
   // `{id, name}` (it was a list of nullable strings before d95d475), so the person's roles are checked from the
@@ -34,6 +34,8 @@ const MIRRORED: Record<string, string[]> = {
   'User.roles[]': keysOf<RoleReference>()({ id: true, name: true }),
   // Edit person (rename only): the merge-patch body, mirrored exactly; only `display_name` is ever sent (red M-4).
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
+  // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
+  'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),
   Role: keysOf<Role>()({
     id: true,
     name: true,
