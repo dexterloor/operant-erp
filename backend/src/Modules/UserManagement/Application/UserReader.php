@@ -21,9 +21,11 @@ use Symfony\Component\Uid\Uuid;
  *
  * **What is read from `app_user`, and what is never read** (`SEC` E-5; RED M-5): `erp_app` holds SELECT on every column
  * of `app_user`, `password_hash` included (the ORM maps it), so the control is here, not in the grant: the statement
- * names its columns — `id`, `email`, `display_name`, `is_active`, `deleted_at`, and `tenant_id` as a join key — and
- * never `*`, `password_hash`, `last_login_at`, `created_at` or `updated_at`. This class imports no
- * `Infrastructure\Entity`: an `AppUser` hydration would load `password_hash` into memory and into any error path.
+ * names its columns — `id`, `email`, `display_name`, `is_active`, `deleted_at`, the **nullness** of `password_mac`
+ * (`password_mac IS NOT NULL AS has_password`, G-89 (c); `SEC` E-5 as amended 2026-12-15) and `tenant_id` as a join key —
+ * and never `*`, `password_hash`, the value of `password_mac`, `last_login_at`, `created_at` or `updated_at`. This class
+ * imports no `Infrastructure\Entity`: an `AppUser` hydration would load `password_hash` into memory and into any error
+ * path.
  * `UserReadTest::theUserReadsReadOnlyTheirAllowedColumns` derives the column set from `EXPLAIN (VERBOSE)`.
  *
  * **`roles[]` reports what the user holds now** (§2.1): grants on live roles only (`role.deleted_at IS NULL`), and `[]`
@@ -47,7 +49,7 @@ final readonly class UserReader
      * contribute nothing (`roles[] = []`).
      */
     private const SELECT = <<<'SQL'
-        SELECT u.id, u.email, u.display_name, u.is_active, u.deleted_at,
+        SELECT u.id, u.email, u.display_name, u.is_active, u.deleted_at, u.password_mac IS NOT NULL AS has_password,
                COALESCE((SELECT json_agg(json_build_object(
                                      'id', r.id,
                                      'name', r.name,
@@ -155,6 +157,7 @@ final readonly class UserReader
             roles: $references,
             // PC-12 clause 3, the union already held (design §5.1): derived from the codes this same statement read.
             marginExposure: MarginExposure::of(array_values(array_unique($codes))),
+            hasPassword: (bool) $row['has_password'],
         );
     }
 }

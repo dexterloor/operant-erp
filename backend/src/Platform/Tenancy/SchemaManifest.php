@@ -348,6 +348,8 @@ final class SchemaManifest
             //   UserDeletion   -> delete()              deleted_at, sessions_valid_after, updated_at
             //                     (G4-C2, Version20261023000300; a SOFT delete)
             // Nothing else in `src/` writes a user, and nothing hard-deletes one.
+            // Reads through the table SELECT: UserReader reads only password_mac IS NOT NULL (User.has_password,
+            // G-89 (c)); never the value (UserReadTest::NULLNESS_ONLY, hasPasswordReadsOnlyTheNullnessOfTheSeal).
             //   UserCreation   -> one DBAL INSERT       id, tenant_id, email, password_hash, display_name, identity_mac
             //                     (U-C1b CreateUser, Version20261027000100; column-level INSERT, NEVER password_mac:
             //                     an inserted pre-sealed credential is the one write that must not exist — GrantFootprintTest

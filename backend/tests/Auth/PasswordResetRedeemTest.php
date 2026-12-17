@@ -583,6 +583,31 @@ final class PasswordResetRedeemTest extends AuthTestCase
     }
 
     /**
+     * **G-89 (c), T-3:** the real path — a person with no password reads `has_password: false`; once their invitation is
+     * redeemed, `true`. No SQL plant.
+     */
+    #[Test]
+    public function anInvitationRedeemMakesHasPasswordTrue(): void
+    {
+        [$tenant, $user] = $this->uncredentialedUser();
+        $token = $this->mint($tenant, $user, expiresIn: 259200, purpose: 'invitation');
+
+        $this->actAs($tenant, ['app_user.view']);
+        $this->send('GET', '/users/'.$user);
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+        self::assertFalse($this->json()['has_password'] ?? null, 'A person whose seal was removed reads has_password true.');
+
+        $this->actAsNobody();
+        $this->redeem($token, self::NEW);
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+
+        $this->actAs($tenant, ['app_user.view']);
+        $this->send('GET', '/users/'.$user);
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+        self::assertTrue($this->json()['has_password'] ?? null, 'An invitation redeem did not make has_password true.');
+    }
+
+    /**
      * **T-U9:** an invitation for a person who already has a credential is the one constant 401, refused at step 4 —
      * before the KDF runs (the armed KDF must never fire). Mutation MU-5 (accept `invitation` without the rule) → the KDF
      * runs (7b would still refuse, which is why the KDF is the observable) → red.

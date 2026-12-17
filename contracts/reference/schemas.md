@@ -1335,6 +1335,7 @@ One field defect.
 | `archived_at` | string (`date-time`) | yes | yes |  |  |
 | `display_name` | string | yes | no |  |  |
 | `email` | string | yes | no |  |  |
+| `has_password` | boolean | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `is_active` | boolean | yes | no |  |  |
 | `margin_exposure` | boolean | yes | no |  |  |

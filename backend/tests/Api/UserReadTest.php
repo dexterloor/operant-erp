@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\UserManagement\ApiResource\UserResource;
+use App\Modules\UserManagement\Application\UserReader;
 use App\Modules\UserManagement\Domain\DefaultRoles;
+use App\Tests\Support\GeneratedSpec;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Serializer\Attribute\SerializedName;
@@ -24,7 +26,8 @@ use Symfony\Component\Uid\Uuid;
  *  - the read is the same for every caller (Q-U2: the picker's caller-relative data is `ListOfferedRoles`');
  *  - 404s: non-uuid, absent and another workspace's id byte-equal (mutation 13); 403 before existence (`SEC` E-4);
  *  - the reads touch only {@see self::USER_READ_TABLES} (EXPLAIN ∪ text; mutation 5) and read only
- *    {@see self::APP_USER_COLUMNS} of `app_user` (EXPLAIN VERBOSE, with in-test controls; mutation 6);
+ *    {@see self::APP_USER_COLUMNS} of `app_user` (EXPLAIN VERBOSE, with in-test controls; mutation 6); `password_mac`
+ *    only as `password_mac IS NOT NULL`, on `User` paths only ({@see self::NULLNESS_ONLY});
  *  - a pending proposal leaves every body byte-identical (`SEC` V-4).
  */
 final class UserReadTest extends ApiTestCase
@@ -48,7 +51,7 @@ final class UserReadTest extends ApiTestCase
     ];
 
     /** `UserResource`'s serialized members — §4.4.3's `User` row as rewritten at C1 (K-1), pinned against the DTO. */
-    public const PINNED_USER_FIELDS = ['id', 'email', 'display_name', 'is_active', 'archived_at', 'roles', 'margin_exposure'];
+    public const PINNED_USER_FIELDS = ['id', 'email', 'display_name', 'is_active', 'archived_at', 'roles', 'margin_exposure', 'has_password'];
 
     /** Every relation a user read may touch. An allowlist: `role_grant_proposal` (pending state) under any name is red. */
     public const USER_READ_TABLES = ['app_user', 'role', 'role_permission', 'user_role'];
@@ -58,6 +61,15 @@ final class UserReadTest extends ApiTestCase
      * `password_hash`, `last_login_at`, `created_at` and `updated_at` are never read.
      */
     public const APP_USER_COLUMNS = ['deleted_at', 'display_name', 'email', 'id', 'is_active', 'tenant_id'];
+
+    /**
+     * The one form in which a user read may name `password_mac` (`User.has_password`, G-89 (c)); `SEC` E-5 as amended
+     * 2026-12-15, `docs/session13/g89-has-password-sec.md` §3. Stripped before parsing on the paths serving `User` only.
+     */
+    private const NULLNESS_ONLY = '/\(\s*(?:\w+\.)?"?password_mac"?\s+IS\s+NOT\s+NULL\s*\)/';
+
+    /** The statement text that serves `User.has_password`: the seal's nullness, never its value. */
+    private const HAS_PASSWORD_PHRASE = '/u\.password_mac IS NOT NULL AS has_password/';
 
     /** A `*` select in statement text: `<alias>.*` or a bare `SELECT *`. */
     private const STAR = '/\\w\\.\\*|\\bSELECT\\s+\\*/i';
@@ -106,6 +118,7 @@ final class UserReadTest extends ApiTestCase
             'archived_at' => null,
             'roles' => [['id' => $alpha, 'name' => 'Alpha'], ['id' => $zeta, 'name' => 'Zeta']],
             'margin_exposure' => false,
+            'has_password' => false,
         ], $this->json());
     }
 
@@ -246,7 +259,7 @@ final class UserReadTest extends ApiTestCase
         }
         self::assertSame(self::PINNED_USER_FIELDS, $fields, 'UserResource\'s members are not §4.4.3\'s User row as rewritten at C1.');
         self::assertSame([], preg_grep(self::PRIVILEGE_HISTORY, $fields), 'The User shape names privilege history.');
-        foreach (['password_hash', 'last_login_at', 'created_at', 'updated_at', 'tenant_id', 'roles_offered', 'permission_codes'] as $never) {
+        foreach (['password_hash', 'password_mac', 'last_login_at', 'created_at', 'updated_at', 'tenant_id', 'roles_offered', 'permission_codes'] as $never) {
             self::assertNotContains($never, $fields);
         }
     }
@@ -377,21 +390,54 @@ final class UserReadTest extends ApiTestCase
             'Control: a joined app_user column read by the parent was not seen.');
         self::assertSame(1, preg_match(self::STAR, 'SELECT * FROM app_user'), 'Control: the text check missed SELECT *.');
 
+        // G-89 (c), SEC E-5 as amended: only `password_mac IS NOT NULL` is stripped, and only where allowed (C-N1…C-N5,
+        // C-N1q, C-N3q; the q forms are multi-relation, so EXPLAIN qualifies the column as a real user read does).
+        $join = ' FROM app_user u JOIN user_role ur ON ur.tenant_id = u.tenant_id AND ur.user_id = u.id';
+        foreach (['C-N1' => 'SELECT u.id, u.password_mac IS NOT NULL AS x FROM app_user u', 'C-N1q' => 'SELECT u.id, u.password_mac IS NOT NULL AS x'.$join] as $control => $sql) {
+            self::assertNotContains('password_mac', self::appUserColumns($this->plan($sql, []), true),
+                $control.': the nullness of the seal, where allowed, is still read as password_mac.');
+        }
+        foreach ([
+            'C-N2' => 'SELECT u.password_mac FROM app_user u',
+            'C-N3' => 'SELECT length(u.password_mac) > 0 FROM app_user u',
+            'C-N3q' => 'SELECT length(u.password_mac) > 0'.$join,
+            'C-N4' => 'SELECT u.password_mac IS NULL FROM app_user u',
+        ] as $control => $sql) {
+            self::assertContains('password_mac', self::appUserColumns($this->plan($sql, []), true),
+                $control.': a read of password_mac other than its nullness was stripped.');
+        }
+        self::assertContains('password_mac', self::appUserColumns($this->plan('SELECT u.id, u.password_mac IS NOT NULL AS x FROM app_user u', []), false),
+            'C-N5: the nullness was stripped where it is not allowed.');
+
         $user = $this->seedUser('Columns');
         $this->grant($user, $this->seedRole('Columns role', ['role.view']));
         $baseline = $this->recordedDrive('/me');
 
+        // C-N6 (scope helper, derived): the strip is allowed exactly on the paths serving `User`.
+        foreach ($this->readerPaths($user) as $path) {
+            self::assertSame(\in_array($path, $this->userReadPaths($user), true), self::nullnessOnlyAllowedOn($path),
+                'C-N6: the strip scope does not match the User-serving paths at '.$path.'.');
+        }
+        foreach (['/users/', '/users/'.$user.'/', '/users/'.$user.'/offered-roles?archived=true&q=T'] as $path) {
+            self::assertFalse(self::nullnessOnlyAllowedOn($path), 'C-N6: the strip is allowed on '.$path.'.');
+        }
+
         $observed = [];
         $joinKeys = [];
         $strangers = [];
+        $strippedOn = [];
         foreach ($this->readerPaths($user) as $path) {
+            $allowed = self::nullnessOnlyAllowedOn($path);
+            $strippedOn[$path] = 0;
             $drive = $this->recordedDrive($path);
             foreach (array_values(array_unique(array_diff($drive['statements'], $baseline['statements']))) as $sql) {
                 $plan = $this->plan($sql, $drive['params'][$sql] ?? []);
                 if (!\in_array('app_user', self::planRelations($plan), true)) {
                     continue;
                 }
-                $columns = self::appUserColumns($plan);
+                $n = 0;
+                $columns = self::appUserColumns($plan, $allowed, $n);
+                $strippedOn[$path] += $n;
                 $observed = [...$observed, ...$columns];
                 foreach (array_diff($columns, self::APP_USER_COLUMNS) as $stranger) {
                     $strangers[] = $path.' reads app_user.'.$stranger.': '.$sql;
@@ -414,6 +460,127 @@ final class UserReadTest extends ApiTestCase
 
         self::assertSame([], $strangers,
             'A user read reads an app_user column outside the allowlist (password_hash, last_login_at, … never; * never).');
+        foreach ($this->userReadPaths($user) as $path) {
+            self::assertGreaterThanOrEqual(1, $strippedOn[$path] ?? 0, $path.': the has_password expression was not stripped once '
+                .'— the bit is not read where the check looks (statement moved, recorder empty, or the planner deparsed it '
+                .'differently). Red by design; never widen NULLNESS_ONLY.');
+        }
+    }
+
+    /**
+     * T-1, G-89 (c): `has_password` is whether a password is on file NOW (`password_mac IS NOT NULL`), on `GetUser` and on
+     * the `ListUsers` item alike — false for a person with no seal, true once one is written, false again if SQL clears it
+     * (present tense: G-12 made visible), and true for a soft-deleted person with a seal (state, not liveness).
+     */
+    #[Test]
+    public function hasPasswordIsWhetherAPasswordIsOnFileNow(): void
+    {
+        $user = $this->seedUser('Sealed Later');
+        $read = function () use ($user): array {
+            $this->send('GET', '/users/'.$user);
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $raw = (string) $this->client()->getResponse()->getContent();
+            $get = $this->json()['has_password'] ?? null;
+            $this->send('GET', '/users');
+            self::assertSame(200, $this->httpStatus());
+            $item = json_decode(self::subjectOf((string) $this->client()->getResponse()->getContent(), $user), true, 512, \JSON_THROW_ON_ERROR);
+
+            return [$get, $item['has_password'] ?? null, $raw];
+        };
+
+        [$get, $listed, $raw] = $read();
+        self::assertFalse($get, 'GetUser says a person with no seal has a password.');
+        self::assertFalse($listed, 'ListUsers says a person with no seal has a password.');
+        self::assertStringContainsString('"has_password":false', $raw, 'The GetUser body does not carry has_password as a literal false.');
+
+        $seal = "UPDATE app_user SET password_mac = 'v1.' || repeat('0', 8) || '.' || repeat('a', 64) WHERE id = ?::uuid";
+        $this->insertAsOwnerForTenant(self::TENANT_A, $seal, [$user]);
+        [$get, $listed] = $read();
+        self::assertTrue($get, 'GetUser does not see a seal written to the row.');
+        self::assertTrue($listed, 'ListUsers does not see a seal written to the row.');
+
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE app_user SET password_mac = NULL WHERE id = ?::uuid', [$user]);
+        [$get, $listed] = $read();
+        self::assertFalse($get, 'GetUser still says true after the seal was cleared: has_password is not present tense.');
+        self::assertFalse($listed, 'ListUsers still says true after the seal was cleared: has_password is not present tense.');
+
+        $removed = $this->seedUser('Sealed Removed');
+        $this->insertAsOwnerForTenant(self::TENANT_A, $seal, [$removed]);
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE app_user SET deleted_at = now() WHERE id = ?::uuid', [$removed]);
+        $this->send('GET', '/users/'.$removed);
+        self::assertSame(200, $this->httpStatus());
+        self::assertTrue($this->json()['has_password'], 'A soft-deleted person with a seal reads false: has_password is state, not liveness.');
+    }
+
+    /**
+     * T-5, G-89 (c), `SEC` E-5 as amended: over the statements each reader path runs, `password_mac` appears only inside
+     * `u.password_mac IS NOT NULL AS has_password`, at least once, on the paths serving `User`, and never on any other path.
+     */
+    #[Test]
+    public function hasPasswordReadsOnlyTheNullnessOfTheSeal(): void
+    {
+        $onlyNullness = static fn (string $sql): bool => substr_count($sql, 'password_mac') === preg_match_all(self::HAS_PASSWORD_PHRASE, $sql);
+        self::assertFalse($onlyNullness('SELECT u.password_mac FROM app_user u'), 'Control: a bare read of the seal passes the phrase check.');
+        self::assertTrue($onlyNullness('SELECT u.password_mac IS NOT NULL AS has_password FROM app_user u'), 'Control: the phrase itself fails the phrase check.');
+
+        $user = $this->seedUser('Nullness');
+        $baseline = $this->recordedDrive('/me');
+        foreach ($this->readerPaths($user) as $path) {
+            $drive = $this->recordedDrive($path);
+            $statements = array_values(array_unique(array_diff($drive['statements'], $baseline['statements'])));
+            if (self::nullnessOnlyAllowedOn($path)) {
+                $phrases = 0;
+                foreach ($statements as $sql) {
+                    self::assertTrue($onlyNullness($sql), $path.' names password_mac other than as its nullness: '.$sql);
+                    $phrases += preg_match_all(self::HAS_PASSWORD_PHRASE, $sql);
+                }
+                self::assertGreaterThanOrEqual(1, $phrases, $path.' never reads has_password: the phrase is not where the check looks.');
+            } else {
+                foreach ($statements as $sql) {
+                    self::assertSame(0, substr_count($sql, 'password_mac'), $path.' does not serve User, yet names password_mac: '.$sql);
+                }
+            }
+        }
+    }
+
+    /**
+     * T-5b, G-89 (c): `UserReader`'s one statement names `password_mac` exactly once, inside the nullness phrase, and the
+     * class names it nowhere else in code (comments aside). Covers the export's statement (`UserExportSource::prepare` →
+     * `UserReader::list` → `self::SELECT` + `LIMIT ?`) through the one constant and the token clause, without driving it.
+     */
+    #[Test]
+    public function theUserStatementNamesTheSealOnlyAsItsNullness(): void
+    {
+        $select = (string) (new \ReflectionClassConstant(UserReader::class, 'SELECT'))->getValue();
+        self::assertSame(1, substr_count($select, 'password_mac'), 'UserReader::SELECT does not name password_mac exactly once.');
+        self::assertSame(1, preg_match_all(self::HAS_PASSWORD_PHRASE, $select), 'UserReader::SELECT does not read the seal as its nullness.');
+
+        $file = (string) (new \ReflectionClass(UserReader::class))->getFileName();
+        $inCode = 0;
+        foreach (token_get_all((string) file_get_contents($file)) as $token) {
+            if (\is_array($token) && \in_array($token[0], [\T_COMMENT, \T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $inCode += substr_count(\is_array($token) ? $token[1] : $token, 'password_mac');
+        }
+        self::assertSame(1, $inCode, 'UserReader names password_mac in code outside its SELECT (the export\'s LIMIT branch included).');
+    }
+
+    /**
+     * T-6, G-89 (c): in the generated spec `User.has_password` is a required, non-null boolean, and neither write input
+     * accepts it (both stay closed).
+     */
+    #[Test]
+    public function hasPasswordIsARequiredNonNullBooleanAndNoWriteAcceptsIt(): void
+    {
+        $schemas = (array) (GeneratedSpec::regenerate(self::$kernel ?? throw new \LogicException('The kernel is booted in setUp().'))['components']['schemas'] ?? []);
+        self::assertSame(['type' => 'boolean'], $schemas['User']['properties']['has_password'] ?? null, 'User.has_password is not a non-null boolean.');
+        self::assertContains('has_password', (array) ($schemas['User']['required'] ?? []), 'User.has_password is not required.');
+        foreach (['User.CreateUserInput', 'User.UpdateUserInput.jsonMergePatch'] as $input) {
+            self::assertArrayHasKey($input, $schemas, 'Control: the write input '.$input.' was not found in the spec.');
+            self::assertArrayNotHasKey('has_password', (array) ($schemas[$input]['properties'] ?? []), $input.' accepts has_password.');
+            self::assertFalse($schemas[$input]['additionalProperties'] ?? null, $input.' is no longer closed.');
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -432,6 +599,15 @@ final class UserReadTest extends ApiTestCase
         }
 
         return $paths;
+    }
+
+    /**
+     * The paths on which a user read may name `password_mac` as its nullness (`SEC` E-5 as amended): `/users/{id}`,
+     * `/users` and `/users?…`, the shapes serving `User`. An allowlist of those shapes, never a deny-list of others.
+     */
+    private static function nullnessOnlyAllowedOn(string $path): bool
+    {
+        return 1 === preg_match('#^/users(/[0-9a-f-]{36})?(\?[^/]*)?$#', $path);
     }
 
     /**
@@ -506,12 +682,16 @@ final class UserReadTest extends ApiTestCase
      * The `app_user` columns a plan reads: every `<alias>.<column>` in every node's `Output`, `Filter`, `Join Filter`
      * and `* Cond`, for each alias a scan of `app_user` carries; `*` for a whole-row `<alias>.*`.
      *
+     * With `$nullnessOnlyAllowed`, every {@see self::NULLNESS_ONLY} match is removed before parsing and counted into
+     * `$stripped` (G-89 (c)); without it nothing is stripped.
+     *
      * @param array<string, mixed> $root
      *
      * @return list<string>
      */
-    private static function appUserColumns(array $root): array
+    private static function appUserColumns(array $root, bool $nullnessOnlyAllowed = false, ?int &$stripped = null): array
     {
+        $stripped = 0;
         $aliases = [];
         $texts = [];
         $ownTexts = [];
@@ -548,6 +728,18 @@ final class UserReadTest extends ApiTestCase
             }
         };
         $walk($root);
+        if ($nullnessOnlyAllowed) {
+            $strip = static function (array $list) use (&$stripped): array {
+                foreach ($list as $i => $text) {
+                    $list[$i] = (string) preg_replace(self::NULLNESS_ONLY, '', (string) $text, -1, $count);
+                    $stripped += $count;
+                }
+
+                return $list;
+            };
+            $texts = $strip($texts);
+            $ownTexts = $strip($ownTexts);
+        }
 
         $columns = [];
         foreach (array_unique($aliases) as $alias) {

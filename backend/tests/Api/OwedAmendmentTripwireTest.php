@@ -7,6 +7,7 @@ namespace App\Tests\Api;
 use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Modules\UserManagement\Domain\DutyCatalogueFingerprint;
 use App\Modules\UserManagement\Domain\SeparationOfDuty;
+use App\Modules\UserManagement\Infrastructure\Messaging\PasswordResetRequestedHandler;
 use App\Platform\Security\PermissionRequirement;
 use App\Tests\Support\GeneratedSpec;
 use App\Tests\Support\PhpSourceScan;
@@ -3797,6 +3798,359 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         $roles[DefaultRoles::PURCHASING_MANAGER] = array_values(array_diff($roles[DefaultRoles::PURCHASING_MANAGER], ['purchase_order.cancel']));
         self::assertNotSame(DutyCatalogueFingerprint::current(), DutyCatalogueFingerprint::of($rows, $roles),
             'Control: removing a code from a default role did not move the fingerprint.');
+    }
+
+    /**
+     * **G-89's frontend trigger** (Low; owner `PO` + `UX`; `docs/RESIDUAL_GAPS.md` G-89): a lost, expired, dropped or
+     * killed invitation has no resend. The owner answered the resend question on 2026-12-15: no resend for now, accepted
+     * at Low with (a)+(c) as mitigation and a package that ships as BK-63a (this check, `User.has_password`) and BK-63b
+     * (the first-password mail and the workspace arm) — `docs/design/g89-resend-recommendation.md` Revision 1 FINAL and
+     * its owner ruling; `docs/session13/g89-has-password-design.md` Revision 1 FINAL step 6;
+     * `docs/session13/s90-bk63-order-recommendation.md` Revision 1 — FINAL for 63a. **G-89 is NOT closed.**
+     *
+     * **What it checks: the TRIGGER, not the resend.** {@see self::g89Triggers()} returns one line per (a) page at or
+     * below `/admin/users/new` (the shared URL model, {@see self::frontendPageUrl()}), or an intercepting segment that
+     * renders Add person under `/admin/users/`; (b) source outside `src/generated/` naming `CreateUser` (whole word, so
+     * `CreateUserInput` and `CreateUserInvitation` do not count; comments count, fail-closed); (c) source outside
+     * `src/generated/` naming the users collection path (`/api/v1/users` or `/bff/api/users`, not followed by `/`, `-`,
+     * a word character or `{`); (d) `frontend/scripts/api-surface.client-ops.json` wiring `CreateUser` for the browser.
+     * The pin {@see self::G89_PIN} keeps those lines empty.
+     *
+     * **The consequent ({@see self::g89PackageMissing()}, `s90-bk63a-texts-red.md` H-1 and M-1).** Once the pin is
+     * non-empty, BK-63b's two artefacts must exist and be in use: a public `#[Test]` method
+     * `noWorkspaceIsCreatedOutsideTheDemoSeed` on this class whose body names `demo-seed.php` and calls `self::assert…`
+     * ({@see self::g89WorkspaceArmPresent()}), and `PasswordResetRequestedHandler::FIRST_PASSWORD_BODY`, a non-empty
+     * string the handler uses as `self::FIRST_PASSWORD_BODY` ({@see self::g89FirstPasswordBodyPresent()}). Both are read
+     * through one probe ({@see self::g89Probe()}), the constant by reflection, which ignores visibility. Each missing
+     * artefact is one line starting `BK-63b missing: `, a prefix the message does not hold, so a red run shows which
+     * assertion failed; the consequent is asserted BEFORE the pin. It is vacuous on today's tree by design (the pin is
+     * `[]`); its planted controls keep it from being an empty-set check. **Honest limit:** a deliberate stub that asserts
+     * nothing real, or a body constant used for the wrong person, still passes; BK-63b's literal body pins and its
+     * mutations are the real guard. This is the backstop that keeps Add person out of main until they exist.
+     *
+     * **Where Add person is built (`s90-bk63a-texts-red.md` M-2).** Add person is built on a draft branch, not on
+     * `track/frontend-shell`, until BK-63b is in main and merged back. Its twin pin moves only in the commit that lands it
+     * on `track/frontend-shell` after that merge-back.
+     *
+     * **Honest limits.** A call naming neither the operation nor the collection path (a computed string, a path built
+     * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. A dynamic or catch-all segment
+     * under `/admin/users` (`[id]`, `[...x]`, `[[...x]]`) that renders Add person at `/admin/users/new` is invisible to
+     * (a); (b) and (d) carry it. The "first non-demo tenant" half of G-89's trigger has no mechanism here (BK-63b's arm
+     * pins the code that creates a workspace). The walk domain is {@see self::frontendTree()}'s (`src/app` pages, `src/`
+     * sources); `frontend/test` is not scanned.
+     *
+     * **Where it runs.** Merge-time backstop. The real-time guard is its frontend twin, the G-89 block of
+     * `frontend/test/architecture.test.ts` (`FE-LEAD`): it lands in the frontend commit that takes this one (forced by
+     * the `User` mirror's parity test, `frontend/test/contract/wireParity.test.ts`), so it precedes Add person's build.
+     * Until it exists, a frontend commit naming `CreateUser` is caught only when it merges into main. The message below is
+     * the twin's `G89_MESSAGE` byte for byte; the twin reads it from this file, so it is written as double-quoted
+     * literals only, the last `$message = ` in this method.
+     */
+    #[Test]
+    public function noFrontendCallsCreateUserWhileG89IsOpen(): void
+    {
+        // 1. Planted controls on the trigger function (the twin's table carries the same names and verdicts).
+        $page = static fn (string $page): array => self::g89Triggers([$page], [], []);
+        $source = static fn (string $text, string $path = 'lib/people/wired.ts'): array => self::g89Triggers([], [$path => $text], []);
+        self::assertSame([], self::g89Triggers([], [], []), 'Planted control: an empty tree must hold no trigger line.');
+        self::assertSame(['src/lib/people/wired.ts names CreateUser outside src/generated/'],
+            $source("export const add = (caller: any) => caller.call('CreateUser', {}, {});"),
+            'Planted control: a call naming CreateUser outside src/generated/ must trip (b).');
+        self::assertSame([], $source("  CreateUser: { template: '/api/v1/users' },", 'generated/api-surface.server.ts'),
+            'Planted control: CreateUser and the users path named only in src/generated/ must not trip.');
+        self::assertSame([], $source('type T = CreateUserInput;'), 'Planted control: CreateUserInput is not CreateUser.');
+        self::assertSame([], $source("caller.call('CreateUserInvitation', {}, {});"),
+            'Planted control: CreateUserInvitation is not CreateUser (a (b)-answer operation is held by the consequent the moving commit adds).');
+        self::assertSame(['src/lib/people/wired.ts names CreateUser outside src/generated/'], $source('// CreateUser'),
+            'Planted control: a comment naming CreateUser must trip (b) (fail-closed).');
+        foreach (["fetch('/bff/api/users', {});", "const u = '/bff/api/users?q=a';", "const u = '/api/v1/users';"] as $text) {
+            self::assertSame(['src/lib/people/wired.ts names the users collection path outside src/generated/'], $source($text),
+                \sprintf('Planted control: %s must trip (c).', $text));
+        }
+        foreach (["const u = '/bff/api/users/{id}';", "const u = '/api/v1/users/x/offered-roles';", "const u = '/bff/api/users-export';"] as $text) {
+            self::assertSame([], $source($text), \sprintf('Planted control: %s is not the users collection path.', $text));
+        }
+        self::assertSame(['scripts/api-surface.client-ops.json wires CreateUser for the browser'],
+            self::g89Triggers([], [], ['ListUsers', 'CreateUser']), 'Planted control: CreateUser in the client wiring list must trip (d).');
+        self::assertSame([], self::g89Triggers([], [], ['ListUsers']), 'Planted control: ListUsers alone must not trip (d).');
+        foreach ([
+            '(app)/admin/users/new/page.tsx',
+            '(app)/admin/(people)/users/new/page.tsx',
+            '(app)/admin/users/new/x/page.tsx',
+            '(app)/admin/users/new/[step]/page.tsx',
+            '(app)/admin/users/@modal/(.)new/page.tsx',
+            '(app)/admin/users/[id]/(..)new/page.tsx',
+        ] as $tripping) {
+            self::assertSame([\sprintf('the frontend serves a page at or below /admin/users/new (src/app/%s)', $tripping)], $page($tripping),
+                \sprintf('Planted control: %s must trip (a).', $tripping));
+        }
+        foreach ([
+            '(app)/admin/users/[id]/page.tsx',
+            '_wip/admin/users/new/page.tsx',
+            '(app)/admin/users/new/route.ts',
+            '(dev)/component-preview/admin/users/new/page.tsx',
+            '(app)/admin/users/newer/page.tsx',
+            '(app)/customers/@modal/(.)new/page.tsx',
+        ] as $quiet) {
+            self::assertSame([], $page($quiet), \sprintf('Planted control: %s must not trip (a).', $quiet));
+        }
+        self::assertSame([
+            'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/a/page.tsx)',
+            'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/b/page.tsx)',
+            'src/a.ts names CreateUser outside src/generated/',
+            'src/z.ts names CreateUser outside src/generated/',
+            'src/a.ts names the users collection path outside src/generated/',
+            'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+        ], self::g89Triggers(
+            ['(app)/admin/users/new/b/page.tsx', '(app)/admin/users/new/a/page.tsx'],
+            ['z.ts' => 'CreateUser', 'a.ts' => "CreateUser '/bff/api/users'"],
+            ['CreateUser'],
+        ), 'Planted control: lines are pages first, then (b), (c), (d), each group in byte order.');
+
+        // 2. Planted controls on the consequent and its two predicates (s90-bk63a-texts-red.md H-1, M-1).
+        $armLine = 'BK-63b missing: OwedAmendmentTripwireTest::noWorkspaceIsCreatedOutsideTheDemoSeed (a public #[Test] method naming demo-seed.php and asserting)';
+        $bodyLine = 'BK-63b missing: PasswordResetRequestedHandler::FIRST_PASSWORD_BODY (a non-empty string the handler uses as self::FIRST_PASSWORD_BODY)';
+        self::assertSame([], self::g89PackageMissing([], false, false), 'Planted control: an empty pin owes nothing.');
+        self::assertSame([$armLine], self::g89PackageMissing(['x'], false, true), 'Planted control: a moved pin without the workspace arm.');
+        self::assertSame([$bodyLine], self::g89PackageMissing(['x'], true, false), 'Planted control: a moved pin without the first-password body.');
+        self::assertSame([], self::g89PackageMissing(['x'], true, true), 'Planted control: a moved pin with both artefacts owes nothing.');
+        $aTest = new \ReflectionMethod(self::class, 'noFrontendCallsCreateUserWhileG89IsOpen');
+        $notATest = new \ReflectionMethod(self::class, 'g89Triggers');
+        $goodArm = "\$x = file_get_contents('backend/bin/demo-seed.php');\nself::assertSame([], \$x);";
+        self::assertFalse(self::g89WorkspaceArmPresent(null, $goodArm), 'Planted control: no method is no arm.');
+        self::assertFalse(self::g89WorkspaceArmPresent($aTest, ''), 'Planted control: an empty #[Test] body is no arm.');
+        self::assertFalse(self::g89WorkspaceArmPresent($aTest, 'self::assertTrue(true);'), 'Planted control: a body not naming demo-seed.php is no arm.');
+        self::assertFalse(self::g89WorkspaceArmPresent($aTest, "// backend/bin/demo-seed.php\n"), 'Planted control: a body that asserts nothing is no arm.');
+        self::assertFalse(self::g89WorkspaceArmPresent($notATest, $goodArm), 'Planted control: a private method without #[Test] is no arm.');
+        self::assertTrue(self::g89WorkspaceArmPresent($aTest, $goodArm), 'Planted control: a public #[Test] body naming demo-seed.php and asserting is the arm.');
+        $used = "    public const FIRST_PASSWORD_BODY = 'x';\n    \$body = strtr(self::FIRST_PASSWORD_BODY, []);";
+        self::assertFalse(self::g89FirstPasswordBodyPresent(null, $used), 'Planted control: no constant is no body.');
+        self::assertFalse(self::g89FirstPasswordBodyPresent('', $used), 'Planted control: an empty constant is no body.');
+        self::assertFalse(self::g89FirstPasswordBodyPresent('x', "    public const FIRST_PASSWORD_BODY = 'x';"), 'Planted control: a constant the handler never uses is no body.');
+        self::assertTrue(self::g89FirstPasswordBodyPresent('x', $used), 'Planted control: a non-empty constant the handler uses is the body.');
+
+        // 3. Real-tree controls.
+        ['pages' => $pages, 'sources' => $sources] = self::frontendTree();
+        $generated = array_filter($sources, static fn (string $text, string $path): bool => str_starts_with($path, 'generated/')
+            && 1 === preg_match(self::G89_OPERATION_TOKEN, $text), \ARRAY_FILTER_USE_BOTH);
+        self::assertNotSame([], $generated,
+            'Positive control: frontend/src/generated/ no longer names CreateUser, so excluding it proves nothing about where the '
+            .'boundary is. Re-derive the token or the folder.');
+        $generatedPath = array_filter($sources, static fn (string $text, string $path): bool => str_starts_with($path, 'generated/')
+            && 1 === preg_match(self::G89_PATH_TOKEN, $text), \ARRAY_FILTER_USE_BOTH);
+        self::assertNotSame([], $generatedPath,
+            'Positive control: frontend/src/generated/ no longer holds the users collection path, so excluding it proves nothing. '
+            .'Re-derive the token or the folder.');
+        $people = array_filter($sources, static fn (string $text, string $path): bool => !str_starts_with($path, 'generated/')
+            && 1 === preg_match('/\bRestoreUser\b/', $text), \ARRAY_FILTER_USE_BOTH);
+        self::assertNotSame([], $people,
+            'Positive control: no file outside frontend/src/generated/ names RestoreUser, so the walk is not reading the people '
+            .'files (src/lib/people/wired.ts) that a CreateUser call would sit beside.');
+        $opsFile = \dirname(__DIR__, 3).'/frontend/'.self::CLIENT_OPS_FILE;
+        self::assertFileExists($opsFile, 'Positive control: the client wiring list moved, so trigger (d) reads nothing.');
+        $clientOps = json_decode((string) file_get_contents($opsFile), true);
+        self::assertIsArray($clientOps, 'Positive control: the client wiring list is not a JSON list, so trigger (d) reads nothing.');
+        self::assertContains('ListUsers', $clientOps, 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list trigger (d) means.');
+        // The probe's plumbing, on names that exist today (texts-RED H-1 fix 3).
+        $plumbing = self::g89Probe('noFrontendCallsCreateUserWhileG89IsOpen', 'LINK_LIFETIME_SECONDS');
+        self::assertNotNull($plumbing['method'], 'Positive control: the probe does not find a method this class holds.');
+        self::assertStringContainsString('self::G89_PIN', $plumbing['methodSource'],
+            'Positive control: the probe does not read the source of a method this class holds.');
+        self::assertSame(1800, $plumbing['constant'], 'Positive control: the probe does not read a constant the handler holds.');
+        self::assertStringContainsString('const LINK_LIFETIME_SECONDS', $plumbing['handlerSource'],
+            'Positive control: the probe does not read the handler source.');
+
+        // 4. Mitigation (c) present: User.has_password is served, required, a non-null boolean. Keyed on the schema name.
+        $spec = GeneratedSpec::regenerate(self::$kernel ?? throw new \LogicException('The kernel is booted in setUp().'));
+        $user = (array) ($spec['components']['schemas']['User'] ?? []);
+        self::assertSame(['type' => 'boolean'], $user['properties']['has_password'] ?? null,
+            'G-89 (c): the generated spec no longer serves User.has_password as a non-null boolean.');
+        self::assertContains('has_password', (array) ($user['required'] ?? []), 'G-89 (c): User.has_password is no longer required.');
+
+        $message = "G-89 (Low; owner PO + UX; docs/RESIDUAL_GAPS.md G-89): a lost, expired, dropped or killed invitation has no resend.\n"
+            ."Its first trigger (\"a front end for /admin/users\") was crossed on 2026-10-28 by d0806d2 and went unrecorded; it was\n"
+            ."re-anchored under the owner's delegation to: the first frontend commit that names CreateUser outside src/generated/,\n"
+            ."names the users collection path, wires CreateUser for the browser, or serves a page at or below /admin/users/new\n"
+            ."(Add person).\n"
+            ."\n"
+            ."This pin keeps those lines empty. Moving it is the deliberate act that says all of these hold IN THAT COMMIT:\n"
+            ."  0. The frontend twin of this check existed on track/frontend-shell before Add person's build began\n"
+            ."     (docs/design/people-g89-final-red.md H-3).\n"
+            ."  1. The resend question stays as the owner answered it on 2026-12-15: no resend for now, accepted at Low (G-89's\n"
+            ."     ruling bullet). If the owner later orders (b) a CreateUserInvitation operation or (d) an operator re-send, G-89\n"
+            ."     records the new answer and its date. Under (b) the moving commit also demands CreateUserInvitation in the spec\n"
+            ."     (keyed on the operationId) and T-U8b goes red by design.\n"
+            ."  2. User.has_password is served (G-89 (c), docs/session13/g89-has-password-design.md). Screens say a person \"hasn't\n"
+            ."     got a password yet\" only where has_password is false;\n"
+            ."     until a screen shows it, the switch-off / switch-on / delete / restore confirmations keep (a)'s words;\n"
+            ."     never \"never signed in\", \"has never set a password\" or\n"
+            ."     \"can sign in\" (SQL can clear or forge the seal, G-12; a seal under a retired key reads true, G-75).\n"
+            ."  3. Add person says how long the invitation lasts (IssueInvitationHandler::LINK_LIFETIME_SECONDS). It also gives the\n"
+            ."     admin four facts to pass on if the invitation is lost: the sign-in web address; the workspace name exactly as it\n"
+            ."     is typed at sign-in; the email saved for the person; and that, once the account is switched on, they can use\n"
+            ."     'Forgot your password?', where a link lasts 30 minutes and at most three are sent to that person in 24 hours\n"
+            ."     (PasswordResetRequestedHandler::LINK_LIFETIME_SECONDS and LINKS_PER_DAY; G-78). It promises no more: no mail\n"
+            ."     goes to a switched-off person.\n"
+            ."  4. The /reset-password copy fix and the Delete/Restore \"old password\" copy fix have landed (owner notice N-2).\n"
+            ."  5. The frontend twin in frontend/test/architecture.test.ts moves in the same commit; its G89_MESSAGE equals this\n"
+            ."     text byte for byte.\n"
+            ."  6. BK-63b has landed. When a person with no password asks for a reset link, the mail (subject and text) asks them\n"
+            ."     to choose a password for that workspace and does not talk about a reset\n"
+            ."     (PasswordResetRequestedHandler::FIRST_PASSWORD_BODY). And noWorkspaceIsCreatedOutsideTheDemoSeed lets no PHP\n"
+            ."     code it reads, except backend/bin/demo-seed.php, create a workspace a person can sign in to (test classes and\n"
+            ."     SQL run by the owner are outside it); its message asks for CreateUserInvitation before the first non-demo\n"
+            ."     workspace. In main, this check's consequent (g89PackageMissing) goes red if the pin moves before both exist\n"
+            ."     and are in use. It cannot judge the wording or the scan: read the mail and the check before moving the pin.\n"
+            ."     Sources: docs/design/g89-resend-recommendation.md Revision 1 FINAL and its owner ruling of 2026-12-15 (G-89).\n"
+            ."Do not hand-edit this pin to green.";
+
+        // 5. The consequent, BEFORE the pin: once the pin moves, BK-63b's two artefacts must exist and be in use.
+        $probe = self::g89Probe('noWorkspaceIsCreatedOutsideTheDemoSeed', 'FIRST_PASSWORD_BODY');
+        self::assertSame([], self::g89PackageMissing(
+            self::G89_PIN,
+            self::g89WorkspaceArmPresent($probe['method'], $probe['methodSource']),
+            self::g89FirstPasswordBodyPresent(\is_string($probe['constant']) ? $probe['constant'] : null, $probe['handlerSource']),
+        ), $message);
+
+        // 6. The pin.
+        self::assertSame(self::G89_PIN, self::g89Triggers($pages, $sources, $clientOps), $message);
+    }
+
+    /** G-89: the trigger lines the real tree is allowed to produce. Moved only by the commit the message describes. */
+    private const G89_PIN = [];
+
+    /** G-89 trigger (b): the create operation's operationId, whole word (`CreateUserInput`, `CreateUserInvitation` do not count). */
+    private const G89_OPERATION_TOKEN = '/\bCreateUser\b/';
+
+    /** G-89 trigger (c): the users collection path, not a member, sub-resource or longer path. */
+    private const G89_PATH_TOKEN = '~(?:/api/v1|/bff/api)/users(?![-/A-Za-z0-9_{])~';
+
+    /** G-89 trigger (a), L-1: an intercepting segment that renders Add person. */
+    private const G89_INTERCEPTED_NEW = '/^(?:\(\.{1,3}\))+new$/D';
+
+    /**
+     * G-89's trigger lines: pages, then (b), then (c), then (d), each group in byte order (`SORT_STRING`).
+     *
+     * @param list<string>          $pages     files relative to `frontend/src/app`
+     * @param array<string, string> $sources   contents of files, keyed by path relative to `frontend/src`
+     * @param array<mixed>          $clientOps the client wiring list
+     *
+     * @return list<string>
+     */
+    private static function g89Triggers(array $pages, array $sources, array $clientOps): array
+    {
+        $lines = [];
+        $addPersonPages = array_values(array_filter($pages, static function (string $page): bool {
+            $url = self::frontendPageUrl($page);
+            if (null === $url) {
+                return false;
+            }
+            if ('/admin/users/new' === $url || str_starts_with($url, '/admin/users/new/')) {
+                return true;
+            }
+            if (!str_starts_with($url, '/admin/users/')) {
+                return false;
+            }
+            foreach (\array_slice(explode('/', $url), 3) as $segment) {
+                if (1 === preg_match(self::G89_INTERCEPTED_NEW, $segment)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
+        sort($addPersonPages, \SORT_STRING);
+        foreach ($addPersonPages as $page) {
+            $lines[] = \sprintf('the frontend serves a page at or below /admin/users/new (src/app/%s)', $page);
+        }
+        ksort($sources, \SORT_STRING);
+        $outside = array_filter($sources, static fn (string $path): bool => !str_starts_with($path, 'generated/'), \ARRAY_FILTER_USE_KEY);
+        foreach ($outside as $path => $text) {
+            if (1 === preg_match(self::G89_OPERATION_TOKEN, $text)) {
+                $lines[] = 'src/'.$path.' names CreateUser outside src/generated/';
+            }
+        }
+        foreach ($outside as $path => $text) {
+            if (1 === preg_match(self::G89_PATH_TOKEN, $text)) {
+                $lines[] = 'src/'.$path.' names the users collection path outside src/generated/';
+            }
+        }
+        if (\in_array('CreateUser', $clientOps, true)) {
+            $lines[] = self::CLIENT_OPS_FILE.' wires CreateUser for the browser';
+        }
+
+        return $lines;
+    }
+
+    /**
+     * G-89's consequent (`s90-bk63a-texts-red.md` H-1): `[]` while the pin is empty; otherwise one `BK-63b missing: ` line
+     * per BK-63b artefact absent or unused.
+     *
+     * @param list<string> $pin
+     *
+     * @return list<string>
+     */
+    private static function g89PackageMissing(array $pin, bool $workspaceArmExists, bool $firstPasswordBodyExists): array
+    {
+        if ([] === $pin) {
+            return [];
+        }
+        $missing = [];
+        if (!$workspaceArmExists) {
+            $missing[] = 'BK-63b missing: OwedAmendmentTripwireTest::noWorkspaceIsCreatedOutsideTheDemoSeed (a public #[Test] method naming demo-seed.php and asserting)';
+        }
+        if (!$firstPasswordBodyExists) {
+            $missing[] = 'BK-63b missing: PasswordResetRequestedHandler::FIRST_PASSWORD_BODY (a non-empty string the handler uses as self::FIRST_PASSWORD_BODY)';
+        }
+
+        return $missing;
+    }
+
+    /**
+     * BK-63b's workspace arm is present (texts-RED M-1): a public `#[Test]` method whose source names `demo-seed.php`
+     * and calls `self::assert…`. A deliberate stub that asserts nothing real still passes; 63b's own mutations guard it.
+     */
+    private static function g89WorkspaceArmPresent(?\ReflectionMethod $method, string $methodSource): bool
+    {
+        return null !== $method
+            && $method->isPublic()
+            && [] !== $method->getAttributes(Test::class)
+            && str_contains($methodSource, 'demo-seed.php')
+            && str_contains($methodSource, 'self::assert');
+    }
+
+    /**
+     * BK-63b's first-password body is present (texts-RED M-1): a non-empty string, used in the handler as
+     * `self::FIRST_PASSWORD_BODY` (the declaration reads `const FIRST_PASSWORD_BODY`, so any match is a use).
+     */
+    private static function g89FirstPasswordBodyPresent(?string $value, string $handlerSource): bool
+    {
+        return null !== $value && '' !== $value && 1 === preg_match('/\bself::FIRST_PASSWORD_BODY\b/', $handlerSource);
+    }
+
+    /**
+     * The one probe behind the consequent's real call: a method of this class with its source (the lines from its start
+     * to its end), and a constant of `PasswordResetRequestedHandler` read by reflection (visibility ignored) with the
+     * handler's source.
+     *
+     * @return array{method: ?\ReflectionMethod, methodSource: string, constant: mixed, handlerSource: string}
+     */
+    private static function g89Probe(string $methodName, string $constantName): array
+    {
+        $method = method_exists(self::class, $methodName) ? new \ReflectionMethod(self::class, $methodName) : null;
+        $methodSource = '';
+        if (null !== $method) {
+            $lines = file((string) $method->getFileName()) ?: [];
+            $methodSource = implode('', \array_slice($lines, (int) $method->getStartLine() - 1, (int) $method->getEndLine() - (int) $method->getStartLine() + 1));
+        }
+        $handler = new \ReflectionClass(PasswordResetRequestedHandler::class);
+
+        return [
+            'method' => $method,
+            'methodSource' => $methodSource,
+            'constant' => $handler->hasConstant($constantName) ? $handler->getConstant($constantName) : null,
+            'handlerSource' => (string) file_get_contents((string) $handler->getFileName()),
+        ];
     }
 
     /**

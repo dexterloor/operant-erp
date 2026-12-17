@@ -104,6 +104,46 @@ final class ExportCsvTest extends ApiTestCase
     }
 
     /**
+     * **G-89 (c), T-7:** the `app_user` export carries `has_password` once in its header, and each row's cell is the
+     * person's state: `true` for a person with a seal, `false` for one without.
+     */
+    #[Test]
+    public function theUsersExportCarriesHasPassword(): void
+    {
+        $source = $this->sources()->get('app_user');
+        $header = $this->renderer()->header($source->rowClass());
+        self::assertSame(1, \count(array_keys($header, 'has_password', true)), 'The users export header does not carry has_password exactly once.');
+
+        $insert = <<<'SQL'
+            INSERT INTO app_user (id, tenant_id, email, password_hash, display_name, password_mac)
+            VALUES (gen_random_uuid(), ?::uuid, ?, 'not-a-hash', ?, ?)
+            SQL;
+        $seal = 'v1.'.str_repeat('0', 8).'.'.str_repeat('a', 64);
+        $this->insertAsOwnerForTenant(self::TENANT_A, $insert, [self::TENANT_A, 'sealed-export@example.test', 'Sealed', $seal]);
+        $this->insertAsOwnerForTenant(self::TENANT_A, $insert, [self::TENANT_A, 'unsealed-export@example.test', 'Unsealed', null]);
+
+        $read = $this->tenantContext()->run(self::TENANT_A, static fn (): \App\Platform\Http\Export\ExportedRows => ($source->prepare([], 1000))());
+        $rows = $read->rows;
+        $stream = $this->renderer()->render($source->rowClass(), $rows);
+        $csv = (string) stream_get_contents($stream);
+        fclose($stream);
+        $handle = fopen('php://memory', 'w+b');
+        \assert(false !== $handle);
+        fwrite($handle, substr($csv, \strlen(CsvExportRenderer::BOM)));
+        rewind($handle);
+        $parsed = [];
+        while (false !== ($row = fgetcsv($handle, null, ',', '"', ''))) {
+            $parsed[] = $row;
+        }
+        self::assertSame($header, array_shift($parsed), 'Control: the rendered header is not the renderer\'s header.');
+        $email = (int) array_search('email', $header, true);
+        $hasPassword = (int) array_search('has_password', $header, true);
+        $byEmail = array_column(array_map(static fn (array $row): array => [$row[$email], $row[$hasPassword]], $parsed), 1, 0);
+        self::assertSame('true', $byEmail['sealed-export@example.test'] ?? null, 'A person with a seal does not export has_password true.');
+        self::assertSame('false', $byEmail['unsealed-export@example.test'] ?? null, 'A person without a seal does not export has_password false.');
+    }
+
+    /**
      * @param array<string, mixed> $spec
      * @param array<string, mixed> $schema
      *

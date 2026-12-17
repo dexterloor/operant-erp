@@ -123,21 +123,40 @@ final class UserCreateTest extends AuthTestCase
     }
 
     /**
-     * **T-U4 (§4.3a fails-if):** a password, a password hash, roles, `is_active`, an id or a token is refused as an undeclared
-     * field, and nothing is created.
+     * **T-U4 (§4.3a fails-if):** a password, a password hash, roles, `is_active`, an id, a token or `has_password` (G-89 (c),
+     * derived at read, never writable) is refused as an undeclared field, and nothing is created.
      */
     #[Test]
     public function nothingElseIsAccepted(): void
     {
         $tenant = $this->workspaceWithAnAdmin();
         $before = $this->countAsOwnerForTenant($tenant, 'SELECT count(*) FROM app_user');
-        foreach (['password' => 'x', 'password_hash' => 'x', 'role_ids' => [], 'is_active' => true, 'id' => Uuid::v4()->toRfc4122(), 'token' => 'x'] as $field => $value) {
+        foreach (['password' => 'x', 'password_hash' => 'x', 'role_ids' => [], 'is_active' => true, 'id' => Uuid::v4()->toRfc4122(), 'token' => 'x', 'has_password' => true] as $field => $value) {
             $this->send('POST', '/users', ['email' => 'extra@example.test', 'display_name' => 'Extra', $field => $value], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
             self::assertContains($this->httpStatus(), [400, 422], "$field was not refused: ".$this->responseContent());
             self::assertStringContainsString($field, $this->responseContent(), "The refusal does not name $field.");
         }
         self::assertSame($before, $this->countAsOwnerForTenant($tenant, 'SELECT count(*) FROM app_user'));
         self::assertSame([], $this->transport()->getSent());
+    }
+
+    /**
+     * **G-89 (c), T-2:** a person just added has no password on file: the 201 body, the following `GetUser` and the row all
+     * say so (`password_mac` is never inserted, `GrantFootprintTest` H5).
+     */
+    #[Test]
+    public function aNewPersonHasNoPasswordYet(): void
+    {
+        $tenant = $this->workspaceWithAnAdmin();
+        $this->create('fay@example.test', 'Fay');
+        self::assertSame(201, $this->httpStatus(), $this->responseContent());
+        $id = (string) $this->json()['id'];
+        self::assertFalse($this->json()['has_password'] ?? null, 'The 201 body says a person just added has a password.');
+        $this->send('GET', '/users/'.$id);
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+        self::assertFalse($this->json()['has_password'] ?? null, 'GetUser says a person just added has a password.');
+        self::assertSame(1, $this->countAsOwnerForTenant($tenant, 'SELECT count(*) FROM app_user WHERE id = ?::uuid AND password_mac IS NULL', [$id]),
+            'Fixture: the row of a person just added carries a seal, so the false above proves nothing.');
     }
 
     /**

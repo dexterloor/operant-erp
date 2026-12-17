@@ -61,6 +61,24 @@ final class UserRestoreTest extends ApiTestCase
         self::assertSame([200, false], [$this->httpStatus(), $this->json()['is_active'] ?? null], 'A restore changed is_active (D-6).');
     }
 
+    /** **G-89 (c), T-8.** A restore keeps the person's password state: a sealed person reads true, an unsealed one false. */
+    #[Test]
+    public function aRestoredPersonKeepsTheirPasswordState(): void
+    {
+        $sealed = $this->principal(DefaultRoles::VIEWER);
+        $unsealed = $this->principal(DefaultRoles::VIEWER);
+        $this->executeAsOwnerForTenant(self::TENANT_A,
+            "UPDATE app_user SET password_mac = 'v1.' || repeat('0', 8) || '.' || repeat('a', 64) WHERE id = ?::uuid", [$sealed]);
+        $this->actAsUser(self::TENANT_A, $this->principal(DefaultRoles::ADMIN));
+        foreach ([$sealed => true, $unsealed => false] as $id => $expected) {
+            $this->send('DELETE', '/users/'.$id);
+            self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $this->send('POST', '/users/'.$id.'/restoration');
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            self::assertSame($expected, $this->json()['has_password'] ?? null, 'The restore body does not keep the person\'s password state.');
+        }
+    }
+
     /**
      * **T-3-3** another LIVE person now uses the email (only SQL or seeding can do that today) → 409 `app_user.email_taken`, the
      * person stays deleted, nothing is written. Mutations M-3-2a (no pre-check → the translated `23505` backstop still answers

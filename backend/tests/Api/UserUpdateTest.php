@@ -444,6 +444,24 @@ final class UserUpdateTest extends ApiTestCase
         self::assertSame('actor-'.$subject.'@example.test', $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT email FROM app_user WHERE id = ?::uuid', [$subject])[0]['email']);
     }
 
+    /**
+     * G-89 (c), T-4b: `has_password` is derived at read and never writable — a PATCH naming it is refused, and the seal and
+     * `updated_at` do not move.
+     */
+    #[Test]
+    public function aBodyCannotSetHasPassword(): void
+    {
+        $subject = $this->principal(DefaultRoles::VIEWER);
+        $before = $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT password_mac, updated_at FROM app_user WHERE id = ?::uuid', [$subject])[0];
+        self::assertNull($before['password_mac'], 'Fixture: the subject already carries a seal.');
+        $this->actAsUser(self::TENANT_A, $this->principal(DefaultRoles::ADMIN));
+        $this->patch($subject, ['has_password' => true]);
+        self::assertContains($this->httpStatus(), [400, 422], (string) $this->client()->getResponse()->getContent());
+        self::assertStringContainsString('has_password', (string) $this->client()->getResponse()->getContent(), 'The refusal does not name has_password.');
+        self::assertSame($before, $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT password_mac, updated_at FROM app_user WHERE id = ?::uuid', [$subject])[0],
+            'A refused PATCH naming has_password moved the seal or updated_at.');
+    }
+
     /** `RoleAdministrationActor::inactiveRefusal()` has an `app_user.*` arm (no default arm, so C1 must add one). */
     #[Test]
     public function theInactiveActorSentenceHasAnArmForTheUserFamily(): void

@@ -5161,6 +5161,9 @@
                     "email": {
                         "type": "string"
                     },
+                    "has_password": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "format": "uuid",
                         "type": "string"
@@ -5198,7 +5201,8 @@
                     "is_active",
                     "archived_at",
                     "roles",
-                    "margin_exposure"
+                    "margin_exposure",
+                    "has_password"
                 ],
                 "type": "object"
             },
