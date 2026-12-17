@@ -443,7 +443,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3c added: lib/sales/creditNotes.ts (the credit-note gate sets, reads and reason key; money-free, R17-2).
   // Stock ST-3a-1 added: lib/stock/{results,wired}.ts (Record count, the family's first write; no screen yet).
   // Stock ST-3c-1 added: lib/bff/tabStore.ts and lib/stock/pendingMoves.ts (Move's per-tab pending moves; no screen yet).
-  'src/lib': 101,
+  // Add person commit B added: lib/bff/server/publicOrigin.ts (the public origin and the sign-in address).
+  'src/lib': 102,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -486,7 +487,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
-  'src/components': 96,
+  // Add person commit B added: components/people/NoPasswordNotice.tsx.
+  'src/components': 97,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -561,7 +563,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/permissions': 3,
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
-  'src/components/people': 5,
+  // Add person commit B added: components/people/NoPasswordNotice.tsx.
+  'src/components/people': 6,
   // Revision 7 step 4.1 added: WarehouseForm.tsx. Step 4.2 added: WarehouseRestoreActions.tsx. Step 4.3 added:
   // WarehouseCreateForm.tsx. Step 4.4 added: LocationForm.tsx (the code-only Edit location dialog). Step 4.5 added:
   // AddLocationForm.tsx and KindField.tsx. Revision 8 R8-3 (items I-0a) moved out: DeleteDialog.tsx and
@@ -598,8 +601,10 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // app/(app)/admin/roles/{page,RolesList,RoleStates}.tsx, app/(app)/admin/roles/[id]/{page,RolePage,not-found}.tsx.
   // Purchase orders GR-2 H-1 added: lib/bff/heldKey.ts (gr-2-h1-spar.md converged text; its guard is at the end of this file).
   // Stock ST-3c-1 added: lib/bff/tabStore.ts (the per-tab store under pending stock moves; stock-st3c-design.md R1 §2.2).
-  'src/lib/bff': 18,
-  'src/lib/bff/server': 7,
+  // Add person commit B added: lib/bff/server/publicOrigin.ts. walk() is recursive, so it moves both keys (final RED L-3):
+  // 'src/lib/bff' 18 → 19 (11 own + 8 under server/) and 'src/lib/bff/server' 7 → 8.
+  'src/lib/bff': 19,
+  'src/lib/bff/server': 8,
   // b3b-followup C-2 added: app/error.tsx, app/(app)/error.tsx, app/not-found.tsx.
   // c10 commit B added: app/bff/me/password/route.ts; moved (count unchanged) app/account/password/{page,
   // ChangePasswordRoute}.tsx → app/(app)/account/password/ (Revision 6 A-13).
@@ -2222,7 +2227,9 @@ describe('architecture — G-8: the session id reaches only the account-page rou
 // stops that. Nor can the URL model see a page that serves /sales-orders through a dynamic first segment (`[x]`, `[...x]`,
 // `[[...x]]` at the app root), a middleware/proxy rewrite, a `rewrites()`/`redirects()` in next.config, or a config value
 // imported from another module; the real-tree controls refuse the first three while none exists (twin RED M-2), and a
-// person must teach the walk before adding one. The walk reads file symlinks and refuses any symlink under src; the
+// person must teach the walk before adding one. Nor does antecedent (a) see an intercepting segment above `sales-orders`
+// (`(app)/@modal/(.)sales-orders/[id]/page.tsx` → /(.)sales-orders/[id]; a limit shared with the backend twin and with
+// G-89's, add-person-a-commit-red.md Info-1); antecedent (b) carries such a page once it names either operation. The walk reads file symlinks and refuses any symlink under src; the
 // backend reads file links but does not descend into directory links. The old last control ("the trigger is still false")
 // is REPLACED from sales S-1a by b4-architecture.md Revision 14 R14-7 (the block "FE-R2 pick pin" at the end of this file):
 // an exact pin of the trigger lines (`pickRouteTriggers`), whose message is PICK_PIN_PREAMBLE then PICK_ROUTE_MESSAGE.
@@ -4443,7 +4450,10 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
   });
 
   it('planted parity control: a one-character edit of either side is not equal; the `;` close fails closed when missing', () => {
-    const backend = phpInlineMessage(readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8'), G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
+    // Read through a variable (add-person-a-commit-red.md L-1, as D-3 did for G-89): the parity test above is then G-47's
+    // one literal real-file call, so the twin roster goes red if that comparison test is removed.
+    const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
+    const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(G47_MESSAGE.replace('G-47 is open', 'G-47 is opem')).not.toBe(backend);
     const unterminated = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b"\n            .$x;\n    }\n}\n`;
     expect(() => phpInlineMessage(unterminated, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toThrow(/G-47 parity: the message is not followed by `;`/);
@@ -4468,6 +4478,15 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
 // The consequent (R1-A3, the twin mirror): once the pin is non-empty, the backend file must declare BK-63b's workspace
 // arm and the handler must use its first-password body. This mirror checks a DECLARATION and a USE only; the backend's
 // own predicates (a public #[Test] body naming demo-seed.php and asserting; a non-empty constant) are the real guard.
+// Its limits (add-person-a-commit-red.md L-2; also FE-R23): a nowdoc, heredoc or block comment holding the two declaration
+// lines at four spaces also satisfies the method predicate, and a comment naming self::FIRST_PASSWORD_BODY (for example
+// `// self::FIRST_PASSWORD_BODY` or `{@see self::FIRST_PASSWORD_BODY}`) satisfies the use predicate, even with no such
+// constant declared.
+//
+// A limit shared with the backend twin (add-person-a-commit-red.md Info-1): trigger (a) sees an intercepting segment only
+// below /admin/users/. An intercepting segment above `users` renders Add person at /admin/users/new with a derived URL
+// that does not start /admin/users/ (`(app)/admin/@modal/(.)users/new/page.tsx` → /admin/(.)users/new;
+// `(app)/x/(..)admin/users/new/page.tsx`), so (a) is quiet on both twins; (b) and (d) carry such a page.
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** G-89 trigger (b): the create operation's operationId, whole word (`CreateUserInput`, `CreateUserInvitation` do not count). */
@@ -4744,7 +4763,11 @@ describe('architecture — G-89: the frontend twin’s failure message is the ba
 // twins' clauses match; that rests on the shared planted tables, compared by review (as the G-47 twin states). An arm that
 // scans the frontend but is not named `noFrontend…` is invisible to the roster: OwedAmendmentTripwireTest::
 // noSalesOrderPageShipsBeforeTheShipForm is the existing instance (it reads frontendTree(); its twin is the ship-form
-// implication in the FE-R2 pick-pin block, which has no `_BACKEND_METHOD` parity constant).
+// implication in the FE-R2 pick-pin block, which has no `_BACKEND_METHOD` parity constant). The roster reads only
+// backend/tests/Api/OwedAmendmentTripwireTest.php: a frontend-reading arm in any other backend file is invisible to it
+// (add-person-a-commit-red.md L-3; moot today, as that is the only backend file that reads frontend/). Rule (b) proves a
+// literal real-file call exists, not that its result is compared: each twin keeps exactly one such call, in its parity
+// test, so removing that test goes red, but replacing only its equality with a no-op would not (L-1).
 // ---------------------------------------------------------------------------------------------------------------------
 
 // TWIN-ROSTER-BEGIN

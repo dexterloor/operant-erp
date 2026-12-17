@@ -10,6 +10,7 @@ import { loadUsers, type UsersLoad } from '@/lib/people/load';
 import { useViewerTimeZone } from '../../BffProvider';
 import { ArchivableList, searchEmptyStates, type Column, type ListLoad } from '../../ArchivableList';
 import { useArchivedAddress } from '../../useArchivedAddress';
+import styles from '../../Lists.module.css';
 import { PeopleDenied } from './PeopleStates';
 
 export { SEARCH_SETTLE_MS } from '../../ArchivableList';
@@ -45,7 +46,21 @@ export function UsersList({ initial, initialArchived = false, viewerId }: UsersL
       ? [{ header: PERSON.deletedOnColumn, cell: (u: User) => (u.archived_at !== null ? <DateTime value={u.archived_at} form="date" timeZone={timeZone} /> : null) }]
       : [
           { header: USERS_LIST.roles, cell: (u: User) => (u.roles.length > 0 ? formatList(u.roles.map((r) => r.name)) : USERS_LIST.noRoles) },
-          { header: USERS_LIST.status, cell: (u: User) => (u.is_active ? USERS_LIST.active : USERS_LIST.switchedOff) },
+          {
+            header: USERS_LIST.status,
+            // add-person-design.md D-8: a second line only where the served value is exactly false (absent claims nothing).
+            cell: (u: User) => (
+              <>
+                {u.is_active ? USERS_LIST.active : USERS_LIST.switchedOff}
+                {u.has_password === false ? (
+                  <>
+                    <br />
+                    <span className={styles.muted}>{USERS_LIST.noPasswordYet}</span>
+                  </>
+                ) : null}
+              </>
+            ),
+          },
         ]),
   ];
   return (

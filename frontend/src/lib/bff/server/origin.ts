@@ -1,5 +1,5 @@
 import 'server-only';
-import { isLoopbackOrigin } from '../loopback';
+import { publicOrigin } from './publicOrigin';
 
 // The one wrapper every mutating BFF handler goes through (bff-auth-note.md §3 + R1-§3; b3b-design.md §5 item 6), and
 // the BFF's own problem answers. Fail closed: Origin must be present and equal APP_PUBLIC_ORIGIN exactly (never derived
@@ -33,21 +33,6 @@ export const unsentProblem = (): Response => bffProblem(503, 'urn:erp:bff:not-se
 /** True for a Response made by bffProblem (identity, not a header an upstream could copy). */
 export function isBffProblem(r: Response): boolean {
   return OWN.has(r);
-}
-
-/**
- * The configured public origin, or null when it is missing, not an origin, or (deployment guard, run-time half, code
- * RED M-3) not exact-host loopback: until the deployment commit no write is accepted on any other origin.
- */
-function publicOrigin(): string | null {
-  const raw = process.env.APP_PUBLIC_ORIGIN;
-  if (typeof raw !== 'string' || raw === '' || !isLoopbackOrigin(raw)) return null;
-  try {
-    const u = new URL(raw);
-    return u.origin === raw.replace(/\/$/, '') ? u.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 /** null when the request may proceed; otherwise the refusal to send back. */

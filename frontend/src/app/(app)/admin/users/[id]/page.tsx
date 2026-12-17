@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { USERS_LIST } from '@/copy/people';
 import { isRecordId } from '@/lib/bff/paths';
+import { signInAddress } from '@/lib/bff/server/publicOrigin';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { OWNER_MARKER } from '@/lib/api/roles';
@@ -47,7 +48,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function Page({ params }: Params) {
   const { id } = await params;
-  const { viewer } = await currentViewer(sessionEndedPath(`/admin/users/${encodeURIComponent(id)}`));
+  const { session, viewer } = await currentViewer(sessionEndedPath(`/admin/users/${encodeURIComponent(id)}`));
   if (!viewerMay('GetUser', viewer.permissionCodes)) return <PeopleDenied />;
   if (!isRecordId(id)) notFound();
   const first = await personFor(id);
@@ -55,5 +56,15 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'forbidden') return <PeopleDenied />;
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The person could not be read.');
-  return <PersonPage initial={first.view} viewerId={viewer.id} gates={gatesOf(viewer.permissionCodes)} />;
+  // add-person-design.md D-9: the no-password notice's workspace name (as the viewer typed it at sign-in) and sign-in
+  // address (from the server's configuration, never from the request).
+  return (
+    <PersonPage
+      initial={first.view}
+      viewerId={viewer.id}
+      gates={gatesOf(viewer.permissionCodes)}
+      workspaceSignInName={session.workspaceTyped}
+      signInAddress={signInAddress()}
+    />
+  );
 }

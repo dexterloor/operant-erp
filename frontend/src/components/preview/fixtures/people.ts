@@ -36,6 +36,18 @@ export const PERSON_ACTIVE: User = {
   has_password: true,
 };
 
+/** Live, not you, and no password on file yet: the person page's no-password notice (add-person-design.md D-8). */
+export const PERSON_NO_PASSWORD: User = {
+  id: '00000000-0000-4000-8000-000000000005',
+  email: 'person.four@example.com',
+  display_name: 'Sample New Person',
+  is_active: true,
+  archived_at: null,
+  roles: [],
+  margin_exposure: false,
+  has_password: false,
+};
+
 /** Deleted while active: Restore's "will be able to sign in" body. Delete took every role away (§2.1 E1). */
 export const PERSON_DELETED_ACTIVE: User = {
   id: '00000000-0000-4000-8000-000000000003',

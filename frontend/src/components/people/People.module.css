@@ -70,3 +70,42 @@
   min-width: 180px;
   margin: 0;
 }
+
+/* add-person-design.md D-8: the person page's "hasn't got a password yet" note. Tokens only. */
+.noPassword {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--neutral-border);
+  border-radius: var(--radius-md);
+  background: var(--neutral-subtle-bg);
+  color: var(--neutral-subtle-fg);
+}
+
+.noPasswordIcon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.noPasswordText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.noPasswordText p {
+  margin: 0;
+}
+
+.noPasswordHeading {
+  font-weight: var(--font-weight-semibold);
+}
+
+.noPasswordFacts {
+  margin: 0;
+  padding-inline-start: var(--space-7);
+}

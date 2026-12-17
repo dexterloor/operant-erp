@@ -12,6 +12,7 @@ import { DateTime } from '@/components/ui/DateTime';
 import { Dialog } from '@/components/ui/Dialog';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { StatusMessages, type StatusMessage } from '@/components/ui/StatusMessages';
+import { NoPasswordNotice } from '@/components/people/NoPasswordNotice';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
 import { BulkBar } from '@/components/bulk/BulkBar';
 import { BulkHeaderCheckbox } from '@/components/bulk/BulkHeaderCheckbox';
@@ -46,6 +47,7 @@ import {
   PERSON_ACTIVE,
   PERSON_DELETED_ACTIVE,
   PERSON_DELETED_SWITCHED_OFF,
+  PERSON_NO_PASSWORD,
   PERSON_SELF,
   RESTORE_REFUSALS,
   VIEWER_ID,
@@ -315,6 +317,7 @@ function PrimitivesPreview() {
 const PEOPLE_SCENARIOS: { label: string; person: User }[] = [
   { label: 'Person page', person: PERSON_ACTIVE },
   { label: 'Your own page', person: PERSON_SELF },
+  { label: "Hasn't got a password yet", person: PERSON_NO_PASSWORD },
   { label: 'Deleted (was active)', person: PERSON_DELETED_ACTIVE },
   { label: 'Deleted (was switched off)', person: PERSON_DELETED_SWITCHED_OFF },
 ];
@@ -376,6 +379,9 @@ function PeoplePreview() {
         {archived ? <Chip tone="neutral">{PERSON.deletedChip}</Chip> : null}
       </div>
       <p className={styles.muted}>{person.email}</p>
+      {!archived && person.id !== VIEWER_ID && person.has_password === false ? (
+        <NoPasswordNotice name={person.display_name} email={person.email} workspace="sample-workspace" address="http://localhost:3000/login" />
+      ) : null}
       <PersonLifecycleActions
         person={person}
         viewerId={VIEWER_ID}

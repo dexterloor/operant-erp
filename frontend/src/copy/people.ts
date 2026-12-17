@@ -120,6 +120,11 @@ export const USERS_LIST = {
   shown: (n: number, q: string, archived: boolean) =>
     [n === 1 ? '1 person shown.' : `${n} people shown.`, q !== '' ? `Email starts with “${q}”.` : null, archived ? 'Archived.' : null].filter(Boolean).join(' '),
   loadFailed: "The list of people couldn't be loaded.",
+  /**
+   * The Status cell's second line, live view only, where the served `has_password` is exactly false (add-person-design.md
+   * D-8, §4.3). UX TO CONFIRM the words, and whether "Active" above it reads as "can sign in".
+   */
+  noPasswordYet: 'No password yet',
 } as const;
 
 /** NEW (ux-copy-b3b.md C5-2, RED M-4, unified): the person page's read failed after first paint, incl. after a delete. */
@@ -150,4 +155,31 @@ export const PERSON_NAME = {
   /** Lost connection, timeout or 5xx after the PATCH was sent (red M-3: resending the same name is harmless). */
   interrupted: (before: string) => `We can't tell whether ${before} was renamed. Press Save name to try again.`,
   interruptedOwn: "We can't tell whether your name was changed. Press Save name to try again.",
+} as const;
+
+/**
+ * The person page's notice for someone who hasn't got a password yet (add-person-design.md D-8, D-9, §4.2 as revised by
+ * Revision 1 R1-B1; G-89 `$message` item 2). Shown only for a live person, not on your own page, when the served
+ * `has_password` is exactly false. DRAFT: every string is UX TO CONFIRM, and `body1` SEC TO CONFIRM too. It says only the
+ * present fact and what to tell them: never that the person was invited, that an invitation is pending or was sent, or
+ * that they can or cannot ever sign in (test/people/no-password.test.ts bans those phrases).
+ *
+ * Figures are written as numerals with their unit ("72 hours", "30 minutes", "24 hours"); the reset cap as "three". Each
+ * is tied by that test to its backend constant: `IssueInvitationHandler::LINK_LIFETIME_SECONDS` (72 hours), and
+ * `PasswordResetRequestedHandler::LINK_LIFETIME_SECONDS` (30 minutes), `::LINKS_PER_DAY` (three) and
+ * `::CAP_WINDOW_SECONDS` (24 hours). The "Forgot your password?" label is typed here as a literal (a copy module may
+ * import only from lib/api/*); the same test ties it to FORGOT_LINK.label.
+ */
+export const NO_PASSWORD = {
+  heading: (name: string) => `${name} hasn't got a password yet`,
+  body1:
+    "So they can't sign in yet. The link we send when someone is added works for 72 hours, and it stops working if they're deleted or switched off first. If they haven't used it, tell them these three things:",
+  /** The three list items; each value is shown as text, never as a link. */
+  address: (address: string) => `the sign-in address: ${address}`,
+  /** The first item when the sign-in address is not configured (R1-B1; final RED L-6: UX may name "you" as the admin). */
+  addressUnknown: 'the web address you use to sign in',
+  workspace: (workspace: string) => `the workspace name: ${workspace}`,
+  email: (email: string) => `their email: ${email}`,
+  body2:
+    'Once their account is switched on, they can use "Forgot your password?" on the sign-in page to choose a password. Each link works for 30 minutes, and we send at most three links to one person in 24 hours.',
 } as const;
