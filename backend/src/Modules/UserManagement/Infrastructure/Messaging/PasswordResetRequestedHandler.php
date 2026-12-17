@@ -43,7 +43,10 @@ use Symfony\Component\Uid\Uuid;
  *  7  INSERT the token; a duplicate `message_id` (a redelivery after a lost acknowledgement) → roll back, acknowledge
  *  8  `auth.password_reset.issued`
  *  9  send through `TransportInterface` — never `MailerInterface`, which could dispatch (H-2) — to the **stored** email,
- *     inside the transaction; a transport failure rolls back and is retried by the bus (3×, then `failed`)
+ *     inside the transaction; a transport failure rolls back and is retried by the bus (3×, then `failed`).
+ *     A person with no credential (password_mac IS NULL, read as a nullness only, as IssueInvitationHandler reads it —
+ *     the same rows User.has_password reports false) gets the FIRST_PASSWORD_SUBJECT and FIRST_PASSWORD_BODY; everyone
+ *     else gets the reset wording. Same token, purpose reset, cap and trail (G-89, BK-63b).
  * 10  COMMIT. A commit that fails after a send leaves one dead link; the user asks again.
  *
  * **Never logged, never queued, never in the trail:** the token, the verifier, the link or the email. The SMTP socket
@@ -68,6 +71,25 @@ final readonly class PasswordResetRequestedHandler
 
     /** Who asked, in the trail (L-11): nobody signed in. A literal chosen here, never a message value (U-C1 H-2). */
     public const REQUESTED_BY = 'anonymous';
+
+    /** The reset mail's subject (moved from step 9, unchanged). */
+    public const RESET_SUBJECT = 'Reset your password';
+
+    /** G-89 / BK-63b (SEC + UX TO CONFIRM — placeholder): the subject a person with no password gets. Never says "reset". */
+    public const FIRST_PASSWORD_SUBJECT = 'Choose your password';
+
+    /**
+     * G-89 / BK-63b (SEC + UX TO CONFIRM — placeholder): the body a person with no password gets (password_mac IS NULL —
+     * the same rows User.has_password reports false). A template: {workspace} and {link}, filled at step 9 by strtr with
+     * an array, which is single-pass, so a value containing {link} is never replaced again. Never says "reset" outside
+     * the link (PasswordResetHandlerTest::theFirstPasswordMailSaysChooseNotReset). Its name and this class's FQCN are read
+     * by OwedAmendmentTripwireTest's g89PackageMissing (BK-63a): renaming either, or moving this class, moves that pin.
+     */
+    public const FIRST_PASSWORD_BODY =
+        "Someone asked for a link to your account in the workspace \"{workspace}\". Your account has no password yet.\n\n"
+        ."To choose your password, open this link. It works once, for 30 minutes:\n\n{link}\n\n"
+        ."Then sign in with the workspace name \"{workspace}\" and this email address. If you did not ask for this, ignore this "
+        ."message: nothing changes until the link is used.\n";
 
     public function __construct(
         private Connection $worker,
@@ -117,7 +139,7 @@ final readonly class PasswordResetRequestedHandler
         // --- 3 ------------------------------------------------------------
         try {
             $user = $this->worker->fetchAssociative(
-                'SELECT id, email, is_active, identity_mac FROM app_user WHERE email = ? AND deleted_at IS NULL',
+                'SELECT id, email, is_active, identity_mac, password_mac IS NULL AS uncredentialed FROM app_user WHERE email = ? AND deleted_at IS NULL',
                 [$message->email->value],
             );
         } catch (DriverException $e) {
@@ -215,11 +237,14 @@ final readonly class PasswordResetRequestedHandler
         }
         $token = rtrim(strtr(base64_encode(Uuid::fromString($tenantId)->toBinary().$selector.$verifier), '+/', '-_'), '=');
         $link = rtrim($this->publicUrl, '/').'/reset-password#token='.$token;
+        $firstPassword = true === (bool) $user['uncredentialed'];
         $email = (new Email())
             ->from(new Address($this->from))
             ->to(new Address($storedEmail))
-            ->subject('Reset your password')
-            ->text(self::body($message->workspace->value, $link));
+            ->subject($firstPassword ? self::FIRST_PASSWORD_SUBJECT : self::RESET_SUBJECT)
+            ->text($firstPassword
+                ? strtr(self::FIRST_PASSWORD_BODY, ['{workspace}' => $message->workspace->value, '{link}' => $link])
+                : self::body($message->workspace->value, $link));
 
         try {
             $this->mailer->send($email);

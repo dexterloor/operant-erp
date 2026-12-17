@@ -4686,14 +4686,15 @@ describe('architecture — G-89: no Add person, CreateUser call or users-collect
     expect(g89MirrorMissing(['x'], ARM, USE.replace('self::FIRST_PASSWORD_BODY', 'self::OTHER')), 'Planted control: a handler that no longer uses the body.').toEqual([G89_BODY_MISSING]);
   });
 
-  it('the twin mirror, real tree (final RED M-1 fix 4): a forced pin reads both backend files and finds BK-63b absent today', () => {
+  it('the twin mirror, real tree (final RED M-1 fix 4): a forced pin reads both backend files and finds BK-63b present (merged back from main)', () => {
     expect(existsSync(path.join(ROOT, G89_HANDLER_FILE)), `Positive control: ${G89_HANDLER_FILE} moved, so the mirror would read nothing. Re-derive the path.`).toBe(true);
     const { tripwire, handler } = g89MirrorSources();
     expect(handler, 'Positive control: the handler file no longer declares the class the mirror means.').toContain('class PasswordResetRequestedHandler');
     expect(tripwire, 'Positive control: the tripwire file no longer holds the backend G-89 arm.').toContain(G89_BACKEND_METHOD);
-    // Holds while BK-63b is absent. The merge-back commit that carries 63b moves this to [] deliberately, and records the
-    // frontend side of hand check 6 (read the mail and the check).
-    expect(g89MirrorMissing(['x'], tripwire, handler)).toEqual([G89_ARM_MISSING, G89_BODY_MISSING]);
+    // BK-63b is in main (29f04f6) and merged back, so a forced pin owes nothing. Until that merge-back this read
+    // [G89_ARM_MISSING, G89_BODY_MISSING]; the merge-back commit moved it deliberately (frontend side of hand check 6).
+    // It stays non-vacuous through the planted controls above, which still name each missing artefact.
+    expect(g89MirrorMissing(['x'], tripwire, handler)).toEqual([]);
   });
 
   it('the consequent, then the pin: the real tree holds no G-89 trigger line beyond G89_PIN', () => {
