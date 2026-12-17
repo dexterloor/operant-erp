@@ -119,6 +119,7 @@ export const JONAS: User = {
   archived_at: null,
   roles: [roleRef('buyer')],
   margin_exposure: false,
+  has_password: true,
 };
 /** F-7 step 5: after an owner confirms finance, Jonas's served `margin_exposure` is true (buyer cost + finance sale). */
 export const JONAS_AFTER_CONFIRM: User = { ...JONAS, roles: [roleRef('buyer'), roleRef('finance')], margin_exposure: true };
@@ -131,6 +132,7 @@ export const HELD_PAIR_PERSON: User = {
   archived_at: null,
   roles: [roleRef('finance'), roleRef('sales_rep')],
   margin_exposure: false,
+  has_password: true,
 };
 /** The viewer's own page (an admin). */
 export const SELF_ADMIN: User = {
@@ -141,6 +143,7 @@ export const SELF_ADMIN: User = {
   archived_at: null,
   roles: [roleRef('admin')],
   margin_exposure: false,
+  has_password: true,
 };
 export const INACTIVE_PERSON: User = { ...JONAS, id: '00000000-0000-4000-8000-000000000012', display_name: 'Sample Inactive', is_active: false };
 export const DELETED_PERSON: User = { ...JONAS, id: '00000000-0000-4000-8000-000000000013', display_name: 'Sample Gone', archived_at: '2026-10-22T06:05:00Z', roles: [] };

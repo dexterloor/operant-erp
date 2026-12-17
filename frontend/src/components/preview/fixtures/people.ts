@@ -22,6 +22,7 @@ export const PERSON_SELF: User = {
   archived_at: null,
   roles: [{ id: '10000000-0000-4000-8000-000000000002', name: 'admin' }],
   margin_exposure: false,
+  has_password: true,
 };
 
 export const PERSON_ACTIVE: User = {
@@ -32,6 +33,7 @@ export const PERSON_ACTIVE: User = {
   archived_at: null,
   roles: [{ id: '10000000-0000-4000-8000-000000000006', name: 'sales_rep' }],
   margin_exposure: false,
+  has_password: true,
 };
 
 /** Deleted while active: Restore's "will be able to sign in" body. Delete took every role away (§2.1 E1). */
@@ -43,6 +45,7 @@ export const PERSON_DELETED_ACTIVE: User = {
   archived_at: '2026-10-22T06:05:00Z',
   roles: [],
   margin_exposure: false,
+  has_password: true,
 };
 
 /** Deleted while switched off: Restore's "will come back switched off" body (§2.1 E8). */
@@ -54,6 +57,7 @@ export const PERSON_DELETED_SWITCHED_OFF: User = {
   archived_at: '2026-10-09T01:30:00Z',
   roles: [],
   margin_exposure: false,
+  has_password: true,
 };
 
 const refused = (rule: string, message: string): Refused => ({ kind: 'refused', rule, message });

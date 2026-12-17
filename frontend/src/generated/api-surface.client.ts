@@ -1304,7 +1304,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SupplierProduct.CreateSupplierProductInput': ['inventory_item_id', 'lead_time_days', 'minimum_order_quantity', 'supplier_sku', 'unit_cost'],
   'SupplierProduct.UpdateSupplierProductInput.jsonMergePatch': ['lead_time_days', 'minimum_order_quantity', 'supplier_sku', 'unit_cost'],
   SupplierReference: ['id', 'name'],
-  User: ['archived_at', 'display_name', 'email', 'id', 'is_active', 'margin_exposure', 'roles'],
+  User: ['archived_at', 'display_name', 'email', 'has_password', 'id', 'is_active', 'margin_exposure', 'roles'],
   'User.UpdateUserInput.jsonMergePatch': ['display_name', 'is_active'],
   'User.roles[]': ['id', 'name'],
   UserDisplayReference: ['display_name', 'id'],

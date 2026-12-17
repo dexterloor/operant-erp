@@ -11,7 +11,7 @@ import type { RenamePersonResult } from '@/lib/people/results';
 // Edit person, rename only: edit-person-rename-design.md T-1 as corrected by edit-person-rename-red.md (L-1 the name is
 // sent as typed; M-2/M-3 final strings; L-3 the WarehouseForm props). Copy is asserted as literal text, word for word.
 
-const ADA: User = { id: 'p-1', email: 'ada@example.test', display_name: 'Ada Lovelace', is_active: true, archived_at: null, roles: [], margin_exposure: false };
+const ADA: User = { id: 'p-1', email: 'ada@example.test', display_name: 'Ada Lovelace', is_active: true, archived_at: null, roles: [], margin_exposure: false, has_password: true };
 const EDIT_LABEL = 'Rename people and switch their accounts off and on (switching off takes away all their roles)';
 
 type Answer = RenamePersonResult | (() => Promise<RenamePersonResult>) | 'throw';

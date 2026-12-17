@@ -154,6 +154,7 @@ export const user = (over: Partial<User> = {}): User => ({
   archived_at: null,
   roles: [],
   margin_exposure: false,
+  has_password: true,
   ...over,
 });
 

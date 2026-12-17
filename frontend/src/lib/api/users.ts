@@ -30,6 +30,12 @@ export interface User {
   roles: RoleReference[];
   /** PC-12 clause 3's union warning over `roles[]`: a warning, never a refusal. */
   margin_exposure: boolean;
+  /**
+   * G-89 (c), BK-63a: whether a password is on file for this person. Read-only. A screen may say a person "hasn't got a
+   * password yet" only where this is `false` (strictly); `true` claims nothing about signing in (SQL can clear or forge
+   * the seal, G-12; a seal under a retired key reads true, G-75).
+   */
+  has_password: boolean;
 }
 
 /**
