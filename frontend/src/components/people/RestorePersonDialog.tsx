@@ -8,8 +8,9 @@ import { Dialog } from '@/components/ui/Dialog';
 import type { PersonDialogProps } from './DeletePersonDialog';
 
 /**
- * §2.3 "Restore {name}?" — ONE body, chosen by the served `is_active` of the deleted person (R1, RED M-3: never both).
- * Initial focus is Cancel (R4-4 L-6: it lets someone sign in again); refusals render inside (4b-4).
+ * §2.3 "Restore {name}?" — one branch, chosen by the served `is_active` of the deleted person (R1, RED M-3: never both):
+ * active renders `bodyActive` then `bodyNoPassword`; switched off renders `bodySwitchedOff` alone.
+ * Initial focus is Cancel (R4-4 L-6: it lets someone sign in); refusals render inside (4b-4).
  */
 export function RestorePersonDialog({ open, onOpenChange, name, isActive, busy, notice, onConfirm, fallbackFocusRef }: PersonDialogProps & { isActive: boolean }) {
   const cancel = useRef<HTMLButtonElement>(null);
@@ -19,7 +20,16 @@ export function RestorePersonDialog({ open, onOpenChange, name, isActive, busy, 
       open={open}
       onOpenChange={onOpenChange}
       title={RESTORE_PERSON.title(name)}
-      description={<p>{isActive ? RESTORE_PERSON.bodyActive(name) : RESTORE_PERSON.bodySwitchedOff(name)}</p>}
+      description={
+        isActive ? (
+          <>
+            <p>{RESTORE_PERSON.bodyActive(name)}</p>
+            <p>{RESTORE_PERSON.bodyNoPassword}</p>
+          </>
+        ) : (
+          <p>{RESTORE_PERSON.bodySwitchedOff(name)}</p>
+        )
+      }
       initialFocusRef={cancel}
       busy={busy}
       fallbackFocusRef={fallbackFocusRef}

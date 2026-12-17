@@ -34,6 +34,8 @@ const HANDLER_OWNED = ['ChangePassword'];
  */
 const MIRRORED = {
   User: ['User'],
+  // People, Edit person (rename only): the person editor's merge-patch body; only `display_name` is ever sent.
+  'User.UpdateUserInput.jsonMergePatch': ['User.UpdateUserInput.jsonMergePatch'],
   RoleReference: ['RoleReference'],
   'User.roles[]': ['User', 'properties', 'roles', 'items'],
   Role: ['Role'],

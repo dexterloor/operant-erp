@@ -27,7 +27,7 @@ export interface PersonDialogProps {
 }
 
 /**
- * §2.2 "Delete {name}?" — both body paragraphs describe the dialog (R4-4 L-6); initial focus is Cancel (danger dialog);
+ * §2.2 "Delete {name}?" — all three body paragraphs describe the dialog (R4-4 L-6); initial focus is Cancel (danger dialog);
  * a refusal renders inside, its heading takes focus and the dialog stays open (4b-4); it closes only on success or
  * Cancel/Esc (none while busy), which the caller decides through `open`.
  */
@@ -44,6 +44,7 @@ export function DeletePersonDialog({ open, onOpenChange, name, busy, notice, onC
         <>
           <p>{DELETE_PERSON.body1(name)}</p>
           <p>{DELETE_PERSON.body2}</p>
+          <p>{DELETE_PERSON.body3}</p>
         </>
       }
       initialFocusRef={cancel}

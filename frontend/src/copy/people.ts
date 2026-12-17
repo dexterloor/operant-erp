@@ -1,5 +1,8 @@
 // Copy for deleting and restoring a person, word for word from docs/design/ux-copy-frontend.md §2.2–§2.3 (UX FINAL,
-// R1 M-3) and R4-1's person strings. Templates are functions; components never concatenate. A server refusal sentence
+// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1) and
+// R4-1's person strings. Templates are functions; components never concatenate. The "Forgot your password?" label is
+// typed here as a literal (a copy module may import only from lib/api/*); PersonLifecycle.test.tsx ties it to
+// FORGOT_LINK.label. A server refusal sentence
 // is NEVER stored here (ST-3, review L-6): the dialogs render the result's `message` as the server sends it.
 // Interrupted, forbidden and no-message texts: docs/design/b4-owed-copy.md Revision 2 (FINAL) > Revision 1 (R1-1, R1-3,
 // R1-5, R1-7). O-1 (R1-10) changes none of the strings used here ("Deleted", "Deleted on", "This person was deleted on
@@ -14,7 +17,9 @@ export const DELETE_PERSON = {
   body1: (name: string) =>
     `${name} will be signed out everywhere and won't be able to sign in. Every role they have will be taken away, and any role proposals for them or made by them will end.`,
   body2:
-    "They'll move to the archived people. If you restore them later, they'll sign in with their old password but get no roles back: someone will have to give them their roles again.",
+    "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.",
+  /** A third paragraph (person-dialog-copy-fix-red.md M-1): true whether or not the person has a password yet. */
+  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`,
   confirm: 'Delete person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was deleted. They're now in the archived people.`,
@@ -25,12 +30,17 @@ export const DELETE_PERSON = {
   afterRestored: (name: string) => `${name} was deleted, and has since been restored.`,
 } as const;
 
-/** §2.3 Restore. Exactly one body is rendered, chosen by the served `is_active` (R1, RED M-3). */
+/**
+ * §2.3 Restore. One branch, chosen by the served `is_active` (R1, RED M-3), never both: `bodyActive` + `bodyNoPassword`
+ * when true, `bodySwitchedOff` alone when false.
+ */
 export const RESTORE_PERSON = {
   action: 'Restore person',
   title: (name: string) => `Restore ${name}?`,
   bodyActive: (name: string) =>
-    `${name} will be able to sign in again, with their old password. No roles come back, so they won't be able to do anything until someone gives them a role.`,
+    `${name} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`,
+  /** Rendered only with `bodyActive` (person-dialog-copy-fix-red.md M-1). */
+  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
   bodySwitchedOff: (name: string) =>
     `${name}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`,
   confirm: 'Restore person',
@@ -115,4 +125,29 @@ export const USERS_LIST = {
 /** NEW (ux-copy-b3b.md C5-2, RED M-4, unified): the person page's read failed after first paint, incl. after a delete. */
 export const PERSON_PAGE = {
   rereadFailed: "We couldn't load this person's details again, so what's shown may be out of date.",
+} as const;
+
+/**
+ * Edit person, rename only (edit-person-rename-design.md §3 as corrected by edit-person-rename-red.md M-2, M-3, L-4).
+ * UX TO CONFIRM: every string here (`hint*` also PO, G-66). No string here says "renamed"; `saved`, `savedOwn` and
+ * `unchanged` are said only after a 200, built from the answer, never from what was typed. The forbidden sentence reuses
+ * `PERSON_FORBIDDEN.before`/`.after` around the `app_user.edit` label from `copy/permissionLabels.ts` (red L-4).
+ */
+export const PERSON_NAME = {
+  /** Field label (reuses the People list's column name). The form has no heading of its own: it sits under the page's <h1>. */
+  label: USERS_LIST.name,
+  /** G-66, said before the save (red M-2: documents only — History keeps the name written at the time). */
+  hintOther: 'Older documents that name this person will show the new name too.',
+  hintOwn: 'Older documents that name you will show your new name too.',
+  /** The one client check: empty once spaces at either end are taken off. */
+  empty: 'Enter a name.',
+  save: 'Save name',
+  saveNothing: 'Nothing to save.',
+  saved: (before: string, after: string) => `${before} is now called ${after}.`,
+  savedOwn: (after: string) => `Your name is now ${after}.`,
+  /** A 200 whose served name is the one shown before (the server trimmed what was typed down to it). */
+  unchanged: (after: string) => `The name is still ${after}. Nothing was changed.`,
+  /** Lost connection, timeout or 5xx after the PATCH was sent (red M-3: resending the same name is harmless). */
+  interrupted: (before: string) => `We can't tell whether ${before} was renamed. Press Save name to try again.`,
+  interruptedOwn: "We can't tell whether your name was changed. Press Save name to try again.",
 } as const;

@@ -1,20 +1,35 @@
-import type { User } from '../api/users';
+import { PERSON_SAVE_REFUSAL, type UpdateUserInput, type User } from '../api/users';
 import type { ApiCaller, ApiResult } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf } from '../bff/reads';
+import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { loadPerson } from './load';
-import type { DeletePersonAction, PersonActionFailure, RestorePersonAction } from './results';
+import type { DeletePersonAction, PersonActionFailure, PersonNameField, RenamePersonAction, RestorePersonAction } from './results';
 
 // Delete / Restore person over the BFF (b3b-design.md §9.1; replaces `unwired.ts` on the person page). One 30 s deadline
 // per action covers the request AND its re-read (§6.2 rule R-2 item 2). Caller contract (lib/people/results.ts): resolve
 // only after the person prop has been replaced with the answer or the re-read, when there is one, so the page's branch on
 // `archived_at` shows what it says when the dialog closes (still live when the person was restored in between, FE-R8).
+//
+// Edit person (rename only; edit-person-rename-red.md H-1, M-4, L-1): `renamePerson(name)` sends `{display_name}` and
+// nothing else — the body is built here, in one place, from the name as typed (the server's trim is the one rule). Its
+// 200 is the person, committed with no second read, as Restore's. The one rule compared is the archived rule
+// (`PERSON_SAVE_REFUSAL.archived`): the person is read again under the same deadline and committed, so the page turns to
+// the deleted person. Two saves race last-write-wins: `UpdateUser` takes no version (red L-2).
+
+/** The field a 422 can name for Edit person (`fieldErrorsFrom`'s field list). */
+const PERSON_NAME_FIELDS: readonly PersonNameField[] = ['display_name'];
 
 export interface PersonWiring {
   readonly caller: ApiCaller;
   readonly id: string;
-  /** Sets the person and resolves after the commit that shows it. */
-  readonly setPerson: (person: User) => Promise<void>;
+  /**
+   * Sets the person and resolves after the commit that shows it. `sentAsOf`, given only with a rename's own 200 body, is
+   * the stamp taken when that PATCH was sent: the page drops the body when it committed a deleted person after that.
+   */
+  readonly setPerson: (person: User, sentAsOf?: number) => Promise<void>;
+  /** The page's next stamp, taken when a rename is sent (absent: 0). */
+  readonly stamp?: () => number;
 }
 
 /** An ApiResult failure as a person-action failure. An expired key or a 429 cannot come from these two: server-error. */
@@ -34,7 +49,7 @@ export function personFailureOf(r: Exclude<ApiResult, { kind: 'ok' }>): PersonAc
 
 const isUser = (x: unknown): x is User => !!x && typeof x === 'object' && typeof (x as User).id === 'string' && Array.isArray((x as User).roles);
 
-export function personActions(w: PersonWiring): { deletePerson: DeletePersonAction; restorePerson: RestorePersonAction } {
+export function personActions(w: PersonWiring): { deletePerson: DeletePersonAction; restorePerson: RestorePersonAction; renamePerson: RenamePersonAction } {
   const deletePerson: DeletePersonAction = async () => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.personAction);
     try {
@@ -70,5 +85,32 @@ export function personActions(w: PersonWiring): { deletePerson: DeletePersonActi
     }
   };
 
-  return { deletePerson, restorePerson };
+  const renamePerson: RenamePersonAction = async (name) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.personAction);
+    try {
+      const sent = w.stamp?.() ?? 0;
+      const r = await w.caller.call('UpdateUser', { id: w.id }, { display_name: name } satisfies UpdateUserInput, { signal: deadline.signal });
+      if (r.kind !== 'ok') {
+        if (r.kind !== 'refused') return personFailureOf(r);
+        // A 422 carries `violations`; one whose `errors[]` held no well-formed entry is shown at form level as sent.
+        if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, PERSON_NAME_FIELDS) };
+        if (r.rule === PERSON_SAVE_REFUSAL.archived) {
+          const again = await loadPerson(readOf(w.caller), w.id, deadline.signal);
+          if (again.kind === 'ok' && again.person.archived_at !== null) {
+            await w.setPerson(again.person);
+            return { kind: 'refused-archived', message: r.message };
+          }
+        }
+        return r;
+      }
+      if (!isUser(r.body)) return { kind: 'server-error' };
+      // The 200 is the renamed person (GetUser's User, read under the lock): no second read (red H-1).
+      await w.setPerson(r.body, sent);
+      return { kind: 'saved', person: r.body, sentAsOf: sent };
+    } finally {
+      deadline.cancel();
+    }
+  };
+
+  return { deletePerson, restorePerson, renamePerson };
 }

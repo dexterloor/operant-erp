@@ -20,10 +20,11 @@ export interface ActorReference {
 }
 
 /**
- * `GetPurchaseOrder` / `ListPurchaseOrders` item. `status` is a plain string (no enum is served; five values from the
- * CHECK, labelled from `copy/purchasing.ts` with the raw value as fallback). `total_amount` is a decimal string (scale 4),
- * never a number (QR-1; rendered by `lib/format/money.ts`). `ordered_at` is null until approved, and on an order
- * cancelled as a draft; `expected_at` is the buyer's one date for the order, or null.
+ * `GetPurchaseOrder` / `ListPurchaseOrders` item. `status` is served as an enum of five values (BK-37, `3e335ce`), typed
+ * here as a string and labelled from `copy/purchasing.ts`, whose keys the C-1 test holds equal to the served enum; a value
+ * the server adds later renders as served. `total_amount` is a decimal string (scale 4), never a number (QR-1; rendered
+ * by `lib/format/money.ts`). `ordered_at` is null until approved, and on an order cancelled as a draft; `expected_at` is
+ * the buyer's one date for the order, or null.
  */
 export interface PurchaseOrder {
   id: string;

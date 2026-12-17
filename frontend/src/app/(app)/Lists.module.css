@@ -22,3 +22,5 @@
 .pager { display: flex; gap: var(--space-2, 8px); }
 .emptyBody { margin: 0; }
 .footer { margin: 0; color: var(--fg-muted); }
+/* A line under a record page's <h1>, inside its .header (the person's email, edit-person-rename-ux-confirm.md L-3): its own row. */
+.subtitle { flex-basis: 100%; margin: 0; color: var(--fg-muted); overflow-wrap: anywhere; }

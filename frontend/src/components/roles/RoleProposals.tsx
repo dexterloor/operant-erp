@@ -47,6 +47,12 @@ export interface RoleProposalsProps {
    * commit signal. Never after a refusal, a failure, a failed re-read or a re-read the page took over.
    */
   onProposalChanged?: () => void;
+  /**
+   * The id of an element on the page that names whose proposals these are (the person page passes its email line,
+   * edit-person-rename-ux-confirm.md L-5): each Confirm, Reject and Withdraw is described by the role's name and then it,
+   * so a screen reader hears whose role it is. Without it, the role's name alone.
+   */
+  subjectDescriptionId?: string;
 }
 
 interface Notice {
@@ -93,7 +99,7 @@ function noticeFor(act: Act, result: Exclude<ActResult, { kind: 'confirmed' | 'r
  * viewer); the server refuses a non-proposer after the click. The outermost element is always rendered, so its banner
  * shows even when the group has no rows; the group itself is not rendered without rows (R4-1).
  */
-export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged }: RoleProposalsProps) {
+export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged, subjectDescriptionId }: RoleProposalsProps) {
   const headingId = useId();
   const [busy, setBusy] = useState<{ id: string; act: Act } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -197,7 +203,7 @@ export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef
                 <Button
                   variant={variant}
                   size="sm"
-                  aria-describedby={nameId}
+                  aria-describedby={subjectDescriptionId ? `${nameId} ${subjectDescriptionId}` : nameId}
                   loading={busy?.id === p.id && busy.act === act}
                   onClick={() => void run(act, p)}
                 >

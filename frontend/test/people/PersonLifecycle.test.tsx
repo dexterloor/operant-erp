@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { FORGOT_LINK } from '@/copy/password';
+import { DELETE_PERSON, RESTORE_PERSON } from '@/copy/people';
 import type { User } from '@/lib/api/users';
 import type { DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
 import {
@@ -79,9 +81,13 @@ function Harness({ initial, canDelete = true, canAssign = true, onGiveRole = () 
 const DELETE_BODY_1 =
   'Sample Person will be signed out everywhere and won\'t be able to sign in. Every role they have will be taken away, and any role proposals for them or made by them will end.';
 const DELETE_BODY_2 =
-  "They'll move to the archived people. If you restore them later, they'll sign in with their old password but get no roles back: someone will have to give them their roles again.";
+  "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.";
+const DELETE_BODY_3 =
+  `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`;
 const RESTORE_ACTIVE = (n: string) =>
-  `${n} will be able to sign in again, with their old password. No roles come back, so they won't be able to do anything until someone gives them a role.`;
+  `${n} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`;
+const RESTORE_NO_PASSWORD =
+  `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`;
 const RESTORE_OFF = (n: string) => `${n}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`;
 
 const status = () => screen.getByRole('status');
@@ -122,10 +128,10 @@ describe('§2.2 Delete — rendering', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('the dialog: title, both body paragraphs as its description, Delete person (danger) · Cancel; initial focus Cancel', async () => {
+  it('the dialog: title, all three body paragraphs as its description, Delete person (danger) · Cancel; initial focus Cancel', async () => {
     render(<Harness initial={PERSON_ACTIVE} />);
     const { dialog } = await openDelete();
-    expect(dialog).toHaveAccessibleDescription(`${DELETE_BODY_1} ${DELETE_BODY_2}`);
+    expect(dialog).toHaveAccessibleDescription(`${DELETE_BODY_1} ${DELETE_BODY_2} ${DELETE_BODY_3}`);
     const buttons = within(dialog).getAllByRole('button').map((b) => b.textContent);
     expect(buttons).toEqual(['Cancel', 'Delete person']);
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus());
@@ -208,10 +214,10 @@ describe('§2.3 Restore — rendering', () => {
     expect(screen.queryByRole('button', { name: 'Restore person' })).toBeNull();
   });
 
-  it('served is_active true: the "sign in again" body only', async () => {
+  it('served is_active true: the "sign in" body and the no-password paragraph, never the switched-off body', async () => {
     render(<Harness initial={PERSON_DELETED_ACTIVE} />);
     const { dialog } = await openRestore('Sample Deleted');
-    expect(dialog).toHaveAccessibleDescription(RESTORE_ACTIVE('Sample Deleted'));
+    expect(dialog).toHaveAccessibleDescription(`${RESTORE_ACTIVE('Sample Deleted')} ${RESTORE_NO_PASSWORD}`);
     expect(within(dialog).queryByText(RESTORE_OFF('Sample Deleted'))).toBeNull();
     expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Restore person']);
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus());
@@ -222,6 +228,21 @@ describe('§2.3 Restore — rendering', () => {
     const { dialog } = await openRestore('Sample Switched Off');
     expect(dialog).toHaveAccessibleDescription(RESTORE_OFF('Sample Switched Off'));
     expect(within(dialog).queryByText(RESTORE_ACTIVE('Sample Switched Off'))).toBeNull();
+    expect(within(dialog).queryByText(RESTORE_NO_PASSWORD)).toBeNull();
+  });
+});
+
+describe('§2.2–§2.3 copy guards (person-dialog-copy-fix-red.md H-1, L-2)', () => {
+  it('the typed "Forgot your password?" label matches the sign-in link\'s label', () => {
+    // copy/people.ts may not import copy/password.ts (copy imports only lib/api/*), so the label is typed there; this ties the copies.
+    expect(DELETE_PERSON.body3).toContain(`"${FORGOT_LINK.label}"`);
+    expect(RESTORE_PERSON.bodyNoPassword).toContain(`"${FORGOT_LINK.label}"`);
+  });
+
+  it('no person copy says "old password"', () => {
+    // Read as source text, so template functions are covered too. Limit: it guards src/copy/people.ts only.
+    const source = readFileSync(path.resolve(__dirname, '../../src/copy/people.ts'), 'utf8');
+    expect(source).not.toMatch(/old password/i);
   });
 });
 
