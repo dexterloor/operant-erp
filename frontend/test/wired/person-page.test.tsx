@@ -313,6 +313,29 @@ describe('/admin/users/[id] — wired', () => {
   });
 });
 
+// person-switch-design.md Revision 1 C1-1 (SD-1): the chip follows the served person and needs no role gate.
+describe('/admin/users/[id] — T1-1: the Switched off chip', () => {
+  const header = () => screen.getByRole('heading', { level: 1 }).closest('header')!;
+
+  it('a live, switched-off person shows Switched off beside the name, to a viewer with no gate at all', () => {
+    show({ person: user({ is_active: false }), canDelete: false });
+    expect(within(header()).getByText('Switched off')).toBeInTheDocument();
+    expect(within(header()).queryByText('Deleted')).toBeNull();
+  });
+
+  it('a deleted person who was switched off shows Deleted only', () => {
+    show({ person: user({ is_active: false, archived_at: '2026-10-28T10:00:00Z' }) });
+    expect(within(header()).getByText('Deleted')).toBeInTheDocument();
+    expect(screen.queryByText('Switched off')).toBeNull();
+  });
+
+  it('a live person who is on shows neither', () => {
+    show();
+    expect(screen.queryByText('Switched off')).toBeNull();
+    expect(screen.queryByText('Deleted')).toBeNull();
+  });
+});
+
 // Edit person, rename only (edit-person-rename-design.md T-3/T-4 as corrected by edit-person-rename-red.md H-1, M-4, L-3)
 // and the email under the name (g66-rename-sec-rating-red.md H-1 + M-1).
 describe('/admin/users/[id] — Edit person (rename only) and the email under the name', () => {
