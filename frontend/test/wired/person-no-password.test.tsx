@@ -48,7 +48,7 @@ describe('T-B1 — the no-password notice on the person page', () => {
     expect(w.getByText("Ada Lovelace hasn't got a password yet")).toBeInTheDocument();
     expect(w.getByText(/^So they can't sign in yet\./)).toHaveTextContent(STOP);
     expect(w.getByText(`the sign-in address: ${ADDRESS}`)).toBeInTheDocument();
-    expect(w.getByText(`the workspace name: ${WORKSPACE}`)).toBeInTheDocument();
+    expect(w.getByText(`the workspace sign-in name: ${WORKSPACE}`)).toBeInTheDocument();
     expect(w.getByText('their email: ada@example.test')).toBeInTheDocument();
     expect(w.getByText(/^Once their account is switched on/)).toHaveTextContent('Each link works for 30 minutes, and we send at most three links to one person in 24 hours.');
     // Plain text, never a link.
@@ -144,7 +144,7 @@ describe('T-B1 — the no-password notice on the person page', () => {
     expect(n!.textContent).not.toMatch(/If they haven't used it/);
     expect(n!.textContent).not.toContain(STOP);
     expect(w.getByText(`the sign-in address: ${ADDRESS}`)).toBeInTheDocument();
-    expect(w.getByText(`the workspace name: ${WORKSPACE}`)).toBeInTheDocument();
+    expect(w.getByText(`the workspace sign-in name: ${WORKSPACE}`)).toBeInTheDocument();
     expect(w.getByText('their email: ada@example.test')).toBeInTheDocument();
     expect(w.getByText(/^Once their account is switched on/)).toHaveTextContent('Each link works for 30 minutes, and we send at most three links to one person in 24 hours.');
     expect(lifetimeWithoutStop()).toEqual([]);

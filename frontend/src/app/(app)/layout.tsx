@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react';
 import { clientSessionView } from '@/lib/bff/server/session';
+import { viewerMay } from '@/lib/bff/surface';
 import { AppShell } from './AppShell';
 import { BffProvider } from './BffProvider';
 import { currentViewer, sessionEndedPath, sessionHasEnded } from './currentViewer';
 import { SessionEndedReturn } from './SessionEndedReturn';
+import { workspaceDisplayName } from './workspaceSettings';
 
 // The authenticated frame (b3b-design.md §3 rule R-TK, M-11): cookie → session → GetCurrentUser → frame. Client
-// components receive only clientSessionView(session) = {sid, tz}, the served viewer, and the typed workspace name the top
-// bar shows (D14; the one named exception, deviation D-9). Rendered per request.
+// components receive only clientSessionView(session) = {sid, tz}, the served viewer, the typed workspace sign-in name (the
+// one named exception, deviation D-9) and, for people who can view settings, the workspace's display name, which the top bar
+// then shows instead (D14). Rendered per request.
+//
+// The display name is optional. It is asked for only with the permission, and never waited for longer than `LABEL_WAIT_MS`;
+// any failure, an ended session included, shows the sign-in name, and the page reports its own failures.
 //
 // An ended session renders NO frame and no BffProvider: the session never reaches a client component. The layout cannot
 // know the page it wraps (Next layouts get no pathname), so it lets the page answer: every (app) page awaits
@@ -27,8 +33,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     );
   }
   const { session, viewer } = await currentViewer(sessionEndedPath('/'));
+  const displayName = viewerMay('GetSettings', viewer.permissionCodes) ? await workspaceDisplayName(session) : null;
   return (
-    <AppShell viewer={viewer} workspaceSignInName={session.workspaceTyped}>
+    <AppShell viewer={viewer} workspaceSignInName={session.workspaceTyped} workspaceDisplayName={displayName}>
       <BffProvider session={clientSessionView(session)}>{children}</BffProvider>
     </AppShell>
   );

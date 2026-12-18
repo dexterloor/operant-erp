@@ -19,7 +19,7 @@ export const DELETE_PERSON = {
   body2:
     "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.",
   /** A third paragraph (person-dialog-copy-fix-red.md M-1): true whether or not the person has a password yet. */
-  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`,
+  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace sign-in name and their email.`,
   confirm: 'Delete person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was deleted. They're now in the archived people.`,
@@ -40,7 +40,7 @@ export const RESTORE_PERSON = {
   bodyActive: (name: string) =>
     `${name} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`,
   /** Rendered only with `bodyActive` (person-dialog-copy-fix-red.md M-1). */
-  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
+  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace sign-in name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
   bodySwitchedOff: (name: string) =>
     `${name}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`,
   confirm: 'Restore person',
@@ -111,7 +111,7 @@ export const SWITCH_PERSON = {
     body1: (name: string) =>
       `${name} will be signed out everywhere and won't be able to sign in. Any roles they have will be taken away, and any role proposals for them or made by them will end.`,
     body2: 'Their account can be switched on again later, but no roles come back: someone will have to give them their roles again.',
-    body3: `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace name and their email.`,
+    body3: `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace sign-in name and their email.`,
     after: (name: string) => `${name}'s account is switched off.`,
     interrupted: (name: string) => `We can't tell whether ${name}'s account was switched off. Press Switch off account to try again.`,
   },
@@ -221,7 +221,7 @@ export const NO_PASSWORD = {
   address: (address: string) => `the sign-in address: ${address}`,
   /** The first item when the sign-in address is not configured (R1-B1; final RED L-6: UX may name "you" as the admin). */
   addressUnknown: 'the web address you use to sign in',
-  workspace: (workspace: string) => `the workspace name: ${workspace}`,
+  workspace: (workspace: string) => `the workspace sign-in name: ${workspace}`,
   email: (email: string) => `their email: ${email}`,
   body2:
     'Once their account is switched on, they can use "Forgot your password?" on the sign-in page to choose a password. Each link works for 30 minutes, and we send at most three links to one person in 24 hours.',

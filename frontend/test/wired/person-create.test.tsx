@@ -458,7 +458,7 @@ describe('T-C11 — the chain: Add person → the new person page shows the arri
     const n = await addThenLand('http://localhost:3000/login');
     expect(n.getByText('their email: ann@example.test')).toBeInTheDocument();
     expect(n.queryByText(/ANN@example\.test/)).toBeNull();
-    expect(n.getByText('the workspace name: Acme Trading')).toBeInTheDocument();
+    expect(n.getByText('the workspace sign-in name: Acme Trading')).toBeInTheDocument();
     expect(n.getByText('the sign-in address: http://localhost:3000/login')).toBeInTheDocument();
     expect(n.getByText(/^So they can't sign in yet\./)).toHaveTextContent(`The link we send when someone is added works for 72 hours, ${STOP}`);
     const body2 = n.getByText(/^Once their account is switched on/);

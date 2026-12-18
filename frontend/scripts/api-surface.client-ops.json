@@ -50,6 +50,7 @@
   "GetRole",
   "GetSalesOrder",
   "GetSalesReturn",
+  "GetSettings",
   "GetStockMovement",
   "GetSupplier",
   "GetUser",

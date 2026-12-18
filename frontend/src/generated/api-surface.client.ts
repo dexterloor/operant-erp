@@ -533,6 +533,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_return.view'],
     },
   },
+  GetSettings: {
+    method: 'GET',
+    template: '/api/v1/settings',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['tenant_settings.view'],
+    },
+  },
   GetStockMovement: {
     method: 'GET',
     template: '/api/v1/stock-movements/{id}',
@@ -1304,6 +1314,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.lines[].storage_location': ['code', 'id'],
   'SalesReturn.recorded_by': ['display_name', 'id'],
   SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  Settings: ['default_currency_code', 'display_name', 'workspace'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],

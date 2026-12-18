@@ -189,6 +189,8 @@ const MIRRORED = {
   'PickQueueEntry.customer': ['PickQueueEntryCollection', 'properties', 'items', 'items', 'properties', 'customer'],
   // Overview O-1: the page's one number.
   ReorderSummary: ['ReorderSummary'],
+  // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
+  Settings: ['Settings'],
 };
 
 const BANNER =

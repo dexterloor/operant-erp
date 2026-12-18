@@ -105,11 +105,11 @@ const DELETE_BODY_1 =
 const DELETE_BODY_2 =
   "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.";
 const DELETE_BODY_3 =
-  `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`;
+  `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace sign-in name and their email.`;
 const RESTORE_ACTIVE = (n: string) =>
   `${n} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`;
 const RESTORE_NO_PASSWORD =
-  `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`;
+  `If they haven't got a password yet, their invitation no longer works. Tell them the workspace sign-in name and their email, and that they can use "Forgot your password?" on the sign-in page.`;
 const RESTORE_OFF = (n: string) => `${n}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`;
 
 const status = () => screen.getByRole('status');
@@ -492,7 +492,7 @@ describe('focus rules (R4-4 L-6, 4b-4, RED M-7)', () => {
 const SWITCH_OFF_BODY = [
   "Sample Person will be signed out everywhere and won't be able to sign in. Any roles they have will be taken away, and any role proposals for them or made by them will end.",
   'Their account can be switched on again later, but no roles come back: someone will have to give them their roles again.',
-  `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace name and their email.`,
+  `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace sign-in name and their email.`,
 ].join(' ');
 const EDIT_LABEL = 'Rename people and switch their accounts off and on (switching off takes away all their roles)';
 const OFF_NAME = PERSON_SWITCHED_OFF.display_name;

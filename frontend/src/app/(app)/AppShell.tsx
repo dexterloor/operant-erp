@@ -16,8 +16,9 @@ const reloadDocument = () => window.location.reload();
 
 /**
  * The authenticated frame's client half: the frame itself, the theme, Change password (its own page) and Sign out
- * (POST /bff/session/sign-out, then a full document load of the server's redirect, R2-4). It receives the served viewer
- * and the typed workspace name (for the D14 label) from the server layout, never the session itself.
+ * (POST /bff/session/sign-out, then a full document load of the server's redirect, R2-4). It receives the served viewer,
+ * the typed workspace sign-in name and, for people who can view settings, the workspace's display name (D14) from the server
+ * layout, never the session itself.
  *
  * A page that Back restores from the browser's back-forward cache (`pageshow` with `persisted`) is reloaded, so the
  * server checks the session again and the page never shows what an earlier sign-in left on screen (b3b-followup C-5c,
@@ -29,7 +30,7 @@ const reloadDocument = () => window.location.reload();
  * return-focus, which Radix runs on a timer when the menu unmounts — so it carries no live role (a surface that moves
  * focus takes none, R1-1; final-red M-3). Each failure bumps a counter, so a second identical one moves focus again.
  */
-export function AppShell({ viewer, workspaceSignInName, children, reload = reloadDocument }: { viewer: { displayName: string; email: string; permissionCodes: readonly string[] }; workspaceSignInName: string; children: ReactNode; reload?: () => void }) {
+export function AppShell({ viewer, workspaceSignInName, workspaceDisplayName, children, reload = reloadDocument }: { viewer: { displayName: string; email: string; permissionCodes: readonly string[] }; workspaceSignInName: string; workspaceDisplayName?: string | null; children: ReactNode; reload?: () => void }) {
   const pathname = usePathname();
   const [theme, setTheme] = useThemePreference();
   useEffect(() => {
@@ -63,7 +64,7 @@ export function AppShell({ viewer, workspaceSignInName, children, reload = reloa
       permissionCodes={viewer.permissionCodes}
       currentPath={pathname}
       user={{ displayName: viewer.displayName, email: viewer.email }}
-      workspace={{ displayName: null, signInName: workspaceSignInName }}
+      workspace={{ displayName: workspaceDisplayName ?? null, signInName: workspaceSignInName }}
       theme={theme}
       onThemeChange={setTheme}
       onChangePassword={() => assignLocation('/account/password')}

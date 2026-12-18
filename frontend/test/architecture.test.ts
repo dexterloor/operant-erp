@@ -227,6 +227,8 @@ const LITERAL_SCAN_DIRS = [
   'src/lib/sales',
   // Overview O-1: the page's one read.
   'src/lib/overview',
+  // Workspace settings: the family's logic.
+  'src/lib/settings',
   'src/components/sales',
   'src/components/roles',
   'src/components/permissions',
@@ -449,7 +451,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-3c-1 added: lib/bff/tabStore.ts and lib/stock/pendingMoves.ts (Move's per-tab pending moves; no screen yet).
   // Add person commit B added: lib/bff/server/publicOrigin.ts (the public origin and the sign-in address).
   // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
-  'src/lib': 104,
+  // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
+  'src/lib': 106,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -499,7 +502,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
-  'src/lib/api': 14,
+  // Workspace settings added: lib/api/settings.ts.
+  'src/lib/api': 15,
   'src/lib/roles': 11,
   'src/lib/permissions': 5,
   'src/lib/bulk': 3,
@@ -544,6 +548,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/sales': 9,
   // Overview O-1: load.ts.
   'src/lib/overview': 1,
+  // Workspace settings: load.ts.
+  'src/lib/settings': 1,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -673,7 +679,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
   // Add person commit C added: app/(app)/admin/users/new/{page,NewPersonPage}.tsx (the Add person page).
   // Overview O-1 added: app/(app)/overview/{page,OverviewView,OverviewStates}.tsx (Overview.module.css is not counted).
-  'src/app': 171, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Workspace settings, the top bar's name, added: app/(app)/workspaceSettings.ts (the one settings read per request).
+  'src/app': 172, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1507,6 +1514,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/sales',
   // Overview O-1: the page's one read.
   'src/lib/overview',
+  // Workspace settings: the family's logic.
+  'src/lib/settings',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',
@@ -7673,6 +7682,95 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
       'src/app/(app)/overview/OverviewView.tsx',
       'src/app/(app)/overview/page.tsx',
       'src/lib/api/overview.ts',
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Workspace settings T-16 (R21-1, in R11-1's and R20-1's shape; settings-final-red.md L-4): Settings is its own family. The
+// domain is the route folder, `src/lib/settings/**` and `src/lib/api/settings.ts`. One module at the (app) root reaches it,
+// `workspaceSettings.ts`, which holds the request's one read and the frame's time limit; only the layout and the settings page
+// import that module, and nothing else goes around it to `src/lib/settings/`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const SETTINGS_ROUTE_DIR = 'src/app/(app)/admin/settings';
+const SETTINGS_LIB_DIR = 'src/lib/settings';
+const SETTINGS_API_FILE = 'src/lib/api/settings.ts';
+/** The one root module that reaches the family, and the only files that may import it. */
+const WORKSPACE_SETTINGS = 'src/app/(app)/workspaceSettings';
+const WORKSPACE_SETTINGS_IMPORTERS: readonly string[] = ['src/app/(app)/admin/settings/page.tsx', 'src/app/(app)/layout.tsx'];
+/** What a settings file may import under `src/components/` and `src/lib/` (R21-1). A new one is a deliberate edit. */
+const SETTINGS_MAY_IMPORT = {
+  components: ['ui', 'states'],
+  lib: ['settings', 'bff', 'forms', 'results'],
+  libApi: ['settings'],
+} as const;
+const isSettingsFile = (f: string) => under(f, SETTINGS_ROUTE_DIR) || under(f, SETTINGS_LIB_DIR) || f === SETTINGS_API_FILE;
+const workspaceSettingsImporters = (files: readonly SourceFile[]) => files.filter((sf) => specifiersOf(sf).some((s) => moduleOf(sf.file, s) === WORKSPACE_SETTINGS)).map((sf) => sf.file);
+
+/** R21-1's check: the family's own imports; who imports `workspaceSettings`; who else reaches `src/lib/settings/`. */
+function settingsFamilyViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    for (const spec of specifiersOf(sf)) {
+      const target = moduleOf(sf.file, spec).replace(/\.css$/, '');
+      if (target === WORKSPACE_SETTINGS && !WORKSPACE_SETTINGS_IMPORTERS.includes(sf.file)) {
+        out.push({ file: sf.file, detail: `only the layout and the settings page import workspaceSettings (R21-1): '${spec}'` });
+      }
+      if (!isSettingsFile(sf.file)) {
+        if (under(target, SETTINGS_LIB_DIR) && sf.file !== `${WORKSPACE_SETTINGS}.ts`) out.push({ file: sf.file, detail: `outside the settings family only workspaceSettings.ts imports lib/settings (R21-1): '${spec}'` });
+        continue;
+      }
+      if (sf.file === SETTINGS_API_FILE) {
+        out.push({ file: sf.file, detail: `lib/api/settings.ts imports nothing (C-1 mirrored): '${spec}'` });
+        continue;
+      }
+      const parts = target.split('/');
+      let ok = true;
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (SETTINGS_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (SETTINGS_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib') ok = (SETTINGS_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
+      if (!ok) out.push({ file: sf.file, detail: `a settings file imports another family's components or lib (R21-1): '${spec}'` });
+    }
+  }
+  return out;
+}
+
+describe('architecture — workspace settings: R21-1, Settings stays inside its own family (T-16)', () => {
+  it('the real settings files import only their own family and the shared ones, and only the named files reach it', () => {
+    const files = walk('src');
+    const family = files.filter((f) => isSettingsFile(f.file));
+    expect(family.map((f) => f.file)).toEqual(['src/lib/api/settings.ts', 'src/lib/settings/load.ts']);
+    expect(workspaceSettingsImporters(files)).toEqual(['src/app/(app)/layout.tsx']);
+    // Positive control: the check sees the real edges (not an empty domain).
+    const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
+    expect(edges).toContain('src/lib/settings/load.ts -> src/lib/api/settings');
+    expect(edges).toContain('src/app/(app)/workspaceSettings.ts -> src/lib/settings/load');
+    expect(settingsFamilyViolations(files)).toEqual([]);
+  });
+
+  it('planted controls: another family’s lib or components, any import in lib/api/settings.ts, another importer of workspaceSettings and a way around it are red; its own and the shared ones are not', () => {
+    const planted: SourceFile[] = [
+      { file: 'src/lib/settings/load.ts', source: "import { loadItem } from '../items/load';" },
+      { file: 'src/app/(app)/admin/settings/WorkspaceNameForm.tsx', source: "import { PersonNameForm } from '@/components/people/PersonNameForm';" },
+      { file: 'src/lib/api/settings.ts', source: "import type { Collection } from './envelope';" },
+      { file: 'src/app/(app)/items/page.tsx', source: "import { readWorkspaceSettings } from '../workspaceSettings';" },
+      // The layout going around the time limit, straight to the loader.
+      { file: 'src/app/(app)/layout.tsx', source: "import { loadSettings } from '@/lib/settings/load';\nimport { workspaceDisplayName } from './workspaceSettings';" },
+      // Greens: the family's own files and the shared ones, and the root module.
+      { file: 'src/app/(app)/admin/settings/page.tsx', source: "import { readWorkspaceSettings } from '../../workspaceSettings';\nimport { viewerMay } from '@/lib/bff/surface';\nimport { PermissionState } from '@/components/states/PageStates';" },
+      { file: 'src/app/(app)/admin/settings/Ok.tsx', source: "import type { Settings } from '@/lib/api/settings';\nimport { TextField } from '@/components/ui/TextField';\nimport type { FieldErrors } from '@/lib/forms/fieldErrors';\nimport { SETTINGS } from '@/copy/settings';\nimport styles from './Settings.module.css';" },
+      { file: 'src/lib/settings/results.ts', source: "import type { Refused } from '../results';\nimport type { Settings } from '../api/settings';" },
+      { file: 'src/app/(app)/workspaceSettings.ts', source: "import { loadSettings } from '@/lib/settings/load';" },
+      // Outside the family the family clause does not apply.
+      { file: 'src/app/(app)/items/Z.tsx', source: "import { loadItem } from '@/lib/items/load';" },
+    ];
+    expect(settingsFamilyViolations(planted).map((v) => v.file)).toEqual([
+      'src/lib/settings/load.ts',
+      'src/app/(app)/admin/settings/WorkspaceNameForm.tsx',
+      'src/lib/api/settings.ts',
+      'src/app/(app)/items/page.tsx',
+      'src/app/(app)/layout.tsx',
     ]);
   });
 });
