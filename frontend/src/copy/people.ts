@@ -1,6 +1,7 @@
 // Copy for deleting and restoring a person, word for word from docs/design/ux-copy-frontend.md §2.2–§2.3 (UX FINAL,
-// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1) and
-// R4-1's person strings. Templates are functions; components never concatenate. The "Forgot your password?" label is
+// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1;
+// "workspace sign-in name" 2026-12-18, settings-design.md R1-3) and R4-1's person strings. Templates are functions;
+// components never concatenate. The "Forgot your password?" label is
 // typed here as a literal (a copy module may import only from lib/api/*); PersonLifecycle.test.tsx ties it to
 // FORGOT_LINK.label. A server refusal sentence
 // is NEVER stored here (ST-3, review L-6): the dialogs render the result's `message` as the server sends it.

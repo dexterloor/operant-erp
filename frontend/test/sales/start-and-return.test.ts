@@ -129,6 +129,16 @@ describe('Credit family F-3c test 7′ — no default role moves; an invoice.vie
   });
 });
 
+// Workspace settings T-15 (settings-design.md Revision 1 R1-4, N-5): /admin/settings is last in the menu, so the START tables above
+// hold the eight default roles' pages. A composed seat that can open only Settings starts there, and so does one that can also
+// open Overview, which `/` chooses only when nothing else is open.
+describe('Workspace settings T-15 — a seat that can open only Settings, or only Settings and Overview, starts on Settings', () => {
+  it('tenant_settings.view alone, and with forecast.view, start on /admin/settings', () => {
+    expect(startDestination(['tenant_settings.view'])).toBe('/admin/settings');
+    expect(startDestination(['tenant_settings.view', 'forecast.view'])).toBe('/admin/settings');
+  });
+});
+
 describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page or the order page is kept', () => {
   it('safeReturnPath keeps /sales-orders/x/fulfil and /sales-orders/x (the segment is declared by the built list)', () => {
     expect(DECLARED_ROUTES).toContain('sales-orders');

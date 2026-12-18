@@ -110,4 +110,10 @@ describe('a display name that can’t be read never costs the page (T-13)', () =
     expect(bar().getByText('acme-typed')).toBeInTheDocument();
     expect(screen.getByText('the page')).toBeInTheDocument();
   });
+
+  it('a read that answers leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    await layout();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

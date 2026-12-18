@@ -421,7 +421,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a (Revision 14 R14-1) added: copy/sales.ts.
   // Credit family F-3b (Revision 17 R17-7) added: copy/kinds.ts.
   // Overview O-1 added: copy/overview.ts.
-  'src/copy': 18,
+  // Workspace settings added: copy/settings.ts.
+  'src/copy': 19,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -452,7 +453,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit B added: lib/bff/server/publicOrigin.ts (the public origin and the sign-in address).
   // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
-  'src/lib': 106,
+  // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
+  'src/lib': 108,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -548,8 +550,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/sales': 9,
   // Overview O-1: load.ts.
   'src/lib/overview': 1,
-  // Workspace settings: load.ts.
-  'src/lib/settings': 1,
+  // Workspace settings: load.ts, then results.ts and wired.ts (the page).
+  'src/lib/settings': 3,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -680,7 +682,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit C added: app/(app)/admin/users/new/{page,NewPersonPage}.tsx (the Add person page).
   // Overview O-1 added: app/(app)/overview/{page,OverviewView,OverviewStates}.tsx (Overview.module.css is not counted).
   // Workspace settings, the top bar's name, added: app/(app)/workspaceSettings.ts (the one settings read per request).
-  'src/app': 172, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
+  // (Settings.module.css is not counted).
+  'src/app': 176, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2021,6 +2025,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
     expect(formMethodViolations(files)).toEqual([]);
     const withForm = files.filter((sf) => /<form\b/.test(sf.source)).map((sf) => sf.file);
     expect(withForm).toEqual([
+      // Workspace settings (G-F2 row): the display-name form posts to its own page.
+      'src/app/(app)/admin/settings/WorkspaceNameForm.tsx',
       // Stock ST-3a-2 (G-F2 row): Count's dialog is a <form>; it posts to its own page.
       'src/app/(app)/stock/CountDialog.tsx',
       // Stock ST-3b: the location choice is a <form> too (Enter goes on to the count); it posts to its own page.
@@ -2962,6 +2968,8 @@ const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   sales: ['sales'],
   // Overview O-1 (R20-1).
   overview: ['overview'],
+  // Workspace settings (R21-1).
+  settings: ['settings'],
 };
 const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   items: 'items', warehouses: 'warehouses', suppliers: 'suppliers', 'purchase-orders': 'purchasing', 'goods-receipts': 'purchasing',
@@ -2988,6 +2996,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   // Overview O-1 (R20-1): the route folder; there is no components/overview.
   overview: 'overview',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
+  // Workspace settings (R21-1): its own group, not admin's; there is no components/settings.
+  'admin/settings': 'settings',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
   'components/purchasing': 'purchasing', 'components/auth': 'account', 'components/people': 'admin', 'components/roles': 'admin',
   'components/permissions': 'admin', 'components/preview': 'admin', 'components/bulk': 'admin',
@@ -4781,6 +4791,71 @@ describe('architecture — G-89: the frontend twin’s failure message is the ba
     expect(() => read(T('"a"\n            .$x;'))).toThrow(/G-89 parity: the message is not followed by `;`/);
     // The LAST `$message = ` is the one read (the backend writes its message last in the method).
     expect(read(T('"early";\n        $message = "late";'))).toBe('late');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// G-62 (Low; owner SEC + UX; docs/RESIDUAL_GAPS.md G-62), trigger (a): the first frontend code that reads a record's
+// History. Both kinds of read name the operation: the server's takes its id as a string, the browser's is also listed in
+// the client wiring list. Comments count (fail-closed). It catches the FIRST History only: once a shared loader is in
+// HISTORY_PIN, a page that imports that loader adds no line here.
+// ---------------------------------------------------------------------------------------------------------------------
+const HISTORY_OPERATION_TOKEN = /\bListAuditRecords\b/;
+const HISTORY_PATH_TOKEN = /(?:\/api\/v1|\/bff\/api)\/audit-log\/records(?![-A-Za-z0-9_])/;
+
+/** `sources`: file contents keyed by path relative to src. `clientOps`: the client wiring list. */
+function historyTriggers(sources: Readonly<Record<string, string>>, clientOps: readonly unknown[]): string[] {
+  const lines: string[] = [];
+  const outside = Object.keys(sources)
+    .filter((file) => !file.startsWith('generated/'))
+    .sort(byteOrder);
+  for (const file of outside) if (HISTORY_OPERATION_TOKEN.test(sources[file]!)) lines.push(`src/${file} names ListAuditRecords outside src/generated/`);
+  for (const file of outside) if (HISTORY_PATH_TOKEN.test(sources[file]!)) lines.push(`src/${file} names the History path outside src/generated/`);
+  if (clientOps.includes('ListAuditRecords')) lines.push(`${CLIENT_OPS_FILE} wires ListAuditRecords for the browser`);
+  return lines;
+}
+
+/** G-62: the trigger lines the real tree is allowed to produce. Moved only by the commit HISTORY_MESSAGE describes. */
+const HISTORY_PIN: readonly string[] = [];
+
+const HISTORY_MESSAGE =
+  "This is the first frontend code that reads a record's History (ListAuditRecords), and G-62 waits for it.\n" +
+  '  1. docs/RESIDUAL_GAPS.md G-62: give /admin/settings a way to show its History in this change, or take it to the owner\n' +
+  '     as a question. Its first trigger was missed in October 2026 and postponed on 2026-12-18; SEC may not postpone it again.\n' +
+  '  2. On a customer page read G-53 first, and on a supplier page G-55. Also read F1-R6, F2-R6 and F3-R9 in\n' +
+  '     docs/design/frontend-residuals.md.\n' +
+  "  3. If you add a shared History loader, this list won't go red again: in the same change, add a check on the pages that\n" +
+  '     import it, so that customer (G-53) and supplier (G-55) pages still go red.\n' +
+  'Move HISTORY_PIN only in the commit that settles these.';
+
+describe('architecture — G-62: the first frontend History read is not made unnoticed', () => {
+  it('planted controls: each form trips, and the neighbours do not', () => {
+    const source = (text: string, file = 'lib/settings/load.ts') => historyTriggers({ [file]: text }, []);
+    const named = ['src/lib/settings/load.ts names ListAuditRecords outside src/generated/'];
+    const path = ['src/lib/settings/load.ts names the History path outside src/generated/'];
+    expect(historyTriggers({}, [])).toEqual([]);
+    expect(source(`read('ListAuditRecords', { query });`), 'A server read must trip.').toEqual(named);
+    expect(source('// ListAuditRecords'), 'A comment must trip (fail-closed).').toEqual(named);
+    expect(source(`fetch('/api/v1/audit-log/records?limit=50');`), 'The API path must trip.').toEqual(path);
+    expect(source(`fetch('/bff/api/audit-log/records');`), 'The browser path must trip.').toEqual(path);
+    expect(historyTriggers({}, ['ListUsers', 'ListAuditRecords']), 'The client wiring list must trip.').toEqual(['scripts/api-surface.client-ops.json wires ListAuditRecords for the browser']);
+    for (const quiet of [`read('ListAuditLogEntries');`, `href: '/admin/audit-log'`, `fetch('/bff/api/audit-log');`, 'ListAuditRecordsX', `'/api/v1/audit-log/records-export'`]) {
+      expect(source(quiet), `${quiet} must not trip.`).toEqual([]);
+    }
+    expect(source(`ListAuditRecords: { template: '/api/v1/audit-log/records' },`, 'generated/api-surface.server.ts'), 'src/generated/ must not trip.').toEqual([]);
+  });
+
+  it('real-tree controls: the walk, the generated boundary and the client wiring list', () => {
+    assertFrontendTreeIsWalkable();
+    const generated = Object.entries(realSources()).filter(([file]) => file.startsWith('generated/'));
+    expect(generated.some(([, text]) => HISTORY_OPERATION_TOKEN.test(text)), 'src/generated/ no longer names ListAuditRecords: re-derive the token.').toBe(true);
+    expect(generated.some(([, text]) => HISTORY_PATH_TOKEN.test(text)), 'src/generated/ no longer holds the History path: re-derive the token.').toBe(true);
+    expect(realClientOps() as unknown[], 'This is not the client wiring list.').toContain('ListUsers');
+  });
+
+  it('the real tree holds no History read beyond HISTORY_PIN', () => {
+    const lines = historyTriggers(realSources(), realClientOps() as unknown[]);
+    expect(lines, `  ${lines.join('\n  ')}\n\n${HISTORY_MESSAGE}`).toEqual([...HISTORY_PIN]);
   });
 });
 
@@ -7740,8 +7815,17 @@ describe('architecture — workspace settings: R21-1, Settings stays inside its 
   it('the real settings files import only their own family and the shared ones, and only the named files reach it', () => {
     const files = walk('src');
     const family = files.filter((f) => isSettingsFile(f.file));
-    expect(family.map((f) => f.file)).toEqual(['src/lib/api/settings.ts', 'src/lib/settings/load.ts']);
-    expect(workspaceSettingsImporters(files)).toEqual(['src/app/(app)/layout.tsx']);
+    expect(family.map((f) => f.file)).toEqual([
+      'src/app/(app)/admin/settings/SettingsPage.tsx',
+      'src/app/(app)/admin/settings/SettingsStates.tsx',
+      'src/app/(app)/admin/settings/WorkspaceNameForm.tsx',
+      'src/app/(app)/admin/settings/page.tsx',
+      'src/lib/api/settings.ts',
+      'src/lib/settings/load.ts',
+      'src/lib/settings/results.ts',
+      'src/lib/settings/wired.ts',
+    ]);
+    expect(workspaceSettingsImporters(files)).toEqual(['src/app/(app)/admin/settings/page.tsx', 'src/app/(app)/layout.tsx']);
     // Positive control: the check sees the real edges (not an empty domain).
     const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
     expect(edges).toContain('src/lib/settings/load.ts -> src/lib/api/settings');

@@ -10,3 +10,8 @@ export interface Settings {
   /** No operation changes it. */
   default_currency_code: string;
 }
+
+/** `PATCH /api/v1/settings` (`UpdateSettings`; who may call it comes from src/generated/, read by the page through viewerMay). */
+export interface UpdateSettingsInput {
+  display_name: string;
+}

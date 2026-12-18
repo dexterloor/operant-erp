@@ -1103,6 +1103,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  UpdateSettings: {
+    method: 'PATCH',
+    template: '/api/v1/settings',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['tenant_settings.edit'],
+    },
+  },
   UpdateStorageLocation: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -1315,6 +1325,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.recorded_by': ['display_name', 'id'],
   SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Settings: ['default_currency_code', 'display_name', 'workspace'],
+  'Settings.UpdateSettingsInput.jsonMergePatch': ['display_name'],
   SodRowRef: ['half', 'id'],
   StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],

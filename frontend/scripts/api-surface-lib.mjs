@@ -191,6 +191,7 @@ const MIRRORED = {
   ReorderSummary: ['ReorderSummary'],
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: ['Settings'],
+  'Settings.UpdateSettingsInput.jsonMergePatch': ['Settings.UpdateSettingsInput.jsonMergePatch'],
 };
 
 const BANNER =

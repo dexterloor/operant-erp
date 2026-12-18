@@ -4,7 +4,7 @@ import type { ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
-import type { Settings } from '@/lib/api/settings';
+import type { Settings, UpdateSettingsInput } from '@/lib/api/settings';
 import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
@@ -231,6 +231,7 @@ const MIRRORED: Record<string, string[]> = {
   ReorderSummary: keysOf<ReorderSummary>()({ items_below_reorder_point: true }),
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: keysOf<Settings>()({ display_name: true, workspace: true, default_currency_code: true }),
+  'Settings.UpdateSettingsInput.jsonMergePatch': keysOf<UpdateSettingsInput>()({ display_name: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

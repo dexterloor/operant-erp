@@ -133,7 +133,8 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
     // Invoices F-2a moved it again: /invoices joins (its own test is test 7′ in test/sales/start-and-return.test.ts).
     // Credit family F-3c moved it again: /credit-notes joins, after /invoices (its own test is F-3c 7′ in start-and-return).
     // Overview O-1 moved it again: /overview joins, first in the menu (its own tests are the O-1 describe below).
-    expect(BUILT_PAGE_HREFS).toEqual(['/overview', '/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles']);
+    // Workspace settings moved it again: /admin/settings joins, last (its own test is T-15 in start-and-return).
+    expect(BUILT_PAGE_HREFS).toEqual(['/overview', '/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles', '/admin/settings']);
     expect(startDestination(['supplier.view', 'inventory_item.view', 'warehouse.view', 'app_user.view'])).toBe('/suppliers');
     expect(startDestination(['supplier.view'])).toBe('/suppliers');
     expect(startDestination(['inventory_item.view', 'warehouse.view'])).toBe('/items');

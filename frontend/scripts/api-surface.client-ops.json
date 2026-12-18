@@ -107,6 +107,7 @@
   "UpdateRole",
   "UpdateSalesOrder",
   "UpdateSalesOrderLine",
+  "UpdateSettings",
   "UpdateStorageLocation",
   "UpdateSupplier",
   "UpdateSupplierProduct",
