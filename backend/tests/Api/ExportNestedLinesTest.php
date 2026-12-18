@@ -73,6 +73,8 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
             self::assertNotSame([], array_filter($lines, static fn (string $cell): bool => '[]' !== $cell && '' !== $cell),
                 $resource.': no exported row holds a line, so the lines cell was never compared.');
         }
+        // BK-49: the shipment lines carry the unit in the List, so in the `lines` cell.
+        self::assertStringContainsString('"unit_of_measure_code":"', implode('', $this->linesCells('fulfilment')), 'The shipment lines are exported without the unit.');
         $returnLines = implode('', $this->linesCells('sales_return'));
         self::assertStringContainsString('"adjustment_decisions":[{', $returnLines, 'An invoice.view holder is not served the return line\'s decision.');
         self::assertStringContainsString('"quantity_covered_by_adjustment":"2.000000"', $returnLines);

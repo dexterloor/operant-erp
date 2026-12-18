@@ -307,6 +307,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `lines[].storage_location` | object | yes | no |  |  |
 | `lines[].storage_location.code` | string | yes | no |  |  |
 | `lines[].storage_location.id` | string (`uuid`) | yes | no |  |  |
+| `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `sales_order` | object | yes | no |  |  |
 | `sales_order.id` | string (`uuid`) | yes | no |  |  |
 | `sales_order.order_number` | string | yes | no |  |  |
@@ -612,6 +613,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `lines[].sales_order_line` | object | yes | no |  |  |
 | `lines[].sales_order_line.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].sales_order_line.line_number` | integer | yes | no |  |  |
+| `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `order_number` | string | yes | no |  |  |
 | `ship_to_city` | string | yes | no |  |  |
 | `ship_to_country_code` | string | yes | no |  |  |
@@ -980,6 +982,7 @@ One field defect.
 | `quantity` | string | yes | no |  |  |
 | `quantity_fulfilled` | string | yes | no |  |  |
 | `quantity_outstanding` | string | yes | no |  |  |
+| `unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `unit_price` | string | yes | no |  |  |
 
 ## SalesOrderLine.CreateSalesOrderLineInput

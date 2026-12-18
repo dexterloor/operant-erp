@@ -19,6 +19,7 @@ use App\Modules\Sales\Application\SalesOrderRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -28,7 +29,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * The read shape is API-23a's derivation: `shipped_at` and the three line fields from `CreateFulfilment`'s
  * accepted cell, `id`, and §4.4.3's additions — `fulfilment_number`, the parent order's `{id, order_number}`,
  * `shipped_by = {id, display_name}` (owner ruling R6, PC-11 (4a): evidence for SoD-4, not enforcement; never
- * null — the column is NOT NULL) and `lines[].inventory_item = {id, sku, name}`. No `archived_at`: class `none`.
+ * null — the column is NOT NULL), `lines[].inventory_item = {id, sku, name}` and, beside it, the item's current
+ * `lines[].unit_of_measure_code` (BK-49). No `archived_at`: class `none`.
  * **No money field.**
  *
  * `GetFulfilment` is declared FIRST on purpose: API Platform's own `Location` names a resource's first item
@@ -78,7 +80,7 @@ final class FulfilmentResource
      * The served schema of one `FulfilmentLineView` (BK-13 C2). Without it the list's items fall back to `string|null`, because the
      * element type lives only in a docblock. A field is optional only when it is nullable and skipped when null.
      */
-    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'sales_order_line', 'inventory_item', 'quantity', 'storage_location'], 'properties' => [
+    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['id', 'sales_order_line', 'inventory_item', 'quantity', 'unit_of_measure_code', 'storage_location'], 'properties' => [
         'id' => ['type' => 'string', 'format' => 'uuid'],
         'sales_order_line' => ['type' => 'object', 'required' => ['id', 'line_number'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
@@ -90,6 +92,8 @@ final class FulfilmentResource
             'name' => ['type' => 'string'],
         ]],
         'quantity' => ['type' => 'string'],
+        // BK-49: the item's current unit (PC-9's tenth exception); beside the item reference, never inside it.
+        'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
         'storage_location' => ['type' => 'object', 'required' => ['id', 'code'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'code' => ['type' => 'string'],

@@ -15,6 +15,7 @@ use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesNamedRef;
 use App\Modules\Sales\Application\SalesOrderViews;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -66,7 +67,7 @@ final class PickListResource
      * The served schema of one `PickListLineView` (BK-13 C2). Without it the list's items fall back to `string|null`, because the
      * element type lives only in a docblock. A field is optional only when it is nullable and skipped when null.
      */
-    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['sales_order_line', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'candidate_bins'], 'properties' => [
+    private const LINE_SCHEMA = ['type' => 'object', 'required' => ['sales_order_line', 'inventory_item', 'quantity', 'unit_of_measure_code', 'quantity_fulfilled', 'quantity_outstanding', 'candidate_bins'], 'properties' => [
         'sales_order_line' => ['type' => 'object', 'required' => ['id', 'line_number'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'line_number' => ['type' => 'integer'],
@@ -77,6 +78,8 @@ final class PickListResource
             'name' => ['type' => 'string'],
         ]],
         'quantity' => ['type' => 'string'],
+        // BK-49: the item's current unit (PC-9's second exception); beside the item reference, never inside it.
+        'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
         'quantity_fulfilled' => ['type' => 'string'],
         'quantity_outstanding' => ['type' => 'string'],
         'candidate_bins' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['storage_location', 'qty_on_hand'], 'properties' => [

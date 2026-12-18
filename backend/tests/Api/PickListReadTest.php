@@ -79,6 +79,7 @@ final class PickListReadTest extends PurchaseOrderTestCase
                 'sales_order_line' => ['id' => $f['line'], 'line_number' => 1],
                 'inventory_item' => ['id' => $f['item'], 'sku' => 'SKU-SO-187000', 'name' => 'SKU-SO-187000'],
                 'quantity' => '10.000000',
+                'unit_of_measure_code' => 'EA',
                 'quantity_fulfilled' => '0.000000',
                 'quantity_outstanding' => '10.000000',
                 'candidate_bins' => [
@@ -371,6 +372,7 @@ final class PickListReadTest extends PurchaseOrderTestCase
             'ship_to_country_code' => 'ship_to_country_code', 'name' => 'name', 'line_number' => 'line_number',
             'sku' => 'sku', 'code' => 'code', 'quantity' => 'quantity', 'quantity_fulfilled' => 'quantity_fulfilled',
             'quantity_outstanding' => 'quantity_outstanding', 'qty_on_hand' => 'qty_on_hand', 'id' => 'id',
+            'unit_of_measure_code' => 'unit_of_measure_code',
         ];
         $missing = [];
         foreach (array_unique(self::leafNames($this->json())) as $leaf) {

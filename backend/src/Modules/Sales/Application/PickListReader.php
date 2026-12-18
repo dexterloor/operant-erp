@@ -55,13 +55,14 @@ use Symfony\Component\Uid\Uuid;
  *  - live lines only, with `quantity`, `quantity_fulfilled` and
  *    `quantity_outstanding` — the last from
  *    `SalesOrderLineRow::QUANTITY_OUTSTANDING`, **the same expression, shared,
- *    never a copy** — and `inventory_item = {id, sku, name}`;
+ *    never a copy** — `inventory_item = {id, sku, name}`, and beside it the item's
+ *    current `unit_of_measure_code` (BK-49);
  *  - per line **with a remainder**, the candidate bins from Inventory's
  *    `PickableStock` (R2's pickable locations of the order's warehouse, on-hand
  *    only, none while the warehouse is archived).
  *
  * **Never:** `unit_price`, `total_amount`, `currency_code`, `customer.*` beyond
- * `{id, name}`, `created_by`, `ordered_at`, `qty_reserved`, an available figure,
+ * `{id, code, name}`, `created_by`, `ordered_at`, `qty_reserved`, an available figure,
  * a location's `kind`, or the retry-key plumbing columns. The pick read's
  * money-free check is `PickListReadTest::thePickReadCarriesNoMoneyColumn`.
  */
@@ -114,7 +115,8 @@ final readonly class PickListReader
         $rows = $connection->fetchAllAssociative(
             'SELECT sol.id, sol.line_number, sol.quantity, sol.quantity_fulfilled, '
             .SalesOrderLineRow::QUANTITY_OUTSTANDING.' AS quantity_outstanding, '
-            .'i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name '
+            .'i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name, '
+            .'i.unit_of_measure_code AS inventory_item_unit_of_measure_code '
             .SalesOrderLineRow::FROM
             .' WHERE sol.sales_order_id = ?::uuid AND sol.deleted_at IS NULL ORDER BY sol.line_number, sol.id',
             [...SalesOrderLineRow::columnParameters(), $orderId],
@@ -142,6 +144,7 @@ final readonly class PickListReader
                 salesOrderLine: new SalesLineRef((string) $row['id'], (int) $row['line_number']),
                 inventoryItem: new SalesItemRef((string) $row['inventory_item_id'], (string) $row['inventory_item_sku'], (string) $row['inventory_item_name']),
                 quantity: (string) $row['quantity'],
+                unitOfMeasureCode: (string) $row['inventory_item_unit_of_measure_code'],
                 quantityFulfilled: (string) $row['quantity_fulfilled'],
                 quantityOutstanding: (string) $row['quantity_outstanding'],
                 // Only a line with a remainder lists bins: a fulfilled or cancelled order discloses no stock.

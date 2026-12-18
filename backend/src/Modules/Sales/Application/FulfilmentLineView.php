@@ -11,7 +11,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * down — `sales_order_line = {id, line_number}` (API-23b clause (i)), `quantity`, `storage_location = {id,
  * code}` — plus `id` and §4.4.3's `inventory_item = {id, sku, name}` (the 2026-09-15 cost-exposure ruling,
  * written in the additions form with this build). `fulfilment_line` has no item column: the item is the
- * ordered line's.
+ * ordered line's, and so is `unit_of_measure_code`, its current unit, served beside the reference (BK-49).
  */
 final readonly class FulfilmentLineView
 {
@@ -25,6 +25,9 @@ final readonly class FulfilmentLineView
         #[SerializedName('inventory_item')]
         public SalesItemRef $inventoryItem,
         public string $quantity,
+        /** One of `UnitsOfMeasure::CODES`, never null (BK-49; PC-9's tenth exception). */
+        #[SerializedName('unit_of_measure_code')]
+        public string $unitOfMeasureCode,
         #[SerializedName('storage_location')]
         public SalesLocationRef $storageLocation,
     ) {

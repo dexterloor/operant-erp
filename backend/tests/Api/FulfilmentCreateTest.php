@@ -85,6 +85,7 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
             'sales_order_line' => ['id' => $f['lines'][0], 'line_number' => 1],
             'inventory_item' => ['id' => $f['items'][0], 'sku' => 'SKU-SO-198000-1', 'name' => 'SKU-SO-198000-1'],
             'quantity' => '3.000000',
+            'unit_of_measure_code' => 'EA',
             'storage_location' => ['id' => $bin, 'code' => 'A-01'],
         ]], $body['lines']);
         self::assertSame(['id', 'fulfilment_number', 'shipped_at', 'sales_order', 'lines', 'shipped_by'], array_keys($body));
