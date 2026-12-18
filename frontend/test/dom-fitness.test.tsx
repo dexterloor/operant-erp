@@ -207,7 +207,8 @@ describe('DOM fitness — the checker goes red on planted failures', () => {
 });
 
 // B-4 step 2: the person surface. The script crosses the delete → archived branch swap and back (restore), with a
-// refusal in between, so the one after-message region must be the same node throughout (R4-4 L-2, RED M-6).
+// refusal in between, then switches the account off and on (person-switch-design.md T2-15), so the one after-message region
+// must be the same node throughout (R4-4 L-2, RED M-6).
 function PersonSurface({ initial }: { initial: User }) {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [person, setPerson] = useState(initial);
@@ -239,6 +240,14 @@ function PersonSurface({ initial }: { initial: User }) {
           setPerson(restored);
           return { kind: 'restored', person: restored };
         }}
+        switchAccount={{
+          editCode: 'app_user.edit',
+          run: async (isActive) => {
+            const switched = { ...person, is_active: isActive, roles: isActive ? person.roles : [] };
+            setPerson(switched);
+            return { kind: 'switched', person: switched, sentAsOf: 0 };
+          },
+        }}
       />
     </TooltipProvider>
   );
@@ -254,12 +263,16 @@ async function personScript() {
     () => user.click(screen.getByRole('button', { name: 'Restore person' })),
     confirm('Restore person'), // restored: swaps back
     () => user.click(screen.getByRole('button', { name: 'Dismiss message' })),
+    () => user.click(screen.getByRole('button', { name: 'Switch off account' })),
+    confirm('Switch off account'),
+    () => user.click(screen.getByRole('button', { name: 'Switch on account' })),
+    confirm('Switch on account'),
   ];
 }
 
 describe('DOM fitness — B-4 step 2 person surface', () => {
   for (const strict of [false, true]) {
-    it(`no [disabled]; one region, empty at first render, the same node across delete → archived → restored${strict ? ' (StrictMode)' : ''}`, async () => {
+    it(`no [disabled]; one region, empty at first render, the same node across delete → archived → restored → switched off → on${strict ? ' (StrictMode)' : ''}`, async () => {
       const ui = <PersonSurface initial={PERSON_ACTIVE} />;
       render(strict ? <StrictMode>{ui}</StrictMode> : ui);
       const tracker = trackRegions();
@@ -281,11 +294,15 @@ describe('DOM fitness — B-4 step 2 person surface', () => {
         "Sample Person was deleted. They're now in the archived people.",
         'Sample Person was restored. Give them a role so they can work.',
         '',
+        '',
+        "Sample Person's account is switched off.",
+        "Sample Person's account is switched off.",
+        "Sample Person's account is switched on. Give them a role so they can work.",
       ]);
     });
   }
 
-  it('own page: the aria-disabled Delete person carries no [disabled]', () => {
+  it('own page: the aria-disabled Delete person and Switch off account carry no [disabled]', () => {
     render(<PersonSurface initial={PERSON_SELF} />);
     expect(trackRegions().firstRender).toEqual([]);
   });

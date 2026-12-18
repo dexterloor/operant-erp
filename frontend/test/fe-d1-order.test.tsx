@@ -6,8 +6,8 @@ import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActio
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { User } from '@/lib/api/users';
 import type { BulkResult } from '@/lib/bulk/results';
-import type { DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
-import { PERSON_ACTIVE, PERSON_DELETED_ACTIVE, VIEWER_ID } from '@/components/preview/fixtures/people';
+import type { DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
+import { PERSON_ACTIVE, PERSON_DELETED_ACTIVE, PERSON_SWITCHED_OFF, VIEWER_ID } from '@/components/preview/fixtures/people';
 import { BulkHarness } from './bulk/harness';
 
 // FE-D1: after a successful delete or restore that closes a dialog (or removes the bulk bar), focus moves to the page's
@@ -60,7 +60,7 @@ function probe(text: string) {
 
 const CLEAN: AtFocus[] = [{ textAlready: false, dialog: false, hidden: false }];
 
-function PersonHarness({ initial, onDeleted, onRestored }: { initial: User; onDeleted?: () => void; onRestored?: () => void }) {
+function PersonHarness({ initial, onDeleted, onRestored, onSwitched }: { initial: User; onDeleted?: () => void; onRestored?: () => void; onSwitched?: () => void }) {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [person, setPerson] = useState(initial);
   return (
@@ -90,6 +90,15 @@ function PersonHarness({ initial, onDeleted, onRestored }: { initial: User; onDe
             if (r.kind === 'restored') setPerson(r.person);
             return r;
           }}
+          switchAccount={{
+            editCode: 'app_user.edit',
+            onSwitched,
+            run: async (isActive) => {
+              const r = await later<SwitchPersonResult>({ kind: 'switched', person: { ...person, is_active: isActive, roles: [] }, sentAsOf: 0 });
+              if (r.kind === 'switched') setPerson(r.person);
+              return r;
+            },
+          }}
         />
       </main>
     </TooltipProvider>
@@ -106,6 +115,8 @@ for (const strict of [false, true]) {
     const personCases = [
       { name: 'delete', initial: PERSON_ACTIVE, press: 'Delete person', text: "Sample Person was deleted. They're now in the archived people.", prop: 'onDeleted' },
       { name: 'restore', initial: PERSON_DELETED_ACTIVE, press: 'Restore person', text: 'Sample Deleted was restored. Give them a role so they can work.', prop: 'onRestored' },
+      { name: 'switch off', initial: PERSON_ACTIVE, press: 'Switch off account', text: "Sample Person's account is switched off.", prop: 'onSwitched' },
+      { name: 'switch on', initial: PERSON_SWITCHED_OFF, press: 'Switch on account', text: `${PERSON_SWITCHED_OFF.display_name}'s account is switched on. Give them a role so they can work.`, prop: 'onSwitched' },
     ] as const;
     for (const c of personCases) {
       it(`person ${c.name}: the <h1> takes focus before the after-message exists, with the dialog gone; refresh once, after`, async () => {

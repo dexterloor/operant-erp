@@ -7,16 +7,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { FORGOT_LINK } from '@/copy/password';
-import { DELETE_PERSON, RESTORE_PERSON } from '@/copy/people';
+import { DELETE_PERSON, RESTORE_PERSON, SWITCH_PERSON } from '@/copy/people';
 import type { User } from '@/lib/api/users';
-import type { DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
+import type { DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
 import {
   DELETE_REFUSALS,
   PERSON_ACTIVE,
   PERSON_DELETED_ACTIVE,
   PERSON_DELETED_SWITCHED_OFF,
   PERSON_SELF,
+  PERSON_SWITCHED_OFF,
   RESTORE_REFUSALS,
+  SWITCH_REFUSALS,
   VIEWER_ID,
 } from '@/components/preview/fixtures/people';
 
@@ -33,10 +35,15 @@ interface HarnessProps {
   deleteAnswer?: Answer<DeletePersonResult>;
   restoreAnswer?: Answer<RestorePersonResult>;
   onPageTookOver?: (failure: string) => void;
+  /** Passes `switchAccount` (person-switch-design.md C2-4); without it the surface has no switch control at all. */
+  canSwitch?: boolean;
+  switchAnswer?: Answer<SwitchPersonResult>;
+  onSend?: (isActive: boolean) => void;
+  onSwitched?: () => void;
 }
 
 /** A route-shaped wrapper: owns the <h1> and the person prop, and re-reads (replaces the prop) on success. */
-function Harness({ initial, canDelete = true, canAssign = true, onGiveRole = () => undefined, deleteAnswer = { kind: 'deleted' }, restoreAnswer, onPageTookOver = () => undefined }: HarnessProps) {
+function Harness({ initial, canDelete = true, canAssign = true, onGiveRole = () => undefined, deleteAnswer = { kind: 'deleted' }, restoreAnswer, onPageTookOver = () => undefined, canSwitch = false, switchAnswer, onSend, onSwitched }: HarnessProps) {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [person, setPerson] = useState(initial);
   const resolve = async <R,>(a: Answer<R>): Promise<R> => {
@@ -72,6 +79,21 @@ function Harness({ initial, canDelete = true, canAssign = true, onGiveRole = () 
             if (r.kind === 'restored') setPerson(r.person);
             return r;
           }}
+          switchAccount={
+            canSwitch
+              ? {
+                  editCode: 'app_user.edit',
+                  onSwitched,
+                  run: async (isActive) => {
+                    onSend?.(isActive);
+                    const fallback: SwitchPersonResult = { kind: 'switched', person: { ...person, is_active: isActive, roles: isActive ? person.roles : [] }, sentAsOf: 0 };
+                    const r = await resolve(switchAnswer ?? fallback);
+                    if (r.kind === 'switched' && r.deletedSince !== true) setPerson(r.person);
+                    return r;
+                  },
+                }
+              : undefined
+          }
         />
       </main>
     </TooltipProvider>
@@ -237,6 +259,12 @@ describe('§2.2–§2.3 copy guards (person-dialog-copy-fix-red.md H-1, L-2)', (
     // copy/people.ts may not import copy/password.ts (copy imports only lib/api/*), so the label is typed there; this ties the copies.
     expect(DELETE_PERSON.body3).toContain(`"${FORGOT_LINK.label}"`);
     expect(RESTORE_PERSON.bodyNoPassword).toContain(`"${FORGOT_LINK.label}"`);
+    expect(SWITCH_PERSON.off.body3).toContain(`"${FORGOT_LINK.label}"`); // T2-16
+  });
+
+  it('T2-16: the switch-on dialog says what Restore says, word for word (C-7, C-8)', () => {
+    expect(SWITCH_PERSON.on.body1('Ann Lee')).toBe(RESTORE_PERSON.bodyActive('Ann Lee'));
+    expect(SWITCH_PERSON.on.body2).toBe(RESTORE_PERSON.bodyNoPassword);
   });
 
   it('no person copy says "old password"', () => {
@@ -460,6 +488,260 @@ describe('focus rules (R4-4 L-6, 4b-4, RED M-7)', () => {
   });
 });
 
+// Switching a person's account off and on (person-switch-design.md Revision 1 C2; T2-1, T2-2, T2-3, T2-5, T2-6, T2-8).
+const SWITCH_OFF_BODY = [
+  "Sample Person will be signed out everywhere and won't be able to sign in. Any roles they have will be taken away, and any role proposals for them or made by them will end.",
+  'Their account can be switched on again later, but no roles come back: someone will have to give them their roles again.',
+  `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace name and their email.`,
+].join(' ');
+const EDIT_LABEL = 'Rename people and switch their accounts off and on (switching off takes away all their roles)';
+const OFF_NAME = PERSON_SWITCHED_OFF.display_name;
+
+/** Both directions, as a viewer meets them: who is on screen, the button and dialog, and the words for a refused or lost press. */
+const DIRECTIONS = [
+  {
+    to: 'off',
+    sends: false,
+    initial: PERSON_ACTIVE,
+    button: 'Switch off account',
+    title: "Switch off Sample Person's account?",
+    refused: 'Not switched off',
+    interrupted: "We can't tell whether Sample Person's account was switched off. Press Switch off account to try again.",
+  },
+  {
+    to: 'on',
+    sends: true,
+    initial: PERSON_SWITCHED_OFF,
+    button: 'Switch on account',
+    title: `Switch on ${OFF_NAME}'s account?`,
+    refused: 'Not switched on',
+    interrupted: `We can't tell whether ${OFF_NAME}'s account was switched on. Press Switch on account to try again.`,
+  },
+] as const;
+type Direction = (typeof DIRECTIONS)[number];
+const [OFF, ON] = DIRECTIONS;
+
+async function openSwitch(d: Direction) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: d.button }));
+  return { user, dialog: await screen.findByRole('dialog', { name: d.title }) };
+}
+async function pressSwitch(d: Direction) {
+  const { user, dialog } = await openSwitch(d);
+  await user.click(within(dialog).getByRole('button', { name: d.button }));
+  await settled();
+  return { user, dialog };
+}
+
+describe('Switch an account off and on — rendering (T2-1, T2-2, T2-3)', () => {
+  const offButton = () => screen.queryByRole('button', { name: 'Switch off account' });
+  const onButton = () => screen.queryByRole('button', { name: 'Switch on account' });
+
+  it('T2-1: without the prop there is no switch control, on or off; Delete person is still shown', () => {
+    const v = render(<Harness initial={PERSON_ACTIVE} />);
+    expect([offButton(), onButton()]).toEqual([null, null]);
+    expect(screen.getByRole('button', { name: 'Delete person' })).toBeInTheDocument();
+    v.unmount();
+    render(<Harness initial={PERSON_SWITCHED_OFF} />);
+    expect([offButton(), onButton()]).toEqual([null, null]);
+  });
+
+  it('T2-1: on → Switch off account, before Delete person; off → Switch on account; deleted → neither', () => {
+    const v = render(<Harness initial={PERSON_ACTIVE} canSwitch />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Switch off account', 'Delete person']);
+    v.unmount();
+    const w = render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Switch on account', 'Delete person']);
+    w.unmount();
+    for (const person of [PERSON_DELETED_ACTIVE, PERSON_DELETED_SWITCHED_OFF]) {
+      const x = render(<Harness initial={person} canSwitch />);
+      expect([offButton(), onButton()]).toEqual([null, null]);
+      x.unmount();
+    }
+  });
+
+  it('T2-1: shown without app_user.delete, and then alone', () => {
+    render(<Harness initial={PERSON_ACTIVE} canSwitch canDelete={false} />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Switch off account']);
+  });
+
+  it('T2-2: on your own page: aria-disabled with the visible reason, tied by aria-describedby, and no dialog opens', async () => {
+    const REASON = "You can't switch off your own account. Ask someone else who manages people.";
+    render(<Harness initial={PERSON_SELF} canSwitch />);
+    const button = screen.getByRole('button', { name: 'Switch off account' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(REASON);
+    expect(screen.getByText(REASON)).toBeVisible();
+    await userEvent.setup().click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('T2-3: the off dialog: title, all three paragraphs as its description, Cancel · Switch off account; initial focus Cancel', async () => {
+    render(<Harness initial={PERSON_ACTIVE} canSwitch />);
+    const { dialog } = await openSwitch(OFF);
+    expect(dialog).toHaveAccessibleDescription(SWITCH_OFF_BODY);
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Switch off account']);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus());
+  });
+
+  it('T2-3: the on dialog: title, both paragraphs (the same as Restore’s), Cancel · Switch on account; initial focus Cancel', async () => {
+    render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch />);
+    const { dialog } = await openSwitch(ON);
+    expect(dialog).toHaveAccessibleDescription(`${RESTORE_ACTIVE(OFF_NAME)} ${RESTORE_NO_PASSWORD}`);
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Switch on account']);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus());
+  });
+});
+
+describe('Switch an account off and on — success (T2-5)', () => {
+  const GIVE = 'Give them a role so they can work.';
+  const giveRole = () => screen.queryByRole('button', { name: 'Give a role' });
+
+  it.each(DIRECTIONS)('switch $to sends is_active $sends once, closes, and calls onSwitched once', async (d) => {
+    const sent: boolean[] = [];
+    const onSwitched = vi.fn();
+    render(<Harness initial={d.initial} canSwitch onSend={(v) => sent.push(v)} onSwitched={onSwitched} />);
+    await pressSwitch(d);
+    expect(sent).toEqual([d.sends]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(onSwitched).toHaveBeenCalledOnce());
+  });
+
+  it('off: one sentence in the same region node, written after the <h1> has focus; no Give a role', async () => {
+    render(<Harness initial={PERSON_ACTIVE} canSwitch />);
+    const regionBefore = status();
+    const { user, dialog } = await openSwitch(OFF);
+    const atH1: string[] = [];
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).tagName === 'H1') atH1.push(status().textContent ?? '');
+    };
+    document.addEventListener('focusin', onFocusIn);
+    await user.click(within(dialog).getByRole('button', { name: 'Switch off account' }));
+    await settled();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    document.removeEventListener('focusin', onFocusIn);
+    expect(atH1).toEqual(['']);
+    expect(status()).toBe(regionBefore);
+    expect(status().textContent).toBe("Sample Person's account is switched off.");
+    expect(giveRole()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Switch on account' })).toBeInTheDocument();
+  });
+
+  it('the sentence, the name and Give a role come from the answer, never from the button pressed', async () => {
+    const answered: User = { ...PERSON_ACTIVE, display_name: 'Renamed Person', roles: [] };
+    const v = render(<Harness initial={PERSON_ACTIVE} canSwitch switchAnswer={{ kind: 'switched', person: { ...answered, is_active: true }, sentAsOf: 0 }} />);
+    await pressSwitch(OFF);
+    expect(status().textContent).toBe(`Renamed Person's account is switched on. ${GIVE}`);
+    expect(giveRole()).toBeInTheDocument();
+    v.unmount();
+    render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch switchAnswer={{ kind: 'switched', person: { ...answered, is_active: false }, sentAsOf: 0 }} />);
+    await pressSwitch(ON);
+    expect(status().textContent).toBe("Renamed Person's account is switched off.");
+    expect(giveRole()).toBeNull();
+  });
+
+  it('on, with no roles: Give a role is offered and works', async () => {
+    const onGiveRole = vi.fn();
+    render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch onGiveRole={onGiveRole} />);
+    const { user } = await pressSwitch(ON);
+    expect(status().textContent).toBe(`${OFF_NAME}'s account is switched on. ${GIVE}`);
+    await user.click(giveRole()!);
+    expect(onGiveRole).toHaveBeenCalledOnce();
+  });
+
+  it('on, with no roles, without role.assign: the sentence, but no Give a role', async () => {
+    render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch canAssign={false} />);
+    await pressSwitch(ON);
+    expect(status().textContent).toBe(`${OFF_NAME}'s account is switched on. ${GIVE}`);
+    expect(giveRole()).toBeNull();
+  });
+
+  it('on, but the answer already holds a role, or the person was deleted since: the first sentence only, no Give a role', async () => {
+    const on: User = { ...PERSON_SWITCHED_OFF, is_active: true };
+    for (const answer of [
+      { kind: 'switched', person: { ...on, roles: PERSON_ACTIVE.roles }, sentAsOf: 0 },
+      { kind: 'switched', person: on, sentAsOf: 0, deletedSince: true },
+    ] as const) {
+      const v = render(<Harness initial={PERSON_SWITCHED_OFF} canSwitch switchAnswer={answer} />);
+      await pressSwitch(ON);
+      expect(status().textContent).toBe(`${OFF_NAME}'s account is switched on.`);
+      expect(giveRole()).toBeNull();
+      v.unmount();
+    }
+  });
+});
+
+describe('Switch an account off and on — refused, lost and busy (T2-6, T2-8)', () => {
+  for (const d of DIRECTIONS) {
+    for (const refusal of SWITCH_REFUSALS) {
+      it(`switch ${d.to}, ${refusal.rule}: "${d.refused}" inside the open dialog, the server's sentence, focus on the heading, nothing said as done`, async () => {
+        const onSwitched = vi.fn();
+        render(<Harness initial={d.initial} canSwitch switchAnswer={refusal} onSwitched={onSwitched} />);
+        const { dialog } = await pressSwitch(d);
+        expect(screen.getByRole('dialog')).toBe(dialog);
+        await waitFor(() => expect(within(dialog).getByText(d.refused)).toHaveFocus());
+        expect(within(dialog).getByText(refusal.message)).toBeInTheDocument();
+        expect(status().textContent).toBe('');
+        expect(onSwitched).not.toHaveBeenCalled();
+      });
+    }
+
+    const others: { label: string; answer: Answer<SwitchPersonResult>; heading: string; body: string }[] = [
+      { label: '403', answer: { kind: 'forbidden' }, heading: d.refused, body: `This needs the ${EDIT_LABEL} permission, which you no longer have. Your workspace administrator can grant it.` },
+      { label: '404', answer: { kind: 'not-found' }, heading: d.refused, body: "We couldn't find that. It may have been deleted, or you may not have access." },
+      { label: 'a refusal without a message', answer: { kind: 'refused', rule: 'x', message: '' }, heading: d.refused, body: "This change wasn't made. Reload the page to see where things stand, then try again." },
+      { label: 'unreachable', answer: { kind: 'unreachable' }, heading: "We couldn't reach the server.", body: d.interrupted },
+      { label: 'a thrown action (= unreachable)', answer: 'throw', heading: "We couldn't reach the server.", body: d.interrupted },
+      { label: '5xx', answer: { kind: 'server-error' }, heading: 'Something went wrong on our side.', body: d.interrupted },
+    ];
+    for (const c of others) {
+      it(`switch ${d.to}, ${c.label}: heading + body inside the dialog, focused, nothing said as done`, async () => {
+        render(<Harness initial={d.initial} canSwitch switchAnswer={c.answer} />);
+        const { dialog } = await pressSwitch(d);
+        const heading = within(dialog).getByText(c.heading);
+        await waitFor(() => expect(heading).toHaveFocus());
+        expect(heading.parentElement).toHaveTextContent(c.body);
+        expect(status().textContent).toBe('');
+      });
+    }
+
+    it(`switch ${d.to}, 403 names the edit permission in italics, not Delete and restore people`, async () => {
+      render(<Harness initial={d.initial} canSwitch switchAnswer={{ kind: 'forbidden' }} />);
+      const { dialog } = await pressSwitch(d);
+      expect(within(dialog).getByText(EDIT_LABEL).tagName).toBe('EM');
+      expect(within(dialog).queryByText('Delete and restore people')).toBeNull();
+    });
+
+    it(`switch ${d.to}, 401: the dialog is left as it is for the caller to navigate`, async () => {
+      render(<Harness initial={d.initial} canSwitch switchAnswer={{ kind: 'session-ended' }} />);
+      const { dialog } = await pressSwitch(d);
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(dialog.querySelector('[tabindex="-1"]')).toBeNull();
+      expect(status().textContent).toBe('');
+    });
+
+    it(`T2-8 switch ${d.to}, busy: no Cancel, Escape and a pointer-down outside ignored, a second press sends nothing`, async () => {
+      const pending = deferred<SwitchPersonResult>();
+      const sent: boolean[] = [];
+      render(<Harness initial={d.initial} canSwitch switchAnswer={() => pending.promise} onSend={(v) => sent.push(v)} />);
+      const { user, dialog } = await openSwitch(d);
+      const send = within(dialog).getByRole('button', { name: d.button });
+      await user.click(send);
+      expect(send).toHaveAttribute('aria-busy', 'true');
+      expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
+      await user.keyboard('{Escape}');
+      pointerDownOutside();
+      fireEvent.click(send);
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(sent).toEqual([d.sends]);
+      pending.resolve({ kind: 'unreachable' });
+      await settled();
+      await waitFor(() => expect(within(dialog).getByText("We couldn't reach the server.")).toHaveFocus());
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    });
+  }
+});
+
 describe('no server sentence is stored in client code (ST-3, review L-6)', () => {
   it('none of the shipped refusal sentences appears in src/copy or src/components/people', () => {
     const root = path.resolve(__dirname, '../..');
@@ -474,7 +756,7 @@ describe('no server sentence is stored in client code (ST-3, review L-6)', () =>
     // copy for the disabled button and the server's message for a stale page, so neither is a stored server sentence.
     // Typed here so the exemption cannot widen: exactly this rule with exactly this sentence, and it must still be served.
     const SHARED_BY_DESIGN = { rule: 'app_user.actor_is_subject', message: "You can't delete your own account. Ask someone else who manages people." };
-    const all = [...DELETE_REFUSALS, ...RESTORE_REFUSALS];
+    const all = [...DELETE_REFUSALS, ...RESTORE_REFUSALS, ...SWITCH_REFUSALS];
     expect(all.filter((r) => r.rule === SHARED_BY_DESIGN.rule && r.message === SHARED_BY_DESIGN.message)).toHaveLength(1);
     const messages = all.filter((r) => !(r.rule === SHARED_BY_DESIGN.rule && r.message === SHARED_BY_DESIGN.message)).map((r) => r.message);
     // Compare with typographic quotes and escapes flattened, so a re-quoted copy is still caught.

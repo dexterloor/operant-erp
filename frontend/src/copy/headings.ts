@@ -28,6 +28,10 @@ export const NOT_ISSUED = 'Not issued';
 export const NOT_REVERSED = 'Not reversed';
 /** Invoices F-2d: Void invoice refused (f2-ux-copy.md key 86; the heading rule: Void → Not voided). */
 export const NOT_VOIDED = 'Not voided';
+/** Switching a person's account off refused (person-switch-design.md C-13; the heading rule: Switch off → Not switched off). UX TO CONFIRM. */
+export const NOT_SWITCHED_OFF = 'Not switched off';
+/** Switching a person's account on refused (person-switch-design.md C-13; the heading rule: Switch on → Not switched on). UX TO CONFIRM. */
+export const NOT_SWITCHED_ON = 'Not switched on';
 
 /**
  * b4-owed-copy.md Rev 2 R1-1; the B-3a fallback phrasing, F16, confirmed by ux-confirm-b4.md: where the client cannot know whether the

@@ -20,7 +20,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { loadPersonView, type PersonView, type ViewGates } from '@/lib/people/load';
-import type { DeleteTakeover, RenamePersonAction } from '@/lib/people/results';
+import type { DeleteTakeover, RenamePersonAction, SwitchPersonAction } from '@/lib/people/results';
 import { personActions } from '@/lib/people/wired';
 import { loadProposalPage } from '@/lib/roles/load';
 import type { RereadResult } from '@/lib/roles/results';
@@ -36,7 +36,10 @@ export interface PersonPageGates extends ViewGates {
   readonly delete: boolean;
   /** ConfirmRoleGrantProposal's codes AND the owner marker (§9.3, M-1). */
   readonly confirm: boolean;
-  /** UpdateUser's codes: Edit person's Name field (rename only), on a live person (edit-person-rename-design.md D-2). */
+  /**
+   * UpdateUser's codes: Edit person's Name field, on a live person (edit-person-rename-design.md D-2), and switching the
+   * account off and on (person-switch-design.md Revision 1 C2-6).
+   */
   readonly edit: boolean;
 }
 
@@ -118,6 +121,13 @@ function wroteSomething(c: RereadContext): boolean {
  *   none, so the role reads are made again, once. If that follow-up read fails, the region error shows and both its sentences
  *   go to the status region, and focus stays where it is (the viewer may already be working). Nothing is said for a 401
  *   (R1-4).
+ *
+ * Switching the account off and on (person-switch-design.md Revision 1 C2) goes through `PersonLifecycleActions`, beside
+ * Delete and Restore. Its 200 is committed as a rename's is, under the rules above. Two things are the page's: a switch
+ * answered after the page committed a deleted person is marked `deletedSince`, so nobody is invited to give them a role; and
+ * when an action here switches someone off **or on**, the picker is replaced by a new one (`pickerEpoch`), so what it said
+ * before — *Given*, a refusal, a ticked box — cannot come back when they are switched on. The archived refusal stays in the
+ * open dialog: the page turns to the deleted person behind it.
  */
 export function PersonPage({ initial, viewerId, gates, workspaceSignInName, signInAddress }: PersonPageProps) {
   const caller = useApiCaller();
@@ -146,6 +156,8 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
   // spoken once, after RouteFocus has moved focus to the h1 (the `CustomerPage` precedent).
   useArrivalMessage(`/admin/users/${initial.person.id}`, announcePage);
   const [focusH1, setFocusH1] = useState(0);
+  // The picker's key: a new picker when an action switches the person off or on.
+  const [pickerEpoch, setPickerEpoch] = useState(0);
   // FE-R1: a refresh the page owes because it took over after a write that succeeded (see the docblock).
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
   // R-13b: a restore's own refresh has not run yet while its follow-up re-read is in flight.
@@ -153,7 +165,7 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
   // R-13b: a swap after no successful write; its effect refreshes only if the restore's refresh is still owed then.
   const [restoreSwapGen, setRestoreSwapGen] = useState(0);
   const id = initial.person.id;
-  // Edit person (red L-3): stamps for the rename's `sentAsOf`, and the stamp of the last deleted person committed.
+  // Edit person (red L-3) and the switch: stamps for the PATCH's `sentAsOf`, and the stamp of the last deleted person committed.
   const stampRef = useRef(0);
   const stamp = useCallback(() => ++stampRef.current, []);
   const deletedAsOf = useRef(0);
@@ -260,7 +272,7 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
 
   const setPersonOnly = useCallback(
     async (person: User, sentAsOf?: number) => {
-      // A rename's own 200 body, sent before the page committed a deleted person: the person was deleted since (red L-3).
+      // A rename's or a switch's own 200 body, sent before the page committed a deleted person: the person was deleted since (red L-3).
       if (sentAsOf !== undefined && sentAsOf < deletedAsOf.current) return;
       if (person.archived_at !== null) deletedAsOf.current = stamp();
       const before = viewRef.current;
@@ -272,6 +284,9 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
         before.access !== null && (!isLive || !person.is_active)
           ? { ...before.access, pending: [], page: { ...before.access.page, items: [], next_cursor: null, previous_cursor: null } }
           : before.access;
+      // Here only, never in `reread`: a re-read's answer belongs to the picker that asked for it (lib/roles/results.ts). Both
+      // ways: someone else may have switched the person off, and a re-read that shows it keeps the old picker mounted.
+      if (before.person.is_active !== person.is_active) setPickerEpoch((n) => n + 1);
       await setView({ ...before, person, access });
       const cameBack = isLive && (!wasLive || (!before.person.is_active && person.is_active));
       if (cameBack && (gatesNow().assign || gatesNow().view)) {
@@ -342,6 +357,15 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
     },
     [lifecycle],
   );
+  // A switch answered after the page committed a deleted person: its body was dropped, so the sentence must not go on to
+  // invite the viewer to give them a role (person-switch-red.md L-1).
+  const switchPerson = useCallback<SwitchPersonAction>(
+    async (isActive) => {
+      const r = await lifecycle.switchPerson(isActive);
+      return r.kind === 'switched' && r.sentAsOf < deletedAsOf.current ? { ...r, deletedSince: true } : r;
+    },
+    [lifecycle],
+  );
   // A rename's sentence is not spoken over a deleted person committed after it was sent (red L-3).
   const announceRenamed = useCallback(
     (text: string, sentAsOf: number) => {
@@ -361,7 +385,8 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
   // Cache invalidation only (never the commit signal): after Back, neither the Archived list (restore) nor the live list
   // (delete) may show this person where they no longer are, nor the lists their old roles (R-15). One call per event.
   const refreshRouterCache = useCallback(() => router.refresh(), [router]);
-  // The restore's own refresh (R-13); a swap that lands first takes it over instead (R-13b).
+  // The restore's own refresh (R-13), and a switch's: the one that brings a person back owes its follow-up read the same way.
+  // A swap that lands first takes it over instead (R-13b).
   const onRestored = useCallback(() => {
     restoreRefreshOwed.current = false;
     refreshRouterCache();
@@ -482,10 +507,12 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
         onRestored={onRestored}
         onDeleted={refreshRouterCache}
         onPageTookOver={takeOverAfterDelete}
+        switchAccount={gates.edit ? { run: switchPerson, editCode: gateCode('UpdateUser'), onSwitched: onRestored } : undefined}
       />
       {showAccess ? (
         <>
           <RolePicker
+            key={pickerEpoch}
             person={person}
             viewerId={viewerId}
             offered={access.offered}

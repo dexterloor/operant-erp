@@ -297,8 +297,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
     'tenant_settings.edit',
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
-  // Edit person (rename only; edit-person-rename-design.md D-8): the Save's archived rule, `PERSON_SAVE_REFUSAL`, compared
-  // in lib/people/wired.ts `renamePerson` only. ARCH TO CONFIRM this home (the customers family's precedent).
+  // Edit person (edit-person-rename-design.md D-8) and the account switch (person-switch-design.md R19-3): `UpdateUser`'s
+  // archived rule, `PERSON_SAVE_REFUSAL`, compared in lib/people/wired.ts only, by `renamePerson` and `switchPerson`. ARCH TO
+  // CONFIRM this home (the customers family's precedent).
   'src/lib/api/users.ts': ['app_user.is_archived'],
   // Stock ST-3a-1: Record count's six rules, `STOCK_COUNT_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
   // Stock ST-3c-1: then Move's six, `STOCK_MOVE_REFUSAL`, in source order; compared in lib/stock/wired.ts only.
@@ -489,7 +490,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.
-  'src/components': 98,
+  // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
+  'src/components': 99,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts.
@@ -566,7 +568,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.
-  'src/components/people': 7,
+  // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
+  'src/components/people': 8,
   // Revision 7 step 4.1 added: WarehouseForm.tsx. Step 4.2 added: WarehouseRestoreActions.tsx. Step 4.3 added:
   // WarehouseCreateForm.tsx. Step 4.4 added: LocationForm.tsx (the code-only Edit location dialog). Step 4.5 added:
   // AddLocationForm.tsx and KindField.tsx. Revision 8 R8-3 (items I-0a) moved out: DeleteDialog.tsx and

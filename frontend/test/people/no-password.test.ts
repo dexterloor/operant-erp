@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FORGOT_LINK } from '@/copy/password';
-import { NEW_PERSON, NO_PASSWORD, USERS_LIST } from '@/copy/people';
+import { NEW_PERSON, NO_PASSWORD, SWITCH_PERSON, USERS_LIST } from '@/copy/people';
 
 // add-person-design.md commit B ("show who hasn't got a password yet") and commit C (Add person's strings, R1-C1 and
 // final RED L-1, M-3's M10a), Revision 1 R1-B as amended by
@@ -60,6 +60,27 @@ const ADD_PERSON_SHOWN: readonly (readonly [string, string])[] = [
   ['USERS_LIST.addPerson', USERS_LIST.addPerson],
 ];
 
+/** Every string switching an account off or on can show (person-switch-design.md T2-16), templates called with a sample name. */
+const SWITCH_SHOWN: readonly (readonly [string, string])[] = [
+  ['SWITCH_PERSON.cancel', SWITCH_PERSON.cancel],
+  ['SWITCH_PERSON.ownPageReason', SWITCH_PERSON.ownPageReason],
+  ['SWITCH_PERSON.off.action', SWITCH_PERSON.off.action],
+  ['SWITCH_PERSON.off.confirm', SWITCH_PERSON.off.confirm],
+  ['SWITCH_PERSON.off.title', SWITCH_PERSON.off.title('Ann Lee')],
+  ['SWITCH_PERSON.off.body1', SWITCH_PERSON.off.body1('Ann Lee')],
+  ['SWITCH_PERSON.off.body2', SWITCH_PERSON.off.body2],
+  ['SWITCH_PERSON.off.body3', SWITCH_PERSON.off.body3],
+  ['SWITCH_PERSON.off.after', SWITCH_PERSON.off.after('Ann Lee')],
+  ['SWITCH_PERSON.off.interrupted', SWITCH_PERSON.off.interrupted('Ann Lee')],
+  ['SWITCH_PERSON.on.action', SWITCH_PERSON.on.action],
+  ['SWITCH_PERSON.on.confirm', SWITCH_PERSON.on.confirm],
+  ['SWITCH_PERSON.on.title', SWITCH_PERSON.on.title('Ann Lee')],
+  ['SWITCH_PERSON.on.body1', SWITCH_PERSON.on.body1('Ann Lee')],
+  ['SWITCH_PERSON.on.body2', SWITCH_PERSON.on.body2],
+  ['SWITCH_PERSON.on.after', SWITCH_PERSON.on.after('Ann Lee')],
+  ['SWITCH_PERSON.on.interrupted', SWITCH_PERSON.on.interrupted('Ann Lee')],
+];
+
 /**
  * §4.2's list (G-89 `$message` item 2 and SEC §5): the strings say only the present fact and what to tell the person,
  * never that they were invited, that an invitation is pending or was sent, or that they can or can never sign in.
@@ -79,6 +100,12 @@ describe('T-B3 — the no-password strings never claim more than the present fac
   it('Add person (commit C): no banned phrase in any NEW_PERSON string or template, nor the list\'s Add person link', () => {
     expect(ADD_PERSON_SHOWN.length).toBe(Object.keys(NEW_PERSON).length + 1);
     expect(bannedIn(ADD_PERSON_SHOWN)).toEqual([]);
+  });
+
+  it('T2-16: no banned phrase in any string switching an account off or on can show', () => {
+    // `off` and `on` are counted by their own keys, so a string added to either must join the list above.
+    expect(SWITCH_SHOWN.length).toBe(Object.keys(SWITCH_PERSON).length - 2 + Object.keys(SWITCH_PERSON.off).length + Object.keys(SWITCH_PERSON.on).length);
+    expect(bannedIn(SWITCH_SHOWN)).toEqual([]);
   });
 
   it('Add person never says the person gets or got an email: a 201 does not prove a send (R1-C1)', () => {

@@ -15,7 +15,7 @@ import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActio
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { User } from '@/lib/api/users';
-import type { DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
+import type { DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
 import { BulkHarness } from './bulk/harness';
 import { ChecklistHarness } from './permissions/harness';
 import { HELD_PAIR_PERSON, JONAS, OFFERED_HELD_PAIR_BY_ADMIN, OFFERED_JONAS_BY_ADMIN, OFFERED_SELF_ADMIN, PROPOSAL_BY_OTHER, PROPOSAL_EXPIRED, PROPOSAL_FINANCE, SAVE_REFUSALS as PICKER_REFUSALS, SELF_ADMIN } from '@/components/preview/fixtures/roles';
@@ -24,7 +24,7 @@ import { CUSTOM_ROLE, DELETED_ROLE, MARGIN_ROLE, OWNER_ROLE, RESTORE_REFUSALS as
 import { RoleRestoreActions } from '@/components/permissions/RoleRestoreActions';
 import type { RestoreRoleResult } from '@/lib/permissions/results';
 import { BULK_CONTENTION } from '@/components/preview/fixtures/bulk';
-import { DELETE_REFUSALS, PERSON_ACTIVE, PERSON_DELETED_ACTIVE, PERSON_DELETED_SWITCHED_OFF, PERSON_SELF, RESTORE_REFUSALS, VIEWER_ID } from '@/components/preview/fixtures/people';
+import { DELETE_REFUSALS, PERSON_ACTIVE, PERSON_DELETED_ACTIVE, PERSON_DELETED_SWITCHED_OFF, PERSON_SELF, PERSON_SWITCHED_OFF, RESTORE_REFUSALS, SWITCH_REFUSALS, VIEWER_ID } from '@/components/preview/fixtures/people';
 
 /** The injected action has answered and its result is rendered (no `aria-busy` left) — see b4-step3-progress.md "Flake". */
 const settled = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
@@ -80,19 +80,19 @@ describe('axe — B-4 person delete/restore', () => {
     const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
     return result.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
   };
-  const surface = (person: User, del: DeletePersonResult = DELETE_REFUSALS[0]!, res: RestorePersonResult = RESTORE_REFUSALS[0]!) => {
+  const surface = (person: User, del: DeletePersonResult = DELETE_REFUSALS[0]!, res: RestorePersonResult = RESTORE_REFUSALS[0]!, sw: SwitchPersonResult = SWITCH_REFUSALS[0]!) => {
     const ref = { current: null as HTMLElement | null };
     return (
       <TooltipProvider>
         <main>
           <h1 tabIndex={-1}>{person.display_name}</h1>
-          <PersonLifecycleActions person={person} viewerId={VIEWER_ID} canDelete canAssign onGiveRole={() => undefined} onPageTookOver={() => undefined} fallbackFocusRef={ref} timeZone="UTC" deletePerson={async () => del} restorePerson={async () => res} />
+          <PersonLifecycleActions person={person} viewerId={VIEWER_ID} canDelete canAssign onGiveRole={() => undefined} onPageTookOver={() => undefined} fallbackFocusRef={ref} timeZone="UTC" deletePerson={async () => del} restorePerson={async () => res} switchAccount={{ run: async () => sw, editCode: 'app_user.edit' }} />
         </main>
       </TooltipProvider>
     );
   };
 
-  for (const [label, person] of [['person page', PERSON_ACTIVE], ['own page', PERSON_SELF], ['archived page', PERSON_DELETED_ACTIVE]] as const) {
+  for (const [label, person] of [['person page', PERSON_ACTIVE], ['switched-off page', PERSON_SWITCHED_OFF], ['own page', PERSON_SELF], ['archived page', PERSON_DELETED_ACTIVE]] as const) {
     it(`${label}: no violations`, async () => {
       render(surface(person));
       expect(await axeDoc()).toEqual([]);
@@ -114,6 +114,27 @@ describe('axe — B-4 person delete/restore', () => {
     await user.click(screen.getByRole('button', { name: 'Restore person' }));
     await user.click(screen.getAllByRole('button', { name: 'Restore person' }).at(-1)!);
     await settled();
+    expect(await axeDoc()).toEqual([]);
+  });
+
+  // person-switch-design.md T2-15: both switch dialogs, one with a server refusal inside, one with the 403.
+  it('the Switch off dialog with a refusal inside: no violations', async () => {
+    render(surface(PERSON_ACTIVE));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Switch off account' }));
+    await user.click(screen.getAllByRole('button', { name: 'Switch off account' }).at(-1)!);
+    await settled();
+    expect(screen.getByText('Not switched off')).toBeInTheDocument();
+    expect(await axeDoc()).toEqual([]);
+  });
+
+  it('the Switch on dialog with a 403 inside: no violations', async () => {
+    render(surface(PERSON_SWITCHED_OFF, undefined, undefined, { kind: 'forbidden' }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Switch on account' }));
+    await user.click(screen.getAllByRole('button', { name: 'Switch on account' }).at(-1)!);
+    await settled();
+    expect(screen.getByText('Not switched on')).toBeInTheDocument();
     expect(await axeDoc()).toEqual([]);
   });
 

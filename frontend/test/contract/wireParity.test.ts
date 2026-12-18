@@ -32,7 +32,7 @@ const MIRRORED: Record<string, string[]> = {
   // `{id, name}` (it was a list of nullable strings before d95d475), so the person's roles are checked from the
   // description rather than taken from the backend source by hand.
   'User.roles[]': keysOf<RoleReference>()({ id: true, name: true }),
-  // Edit person (rename only): the merge-patch body, mirrored exactly; only `display_name` is ever sent (red M-4).
+  // Edit person and the account switch: the merge-patch body, mirrored exactly; each sends its one field alone (red M-4).
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
   // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
   'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),

@@ -4,7 +4,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { loadPerson } from './load';
-import { CREATE_PERSON_FIELDS, type CreatePersonAction, type DeletePersonAction, type PersonActionFailure, type PersonNameField, type RenamePersonAction, type RestorePersonAction } from './results';
+import { CREATE_PERSON_FIELDS, type CreatePersonAction, type DeletePersonAction, type PersonActionFailure, type PersonNameField, type RenamePersonAction, type RestorePersonAction, type SwitchPersonAction } from './results';
 
 // Delete / Restore person over the BFF (b3b-design.md §9.1; replaces `unwired.ts` on the person page). One 30 s deadline
 // per action covers the request AND its re-read (§6.2 rule R-2 item 2). Caller contract (lib/people/results.ts): resolve
@@ -16,6 +16,11 @@ import { CREATE_PERSON_FIELDS, type CreatePersonAction, type DeletePersonAction,
 // 200 is the person, committed with no second read, as Restore's. The one rule compared is the archived rule
 // (`PERSON_SAVE_REFUSAL.archived`): the person is read again under the same deadline and committed, so the page turns to
 // the deleted person. Two saves race last-write-wins: `UpdateUser` takes no version (red L-2).
+//
+// Switching an account off or on (person-switch-design.md Revision 1 C2-2): `switchPerson(isActive)` sends `{is_active}` and
+// nothing else, to the same operation. The two actions each build their own one-field body here, so neither can carry the
+// other's field. Its 200 is committed the same way; the archived rule is compared here too, and the person read again and
+// committed before the refusal is returned.
 
 /** The field a 422 can name for Edit person (`fieldErrorsFrom`'s field list). */
 const PERSON_NAME_FIELDS: readonly PersonNameField[] = ['display_name'];
@@ -24,15 +29,16 @@ export interface PersonWiring {
   readonly caller: ApiCaller;
   readonly id: string;
   /**
-   * Sets the person and resolves after the commit that shows it. `sentAsOf`, given only with a rename's own 200 body, is
-   * the stamp taken when that PATCH was sent: the page drops the body when it committed a deleted person after that.
+   * Sets the person and resolves after the commit that shows it. `sentAsOf`, given only with a rename's or a switch's own
+   * 200 body, is the stamp taken when that PATCH was sent: the page drops the body when it committed a deleted person after
+   * that.
    */
   readonly setPerson: (person: User, sentAsOf?: number) => Promise<void>;
-  /** The page's next stamp, taken when a rename is sent (absent: 0). */
+  /** The page's next stamp, taken when a rename or a switch is sent (absent: 0). */
   readonly stamp?: () => number;
 }
 
-/** An ApiResult failure as a person-action failure. An expired key or a 429 cannot come from these two: server-error. */
+/** An ApiResult failure as a person-action failure. An expired key cannot come from these, and a 429 has no words of its own: server-error. */
 export function personFailureOf(r: Exclude<ApiResult, { kind: 'ok' }>): PersonActionFailure {
   switch (r.kind) {
     case 'refused':
@@ -49,7 +55,7 @@ export function personFailureOf(r: Exclude<ApiResult, { kind: 'ok' }>): PersonAc
 
 const isUser = (x: unknown): x is User => !!x && typeof x === 'object' && typeof (x as User).id === 'string' && Array.isArray((x as User).roles);
 
-export function personActions(w: PersonWiring): { deletePerson: DeletePersonAction; restorePerson: RestorePersonAction; renamePerson: RenamePersonAction } {
+export function personActions(w: PersonWiring): { deletePerson: DeletePersonAction; restorePerson: RestorePersonAction; renamePerson: RenamePersonAction; switchPerson: SwitchPersonAction } {
   const deletePerson: DeletePersonAction = async () => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.personAction);
     try {
@@ -112,7 +118,28 @@ export function personActions(w: PersonWiring): { deletePerson: DeletePersonActi
     }
   };
 
-  return { deletePerson, restorePerson, renamePerson };
+  const switchPerson: SwitchPersonAction = async (isActive) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.personAction);
+    try {
+      const sent = w.stamp?.() ?? 0;
+      const r = await w.caller.call('UpdateUser', { id: w.id }, { is_active: isActive } satisfies UpdateUserInput, { signal: deadline.signal });
+      if (r.kind !== 'ok') {
+        if (r.kind === 'refused' && r.rule === PERSON_SAVE_REFUSAL.archived) {
+          const again = await loadPerson(readOf(w.caller), w.id, deadline.signal);
+          if (again.kind === 'ok' && again.person.archived_at !== null) await w.setPerson(again.person);
+        }
+        return personFailureOf(r);
+      }
+      if (!isUser(r.body)) return { kind: 'server-error' };
+      // The 200 is the person after the switch (GetUser's User, read under the lock): no second read.
+      await w.setPerson(r.body, sent);
+      return { kind: 'switched', person: r.body, sentAsOf: sent };
+    } finally {
+      deadline.cancel();
+    }
+  };
+
+  return { deletePerson, restorePerson, renamePerson, switchPerson };
 }
 
 // Add person over the BFF (add-person-design.md D-3, D-5, D-6). The create requires an Idempotency-Key but never replays

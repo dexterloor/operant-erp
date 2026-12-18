@@ -46,7 +46,7 @@ export const RESTORE_PERSON = {
   confirm: 'Restore person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was restored.`,
-  /** Only when the restored person's served `is_active` is true. */
+  /** Only when the restored person's served `is_active` is true; also after a switch-on whose answer holds no role. */
   afterActive: 'Give them a role so they can work.',
   /** Only when active AND the viewer holds `role.assign` (ST-4c). */
   giveRole: 'Give a role',
@@ -89,6 +89,41 @@ export const PERSON_FORBIDDEN = {
   before: 'This needs the ',
   label: 'Delete and restore people',
   after: ' permission, which you no longer have. Your workspace administrator can grant it.',
+} as const;
+
+/**
+ * Switching a person's account off and on (person-switch-design.md Revision 1 C-1…C-11). UX TO CONFIRM: every string except
+ * `ownPageReason`, which is ruled (STATES ST-4f), and `on.body1` / `on.body2`, which are Restore's own by reference. Both no-password
+ * paragraphs are always shown: they begin with "If", so they hold whether or not the person has a password. The
+ * "Forgot your password?" label is typed here as a literal; PersonLifecycle.test.tsx ties it to FORGOT_LINK.label, and
+ * no-password.test.ts bans the phrases that would claim more than is known. The 403 reuses `PERSON_FORBIDDEN.before` /
+ * `.after` around the `app_user.edit` label from `copy/permissionLabels.ts`. When the answer is on and holds no role,
+ * `RESTORE_PERSON.afterActive` and the Give a role button follow `on.after`.
+ */
+export const SWITCH_PERSON = {
+  cancel: 'Cancel',
+  /** Your own page: the button is aria-disabled with this reason. */
+  ownPageReason: "You can't switch off your own account. Ask someone else who manages people.",
+  off: {
+    action: 'Switch off account',
+    confirm: 'Switch off account',
+    title: (name: string) => `Switch off ${name}'s account?`,
+    body1: (name: string) =>
+      `${name} will be signed out everywhere and won't be able to sign in. Any roles they have will be taken away, and any role proposals for them or made by them will end.`,
+    body2: 'Their account can be switched on again later, but no roles come back: someone will have to give them their roles again.',
+    body3: `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace name and their email.`,
+    after: (name: string) => `${name}'s account is switched off.`,
+    interrupted: (name: string) => `We can't tell whether ${name}'s account was switched off. Press Switch off account to try again.`,
+  },
+  on: {
+    action: 'Switch on account',
+    confirm: 'Switch on account',
+    title: (name: string) => `Switch on ${name}'s account?`,
+    body1: RESTORE_PERSON.bodyActive,
+    body2: RESTORE_PERSON.bodyNoPassword,
+    after: (name: string) => `${name}'s account is switched on.`,
+    interrupted: (name: string) => `We can't tell whether ${name}'s account was switched on. Press Switch on account to try again.`,
+  },
 } as const;
 
 /**

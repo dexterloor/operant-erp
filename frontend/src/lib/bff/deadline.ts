@@ -3,7 +3,7 @@
 // `unreachable`, which the surfaces render as R1-1 ("We can't tell whether…"): an aborted request may have committed.
 
 export const ACTION_DEADLINES_MS = {
-  /** Delete / Restore person, request + re-read. */
+  /** Delete / Restore person, Save name and Switch off / on account: the request, and the re-read it may need. */
   personAction: 30_000,
   /**
    * Add a person: the request alone (the page navigates to the new person, which reads them). The server derives the

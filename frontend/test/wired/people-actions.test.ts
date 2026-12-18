@@ -174,6 +174,7 @@ describe('T-I1 — the key header is sent exactly when the wired write requires 
     ['DeleteUser', () => wiring().actions.deletePerson(), [empty(204), json(200, user())]],
     ['RestoreUser', () => wiring().actions.restorePerson(), [json(200, user())]],
     ['UpdateUser', () => wiring().actions.renamePerson('Ada King'), [json(200, user({ display_name: 'Ada King' }))]],
+    ['UpdateUser', () => wiring().actions.switchPerson(false), [json(200, user({ is_active: false }))]],
   ] as const)('%s', async (opId, run, replies) => {
     const calls = stubFetch([...replies]);
     await run();
@@ -262,5 +263,71 @@ describe('Edit person (UpdateUser, rename only) — T-2', () => {
   it('401 → session-ended', async () => {
     stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
     expect((await wiring().actions.renamePerson('Ada King')).kind).toBe('session-ended');
+  });
+});
+
+// Switching an account off and on (person-switch-design.md Revision 1 C2-2, T2-4).
+describe('Switch a person off / on (UpdateUser, is_active only) — T2-4', () => {
+  const ARCHIVED = "This person's account has been deleted, so it can't be changed.";
+
+  it.each([false, true])('is_active %s: one PATCH whose body keys are exactly is_active; the 200 is committed before it resolves, with the stamp, and no second read', async (isActive) => {
+    const served = user({ is_active: isActive });
+    const calls = stubFetch([json(200, served)]);
+    const order: string[] = [];
+    let n = 6;
+    const setPerson = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      order.push('committed');
+    });
+    const actions = personActions({ caller: testCaller(), id: ID, setPerson, stamp: () => ++n });
+    const r = await actions.switchPerson(isActive);
+    order.push('resolved');
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`]);
+    const body = JSON.parse(calls[0]!.body!) as Record<string, unknown>;
+    expect(Object.keys(body)).toEqual(['is_active']);
+    expect(body).toEqual({ is_active: isActive });
+    expect(r).toEqual({ kind: 'switched', person: served, sentAsOf: 7 });
+    expect(setPerson).toHaveBeenCalledTimes(1);
+    expect(setPerson).toHaveBeenCalledWith(served, 7);
+    expect(order).toEqual(['committed', 'resolved']);
+  });
+
+  it('409 app_user.is_archived → reads the person again and commits them when deleted; the refusal comes back as sent', async () => {
+    const calls = stubFetch([refused('app_user.is_archived', ARCHIVED), json(200, user({ archived_at: '2026-12-15T03:00:00Z' }))]);
+    const { actions, setPerson, order } = wiring();
+    expect(await actions.switchPerson(false)).toEqual({ kind: 'refused', rule: 'app_user.is_archived', message: ARCHIVED });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`, `GET /bff/api/users/${ID}`]);
+    expect(setPerson.mock.calls[0]).toEqual([user({ archived_at: '2026-12-15T03:00:00Z' })]);
+    expect(order).toEqual(['set:2026-12-15T03:00:00Z', 'committed']);
+  });
+
+  it('409 app_user.is_archived, but the read answers a live person or fails → the refusal as sent, nothing committed', async () => {
+    for (const again of [json(200, user()), json(500, {})]) {
+      stubFetch([refused('app_user.is_archived', ARCHIVED), again]);
+      const { actions, setPerson } = wiring();
+      expect(await actions.switchPerson(true)).toEqual({ kind: 'refused', rule: 'app_user.is_archived', message: ARCHIVED });
+      expect(setPerson).not.toHaveBeenCalled();
+    }
+  });
+
+  it('any other 409 → refused, verbatim; nothing read again, nothing committed', async () => {
+    const calls = stubFetch([refused('app_user.last_owner', 'They are the last owner.')]);
+    const { actions, setPerson } = wiring();
+    expect(await actions.switchPerson(false)).toEqual({ kind: 'refused', rule: 'app_user.last_owner', message: 'They are the last owner.' });
+    expect(calls).toHaveLength(1);
+    expect(setPerson).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['403', () => problem(403, 'permission-denied'), 'forbidden'],
+    ['404', () => problem(404, 'not-found'), 'not-found'],
+    ['429', () => problem(429, 'too-many-attempts'), 'server-error'],
+    ['5xx', () => json(503, {}), 'server-error'],
+    ['a 200 that is not a person', () => json(200, { id: ID }), 'server-error'],
+  ] as const)('%s → %s, nothing committed', async (_n, reply, kind) => {
+    stubFetch([reply()]);
+    const { actions, setPerson } = wiring();
+    expect((await actions.switchPerson(false)).kind).toBe(kind);
+    expect(setPerson).not.toHaveBeenCalled();
   });
 });
