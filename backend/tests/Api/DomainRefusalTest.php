@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
+use App\Modules\Sales\Infrastructure\Entity\Invoice;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
+use App\Modules\UserManagement\Infrastructure\Entity\AppUser;
 use App\Platform\Domain\IllegalTransition;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Tests\Support\StatusMachines;
@@ -86,11 +88,17 @@ final class DomainRefusalTest extends KernelTestCase
     }
 
     /**
-     * §5.2's `detail`/`message` names the table and the statuses and **nothing
-     * internal** — not the PHP class, not the method, not an ADR section.
+     * §5.2's `detail`/`message` carries **nothing internal** — not the table, not
+     * a stored status, not the PHP class, not an ADR section. A bare `of()` has no
+     * sentence of its own, so this is the fallback reaching the wire (BK-50; until
+     * then the body named the table and the statuses).
+     *
+     * Only `_`, `"` and `::` are banned, never method names: "cancel", "void" and
+     * "confirm" are ordinary words in the entities' sentences.
      *
      * **Mutation:** pass `$e->getMessage()` in the translator arm instead of
-     * `clientMessage()`; red — the body names `PurchaseOrder::place()`.
+     * `clientMessage()`; red — the body names `PurchaseOrder::place()`. **Second
+     * mutation:** build the old table-and-status sentence in `of()`; red.
      */
     #[Test]
     public function theRefusalBodyNamesNoInternalIdentifier(): void
@@ -102,15 +110,86 @@ final class DomainRefusalTest extends KernelTestCase
 
         $detail = (string) $problem->getDetail();
 
-        self::assertStringContainsString('purchase_order', $detail);
-        self::assertStringContainsString(PurchaseOrder::STATUS_RECEIVED, $detail);
-        self::assertStringNotContainsString('PurchaseOrder', $detail);
-        self::assertStringNotContainsString('place', $detail);
+        self::assertSame('This can\'t be done because of this record\'s current status.', $detail);
+        foreach (['_', '"', '::'] as $internal) {
+            self::assertStringNotContainsString($internal, $detail);
+        }
+        self::assertStringContainsString('PurchaseOrder::place()', $thrown->getMessage(), 'The developer-facing message lost the method.');
 
         // `because()`'s reasons cite internal documents; none of that reaches the wire.
         $sentinel = IllegalTransition::because(\App\Platform\Tenancy\Entity\Tenant::class, 'changeStatus', 'active', 'ADR-006 §2.1 step 2\'s sentinel is fixed.');
         self::assertStringNotContainsString('ADR-006', $sentinel->clientMessage());
         self::assertStringContainsString('ADR-006', $sentinel->getMessage(), 'The developer-facing message lost the reason.');
+    }
+
+    /**
+     * **Every refusal a wrong status can cause on an order or an invoice, word for word (BK-50).** Driven through the
+     * entity's own method, so a sentence filed under the wrong method or status is red. `Invoice::assertPayable()`
+     * changes no status, so `TransitionGuardTest`'s derived cells never reach it; it is driven here.
+     *
+     * **Mutation:** swap two sentences in one of the entities' maps; red. **Second mutation:** drop `$sentences` from
+     * `GuardsStatusTransitions`; red — every cell answers the fallback.
+     */
+    #[Test]
+    public function everyStatusRefusalSaysWhatThePersonNeeds(): void
+    {
+        $at = new \DateTimeImmutable();
+        $payer = (new \ReflectionClass(AppUser::class))->newInstanceWithoutConstructor();
+        $confirm = static fn (SalesOrder $o) => $o->confirm($at, 1, true);
+        $cancelSale = static fn (SalesOrder $o) => $o->cancel();
+        $ship = static fn (SalesOrder $o) => $o->recordFulfilment(true);
+        $approve = static fn (PurchaseOrder $o) => $o->place($at, 1, true, true);
+        $cancelPurchase = static fn (PurchaseOrder $o) => $o->cancel();
+        $receive = static fn (PurchaseOrder $o) => $o->recordReceipt(true);
+        $payable = static fn (Invoice $i) => $i->assertPayable();
+        $pay = static fn (Invoice $i) => $i->markPaid($at, $payer);
+        $reverse = static fn (Invoice $i) => $i->reversePayment();
+        $void = static fn (Invoice $i) => $i->void();
+
+        $expected = [
+            [SalesOrder::class, $confirm, SalesOrder::STATUS_CONFIRMED, 'This sales order has already been confirmed.'],
+            [SalesOrder::class, $confirm, SalesOrder::STATUS_PARTIALLY_FULFILLED, 'This sales order has already been confirmed.'],
+            [SalesOrder::class, $confirm, SalesOrder::STATUS_FULFILLED, 'This sales order has already been confirmed.'],
+            [SalesOrder::class, $confirm, SalesOrder::STATUS_CANCELLED, 'This sales order has been cancelled, so it can\'t be confirmed.'],
+            [SalesOrder::class, $cancelSale, SalesOrder::STATUS_FULFILLED, 'This sales order has been shipped in full, so it can\'t be cancelled.'],
+            [SalesOrder::class, $cancelSale, SalesOrder::STATUS_CANCELLED, 'This sales order is already cancelled.'],
+            [SalesOrder::class, $ship, SalesOrder::STATUS_DRAFT, 'This sales order hasn\'t been confirmed, so nothing can be shipped against it yet.'],
+            [SalesOrder::class, $ship, SalesOrder::STATUS_FULFILLED, 'Everything on this sales order has already been shipped.'],
+            [SalesOrder::class, $ship, SalesOrder::STATUS_CANCELLED, 'This sales order has been cancelled, so nothing can be shipped against it.'],
+            [PurchaseOrder::class, $approve, PurchaseOrder::STATUS_ORDERED, 'This purchase order has already been approved.'],
+            [PurchaseOrder::class, $approve, PurchaseOrder::STATUS_PARTIALLY_RECEIVED, 'This purchase order has already been approved.'],
+            [PurchaseOrder::class, $approve, PurchaseOrder::STATUS_RECEIVED, 'This purchase order has already been approved.'],
+            [PurchaseOrder::class, $approve, PurchaseOrder::STATUS_CANCELLED, 'This purchase order has been cancelled, so it can\'t be approved.'],
+            [PurchaseOrder::class, $cancelPurchase, PurchaseOrder::STATUS_RECEIVED, 'This purchase order has been received in full, so it can\'t be cancelled.'],
+            [PurchaseOrder::class, $cancelPurchase, PurchaseOrder::STATUS_CANCELLED, 'This purchase order is already cancelled.'],
+            [PurchaseOrder::class, $receive, PurchaseOrder::STATUS_DRAFT, 'This purchase order hasn\'t been approved, so nothing can be received against it yet.'],
+            [PurchaseOrder::class, $receive, PurchaseOrder::STATUS_RECEIVED, 'Everything on this purchase order has been received.'],
+            [PurchaseOrder::class, $receive, PurchaseOrder::STATUS_CANCELLED, 'This purchase order has been cancelled, so nothing can be received against it.'],
+            [Invoice::class, $payable, Invoice::STATUS_PAID, 'This invoice has already been marked paid.'],
+            [Invoice::class, $payable, Invoice::STATUS_VOID, 'This invoice has been voided, so it can\'t be marked paid.'],
+            [Invoice::class, $pay, Invoice::STATUS_PAID, 'This invoice has already been marked paid.'],
+            [Invoice::class, $pay, Invoice::STATUS_VOID, 'This invoice has been voided, so it can\'t be marked paid.'],
+            [Invoice::class, $reverse, Invoice::STATUS_ISSUED, 'This invoice isn\'t marked paid, so there is no payment to reverse.'],
+            [Invoice::class, $reverse, Invoice::STATUS_OVERDUE, 'This invoice isn\'t marked paid, so there is no payment to reverse.'],
+            [Invoice::class, $reverse, Invoice::STATUS_VOID, 'This invoice has been voided, so there is no payment to reverse.'],
+            [Invoice::class, $void, Invoice::STATUS_PAID, 'This invoice is marked paid, so it can\'t be voided.'],
+            [Invoice::class, $void, Invoice::STATUS_VOID, 'This invoice has already been voided.'],
+        ];
+
+        foreach ($expected as $n => [$entity, $act, $status, $sentence]) {
+            $subject = (new \ReflectionClass($entity))->newInstanceWithoutConstructor();
+            (new \ReflectionProperty($entity, 'status'))->setValue($subject, $status);
+
+            $refusal = null;
+            try {
+                $act($subject);
+            } catch (IllegalTransition $e) {
+                $refusal = $e;
+            }
+
+            self::assertInstanceOf(IllegalTransition::class, $refusal, \sprintf('Case %d (%s from "%s") was not refused.', $n, $entity, $status));
+            self::assertSame($sentence, $refusal->clientMessage(), \sprintf('Case %d: %s from "%s".', $n, $refusal->method(), $status));
+        }
     }
 
     /**

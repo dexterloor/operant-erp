@@ -292,6 +292,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         self::assertSame('purchase_order.status_transition_is_legal', $this->json()['rule'],
             'The refusal is not the entity guard\'s. A second guard in the approval path would answer with '
             .'a different rule code and §8.2 requires the guard to sit on the entity.');
+        self::assertSame('This purchase order has already been approved.', $this->json()['detail']);
     }
 
     /** ST-9 / §5.2a: *"a PATCH, DELETE or transition on a soft-deleted row succeeds"* is a stated failure. */

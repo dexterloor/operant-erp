@@ -247,6 +247,35 @@ final class TransitionGuardTest extends TestCase
         RoleGrantProposal::class => [],
     ];
 
+    private const REWRITTEN_BY_THE_PROPOSAL_FLOW = '`RoleGrantProposalStatusRefusal` gives the caller its own sentence.';
+
+    /**
+     * The illegal cells with no sentence on the entity, and why no caller is told the shared fallback there (BK-50).
+     *
+     * @var array<string, string>
+     */
+    private const CELLS_ANSWERING_THE_FALLBACK = [
+        'RoleGrantProposal::confirm from confirmed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::confirm from rejected' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::confirm from cancelled' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::confirm from lapsed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::reject from confirmed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::reject from rejected' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::reject from cancelled' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::reject from lapsed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::cancel from confirmed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::cancel from rejected' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::cancel from cancelled' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::cancel from lapsed' => self::REWRITTEN_BY_THE_PROPOSAL_FLOW,
+        'RoleGrantProposal::lapse from confirmed' => 'Only `UserLiveness` and the writers of a new proposal lapse one, and they read the pending ones.',
+        'RoleGrantProposal::lapse from rejected' => 'Only `UserLiveness` and the writers of a new proposal lapse one, and they read the pending ones.',
+        'RoleGrantProposal::lapse from cancelled' => 'Only `UserLiveness` and the writers of a new proposal lapse one, and they read the pending ones.',
+        'RoleGrantProposal::lapse from lapsed' => 'Only `UserLiveness` and the writers of a new proposal lapse one, and they read the pending ones.',
+        'Invoice::markOverdue from paid' => 'No caller (`RESIDUAL_GAPS.md` G-18).',
+        'Invoice::markOverdue from overdue' => 'No caller (`RESIDUAL_GAPS.md` G-18).',
+        'Invoice::markOverdue from void' => 'No caller (`RESIDUAL_GAPS.md` G-18).',
+    ];
+
     /**
      * **The scalar arguments clause (a) has to synthesise, by name — and, where
      * the parameter carries a precondition, the value that FAILS it.**
@@ -555,6 +584,51 @@ final class TransitionGuardTest extends TestCase
         self::assertSame([], $accepted, 'A transition method accepted a source status §8.3\'s matrix does not list.');
         self::assertSame([], $notAStatusRefusal, 'An illegal source status was refused by something other than the status guard.');
         self::assertSame([], $mutated, 'A refused transition left the entity modified — the guard runs after part of the write.');
+    }
+
+    /**
+     * **Every status refusal a caller can meet has its own sentence (BK-50).** Over the same derived cross product: no
+     * client message names a table (`_`) or quotes a stored status (`"`), and the cells that answer the shared fallback
+     * are exactly the registered ones. So a new status constant, or a new guarded method, is red until somebody writes
+     * what the person is told or registers why nobody meets it.
+     *
+     * `Tenant` refuses with `because()`, whose sentence is its own and which no API operation reaches.
+     *
+     * **Mutation (M-4):** delete the `cancelled` key from `PurchaseOrder`'s cancel sentences; red, naming the cell.
+     * **Second mutation (M-5):** add a `STATUS_*` constant to `SalesOrder`; red.
+     */
+    #[Test]
+    public function noStatusRefusalFallsBackUnlessRegistered(): void
+    {
+        $fallbacks = [];
+        $internal = [];
+
+        foreach (self::matrixEntities() as $entity) {
+            foreach (self::transitionMethods($entity) as $method) {
+                foreach (array_diff(self::statusesOf($entity), self::legalSourcesFor($entity, $method)) as $status) {
+                    $cell = (new \ReflectionClass($entity))->getShortName().'::'.$method.' from '.$status;
+
+                    try {
+                        self::invoke(self::instance($entity, $status), $entity, $method);
+                        self::fail($cell.' was not refused.');
+                    } catch (IllegalTransition $e) {
+                        if (IllegalTransition::FALLBACK === $e->clientMessage()) {
+                            $fallbacks[] = $cell;
+                        }
+                        if (1 === preg_match('/[_"]/', $e->clientMessage())) {
+                            $internal[] = $cell.': '.$e->clientMessage();
+                        }
+                    }
+                }
+            }
+        }
+
+        sort($fallbacks);
+        $registered = array_keys(self::CELLS_ANSWERING_THE_FALLBACK);
+        sort($registered);
+
+        self::assertSame([], $internal, 'A status refusal shows a caller a table name or a stored status.');
+        self::assertSame($registered, $fallbacks, 'A status refusal has no sentence of its own, or a registered one now has.');
     }
 
     /**

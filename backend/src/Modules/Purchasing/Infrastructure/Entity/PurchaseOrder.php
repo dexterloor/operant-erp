@@ -64,6 +64,42 @@ class PurchaseOrder
     public const STATUS_RECEIVED = 'received';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /**
+     * What a caller is told when `place()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const APPROVE_REFUSALS = [
+        self::STATUS_ORDERED => 'This purchase order has already been approved.',
+        self::STATUS_PARTIALLY_RECEIVED => 'This purchase order has already been approved.',
+        self::STATUS_RECEIVED => 'This purchase order has already been approved.',
+        self::STATUS_CANCELLED => 'This purchase order has been cancelled, so it can\'t be approved.',
+    ];
+
+    /**
+     * What a caller is told when `cancel()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CANCEL_REFUSALS = [
+        self::STATUS_RECEIVED => 'This purchase order has been received in full, so it can\'t be cancelled.',
+        self::STATUS_CANCELLED => 'This purchase order is already cancelled.',
+    ];
+
+    /**
+     * What a caller is told when `recordReceipt()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const RECEIVE_REFUSALS = [
+        self::STATUS_DRAFT => 'This purchase order hasn\'t been approved, so nothing can be received against it yet.',
+        self::STATUS_RECEIVED => 'Everything on this purchase order has been received.',
+        self::STATUS_CANCELLED => 'This purchase order has been cancelled, so nothing can be received against it.',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;
@@ -310,7 +346,7 @@ class PurchaseOrder
      */
     public function place(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $warehouseIsLive, bool $supplierIsLive, ?\DateTimeImmutable $expectedAt = null): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::APPROVE_REFUSALS);
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(
@@ -384,7 +420,7 @@ class PurchaseOrder
             self::STATUS_DRAFT,
             self::STATUS_ORDERED,
             self::STATUS_PARTIALLY_RECEIVED,
-        ]);
+        ], self::CANCEL_REFUSALS);
 
         $this->status = self::STATUS_CANCELLED;
         $this->updatedAt = new \DateTimeImmutable();
@@ -412,7 +448,7 @@ class PurchaseOrder
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [
             self::STATUS_ORDERED,
             self::STATUS_PARTIALLY_RECEIVED,
-        ]);
+        ], self::RECEIVE_REFUSALS);
 
         $this->status = $allLinesReceived ? self::STATUS_RECEIVED : self::STATUS_PARTIALLY_RECEIVED;
         $this->updatedAt = new \DateTimeImmutable();

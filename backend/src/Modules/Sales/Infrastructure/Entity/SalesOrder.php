@@ -77,6 +77,42 @@ class SalesOrder
     public const STATUS_FULFILLED = 'fulfilled';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /**
+     * What a caller is told when `confirm()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CONFIRM_REFUSALS = [
+        self::STATUS_CONFIRMED => 'This sales order has already been confirmed.',
+        self::STATUS_PARTIALLY_FULFILLED => 'This sales order has already been confirmed.',
+        self::STATUS_FULFILLED => 'This sales order has already been confirmed.',
+        self::STATUS_CANCELLED => 'This sales order has been cancelled, so it can\'t be confirmed.',
+    ];
+
+    /**
+     * What a caller is told when `cancel()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CANCEL_REFUSALS = [
+        self::STATUS_FULFILLED => 'This sales order has been shipped in full, so it can\'t be cancelled.',
+        self::STATUS_CANCELLED => 'This sales order is already cancelled.',
+    ];
+
+    /**
+     * What a caller is told when `recordFulfilment()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const SHIP_REFUSALS = [
+        self::STATUS_DRAFT => 'This sales order hasn\'t been confirmed, so nothing can be shipped against it yet.',
+        self::STATUS_FULFILLED => 'Everything on this sales order has already been shipped.',
+        self::STATUS_CANCELLED => 'This sales order has been cancelled, so nothing can be shipped against it.',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;
@@ -322,7 +358,7 @@ class SalesOrder
      */
     public function confirm(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $customerIsLive): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::CONFIRM_REFUSALS);
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(
@@ -423,7 +459,7 @@ class SalesOrder
             self::STATUS_DRAFT,
             self::STATUS_CONFIRMED,
             self::STATUS_PARTIALLY_FULFILLED,
-        ]);
+        ], self::CANCEL_REFUSALS);
 
         $this->status = self::STATUS_CANCELLED;
         $this->updatedAt = new \DateTimeImmutable();
@@ -450,7 +486,7 @@ class SalesOrder
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [
             self::STATUS_CONFIRMED,
             self::STATUS_PARTIALLY_FULFILLED,
-        ]);
+        ], self::SHIP_REFUSALS);
 
         $this->status = $allLinesFulfilled ? self::STATUS_FULFILLED : self::STATUS_PARTIALLY_FULFILLED;
         $this->updatedAt = new \DateTimeImmutable();

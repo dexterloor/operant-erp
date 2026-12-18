@@ -150,6 +150,7 @@ final class SalesOrderConfirmTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('sales_order.status_transition_is_legal', $this->json()['rule']);
+        self::assertSame('This sales order has already been confirmed.', $this->json()['detail']);
     }
 
     /**

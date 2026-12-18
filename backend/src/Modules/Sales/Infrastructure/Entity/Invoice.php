@@ -84,6 +84,40 @@ class Invoice
     public const STATUS_OVERDUE = 'overdue';
     public const STATUS_VOID = 'void';
 
+    /**
+     * What a caller is told when `assertPayable()` and `markPaid()` are refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const PAY_REFUSALS = [
+        self::STATUS_PAID => 'This invoice has already been marked paid.',
+        self::STATUS_VOID => 'This invoice has been voided, so it can\'t be marked paid.',
+    ];
+
+    /**
+     * What a caller is told when `reversePayment()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const REVERSE_REFUSALS = [
+        self::STATUS_ISSUED => 'This invoice isn\'t marked paid, so there is no payment to reverse.',
+        self::STATUS_OVERDUE => 'This invoice isn\'t marked paid, so there is no payment to reverse.',
+        self::STATUS_VOID => 'This invoice has been voided, so there is no payment to reverse.',
+    ];
+
+    /**
+     * What a caller is told when `void()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const VOID_REFUSALS = [
+        self::STATUS_PAID => 'This invoice is marked paid, so it can\'t be voided.',
+        self::STATUS_VOID => 'This invoice has already been voided.',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;
@@ -274,7 +308,7 @@ class Invoice
      */
     public function assertPayable(): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE], self::PAY_REFUSALS);
     }
 
     public function markPaid(\DateTimeImmutable $paidAt, AppUser $paidBy): void
@@ -282,7 +316,7 @@ class Invoice
         // `void()` voids the invoice, not the payment, so a `void` invoice that could be marked paid would leave a
         // settled receivable with no way back. §8.3: `issued` or `overdue`. (The way back from `paid` is
         // `reversePayment()` — never a void.)
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE], self::PAY_REFUSALS);
 
         $this->status = self::STATUS_PAID;
         $this->paidAt = $paidAt;
@@ -307,7 +341,7 @@ class Invoice
      */
     public function reversePayment(): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_PAID]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_PAID], self::REVERSE_REFUSALS);
 
         $this->status = self::STATUS_ISSUED;
         $this->paidAt = null;
@@ -329,7 +363,7 @@ class Invoice
     {
         // Voiding a `paid` invoice silently removes a settled receivable from
         // `invoice_tenant_due_idx`'s complement. §8.3: `issued` or `overdue`.
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_ISSUED, self::STATUS_OVERDUE], self::VOID_REFUSALS);
 
         $this->status = self::STATUS_VOID;
         $this->updatedAt = new \DateTimeImmutable();

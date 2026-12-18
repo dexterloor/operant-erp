@@ -131,6 +131,7 @@ final class InvoicePaymentTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus());
         self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
         self::assertSame('invoice.status_transition_is_legal', $this->json()['rule']);
+        self::assertSame('This invoice has already been marked paid.', $this->json()['detail']);
         self::assertSame(1, $this->countAsOwnerForTenant(self::TENANT_A,
             'SELECT count(*) FROM audit_log WHERE event_type = ?', [AuditEvent::INVOICE_PAID]), 'The refused repeat wrote a trail row.');
     }
