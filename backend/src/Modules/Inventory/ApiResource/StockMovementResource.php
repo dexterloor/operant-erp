@@ -20,6 +20,7 @@ use App\Modules\Inventory\Application\StockMovementView;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -121,6 +122,10 @@ final class StockMovementResource
         #[ApiProperty(schema: ['type' => 'string', 'format' => 'uuid'])]
         public string $id,
         public string $quantity,
+        /** One of {@see UnitsOfMeasure::CODES}, served as that enum (BK-41; BK-33's form): the item's current unit; never null. */
+        #[SerializedName('unit_of_measure_code')]
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => UnitsOfMeasure::CODES])]
+        public string $unitOfMeasureCode,
         #[Instant]
         #[SerializedName('occurred_at')]
         public string $occurredAt,
@@ -140,7 +145,7 @@ final class StockMovementResource
 
     public static function fromView(StockMovementView $view): self
     {
-        return new self($view->id, $view->quantity, $view->occurredAt, $view->reason, $view->sourceType, $view->sourceId,
-            $view->inventoryItem, $view->storageLocation);
+        return new self($view->id, $view->quantity, $view->unitOfMeasureCode, $view->occurredAt, $view->reason, $view->sourceType,
+            $view->sourceId, $view->inventoryItem, $view->storageLocation);
     }
 }

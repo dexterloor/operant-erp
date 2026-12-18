@@ -4499,6 +4499,16 @@
                                     ],
                                     "type": "object"
                                 },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
+                                },
                                 "version": {
                                     "type": "integer"
                                 },
@@ -4525,6 +4535,7 @@
                                 "storage_location",
                                 "warehouse",
                                 "qty_on_hand",
+                                "unit_of_measure_code",
                                 "version"
                             ],
                             "type": "object"
@@ -4618,11 +4629,22 @@
                             "code"
                         ],
                         "type": "object"
+                    },
+                    "unit_of_measure_code": {
+                        "enum": [
+                            "EA",
+                            "BOX",
+                            "KG",
+                            "L",
+                            "M"
+                        ],
+                        "type": "string"
                     }
                 },
                 "required": [
                     "id",
                     "quantity",
+                    "unit_of_measure_code",
                     "occurred_at",
                     "reason",
                     "source_type",

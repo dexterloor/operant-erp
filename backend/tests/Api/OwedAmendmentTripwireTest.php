@@ -2258,7 +2258,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."shared location reference, which StockMovement reuses), the closing design starts in THIS backend commit:\n"
             ."move this pin to the implication docs/design/g47-ruling.md describes, and close or re-put G-47 in\n"
             ."docs/RESIDUAL_GAPS.md. Otherwise update the expected shape with a stated reason.";
-        self::assertSame(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'], $shape($row), $rowShape);
+        // BK-42: the item's unit. Not G-47's marker; G-47 is untouched.
+        self::assertSame(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'], $shape($row), $rowShape);
         self::assertSame(['code', 'id'], $shape(self::resolveRef($spec, (array) ($row['properties']['storage_location'] ?? []))), $rowShape);
         self::assertSame(['id', 'name'], $shape(self::resolveRef($spec, (array) ($row['properties']['warehouse'] ?? []))), $rowShape);
 

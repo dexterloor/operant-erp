@@ -14,8 +14,9 @@ use Symfony\Component\Uid\Uuid;
  * **The read behind `/stock-movements` — `GetStockMovement` and `ListStockMovements`** (stock reads C2,
  * `docs/session13/stock-reads-design.md` §2.2–§2.3 and Revision 1; `DATA` / `SEC` / `UX` role files of 2026-10-14).
  *
- * **Every column the table has** (§4.4.3), with the item and the bin as `{id, sku, name}` / `{id, code}` through inner,
- * unfiltered joins — a movement keeps naming what it moved even after the item or bin is archived. `source_type` and
+ * **Every column the table has** (§4.4.3), with the item and the bin as `{id, sku, name}` / `{id, code}` and the item's
+ * current unit beside the item (BK-41), through inner, unfiltered joins — a movement keeps
+ * naming what it moved even after the item or bin is archived. `source_type` and
  * `source_id` are served **bare**: the table's own columns under its own code (PC-9 not engaged), never resolved to the
  * document (`SEC` §2, Low; a composed role without the document's `.view` sees the kind and the id, never the document).
  *
@@ -146,6 +147,7 @@ final readonly class StockMovementReader
     private const SELECT = <<<'SQL'
         SELECT m.id, m.quantity, m.occurred_at, m.reason, m.source_type, m.source_id,
                i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+               i.unit_of_measure_code AS inventory_item_unit_of_measure_code,
                loc.id AS storage_location_id, loc.code AS storage_location_code
         SQL;
 
@@ -186,6 +188,7 @@ final readonly class StockMovementReader
         return new StockMovementView(
             id: (string) $row['id'],
             quantity: (string) $row['quantity'],
+            unitOfMeasureCode: (string) $row['inventory_item_unit_of_measure_code'],
             occurredAt: new \DateTimeImmutable((string) $row['occurred_at'])->format(\DateTimeInterface::RFC3339_EXTENDED),
             reason: (string) $row['reason'],
             sourceType: null === $row['source_type'] ? null : (string) $row['source_type'],

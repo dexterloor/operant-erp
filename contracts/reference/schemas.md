@@ -1131,6 +1131,7 @@ One field defect.
 | `items[].storage_location` | object | yes | no |  |  |
 | `items[].storage_location.code` | string | yes | no |  |  |
 | `items[].storage_location.id` | string (`uuid`) | yes | no |  |  |
+| `items[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `items[].version` | integer | yes | no |  |  |
 | `items[].warehouse` | object | yes | no |  |  |
 | `items[].warehouse.id` | string (`uuid`) | yes | no |  |  |
@@ -1156,6 +1157,7 @@ One field defect.
 | `storage_location` | object | yes | no |  |  |
 | `storage_location.code` | string | yes | no |  |  |
 | `storage_location.id` | string (`uuid`) | yes | no |  |  |
+| `unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 
 ## StockMovement.CreateStockAdjustmentInput
 

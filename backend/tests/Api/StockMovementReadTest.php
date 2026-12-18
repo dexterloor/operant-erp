@@ -46,7 +46,7 @@ final class StockMovementReadTest extends PurchaseOrderTestCase
     ];
 
     /** `StockMovementResource`'s serialized members — §4.4.3's StockMovement row, plus `id`. */
-    public const PINNED_STOCK_MOVEMENT_FIELDS = ['id', 'quantity', 'occurred_at', 'reason', 'source_type', 'source_id', 'inventory_item', 'storage_location'];
+    public const PINNED_STOCK_MOVEMENT_FIELDS = ['id', 'quantity', 'unit_of_measure_code', 'occurred_at', 'reason', 'source_type', 'source_id', 'inventory_item', 'storage_location'];
 
     private string $bin = '';
 
@@ -101,9 +101,9 @@ final class StockMovementReadTest extends PurchaseOrderTestCase
         $bin = ['id' => $this->bin, 'code' => 'A-01'];
         self::assertSame([
             'items' => [
-                ['id' => $back, 'quantity' => '1.000000', 'occurred_at' => '2026-03-03T09:00:00.000+00:00', 'reason' => 'return', 'source_type' => 'sales_return', 'source_id' => $return, 'inventory_item' => $item, 'storage_location' => $bin],
-                ['id' => $out, 'quantity' => '-2.000000', 'occurred_at' => '2026-03-02T09:00:00.000+00:00', 'reason' => 'fulfilment', 'source_type' => 'fulfilment', 'source_id' => $shipment, 'inventory_item' => $item, 'storage_location' => $bin],
-                ['id' => $in, 'quantity' => '5.000000', 'occurred_at' => '2026-03-01T09:00:00.000+00:00', 'reason' => 'receipt', 'source_type' => 'goods_receipt', 'source_id' => $receipt, 'inventory_item' => $item, 'storage_location' => $bin],
+                ['id' => $back, 'quantity' => '1.000000', 'unit_of_measure_code' => 'EA', 'occurred_at' => '2026-03-03T09:00:00.000+00:00', 'reason' => 'return', 'source_type' => 'sales_return', 'source_id' => $return, 'inventory_item' => $item, 'storage_location' => $bin],
+                ['id' => $out, 'quantity' => '-2.000000', 'unit_of_measure_code' => 'EA', 'occurred_at' => '2026-03-02T09:00:00.000+00:00', 'reason' => 'fulfilment', 'source_type' => 'fulfilment', 'source_id' => $shipment, 'inventory_item' => $item, 'storage_location' => $bin],
+                ['id' => $in, 'quantity' => '5.000000', 'unit_of_measure_code' => 'EA', 'occurred_at' => '2026-03-01T09:00:00.000+00:00', 'reason' => 'receipt', 'source_type' => 'goods_receipt', 'source_id' => $receipt, 'inventory_item' => $item, 'storage_location' => $bin],
             ],
             'next_cursor' => null,
             'previous_cursor' => null,
@@ -112,7 +112,7 @@ final class StockMovementReadTest extends PurchaseOrderTestCase
 
         $this->send('GET', '/stock-movements/'.$out);
         self::assertSame(200, $this->httpStatus());
-        self::assertSame(['id' => $out, 'quantity' => '-2.000000', 'occurred_at' => '2026-03-02T09:00:00.000+00:00', 'reason' => 'fulfilment', 'source_type' => 'fulfilment', 'source_id' => $shipment, 'inventory_item' => $item, 'storage_location' => $bin], $this->json());
+        self::assertSame(['id' => $out, 'quantity' => '-2.000000', 'unit_of_measure_code' => 'EA', 'occurred_at' => '2026-03-02T09:00:00.000+00:00', 'reason' => 'fulfilment', 'source_type' => 'fulfilment', 'source_id' => $shipment, 'inventory_item' => $item, 'storage_location' => $bin], $this->json());
     }
 
     /**

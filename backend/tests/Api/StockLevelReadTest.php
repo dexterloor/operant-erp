@@ -44,7 +44,7 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
     ];
 
     /** `StockLevelResource`'s serialized members — §4.4.3's StockLevel row (owner ruling Q1). */
-    public const PINNED_STOCK_LEVEL_FIELDS = ['id', 'inventory_item', 'storage_location', 'warehouse', 'qty_on_hand', 'version'];
+    public const PINNED_STOCK_LEVEL_FIELDS = ['id', 'inventory_item', 'storage_location', 'warehouse', 'qty_on_hand', 'unit_of_measure_code', 'version'];
 
     #[Test]
     public function theStockPathDeclaresExactlyThePinnedOperations(): void
@@ -166,9 +166,9 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
         $binRef = ['id' => $bin, 'code' => 'A-01'];
         self::assertSame([
             'items' => [
-                ['id' => $rowA, 'inventory_item' => ['id' => $a, 'sku' => 'SKU-STK-A', 'name' => 'SKU-STK-A'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '0.000000', 'version' => 1],
-                ['id' => $rowB, 'inventory_item' => ['id' => $b, 'sku' => 'SKU-STK-B', 'name' => 'SKU-STK-B'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '5.000000', 'version' => 1],
-                ['id' => $rowGone, 'inventory_item' => ['id' => $gone, 'sku' => 'SKU-STK-C', 'name' => 'SKU-STK-C'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '2.500000', 'version' => 1],
+                ['id' => $rowA, 'inventory_item' => ['id' => $a, 'sku' => 'SKU-STK-A', 'name' => 'SKU-STK-A'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '0.000000', 'unit_of_measure_code' => 'EA', 'version' => 1],
+                ['id' => $rowB, 'inventory_item' => ['id' => $b, 'sku' => 'SKU-STK-B', 'name' => 'SKU-STK-B'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '5.000000', 'unit_of_measure_code' => 'EA', 'version' => 1],
+                ['id' => $rowGone, 'inventory_item' => ['id' => $gone, 'sku' => 'SKU-STK-C', 'name' => 'SKU-STK-C'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '2.500000', 'unit_of_measure_code' => 'EA', 'version' => 1],
             ],
             'next_cursor' => null,
             'previous_cursor' => null,

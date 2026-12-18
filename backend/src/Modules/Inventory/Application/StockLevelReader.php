@@ -87,6 +87,7 @@ final readonly class StockLevelReader
     private const SELECT = <<<'SQL'
         SELECT sl.id, sl.qty_on_hand, sl.version,
                i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+               i.unit_of_measure_code AS inventory_item_unit_of_measure_code,
                loc.id AS storage_location_id, loc.code AS storage_location_code,
                w.id AS warehouse_id, w.name AS warehouse_name
           FROM stock_level sl
@@ -104,6 +105,7 @@ final readonly class StockLevelReader
             storageLocation: new StockLocationRef((string) $row['storage_location_id'], (string) $row['storage_location_code']),
             warehouse: new StockWarehouseRef((string) $row['warehouse_id'], (string) $row['warehouse_name']),
             qtyOnHand: (string) $row['qty_on_hand'],
+            unitOfMeasureCode: (string) $row['inventory_item_unit_of_measure_code'],
             version: (int) $row['version'],
         );
     }
