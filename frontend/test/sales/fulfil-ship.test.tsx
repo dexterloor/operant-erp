@@ -337,24 +337,28 @@ describe('S-1b — F1/F2 in the client’s words (key 31; SEC F-4), and the re-r
   });
 });
 
+/** The server's own sentences for F3 and F4, as main words them; the page never shows them. */
+const SERVED_WAREHOUSE_ARCHIVED = "This order's warehouse is archived, so nothing can be shipped until it's restored.";
+const SERVED_NOT_PICKABLE = "Stock can't be picked from this location: it's archived, or it's a quarantine location.";
+
 describe('S-1b — F3, F4, the stale status, and the rest (keys 28–30; §R1-6)', () => {
-  it('F3 → warehouseArchived, then the re-read shows noBinsWarehouse; no served id', async () => {
+  it('F3 → warehouseArchived, then the re-read shows noBinsWarehouse; the served sentence is not shown', async () => {
     const empty = [line(1, ITEM_A, { candidate_bins: [] }), line(2, ITEM_B, { candidate_bins: [] })];
-    await shipOne([refused('warehouse.is_live', `Warehouse ${W} is archived: a closed site cannot ship stock.`), json(200, list({ lines: empty }))]);
+    await shipOne([refused('warehouse.is_live', SERVED_WAREHOUSE_ARCHIVED), json(200, list({ lines: empty }))]);
     await screen.findByText(NOT_SHIPPED);
     expect(banner().textContent).toContain(FULFIL.warehouseArchived('Main'));
     expect(document.body.textContent).toContain(FULFIL.noBinsWarehouse('SO-000123', 'Main'));
-    expect(document.body.textContent).not.toContain(W);
+    expect(document.body.textContent).not.toContain(SERVED_WAREHOUSE_ARCHIVED);
   });
 
   it('F4 with a candidate left → the choice cleared and locationReset beside it; with none → nothingToPick and locationGone in the banner', async () => {
-    const f4 = () => problem(422, 'validation-failed', { errors: [{ pointer: '/lines/0/storage_location_id', code: 'storage_location.is_pickable', message: `Line 0: storage location ${L1.candidate_bins[0]!.storage_location.id} is quarantined.` }] });
+    const f4 = () => problem(422, 'validation-failed', { errors: [{ pointer: '/lines/0/storage_location_id', code: 'storage_location.is_pickable', message: SERVED_NOT_PICKABLE }] });
     const left = list({ lines: [line(1, ITEM_A, { candidate_bins: [L1.candidate_bins[1]!] }), L2] });
     const first = await shipOne([f4(), json(200, left)]);
     await waitFor(() => expect(loc(1)).toHaveAccessibleDescription(expect.stringContaining(FULFIL.locationReset(1))));
     expect(loc(1)).toHaveValue('');
     expect(qty(1)).toHaveValue('2');
-    expect(document.body.textContent).not.toContain('quarantined');
+    expect(document.body.textContent).not.toContain(SERVED_NOT_PICKABLE);
     first.unmount();
     vi.unstubAllGlobals();
     const none = list({ lines: [line(1, ITEM_A, { candidate_bins: [] }), L2] });

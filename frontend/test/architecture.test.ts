@@ -4471,11 +4471,11 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
 // G-89 (Low; owner PO + UX; docs/RESIDUAL_GAPS.md G-89): the frontend twin of
 // OwedAmendmentTripwireTest::noFrontendCallsCreateUserWhileG89IsOpen (BK-63a), ported line for line
 // (docs/design/add-person-design.md Revision 0 §6 as amended by Revision 1 — FINAL R1-A and add-person-final-red.md M-1,
-// M-2, L-5, L-7). A lost, expired, dropped or killed invitation has no resend; until G-89's package lands (BK-63b in main
-// and merged back), no frontend file may name CreateUser outside src/generated/, name the users collection path, wire
-// CreateUser for the browser, or serve a page at or below /admin/users/new (Add person). The pin G89_PIN keeps those
-// lines empty; moving it is the deliberate act G89_MESSAGE describes, and it moves only in the commit that lands Add
-// person on track/frontend-shell, never on its draft branch.
+// M-2, L-5, L-7). A lost, expired, dropped or killed invitation has no resend. The check lists every frontend file that
+// names CreateUser outside src/generated/ or names the users collection path, whether CreateUser is wired for the browser,
+// and every page at or below /admin/users/new (Add person). The pin G89_PIN holds exactly the five lines Add person needs,
+// moved from empty when it landed on track/frontend-shell; any other line is red, and moving the pin again is the
+// deliberate act G89_MESSAGE describes.
 //
 // One stated difference from the backend (the FE-R2/G-47 precedent): the backend reads `User.has_password` from the spec
 // it regenerates; this twin's mitigation-present control reads the committed ../contracts/openapi.json.
