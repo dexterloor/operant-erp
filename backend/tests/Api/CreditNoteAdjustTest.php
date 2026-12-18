@@ -145,6 +145,7 @@ final class CreditNoteAdjustTest extends PurchaseOrderTestCase
         $this->adjust($i, [[0, '1']], 'damaged_goods_kept');
         self::assertSame([409, 'invoice.is_not_paid'], [$this->httpStatus(), $this->json()['rule'] ?? null],
             'Q-E changed: a paid invoice was credited. '.CreditedSegment::LAPSE);
+        self::assertSame('This invoice has been paid, so it can\'t be credited.', $this->json()['detail']);
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM credit_note'));
     }
 

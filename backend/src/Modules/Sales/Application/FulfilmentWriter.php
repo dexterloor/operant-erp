@@ -17,6 +17,7 @@ use App\Platform\Http\Rfc3339Timestamp;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -116,6 +117,16 @@ final readonly class FulfilmentWriter
 
     /** A shipment from an archived warehouse (`warehouse.is_live`, a 409; BK-61, UX TO CONFIRM). */
     public const SHIP_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so nothing can be shipped until it\'s restored.';
+
+    // BK-50's sentences (`docs/session13/bk50-red.md` §4; `UX` TO CONFIRM), each pinned by `RefusalSentencesTest`.
+
+    /** A pick from an id no location of this workspace has. An archived location is found, and is {@see self::PICK_LOCATION_NOT_PICKABLE}'s. */
+    public const PICK_LOCATION_UNKNOWN = 'This location isn\'t in this workspace, so stock can\'t be picked from it.';
+
+    public const SHIPPED_IN_THE_FUTURE = 'The shipped date and time can\'t be in the future.';
+
+    /** The other line's position in the request, counted from one. */
+    public const DUPLICATE_LINE = 'Line %d of this request already ships this order line from this location. Put the whole quantity on one line instead.';
 
     private const CLOCK_SKEW_SECONDS = 60;
 
@@ -365,7 +376,7 @@ final readonly class FulfilmentWriter
         $errors = [];
         foreach ($lines as $index => $line) {
             if (!isset($codes[$line['bin']])) {
-                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', 'No storage location in this workspace has this id.');
+                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', self::PICK_LOCATION_UNKNOWN);
             }
         }
 
@@ -476,7 +487,7 @@ final readonly class FulfilmentWriter
 
         if ($parsed > $now->modify('+'.self::CLOCK_SKEW_SECONDS.' seconds')) {
             throw ApiProblem::validationFailed([
-                ['pointer' => '/shipped_at', 'code' => 'in_the_future', 'message' => 'Goods cannot be shipped in the future. Omit the field to mean now.'],
+                ['pointer' => '/shipped_at', 'code' => 'in_the_future', 'message' => self::SHIPPED_IN_THE_FUTURE],
             ]);
         }
 
@@ -540,7 +551,7 @@ final readonly class FulfilmentWriter
             if (null === $quantity) {
                 $errors[] = self::error($index, 'quantity', 'required', 'This field is required.');
             } elseif (!\is_string($quantity) || 1 !== preg_match(self::QUANTITY, $quantity) || 1 !== bccomp($quantity, '0', 6)) {
-                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
             }
 
             if ([] !== $errors) {
@@ -552,8 +563,7 @@ final readonly class FulfilmentWriter
 
             if (isset($seen[$orderLine."\0".$bin])) {
                 $errors[] = self::error($index, 'storage_location_id', 'duplicate_line',
-                    \sprintf('The line at /lines/%d already ships this order line from this location. '
-                        .'Send one line per order line and location.', $seen[$orderLine."\0".$bin]));
+                    \sprintf(self::DUPLICATE_LINE, $seen[$orderLine."\0".$bin] + 1));
                 continue;
             }
             $seen[$orderLine."\0".$bin] = $index;

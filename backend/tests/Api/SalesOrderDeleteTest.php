@@ -85,37 +85,45 @@ final class SalesOrderDeleteTest extends PurchaseOrderTestCase
      * `CancelSalesOrder`, which is a different act with a different permission. The acting principal holds every
      * code, so a 409 here is the status refusing and not the permission set.
      *
-     * The message must be TRUE for the status it names — `RED` found the shared refusal saying *"has been confirmed"*
-     * of every non-draft, including a cancelled one.
+     * The sentence must be TRUE of the status the order is in — `RED` found the shared refusal saying *"has been confirmed"*
+     * of every non-draft, including a cancelled one — so every status is driven, each against its own literal (BK-50). Only
+     * an order that can still be cancelled is told so.
+     *
+     * *Mutation, run:* BK-50 M-13, M-14 (`docs/session13/bk50-build-progress.md`).
      */
     #[Test]
     public function onlyADraftCanBeDeleted(): void
     {
-        foreach ([SalesOrder::STATUS_CONFIRMED, SalesOrder::STATUS_CANCELLED] as $n => $status) {
+        foreach ([
+            SalesOrder::STATUS_CONFIRMED => 'This sales order has been confirmed, so it can\'t be deleted. It can still be cancelled.',
+            SalesOrder::STATUS_PARTIALLY_FULFILLED => 'This sales order has been partly shipped, so it can\'t be deleted. It can still be cancelled.',
+            SalesOrder::STATUS_FULFILLED => 'This sales order has been shipped in full, so it can\'t be deleted.',
+            SalesOrder::STATUS_CANCELLED => 'This sales order has been cancelled, so it can\'t be deleted.',
+        ] as $status => $sentence) {
             $order = $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'), status: $status, orderedAt: '2026-09-01T00:00:00+00:00');
 
             $this->send('DELETE', '/sales-orders/'.$order);
 
             self::assertSame(409, $this->httpStatus(), $status.': '.(string) $this->client()->getResponse()->getContent());
             self::assertSame('sales_order.is_editable_only_while_draft', $this->json()['rule']);
-            self::assertStringContainsString($status, (string) $this->json()['message'],
-                'The refusal does not name the status the order is actually in.');
+            self::assertSame($sentence, $this->json()['detail'], $status.': the refusal is not this status\'s sentence.');
             self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
                 'SELECT count(*) FROM sales_order WHERE id = ?::uuid AND deleted_at IS NOT NULL', [$order]),
                 $status.': the refused delete archived the order anyway.');
         }
     }
 
-    /** A confirmed order's refusal says what to do instead: cancel it (L-8, TB-3a). */
+    /** A confirmed order's refusal says what can still be done: it can be cancelled (L-8, TB-3a), in both members that carry it. */
     #[Test]
-    public function aConfirmedOrdersRefusalPointsAtCancellation(): void
+    public function aConfirmedOrdersRefusalSaysItCanStillBeCancelled(): void
     {
         $order = $this->seedSalesOrder(self::TENANT_A, 'SO-141000', status: SalesOrder::STATUS_CONFIRMED, orderedAt: '2026-09-01T00:00:00+00:00');
 
         $this->send('DELETE', '/sales-orders/'.$order);
 
         self::assertSame(409, $this->httpStatus());
-        self::assertStringContainsString('Cancel it', (string) $this->json()['message']);
+        self::assertStringEndsWith(' It can still be cancelled.', (string) $this->json()['message']);
+        self::assertSame($this->json()['message'], $this->json()['detail']);
     }
 
     /** `Idem = no`: a repeat is refused by the archived guard, the answer `DeletePurchaseOrder` gives. */

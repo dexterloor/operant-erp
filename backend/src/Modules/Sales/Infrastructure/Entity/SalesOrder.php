@@ -77,6 +77,9 @@ class SalesOrder
     public const STATUS_FULFILLED = 'fulfilled';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /** What `confirm()` answers for an order with no live line (D-C; BK-50, `UX` TO CONFIRM). */
+    public const NO_LINES = 'This sales order has no lines, so it can\'t be confirmed. It can be confirmed once it has at least one line.';
+
     /**
      * What a caller is told when `confirm()` is refused, by the status the record is in (BK-50). Each one is pinned by
      * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
@@ -349,8 +352,8 @@ class SalesOrder
      * no default, for `$liveLineCount`'s reason, and trusted as stated — the
      * caller reads it inside its transaction by statement, never through
      * `$this->customer` (`SoftDeleteFilter` would hide an archived customer).
-     * It runs **after** the line guard, so an empty draft is still told to add a
-     * line and no response the line guard shipped changes. It is the backstop,
+     * It runs **after** the line guard, so an empty draft is still told it has
+     * no lines and no response the line guard shipped changes. It is the backstop,
      * not the control: `CreateSalesOrder`/`UpdateSalesOrder` read the customer
      * `FOR KEY SHARE`, and `DeleteCustomer` (C5 C4b) refuses a customer with an
      * open order (a draft is open), so this fires only on an order reached by
@@ -366,7 +369,7 @@ class SalesOrder
                 __FUNCTION__,
                 $this->status,
                 'has_a_live_line',
-                'This sales order has no lines. Add at least one line before confirming it.',
+                self::NO_LINES,
             );
         }
 

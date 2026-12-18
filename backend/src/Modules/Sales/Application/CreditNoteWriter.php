@@ -15,6 +15,7 @@ use App\Platform\Security\Identity;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -111,6 +112,12 @@ final readonly class CreditNoteWriter
     private const NUMBER_INDEX = 'credit_note_number_unique';
 
     public const LAST_NUMBER = 999999;
+
+    /** Read by `IssueCreditNote` and `IssueAdjustmentCreditNote` (BK-50, `UX` TO CONFIRM). */
+    public const INVOICE_IS_PAID = 'This invoice has been paid, so it can\'t be credited.';
+
+    /** The other line's position in the request, counted from one (BK-50 S-33, `UX` TO CONFIRM). */
+    public const DUPLICATE_LINE = 'Line %d of this request already credits this shipped line. Put the whole quantity on one line instead.';
 
     public function __construct(
         private TenantContext $tenants,
@@ -285,7 +292,7 @@ final readonly class CreditNoteWriter
             throw ApiProblem::businessRuleViolated('invoice.is_not_void', 'This invoice has been voided, so it cannot be credited.');
         }
         if (Invoice::STATUS_PAID === $invoice['status']) {
-            throw ApiProblem::businessRuleViolated('invoice.is_not_paid', 'This invoice has been paid. Reverse the payment before crediting it.');
+            throw ApiProblem::businessRuleViolated('invoice.is_not_paid', self::INVOICE_IS_PAID);
         }
         // 5b. An adjustment (no return) on an invoice whose payment was ever reversed: owners only (design §4.4b (ii)).
         if (null === $salesReturnId && null !== $invoice['payment_reversed_at'] && !OwnerPredicate::holdsMarker($identity->permissionCodes)) {
@@ -856,7 +863,7 @@ final readonly class CreditNoteWriter
             if (null === $quantity) {
                 $errors[] = self::error($index, 'quantity', 'required', 'This field is required.');
             } elseif (!\is_string($quantity) || 1 !== preg_match(self::QUANTITY, $quantity) || 1 !== bccomp($quantity, '0', 6)) {
-                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
             }
             if ([] !== $errors) {
                 continue;
@@ -865,7 +872,7 @@ final readonly class CreditNoteWriter
             $fulfilmentLine = Uuid::fromString((string) $value)->toRfc4122();
             if (isset($seen[$fulfilmentLine])) {
                 $errors[] = self::error($index, 'fulfilment_line_id', 'duplicate_line',
-                    \sprintf('The line at /lines/%d already credits this shipped line. Send one line per shipped line.', $seen[$fulfilmentLine]));
+                    \sprintf(self::DUPLICATE_LINE, $seen[$fulfilmentLine] + 1));
                 continue;
             }
             $seen[$fulfilmentLine] = $index;

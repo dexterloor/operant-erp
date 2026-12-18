@@ -96,6 +96,7 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
         $this->createLine($draft['order'], self::body($draft['item']), Uuid::v4()->toRfc4122());
         self::assertSame(409, $this->httpStatus());
         self::assertSame('sales_order.is_editable_only_while_draft', $this->json()['rule']);
+        self::assertSame('This sales order is no longer a draft, so it can\'t be changed.', $this->json()['detail']);
     }
 
     /**
@@ -335,6 +336,7 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('sales_order_line.quantity_is_not_below_what_is_fulfilled', $this->json()['rule'] ?? null);
+        self::assertSame('This line has already had 4 shipped, so its quantity can\'t be lowered to 3.', $this->json()['detail'] ?? null);
         self::assertSame([['quantity' => '10.000000']], $this->fetchAsOwnerForTenant(self::TENANT_A,
             'SELECT quantity FROM sales_order_line WHERE id = ?::uuid', [$line]));
 
@@ -473,6 +475,8 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
             'V2-R-12b: the unique violation must be translated BY NAME to a domain refusal. A 500 here is the defect '
             .'this test exists for -- and so is the shipped create-path message "another line was added at the same '
             .'moment, try again", which on a restore is advice into a wall.');
+        self::assertSame('Another line on this order now has this line\'s number, so this line can\'t be restored. Delete that line first, '
+            .'or add this line again.', $this->json()['detail'] ?? null);
 
         // And the archived line really is still archived: the refusal rolled the restore back.
         self::assertSame(1, $this->countAsOwnerForTenant(self::TENANT_A,
@@ -521,6 +525,8 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('sales_order_line.retry_key_is_held_by_a_live_line', $this->json()['rule'] ?? null,
             'The retry-key branch of restoreLine()\'s collision map was not reached, so it is untested code.');
+        self::assertSame('Another line, on this order or another, was added with the same Idempotency-Key as this one, so this line can\'t be '
+            .'restored. If it\'s still needed, add it again with a new key.', $this->json()['detail'] ?? null);
     }
 
     /**
@@ -546,8 +552,8 @@ final class SalesOrderLineWriteTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('sales_order.total_would_exceed_the_limit_on_restore', $this->json()['rule'] ?? null);
         self::assertSame(SalesOrderWriter::RESTORE_LINE_TOTAL_TOO_LARGE, $this->json()['detail'] ?? null);
-        self::assertSame('Restoring this line would make the order\'s total larger than an order can hold, so it cannot '
-            .'be restored.', $this->json()['detail'] ?? null);
+        self::assertSame('Restoring this line would make the order\'s total larger than an order can hold, so it can\'t '
+            .'be restored. Lower or delete another line on this order first.', $this->json()['detail'] ?? null);
         self::assertArrayNotHasKey('errors', $this->json(), 'A bodyless refusal names no field (BK-52).');
         self::assertSame(1, $this->countAsOwnerForTenant(self::TENANT_A,
             'SELECT count(*) FROM sales_order_line WHERE id = ?::uuid AND deleted_at IS NOT NULL', [$line]));

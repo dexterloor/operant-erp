@@ -317,6 +317,37 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
         self::assertSame('unknown_reference', $this->json()['errors'][0]['code']);
     }
 
+    /**
+     * What a request got wrong is said at its field, in words for a person (BK-50): no pointer in prose, and a repeated line
+     * is named by its position counted from one. The repeated line is the request's SECOND, so an index from zero shows.
+     *
+     * *Mutation, run:* BK-50 M-9 (`docs/session13/bk50-build-progress.md`).
+     */
+    #[Test]
+    public function aShipmentThatCannotBeRecordedAsWrittenSaysWhyAtItsField(): void
+    {
+        $f = $this->confirmedOrder('SO-206500', ['5', '5']);
+        $bin = $this->stockedBin($f['warehouse'], 'A-01', $f['items'][0], '9');
+        $one = ['sales_order_line_id' => $f['lines'][0], 'quantity' => '1', 'storage_location_id' => $bin];
+        $two = ['sales_order_line_id' => $f['lines'][1]] + $one;
+
+        foreach ([
+            '/lines/0/storage_location_id' => [['lines' => [['storage_location_id' => Uuid::v4()->toRfc4122()] + $one]], 'unknown_reference',
+                'This location isn\'t in this workspace, so stock can\'t be picked from it.'],
+            '/shipped_at' => [['lines' => [$one], 'shipped_at' => '2099-01-01T00:00:00Z'], 'in_the_future',
+                'The shipped date and time can\'t be in the future.'],
+            '/lines/2/storage_location_id' => [['lines' => [$one, $two, $two]], 'duplicate_line',
+                'Line 2 of this request already ships this order line from this location. Put the whole quantity on one line instead.'],
+        ] as $pointer => [$body, $code, $sentence]) {
+            $this->send('POST', '/sales-orders/'.$f['order'].'/fulfilments', $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
+
+            self::assertSame(422, $this->httpStatus(), $pointer.': '.(string) $this->client()->getResponse()->getContent());
+            self::assertSame([['pointer' => $pointer, 'code' => $code, 'message' => $sentence]], $this->json()['errors']);
+        }
+
+        $this->assertNothingMoved($f, [$bin => '9.000000']);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function ordersThatCannotBeFulfilled(): iterable
     {

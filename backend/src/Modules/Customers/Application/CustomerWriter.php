@@ -65,7 +65,8 @@ use Symfony\Component\Uid\Uuid;
  * same `run()`, so a 23505 (caught outside `run()`) or any 4xx leaves no row. An update that changes nothing issues no
  * `UPDATE` and writes no row; its 200 body is the unchanged row.
  *
- * Every field is editable at any time, `currency_code` included — nothing reads it (design §4.3, owner notice N-2). A
+ * Every field is editable at any time, `currency_code` included — no server path reads it; the web app uses it as a new
+ * sales order's currency (PO D-6). Editing it changes no stored order or invoice (design §4.3, owner notice N-2). A
  * rename changes the name shown on issued invoices and pick lists, which join the live row (owner N-1,
  * `RESIDUAL_GAPS.md`); who renamed is recorded (`customer.updated` `["name"]`), the old name is not.
  */

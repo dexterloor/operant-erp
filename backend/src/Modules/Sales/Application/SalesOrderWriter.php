@@ -20,6 +20,8 @@ use App\Platform\Http\Problem\FrameworkProblemTranslator;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
+use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -89,9 +91,54 @@ final readonly class SalesOrderWriter
      * One sentence for both field-naming overflow refusals, so they cannot drift apart
      * (`RESTORE_LINE_TOTAL_TOO_LARGE` is the bodyless restore's).
      */
-    private const TOTAL_OUT_OF_RANGE = 'This line would take the order\'s total past what it can be stored as: '
-        .'a total carries at most 15 digits before the decimal point. Lower the quantity or the unit price, '
-        .'or split the order.';
+    public const TOTAL_OUT_OF_RANGE = 'This line would make the order\'s total larger than an order can hold (15 digits before the decimal point). '
+        .'Lower the quantity or the unit price, or put some of it on another order.';
+
+    // The sentences below are BK-50's (`docs/session13/bk50-red.md` §4, apply list C1; `UX` TO CONFIRM). Each is pinned as a
+    // literal by `RefusalSentencesTest`, so a change of wording is made there too, on purpose.
+
+    /** The edit window's sentence, true of every status but `draft` (§8.3a). */
+    public const NOT_A_DRAFT = 'This sales order is no longer a draft, so it can\'t be changed.';
+
+    /** `DeleteSalesOrder`'s sentence per status. Only an order that can still be cancelled is told so (L-8). */
+    public const DELETE_REFUSALS = [
+        SalesOrder::STATUS_CONFIRMED => 'This sales order has been confirmed, so it can\'t be deleted. It can still be cancelled.',
+        SalesOrder::STATUS_PARTIALLY_FULFILLED => 'This sales order has been partly shipped, so it can\'t be deleted. It can still be cancelled.',
+        SalesOrder::STATUS_FULFILLED => 'This sales order has been shipped in full, so it can\'t be deleted.',
+        SalesOrder::STATUS_CANCELLED => 'This sales order has been cancelled, so it can\'t be deleted.',
+    ];
+
+    /** One sentence for an unknown, foreign or archived parent (ST-5), as `SupplierProductWriter::ITEM_UNKNOWN` does. */
+    public const CUSTOMER_UNKNOWN = 'This customer is archived or isn\'t in this workspace, so it can\'t be chosen.';
+
+    public const WAREHOUSE_UNKNOWN = 'This warehouse is archived or isn\'t in this workspace, so it can\'t be chosen.';
+
+    public const ITEM_UNKNOWN = 'This item is archived or isn\'t in this workspace, so it can\'t go on a sales order.';
+
+    /** The foreign-key backstop, which cannot say which of the two failed. */
+    public const CUSTOMER_OR_WAREHOUSE_UNKNOWN = 'The customer or the warehouse chosen is archived or isn\'t in this workspace.';
+
+    public const ADDRESS_UNKNOWN = 'This address isn\'t one of this customer\'s shipping addresses, so the order can\'t use it.';
+
+    public const NEW_CUSTOMER_NEEDS_AN_ADDRESS = 'Changing the customer needs a new shipping address too. Choose one of the new customer\'s shipping addresses.';
+
+    public const CURRENCY_SHAPE = 'Use the three-letter currency code, for example GBP.';
+
+    public const CURRENCY_UNKNOWN = 'This currency isn\'t supported yet.';
+
+    /**
+     * Two requests with one key at once: the other is already committed, so trying again with the same request answers with
+     * its order (a different one is told the key is taken).
+     */
+    public const KEY_SAVED_AT_THE_SAME_MOMENT = 'Another request with the same Idempotency-Key was saved at the same moment, so nothing was saved from this one. Try again to get its result.';
+
+    /** Shipped so far (rendered), then the quantity sent. */
+    public const QUANTITY_BELOW_SHIPPED = 'This line has already had %s shipped, so its quantity can\'t be lowered to %s.';
+
+    public const RESTORE_LINE_ITS_NUMBER_TAKEN = 'Another line on this order now has this line\'s number, so this line can\'t be restored. Delete that line first, or add this line again.';
+
+    /** The key is unique across the workspace, so the other line may be on any order; nothing says which came first. */
+    public const RESTORE_LINE_ITS_KEY_HELD = 'Another line, on this order or another, was added with the same Idempotency-Key as this one, so this line can\'t be restored. If it\'s still needed, add it again with a new key.';
 
     /** The live-row unique a **replay** collides on — `Version20260919000100`. */
     private const IDEMPOTENCY_INDEX = 'sales_order_tenant_idem_live';
@@ -364,7 +411,7 @@ final readonly class SalesOrderWriter
                 // gets it. Never a second order.
                 throw ApiProblem::businessRuleViolated(
                     'sales_order.idempotency_key_is_in_flight',
-                    'A request with this Idempotency-Key is already being processed. Try again.',
+                    self::KEY_SAVED_AT_THE_SAME_MOMENT,
                 );
             }
 
@@ -386,8 +433,8 @@ final readonly class SalesOrderWriter
             // caller must not learn which of "wrong tenant" and "no such row" it was. Both fields are named
             // because the statement does not say which key failed.
             throw ApiProblem::validationFailed([
-                self::error('customerId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
-                self::error('warehouseId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
+                self::error('customerId', 'unknown_reference', self::CUSTOMER_OR_WAREHOUSE_UNKNOWN),
+                self::error('warehouseId', 'unknown_reference', self::CUSTOMER_OR_WAREHOUSE_UNKNOWN),
             ]);
         }
     }
@@ -553,9 +600,7 @@ final readonly class SalesOrderWriter
 
                 if ($customerId !== $current->customer->id && null === $addressId) {
                     throw ApiProblem::validationFailed([
-                        self::error('shipToAddressId', 'required',
-                            'Changing the customer also changes which addresses are hers, so this request must '
-                            .'name the shipping address to use.'),
+                        self::error('shipToAddressId', 'required', self::NEW_CUSTOMER_NEEDS_AN_ADDRESS),
                     ]);
                 }
 
@@ -829,9 +874,7 @@ final readonly class SalesOrderWriter
                     'This sales order is already archived.',
                 );
             }
-            $this->refuseUnlessDraft($order, \in_array($order->status, [SalesOrder::STATUS_CONFIRMED, SalesOrder::STATUS_PARTIALLY_FULFILLED], true)
-                ? ' Cancel it instead: only a draft can be deleted.'
-                : ' Only a draft can be deleted.');
+            $this->refuseUnlessDraft($order, self::DELETE_REFUSALS);
 
             $em->getConnection()->executeStatement(
                 'UPDATE sales_order SET deleted_at = clock_timestamp(), updated_at = now() WHERE id = ?::uuid',
@@ -862,12 +905,15 @@ final readonly class SalesOrderWriter
     /** The restore's UPDATE; the cascade trigger revives the lines archived WITH the order (owner Q3, `Version20260921000200`). */
     public const RESTORE = 'UPDATE sales_order SET deleted_at = NULL, updated_at = now() WHERE id = ?::uuid';
 
-    /** Placeholder copy, TO CONFIRM by `UX` (design §5.2, R1.2). None says "on this order" for a key collision (RED M-3). */
+    /**
+     * BK-50's wording (`UX` TO CONFIRM), except the line-number one, which is unchanged. None says "on this order" for a key
+     * collision (order restores RED M-3), and none says which record came first: the database does not know (BK-50 RED F-M1).
+     */
     public const NOT_ARCHIVED = 'This sales order is not archived, so there is nothing to restore.';
-    public const RESTORE_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived. Restore the warehouse first.';
-    public const RESTORE_CUSTOMER_ARCHIVED = 'This order\'s customer is archived. Restore the customer first.';
-    public const RESTORE_ORDER_KEY_HELD = 'An order created since this one was deleted holds its retry key, so it cannot be restored.';
-    public const RESTORE_LINE_KEY_HELD = 'A line on another order was created with the same retry key as one of this order\'s lines, so this order cannot be restored.';
+    public const RESTORE_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so the order can\'t be restored. It can be restored once its warehouse is restored.';
+    public const RESTORE_CUSTOMER_ARCHIVED = 'This order\'s customer is archived, so the order can\'t be restored. It can be restored once its customer is restored.';
+    public const RESTORE_ORDER_KEY_HELD = 'This order can\'t be restored, because another order was created with the same Idempotency-Key.';
+    public const RESTORE_LINE_KEY_HELD = 'This order can\'t be restored, because a line on another order was added with the same Idempotency-Key as one of this order\'s lines.';
     public const RESTORE_LINE_NUMBER_TAKEN = 'Two of this order\'s deleted lines share a line number, so it cannot be restored.';
 
     /**
@@ -875,7 +921,7 @@ final readonly class SalesOrderWriter
      * `PurchaseOrderWriter::recomputeTotal()`'s rule, ported. Copy TO CONFIRM by `UX`.
      */
     public const RESTORE_LINE_TOTAL_TOO_LARGE = 'Restoring this line would make the order\'s total larger than an order can hold, '
-        .'so it cannot be restored.';
+        .'so it can\'t be restored. Lower or delete another line on this order first.';
 
     /**
      * **`RestoreSalesOrder`** (order restores C2, 2026-10-21; `docs/session13/order-restores-design.md` §5.2 as amended by
@@ -1053,13 +1099,11 @@ final readonly class SalesOrderWriter
             // moment, try again"* — advice into a wall, since nothing about a retry can change it.
             self::LINE_NUMBER_INDEX => static fn (): ApiProblem => ApiProblem::businessRuleViolated(
                 'sales_order_line.line_number_is_taken_by_a_live_line',
-                'A newer line on this order now has this line\'s number, so this line cannot be restored. '
-                .'Delete the newer line first, or add this line again.',
+                self::RESTORE_LINE_ITS_NUMBER_TAKEN,
             ),
             self::LINE_IDEMPOTENCY_INDEX => static fn (): ApiProblem => ApiProblem::businessRuleViolated(
                 'sales_order_line.retry_key_is_held_by_a_live_line',
-                'A newer line on this order was created with the same retry key as this one, so this line cannot be '
-                .'restored. Delete the newer line first, or add this line again.',
+                self::RESTORE_LINE_ITS_KEY_HELD,
             ),
         ]);
     }
@@ -1103,8 +1147,7 @@ final readonly class SalesOrderWriter
 
         throw ApiProblem::businessRuleViolated(
             'sales_order_line.quantity_is_not_below_what_is_fulfilled',
-            \sprintf('This line has already been fulfilled to %s, so its quantity cannot be lowered to %s.',
-                $line->quantityFulfilled, $quantity),
+            \sprintf(self::QUANTITY_BELOW_SHIPPED, QuantityRendering::render($line->quantityFulfilled), $quantity),
         );
     }
 
@@ -1376,7 +1419,7 @@ final readonly class SalesOrderWriter
             // to another tenant fails here rather than at a lookup -- and ST-5 means the caller must not
             // learn which of "wrong tenant" and "no such row" it was.
             throw ApiProblem::validationFailed([
-                self::error('inventoryItemId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
+                self::error('inventoryItemId', 'unknown_reference', self::ITEM_UNKNOWN),
             ]);
         }
     }
@@ -1417,13 +1460,13 @@ final readonly class SalesOrderWriter
         $connection = $em->getConnection();
         $errors = [];
 
-        foreach (self::PARENT_LIVENESS_READS as $property => [$table, $sql]) {
+        foreach (self::PARENT_LIVENESS_READS as $property => [$unknown, $sql]) {
             if (!\array_key_exists($property, $values)) {
                 continue;
             }
 
             if (false === $connection->fetchOne($sql, [$values[$property]])) {
-                $errors[] = self::error($property, 'unknown_reference', 'No live '.$table.' in this workspace has this id.');
+                $errors[] = self::error($property, 'unknown_reference', $unknown);
             }
         }
 
@@ -1448,15 +1491,18 @@ final readonly class SalesOrderWriter
      * This is owner ruling **O-2**'s named guard. The legal status is read off the entity's own constant
      * rather than spelled as a literal, so a rename of `STATUS_DRAFT`'s value moves this rule with it —
      * the discipline API-15 requires of a transition guard, required here by §8.3a clause (c).
+     *
+     * The default sentence is true of every status that reaches it. An act whose answer depends on the status passes its
+     * own sentences, keyed by `SalesOrder::STATUS_*`.
+     *
+     * @param array<string, string> $sentences
      */
-    private function refuseUnlessDraft(SalesOrderResource $order, string $instead = ''): void
+    private function refuseUnlessDraft(SalesOrderResource $order, array $sentences = []): void
     {
         if (SalesOrder::STATUS_DRAFT !== $order->status) {
-            // The status is NAMED, never assumed. Until 2026-09-21 this said *"has been confirmed"* of every
-            // non-draft — false of a `cancelled` order, which `cancel()` admits from `draft` (`RED`, sales slice 5).
             throw ApiProblem::businessRuleViolated(
                 'sales_order.is_editable_only_while_draft',
-                \sprintf('This sales order is %s, not a draft, so it is read-only except for its transitions.%s', $order->status, $instead),
+                $sentences[$order->status] ?? self::NOT_A_DRAFT,
             );
         }
     }
@@ -1476,8 +1522,8 @@ final readonly class SalesOrderWriter
             return $write();
         } catch (ForeignKeyConstraintViolationException) {
             throw ApiProblem::validationFailed([
-                self::error('customerId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
-                self::error('warehouseId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
+                self::error('customerId', 'unknown_reference', self::CUSTOMER_OR_WAREHOUSE_UNKNOWN),
+                self::error('warehouseId', 'unknown_reference', self::CUSTOMER_OR_WAREHOUSE_UNKNOWN),
             ]);
         }
     }
@@ -1520,8 +1566,8 @@ final readonly class SalesOrderWriter
         if (false === $connection->fetchOne('SELECT 1 FROM inventory_item WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE', [$itemId])) {
             throw ApiProblem::validationFailed([
                 null === $index
-                    ? self::error('inventoryItemId', 'unknown_reference', 'No live inventory item in this workspace has this id.')
-                    : self::lineError($index, 'inventoryItemId', 'unknown_reference', 'No live inventory item in this workspace has this id.'),
+                    ? self::error('inventoryItemId', 'unknown_reference', self::ITEM_UNKNOWN)
+                    : self::lineError($index, 'inventoryItemId', 'unknown_reference', self::ITEM_UNKNOWN),
             ]);
         }
 
@@ -1610,8 +1656,7 @@ final readonly class SalesOrderWriter
             // another customer, an address of another tenant, a billing address and an id that never existed
             // must be indistinguishable, or the answer is an oracle over the workspace's address book.
             throw ApiProblem::validationFailed([
-                self::error('shipToAddressId', 'unknown_reference',
-                    'No shipping address of this customer has this id.'),
+                self::error('shipToAddressId', 'unknown_reference', self::ADDRESS_UNKNOWN),
             ]);
         }
 
@@ -1747,7 +1792,7 @@ final readonly class SalesOrderWriter
         // malformed value is a named field defect rather than a foreign-key lookup that answers "unknown".
         $currency = $values['currencyCode'] ?? null;
         if (null !== $currency && 1 !== preg_match('/\A[A-Z]{3}\z/', $currency)) {
-            $errors[] = self::error('currencyCode', 'not_a_currency_code', 'This field must be a three-letter ISO 4217 code.');
+            $errors[] = self::error('currencyCode', 'not_a_currency_code', self::CURRENCY_SHAPE);
         }
 
         if ([] !== $errors) {
@@ -1794,16 +1839,16 @@ final readonly class SalesOrderWriter
         $connection = $em->getConnection();
         $errors = [];
 
-        foreach (self::PARENT_LIVENESS_READS as $property => [$table, $sql]) {
+        foreach (self::PARENT_LIVENESS_READS as $property => [$unknown, $sql]) {
             if (false === $connection->fetchOne($sql, [$values[$property]])) {
-                $errors[] = self::error($property, 'unknown_reference', 'No live '.$table.' in this workspace has this id.');
+                $errors[] = self::error($property, 'unknown_reference', $unknown);
             }
         }
 
         if (null !== ($values['currencyCode'] ?? null)
             && false === $connection->fetchOne('SELECT 1 FROM currency WHERE code = ?', [$values['currencyCode']])
         ) {
-            $errors[] = self::error('currencyCode', 'unknown_reference', 'This is not a currency this system knows.');
+            $errors[] = self::error('currencyCode', 'unknown_reference', self::CURRENCY_UNKNOWN);
         }
 
         if ([] !== $errors) {
@@ -1814,13 +1859,13 @@ final readonly class SalesOrderWriter
     /**
      * The two parent liveness reads both create and edit make, one statement each (see
      * {@see self::refuseUnresolvableCreateReferences()}): both lock `FOR KEY SHARE` (the customer's since C5 C3,
-     * owner Q-2; the warehouse's since wh-loc-delete C0).
+     * owner Q-2; the warehouse's since wh-loc-delete C0). Each names the sentence its refusal speaks.
      *
      * @var array<string, array{0: string, 1: string}>
      */
     private const PARENT_LIVENESS_READS = [
-        'customerId' => ['customer', 'SELECT 1 FROM customer WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
-        'warehouseId' => ['warehouse', 'SELECT 1 FROM warehouse WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
+        'customerId' => [self::CUSTOMER_UNKNOWN, 'SELECT 1 FROM customer WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
+        'warehouseId' => [self::WAREHOUSE_UNKNOWN, 'SELECT 1 FROM warehouse WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
     ];
 
     /**
@@ -2003,12 +2048,12 @@ final readonly class SalesOrderWriter
         // the database -- a CHECK violation is a 500 with no pointer, and §5.2 wants the field named.
         $quantity = $values['quantity'] ?? null;
         if (null !== $quantity && (1 !== preg_match(self::QUANTITY, $quantity) || 0 === bccomp($quantity, '0', 6))) {
-            $errors[] = self::error('quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+            $errors[] = self::error('quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
         }
 
         $unitPrice = $values['unitPrice'] ?? null;
         if (null !== $unitPrice && 1 !== preg_match(self::MONEY, $unitPrice)) {
-            $errors[] = self::error('unitPrice', 'not_a_decimal', 'This field must be a non-negative decimal string with at most 15 integer digits and 4 fractional digits.');
+            $errors[] = self::error('unitPrice', 'not_a_decimal', FieldShape::MONEY_SENTENCE);
         }
 
         // Two fields each inside their own column can still produce a total that is not: `quantity` admits

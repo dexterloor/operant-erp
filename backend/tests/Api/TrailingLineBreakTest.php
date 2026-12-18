@@ -26,6 +26,11 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
 {
     use OperationSuccessRecipes;
 
+    /** `FieldShape`'s two sentences, copied as literals: E-5 and E-6 must be red if the shared home changes by accident. */
+    private const QUANTITY = 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.';
+
+    private const MONEY = 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.';
+
     private const PO_QUANTITY = 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.';
 
     private const PO_MONEY = 'This field must be a non-negative decimal string with at most 15 integer digits and 4 fractional digits.';
@@ -76,7 +81,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         [$order, $line] = $this->raiseSalesOrder($this->prepare('UpdateSalesOrderLine'));
         $before = $this->salesLine($line);
         $this->send('PATCH', $order.'/lines/'.$line, ['unit_price' => "12.5\n"]);
-        $this->assertRefused('/unit_price', 'not_a_decimal', self::PO_MONEY);
+        $this->assertRefused('/unit_price', 'not_a_decimal', self::MONEY);
         self::assertSame($before, $this->salesLine($line));
     }
 
@@ -88,7 +93,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         [$order] = $this->raiseSalesOrder($c);
         $lines = $this->rowsIn('sales_order_line');
         $this->send('POST', $order.'/lines', ['inventory_item_id' => $c['second_item'], 'quantity' => "2\n", 'unit_price' => '3'], $this->key());
-        $this->assertRefused('/quantity', 'not_a_positive_decimal', self::PO_QUANTITY);
+        $this->assertRefused('/quantity', 'not_a_positive_decimal', self::QUANTITY);
         self::assertSame($lines, $this->rowsIn('sales_order_line'));
     }
 

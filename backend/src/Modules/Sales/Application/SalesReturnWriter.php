@@ -20,6 +20,7 @@ use App\Platform\Security\Identity;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -83,6 +84,24 @@ final readonly class SalesReturnWriter
 
     /** `FulfilmentWriter::MAXIMUM_LINES`, for its reason: the work is done holding the order's row lock. */
     public const MAXIMUM_LINES = 200;
+
+    // BK-50's sentences (`docs/session13/bk50-red.md` §4; `UX` TO CONFIRM), each pinned by `RefusalSentencesTest`.
+
+    public const WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so this return can\'t be recorded until the warehouse is restored.';
+
+    public const RETURNED_QUANTITY_TOO_LARGE = 'This item\'s quantity returned into this location, added up over this return, is more than the largest quantity that can be recorded.';
+
+    public const SHIPPED_LINE_UNKNOWN = 'This line isn\'t on this shipment.';
+
+    public const LOCATION_UNKNOWN = 'This location isn\'t in this workspace, so it can\'t take the goods back.';
+
+    public const RETURNED_IN_THE_FUTURE = 'The returned date and time can\'t be in the future.';
+
+    /** The other line's position in the request, counted from one. Goods for a second location need a second return: a shipped line may appear once here. */
+    public const DUPLICATE_LINE = 'Line %d of this request already returns this shipped line. Put the whole quantity on one line, or record a second return for goods going to another location.';
+
+    /** BK-60's sentence with BK-50's last clause. The request's line position, counted from one; "of this request" so it is not read as an order line number. */
+    public const ERROR_RETURNS_TO_ITS_LOCATION = 'A shipment recorded in error goes back to the location it was taken from. Line %d of this request left from a different location: use that location, or leave it out.';
 
     private const CLOCK_SKEW_SECONDS = 60;
 
@@ -216,7 +235,7 @@ final readonly class SalesReturnWriter
         $errors = [];
         foreach ($lines as $index => $line) {
             if (!isset($shipped[$line['fulfilmentLine']])) {
-                $errors[] = self::error($index, 'fulfilment_line_id', 'unknown_reference', 'No line of this shipment has this id.');
+                $errors[] = self::error($index, 'fulfilment_line_id', 'unknown_reference', self::SHIPPED_LINE_UNKNOWN);
             }
         }
         if ([] !== $errors) {
@@ -274,9 +293,7 @@ final readonly class SalesReturnWriter
                 if (null !== $line['bin'] && $line['bin'] !== $origin) {
                     throw ApiProblem::businessRuleViolated(
                         'sales_return.error_returns_to_its_bin',
-                        // BK-60: the request's line position, counting from one (`$index` is 0-based); "of this
-                        // request" so it is not read as an order line number. Wording: `UX` TO CONFIRM.
-                        \sprintf('A shipment recorded in error goes back to the location it was taken from. Line %d of this request left from a different location; omit the location or send that one.', $index + 1),
+                        \sprintf(self::ERROR_RETURNS_TO_ITS_LOCATION, $index + 1),
                     );
                 }
                 $bins[$index] = $origin;
@@ -371,7 +388,7 @@ final readonly class SalesReturnWriter
         $errors = [];
         foreach (array_keys($lines) as $index) {
             if (!isset($codes[$bins[$index]])) {
-                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', 'No storage location in this workspace has this id.');
+                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', self::LOCATION_UNKNOWN);
             }
         }
         if ([] !== $errors) {
@@ -390,8 +407,7 @@ final readonly class SalesReturnWriter
     private static function translated(StockReturnRefused $e, array $lines, array $shipped): \Throwable
     {
         if ('warehouse.is_live' === $e->rule()) {
-            return ApiProblem::businessRuleViolated($e->rule(),
-                'The warehouse these goods were shipped from is archived, so this return can\'t be recorded until the warehouse is restored.');
+            return ApiProblem::businessRuleViolated($e->rule(), self::WAREHOUSE_ARCHIVED);
         }
 
         $index = $e->lineIndex();
@@ -402,8 +418,7 @@ final readonly class SalesReturnWriter
         }
 
         if (null !== $index && 'stock_level.returned_quantity_fits' === $e->rule()) {
-            return ApiProblem::validationFailed([self::error($index, 'quantity', $e->rule(),
-                'The quantity returned into this location, summed over this return, is larger than a stock level can hold.')]);
+            return ApiProblem::validationFailed([self::error($index, 'quantity', $e->rule(), self::RETURNED_QUANTITY_TOO_LARGE)]);
         }
 
         // A fact about the bin, not the request: a 409 (`StockReturnRefused::returnedQuantityWouldOverfillTheLevel`).
@@ -456,7 +471,7 @@ final readonly class SalesReturnWriter
 
         if ($parsed > $now->modify('+'.self::CLOCK_SKEW_SECONDS.' seconds')) {
             throw ApiProblem::validationFailed([
-                ['pointer' => '/returned_at', 'code' => 'in_the_future', 'message' => 'Goods cannot come back in the future. Omit the field to mean now.'],
+                ['pointer' => '/returned_at', 'code' => 'in_the_future', 'message' => self::RETURNED_IN_THE_FUTURE],
             ]);
         }
 
@@ -539,7 +554,7 @@ final readonly class SalesReturnWriter
             if (null === $quantity) {
                 $errors[] = self::error($index, 'quantity', 'required', 'This field is required.');
             } elseif (!\is_string($quantity) || 1 !== preg_match(self::QUANTITY, $quantity) || 1 !== bccomp($quantity, '0', 6)) {
-                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
             }
 
             if ([] !== $errors) {
@@ -549,7 +564,7 @@ final readonly class SalesReturnWriter
             $fulfilmentLine = Uuid::fromString((string) $value)->toRfc4122();
             if (isset($seen[$fulfilmentLine])) {
                 $errors[] = self::error($index, 'fulfilment_line_id', 'duplicate_line',
-                    \sprintf('The line at /lines/%d already returns this shipped line. Send one line per shipped line.', $seen[$fulfilmentLine]));
+                    \sprintf(self::DUPLICATE_LINE, $seen[$fulfilmentLine] + 1));
                 continue;
             }
             $seen[$fulfilmentLine] = $index;

@@ -87,9 +87,8 @@ final class CreateSalesOrderInput
      * There is no `?? 'EUR'` anywhere on that path, so a workspace with no settings row cannot create an
      * order — which is the refusal E4-3 exists to produce.
      *
-     * ⚠ It is **not** defaulted from `customer.currency_code`, although that column exists. Nothing in any
-     * document says a sales order is priced in its customer's currency, and inventing that rule here would
-     * be a second pricing policy with no owner. E4-3's workspace fallback is the one that is ruled.
+     * ⚠ The **server** does not default it from `customer.currency_code`: its fallback stays the workspace's,
+     * under E4-3. The web app sends the chosen customer's currency explicitly (PO D-6, `s3-po-confirms.md` A-2).
      */
     #[SerializedName('currency_code')]
     #[ApiProperty(schema: ['type' => ['string', 'null'], 'minLength' => 1])]

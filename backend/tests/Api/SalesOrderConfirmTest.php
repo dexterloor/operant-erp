@@ -85,7 +85,7 @@ final class SalesOrderConfirmTest extends PurchaseOrderTestCase
         $body = $this->json();
         self::assertSame('urn:erp:problem:business-rule-violated', $body['type']);
         self::assertSame('sales_order.has_a_live_line', $body['rule']);
-        self::assertSame('This sales order has no lines. Add at least one line before confirming it.', $body['detail']);
+        self::assertSame('This sales order has no lines, so it can\'t be confirmed. It can be confirmed once it has at least one line.', $body['detail']);
         self::assertArrayNotHasKey('pointer', $body, 'A refusal of a request with no fields named a field of it.');
         self::assertArrayNotHasKey('errors', $body);
 

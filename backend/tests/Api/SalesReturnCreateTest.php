@@ -380,7 +380,7 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
         self::assertSame('sales_return.error_returns_to_its_bin', $this->json()['rule']);
         // BK-60: the failing line is the request's SECOND, so a 0-based index ("Line 1") and the 1-based position
         // ("Line 2") differ. Pinned literally; the sentence says "of this request" so it is not read as an order line.
-        self::assertSame('A shipment recorded in error goes back to the location it was taken from. Line 2 of this request left from a different location; omit the location or send that one.', $this->json()['detail']);
+        self::assertSame('A shipment recorded in error goes back to the location it was taken from. Line 2 of this request left from a different location: use that location, or leave it out.', $this->json()['detail']);
 
         $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE storage_location SET deleted_at = now() WHERE id = ?::uuid', [$s['bin']]);
         $this->recordReturn($s['fulfilment'], 'recorded_in_error', [['fulfilment_line_id' => $s['fulfilment_lines'][0], 'quantity' => '1']]);
@@ -482,6 +482,38 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
         self::assertSame(422, $this->httpStatus());
         self::assertSame([['pointer' => '/lines/0/storage_location_id', 'code' => 'storage_location.belongs_to_returning_warehouse']], array_map(
             static fn (array $e): array => ['pointer' => $e['pointer'], 'code' => $e['code']], $this->json()['errors']));
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM sales_return'));
+    }
+
+    /**
+     * What a request got wrong is said at its field, in words for a person (BK-50): no pointer in prose, and a repeated line
+     * is named by its position counted from one. The repeated line is the request's SECOND, so an index from zero shows.
+     *
+     * *Mutation, run:* BK-50 M-10 (`docs/session13/bk50-build-progress.md`).
+     */
+    #[Test]
+    public function aReturnThatCannotBeRecordedAsWrittenSaysWhyAtItsField(): void
+    {
+        $s = $this->shipment('RET-WORDS', [['5', '10.0000', '4'], ['5', '10.0000', '4']]);
+        $this->actAsRole(DefaultRoles::OWNER);
+        $one = ['fulfilment_line_id' => $s['fulfilment_lines'][0], 'quantity' => '1', 'storage_location_id' => $s['bin']];
+        $two = ['fulfilment_line_id' => $s['fulfilment_lines'][1]] + $one;
+
+        foreach ([
+            '/lines/0/fulfilment_line_id' => [[['fulfilment_line_id' => Uuid::v4()->toRfc4122()] + $one], null, 'unknown_reference',
+                'This line isn\'t on this shipment.'],
+            '/lines/0/storage_location_id' => [[['storage_location_id' => Uuid::v4()->toRfc4122()] + $one], null, 'unknown_reference',
+                'This location isn\'t in this workspace, so it can\'t take the goods back.'],
+            '/returned_at' => [[$one], '2099-01-01T00:00:00Z', 'in_the_future', 'The returned date and time can\'t be in the future.'],
+            '/lines/2/fulfilment_line_id' => [[$one, $two, $two], null, 'duplicate_line',
+                'Line 2 of this request already returns this shipped line. Put the whole quantity on one line, or record a second return for goods going to another location.'],
+        ] as $pointer => [$lines, $returnedAt, $code, $sentence]) {
+            $this->recordReturn($s['fulfilment'], 'other', $lines, returnedAt: $returnedAt);
+
+            self::assertSame(422, $this->httpStatus(), $pointer.': '.(string) $this->client()->getResponse()->getContent());
+            self::assertSame([['pointer' => $pointer, 'code' => $code, 'message' => $sentence]], $this->json()['errors']);
+        }
+
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM sales_return'));
     }
 
