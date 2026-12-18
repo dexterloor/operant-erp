@@ -21,6 +21,7 @@ use App\Platform\Http\Rfc3339Timestamp;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -106,9 +107,50 @@ final readonly class PurchaseOrderWriter
      * One sentence for every overflow refusal that names a field, so they cannot drift apart (the bodyless restores
      * carry their own: `RESTORE_TOTAL_TOO_LARGE`, `RESTORE_LINE_TOTAL_TOO_LARGE`).
      */
-    private const TOTAL_OUT_OF_RANGE = 'This line would take the order\'s total past what it can be stored as: '
-        .'a total carries at most 15 digits before the decimal point. Lower the quantity or the unit cost, '
-        .'or split the order.';
+    public const TOTAL_OUT_OF_RANGE = 'This line would make the order\'s total larger than an order can hold (15 digits before the decimal point). '
+        .'Lower the quantity or the unit cost, or put some of it on another order.';
+
+    // The sentences below are BK-34's (`docs/session13/bk50-red.md` §4, apply list C2; `UX` TO CONFIRM), the purchasing twins
+    // of `SalesOrderWriter`'s. Each is pinned as a literal by `RefusalSentencesTest`.
+
+    /** The edit window's sentence, true of every status but `draft`: a draft can be cancelled without ever being approved. */
+    public const NOT_A_DRAFT = 'This purchase order is no longer a draft, so it can\'t be changed.';
+
+    /** `DeletePurchaseOrder`'s sentence per status. Only an order that can still be cancelled is told so (L-8). */
+    public const DELETE_REFUSALS = [
+        PurchaseOrder::STATUS_ORDERED => 'This purchase order has been approved, so it can\'t be deleted. It can still be cancelled.',
+        PurchaseOrder::STATUS_PARTIALLY_RECEIVED => 'This purchase order has been partly received, so it can\'t be deleted. It can still be cancelled.',
+        PurchaseOrder::STATUS_RECEIVED => 'This purchase order has been received in full, so it can\'t be deleted.',
+        PurchaseOrder::STATUS_CANCELLED => 'This purchase order has been cancelled, so it can\'t be deleted.',
+    ];
+
+    /** One sentence for an unknown, foreign or archived parent (ST-5), as `SupplierProductWriter::ITEM_UNKNOWN` does. */
+    public const SUPPLIER_UNKNOWN = 'This supplier is archived or isn\'t in this workspace, so it can\'t be chosen.';
+
+    public const WAREHOUSE_UNKNOWN = 'This warehouse is archived or isn\'t in this workspace, so it can\'t be chosen.';
+
+    public const ITEM_UNKNOWN = 'This item is archived or isn\'t in this workspace, so it can\'t go on a purchase order.';
+
+    /** The foreign-key backstop, which cannot say which of the two failed. */
+    public const SUPPLIER_OR_WAREHOUSE_UNKNOWN = 'The supplier or the warehouse chosen is archived or isn\'t in this workspace.';
+
+    /** "that item", or "the item on line N" by the number the line would carry (V2-C-19). */
+    public const SUPPLIER_DOES_NOT_LIST_THE_ITEM = 'This order\'s supplier doesn\'t list %s in its catalogue, so it can\'t go on this order. It can be added once the item is in the supplier\'s catalogue.';
+
+    public const CURRENCY_SHAPE = 'Use the three-letter currency code, for example GBP.';
+
+    public const CURRENCY_UNKNOWN = 'This currency isn\'t supported yet.';
+
+    /**
+     * Two requests with one key at once: the other is already committed, so trying again with the same request answers with
+     * its order (a different one is told the key is taken).
+     */
+    public const KEY_SAVED_AT_THE_SAME_MOMENT = 'Another request with the same Idempotency-Key was saved at the same moment, so nothing was saved from this one. Try again to get its result.';
+
+    public const RESTORE_LINE_ITS_NUMBER_TAKEN = 'Another line on this order now has this line\'s number, so this line can\'t be restored. Delete that line first, or add this line again.';
+
+    /** The key is unique across the workspace, so the other line may be on any order; nothing says which came first. */
+    public const RESTORE_LINE_ITS_KEY_HELD = 'Another line, on this order or another, was added with the same Idempotency-Key as this one, so this line can\'t be restored. If it\'s still needed, add it again with a new key.';
 
     /** The live-row unique a **replay** collides on — `Version20260911000100`. */
     private const IDEMPOTENCY_INDEX = 'purchase_order_tenant_idem_live';
@@ -488,7 +530,7 @@ final readonly class PurchaseOrderWriter
                 // reads the committed row and gets it. Never a second order.
                 throw ApiProblem::businessRuleViolated(
                     'purchase_order.idempotency_key_is_in_flight',
-                    'A request with this Idempotency-Key is already being processed. Try again.',
+                    self::KEY_SAVED_AT_THE_SAME_MOMENT,
                 );
             }
 
@@ -590,7 +632,7 @@ final readonly class PurchaseOrderWriter
             }
             // L-8, and it is the whole of the difference between this operation
             // and `CancelPurchaseOrder`.
-            $this->refuseUnlessDraft($current);
+            $this->refuseUnlessDraft($current, self::DELETE_REFUSALS);
 
             $em->getConnection()->executeStatement(
                 'UPDATE purchase_order SET deleted_at = clock_timestamp(), updated_at = now() WHERE id = ?::uuid',
@@ -621,16 +663,17 @@ final readonly class PurchaseOrderWriter
     public const RESTORE = 'UPDATE purchase_order SET deleted_at = NULL, updated_at = now() WHERE id = ?::uuid';
 
     /**
-     * Placeholder copy, TO CONFIRM by `UX` (design §6, R1.2; `restore-warehouse-rule-code-spar.md` UX: passive, because the
-     * person refused may not hold the parent's `.delete`). None says "on this order" for a key collision (RED M-3), and
-     * none promises a remedy the API lacks (final RED M-4: the two line collisions can be permanent).
+     * `UX` TO CONFIRM (design §6, R1.2; the two key sentences are BK-34's). Passive, because the person refused may not hold
+     * the parent's `.delete` (`restore-warehouse-rule-code-spar.md`). None says "on this order" for a key collision (RED
+     * M-3), neither key sentence says which record came first (BK-50 RED F-M1), and none promises a remedy the API lacks
+     * (final RED M-4: the two line collisions can be permanent).
      */
     public const NOT_ARCHIVED = 'This purchase order is not archived, so there is nothing to restore.';
     public const RESTORE_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so the order can\'t be restored. It can be restored once its warehouse is restored.';
     public const RESTORE_SUPPLIER_ARCHIVED = 'This order\'s supplier is archived, so the order can\'t be restored. It can be restored once its supplier is restored.';
-    public const RESTORE_ORDER_KEY_HELD = 'An order created since this one was deleted holds its retry key, so it cannot be restored.';
+    public const RESTORE_ORDER_KEY_HELD = 'This order can\'t be restored, because another order was created with the same Idempotency-Key.';
     public const RESTORE_ORDER_NUMBER_TAKEN = 'An order created while this one was deleted was given the same number, so this order cannot be restored.';
-    public const RESTORE_LINE_KEY_HELD = 'A line on another order was created with the same retry key as one of this order\'s lines, so this order cannot be restored.';
+    public const RESTORE_LINE_KEY_HELD = 'This order can\'t be restored, because a line on another order was added with the same Idempotency-Key as one of this order\'s lines.';
     public const RESTORE_LINE_NUMBER_TAKEN = 'Two of this order\'s deleted lines share a line number, so it cannot be restored.';
     public const RESTORE_TOTAL_TOO_LARGE = 'Restoring this order would bring back lines whose total is larger than an order can hold, so it cannot be restored.';
 
@@ -882,7 +925,7 @@ final readonly class PurchaseOrderWriter
         // the re-checked `deleted_at IS NULL` then refuses the just-archived item (before, the row was read unlocked and the line landed).
         if (false === $connection->fetchOne('SELECT 1 FROM inventory_item WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE', [$itemId])) {
             throw ApiProblem::validationFailed([
-                self::lineError($index, 'inventoryItemId', 'unknown_reference', 'No live inventory item in this workspace has this id.'),
+                self::lineError($index, 'inventoryItemId', 'unknown_reference', self::ITEM_UNKNOWN),
             ]);
         }
 
@@ -917,9 +960,7 @@ final readonly class PurchaseOrderWriter
             // terms.
             throw ApiProblem::businessRuleViolated(
                 'purchase_order_line.supplier_lists_the_item',
-                'This order\'s supplier has no catalogue entry for '
-                .(null === $index ? 'that item' : 'the item on line '.($index + 1))
-                .', so the line has no lead time to record.',
+                \sprintf(self::SUPPLIER_DOES_NOT_LIST_THE_ITEM, null === $index ? 'that item' : 'the item on line '.($index + 1)),
             );
         }
 
@@ -1091,18 +1132,16 @@ final readonly class PurchaseOrderWriter
             },
         ), [
             // `purchase_order_line_unique` is the older index, so it fires FIRST when both collide (T-2, measured
-            // by the four-step test). Copy is a PLACEHOLDER, TO CONFIRM by `UX`.
+            // by the four-step test).
             self::LINE_NUMBER_INDEX => static fn (): ApiProblem => ApiProblem::businessRuleViolated(
                 'purchase_order_line.line_number_is_taken_by_a_live_line',
-                'A newer line on this order now has this line\'s number, so this line cannot be restored. '
-                .'Delete the newer line first, or add this line again.',
+                self::RESTORE_LINE_ITS_NUMBER_TAKEN,
             ),
             // ⚠ **Not "on this order"** (order-restores RED M-3): the key is tenant-wide, so the line holding it
-            // may sit on another order. Copy is a PLACEHOLDER, TO CONFIRM by `UX`.
+            // may sit on another order.
             self::LINE_IDEMPOTENCY_INDEX => static fn (): ApiProblem => ApiProblem::businessRuleViolated(
                 'purchase_order_line.retry_key_is_held_by_a_live_line',
-                'Another line, on this order or another, was created with the same retry key as this one, so this '
-                .'line cannot be restored. Add this line again instead.',
+                self::RESTORE_LINE_ITS_KEY_HELD,
             ),
         ]);
     }
@@ -1369,7 +1408,7 @@ final readonly class PurchaseOrderWriter
         // rather than a foreign-key lookup that answers "unknown".
         $currency = $values['currencyCode'] ?? null;
         if (null !== $currency && 1 !== preg_match('/\A[A-Z]{3}\z/', $currency)) {
-            $errors[] = self::error('currencyCode', 'not_a_currency_code', 'This field must be a three-letter ISO 4217 code.');
+            $errors[] = self::error('currencyCode', 'not_a_currency_code', self::CURRENCY_SHAPE);
         }
 
         if (null !== ($values['expectedAt'] ?? null) && null === self::parseTimestamp($values['expectedAt'])) {
@@ -1404,7 +1443,7 @@ final readonly class PurchaseOrderWriter
         if (null !== ($values['currencyCode'] ?? null)
             && false === $connection->fetchOne('SELECT 1 FROM currency WHERE code = ?', [$values['currencyCode']])
         ) {
-            $errors[] = self::error('currencyCode', 'unknown_reference', 'This is not a currency this system knows.');
+            $errors[] = self::error('currencyCode', 'unknown_reference', self::CURRENCY_UNKNOWN);
         }
 
         if ([] !== $errors) {
@@ -1468,13 +1507,13 @@ final readonly class PurchaseOrderWriter
     {
         $errors = [];
 
-        foreach (self::PARENT_LIVENESS_READS as $property => [$table, $sql]) {
+        foreach (self::PARENT_LIVENESS_READS as $property => [$unknown, $sql]) {
             if (!\array_key_exists($property, $values)) {
                 continue;
             }
 
             if (false === $em->getConnection()->fetchOne($sql, [$values[$property]])) {
-                $errors[] = self::error($property, 'unknown_reference', 'No live '.$table.' in this workspace has this id.');
+                $errors[] = self::error($property, 'unknown_reference', $unknown);
             }
         }
 
@@ -1483,13 +1522,14 @@ final readonly class PurchaseOrderWriter
 
     /**
      * The two liveness reads, one statement each (see `notLiveParentErrors()`):
-     * both lock `FOR KEY SHARE` (the warehouse's since wh-loc-delete C0).
+     * both lock `FOR KEY SHARE` (the warehouse's since wh-loc-delete C0). Each names
+     * the sentence its refusal speaks.
      *
      * @var array<string, array{0: string, 1: string}>
      */
     private const PARENT_LIVENESS_READS = [
-        'supplierId' => ['supplier', 'SELECT 1 FROM supplier WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
-        'warehouseId' => ['warehouse', 'SELECT 1 FROM warehouse WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
+        'supplierId' => [self::SUPPLIER_UNKNOWN, 'SELECT 1 FROM supplier WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
+        'warehouseId' => [self::WAREHOUSE_UNKNOWN, 'SELECT 1 FROM warehouse WHERE id = ?::uuid AND deleted_at IS NULL FOR KEY SHARE'],
     ];
 
     /**
@@ -1730,12 +1770,12 @@ final readonly class PurchaseOrderWriter
         // violation is a 500 with no pointer, and §5.2 wants the field named.
         $quantity = $values['quantity'] ?? null;
         if (null !== $quantity && (1 !== preg_match(self::QUANTITY, $quantity) || 0 === bccomp($quantity, '0', 6))) {
-            $errors[] = self::error('quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+            $errors[] = self::error('quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
         }
 
         $unitCost = $values['unitCost'] ?? null;
         if (null !== $unitCost && 1 !== preg_match(self::MONEY, $unitCost)) {
-            $errors[] = self::error('unitCost', 'not_a_decimal', 'This field must be a non-negative decimal string with at most 15 integer digits and 4 fractional digits.');
+            $errors[] = self::error('unitCost', 'not_a_decimal', FieldShape::MONEY_SENTENCE);
         }
 
         // ⚠ **Two fields each inside their own column can still produce a total
@@ -2095,13 +2135,19 @@ final readonly class PurchaseOrderWriter
      * The legal status is read off the entity's own constant rather than spelled
      * as a literal, so a rename of `STATUS_DRAFT`'s value moves this rule with it
      * — the same discipline API-15 requires of a transition guard.
+     *
+     * The default sentence is true of every status that reaches it. An act whose
+     * answer depends on the status passes its own sentences, keyed by
+     * `PurchaseOrder::STATUS_*`.
+     *
+     * @param array<string, string> $sentences
      */
-    private function refuseUnlessDraft(PurchaseOrderResource $order): void
+    private function refuseUnlessDraft(PurchaseOrderResource $order, array $sentences = []): void
     {
         if (PurchaseOrder::STATUS_DRAFT !== $order->status) {
             throw ApiProblem::businessRuleViolated(
                 'purchase_order.is_editable_only_while_draft',
-                'This purchase order has been placed, so it is read-only except for its transitions.',
+                $sentences[$order->status] ?? self::NOT_A_DRAFT,
             );
         }
     }
@@ -2211,8 +2257,8 @@ final readonly class PurchaseOrderWriter
             // was. Both fields are named because the statement does not say
             // which key failed.
             throw ApiProblem::validationFailed([
-                self::error('supplierId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
-                self::error('warehouseId', 'unknown_reference', 'One of the ids sent names no row in this workspace.'),
+                self::error('supplierId', 'unknown_reference', self::SUPPLIER_OR_WAREHOUSE_UNKNOWN),
+                self::error('warehouseId', 'unknown_reference', self::SUPPLIER_OR_WAREHOUSE_UNKNOWN),
             ]);
         }
     }

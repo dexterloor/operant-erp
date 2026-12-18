@@ -285,6 +285,7 @@ final class DomainRefusalTest extends KernelTestCase
         self::assertSame(409, $problem->getStatusCode());
         self::assertSame('urn:erp:problem:business-rule-violated', $problem->getType());
         self::assertSame('purchase_order.has_a_live_line', $problem->getRule());
+        self::assertSame('This purchase order has no lines, so it can\'t be approved. It can be approved once it has at least one line.', $problem->getDetail());
         self::assertStringNotContainsString('PurchaseOrder', (string) $problem->getDetail());
         self::assertStringNotContainsString('place', (string) $problem->getDetail());
     }

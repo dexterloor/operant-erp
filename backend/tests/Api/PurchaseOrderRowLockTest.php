@@ -878,8 +878,8 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
      *
      * `PurchaseOrderWriter::create()` answers a same-key request that commits
      * between its replay `SELECT` and its own `INSERT` with
-     * `purchase_order.idempotency_key_is_in_flight` — *"already being processed.
-     * Try again."* The comment above that `throw` makes **three** claims, and
+     * `purchase_order.idempotency_key_is_in_flight` —
+     * `PurchaseOrderWriter::KEY_SAVED_AT_THE_SAME_MOMENT`. The comment above that `throw` makes **three** claims, and
      * until this test **nothing asserted any of them**: the loser gets no second
      * order; it is told to try again; *"the next attempt reads the committed row
      * and gets it"*.

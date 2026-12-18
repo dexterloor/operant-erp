@@ -401,6 +401,7 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus());
         self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
         self::assertSame('purchase_order.is_editable_only_while_draft', $this->json()['rule']);
+        self::assertSame('This purchase order is no longer a draft, so it can\'t be changed.', $this->json()['detail']);
     }
 
     /** ST-9 / §5.2a — an archived row renders read-only, and the refusal is the business-rule branch. */
@@ -489,6 +490,38 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
         // segment, which is `CancelPurchaseOrder`'s and does not exist yet.
         $this->send('GET', '/purchase-orders/'.$order);
         self::assertNull($this->json()['archived_at']);
+    }
+
+    /**
+     * The refusal is true of the status the order is in (BK-34), and only an order that can still be cancelled is told so.
+     * Until then every status read "has been placed", which is false of a draft that was cancelled.
+     *
+     * *Mutation, run:* BK-50 M-19 (`docs/session13/bk50-build-progress.md`).
+     */
+    #[Test]
+    public function aDeleteRefusalNamesWhyTheOrderCannotBeDeleted(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Acme');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $orders = [];
+        foreach ([
+            PurchaseOrder::STATUS_ORDERED => 'This purchase order has been approved, so it can\'t be deleted. It can still be cancelled.',
+            PurchaseOrder::STATUS_PARTIALLY_RECEIVED => 'This purchase order has been partly received, so it can\'t be deleted. It can still be cancelled.',
+            PurchaseOrder::STATUS_RECEIVED => 'This purchase order has been received in full, so it can\'t be deleted.',
+            PurchaseOrder::STATUS_CANCELLED => 'This purchase order has been cancelled, so it can\'t be deleted.',
+        ] as $status => $sentence) {
+            $orders[$this->seedOrder(self::TENANT_A, 'PO-00000'.(\count($orders) + 1), $supplier, $warehouse, status: $status)] = [$status, $sentence];
+        }
+
+        foreach ($orders as $order => [$status, $sentence]) {
+            $this->send('DELETE', '/purchase-orders/'.$order);
+
+            self::assertSame(409, $this->httpStatus(), $status.': '.(string) $this->client()->getResponse()->getContent());
+            self::assertSame('purchase_order.is_editable_only_while_draft', $this->json()['rule']);
+            self::assertSame($sentence, $this->json()['detail'], $status.': the refusal is not this status\'s sentence.');
+        }
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM purchase_order WHERE deleted_at IS NOT NULL'),
+            'A refused delete archived an order anyway.');
     }
 
     /** Deleting twice is refused: the second call is told the first committed. */
@@ -663,6 +696,7 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
         self::assertSame(422, $this->httpStatus());
         self::assertSame('/inventory_item_id', $this->json()['errors'][0]['pointer']);
         self::assertSame('unknown_reference', $this->json()['errors'][0]['code']);
+        self::assertSame('This item is archived or isn\'t in this workspace, so it can\'t go on a purchase order.', $this->json()['errors'][0]['message']);
     }
 
     /** L-5 again, on the child: a placed order takes no new lines. */

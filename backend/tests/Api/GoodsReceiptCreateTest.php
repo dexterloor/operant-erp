@@ -525,6 +525,7 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame([['pointer' => '/lines/0/storage_location_id', 'code' => 'unknown_reference']], $this->errorPointers());
+        self::assertSame('This location isn\'t in this workspace, so it can\'t take goods.', $this->json()['errors'][0]['message']);
         $this->assertNothingReceived($po, PurchaseOrder::STATUS_ORDERED);
     }
 
@@ -997,6 +998,7 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
         $this->receive($po['order'], $lines, extra: ['received_at' => new \DateTimeImmutable('+1 hour')->format(\DATE_RFC3339)]);
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame([['pointer' => '/received_at', 'code' => 'in_the_future']], $this->errorPointers());
+        self::assertSame('The received date and time can\'t be in the future.', $this->json()['errors'][0]['message']);
 
         $this->receive($po['order'], $lines, extra: ['received_at' => '2026-09-10T08:30:00+02:00']);
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
@@ -1095,11 +1097,12 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
     }
 
     /**
-     * **An over-receipt names the ORDERED line by its `line_number`; a duplicate still names the earlier request line by its
-     * pointer.**
+     * **An over-receipt names the ORDERED line by its `line_number`; a duplicate names the earlier request line by its
+     * position in the request, counted from one (BK-34).**
      *
      * Both used to read `Line %d` with the 0-based array index — *"Line 0"* for the first line — which a caller reads as an
-     * ordinal and corrects the wrong line. 8a's answer was the pointer (`/lines/1`). **V2-C-19 (V4 B3e, 2026-09-16)** moved
+     * ordinal and corrects the wrong line. 8a's answer was the pointer (`/lines/1`), which is not a person's word either:
+     * BK-34 made the duplicate's line a position counted from one, "of this request". **V2-C-19 (V4 B3e, 2026-09-16)** moved
      * the over-receipt half on: `business-rule-violated` carries no pointer, a JSON pointer is not the user's terms (ST-3),
      * and since owner ruling Q1(b) the ordered line's `line_number` is on the wire — it is what the receive page shows. The
      * rule is about the ORDER line, so its number is the one to name.
@@ -1122,7 +1125,7 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
      * mutation:** interpolate `$after` and `quantity_ordered` raw again → red on (a) *and* (a2).
      */
     #[Test]
-    public function anOverReceiptNamesTheOrderedLineByItsNumberAndADuplicateByItsPointer(): void
+    public function anOverReceiptNamesTheOrderedLineByItsNumberAndADuplicateByItsPosition(): void
     {
         $po = $this->orderedOrderWithLines(['10', '10']);
         // Both fixtures are seeded before the first request: a refused receipt
@@ -1140,7 +1143,7 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('purchase_order_line.is_not_over_received', $this->json()['rule']);
         self::assertSame(
-            'Order line 2 would reach 11 received of 10 ordered. Over-receipt is not accepted.',
+            'Order line 2 would reach 11 received of 10 ordered. Receiving more than was ordered is not accepted.',
             (string) $this->json()['detail'],
             'The over-receipt refusal does not name the ordered line by the number the receive page shows (V2-C-19), '
             .'or does not render its quantities under QR-2 (CD-1).',
@@ -1154,7 +1157,7 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame(
-            'Order line 1 would reach 11.25 received of 10.5 ordered. Over-receipt is not accepted.',
+            'Order line 1 would reach 11.25 received of 10.5 ordered. Receiving more than was ordered is not accepted.',
             (string) $this->json()['detail'],
             'QR-2 trims trailing zeros and nothing else: a partial trim must keep every digit the column holds.',
         );
@@ -1168,11 +1171,8 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame([['pointer' => '/lines/1/storage_location_id', 'code' => 'duplicate_line']], $this->errorPointers());
-        $message = (string) $this->json()['errors'][0]['message'];
-        self::assertStringContainsString('/lines/0', $message, 'The duplicate refusal does not name the line already receiving that pair.');
-        self::assertStringNotContainsString('Line ', $message,
-            'The duplicate refusal names the earlier line as an ordinal, and it is 0-based — it printed "Line 0" for '
-            .'the first line, which is not a line number any caller can act on.');
+        self::assertSame('Line 1 of this request already receives this order line into this location. Put the whole quantity on one line instead.',
+            $this->json()['errors'][0]['message'], 'The duplicate refusal does not name the earlier line by its position, counted from one.');
     }
 
     /**

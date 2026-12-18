@@ -203,8 +203,8 @@ final class PurchaseOrderLineRestoreTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('purchase_order_line.line_number_is_taken_by_a_live_line', $this->json()['rule'] ?? null);
-        self::assertSame('A newer line on this order now has this line\'s number, so this line cannot be restored. '
-            .'Delete the newer line first, or add this line again.', $this->json()['detail']);
+        self::assertSame('Another line on this order now has this line\'s number, so this line can\'t be restored. '
+            .'Delete that line first, or add this line again.', $this->json()['detail']);
         self::assertTrue($this->isArchived($first));
     }
 
@@ -229,9 +229,8 @@ final class PurchaseOrderLineRestoreTest extends PurchaseOrderTestCase
         self::assertSame('purchase_order_line.retry_key_is_held_by_a_live_line', $this->json()['rule'] ?? null,
             'The retry-key branch of restoreLine()\'s collision map was not reached, so it is untested code.');
         $detail = (string) $this->json()['detail'];
-        self::assertSame('Another line, on this order or another, was created with the same retry key as this one, so '
-            .'this line cannot be restored. Add this line again instead.', $detail);
-        self::assertStringNotContainsString('newer line on this order', $detail);
+        self::assertSame('Another line, on this order or another, was added with the same Idempotency-Key as this one, so '
+            .'this line can\'t be restored. If it\'s still needed, add it again with a new key.', $detail);
         self::assertTrue($this->isArchived($first));
     }
 

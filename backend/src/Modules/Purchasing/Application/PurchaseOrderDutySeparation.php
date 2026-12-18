@@ -103,14 +103,17 @@ final readonly class PurchaseOrderDutySeparation
 
     /**
      * ST-4e's own words, per code. `ADR-008` §2 prints the approval sentence and
-     * A1.1 prints the cancellation one — *"You raised this order. It needs a
-     * different hand to cancel it."* — so neither is composed here.
+     * A1.1 prints the cancellation one — *"You raised this order, so you can't
+     * cancel it yourself."* — so neither is composed here. BK-34 re-worded the
+     * second: this check runs before the status guard, so the order may already be
+     * cancelled or received, and the sentence must not say that anyone still has to
+     * cancel it.
      *
      * @var array<string, string>
      */
-    private const MESSAGES = [
+    public const MESSAGES = [
         'purchase_order.approve' => 'You raised this order. It needs a different approver.',
-        'purchase_order.cancel' => 'You raised this order. It needs a different hand to cancel it.',
+        'purchase_order.cancel' => 'You raised this order, so you can\'t cancel it yourself.',
     ];
 
     /**

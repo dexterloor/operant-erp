@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Purchasing\Application\GoodsReceiptWriter;
+use App\Modules\Purchasing\Application\PurchaseOrderApproval;
+use App\Modules\Purchasing\Application\PurchaseOrderDutySeparation;
+use App\Modules\Purchasing\Application\PurchaseOrderWriter;
+use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\Sales\Application\AdjustmentDecisionWriter;
 use App\Modules\Sales\Application\CreditNoteWriter;
 use App\Modules\Sales\Application\FulfilmentWriter;
@@ -17,8 +22,8 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * **BK-50 + BK-34** (`docs/session13/bk50-bk34-design.md`; `bk50-red.md` F-M4, F-L6): the sentences an order, a shipment,
- * a return or a credit is refused with are written for the person who reads them.
+ * **BK-50 + BK-34** (`docs/session13/bk50-bk34-design.md`; `bk50-red.md` F-M4, F-L6): the sentences an order, a delivery,
+ * a shipment, a return or a credit is refused with are written for the person who reads them.
  *
  * Two checks, and neither replaces the other:
  *
@@ -32,7 +37,7 @@ use PHPUnit\Framework\TestCase;
  * `sprintf` argument. It reads this file's own strings and nothing else. It is a list of phrases that were wrong, not a
  * definition of plain words.
  *
- * *Mutation, run:* BK-50 M-7, M-8 (`docs/session13/bk50-build-progress.md`).
+ * *Mutation, run:* BK-50 M-7, M-8, M-18 (`docs/session13/bk50-build-progress.md`).
  */
 final class RefusalSentencesTest extends TestCase
 {
@@ -40,7 +45,7 @@ final class RefusalSentencesTest extends TestCase
     private const FOR_DEVELOPERS = [
         'retry key', 'transitions', 'decimal string', 'has this id', 'names no row', 'No live ', 'newer line', 'ISO 4217',
         'Omit the field to mean now', 'The line at /lines', 'stored as', 'is already being processed', 'addresses are hers',
-        'summed over this return', 'stock level can hold',
+        'summed over this return', 'stock level can hold', 'different hand', 'Over-receipt',
     ];
 
     /** The credit and invoice writers keep "has this id" for ids only an API client can send (design §6), so fewer are refused. */
@@ -94,6 +99,36 @@ final class RefusalSentencesTest extends TestCase
         yield 'InvoiceIssuer::TOTAL_BELOW_ZERO' => [InvoiceIssuer::TOTAL_BELOW_ZERO, "The lines of this shipment price to less than nothing, so no invoice can be issued for it. A price below zero can't be entered, so this order's data needs checking: ask your workspace administrator to look into it."];
         yield 'CreditNoteWriter::INVOICE_IS_PAID' => [CreditNoteWriter::INVOICE_IS_PAID, "This invoice has been paid, so it can't be credited."];
         yield 'CreditNoteWriter::DUPLICATE_LINE' => [CreditNoteWriter::DUPLICATE_LINE, 'Line %d of this request already credits this shipped line. Put the whole quantity on one line instead.'];
+
+        yield 'PurchaseOrder::NO_LINES' => [PurchaseOrder::NO_LINES, "This purchase order has no lines, so it can't be approved. It can be approved once it has at least one line."];
+        yield 'PurchaseOrder::WAREHOUSE_ARCHIVED' => [PurchaseOrder::WAREHOUSE_ARCHIVED, "This order's warehouse has been archived, so the order can't be approved. It can be approved once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted."];
+        yield 'PurchaseOrder::SUPPLIER_ARCHIVED' => [PurchaseOrder::SUPPLIER_ARCHIVED, "This order's supplier has been archived, so the order can't be approved. It can be approved once the supplier is restored, or the order can be deleted."];
+        yield 'PurchaseOrderApproval::ARCHIVED' => [PurchaseOrderApproval::ARCHIVED, "This purchase order is archived, so it can't be approved."];
+        yield 'PurchaseOrderDutySeparation::MESSAGES approve' => [PurchaseOrderDutySeparation::MESSAGES['purchase_order.approve'], 'You raised this order. It needs a different approver.'];
+        yield 'PurchaseOrderDutySeparation::MESSAGES cancel' => [PurchaseOrderDutySeparation::MESSAGES['purchase_order.cancel'], "You raised this order, so you can't cancel it yourself."];
+        yield 'PurchaseOrderWriter::NOT_A_DRAFT' => [PurchaseOrderWriter::NOT_A_DRAFT, "This purchase order is no longer a draft, so it can't be changed."];
+        yield 'PurchaseOrderWriter::DELETE_REFUSALS ordered' => [PurchaseOrderWriter::DELETE_REFUSALS['ordered'], "This purchase order has been approved, so it can't be deleted. It can still be cancelled."];
+        yield 'PurchaseOrderWriter::DELETE_REFUSALS partially_received' => [PurchaseOrderWriter::DELETE_REFUSALS['partially_received'], "This purchase order has been partly received, so it can't be deleted. It can still be cancelled."];
+        yield 'PurchaseOrderWriter::DELETE_REFUSALS received' => [PurchaseOrderWriter::DELETE_REFUSALS['received'], "This purchase order has been received in full, so it can't be deleted."];
+        yield 'PurchaseOrderWriter::DELETE_REFUSALS cancelled' => [PurchaseOrderWriter::DELETE_REFUSALS['cancelled'], "This purchase order has been cancelled, so it can't be deleted."];
+        yield 'PurchaseOrderWriter::SUPPLIER_UNKNOWN' => [PurchaseOrderWriter::SUPPLIER_UNKNOWN, "This supplier is archived or isn't in this workspace, so it can't be chosen."];
+        yield 'PurchaseOrderWriter::WAREHOUSE_UNKNOWN' => [PurchaseOrderWriter::WAREHOUSE_UNKNOWN, "This warehouse is archived or isn't in this workspace, so it can't be chosen."];
+        yield 'PurchaseOrderWriter::ITEM_UNKNOWN' => [PurchaseOrderWriter::ITEM_UNKNOWN, "This item is archived or isn't in this workspace, so it can't go on a purchase order."];
+        yield 'PurchaseOrderWriter::SUPPLIER_OR_WAREHOUSE_UNKNOWN' => [PurchaseOrderWriter::SUPPLIER_OR_WAREHOUSE_UNKNOWN, "The supplier or the warehouse chosen is archived or isn't in this workspace."];
+        yield 'PurchaseOrderWriter::SUPPLIER_DOES_NOT_LIST_THE_ITEM' => [PurchaseOrderWriter::SUPPLIER_DOES_NOT_LIST_THE_ITEM, "This order's supplier doesn't list %s in its catalogue, so it can't go on this order. It can be added once the item is in the supplier's catalogue."];
+        yield 'PurchaseOrderWriter::CURRENCY_SHAPE' => [PurchaseOrderWriter::CURRENCY_SHAPE, 'Use the three-letter currency code, for example GBP.'];
+        yield 'PurchaseOrderWriter::CURRENCY_UNKNOWN' => [PurchaseOrderWriter::CURRENCY_UNKNOWN, "This currency isn't supported yet."];
+        yield 'PurchaseOrderWriter::TOTAL_OUT_OF_RANGE' => [PurchaseOrderWriter::TOTAL_OUT_OF_RANGE, "This line would make the order's total larger than an order can hold (15 digits before the decimal point). Lower the quantity or the unit cost, or put some of it on another order."];
+        yield 'PurchaseOrderWriter::KEY_SAVED_AT_THE_SAME_MOMENT' => [PurchaseOrderWriter::KEY_SAVED_AT_THE_SAME_MOMENT, 'Another request with the same Idempotency-Key was saved at the same moment, so nothing was saved from this one. Try again to get its result.'];
+        yield 'PurchaseOrderWriter::RESTORE_LINE_ITS_NUMBER_TAKEN' => [PurchaseOrderWriter::RESTORE_LINE_ITS_NUMBER_TAKEN, "Another line on this order now has this line's number, so this line can't be restored. Delete that line first, or add this line again."];
+        yield 'PurchaseOrderWriter::RESTORE_LINE_ITS_KEY_HELD' => [PurchaseOrderWriter::RESTORE_LINE_ITS_KEY_HELD, "Another line, on this order or another, was added with the same Idempotency-Key as this one, so this line can't be restored. If it's still needed, add it again with a new key."];
+        yield 'PurchaseOrderWriter::RESTORE_ORDER_KEY_HELD' => [PurchaseOrderWriter::RESTORE_ORDER_KEY_HELD, "This order can't be restored, because another order was created with the same Idempotency-Key."];
+        yield 'PurchaseOrderWriter::RESTORE_LINE_KEY_HELD' => [PurchaseOrderWriter::RESTORE_LINE_KEY_HELD, "This order can't be restored, because a line on another order was added with the same Idempotency-Key as one of this order's lines."];
+
+        yield 'GoodsReceiptWriter::OVER_RECEIVED' => [GoodsReceiptWriter::OVER_RECEIVED, 'Order line %d would reach %s received of %s ordered. Receiving more than was ordered is not accepted.'];
+        yield 'GoodsReceiptWriter::LOCATION_UNKNOWN' => [GoodsReceiptWriter::LOCATION_UNKNOWN, "This location isn't in this workspace, so it can't take goods."];
+        yield 'GoodsReceiptWriter::RECEIVED_IN_THE_FUTURE' => [GoodsReceiptWriter::RECEIVED_IN_THE_FUTURE, "The received date and time can't be in the future."];
+        yield 'GoodsReceiptWriter::DUPLICATE_LINE' => [GoodsReceiptWriter::DUPLICATE_LINE, 'Line %d of this request already receives this order line into this location. Put the whole quantity on one line instead.'];
     }
 
     #[Test]
@@ -113,6 +148,9 @@ final class RefusalSentencesTest extends TestCase
     /** @return iterable<string, array{class-string, list<string>}> */
     public static function writers(): iterable
     {
+        yield 'PurchaseOrderWriter' => [PurchaseOrderWriter::class, self::FOR_DEVELOPERS];
+        yield 'GoodsReceiptWriter' => [GoodsReceiptWriter::class, self::FOR_DEVELOPERS];
+        yield 'PurchaseOrderDutySeparation' => [PurchaseOrderDutySeparation::class, self::FOR_DEVELOPERS];
         yield 'SalesOrderWriter' => [SalesOrderWriter::class, self::FOR_DEVELOPERS];
         yield 'FulfilmentWriter' => [FulfilmentWriter::class, self::FOR_DEVELOPERS];
         yield 'SalesReturnWriter' => [SalesReturnWriter::class, self::FOR_DEVELOPERS];
