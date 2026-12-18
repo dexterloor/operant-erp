@@ -82,7 +82,9 @@ describe('Invoices F-2a test 7′ — finance starts on /invoices; no other defa
     // Credit family F-3a: /sales-returns (after /invoices) is also built now; removing only /invoices leaves finance a start
     // page on Returns, so the "before" list removes both (finance held neither before F-2a).
     // Credit family F-3c: /credit-notes (after /invoices, invoice.view) is built too, so the "before" list removes it as well.
-    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns' && h !== '/credit-notes');
+    // Overview O-1: /overview (forecast.view, which finance holds) is the last resort, so with only the three above removed
+    // finance would start there. It did not exist before F-2a either, so the "before" list removes it too.
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns' && h !== '/credit-notes' && h !== '/overview');
     for (const r of defaults) expect([r.name, startDestination(r.permission_codes, before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
   });
   it('7′ a composed invoice.view-only seat starts on /invoices', () => {

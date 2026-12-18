@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ROLES } from '@/components/preview/fixtures/roles';
 import { describe, expect, it } from 'vitest';
 import { NAVIGATION } from '@/lib/navigation';
-import { ACCOUNT_PAGE_HREFS, BUILT_PAGE_HREFS, CHILD_PAGE_HREFS, DECLARED_ROUTES, startDestination } from '@/lib/routes';
+import { ACCOUNT_PAGE_HREFS, BUILT_PAGE_HREFS, CHILD_PAGE_HREFS, DECLARED_ROUTES, LAST_RESORT_START, startDestination } from '@/lib/routes';
 import { safeReturnPath } from '@/lib/session';
 
 // C-2c and T-ST (i) (b3b-design.md §10a, §15 C2; ux-copy-b3b.md C2-1 SEC condition 2).
@@ -132,7 +132,8 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
     // Shipments F-1a moved it again: /fulfilments joins (its own test is test 13′ in test/sales/start-and-return.test.ts).
     // Invoices F-2a moved it again: /invoices joins (its own test is test 7′ in test/sales/start-and-return.test.ts).
     // Credit family F-3c moved it again: /credit-notes joins, after /invoices (its own test is F-3c 7′ in start-and-return).
-    expect(BUILT_PAGE_HREFS).toEqual(['/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles']);
+    // Overview O-1 moved it again: /overview joins, first in the menu (its own tests are the O-1 describe below).
+    expect(BUILT_PAGE_HREFS).toEqual(['/overview', '/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles']);
     expect(startDestination(['supplier.view', 'inventory_item.view', 'warehouse.view', 'app_user.view'])).toBe('/suppliers');
     expect(startDestination(['supplier.view'])).toBe('/suppliers');
     expect(startDestination(['inventory_item.view', 'warehouse.view'])).toBe('/items');
@@ -204,5 +205,22 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
     expect(startDestination(['goods_receipt.view', 'inventory_item.view', 'stock_level.view', 'stock_movement.view', 'warehouse.view', 'storage_location.view'])).toBe('/goods-receipts');
     expect(startDestination(['purchase_order.view', 'goods_receipt.view', 'supplier.view', 'inventory_item.view', 'stock_level.view', 'warehouse.view'])).toBe('/purchase-orders');
     expect(startDestination(['supplier.view', 'inventory_item.view', 'stock_level.view', 'warehouse.view'])).toBe('/suppliers');
+  });
+});
+
+// Overview O-1 (overview-design.md Revision 1 §3.4, §5; overview-o1-final-red.md §2, §6): /overview is built and first in the menu,
+// but `/` chooses it only for a person who can open no other page. That no built-in role's start page moves is held by the two
+// START tables in test/sales/start-and-return.test.ts, which write all eight pages out.
+describe('Overview O-1 — the last-resort start page (test 2), and a return to it (test 4)', () => {
+  it('test 2: forecast.view alone starts on /overview; with any other built page open, that page', () => {
+    expect(LAST_RESORT_START).toEqual(['/overview']);
+    expect(startDestination(['forecast.view'])).toBe('/overview');
+    expect(startDestination(['forecast.view', 'invoice.view'])).toBe('/invoices');
+  });
+
+  it('test 4: a sign-in return to /overview is kept; an address that is no page falls back to /', () => {
+    expect(DECLARED_ROUTES).toContain('overview');
+    expect(safeReturnPath('/overview', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/overview');
+    expect(safeReturnPath('/not-a-page', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/');
   });
 });

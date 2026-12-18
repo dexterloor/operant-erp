@@ -493,6 +493,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.view'],
     },
   },
+  GetReorderSummary: {
+    method: 'GET',
+    template: '/api/v1/forecast/reorder/summary',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['forecast.view'],
+    },
+  },
   GetRole: {
     method: 'GET',
     template: '/api/v1/roles/{id}',
@@ -1269,6 +1279,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'PurchaseOrderLine.CreatePurchaseOrderLineInput': ['inventory_item_id', 'quantity', 'unit_cost'],
   'PurchaseOrderLine.UpdatePurchaseOrderLineInput.jsonMergePatch': ['quantity', 'unit_cost'],
   'PurchaseOrderLine.inventory_item': ['id', 'name', 'sku'],
+  ReorderSummary: ['items_below_reorder_point'],
   Role: ['archived_at', 'description', 'holder_count', 'id', 'is_system', 'margin_exposure', 'name', 'permission_codes'],
   RoleConflict: ['role', 'sod_row'],
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],

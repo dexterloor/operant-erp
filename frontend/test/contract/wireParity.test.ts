@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/lib/api/envelope';
+import type { ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
@@ -225,6 +226,8 @@ const MIRRORED: Record<string, string[]> = {
   SalesReturnCollection: keysOf<SalesReturnCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   'SalesReturn.CreateSalesReturnInput': keysOf<CreateSalesReturnInput>()({ reason: true, returned_at: true, lines: true }),
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),
+  // Overview O-1: the page's one number.
+  ReorderSummary: keysOf<ReorderSummary>()({ items_below_reorder_point: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

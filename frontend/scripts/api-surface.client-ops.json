@@ -46,6 +46,7 @@
   "GetItem",
   "GetPickList",
   "GetPurchaseOrder",
+  "GetReorderSummary",
   "GetRole",
   "GetSalesOrder",
   "GetSalesReturn",

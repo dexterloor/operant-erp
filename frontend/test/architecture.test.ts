@@ -225,6 +225,8 @@ const LITERAL_SCAN_DIRS = [
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9; Revision 14 R14-1): the sales family's logic. Sales S-1b: the
   // family's components (FulfilForm, the Ship form), enrolled with the folder's first file.
   'src/lib/sales',
+  // Overview O-1: the page's one read.
+  'src/lib/overview',
   'src/components/sales',
   'src/components/roles',
   'src/components/permissions',
@@ -416,7 +418,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-1 (Revision 11 R11-1) added: copy/stock.ts.
   // Sales S-1a (Revision 14 R14-1) added: copy/sales.ts.
   // Credit family F-3b (Revision 17 R17-7) added: copy/kinds.ts.
-  'src/copy': 17,
+  // Overview O-1 added: copy/overview.ts.
+  'src/copy': 18,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -445,7 +448,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Stock ST-3a-1 added: lib/stock/{results,wired}.ts (Record count, the family's first write; no screen yet).
   // Stock ST-3c-1 added: lib/bff/tabStore.ts and lib/stock/pendingMoves.ts (Move's per-tab pending moves; no screen yet).
   // Add person commit B added: lib/bff/server/publicOrigin.ts (the public origin and the sign-in address).
-  'src/lib': 102,
+  // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
+  'src/lib': 104,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -494,8 +498,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components': 99,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
-  // Sales S-1a added: lib/api/sales.ts.
-  'src/lib/api': 13,
+  // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
+  'src/lib/api': 14,
   'src/lib/roles': 11,
   'src/lib/permissions': 5,
   'src/lib/bulk': 3,
@@ -538,6 +542,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3a added: returns.ts (ListSalesReturns, GetSalesReturn, the shipment section's cut; money-free, R17-3).
   // Credit family F-3c added: creditNotes.ts (ListCreditNotes, GetCreditNote, the gate sets, the reason key; money-free, R17-2).
   'src/lib/sales': 9,
+  // Overview O-1: load.ts.
+  'src/lib/overview': 1,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -666,7 +672,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx (CreditNotes.module.css is not counted).
   // Stock ST-3a-2 added: app/(app)/stock/CountDialog.tsx (Count's form on a row of /stock).
   // Add person commit C added: app/(app)/admin/users/new/{page,NewPersonPage}.tsx (the Add person page).
-  'src/app': 168, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Overview O-1 added: app/(app)/overview/{page,OverviewView,OverviewStates}.tsx (Overview.module.css is not counted).
+  'src/app': 171, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1498,6 +1505,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/stock',
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9, G-3): the sales family's logic, scanned like every family's.
   'src/lib/sales',
+  // Overview O-1: the page's one read.
+  'src/lib/overview',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',
@@ -2942,6 +2951,8 @@ const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   customers: ['customers'],
   // Sales S-1a (Revision 14 R14-1): one `sales` family over both route folders.
   sales: ['sales'],
+  // Overview O-1 (R20-1).
+  overview: ['overview'],
 };
 const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   items: 'items', warehouses: 'warehouses', suppliers: 'suppliers', 'purchase-orders': 'purchasing', 'goods-receipts': 'purchasing',
@@ -2965,6 +2976,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   // Credit family F-3c (R17-1): `credit-notes` joins, edited with SALES_ROUTE_DIRS; it forms no ROUTE_FAMILIES entry.
   'credit-notes': 'sales',
   'components/sales': 'sales',
+  // Overview O-1 (R20-1): the route folder; there is no components/overview.
+  overview: 'overview',
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
   'components/purchasing': 'purchasing', 'components/auth': 'account', 'components/people': 'admin', 'components/roles': 'admin',
@@ -7587,5 +7600,79 @@ describe('architecture — stock ST-3c-2: no stock file names the owner marker (
       expect(ownerTermFiles([{ file: 'src/app/(app)/stock/MoveDialog.tsx', source: plant }])).toEqual(['src/app/(app)/stock/MoveDialog.tsx']);
     }
     expect(ownerTermFiles([{ file: 'src/app/(app)/admin/users/[id]/page.tsx', source: "import { OWNER_MARKER } from '@/lib/api/roles';" }])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Overview O-1 test 15 (R20-1, in R11-1's shape; overview-o1-final-red.md M-2): Overview is its own family. The domain is the
+// route folder, `src/lib/overview/**` and `src/lib/api/overview.ts`. It forms no ROUTE_FAMILIES entry, and its copy clause is
+// COPY_GROUPS.overview. The slice that adds the list adds here what that list needs, deliberately.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const OVERVIEW_ROUTE_DIR = 'src/app/(app)/overview';
+const OVERVIEW_LIB_DIR = 'src/lib/overview';
+const OVERVIEW_API_FILE = 'src/lib/api/overview.ts';
+/** What an overview file may import under `src/components/` and `src/lib/` (R20-1). A new one is a deliberate edit. */
+const OVERVIEW_MAY_IMPORT = {
+  components: ['ui', 'states'],
+  lib: ['overview', 'bff'],
+  libApi: ['overview'],
+} as const;
+const isOverviewFile = (f: string) => under(f, OVERVIEW_ROUTE_DIR) || under(f, OVERVIEW_LIB_DIR) || f === OVERVIEW_API_FILE;
+
+/** R20-1's check: an overview file whose import reaches another family's `components/`, `lib/` or `lib/api/`; `lib/api/overview.ts` importing anything. */
+function overviewFamilyViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    if (!isOverviewFile(sf.file)) continue;
+    for (const spec of specifiersOf(sf)) {
+      if (sf.file === OVERVIEW_API_FILE) {
+        out.push({ file: sf.file, detail: `lib/api/overview.ts imports nothing (C-1 mirrored): '${spec}'` });
+        continue;
+      }
+      const parts = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '').split('/');
+      let ok = true;
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (OVERVIEW_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (OVERVIEW_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib') ok = (OVERVIEW_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
+      if (!ok) out.push({ file: sf.file, detail: `an overview file imports another family's components or lib (R20-1): '${spec}'` });
+    }
+  }
+  return out;
+}
+
+describe('architecture — Overview O-1: R20-1, Overview stays inside its own family (test 15)', () => {
+  it('the real overview files import only their own family and the shared components and lib', () => {
+    const files = walk('src').filter((f) => isOverviewFile(f.file));
+    expect(files.map((f) => f.file)).toEqual([
+      'src/app/(app)/overview/OverviewStates.tsx',
+      'src/app/(app)/overview/OverviewView.tsx',
+      'src/app/(app)/overview/page.tsx',
+      'src/lib/api/overview.ts',
+      'src/lib/overview/load.ts',
+    ]);
+    // Positive control: the check sees the real edges (not an empty domain).
+    const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
+    expect(edges).toContain('src/app/(app)/overview/page.tsx -> src/lib/overview/load');
+    expect(overviewFamilyViolations(files)).toEqual([]);
+  });
+
+  it('planted controls: another family’s lib, components or api is red, and so is any import in lib/api/overview.ts; its own and the shared ones are not', () => {
+    const planted: SourceFile[] = [
+      { file: 'src/lib/overview/load.ts', source: "import { loadItem } from '../items/load';" },
+      { file: 'src/app/(app)/overview/OverviewView.tsx', source: "import { ItemForm } from '@/components/items/ItemForm';" },
+      { file: 'src/app/(app)/overview/page.tsx', source: "import type { Item } from '@/lib/api/items';" },
+      { file: 'src/lib/api/overview.ts', source: "import type { Collection } from './envelope';" },
+      { file: 'src/app/(app)/overview/Ok.tsx', source: "import { loadReorderSummary } from '@/lib/overview/load';\nimport { readOf } from '@/lib/bff/reads';\nimport { RegionError } from '@/components/states/PageStates';\nimport { focusWasLost } from '../ArchivableList';\nimport { OVERVIEW } from '@/copy/overview';" },
+      { file: 'src/lib/overview/Ok.ts', source: "import type { ReorderSummary } from '../api/overview';\nimport type { Read } from '../bff/reads';" },
+      // Outside the family the rule does not apply.
+      { file: 'src/app/(app)/items/Z.tsx', source: "import { loadItem } from '@/lib/items/load';" },
+    ];
+    expect(overviewFamilyViolations(planted).map((v) => v.file)).toEqual([
+      'src/lib/overview/load.ts',
+      'src/app/(app)/overview/OverviewView.tsx',
+      'src/app/(app)/overview/page.tsx',
+      'src/lib/api/overview.ts',
+    ]);
   });
 });

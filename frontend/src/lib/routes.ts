@@ -10,7 +10,7 @@ import { NAVIGATION, type PermissionCodes } from './navigation';
  * The navigation hrefs whose page exists under src/app/(app). Each commit that adds a page adds its href here. The
  * sidebar, rail and 320 px menu read it too (b3b-followup C-3): they offer only these pages.
  */
-export const BUILT_PAGE_HREFS: readonly string[] = ['/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles'];
+export const BUILT_PAGE_HREFS: readonly string[] = ['/overview', '/purchase-orders', '/goods-receipts', '/suppliers', '/items', '/stock', '/stock-movements', '/warehouses', '/sales-orders', '/pick-queue', '/fulfilments', '/invoices', '/credit-notes', '/sales-returns', '/customers', '/admin/users', '/admin/roles'];
 
 /**
  * Pages inside the signed-in frame reached from the user menu, not from navigation (Revision 6 A-13). Never navigation
@@ -31,12 +31,17 @@ for (const href of BUILT_PAGE_HREFS) if (!NAV_ITEMS.some((i) => i.href === href)
 /** First path segments a return path may name (SD-1 step 4): built pages only, and '' for `/`. */
 export const DECLARED_ROUTES: readonly string[] = ['', ...new Set(BUILT_PAGE_HREFS.map((h) => h.split('/')[1]!))];
 
+/** Built, in the menu, and chosen by `/` only when nothing else is open: the owner's start-page question (D-4, 2026-11-03) is open. */
+export const LAST_RESORT_START: readonly string[] = ['/overview'];
+
 /**
  * Where `/` sends a viewer: the first built page, in navigation order, whose gate (the item's one permission code,
- * C-2b) the viewer holds; null → the start page itself. Never a page whose gate the viewer lacks (SEC condition 2).
+ * C-2b) the viewer holds, and a page in `LAST_RESORT_START` only when no other is open; null → the start page itself. Never a
+ * page whose gate the viewer lacks (SEC condition 2).
  */
 export function startDestination(codes: PermissionCodes, built: readonly string[] = BUILT_PAGE_HREFS): string | null {
   const held = codes instanceof Set ? codes : new Set(codes as readonly string[]);
-  const item = NAV_ITEMS.find((i) => built.includes(i.href) && held.has(i.permission));
+  const open = NAV_ITEMS.filter((i) => built.includes(i.href) && held.has(i.permission));
+  const item = open.find((i) => !LAST_RESORT_START.includes(i.href)) ?? open[0];
   return item ? item.href : null;
 }

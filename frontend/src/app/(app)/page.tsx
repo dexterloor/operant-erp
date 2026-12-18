@@ -6,7 +6,8 @@ import { startDestination } from '@/lib/routes';
 import { currentViewer, sessionEndedPath } from './currentViewer';
 
 // The `/` start page (ruling Q-6; b3b-design.md §10a). Sign-in always returns here; this server component sends each
-// person to the first built page, in navigation order, whose gate they hold, and otherwise renders the start page.
+// person to the first built page, in navigation order, whose gate they hold, and otherwise renders the start page. Overview is
+// the last resort (`LAST_RESORT_START`): chosen only for a person who can open no other page.
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: START.title };

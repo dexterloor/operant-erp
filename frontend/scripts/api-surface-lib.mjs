@@ -187,6 +187,8 @@ const MIRRORED = {
   'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],
   'PickList.customer': ['PickList', 'properties', 'customer'],
   'PickQueueEntry.customer': ['PickQueueEntryCollection', 'properties', 'items', 'items', 'properties', 'customer'],
+  // Overview O-1: the page's one number.
+  ReorderSummary: ['ReorderSummary'],
 };
 
 const BANNER =
