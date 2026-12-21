@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { WorkspaceNameForm } from '@/app/(app)/admin/settings/WorkspaceNameForm';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { SETTINGS } from '@/copy/settings';
 import type { Settings } from '@/lib/api/settings';
 import type { RenameSettingsResult } from '@/lib/settings/results';
 
@@ -120,6 +121,28 @@ describe('WorkspaceNameForm — saved (T-5)', () => {
     expect(onSaved.mock.calls[0]![0]).toBe(answer);
     expect(field()).toHaveValue('ACME (as stored)');
     expect(unavailable(save())).toBe(true);
+  });
+});
+
+// F-E1 (live-check-2026-12-21-evening-recommendation.md C1): a name that already ends a sentence is not given a second full stop.
+describe('SETTINGS.saved — one full stop (F-E1)', () => {
+  it.each([
+    ['Acme', "The workspace's display name is now Acme."],
+    ['Demo Trading Co.', "The workspace's display name is now Demo Trading Co."],
+    ['Yahoo!', "The workspace's display name is now Yahoo!"],
+    ['Why?', "The workspace's display name is now Why?"],
+    ['Acme (UK)', "The workspace's display name is now Acme (UK)."],
+    ['Co. Ltd', "The workspace's display name is now Co. Ltd."],
+  ] as const)('%s', (name, sentence) => {
+    expect(SETTINGS.saved(name)).toBe(sentence);
+  });
+
+  it('wired: a served name ending in a full stop is announced with one full stop', async () => {
+    const { u, save, type, order } = setup({ kind: 'saved', settings: named('Demo Trading Co.') });
+    await type('Demo Trading Co.');
+    await u.click(save());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    expect(order).toEqual(['started', "announce:The workspace's display name is now Demo Trading Co.", 'saved:Demo Trading Co.']);
   });
 });
 

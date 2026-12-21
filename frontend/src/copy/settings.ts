@@ -16,7 +16,8 @@ export const SETTINGS = {
   save: 'Save display name',
   saveNothing: 'Nothing to save.',
   empty: 'Enter a display name.',
-  saved: (name: string): string => `The workspace's display name is now ${name}.`,
+  /** One full stop: a name that already ends a sentence (`Demo Trading Co.`, `Yahoo!`) is not given another (F-E1). */
+  saved: (name: string): string => `The workspace's display name is now ${name}${/[.!?…]$/u.test(name) ? '' : '.'}`,
   /** No answer, or a 5xx: the name may have been changed. */
   interrupted: "We can't tell whether the display name was changed. Press Save display name to try again.",
   /**
