@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { AuditLogActor, AuditLogEntry } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
@@ -232,6 +233,9 @@ const MIRRORED: Record<string, string[]> = {
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: keysOf<Settings>()({ display_name: true, workspace: true, default_currency_code: true }),
   'Settings.UpdateSettingsInput.jsonMergePatch': keysOf<UpdateSettingsInput>()({ display_name: true }),
+  // Audit log: one row, and the person on it.
+  AuditLogEntry: keysOf<AuditLogEntry>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, metadata: true, ip_address: true }),
+  'AuditLogEntry.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

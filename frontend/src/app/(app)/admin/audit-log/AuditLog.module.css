@@ -1,0 +1,14 @@
+/* Administration > Audit log. Tokens only. A name, an email or an unknown code can be long with no space in it. */
+.breakable {
+  overflow-wrap: anywhere;
+}
+
+.second {
+  margin: 0;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.record {
+  margin: 0;
+}

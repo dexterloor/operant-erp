@@ -96,7 +96,8 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'role.edit': { label: 'Edit roles' },
   'role.delete': { label: 'Delete and restore roles' },
   'role.assign': { label: 'Give and take away roles', help: 'Lets them give any built-in role except owner, even one with more access than they have. A role with owner-level permissions takes effect only once an owner confirms it.' },
-  'audit_log.view': { label: 'View the whole audit log, including sign-in attempts, refused actions and IP addresses' },
+  // UX TO CONFIRM the words; SEC requires the emails (audit-log-email-sec.md section 1): the sign-in events carry the account's.
+  'audit_log.view': { label: "View the whole audit log, including sign-in attempts, people's email addresses, refused actions and IP addresses" },
   'audit_log.view_record': { label: 'See the history of records they can view, including deleted ones, and who made each change' },
   'forecast.view': { label: 'View the reorder forecast' },
   'ai_assistant.use': { label: 'Use the assistant' },

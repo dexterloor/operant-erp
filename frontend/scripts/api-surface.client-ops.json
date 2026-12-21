@@ -57,6 +57,7 @@
   "GetWarehouse",
   "IssueCreditNote",
   "IssueInvoice",
+  "ListAuditLogEntries",
   "ListCreditNotes",
   "ListCustomerAddresses",
   "ListCustomerContacts",

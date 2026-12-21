@@ -1,0 +1,188 @@
+// Administration > Audit log (audit-log-design.md Revision 1, as changed by audit-log-final-red.md). UX TO CONFIRM all of it; SEC also
+// the first two groups; PO also `sales_return.created` and `credit_note.return_decided`. This is the one place an event code is typed
+// (R22-2): test/contract/auditEvents.test.ts holds the codes equal to the contract's list, so a new event is red until it has a sentence.
+
+/** Every event's sentence, in groups, in the order a person would look for them. */
+export const AUDIT_EVENT_GROUPS: readonly { readonly name: string; readonly events: Readonly<Record<string, string>> }[] = [
+  {
+    name: 'Sign-in and passwords',
+    events: {
+      'auth.login.success': 'Signed in',
+      'auth.login.failure': 'Sign-in failed',
+      'auth.login.tenant_inactive': "Sign-in refused: the workspace wasn't active",
+      'auth.login.credential_mismatch': "Sign-in refused: the saved password record didn't pass its check",
+      'auth.password_reset.issued': 'A link to set a password was sent',
+      'auth.credential.identity_mismatch': "No password link was sent: the saved email record didn't pass its check",
+      'auth.password.reset': 'Password set from an emailed link',
+      'auth.password.changed': 'Changed their own password',
+    },
+  },
+  {
+    name: 'Access and exports',
+    events: {
+      'authz.permission.denied': "Was refused: they didn't have the permission",
+      'data.export.completed': 'Ran an export of a list',
+    },
+  },
+  {
+    name: 'People and roles',
+    events: {
+      'user.created': 'Added a person',
+      'user.updated': "Changed a person's name",
+      'user.deactivated': "Switched off a person's account",
+      'user.reactivated': "Switched on a person's account",
+      'user.deleted': 'Deleted a person',
+      'user.restored': 'Restored a person',
+      'role.assigned': 'Gave a person a role',
+      'role.revoked': 'Took a role away from a person',
+      'role.assignment_proposed': 'Proposed giving a person a role',
+      'role.assignment_rejected': 'Rejected a role proposal',
+      'role.assignment_cancelled': 'Withdrew a role proposal',
+      'role.assignment_lapsed': 'A role proposal ended without a decision',
+      'role.permissions_changed': 'Created a role or changed its permissions',
+      'role.updated': "Changed a role's name or description",
+      'role.deleted': 'Deleted a role',
+      'role.restored': 'Restored a role',
+    },
+  },
+  {
+    name: 'Purchasing',
+    events: {
+      'purchase_order.placed': 'Approved a purchase order',
+      'purchase_order.cancelled': 'Cancelled a purchase order',
+      'purchase_order.deleted': 'Deleted a draft purchase order',
+      'purchase_order.restored': 'Restored a draft purchase order',
+      'goods_receipt.created': 'Recorded a goods receipt',
+      'supplier.created': 'Added a supplier',
+      'supplier.updated': 'Changed a supplier',
+      'supplier.deleted': 'Deleted a supplier',
+      'supplier.restored': 'Restored a supplier',
+      'supplier_product.created': "Added an item to a supplier's catalogue",
+      'supplier_product.updated': "Changed an item in a supplier's catalogue",
+      'supplier_product.deleted': "Removed an item from a supplier's catalogue",
+    },
+  },
+  {
+    name: 'Sales',
+    events: {
+      'sales_order.confirmed': 'Confirmed a sales order',
+      'sales_order.cancelled': 'Cancelled a sales order',
+      'sales_order.deleted': 'Deleted a draft sales order',
+      'sales_order.restored': 'Restored a draft sales order',
+      'fulfilment.created': 'Recorded a shipment',
+      'invoice.issued': 'Issued an invoice',
+      'invoice.paid': 'Recorded a payment',
+      'invoice.payment_reversed': 'Reversed a payment',
+      'invoice.voided': 'Voided an invoice',
+      'sales_return.created': 'Recorded a return',
+      'credit_note.issued': 'Issued a credit note',
+      'credit_note.return_decided': "Recorded or undid a decision on whether a return's goods were units already credited without a return",
+      'customer.created': 'Added a customer',
+      'customer.updated': 'Changed a customer',
+      'customer.deleted': 'Deleted a customer',
+      'customer.restored': 'Restored a customer',
+      'customer_contact.created': 'Added a customer contact',
+      'customer_contact.updated': 'Changed a customer contact',
+      'customer_contact.deleted': 'Removed a customer contact',
+      'customer_address.created': 'Added a customer address',
+      'customer_address.updated': 'Changed a customer address',
+      'customer_address.deleted': 'Removed a customer address',
+    },
+  },
+  {
+    name: 'Inventory',
+    events: {
+      'stock_movement.adjusted': 'Counted or moved stock',
+      'inventory_item.updated': 'Changed an item',
+      'inventory_item.deleted': 'Deleted an item',
+      'inventory_item.restored': 'Restored an item',
+      'warehouse.created': 'Added a warehouse',
+      'warehouse.updated': 'Changed a warehouse',
+      'warehouse.deleted': 'Deleted a warehouse',
+      'warehouse.restored': 'Restored a warehouse',
+      'storage_location.created': 'Added a location',
+      'storage_location.updated': 'Changed a location',
+      'storage_location.deleted': 'Deleted a location',
+      'storage_location.restored': 'Restored a location',
+    },
+  },
+  {
+    name: 'Workspace',
+    events: {
+      'tenant_settings.updated': "Changed the workspace's display name",
+    },
+  },
+];
+
+const NO_DESCRIPTION = 'Something this page has no description for yet';
+
+/** An event's sentence. For a code with none, the fallback and the code itself, which the page shows after it. */
+export function auditEventSentence(code: string): { readonly sentence: string; readonly unknownCode: string | null } {
+  for (const { events } of AUDIT_EVENT_GROUPS) if (Object.hasOwn(events, code)) return { sentence: events[code]!, unknownCode: null };
+  return { sentence: NO_DESCRIPTION, unknownCode: code };
+}
+
+const RECORD_WORDS: Readonly<Record<string, string>> = {
+  app_user: 'Person',
+  role: 'Role',
+  purchase_order: 'Purchase order',
+  goods_receipt: 'Goods receipt',
+  sales_order: 'Sales order',
+  fulfilment: 'Shipment',
+  invoice: 'Invoice',
+  sales_return: 'Return',
+  credit_note: 'Credit note',
+  customer: 'Customer',
+  customer_contact: 'Customer contact',
+  customer_address: 'Customer address',
+  supplier: 'Supplier',
+  supplier_product: 'Supplier catalogue entry',
+  inventory_item: 'Item',
+  warehouse: 'Warehouse',
+  storage_location: 'Location',
+  stock_movement: 'Stock movement',
+  tenant_settings: 'Workspace settings',
+  /** Only ever on a refused action: the role-proposal events are about a person. */
+  role_grant_proposal: 'Role proposal',
+};
+
+/** The kind of record a row is about. */
+export const auditRecordWord = (type: string): string => (Object.hasOwn(RECORD_WORDS, type) ? RECORD_WORDS[type]! : 'Another kind of record');
+
+export const AUDIT_LOG = {
+  heading: 'Audit log',
+  /** "You don't have access to the audit log." */
+  resourcePlural: 'the audit log',
+  when: 'When',
+  whatHappened: 'What happened',
+  who: 'Who',
+  /** Always above the rows. The zone is the one the browser reported at sign-in (UTC when it reported none). */
+  notice: (timeZone: string): readonly string[] => [
+    `Most recent first. Times use the ${timeZone.replaceAll('_', ' ')} time zone, set when you signed in.`,
+    'For sign-ins and password links, Who is the account, not necessarily the person using it.',
+    "Some failed sign-ins and refused actions aren't recorded, so there may have been more than you see here.",
+    "Reasons, notes and the values that changed aren't shown here.",
+  ],
+  /** Under today's name, when the person had another name at the time. */
+  recordedAs: (name: string) => `Recorded as ${name}`,
+  /** The record link's accessible name: many rows say "Person". Starts with the visible word. */
+  recordLinkName: (record: string, sentence: string, when: string) => `${record}, ${sentence}, ${when}`,
+  loadFailed: "The audit log couldn't be loaded.",
+  noneYet: 'Nothing has been recorded yet.',
+  /** The rows on this page, never a total (TB-2b). */
+  footer: (n: number) => `${n} shown`,
+  shown: (n: number) => (n === 1 ? '1 event shown.' : `${n} events shown.`),
+} as const;
+
+/** Served newest first, so Older sends the next cursor. A page's sentence ends with its first event. */
+export const AUDIT_LOG_PAGING = {
+  pager: { previous: 'Newer', next: 'Older' },
+  liveRange: (n: number, newest: string, oldest: string, sentence: string) => `${n} events shown, from ${newest} back to ${oldest}, starting with ${sentence}.`,
+  liveRangeSameTime: (n: number, when: string, sentence: string) => `${n} events shown, all at ${when}, starting with ${sentence}.`,
+  liveOne: (when: string, sentence: string) => `1 event shown, ${when}, ${sentence}.`,
+  noMore: {
+    heading: 'There are no more events here.',
+    body: 'The page you asked for came back empty.',
+    action: 'Back to the first page',
+  },
+} as const;

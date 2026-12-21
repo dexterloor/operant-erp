@@ -139,6 +139,21 @@ describe('Workspace settings T-15 — a seat that can open only Settings, or onl
   });
 });
 
+// Audit log T-10: /admin/audit-log sits just before Settings in the menu, so a composed seat that can open only those two starts on
+// the log, and the START tables above still hold the eight default roles' pages.
+describe('Audit log T-10 — a seat that can open only the Audit log, or only it and Settings, starts on it; no default role moves', () => {
+  it('audit_log.view alone, with tenant_settings.view, and with forecast.view too, start on /admin/audit-log', () => {
+    expect(startDestination(['audit_log.view'])).toBe('/admin/audit-log');
+    expect(startDestination(['audit_log.view', 'tenant_settings.view'])).toBe('/admin/audit-log');
+    expect(startDestination(['audit_log.view', 'tenant_settings.view', 'forecast.view'])).toBe('/admin/audit-log');
+  });
+  it('every default role starts where it did before the page was built', () => {
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/admin/audit-log');
+    expect(before).toHaveLength(BUILT_PAGE_HREFS.length - 1);
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+  });
+});
+
 describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page or the order page is kept', () => {
   it('safeReturnPath keeps /sales-orders/x/fulfil and /sales-orders/x (the segment is declared by the built list)', () => {
     expect(DECLARED_ROUTES).toContain('sales-orders');

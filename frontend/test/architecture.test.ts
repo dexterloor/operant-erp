@@ -3,6 +3,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { AUDIT_EVENT_GROUPS } from '@/copy/audit';
+import { EMAIL_LABELLED } from '@/lib/audit/load';
 import { bulkMaxIds, bulkResources } from '@/lib/bff/surface';
 
 // Mechanical guards for docs/design/b4-architecture.md (Revision 6 > Revision 5 > Revision 4 > Revision 3 > Revision 2 FINAL > Revision 1 >
@@ -229,6 +231,8 @@ const LITERAL_SCAN_DIRS = [
   'src/lib/overview',
   // Workspace settings: the family's logic.
   'src/lib/settings',
+  // Audit log: the page's one read and the record table.
+  'src/lib/audit',
   'src/components/sales',
   'src/components/roles',
   'src/components/permissions',
@@ -422,7 +426,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3b (Revision 17 R17-7) added: copy/kinds.ts.
   // Overview O-1 added: copy/overview.ts.
   // Workspace settings added: copy/settings.ts.
-  'src/copy': 19,
+  // Audit log added: copy/audit.ts.
+  'src/copy': 20,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -454,7 +459,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
-  'src/lib': 108,
+  // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts.
+  'src/lib': 111,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -504,8 +510,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
-  // Workspace settings added: lib/api/settings.ts.
-  'src/lib/api': 15,
+  // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
+  'src/lib/api': 16,
   'src/lib/roles': 11,
   'src/lib/permissions': 5,
   'src/lib/bulk': 3,
@@ -552,6 +558,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/overview': 1,
   // Workspace settings: load.ts, then results.ts and wired.ts (the page).
   'src/lib/settings': 3,
+  // Audit log: load.ts and subject.ts.
+  'src/lib/audit': 2,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -684,7 +692,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the top bar's name, added: app/(app)/workspaceSettings.ts (the one settings read per request).
   // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
   // (Settings.module.css is not counted).
-  'src/app': 176, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
+  'src/app': 179, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1520,6 +1529,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/overview',
   // Workspace settings: the family's logic.
   'src/lib/settings',
+  // Audit log: the record table names bulk types as unquoted keys, never as literals.
+  'src/lib/audit',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',
@@ -2970,6 +2981,8 @@ const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   overview: ['overview'],
   // Workspace settings (R21-1).
   settings: ['settings'],
+  // Audit log (R22-1).
+  audit: ['audit'],
 };
 const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   items: 'items', warehouses: 'warehouses', suppliers: 'suppliers', 'purchase-orders': 'purchasing', 'goods-receipts': 'purchasing',
@@ -2998,6 +3011,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   account: 'account', 'admin/users': 'admin', 'admin/roles': 'admin',
   // Workspace settings (R21-1): its own group, not admin's; there is no components/settings.
   'admin/settings': 'settings',
+  // Audit log (R22-1): its own group too; there is no components/audit.
+  'admin/audit-log': 'audit',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
   'components/purchasing': 'purchasing', 'components/auth': 'account', 'components/people': 'admin', 'components/roles': 'admin',
   'components/permissions': 'admin', 'components/preview': 'admin', 'components/bulk': 'admin',
@@ -7856,5 +7871,134 @@ describe('architecture — workspace settings: R21-1, Settings stays inside its 
       'src/app/(app)/items/page.tsx',
       'src/app/(app)/layout.tsx',
     ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Audit log T-11 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md L-1). R22-1, in R21-1's shape: the Audit log is
+// its own family. The domain is the route folder, `src/lib/audit/**` and `src/lib/api/audit.ts`. R22-4: the event's details, the
+// address and the recorded label are read only in `lib/audit/load.ts`. R22-2: a three-part event code is typed only in copy/audit.ts.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const AUDIT_ROUTE_DIR = 'src/app/(app)/admin/audit-log';
+const AUDIT_LIB_DIR = 'src/lib/audit';
+const AUDIT_API_FILE = 'src/lib/api/audit.ts';
+const AUDIT_LOADER = 'src/lib/audit/load.ts';
+/** What an audit-log file may import under `src/components/` and `src/lib/` (R22-1). A new one is a deliberate edit. */
+const AUDIT_MAY_IMPORT = {
+  components: ['ui', 'states'],
+  lib: ['audit', 'bff', 'format'],
+  libApi: ['audit'],
+} as const;
+const isAuditFile = (f: string) => under(f, AUDIT_ROUTE_DIR) || under(f, AUDIT_LIB_DIR) || f === AUDIT_API_FILE;
+
+/** R22-1's check: the family's own imports. */
+function auditFamilyViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const sf of files) {
+    if (!isAuditFile(sf.file)) continue;
+    for (const spec of specifiersOf(sf)) {
+      if (sf.file === AUDIT_API_FILE) {
+        out.push({ file: sf.file, detail: `lib/api/audit.ts imports nothing (C-1 mirrored): '${spec}'` });
+        continue;
+      }
+      const parts = moduleOf(sf.file, spec).split('/');
+      let ok = true;
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (AUDIT_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (AUDIT_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
+      else if (parts[0] === 'src' && parts[1] === 'lib') ok = (AUDIT_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
+      if (!ok) out.push({ file: sf.file, detail: `an audit-log file imports another family's components or lib (R22-1): '${spec}'` });
+    }
+  }
+  return out;
+}
+
+/** R22-4's check, over the family's files but the type and the loader. Comments count. `export const metadata`, the page's title, is allowed. */
+const AUDIT_WITHHELD = /\bip_address\b|\bactor_label\b|\.metadata\b/g;
+const auditWithheldViolations = (files: readonly SourceFile[]): Violation[] =>
+  files
+    .filter((f) => isAuditFile(f.file) && f.file !== AUDIT_API_FILE && f.file !== AUDIT_LOADER)
+    .flatMap((f) => [...f.source.matchAll(AUDIT_WITHHELD)].map((m) => ({ file: f.file, detail: `names ${m[0]}, which stops in ${AUDIT_LOADER} (R22-4)` })));
+
+/** The three-part codes copy/audit.ts holds. Two-part ones are the literal backstop's (LITERAL_SCAN_DIRS). */
+const THREE_PART_CODES = AUDIT_EVENT_GROUPS.flatMap((g) => Object.keys(g.events)).filter((code) => code.split('.').length === 3);
+/** The only other files that may type one, each with exactly these. */
+const THREE_PART_HOMES: Readonly<Record<string, readonly string[]>> = {
+  [AUDIT_LOADER]: EMAIL_LABELLED,
+  'src/lib/audit/subject.ts': ['authz.permission.denied'],
+};
+/** R22-2's check. Comments count. */
+function threePartCodeViolations(files: readonly SourceFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const f of files) {
+    if (!under(f.file, 'src') || under(f.file, 'src/generated') || f.file === 'src/copy/audit.ts') continue;
+    const allowed = Object.hasOwn(THREE_PART_HOMES, f.file) ? THREE_PART_HOMES[f.file]! : [];
+    for (const code of THREE_PART_CODES) if (f.source.includes(code) && !allowed.includes(code)) out.push({ file: f.file, detail: `types the event code ${code} (R22-2)` });
+  }
+  return out;
+}
+
+describe('architecture — the Audit log stays inside its own family, and what it withholds stays in the loader (T-11)', () => {
+  it('R22-1: the real files import only their own family and the shared ones', () => {
+    const files = walk('src');
+    expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
+      'src/app/(app)/admin/audit-log/AuditLogList.tsx',
+      'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
+      'src/app/(app)/admin/audit-log/page.tsx',
+      'src/lib/api/audit.ts',
+      'src/lib/audit/load.ts',
+      'src/lib/audit/subject.ts',
+    ]);
+    // Positive control: the check sees the real edges (not an empty domain).
+    const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
+    expect(edges).toContain('src/app/(app)/admin/audit-log/page.tsx -> src/lib/audit/load');
+    expect(edges).toContain('src/lib/audit/load.ts -> src/lib/api/audit');
+    expect(auditFamilyViolations(files)).toEqual([]);
+  });
+
+  it('R22-1 planted controls: another family’s lib, components or api is red, and so is any import in lib/api/audit.ts; its own and the shared ones are not', () => {
+    const planted: SourceFile[] = [
+      { file: 'src/lib/audit/subject.ts', source: "import { ORDER_GATES } from '../sales/results';" },
+      { file: 'src/app/(app)/admin/audit-log/AuditLogList.tsx', source: "import { PersonNameForm } from '@/components/people/PersonNameForm';" },
+      { file: 'src/app/(app)/admin/audit-log/page.tsx', source: "import type { User } from '@/lib/api/users';" },
+      { file: 'src/lib/api/audit.ts', source: "import type { Collection } from './envelope';" },
+      // Greens.
+      { file: 'src/app/(app)/admin/audit-log/Ok.tsx', source: "import { loadAuditLog } from '@/lib/audit/load';\nimport { readOf } from '@/lib/bff/reads';\nimport { formatDateTime } from '@/lib/format/dates';\nimport { PermissionDenied } from '@/components/states/PageStates';\nimport { Button } from '@/components/ui/Button';\nimport { ArchivableList } from '../../ArchivableList';\nimport { AUDIT_LOG } from '@/copy/audit';\nimport styles from './AuditLog.module.css';" },
+      { file: 'src/lib/audit/Ok.ts', source: "import type { AuditLogEntry } from '../api/audit';\nimport type { Read } from '../bff/reads';" },
+      // Outside the family the rule does not apply.
+      { file: 'src/app/(app)/items/Z.tsx', source: "import { loadItem } from '@/lib/items/load';" },
+    ];
+    expect(auditFamilyViolations(planted).map((v) => v.file)).toEqual([
+      'src/lib/audit/subject.ts',
+      'src/app/(app)/admin/audit-log/AuditLogList.tsx',
+      'src/app/(app)/admin/audit-log/page.tsx',
+      'src/lib/api/audit.ts',
+    ]);
+  });
+
+  it('R22-4: only the loader reads the details, the address and the recorded label; planted reads are red, the page’s own metadata is not', () => {
+    const files = walk('src');
+    // Positive control: the loader itself, under another name, would be red.
+    const loader = files.find((f) => f.file === AUDIT_LOADER)!;
+    expect(auditWithheldViolations([{ file: 'src/lib/audit/other.ts', source: loader.source }])).not.toEqual([]);
+    expect(files.find((f) => f.file === `${AUDIT_ROUTE_DIR}/page.tsx`)!.source).toContain('export const metadata');
+    expect(auditWithheldViolations(files)).toEqual([]);
+    const list = `${AUDIT_ROUTE_DIR}/AuditLogList.tsx`;
+    const planted = ['const a = row.metadata;', 'const a = row.ip_address;', "const a = row['actor_label'];"];
+    for (const source of planted) expect(auditWithheldViolations([{ file: list, source }]), source).toHaveLength(1);
+    expect(auditWithheldViolations([{ file: list, source: "export const metadata: Metadata = { title: 'x' };" }])).toEqual([]);
+  });
+
+  it('R22-2: no other file types a three-part event code; the two homes hold exactly theirs', () => {
+    const files = walk('src');
+    expect(THREE_PART_CODES).toEqual(expect.arrayContaining(['auth.login.success', 'authz.permission.denied', 'data.export.completed']));
+    expect(threePartCodeViolations(files)).toEqual([]);
+    for (const [file, codes] of Object.entries(THREE_PART_HOMES)) {
+      const { source } = files.find((f) => f.file === file)!;
+      expect(codes.filter((code) => !source.includes(code)), file).toEqual([]);
+    }
+    expect(threePartCodeViolations([{ file: `${AUDIT_ROUTE_DIR}/AuditLogList.tsx`, source: "const x = row.event_type === 'auth.login.success';" }])).toHaveLength(1);
+    // A home may not type another's.
+    expect(threePartCodeViolations([{ file: 'src/lib/audit/subject.ts', source: "const x = 'auth.login.success';" }])).toHaveLength(1);
   });
 });

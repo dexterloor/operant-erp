@@ -603,6 +603,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['invoice.issue'],
     },
   },
+  ListAuditLogEntries: {
+    method: 'GET',
+    template: '/api/v1/audit-log',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['audit_log.view'],
+    },
+  },
   ListCreditNotes: {
     method: 'GET',
     template: '/api/v1/credit-notes',
@@ -1227,6 +1237,8 @@ export const BULK_MAX_IDS: number = 50;
 /** Sorted served property names of each schema a hand-written lib/api type mirrors (checked by test C-1). */
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
+  AuditLogEntry: ['actor', 'actor_label', 'event_type', 'id', 'ip_address', 'metadata', 'occurred_at', 'subject_id', 'subject_type'],
+  'AuditLogEntry.actor': ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
   'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],

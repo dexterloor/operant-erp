@@ -12,8 +12,9 @@ import { quantitySpoken } from '@/copy/units';
 import type { SourceWord } from '@/lib/stock/source';
 
 // Stock ST-1 (stock-plan.md §6.8; stock-st1-red.md L-12; UX B-0's ban): no stock-family sentence says or implies that stock
-// is available, in stock, reserved or pickable (G-7, G-47's R-4), names a History or audit view (none exists), or offers to
-// undo; and no button or link label offers a move, an adjustment, a transfer or a correction. A past count or move named as a
+// is available, in stock, reserved or pickable (G-7, G-47's R-4), names a History or audit view (no History view is
+// built, and most stock keepers can't open the audit log), or offers to undo; and no button or link label offers a move, an
+// adjustment, a transfer or a correction. A past count or move named as a
 // fact (*Count correction*, *Moved in*) is allowed: it is what happened. Stock ST-3a-2: counting is offered now, so `count`
 // and `record` left the list, and Count's own labels joined it; `noteHint` alone may say where the note is kept (the audit log).
 // Stock ST-3c-2 (UX `stock-st3c-ux-copy.md` §12): moving is offered now, so `move` left the list as `count` did, Move's labels
