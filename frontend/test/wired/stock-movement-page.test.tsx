@@ -32,10 +32,10 @@ const ddAfter = (label: string) => screen.getByText(label, { selector: 'dt' }).n
 const LOCATION_HINT = "Shown by its code only. The warehouse it's in, and whether it's a quarantine location, aren't shown here.";
 
 describe('/stock-movements/[id] — the page (UX B-6; 6.5-1, 6.5-3)', () => {
-  it('h1 "{label} — {sku}"; the six facts in order; the location hint; the read-only note; no button, no input, no money', () => {
+  it('h1 "{label} — {sku}"; the seven facts in order; the location hint; the read-only note; no button, no input, no money', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Received — WID-001' })).toBeInTheDocument();
-    expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Date', 'What happened', 'Item', 'Location', "Change (in the item's unit)", 'Source']);
+    expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Date', 'What happened', 'Item', 'Location', 'Change', 'Unit', 'Source']);
     expect(ddAfter('Date')).toHaveTextContent(formatDateTime(RECEIVED.occurred_at, TZ));
     expect(ddAfter('What happened')).toHaveTextContent(/^Received$/);
     expect(ddAfter('Location').firstChild?.textContent).toBe('A-01');
@@ -44,8 +44,18 @@ describe('/stock-movements/[id] — the page (UX B-6; 6.5-1, 6.5-3)', () => {
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(document.querySelectorAll('input, select, textarea, form')).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/GBP|EUR|USD|£|€|\$/);
-    // No Unit field until BK-41 (D-1).
-    expect(screen.queryByText('Unit', { selector: 'dt' })).toBeNull();
+    // BK-41 serves the unit: its own fact, straight after Change (owner Q-ST1's interim label ended).
+    expect(screen.getByText('Unit', { selector: 'dt' })).toBeInTheDocument();
+  });
+
+  it('T-7: the Unit fact is the movement’s served code, as sent, straight after Change', () => {
+    for (const unit_of_measure_code of ['EA', 'BOX', 'KG', 'L', 'M', 'PAIR']) {
+      const m: StockMovement = { ...RECEIVED, unit_of_measure_code };
+      const { unmount } = show({ movement: m, source: sourceOf(m, ALL) });
+      expect(ddAfter('Unit').textContent).toBe(unit_of_measure_code);
+      expect(ddAfter('Change').nextElementSibling).toBe(screen.getByText('Unit', { selector: 'dt' }));
+      unmount();
+    }
   });
 
   it('the item links to its page only for a GetItem holder', () => {
@@ -119,8 +129,8 @@ describe('/stock-movements/[id] — the change (QR-1; 6.5-4)', () => {
       const m = { ...RECEIVED, quantity };
       const cell = movementColumns({ timeZone: TZ, gates: ALL, canOpenItem: true })[4]!.cell(m);
       const { unmount } = show({ movement: m });
-      expect(ddAfter("Change (in the item's unit)").textContent).toBe(cell);
-      expect(ddAfter("Change (in the item's unit)").textContent).toMatch(/^[+−]/);
+      expect(ddAfter('Change').textContent).toBe(cell);
+      expect(ddAfter('Change').textContent).toMatch(/^[+−]/);
       unmount();
     }
   });

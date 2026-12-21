@@ -39,7 +39,7 @@ function sourceText(source: Source, receiptNumber: string | null, partnerLocatio
  * remedies are not offered on this page). The h1 is the reason and the SKU (a movement has no number). The facts: Date
  * (date and time, the viewer's zone) · What happened · Item (`{sku} — {name}`, a link only for a GetItem holder) · Location
  * (the code, never a link, with the standing hint that it names no warehouse and no quarantine) · Change (signed, the same
- * string as the list's cell, R11-5; its label says the figure is in the item's unit until BK-41) · Source (R11-4; a moved-to
+ * string as the list's cell, R11-5) · Unit (the movement's served unit code, as sent, BK-41) · Source (R11-4; a moved-to
  * or moved-from location carries the same hint, RED L-10). Then **All movements of {sku}** for a ListStockMovements holder
  * (the filter, R11-2) and **Back to stock movements**. No money, no History, no button, no input.
  */
@@ -68,8 +68,10 @@ export function StockMovementPage({ movement, source, receiptNumber, partnerLoca
           {movement.storage_location.code}
           <p className={styles.hint}>{STOCK_MOVEMENT_PAGE.locationHint}</p>
         </dd>
-        <dt>{STOCK_MOVEMENTS_LIST.changeInItemUnit}</dt>
+        <dt>{STOCK_MOVEMENTS_LIST.change}</dt>
         <dd>{renderSignedQuantity(movement.quantity)}</dd>
+        <dt>{STOCK_MOVEMENTS_LIST.unit}</dt>
+        <dd>{movement.unit_of_measure_code}</dd>
         <dt>{STOCK_MOVEMENTS_LIST.source}</dt>
         <dd>
           {source.kind === 'link' ? <Link href={source.href}>{shownSource.text}</Link> : shownSource.text}

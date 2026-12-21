@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STOCK_MOVE_REFUSAL, type CreateStockTransferInput } from '@/lib/api/stock';
+import { STOCK_MOVE_REFUSAL, type CreateStockTransferInput, type StockMovement } from '@/lib/api/stock';
 import type { ApiCaller, ApiResult, CallOptions } from '@/lib/bff/apiCall';
 import { heldKey } from '@/lib/bff/heldKey';
 import type { TabStore } from '@/lib/bff/tabStore';
@@ -30,7 +30,7 @@ const ENTRY: MoveEntry = {
   shown: { sku: 'WIDGET-1', sourceCode: 'A-01', sourceWarehouse: 'Main', unit: 'box', figureAtOpen: '12.000000' },
   rowsReadId: ROWS_READ,
 };
-const OUT_LEG = {
+const OUT_LEG: StockMovement = {
   id: '61b2c3d4-0000-4000-8000-0000000000f1',
   quantity: '-5.000000',
   occurred_at: '2026-12-14T02:00:00+00:00',
@@ -39,6 +39,8 @@ const OUT_LEG = {
   source_id: null,
   inventory_item: { id: ITEM, sku: 'WIDGET-1', name: 'Widget' },
   storage_location: { id: SOURCE, code: 'A-01' },
+  // The served code for the item this test shows as 'box' (final RED L-6); `ENTRY.shown.unit` is left alone in commit 1.
+  unit_of_measure_code: 'BOX',
 };
 
 type Answer = ApiResult | 'throw';

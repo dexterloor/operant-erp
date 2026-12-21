@@ -36,7 +36,8 @@ const level = (n: number, over: Partial<StockLevel> = {}): StockLevel => ({
   storage_location: { id: L1, code: 'A-01' },
   warehouse: { id: W1, name: 'Main' },
   qty_on_hand: '5.000000',
-  unit_of_measure_code: 'KG',
+  // One unit per item across rows, the item view and GetItem (merge commit RED L-3; A-2: a stocked item's unit can't change).
+  unit_of_measure_code: 'BOX',
   version: 4,
   ...over,
 });
@@ -65,7 +66,7 @@ const COUNT_ZED = 'Count ZED-9 — Zed';
 
 type Answer = Response | Promise<Response> | 'lost';
 const movement = (quantity = '3.000000') => json(201, { id: '61b2c3d4-0000-4000-8000-0000000000f1', quantity });
-const itemAnswer = (over: Record<string, unknown> = {}) => json(200, { id: I1, sku: 'WIDGET-1', name: 'Widget', unit_of_measure_code: 'KG', archived_at: null, ...over });
+const itemAnswer = (over: Record<string, unknown> = {}) => json(200, { id: I1, sku: 'WIDGET-1', name: 'Widget', unit_of_measure_code: 'BOX', archived_at: null, ...over });
 const stale = (current?: unknown) => problem(409, 'stale-record', current === undefined ? {} : { current });
 const invalid = (...errors: [string, string][]) => problem(422, 'validation-failed', { errors: errors.map(([pointer, code]) => ({ pointer, code, message: 'The served text.' })) });
 const conflict = () => problem(409, 'idempotency-key-conflict');
@@ -682,13 +683,13 @@ describe('Count — the unit in the one-location view', () => {
     const box = counted();
     await u.type(box, '8');
     await act(async () => answer.release(itemAnswer()));
-    await waitFor(() => expect(counted()).toHaveAccessibleDescription(expect.stringMatching(/^kilograms\. Enter everything/)));
+    await waitFor(() => expect(counted()).toHaveAccessibleDescription(expect.stringMatching(/^boxes\. Enter everything/)));
     expect(counted()).toBe(box);
     expect(box).toHaveFocus();
     expect(box).toHaveValue('8');
     await record(u, '', 'Found some');
     await gone();
-    expect(status().textContent).toBe('Count recorded. A-01 now holds 8 kilograms of WIDGET-1 (was 5, change +3).');
+    expect(status().textContent).toBe('Count recorded. A-01 now holds 8 boxes of WIDGET-1 (was 5, change +3).');
   });
 
   it.each([
@@ -716,7 +717,7 @@ describe('Count — the unit in the one-location view', () => {
     const banner = heading.parentElement!.parentElement!;
     expect(shownText(banner)).toContain('When you started, the record showed 5. It now shows 6. You counted 8.');
     await act(async () => answer.release(itemAnswer()));
-    await waitFor(() => expect(shownText(banner)).toContain('When you started, the record showed 5 KG. It now shows 6 KG. You counted 8.'));
+    await waitFor(() => expect(shownText(banner)).toContain('When you started, the record showed 5 BOX. It now shows 6 BOX. You counted 8.'));
   });
 
   it('is not read without the item’s permission, nor in the one-item view', async () => {

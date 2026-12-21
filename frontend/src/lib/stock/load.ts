@@ -26,7 +26,9 @@ export const isStockMovement = (x: unknown): x is StockMovement =>
   isItemReference(x.inventory_item) &&
   isObject(x.storage_location) &&
   typeof x.storage_location.id === 'string' &&
-  typeof x.storage_location.code === 'string';
+  typeof x.storage_location.code === 'string' &&
+  // The item's unit code, as served on every movement (BK-41); required, and rendered as sent (not checked against the five).
+  typeof x.unit_of_measure_code === 'string';
 
 /** One page of movements, structurally a `PagedLoad<StockMovement>` (lib imports nothing from app). */
 export type MovementsLoad =

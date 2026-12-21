@@ -55,7 +55,7 @@ export interface StockMoveHostProps {
   readonly children: ReactNode;
 }
 
-/** A row's request to open Move. `canReadItem`: the item's unit may be read when the row doesn't carry it. */
+/** A row's request to open Move. `canReadItem`: the form reads the item's unit through GetItem; the row's own unit isn't used here yet. */
 export interface MoveRequest extends MoveSource {
   readonly canReadItem: boolean;
   /** False where the page's figures say nothing about other locations (the one-location view). */
@@ -203,7 +203,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
     const g = (gen.current += 1);
     setOpen({ gen: g, request, openedRowsReadId: rowsReadId });
     if (request.unit !== null || !request.canReadItem) return;
-    // The row carries no unit (the one-location view): the form is usable without it, and a late answer is dropped.
+    // The form takes its unit from GetItem (the one-location view; the row's own unit isn't used here yet): it is usable without it, and a late answer is dropped.
     void loadStockItem(readOf(caller), request.item.id).then(
       (r) => {
         if (r.kind === 'ok') setOpen((o) => (o !== null && o.gen === g ? { ...o, request: { ...o.request, unit: r.item.unit_of_measure_code } } : o));

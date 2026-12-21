@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StockMovement } from '@/lib/api/stock';
 
 // Stock ST-1 (stock-plan.md §2.1, §2.2, §2.3, §6.6 as amended by stock-st1-red.md M-1, L-2, L-11; b4-architecture.md
 // Revision 11 R11-2, R11-3, R11-4): the two server pages, with the viewer's codes and the address as the only inputs. The
@@ -67,7 +68,7 @@ const { StockMovementsDenied, StockMovementsUnknownItem } = await import('@/app/
 const { StockMovementsList } = await import('@/app/(app)/stock-movements/StockMovementsList');
 const { StockMovementPage } = await import('@/app/(app)/stock-movements/[id]/StockMovementPage');
 
-const ROW = { id: MOVEMENT_ID, quantity: '12.000000', occurred_at: '2026-03-04T11:00:00Z', reason: 'receipt', source_type: 'goods_receipt', source_id: RECEIPT_ID, inventory_item: { id: ITEM_ID, sku: 'WID-001', name: 'Widget' }, storage_location: { id: 'l1', code: 'A-01' } };
+const ROW: StockMovement = { id: MOVEMENT_ID, quantity: '12.000000', occurred_at: '2026-03-04T11:00:00Z', reason: 'receipt', source_type: 'goods_receipt', source_id: RECEIPT_ID, inventory_item: { id: ITEM_ID, sku: 'WID-001', name: 'Widget' }, storage_location: { id: 'l1', code: 'A-01' }, unit_of_measure_code: 'EA' };
 const VIEW = ['stock_movement.view'];
 
 beforeEach(() => {

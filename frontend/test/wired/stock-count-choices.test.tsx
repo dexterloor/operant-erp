@@ -49,7 +49,8 @@ const locationView = (over: Partial<LocationViewProps> = {}): LocationViewProps 
 const rowsOf = (...rows: StockLevel[]): ItemRow[] => rows.map((row) => ({ row, marker: NONE, warehouseCode: 'WH-1' }));
 const itemView = (over: Partial<ItemViewProps> = {}): ItemViewProps => ({ scope: 'item', itemId: I1, item: { sku: 'WIDGET-1', name: 'Widget', unit: 'BOX', archived: false }, rows: rowsOf(A1), tenantHasRows: true, canOpenItem: true, canListOrders: true, canCountNew: true, ...COUNTS, ...over });
 
-const item = (id: string, sku: string, name = sku) => ({ id, sku, name, unit_of_measure_code: 'EA' });
+// One unit per item (merge commit RED L-3): WIDGET-1 (I1) is BOX here as on its row `A1` and the item view.
+const item = (id: string, sku: string, name = sku, unit = 'EA') => ({ id, sku, name, unit_of_measure_code: unit });
 const items = (list: unknown[], over: Record<string, unknown> = {}) => json(200, { items: list, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
 const warehouse = (id: string, code: string, name: string) => ({ id, code, name, archived_at: null });
 const location = (id: string, code: string, kind = 'bin') => ({ id, code, kind, archived_at: null });
@@ -106,7 +107,7 @@ describe('ST-3b — Count another item in this location', () => {
   });
 
   it('T-17: a new item sends version null against 0; choosing an item that has a row opens that row’s count with its version and key', async () => {
-    const { reads, sent } = server(() => items([item(I1, 'WIDGET-1', 'Widget'), item(I2, 'NUT-5', 'Nut')]));
+    const { reads, sent } = server(() => items([item(I1, 'WIDGET-1', 'Widget', 'BOX'), item(I2, 'NUT-5', 'Nut')]));
     const u = userEvent.setup();
     render(page(locationView()));
     await u.click(screen.getByRole('button', { name: STOCK_COUNT.countAnother }));
@@ -132,6 +133,8 @@ describe('ST-3b — Count another item in this location', () => {
     expect(within(dialog()).getByText(STOCK_COUNT.onRecordHint)).toBeInTheDocument();
     // The choice's unit is used for a pair with a row too (the view here may not read the item).
     expect(within(dialog()).getByText(STOCK_COUNT.countedHint)).toBeInTheDocument();
+    // ...and it is the item's one unit, BOX (final RED L-2: makes the one-unit-per-item fixture observable).
+    expect(within(dialog()).getByRole('textbox', { name: STOCK_COUNT.counted })).toHaveAccessibleDescription(expect.stringMatching(/^boxes\. /));
     await record(u, '6');
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.body).toMatchObject({ inventory_item_id: I1, storage_location_id: L1, version: 4 });
@@ -152,7 +155,7 @@ describe('ST-3b — Count another item in this location', () => {
           }
           return movement();
         }
-        return String(input).includes('/items') ? items([item(I1, 'WIDGET-1', 'Widget')]) : json(404, {});
+        return String(input).includes('/items') ? items([item(I1, 'WIDGET-1', 'Widget', 'BOX')]) : json(404, {});
       }),
     );
     const u = userEvent.setup();

@@ -29,6 +29,8 @@ export const isStockLevel = (x: unknown): x is StockLevel =>
   typeof x.warehouse.name === 'string' &&
   // A decimal string, as served (QR-1).
   typeof x.qty_on_hand === 'string' &&
+  // The item's unit code, as served on every row (BK-42); required, and rendered as sent (not checked against the five).
+  typeof x.unit_of_measure_code === 'string' &&
   typeof x.version === 'number';
 
 export type StockLevelsLoad = { readonly kind: 'ok'; readonly rows: StockLevel[]; readonly tenantHasRows: boolean } | { readonly kind: ReadFailure };

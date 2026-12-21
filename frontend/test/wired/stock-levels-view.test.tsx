@@ -112,19 +112,37 @@ describe('/stock — the one-item view', () => {
     expect(badgeTexts(cells[1]!)).toEqual([]);
   });
 
-  it('7.5-4: with the item → On hand + a Unit column (EA); without it → the interim heading and no Unit column', () => {
+  it('7.5-4: with the item or without it → On hand + a Unit column (BK-42 serves the unit on every row; D-2 ends the fallback interim)', () => {
     const { unmount } = renderWired(<StockLevelsView {...itemProps()} />);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Warehouse', 'Location', 'On hand', 'Unit']);
     unmount();
     renderWired(<StockLevelsView {...itemProps({ item: null })} />);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Warehouse', 'Location', "On hand (in the item's unit)"]);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Warehouse', 'Location', 'On hand', 'Unit']);
   });
 
-  it('UX D-4 (a): the item read answered 404 beside rows → the rows’ SKU and name, the interim heading, no Unit, no backToItem', () => {
+  it('T-4: the fallback (item: null), rows in KG → a Unit header and every Unit cell KG, labelled for the narrow layout', () => {
+    const kg = ITEM_ROWS.map((r) => ({ ...r, row: { ...r.row, unit_of_measure_code: 'KG' } }));
+    renderWired(<StockLevelsView {...itemProps({ item: null, rows: kg })} />);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((r) => cellsOf(r)[3]!.textContent)).toEqual(['KG', 'KG', 'KG', 'KG']);
+    for (const r of rows) {
+      expect(cellsOf(r)[2]).toHaveAttribute('data-label', 'On hand');
+      expect(cellsOf(r)[3]).toHaveAttribute('data-label', 'Unit');
+    }
+  });
+
+  it('T-4b: the Unit cell is the row’s unit, never the item read’s', () => {
+    // Impossible under A-2 (a stocked item's unit can't change); exists only to separate `item.unit` from the row's unit.
+    const kg = ITEM_ROWS.map((r) => ({ ...r, row: { ...r.row, unit_of_measure_code: 'KG' } }));
+    renderWired(<StockLevelsView {...itemProps({ item: { sku: 'WID-001', name: 'Widget', unit: 'EA', archived: false }, rows: kg })} />);
+    expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => cellsOf(r)[3]!.textContent)).toEqual(['KG', 'KG', 'KG', 'KG']);
+  });
+
+  it('UX D-4 (a): the item read answered 404 beside rows → the rows’ SKU and name, On hand + Unit, no backToItem', () => {
     renderWired(<StockLevelsView {...itemProps({ item: null, canOpenItem: false })} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Stock on hand — WID-001' })).toBeInTheDocument();
     expect(screen.getByText('Showing WID-001 — Widget in every location it has been stored in.')).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Warehouse', 'Location', "On hand (in the item's unit)"]);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Warehouse', 'Location', 'On hand', 'Unit']);
     expect(screen.queryByRole('link', { name: 'Back to the item' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Stock movements of this item' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Choose a warehouse and location instead' })).toBeInTheDocument();
@@ -176,12 +194,30 @@ describe('/stock — the one-location view', () => {
     }
   });
 
-  it('7.5-4 and 7.5-5: the interim heading always, no Unit column; rows by SKU in code-unit order', () => {
+  it('7.5-4 and 7.5-5: On hand + a Unit column (BK-42 ends owner Q-ST2’s interim heading); rows by SKU in code-unit order', () => {
     renderWired(<StockLevelsView {...locationProps()} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Stock on hand — Q-01, Main' })).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Item', "On hand (in the item's unit)"]);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Item', 'On hand', 'Unit']);
     expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => cellsOf(r)[0]!.textContent)).toEqual(['ABC-1 — Abc', 'ZED-9 — Zed']);
     expect(screen.getByRole('link', { name: 'Choose another location' })).toHaveAttribute('href', `/stock?warehouse_id=${W1}`);
+  });
+
+  it('T-3: two items with different units → each row’s Unit cell is its own row’s code, labelled for the narrow layout', () => {
+    renderWired(<StockLevelsView {...locationProps({ rows: [{ ...lv('e5000000-0000-4000-8000-000000000005', W1, LQ, 'Q-01', 'ZED-9', 'Zed'), unit_of_measure_code: 'L' }, { ...lv('e6000000-0000-4000-8000-000000000006', W1, LQ, 'Q-01', 'ABC-1', 'Abc'), unit_of_measure_code: 'KG' }] })} />);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((r) => cellsOf(r).map((c) => c.textContent))).toEqual([
+      ['ABC-1 — Abc', '1.5', 'KG'],
+      ['ZED-9 — Zed', '1.5', 'L'],
+    ]);
+    for (const r of rows) {
+      expect(cellsOf(r)[1]).toHaveAttribute('data-label', 'On hand');
+      expect(cellsOf(r)[2]).toHaveAttribute('data-label', 'Unit');
+    }
+  });
+
+  it.each(['EA', 'BOX', 'KG', 'L', 'M', 'PAIR'])('T-5: a row in %s shows the bare served code, as sent', (code) => {
+    renderWired(<StockLevelsView {...locationProps({ rows: [{ ...lv('e7000000-0000-4000-8000-000000000007', W1, LQ, 'Q-01'), unit_of_measure_code: code }] })} />);
+    expect(cellsOf(within(screen.getByRole('table')).getAllByRole('row')[1]!)[2]!.textContent).toBe(code);
   });
 
   it('7.5-5: mixed-case codes sort in code-unit order (upper case first), not by locale', () => {
@@ -203,6 +239,16 @@ describe('/stock — the hint, the note and the banner', () => {
     expect(hint.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'On hand' })).toHaveAttribute('aria-describedby', hint.id);
     expect(screen.getByText(/isn't picked for a shipment while it's marked\.$/)).toBeInTheDocument();
+  });
+
+  it('T-8: the hint is tied to the On hand header only, never to Unit, in both views', () => {
+    const { unmount } = renderWired(<StockLevelsView {...locationProps()} />);
+    const hint = screen.getByText(/^On hand is everything physically in the location/);
+    expect(screen.getByRole('columnheader', { name: 'On hand' })).toHaveAttribute('aria-describedby', hint.id);
+    expect(screen.getByRole('columnheader', { name: 'Unit' })).not.toHaveAttribute('aria-describedby');
+    unmount();
+    renderWired(<StockLevelsView {...itemProps()} />);
+    expect(screen.getByRole('columnheader', { name: 'Unit' })).not.toHaveAttribute('aria-describedby');
   });
 
   it('7.5-3: no banner while every marker is proven', () => {

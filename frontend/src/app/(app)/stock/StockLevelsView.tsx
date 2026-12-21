@@ -108,7 +108,7 @@ export interface LocationViewProps extends CountProps {
 export interface ItemViewProps extends CountProps {
   readonly scope: 'item';
   readonly itemId: string;
-  /** The item's own read (GetItem), when the viewer holds it and it answered; else null (the interim heading, no Unit). */
+  /** The item's own read (GetItem), when the viewer holds it and it answered; else null (the rows name the item). Count's and Move's forms read `unit` here; the Unit column reads each row's own unit. */
   readonly item: { readonly sku: string; readonly name: string; readonly unit: string; readonly archived: boolean } | null;
   readonly rows: readonly ItemRow[];
   readonly tenantHasRows: boolean;
@@ -308,7 +308,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     setChoosing(null);
     setTarget({ ...t, gen });
     if (props.scope === 'item' || !props.canOpenItem || t.unit !== null) return;
-    // The row carries no unit. The form is usable without it, and an answer for a form closed meanwhile is dropped.
+    // The form takes its unit from GetItem (the row's own unit isn't used by the form yet). The form is usable without it, and an answer for a form closed meanwhile is dropped.
     void loadStockItem(readOf(caller), t.item.id).then(
       (r) => {
         if (r.kind === 'ok') setTarget((t) => (t !== null && t.gen === gen ? { ...t, unit: r.item.unit_of_measure_code, itemArchived: r.item.archived_at !== null } : t));
@@ -674,8 +674,9 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <tr>
                 <th scope="col">{STOCK_LEVELS.item}</th>
                 <th scope="col" aria-describedby={hintId}>
-                  {STOCK_LEVELS.onHandInItemUnit}
+                  {STOCK_LEVELS.onHand}
                 </th>
+                <th scope="col">{STOCK_LEVELS.unit}</th>
                 {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
               </tr>
             </thead>
@@ -685,7 +686,8 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                 return (
                   <tr key={r.id}>
                     <td data-label={STOCK_LEVELS.item}>{props.canOpenItem ? <Link href={`/items/${r.inventory_item.id}`}>{text}</Link> : text}</td>
-                    <td data-label={STOCK_LEVELS.onHandInItemUnit}>{onHandOf(r)}</td>
+                    <td data-label={STOCK_LEVELS.onHand}>{onHandOf(r)}</td>
+                    <td data-label={STOCK_LEVELS.unit}>{r.unit_of_measure_code}</td>
                     {actions ? (
                       <td data-label={STOCK_COUNT.actions}>
                         {props.canCount ? countButton(r, marker, warehouse.code, STOCK_COUNT.countNameItem(r.inventory_item.sku, r.inventory_item.name), blockedHere !== null ? reasonId : undefined) : null}
@@ -711,7 +713,6 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const itemBlocked = props.canCount && item !== null && item.archived ? STOCK_COUNT.archivedItem(item.sku) : null;
   const itemMoveBlocked = canMove && item !== null && item.archived ? STOCK_MOVE.archivedItem(item.sku) : null;
   const itemMoveReasonId = `${reasonId}-move`;
-  const onHandHeading = item !== null ? STOCK_LEVELS.onHand : STOCK_LEVELS.onHandInItemUnit;
   return (
     <section className={listStyles.page}>
       {statusRegions}
@@ -764,9 +765,9 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <th scope="col">{STOCK_LEVELS.warehouse}</th>
               <th scope="col">{STOCK_LEVELS.location}</th>
               <th scope="col" aria-describedby={hintId}>
-                {onHandHeading}
+                {STOCK_LEVELS.onHand}
               </th>
-              {item !== null ? <th scope="col">{STOCK_LEVELS.unit}</th> : null}
+              <th scope="col">{STOCK_LEVELS.unit}</th>
               {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
             </tr>
           </thead>
@@ -786,8 +787,8 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                     <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link>
                     <LocationBadges marker={marker} />
                   </td>
-                  <td data-label={onHandHeading}>{onHandOf(row)}</td>
-                  {item !== null ? <td data-label={STOCK_LEVELS.unit}>{item.unit}</td> : null}
+                  <td data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
+                  <td data-label={STOCK_LEVELS.unit}>{row.unit_of_measure_code}</td>
                   {actions ? (
                     <td data-label={STOCK_COUNT.actions}>
                       {props.canCount ? countButton(row, marker, code, STOCK_COUNT.countNameLocation(row.storage_location.code, code, row.warehouse.name), itemBlocked !== null ? reasonId : blockedRow !== null ? rowReasonId : undefined) : null}
