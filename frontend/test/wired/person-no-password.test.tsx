@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -19,6 +19,9 @@ afterEach(() => {
 const ADDRESS = 'http://localhost:3000/login';
 const WORKSPACE = 'Acme Trading';
 const STOP = "and it stops working if they're deleted or switched off first.";
+// live-check-2026-12-21-red.md M-1: what `body1Off` says in place of `body1` for a switched-off person.
+const OFF = /^So they can't sign in yet\. While their account is switched off, no link to choose a password works/;
+const OFF_TAIL = "Once it's switched on, tell them these three things:";
 const NO_PASSWORD = user({ has_password: false });
 const DELETED_NO_PASSWORD = user({ has_password: false, archived_at: '2026-10-28T10:00:00Z' });
 const GATES = { delete: true, assign: false, view: false, confirm: false, edit: false };
@@ -129,5 +132,39 @@ describe('T-B1 — the no-password notice on the person page', () => {
     await u.click(screen.getByRole('button', { name: 'Save name' }));
     expect(await screen.findByRole('note', { name: "Ada King hasn't got a password yet" })).toBeInTheDocument();
     expect(screen.queryByRole('note', { name: "Ada Lovelace hasn't got a password yet" })).toBeNull();
+  });
+
+  it('a switched-off person: the note says no link works while off and tells them the three things for after the switch-on (live-check-2026-12-21 F-8, red M-1)', () => {
+    show({ person: user({ has_password: false, is_active: false }) });
+    const n = notice();
+    expect(n).not.toBeNull();
+    const w = within(n!);
+    expect(w.getByText(OFF)).toHaveTextContent(OFF_TAIL);
+    // Never the sentence that reads as if the link sent when they were added might still work.
+    expect(n!.textContent).not.toMatch(/If they haven't used it/);
+    expect(n!.textContent).not.toContain(STOP);
+    expect(w.getByText(`the sign-in address: ${ADDRESS}`)).toBeInTheDocument();
+    expect(w.getByText(`the workspace name: ${WORKSPACE}`)).toBeInTheDocument();
+    expect(w.getByText('their email: ada@example.test')).toBeInTheDocument();
+    expect(w.getByText(/^Once their account is switched on/)).toHaveTextContent('Each link works for 30 minutes, and we send at most three links to one person in 24 hours.');
+    expect(lifetimeWithoutStop()).toEqual([]);
+  });
+
+  it('the note follows a switch on the page: off → the switched-off sentence, on again → body1 (live-check-2026-12-21-red.md L-1)', async () => {
+    const calls = stubFetch([json(200, user({ has_password: false, is_active: false })), json(200, user({ has_password: false, is_active: true }))]);
+    const u = userEvent.setup();
+    show({ person: NO_PASSWORD, edit: true });
+    expect(within(notice()!).getByText(/^So they can't sign in yet\./)).toHaveTextContent(STOP);
+
+    await u.click(screen.getByRole('button', { name: 'Switch off account' }));
+    await u.click(within(screen.getByRole('dialog', { name: "Switch off Ada Lovelace's account?" })).getByRole('button', { name: 'Switch off account' }));
+    await waitFor(() => expect(within(notice()!).getByText(OFF)).toHaveTextContent(OFF_TAIL));
+    expect(notice()!.textContent).not.toMatch(/If they haven't used it/);
+
+    await u.click(screen.getByRole('button', { name: 'Switch on account' }));
+    await u.click(within(screen.getByRole('dialog', { name: "Switch on Ada Lovelace's account?" })).getByRole('button', { name: 'Switch on account' }));
+    await waitFor(() => expect(within(notice()!).getByText(/^So they can't sign in yet\./)).toHaveTextContent(STOP));
+    expect(within(notice()!).queryByText(OFF)).toBeNull();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`, `PATCH /bff/api/users/${ID}`]);
   });
 });

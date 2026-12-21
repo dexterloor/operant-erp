@@ -464,7 +464,7 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
       </header>
       {/* Under the email line, above the name form (D-8). It follows the committed `person`: a re-read, delete, restore or
           rename shows or hides it with no other wiring. */}
-      {noPassword ? <NoPasswordNotice name={person.display_name} email={person.email} workspace={workspaceSignInName} address={signInAddress} /> : null}
+      {noPassword ? <NoPasswordNotice name={person.display_name} email={person.email} workspace={workspaceSignInName} address={signInAddress} switchedOff={!person.is_active} /> : null}
       {/* The page-level status region: mounted from first render and never inside a part that unmounts (R2-M1). */}
       <LiveRegion message={pageStatus.message} visuallyHidden />
       {banner ? (

@@ -395,7 +395,7 @@ function PeoplePreview() {
       </div>
       <p className={styles.muted}>{person.email}</p>
       {!archived && person.id !== VIEWER_ID && person.has_password === false ? (
-        <NoPasswordNotice name={person.display_name} email={person.email} workspace="sample-workspace" address="http://localhost:3000/login" />
+        <NoPasswordNotice name={person.display_name} email={person.email} workspace="sample-workspace" address="http://localhost:3000/login" switchedOff={!person.is_active} />
       ) : null}
       <PersonLifecycleActions
         person={person}

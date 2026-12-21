@@ -211,6 +211,12 @@ export const NO_PASSWORD = {
   heading: (name: string) => `${name} hasn't got a password yet`,
   body1:
     "So they can't sign in yet. The link we send when someone is added works for 72 hours, and it stops working if they're deleted or switched off first. If they haven't used it, tell them these three things:",
+  /**
+   * In place of `body1` when the person's account is switched off (person-switch-design.md N-2; live-check-2026-12-21-red.md
+   * M-1): no link works while off; the three things are for after the switch-on. UX TO CONFIRM.
+   */
+  body1Off:
+    "So they can't sign in yet. While their account is switched off, no link to choose a password works, and switching it on again won't bring back a link sent before. Once it's switched on, tell them these three things:",
   /** The three list items; each value is shown as text, never as a link. */
   address: (address: string) => `the sign-in address: ${address}`,
   /** The first item when the sign-in address is not configured (R1-B1; final RED L-6: UX may name "you" as the admin). */

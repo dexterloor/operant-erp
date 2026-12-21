@@ -34,6 +34,7 @@ function wordFor(n: number): string {
 const SHOWN: readonly (readonly [string, string])[] = [
   ['NO_PASSWORD.heading', NO_PASSWORD.heading('Ann Lee')],
   ['NO_PASSWORD.body1', NO_PASSWORD.body1],
+  ['NO_PASSWORD.body1Off', NO_PASSWORD.body1Off],
   ['NO_PASSWORD.address', NO_PASSWORD.address('http://localhost:3000/login')],
   ['NO_PASSWORD.addressUnknown', NO_PASSWORD.addressUnknown],
   ['NO_PASSWORD.workspace', NO_PASSWORD.workspace('acme')],
@@ -137,6 +138,15 @@ describe('T-B3 — the no-password strings never claim more than the present fac
   it('body1 keeps its stop clause next to the 72 hours (a restored person\'s invitation no longer works; final RED M-2)', () => {
     expect(NO_PASSWORD.body1).toContain("So they can't sign in yet.");
     expect(NO_PASSWORD.body1).toContain("and it stops working if they're deleted or switched off first.");
+  });
+
+  it('body1Off (a switched-off person): no link works while off, and the three things are for after the switch-on (live-check-2026-12-21-red.md M-1)', () => {
+    expect(NO_PASSWORD.body1Off).toContain("So they can't sign in yet.");
+    expect(NO_PASSWORD.body1Off).toContain('While their account is switched off, no link to choose a password works');
+    expect(NO_PASSWORD.body1Off).toContain("Once it's switched on, tell them");
+    // Never reads as if the link sent when they were added might still work, and states no link lifetime.
+    expect(NO_PASSWORD.body1Off).not.toContain("If they haven't used it");
+    expect(NO_PASSWORD.body1Off).not.toContain('works for');
   });
 
   it('body2 names the sign-in page\'s own link label', () => {
