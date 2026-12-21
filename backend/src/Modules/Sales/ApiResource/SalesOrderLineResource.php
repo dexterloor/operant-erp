@@ -20,6 +20,7 @@ use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Http\Location\CreatedRowLocation;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -52,9 +53,10 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  *   3. plus `archived_at`, because `SchemaManifest::TABLES['sales_order_line']['deletion']`
  *      is `soft` — written by the order's cascade trigger and by `DeleteSalesOrderLine`;
  *   4. plus §4.4.3's additions row for **SalesOrderLine** — `line_number`,
- *      `quantity_fulfilled` and `quantity_outstanding` — and nothing else.
+ *      `quantity_fulfilled`, `quantity_outstanding` and, since BK-49,
+ *      `unit_of_measure_code` — and nothing else.
  *
- * Eight members, and §4.4.3 answers the one name that looks like a mismatch with
+ * Nine members, and §4.4.3 answers the one name that looks like a mismatch with
  * the purchase twin in terms: *"step 1 already yields `quantity`, which is also
  * this table's column name … the purchase side calls the same thing
  * `quantity_ordered`, and the response uses each table's own."*
@@ -178,14 +180,13 @@ final class SalesOrderLineResource
         #[SerializedName('inventory_item')]
         public SalesItemReference $inventoryItem,
         public string $quantity,
+        /** One of {@see UnitsOfMeasure::CODES}, served as that enum (BK-49; BK-33's form): the item's current unit; never null. */
+        #[SerializedName('unit_of_measure_code')]
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => UnitsOfMeasure::CODES])]
+        public string $unitOfMeasureCode,
         #[SerializedName('unit_price')]
         public string $unitPrice,
-        /**
-         * Written by nothing under `src/` today — `RESIDUAL_GAPS.md` **G-7**, whose
-         * trigger list names `CreateFulfilment` first. It is a real column with a
-         * real default of `0`, so the field is not a placeholder; what is missing
-         * is a writer.
-         */
+        /** What has shipped so far. Written only by CreateFulfilment (FulfilmentWriter); never a request field. Starts at 0. */
         #[SerializedName('quantity_fulfilled')]
         public string $quantityFulfilled,
         /**

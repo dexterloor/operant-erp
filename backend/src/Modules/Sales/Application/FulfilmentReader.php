@@ -20,7 +20,8 @@ use Symfony\Component\Uid\Uuid;
  * archived order is always a draft, so this cannot happen today, but the read does not lean on that). The
  * shipper join is **inner** — `shipped_by_user_id` is `NOT NULL` (owner ruling R6) — and has no `deleted_at`
  * predicate: archiving a person does not un-ship what they shipped. The line joins are `GoodsReceiptReader`'s:
- * the order line (for `line_number`), the item through it (`fulfilment_line` has no item column), and the bin,
+ * the order line (for `line_number`), the item through it (`fulfilment_line` has no item column) with its current
+ * unit (BK-49), and the bin,
  * all unfiltered, because a retired bin or an archived item still names where the goods left from and what
  * they were. Lines are listed in the order's line-number order, then by bin.
  *
@@ -159,6 +160,7 @@ final readonly class FulfilmentReader
     private const LINES_SQL = <<<'SQL'
         SELECT fl.id, fl.fulfilment_id, fl.quantity, sol.id AS sales_order_line_id, sol.line_number,
                i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+               i.unit_of_measure_code AS inventory_item_unit_of_measure_code,
                sl.id AS storage_location_id, sl.code AS storage_location_code
           FROM fulfilment_line fl
           JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
@@ -209,6 +211,7 @@ final readonly class FulfilmentReader
                 salesOrderLine: new SalesLineRef((string) $line['sales_order_line_id'], (int) $line['line_number']),
                 inventoryItem: new SalesItemRef((string) $line['inventory_item_id'], (string) $line['inventory_item_sku'], (string) $line['inventory_item_name']),
                 quantity: (string) $line['quantity'],
+                unitOfMeasureCode: (string) $line['inventory_item_unit_of_measure_code'],
                 storageLocation: new SalesLocationRef((string) $line['storage_location_id'], (string) $line['storage_location_code']),
             ), $lines),
         );

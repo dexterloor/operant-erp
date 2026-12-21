@@ -25,6 +25,7 @@ const line = (n: number, itemId: string, over: Partial<PickListLine> = {}): Pick
   quantity: '5.000000',
   quantity_fulfilled: '1.500000',
   quantity_outstanding: '3.500000',
+  unit_of_measure_code: itemId === ITEM_B ? 'KG' : 'EA',
   candidate_bins: [
     { storage_location: { id: `b${n}a`, code: `A-0${n}` }, qty_on_hand: '7.250000' },
     { storage_location: { id: `b${n}b`, code: `B-0${n}` }, qty_on_hand: '12.000000' },

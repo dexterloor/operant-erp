@@ -48,6 +48,7 @@ const level = (n: number, over: Partial<StockLevel> = {}): StockLevel => ({
   storage_location: { id: L1, code: 'A-01' },
   warehouse: { id: W1, name: 'Main' },
   qty_on_hand: '12.000000',
+  unit_of_measure_code: 'BOX',
   version: 4,
   ...over,
 });

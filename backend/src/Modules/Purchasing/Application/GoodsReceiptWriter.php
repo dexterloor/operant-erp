@@ -129,6 +129,15 @@ final readonly class GoodsReceiptWriter
     public const BIN_CANNOT_TAKE_GOODS = 'This location can\'t take goods: it\'s archived, or it isn\'t in this order\'s warehouse.';
 
     /**
+     * Two or more lines of one item into one location whose quantities, added up over this receipt, pass the largest level
+     * (`stock_level.received_quantity_fits`; BK-61, UX TO CONFIRM). Public so a test pins it by constant as well as by literal.
+     */
+    public const RECEIVED_QUANTITY_TOO_LARGE = 'This item\'s quantity received into this location, added up over this receipt, is more than the largest quantity that can be recorded.';
+
+    /** A receipt into an archived warehouse (`warehouse.is_live`, a 409; BK-61, UX TO CONFIRM). */
+    public const RECEIVE_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so nothing can be received until it\'s restored.';
+
+    /**
      * How far ahead of the server a client's clock may be before `received_at`
      * is refused rather than clamped. See {@see self::receivedAt()}.
      */
@@ -426,6 +435,8 @@ final readonly class GoodsReceiptWriter
     /**
      * `ReceiveStock`'s refusals, pointed at this request's own fields.
      *
+     * No branch passes `$e->getMessage()` on (BK-61; `StockRefusalTranslationTest`).
+     *
      * @param list<array{orderLine: string, quantity: string, bin: string}> $lines
      * @param array<string, array<string, mixed>>                           $live  order line id => its row
      */
@@ -435,7 +446,7 @@ final readonly class GoodsReceiptWriter
 
         if (null === $index) {
             return 'warehouse.is_live' === $e->rule()
-                ? ApiProblem::businessRuleViolated($e->rule(), $e->getMessage())
+                ? ApiProblem::businessRuleViolated($e->rule(), self::RECEIVE_WAREHOUSE_ARCHIVED)
                 // posted-once and no-lines cannot arrive from here: the id is
                 // minted above and the list is non-empty. A caller bug, a 500.
                 : $e;
@@ -461,9 +472,17 @@ final readonly class GoodsReceiptWriter
             return ApiProblem::validationFailed([self::error($index, 'storage_location_id', $e->rule(), self::BIN_CANNOT_TAKE_GOODS)]);
         }
 
-        $field = str_starts_with($e->rule(), 'storage_location.') ? 'storage_location_id' : 'quantity';
+        // The sum per (item, bin) over this receipt (`StockReceiver::summedLevelDeltas()`): placed on the line whose addition
+        // crossed the limit, by its pointer; no ids and no line number in the sentence (BK-61).
+        if ('stock_level.received_quantity_fits' === $e->rule()) {
+            return ApiProblem::validationFailed([self::error($index, 'quantity', $e->rule(), self::RECEIVED_QUANTITY_TOO_LARGE)]);
+        }
 
-        return ApiProblem::validationFailed([self::error($index, $field, $e->rule(), $e->getMessage())]);
+        // `stock_movement.quantity_is_positive` cannot arrive from here: `lines()` refuses the same string first (the regex and
+        // `bccomp(…, '0', 6)` at :622) and normalises it with `bcadd(…, '0', 6)` (:641), and `StockReceipt::__construct`
+        // re-applies the identical check (`StockReceipt.php:49-51`). Any other rule is unforeseen: a 500, never Inventory's
+        // internal message (BK-61).
+        return $e;
     }
 
     private function nextReceiptNumber(EntityManagerInterface $em): string

@@ -30,6 +30,7 @@ const line = (n: number, itemId: string, over: Partial<PickListLine> = {}): Pick
   quantity: '5.000000',
   quantity_fulfilled: '0.000000',
   quantity_outstanding: '5.000000',
+  unit_of_measure_code: itemId === ITEM_B ? 'KG' : 'EA',
   candidate_bins: [bin(`91b2c3d4-0000-4000-8000-0000000000${n}1`, `A-0${n}`, '7.250000'), bin(`91b2c3d4-0000-4000-8000-0000000000${n}2`, `B-0${n}`, '12.000000')],
   ...over,
 });

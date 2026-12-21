@@ -40,6 +40,7 @@ const lv = (id: string, w: string, l: string, code: string, sku = 'WID-001', nam
   storage_location: { id: l, code },
   warehouse: { id: w, name: w === W1 ? 'Main' : 'Old' },
   qty_on_hand: qty,
+  unit_of_measure_code: 'EA',
   version: 1,
 });
 const R_Q = lv('d1000000-0000-4000-8000-000000000001', W1, LQ, 'Q-01');

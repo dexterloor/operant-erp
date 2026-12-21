@@ -31,8 +31,8 @@ const F: Fulfilment = {
   sales_order: { id: 'd1b2c3d4-0000-4000-8000-000000000001', order_number: 'SO-000001' },
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
   lines: [
-    { id: L1, sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' }, quantity: '2.000000', storage_location: { id: ORIGIN, code: 'A-01' } },
-    { id: L2, sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000002', line_number: 2 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000002', sku: 'SKU-2', name: 'Gadget' }, quantity: '5.500000', storage_location: { id: ORIGIN, code: 'A-01' } },
+    { id: L1, sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' }, quantity: '2.000000', storage_location: { id: ORIGIN, code: 'A-01' }, unit_of_measure_code: 'EA' },
+    { id: L2, sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000002', line_number: 2 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000002', sku: 'SKU-2', name: 'Gadget' }, quantity: '5.500000', storage_location: { id: ORIGIN, code: 'A-01' }, unit_of_measure_code: 'KG' },
   ],
 };
 const UNITS = { 'c1b2c3d4-0000-4000-8000-000000000001': 'EA', 'c1b2c3d4-0000-4000-8000-000000000002': 'KG' };

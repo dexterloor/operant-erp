@@ -2258,7 +2258,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."shared location reference, which StockMovement reuses), the closing design starts in THIS backend commit:\n"
             ."move this pin to the implication docs/design/g47-ruling.md describes, and close or re-put G-47 in\n"
             ."docs/RESIDUAL_GAPS.md. Otherwise update the expected shape with a stated reason.";
-        self::assertSame(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'], $shape($row), $rowShape);
+        // BK-42: the item's unit. Not G-47's marker; G-47 is untouched.
+        self::assertSame(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'], $shape($row), $rowShape);
         self::assertSame(['code', 'id'], $shape(self::resolveRef($spec, (array) ($row['properties']['storage_location'] ?? []))), $rowShape);
         self::assertSame(['id', 'name'], $shape(self::resolveRef($spec, (array) ($row['properties']['warehouse'] ?? []))), $rowShape);
 
@@ -3818,7 +3819,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * `CreateUserInput` and `CreateUserInvitation` do not count; comments count, fail-closed); (c) source outside
      * `src/generated/` naming the users collection path (`/api/v1/users` or `/bff/api/users`, not followed by `/`, `-`,
      * a word character or `{`); (d) `frontend/scripts/api-surface.client-ops.json` wiring `CreateUser` for the browser.
-     * The pin {@see self::G89_PIN} keeps those lines empty.
+     * The pin {@see self::G89_PIN} holds exactly the five lines Add person produces (it was empty until Add person was merged
+     * into main); any other line, or one of the five going away, is red.
      *
      * **The consequent ({@see self::g89PackageMissing()}, `s90-bk63a-texts-red.md` H-1 and M-1).** Once the pin is
      * non-empty, BK-63b's two artefacts must exist and be in use: a public `#[Test]` method
@@ -3827,14 +3829,14 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * string the handler uses as `self::FIRST_PASSWORD_BODY` ({@see self::g89FirstPasswordBodyPresent()}). Both are read
      * through one probe ({@see self::g89Probe()}), the constant by reflection, which ignores visibility. Each missing
      * artefact is one line starting `BK-63b missing: `, a prefix the message does not hold, so a red run shows which
-     * assertion failed; the consequent is asserted BEFORE the pin. It is vacuous on today's tree by design (the pin is
-     * `[]`); its planted controls keep it from being an empty-set check. **Honest limit:** a deliberate stub that asserts
-     * nothing real, or a body constant used for the wrong person, still passes; BK-63b's literal body pins and its
-     * mutations are the real guard. This is the backstop that keeps Add person out of main until they exist.
+     * assertion failed; the consequent is asserted BEFORE the pin. It is live since the pin moved: removing either artefact
+     * turns this method red. **Honest limit:** a deliberate stub that asserts nothing real, or a body constant used for the
+     * wrong person, still passes; BK-63b's literal body pins and its mutations are the real guard. This is the backstop that
+     * kept Add person out of main until both existed, and keeps both there while Add person is.
      *
-     * **Where Add person is built (`s90-bk63a-texts-red.md` M-2).** Add person is built on a draft branch, not on
-     * `track/frontend-shell`, until BK-63b is in main and merged back. Its twin pin moves only in the commit that lands it
-     * on `track/frontend-shell` after that merge-back.
+     * **How Add person reached main (`s90-bk63a-texts-red.md` M-2).** It was built on a draft branch while BK-63b was not in
+     * main. Its twin pin moved in `f0d9e6d`, the commit that landed it on `track/frontend-shell` after BK-63b was merged
+     * back; this pin moved in the merge of that branch into main.
      *
      * **Honest limits.** A call naming neither the operation nor the collection path (a computed string, a path built
      * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. A dynamic or catch-all segment
@@ -3848,11 +3850,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * sources); `frontend/test` is not scanned.
      *
      * **Where it runs.** Merge-time backstop. The real-time guard is its frontend twin, the G-89 block of
-     * `frontend/test/architecture.test.ts` (`FE-LEAD`): it lands in the frontend commit that takes this one (forced by
-     * the `User` mirror's parity test, `frontend/test/contract/wireParity.test.ts`), so it precedes Add person's build.
-     * Until it exists, a frontend commit naming `CreateUser` is caught only when it merges into main. The message below is
-     * the twin's `G89_MESSAGE` byte for byte; the twin reads it from this file, so it is written as double-quoted
-     * literals only, the last `$message = ` in this method.
+     * `frontend/test/architecture.test.ts` (`FE-LEAD`), in the frontend since `8501777`, before Add person's build began.
+     * The two pins hold the same five lines in the same order, kept equal by hand. The message below is the twin's
+     * `G89_MESSAGE` byte for byte; the twin reads it from this file, so it is written as double-quoted literals only, the
+     * last `$message = ` in this method. Its sentence "This pin keeps those lines empty" describes the pin before it moved;
+     * it stays because both twins carry the same text.
      */
     #[Test]
     public function noFrontendCallsCreateUserWhileG89IsOpen(): void
@@ -3868,7 +3870,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             'Planted control: CreateUser and the users path named only in src/generated/ must not trip.');
         self::assertSame([], $source('type T = CreateUserInput;'), 'Planted control: CreateUserInput is not CreateUser.');
         self::assertSame([], $source("caller.call('CreateUserInvitation', {}, {});"),
-            'Planted control: CreateUserInvitation is not CreateUser (a (b)-answer operation is held by the consequent the moving commit adds).');
+            'Planted control: CreateUserInvitation is not CreateUser (if the owner later orders it, the commit that builds it adds its own check).');
         self::assertSame(['src/lib/people/wired.ts names CreateUser outside src/generated/'], $source('// CreateUser'),
             'Planted control: a comment naming CreateUser must trip (b) (fail-closed).');
         foreach (["fetch('/bff/api/users', {});", "const u = '/bff/api/users?q=a';", "const u = '/api/v1/users';"] as $text) {
@@ -4044,7 +4046,13 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     }
 
     /** G-89: the trigger lines the real tree is allowed to produce. Moved only by the commit the message describes. */
-    private const G89_PIN = [];
+    private const G89_PIN = [
+        'the frontend serves a page at or below /admin/users/new (src/app/(app)/admin/users/new/page.tsx)',
+        'src/app/(app)/admin/users/new/page.tsx names CreateUser outside src/generated/',
+        'src/app/(app)/admin/users/page.tsx names CreateUser outside src/generated/',
+        'src/lib/people/wired.ts names CreateUser outside src/generated/',
+        'scripts/api-surface.client-ops.json wires CreateUser for the browser',
+    ];
 
     /** G-89 trigger (b): the create operation's operationId, whole word (`CreateUserInput`, `CreateUserInvitation` do not count). */
     private const G89_OPERATION_TOKEN = '/\bCreateUser\b/';
@@ -4204,15 +4212,17 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      *
      * It does NOT see: SQL the owner runs outside the code (psql with the owner DSN, G-12); test classes (TenancyTestCase,
      * AuthTestCase, TenantSettingsStorageTest insert tenants, and this arm's own probe); non-PHP files (infra/ scripts,
-     * .sql, YAML, the Makefile, bin/console, bin/phpunit) and PHP outside the three directories (config/, public/, tools/);
+     * .sql, YAML, the Makefile); PHP files without a .php extension (bin/console, bin/phpunit, or any new extension-less
+     * script under bin/) and PHP outside the three directories (config/, public/, tools/);
      * a table name passed to insert() in a variable or any class constant, or by a named table: argument that is not the
      * first argument; pg_insert, pg_copy_from and the PDO pgsql copy methods (none is used today); a lower-case merge/copy
-     * into an unknown name such as TENANT (read as prose by the shared parser); a Tenant made through a use-as alias,
-     * reflection or clone; SQL assembled from keyword-less pieces, and database functions or triggers; an UPDATE that turns
-     * a demo workspace into a customer's. The demo seed itself creates any slug on any database whose comment is
-     * erp-local-demo. It detects the trigger, not whether CreateUserInvitation was built. 63a's source predicate
-     * (g89WorkspaceArmPresent) is also satisfied by this method's message text; the anti-vacuity assertions are shown to
-     * fail by mutations MT-11 and MT-11b, not by 63a.
+     * into an unknown name such as TENANT (read as prose by the shared parser); a Tenant made through a use-as alias, a
+     * variable or expression class name (`new $c`, `new (…)`), a subclass of Tenant, reflection or clone; SQL assembled from
+     * keyword-less pieces, and database functions or triggers; an UPDATE that turns a demo workspace into a customer's.
+     * The demo seed itself creates any slug on any database whose comment is erp-local-demo. It detects the trigger, not
+     * whether CreateUserInvitation was built. 63a's source predicate (g89WorkspaceArmPresent) is also satisfied by this
+     * method's message text; the anti-vacuity assertions are shown to fail by mutations MT-11, MT-11b and MT-11c, not by
+     * 63a.
      */
     #[Test]
     public function noWorkspaceIsCreatedOutsideTheDemoSeed(): void
@@ -4225,9 +4235,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         $root = \dirname(__DIR__, 2);
         $byFile = [];
         $lines = [];
+        $read = [];
         foreach (['src', 'bin', 'migrations'] as $dir) {
             foreach (PhpSourceScan::phpFilesUnder($root.'/'.$dir) as $path) {
                 $at = substr($path, \strlen($root) + 1);
+                $read[$dir][] = $at;
                 foreach (self::workspaceCreationsIn((string) file_get_contents($path), $at) as [$class, $route, $where, $detail]) {
                     $byFile[$at][$class][] = $route;
                     $lines[] = '  '.$where.' '.$class.' '.$route.('' === $detail ? '' : ' — '.$detail);
@@ -4244,6 +4256,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             .'workspace: it has gone blind.');
         self::assertArrayHasKey('migrations/Version20260906000100.php', $byFile, 'The scan no longer sees the sentinel tenant '
             .'in backend/migrations/Version20260906000100.php: it has gone blind there.');
+        // Nothing under backend/src creates a workspace today, so no pin below would miss that directory.
+        self::assertContains('src/Platform/Tenancy/Entity/Tenant.php', $read['src'] ?? [], 'The scan no longer reads backend/src: it has gone blind there.');
 
         $message = "A place in backend/src, backend/bin or backend/migrations now creates a workspace (a row in tenant), or writes a table\n"
             ."this scan cannot read (it fails closed), and it is not the demo seed (backend/bin/demo-seed.php) or the sentinel\n"
@@ -4301,7 +4315,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             public function p9(): void { $this->c->executeStatement('INSERT INTO TENANT (id) VALUES (?)'); }
             public function p10(): void { $this->c->executeStatement("INSERT INTO {$t} (id) VALUES (?)"); }
             public function p11(): void { $c->insert('tenant', ['id' => 'x']); $qb->insert('"public"."tenant"'); $c->insert(table: 'tenant', data: []); }
-            public function p12(): void { $a = new Tenant('x'); $b = new \App\Platform\Tenancy\Entity\Tenant('x'); }
+            public function p12(): void { $a = new Tenant('x'); $b = new \App\Platform\Tenancy\Entity\Tenant('x'); $d = new tenant('x'); }
             public function p13(): void { $this->c->executeStatement('DO $$BEGIN EXECUTE $q$INSERT INTO tenant (id) VALUES (1)$q$; END$$'); }
             public function negatives(): void
             {
@@ -4324,7 +4338,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
 
     /**
      * BK-63b: read off the first run (2026-12-17) and pinned as `[class, route, at]`, each line checked against the probe's
-     * planted forms (P1…P13, all found; no negative found). Routes 1+2 first, then 3, then 4.
+     * planted forms (P1…P13, all found; no negative found). P12's lower-case row was added on 2026-12-18. Routes 1+2 first,
+     * then 3, then 4.
      */
     private const WORKSPACE_CREATION_PROBE_EXPECTED = [
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:7'], // P2, the private const
@@ -4346,6 +4361,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'insert-call', 'probe:26'], // P11, named table:
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, short name
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, fully qualified
+        ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, lower-case
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:43'], // new self in a class named Tenant
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:44'], // new static in a class named Tenant
     ];
@@ -4428,14 +4444,15 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
                     }
                 }
             }
-            // Route 4: new Tenant / new …\Tenant, or new self / new static inside a class named Tenant.
+            // Route 4: new Tenant / new …\Tenant, or new self / new static inside a class named Tenant. PHP class names are
+            // case-insensitive, so both comparisons are too.
             if (\T_NEW === $token[0] && isset($tokens[$i + 1])) {
                 $next = $tokens[$i + 1];
                 if (\is_array($next) && \in_array($next[0], [\T_STRING, \T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED, \T_NAME_RELATIVE], true)
-                    && 1 === preg_match('/(?:^|\\\\)Tenant$/D', $next[1])) {
+                    && 1 === preg_match('/(?:^|\\\\)Tenant$/Di', $next[1])) {
                     $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
                 } elseif (\is_array($next) && ((\T_STRING === $next[0] && 0 === strcasecmp('self', $next[1])) || \T_STATIC === $next[0])
-                    && 'Tenant' === $classAt[$i]) {
+                    && 0 === strcasecmp('Tenant', (string) $classAt[$i])) {
                     $news[] = [$name($classAt[$i]), 'new-tenant', $line($i), ''];
                 }
             }

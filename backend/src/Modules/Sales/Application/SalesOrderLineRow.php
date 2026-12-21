@@ -98,7 +98,8 @@ final class SalesOrderLineRow
      */
     public const COLUMNS = 'sol.id, sol.line_number, sol.quantity, sol.quantity_fulfilled, sol.unit_price, sol.deleted_at, '
         .self::QUANTITY_OUTSTANDING.' AS quantity_outstanding, '
-        .'i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name';
+        .'i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name, '
+        .'i.unit_of_measure_code AS inventory_item_unit_of_measure_code';
 
     /**
      * **The derivation itself, shared — never copied** (sales step 5, commit 3). The pick read
@@ -134,7 +135,8 @@ final class SalesOrderLineRow
      * `deleted_at` predicate on `inventory_item`, and that is §5.2a rather than an
      * omission** — an archived item is still the item this line was ordered for,
      * and dropping the row would make a sales order lose a line because somebody
-     * tidied a catalogue.
+     * tidied a catalogue. The item's current unit (BK-49) is read through this same
+     * join, so an archived item's line keeps it too.
      */
     public const FROM = <<<'SQL'
         FROM sales_order_line sol
@@ -161,6 +163,7 @@ final class SalesOrderLineRow
             lineNumber: (int) $row['line_number'],
             inventoryItem: new SalesItemReference((string) $row['inventory_item_id'], (string) $row['inventory_item_sku'], (string) $row['inventory_item_name']),
             quantity: (string) $row['quantity'],
+            unitOfMeasureCode: (string) $row['inventory_item_unit_of_measure_code'],
             unitPrice: (string) $row['unit_price'],
             quantityFulfilled: (string) $row['quantity_fulfilled'],
             quantityOutstanding: (string) $row['quantity_outstanding'],

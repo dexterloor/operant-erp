@@ -45,7 +45,7 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         $body = $this->json();
         self::assertSame('/api/v1/stock-movements/'.$body['id'], $this->client()->getResponse()->headers->get('Location'));
-        self::assertSame(['id', 'quantity', 'occurred_at', 'reason', 'source_type', 'source_id', 'inventory_item', 'storage_location'], array_keys($body));
+        self::assertSame(['id', 'quantity', 'unit_of_measure_code', 'occurred_at', 'reason', 'source_type', 'source_id', 'inventory_item', 'storage_location'], array_keys($body));
         self::assertSame('-3.000000', $body['quantity']);
         self::assertSame('adjustment', $body['reason']);
         self::assertNull($body['source_type']);

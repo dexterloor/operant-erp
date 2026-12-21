@@ -23,6 +23,7 @@ const RECEIVED: StockMovement = {
   source_id: RECEIPT_ID,
   inventory_item: ITEM,
   storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' },
+  unit_of_measure_code: 'EA',
 };
 const ALL = { goodsReceipt: true, movement: true };
 const props = (over: Partial<StockMovementPageProps> = {}): StockMovementPageProps => ({ movement: RECEIVED, source: sourceOf(RECEIVED, ALL), receiptNumber: 'GR-000123', partnerLocation: null, canOpenItem: true, canListMovements: true, ...over });

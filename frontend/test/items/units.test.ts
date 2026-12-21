@@ -65,6 +65,13 @@ describe('T-1 — UNIT_LABELS against the served units', () => {
     expect(wireEnum('SupplierProduct', 'unit_of_measure_code')).toEqual(SERVED_UNITS);
   });
 
+  it.each(['SalesOrderLine', 'PickList.lines[]', 'Fulfilment.lines[]', 'StockMovement', 'StockLevel'])(
+    '(j) BK-49/41/42: %s serves the same units, in the same order, as the item (the Unit cells read UNIT_LABELS by its code)',
+    (schema) => {
+      expect(wireEnum(schema, 'unit_of_measure_code')).toEqual(SERVED_UNITS);
+    },
+  );
+
   it('(c) a served code with no entry renders as sent; a known one renders its label', () => {
     expect(unitLabel('XX')).toBe('XX');
     const last = SERVED_UNITS[SERVED_UNITS.length - 1]!;

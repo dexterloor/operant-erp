@@ -103,9 +103,9 @@ describe('F-3b test 26 — the client checks: the server’s quantity shape, and
 });
 
 const LINES: FulfilmentLine[] = [
-  { id: 'f1000000-0000-4000-8000-000000000001', sales_order_line: { id: 's1', line_number: 1 }, inventory_item: { id: 'i1', sku: 'A', name: 'A' }, quantity: '5.000000', storage_location: { id: ORIGIN, code: 'S-1' } },
-  { id: 'f1000000-0000-4000-8000-000000000002', sales_order_line: { id: 's2', line_number: 2 }, inventory_item: { id: 'i2', sku: 'B', name: 'B' }, quantity: '3.000000', storage_location: { id: ORIGIN, code: 'S-1' } },
-  { id: 'f1000000-0000-4000-8000-000000000003', sales_order_line: { id: 's3', line_number: 3 }, inventory_item: { id: 'i3', sku: 'C', name: 'C' }, quantity: '1.000000', storage_location: { id: ORIGIN, code: 'S-1' } },
+  { id: 'f1000000-0000-4000-8000-000000000001', sales_order_line: { id: 's1', line_number: 1 }, inventory_item: { id: 'i1', sku: 'A', name: 'A' }, quantity: '5.000000', storage_location: { id: ORIGIN, code: 'S-1' }, unit_of_measure_code: 'EA' },
+  { id: 'f1000000-0000-4000-8000-000000000002', sales_order_line: { id: 's2', line_number: 2 }, inventory_item: { id: 'i2', sku: 'B', name: 'B' }, quantity: '3.000000', storage_location: { id: ORIGIN, code: 'S-1' }, unit_of_measure_code: 'EA' },
+  { id: 'f1000000-0000-4000-8000-000000000003', sales_order_line: { id: 's3', line_number: 3 }, inventory_item: { id: 'i3', sku: 'C', name: 'C' }, quantity: '1.000000', storage_location: { id: ORIGIN, code: 'S-1' }, unit_of_measure_code: 'EA' },
 ];
 
 describe('F-3b test 27′ — the exact body (D-8, FP-8)', () => {

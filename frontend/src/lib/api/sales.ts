@@ -48,6 +48,8 @@ export interface PickListLine {
   quantity: string;
   quantity_fulfilled: string;
   quantity_outstanding: string;
+  /** The item's current unit code, served on every pick line beside the item reference, never inside it (BK-49). */
+  unit_of_measure_code: string;
   candidate_bins: PickListBin[];
 }
 
@@ -98,12 +100,14 @@ export interface FulfilmentLine {
   inventory_item: { id: string; sku: string; name: string };
   quantity: string;
   storage_location: { id: string; code: string };
+  /** The item's current unit code, served on every shipment line beside the item reference, never inside it (BK-49). */
+  unit_of_measure_code: string;
 }
 
 /**
  * A shipment (`Fulfilment`): `CreateFulfilment`'s 201, `GetFulfilment`, and the item of `ListFulfilments`. Shipments F-1a types
  * its members for the register and the shipment page; the Ship action still keeps `fulfilment_number` alone and drops the
- * rest (SEC s1b F-3, held by `ship-sec.test.ts`'s own text). No money and no unit are served on it.
+ * rest (SEC s1b F-3, held by `ship-sec.test.ts`'s own text). No money is served on it; each line carries its item's unit (BK-49).
  */
 export interface Fulfilment {
   id: string;
@@ -177,6 +181,8 @@ export interface SalesOrderLine {
   quantity_outstanding: string;
   /** A decimal string, as served; rendered only through `renderMoney` (R14-5). */
   unit_price: string;
+  /** The item's current unit code, served on every order line beside the item reference, never inside it (BK-49). */
+  unit_of_measure_code: string;
   archived_at: string | null;
 }
 

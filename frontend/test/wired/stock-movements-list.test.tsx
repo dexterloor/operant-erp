@@ -38,6 +38,7 @@ const mv = (n: number, over: Partial<StockMovement> = {}): StockMovement => ({
   source_id: RECEIPT_ID,
   inventory_item: WIDGET,
   storage_location: A01,
+  unit_of_measure_code: 'EA',
   ...over,
 });
 const M3 = mv(3, { occurred_at: '2026-03-05T09:30:00Z' });

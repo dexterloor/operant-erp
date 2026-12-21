@@ -53,7 +53,7 @@ final class SalesOrderLineReadTest extends PurchaseOrderTestCase
 
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame([
-            'id', 'line_number', 'inventory_item', 'quantity', 'unit_price',
+            'id', 'line_number', 'inventory_item', 'quantity', 'unit_of_measure_code', 'unit_price',
             'quantity_fulfilled', 'quantity_outstanding', 'archived_at',
         ], array_keys($this->json()['items'][0]));
     }

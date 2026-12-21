@@ -44,6 +44,7 @@ const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): Sa
   quantity_fulfilled: '0.000000',
   quantity_outstanding: '5.000000',
   unit_price: '20.0000',
+  unit_of_measure_code: itemId === ITEM_B ? 'KG' : 'EA',
   archived_at: null,
   ...over,
 });

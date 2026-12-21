@@ -68,6 +68,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   quantity_fulfilled: '0.000000',
   quantity_outstanding: '5.000000',
   unit_price: '20.0000',
+  unit_of_measure_code: n === 1 ? 'EA' : n === 2 ? 'KG' : 'BOX',
   archived_at: null,
   ...over,
 });
