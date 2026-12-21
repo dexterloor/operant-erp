@@ -17,6 +17,7 @@ use App\Platform\Http\Rfc3339Timestamp;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -136,6 +137,19 @@ final readonly class GoodsReceiptWriter
 
     /** A receipt into an archived warehouse (`warehouse.is_live`, a 409; BK-61, UX TO CONFIRM). */
     public const RECEIVE_WAREHOUSE_ARCHIVED = 'This order\'s warehouse is archived, so nothing can be received until it\'s restored.';
+
+    // BK-34's sentences (`docs/session13/bk50-red.md` §4; `UX` TO CONFIRM), each pinned by `RefusalSentencesTest`.
+
+    /** The ordered line's number, then received so far with this receipt, then ordered; both quantities rendered (QR-2). The web app reads "Order line N" from the start of it. */
+    public const OVER_RECEIVED = 'Order line %d would reach %s received of %s ordered. Receiving more than was ordered is not accepted.';
+
+    /** An id no location of this workspace has. An archived location is found, and is {@see self::BIN_CANNOT_TAKE_GOODS}'s. */
+    public const LOCATION_UNKNOWN = 'This location isn\'t in this workspace, so it can\'t take goods.';
+
+    public const RECEIVED_IN_THE_FUTURE = 'The received date and time can\'t be in the future.';
+
+    /** The other line's position in the request, counted from one. */
+    public const DUPLICATE_LINE = 'Line %d of this request already receives this order line into this location. Put the whole quantity on one line instead.';
 
     /**
      * How far ahead of the server a client's clock may be before `received_at`
@@ -336,7 +350,7 @@ final readonly class GoodsReceiptWriter
                     // raw -- this refusal read "would reach 11.000000 received of
                     // 10.000000 ordered" until 2026-09-18, which is the defect
                     // `STATES.md` QR was written to close.
-                    \sprintf('Order line %d would reach %s received of %s ordered. Over-receipt is not accepted.',
+                    \sprintf(self::OVER_RECEIVED,
                         (int) $row['line_number'],
                         QuantityRendering::render($after),
                         QuantityRendering::render((string) $row['quantity_ordered'])),
@@ -423,7 +437,7 @@ final readonly class GoodsReceiptWriter
         $errors = [];
         foreach ($lines as $index => $line) {
             if (!\in_array($line['bin'], $known, true)) {
-                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', 'No storage location in this workspace has this id.');
+                $errors[] = self::error($index, 'storage_location_id', 'unknown_reference', self::LOCATION_UNKNOWN);
             }
         }
 
@@ -551,7 +565,7 @@ final readonly class GoodsReceiptWriter
 
         if ($parsed > $now->modify('+'.self::CLOCK_SKEW_SECONDS.' seconds')) {
             throw ApiProblem::validationFailed([
-                ['pointer' => '/received_at', 'code' => 'in_the_future', 'message' => 'Goods cannot be received in the future. Omit the field to mean now.'],
+                ['pointer' => '/received_at', 'code' => 'in_the_future', 'message' => self::RECEIVED_IN_THE_FUTURE],
             ]);
         }
 
@@ -620,7 +634,7 @@ final readonly class GoodsReceiptWriter
             if (null === $quantity) {
                 $errors[] = self::error($index, 'quantity', 'required', 'This field is required.');
             } elseif (!\is_string($quantity) || 1 !== preg_match(self::QUANTITY, $quantity) || 1 !== bccomp($quantity, '0', 6)) {
-                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.');
+                $errors[] = self::error($index, 'quantity', 'not_a_positive_decimal', FieldShape::QUANTITY_SENTENCE);
             }
 
             if ([] !== $errors) {
@@ -632,8 +646,7 @@ final readonly class GoodsReceiptWriter
 
             if (isset($seen[$orderLine."\0".$bin])) {
                 $errors[] = self::error($index, 'storage_location_id', 'duplicate_line',
-                    \sprintf('The line at /lines/%d already receives this order line into this location. '
-                        .'Send one line per order line and location.', $seen[$orderLine."\0".$bin]));
+                    \sprintf(self::DUPLICATE_LINE, $seen[$orderLine."\0".$bin] + 1));
                 continue;
             }
             $seen[$orderLine."\0".$bin] = $index;

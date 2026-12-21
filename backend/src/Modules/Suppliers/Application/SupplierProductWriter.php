@@ -9,6 +9,7 @@ use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -109,10 +110,10 @@ final readonly class SupplierProductWriter
     public const ITEM_SHAPE = 'This field must be a UUID naming an item in this workspace.';
 
     /** `UX` BE-S5, `suppliers-ux-copy.md` Revision 1 FINAL (BK-29); the `ItemWriter::NOT_A_DECIMAL` shape. */
-    public const UNIT_COST_SHAPE = 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.';
+    public const UNIT_COST_SHAPE = FieldShape::MONEY_SENTENCE;
 
     /** `UX` BE-S6, `suppliers-ux-copy.md` Revision 1 FINAL (BK-29); the `ItemWriter::NOT_A_DECIMAL` shape. */
-    public const MOQ_SHAPE = 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.';
+    public const MOQ_SHAPE = FieldShape::QUANTITY_SENTENCE;
 
     public const LEAD_TIME_RANGE = 'Lead time must be a whole number of days, 0 or more.';
 

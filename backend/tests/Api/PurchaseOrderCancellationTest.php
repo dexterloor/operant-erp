@@ -56,8 +56,8 @@ final class PurchaseOrderCancellationTest extends PurchaseOrderTestCase
      */
     private const PINNED_OWNER_MARKER = 'tenant_settings.edit';
 
-    /** `ADR-008` A1.1's own words — and deliberately NOT the approval sentence. */
-    private const PINNED_REFUSAL_MESSAGE = 'You raised this order. It needs a different hand to cancel it.';
+    /** `ADR-008` A1.1's own words, as BK-34 re-worded them — and deliberately NOT the approval sentence. */
+    private const PINNED_REFUSAL_MESSAGE = 'You raised this order, so you can\'t cancel it yourself.';
 
     /** @param array<string, mixed> $body */
     private function cancel(string $orderId, array $body = []): void

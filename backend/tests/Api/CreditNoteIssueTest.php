@@ -220,6 +220,7 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
         $this->credit($i, $return, [[0, '1']]);
         self::assertSame([409, 'invoice.is_not_paid'], [$this->httpStatus(), $this->json()['rule'] ?? null],
             'Q-E changed: a paid invoice was credited. '.CreditedSegment::LAPSE);
+        self::assertSame('This invoice has been paid, so it can\'t be credited.', $this->json()['detail']);
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM credit_note'));
     }
 
@@ -283,6 +284,13 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
             'lines' => [['fulfilment_line_id' => $other['lines'][0], 'quantity' => '1']]], ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
         self::assertSame(422, $this->httpStatus());
         self::assertSame('unknown_reference', $this->json()['errors'][0]['code']);
+
+        // BK-50 S-33: the shipped line repeated is the request's SECOND, so a 0-based index ("Line 1") and the position
+        // ("Line 2") differ. *Mutation, run:* BK-50 M-10b.
+        $this->credit($i, $return, [[0, '1'], [1, '1'], [1, '1']]);
+        self::assertSame(422, $this->httpStatus());
+        self::assertSame([['pointer' => '/lines/2/fulfilment_line_id', 'code' => 'duplicate_line',
+            'message' => 'Line 2 of this request already credits this shipped line. Put the whole quantity on one line instead.']], $this->json()['errors']);
     }
 
     /**

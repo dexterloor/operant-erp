@@ -85,6 +85,9 @@ final readonly class InvoiceIssuer
 
     public const LAST_NUMBER = 999999;
 
+    /** Defensive: no operation stores a price below zero, so the shipment's data was changed outside the app (M-12; BK-50, `UX` TO CONFIRM). */
+    public const TOTAL_BELOW_ZERO = 'The lines of this shipment price to less than nothing, so no invoice can be issued for it. A price below zero can\'t be entered, so this order\'s data needs checking: ask your workspace administrator to look into it.';
+
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
@@ -194,7 +197,7 @@ final readonly class InvoiceIssuer
         if (bccomp($total, '0', 4) < 0) {
             throw ApiProblem::businessRuleViolated(
                 'invoice.total_is_not_negative',
-                'The lines of this shipment price to less than nothing, so no invoice can be issued for it. Correct the order\'s unit prices first.',
+                self::TOTAL_BELOW_ZERO,
             );
         }
         if (bccomp($total, self::TOTAL_CEILING, 4) >= 0) {

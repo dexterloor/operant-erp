@@ -490,7 +490,7 @@ final class WarehouseDeleteTest extends PurchaseOrderTestCase
             ['fulfilment_line_id' => $line['id'], 'quantity' => '1', 'storage_location_id' => $line['bin']],
         ]], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
         $drive();
-        self::assertSame('The warehouse these goods were shipped from is archived, so this return can\'t be recorded until the warehouse is restored.',
+        self::assertSame('This order\'s warehouse is archived, so this return can\'t be recorded until the warehouse is restored.',
             $this->json()['detail'] ?? null, (string) $this->client()->getResponse()->getContent());
         $this->assertRefusedThenAllowedOnceRestored($warehouse, $drive, 409, 'warehouse.is_live', 201);
     }

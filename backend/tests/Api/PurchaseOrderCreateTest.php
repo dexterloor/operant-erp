@@ -700,7 +700,7 @@ final class PurchaseOrderCreateTest extends PurchaseOrderTestCase
         // new order, so the second entry is line 2 — well defined, and the
         // user's terms rather than a 0-based pointer. Pinned exactly.
         self::assertSame(
-            'This order\'s supplier has no catalogue entry for the item on line 2, so the line has no lead time to record.',
+            'This order\'s supplier doesn\'t list the item on line 2 in its catalogue, so it can\'t go on this order. It can be added once the item is in the supplier\'s catalogue.',
             (string) $this->json()['detail'],
             'The refusal did not name the line by the number it would carry (V2-C-19).',
         );
@@ -1579,6 +1579,9 @@ final class PurchaseOrderCreateTest extends PurchaseOrderTestCase
      * the create side**, so the create's half of the rule had been unpinned since
      * it shipped. *Mutation, run:* that predicate removed (1 occurrence); red on
      * both cases here and both in `PurchaseOrderWriteTest::anEditMayNotPointADraftAtAnArchivedParent`.
+     *
+     * Each field says its own sentence, held as a literal (BK-34): a constant pin cannot show that the two were not
+     * swapped. *Mutation, run:* BK-50 M-20b.
      */
     #[Test]
     #[DataProvider('archivableParents')]
@@ -1592,7 +1595,9 @@ final class PurchaseOrderCreateTest extends PurchaseOrderTestCase
         $this->create('warehouse' === $table ? $this->body(warehouse: $archived) : $this->body(supplier: $archived));
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame(['/'.$table.'_id' => 'unknown_reference'], array_column($this->json()['errors'], 'code', 'pointer'));
+        self::assertSame([['pointer' => '/'.$table.'_id', 'code' => 'unknown_reference', 'message' => 'warehouse' === $table
+            ? 'This warehouse is archived or isn\'t in this workspace, so it can\'t be chosen.'
+            : 'This supplier is archived or isn\'t in this workspace, so it can\'t be chosen.']], $this->json()['errors']);
         self::assertSame([], $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT id FROM purchase_order'));
     }
 

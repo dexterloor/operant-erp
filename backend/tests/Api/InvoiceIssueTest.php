@@ -357,6 +357,8 @@ final class InvoiceIssueTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('invoice.total_is_not_negative', $this->json()['rule']);
+        self::assertSame('The lines of this shipment price to less than nothing, so no invoice can be issued for it. A price below zero can\'t be '
+            .'entered, so this order\'s data needs checking: ask your workspace administrator to look into it.', $this->json()['detail']);
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM invoice'));
     }
 

@@ -26,9 +26,10 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
 {
     use OperationSuccessRecipes;
 
-    private const PO_QUANTITY = 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.';
+    /** `FieldShape`'s two sentences, copied as literals: the order cases must be red if the shared home changes by accident. */
+    private const QUANTITY = 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.';
 
-    private const PO_MONEY = 'This field must be a non-negative decimal string with at most 15 integer digits and 4 fractional digits.';
+    private const MONEY = 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.';
 
     /** E-1: a unit cost alone on a purchase-order line edit was stored; it is refused, and the line and total are unchanged. */
     #[Test]
@@ -37,7 +38,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         $d = $this->prepare('UpdatePurchaseOrderLine');
         $before = $this->purchaseLine($d['line']);
         $this->send('PATCH', '/purchase-orders/'.$d['order'].'/lines/'.$d['line'], ['unit_cost' => "12.5\n"]);
-        $this->assertRefused('/unit_cost', 'not_a_decimal', self::PO_MONEY);
+        $this->assertRefused('/unit_cost', 'not_a_decimal', self::MONEY);
         self::assertSame($before, $this->purchaseLine($d['line']), 'The refused edit changed the line or the order total.');
     }
 
@@ -47,8 +48,8 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
     {
         $d = $this->prepare('UpdatePurchaseOrderLine');
         $before = $this->purchaseLine($d['line']);
-        foreach ([[['quantity' => '2', 'unit_cost' => "12.5\n"], '/unit_cost', 'not_a_decimal', self::PO_MONEY],
-            [['quantity' => "2\n"], '/quantity', 'not_a_positive_decimal', self::PO_QUANTITY]] as [$body, $pointer, $code, $message]) {
+        foreach ([[['quantity' => '2', 'unit_cost' => "12.5\n"], '/unit_cost', 'not_a_decimal', self::MONEY],
+            [['quantity' => "2\n"], '/quantity', 'not_a_positive_decimal', self::QUANTITY]] as [$body, $pointer, $code, $message]) {
             $this->send('PATCH', '/purchase-orders/'.$d['order'].'/lines/'.$d['line'], $body);
             $this->assertRefused($pointer, $code, $message);
             self::assertSame($before, $this->purchaseLine($d['line']));
@@ -60,7 +61,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
     public function aNestedPurchaseOrderLineValueIsRefusedAndNoOrderIsWritten(): void
     {
         $c = $this->prepare('CreatePurchaseOrder');
-        foreach ([['quantity', "2\n", 'not_a_positive_decimal', self::PO_QUANTITY], ['unit_cost', "12.5\n", 'not_a_decimal', self::PO_MONEY]] as [$field, $value, $code, $message]) {
+        foreach ([['quantity', "2\n", 'not_a_positive_decimal', self::QUANTITY], ['unit_cost', "12.5\n", 'not_a_decimal', self::MONEY]] as [$field, $value, $code, $message]) {
             $line = ['inventory_item_id' => $c['item'], 'quantity' => '1', 'unit_cost' => '1', $field => $value];
             $orders = $this->rowsIn('purchase_order');
             $this->send('POST', '/purchase-orders', ['supplier_id' => $c['supplier'], 'warehouse_id' => $c['warehouse'], 'currency_code' => 'EUR', 'lines' => [$line]], $this->key());
@@ -76,7 +77,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         [$order, $line] = $this->raiseSalesOrder($this->prepare('UpdateSalesOrderLine'));
         $before = $this->salesLine($line);
         $this->send('PATCH', $order.'/lines/'.$line, ['unit_price' => "12.5\n"]);
-        $this->assertRefused('/unit_price', 'not_a_decimal', self::PO_MONEY);
+        $this->assertRefused('/unit_price', 'not_a_decimal', self::MONEY);
         self::assertSame($before, $this->salesLine($line));
     }
 
@@ -88,7 +89,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         [$order] = $this->raiseSalesOrder($c);
         $lines = $this->rowsIn('sales_order_line');
         $this->send('POST', $order.'/lines', ['inventory_item_id' => $c['second_item'], 'quantity' => "2\n", 'unit_price' => '3'], $this->key());
-        $this->assertRefused('/quantity', 'not_a_positive_decimal', self::PO_QUANTITY);
+        $this->assertRefused('/quantity', 'not_a_positive_decimal', self::QUANTITY);
         self::assertSame($lines, $this->rowsIn('sales_order_line'));
     }
 
@@ -164,7 +165,7 @@ final class TrailingLineBreakTest extends PurchaseOrderTestCase
         self::assertSame(200, $this->httpStatus());
         foreach (["12.5\r\n", "12.5\n\n"] as $value) {
             $this->send('PATCH', '/purchase-orders/'.$d['order'].'/lines/'.$d['line'], ['unit_cost' => $value]);
-            $this->assertRefused('/unit_cost', 'not_a_decimal', self::PO_MONEY);
+            $this->assertRefused('/unit_cost', 'not_a_decimal', self::MONEY);
         }
     }
 

@@ -292,6 +292,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         self::assertSame('purchase_order.status_transition_is_legal', $this->json()['rule'],
             'The refusal is not the entity guard\'s. A second guard in the approval path would answer with '
             .'a different rule code and §8.2 requires the guard to sit on the entity.');
+        self::assertSame('This purchase order has already been approved.', $this->json()['detail']);
     }
 
     /** ST-9 / §5.2a: *"a PATCH, DELETE or transition on a soft-deleted row succeeds"* is a stated failure. */
@@ -306,7 +307,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
 
         self::assertSame(409, $this->httpStatus());
         self::assertSame('purchase_order.is_archived', $this->json()['rule']);
-        self::assertSame('This purchase order is archived, so it can\'t be placed.', $this->json()['detail']);
+        self::assertSame('This purchase order is archived, so it can\'t be approved.', $this->json()['detail']);
     }
 
     /**
@@ -441,7 +442,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         self::assertSame('purchase_order.warehouse_is_live', $this->json()['rule']);
         // Pinned literally since warehouse/location delete-restore C1 (the archive-rules tripwire's "pin it literally"):
         // "restored" became true with `RestoreWarehouse`; the twin of `supplier_is_live`'s sentence (UX U-2, roles-RED L-5).
-        self::assertSame('This order\'s warehouse has been archived, so the order can\'t be placed. It can be placed once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted.', $this->json()['detail']);
+        self::assertSame('This order\'s warehouse has been archived, so the order can\'t be approved. It can be approved once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted.', $this->json()['detail']);
 
         $this->assertStillAnUnplacedDraft($draft['order']);
     }
@@ -475,7 +476,7 @@ final class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
         self::assertSame('purchase_order.supplier_is_live', $this->json()['rule']);
-        self::assertSame('This order\'s supplier has been archived, so the order can\'t be placed. It can be placed once the supplier is restored, or the order can be deleted.', $this->json()['detail']);
+        self::assertSame('This order\'s supplier has been archived, so the order can\'t be approved. It can be approved once the supplier is restored, or the order can be deleted.', $this->json()['detail']);
 
         $this->assertStillAnUnplacedDraft($draft['order']);
     }

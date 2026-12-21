@@ -14,6 +14,7 @@ use App\Platform\Security\Identity;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\FieldShape;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -616,8 +617,7 @@ final readonly class AdjustmentDecisionWriter
                 if (null === $quantity) {
                     $errors[] = ['pointer' => '/quantity', 'code' => 'required', 'message' => 'This field is required when kind is same.'];
                 } elseif (!\is_string($quantity) || 1 !== preg_match(self::QUANTITY, $quantity) || 1 !== bccomp($quantity, '0', 6)) {
-                    $errors[] = ['pointer' => '/quantity', 'code' => 'not_a_positive_decimal',
-                        'message' => 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.'];
+                    $errors[] = ['pointer' => '/quantity', 'code' => 'not_a_positive_decimal', 'message' => FieldShape::QUANTITY_SENTENCE];
                 } else {
                     $out['quantity'] = bcadd($quantity, '0', 6);
                 }

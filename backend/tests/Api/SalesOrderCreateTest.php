@@ -368,8 +368,43 @@ final class SalesOrderCreateTest extends PurchaseOrderTestCase
             self::assertSame(ProblemType::ValidationFailed->uri(), $this->json()['type'], $why);
             self::assertSame(
                 [['pointer' => '/ship_to_address_id', 'code' => 'unknown_reference',
-                    'message' => 'No shipping address of this customer has this id.']],
+                    'message' => 'This address isn\'t one of this customer\'s shipping addresses, so the order can\'t use it.']],
                 $this->json()['errors'], $why.' produced a different refusal, which makes this endpoint an oracle.');
+        }
+
+        self::assertSame([], $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT id FROM sales_order'));
+    }
+
+    /**
+     * An archived customer, warehouse or item is refused at its own field, and each field says its own sentence (BK-50).
+     * The sentences are literals here because a constant pin cannot show that the two parents' sentences were not swapped.
+     *
+     * *Mutation, run:* BK-50 M-16 (`docs/session13/bk50-build-progress.md`).
+     */
+    #[Test]
+    public function anArchivedCustomerWarehouseOrItemIsRefusedAtItsOwnField(): void
+    {
+        $c = $this->workspace();
+        $customer = $this->seedCustomer(self::TENANT_A, 'Archived Co');
+        $address = $this->seedCustomerAddress(self::TENANT_A, $customer);
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH archived');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-SO-ARCHIVED');
+        foreach (['customer' => $customer, 'warehouse' => $warehouse, 'inventory_item' => $item] as $table => $id) {
+            $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE '.$table.' SET deleted_at = now() WHERE id = ?::uuid', [$id]);
+        }
+
+        foreach ([
+            '/customer_id' => [['customer' => $customer, 'address' => $address] + $c, null,
+                'This customer is archived or isn\'t in this workspace, so it can\'t be chosen.'],
+            '/warehouse_id' => [['warehouse' => $warehouse] + $c, null,
+                'This warehouse is archived or isn\'t in this workspace, so it can\'t be chosen.'],
+            '/lines/0/inventory_item_id' => [$c, [['inventory_item_id' => $item, 'quantity' => '1', 'unit_price' => '1']],
+                'This item is archived or isn\'t in this workspace, so it can\'t go on a sales order.'],
+        ] as $pointer => [$choices, $lines, $sentence]) {
+            $this->send('POST', '/sales-orders', $this->body($choices, $lines), [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+
+            self::assertSame(422, $this->httpStatus(), $pointer.': '.(string) $this->client()->getResponse()->getContent());
+            self::assertSame([['pointer' => $pointer, 'code' => 'unknown_reference', 'message' => $sentence]], $this->json()['errors']);
         }
 
         self::assertSame([], $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT id FROM sales_order'));

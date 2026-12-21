@@ -46,10 +46,10 @@ final class StockReceiptRefused extends \DomainException
      * QR-5 decides it by provenance: *could this string have come from the request
      * body unaltered?* Here it always could. `StockReceipt` calls this only when
      * the value **failed** its `numeric(19,6)` check, and the one production
-     * construction of a `StockReceipt` — `GoodsReceiptWriter::create()` — applies
-     * that same regex and the same positivity test to the request body first
-     * (`GoodsReceiptWriter:539`) and only then normalises with `bcadd(…, 6)`
-     * (`:558`). **So no value that reached `:558` can arrive here**, and everything
+     * construction of a `StockReceipt` — in `GoodsReceiptWriter::createInside()` —
+     * is given lines that `GoodsReceiptWriter::lines()` put through that same regex
+     * and the same positivity test first, and only then normalised with
+     * `bcadd(…, 6)`. **So no value `lines()` returned can arrive here**, and everything
      * that does arrive is a raw string from a caller off the HTTP path. Rendering
      * it would be unsound as well as wrong: `"five"`, `"5\n"` and `"1.0000001"`
      * are not decimals for QR-2 to trim, and `"0.000000"` — which *is* one — would

@@ -51,6 +51,12 @@ final class IllegalTransition extends \DomainException
      */
     public const RULE = 'status_transition_is_legal';
 
+    /**
+     * What a caller is told when the entity has no sentence for the status it is in (BK-50): true of any record, and it
+     * names no table and no stored status. `TransitionGuardTest` registers every guarded cell that answers it.
+     */
+    public const FALLBACK = 'This can\'t be done because of this record\'s current status.';
+
     /** @param list<string> $legalFrom the source statuses the matrix allows, empty when the refusal is not a source-state one */
     private function __construct(
         private readonly string $entity,
@@ -98,10 +104,14 @@ final class IllegalTransition extends \DomainException
      * The source-state refusal: `docs/API.md` §8.3's matrix does not list
      * `$from` as a legal source for `$method`.
      *
+     * `$clientMessage` is the entity's own sentence for this method and status (BK-50), kept on the entity beside the
+     * `unmetPrecondition()` ones. Without one the caller gets {@see self::FALLBACK}.
+     *
      * @param class-string           $entity
      * @param non-empty-list<string> $legalFrom
+     * @param string|null            $clientMessage names no class, method, table or stored status — it reaches the wire
      */
-    public static function of(string $entity, string $method, string $from, array $legalFrom): self
+    public static function of(string $entity, string $method, string $from, array $legalFrom, ?string $clientMessage = null): self
     {
         $table = self::tableOf($entity);
 
@@ -119,12 +129,7 @@ final class IllegalTransition extends \DomainException
                 $table,
                 self::quoted([$from]),
             ),
-            \sprintf(
-                'This %s is %s, and that change is legal only from %s.',
-                $table,
-                self::quoted([$from]),
-                self::quoted($legalFrom),
-            ),
+            $clientMessage ?? self::FALLBACK,
         );
     }
 
@@ -157,9 +162,10 @@ final class IllegalTransition extends \DomainException
      * names the PHP class and method, which is what a log or a stack trace wants
      * and is exactly what a wire contract must not carry: it would make renaming
      * `place()` a breaking API change, and `because()`'s reasons cite internal
-     * documents — `Tenant`'s names ADR-006 §2.1 by section. This one names the
-     * table and the statuses, which are already in the `rule` code and in the
-     * resource the caller addressed, and nothing else.
+     * documents — `Tenant`'s names ADR-006 §2.1 by section. This one is written
+     * for a person: it says what has already happened to the record, not which
+     * table it is in or what its stored status is called (BK-50; until then it
+     * named both). The table is still in the `rule` code.
      */
     public function clientMessage(): string
     {

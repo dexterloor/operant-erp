@@ -64,6 +64,51 @@ class PurchaseOrder
     public const STATUS_RECEIVED = 'received';
     public const STATUS_CANCELLED = 'cancelled';
 
+    // What `place()` answers when the order is not ready (D-C, step 6a, C5 C1; BK-34's wording, `UX` TO CONFIRM). The
+    // person is approving the order, so the sentences say "approved".
+
+    public const NO_LINES = 'This purchase order has no lines, so it can\'t be approved. It can be approved once it has at least one line.';
+
+    public const WAREHOUSE_ARCHIVED = 'This order\'s warehouse has been archived, so the order can\'t be approved. It can be approved once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted.';
+
+    public const SUPPLIER_ARCHIVED = 'This order\'s supplier has been archived, so the order can\'t be approved. It can be approved once the supplier is restored, or the order can be deleted.';
+
+    /**
+     * What a caller is told when `place()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const APPROVE_REFUSALS = [
+        self::STATUS_ORDERED => 'This purchase order has already been approved.',
+        self::STATUS_PARTIALLY_RECEIVED => 'This purchase order has already been approved.',
+        self::STATUS_RECEIVED => 'This purchase order has already been approved.',
+        self::STATUS_CANCELLED => 'This purchase order has been cancelled, so it can\'t be approved.',
+    ];
+
+    /**
+     * What a caller is told when `cancel()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CANCEL_REFUSALS = [
+        self::STATUS_RECEIVED => 'This purchase order has been received in full, so it can\'t be cancelled.',
+        self::STATUS_CANCELLED => 'This purchase order is already cancelled.',
+    ];
+
+    /**
+     * What a caller is told when `recordReceipt()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const RECEIVE_REFUSALS = [
+        self::STATUS_DRAFT => 'This purchase order hasn\'t been approved, so nothing can be received against it yet.',
+        self::STATUS_RECEIVED => 'Everything on this purchase order has been received.',
+        self::STATUS_CANCELLED => 'This purchase order has been cancelled, so nothing can be received against it.',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;
@@ -293,7 +338,7 @@ class PurchaseOrder
      * refreshing this order, so the association is the one read here that could
      * be stale. It runs third — after the status guard, which must still answer a
      * replay, and after the line guard, so every response 6a shipped is
-     * unchanged and an empty draft is told to add a line whatever its site.
+     * unchanged and an empty draft is told it has no lines whatever its site.
      *
      * **C5 C1 (owner Q-S2, 2026-10-12; `API.md` §8.1 step 6b): an order is not
      * placed with a supplier that has been archived.** `$supplierIsLive` is
@@ -310,7 +355,7 @@ class PurchaseOrder
      */
     public function place(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $warehouseIsLive, bool $supplierIsLive, ?\DateTimeImmutable $expectedAt = null): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::APPROVE_REFUSALS);
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(
@@ -318,7 +363,7 @@ class PurchaseOrder
                 __FUNCTION__,
                 $this->status,
                 'has_a_live_line',
-                'This purchase order has no lines. Add at least one line before ordering it.',
+                self::NO_LINES,
             );
         }
 
@@ -328,7 +373,7 @@ class PurchaseOrder
                 __FUNCTION__,
                 $this->status,
                 'warehouse_is_live',
-                'This order\'s warehouse has been archived, so the order can\'t be placed. It can be placed once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted.',
+                self::WAREHOUSE_ARCHIVED,
             );
         }
 
@@ -338,7 +383,7 @@ class PurchaseOrder
                 __FUNCTION__,
                 $this->status,
                 'supplier_is_live',
-                'This order\'s supplier has been archived, so the order can\'t be placed. It can be placed once the supplier is restored, or the order can be deleted.',
+                self::SUPPLIER_ARCHIVED,
             );
         }
 
@@ -384,7 +429,7 @@ class PurchaseOrder
             self::STATUS_DRAFT,
             self::STATUS_ORDERED,
             self::STATUS_PARTIALLY_RECEIVED,
-        ]);
+        ], self::CANCEL_REFUSALS);
 
         $this->status = self::STATUS_CANCELLED;
         $this->updatedAt = new \DateTimeImmutable();
@@ -412,7 +457,7 @@ class PurchaseOrder
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [
             self::STATUS_ORDERED,
             self::STATUS_PARTIALLY_RECEIVED,
-        ]);
+        ], self::RECEIVE_REFUSALS);
 
         $this->status = $allLinesReceived ? self::STATUS_RECEIVED : self::STATUS_PARTIALLY_RECEIVED;
         $this->updatedAt = new \DateTimeImmutable();

@@ -84,10 +84,9 @@ final class SalesOrderWriteTest extends PurchaseOrderTestCase
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('urn:erp:problem:validation-failed', $this->json()['type']);
-        self::assertSame([['pointer' => '/ship_to_address_id', 'code' => 'required']], array_map(
-            static fn (array $error): array => ['pointer' => $error['pointer'], 'code' => $error['code']],
-            $this->json()['errors'],
-        ));
+        self::assertSame([['pointer' => '/ship_to_address_id', 'code' => 'required',
+            'message' => 'Changing the customer needs a new shipping address too. Choose one of the new customer\'s shipping addresses.']],
+            $this->json()['errors']);
         self::assertSame($before, $this->shipTo($c['order']));
         self::assertSame($c['customer'], $this->customerOf($c['order']), 'The refused request moved the customer anyway.');
     }
@@ -142,6 +141,9 @@ final class SalesOrderWriteTest extends PurchaseOrderTestCase
      * no `currency_code` field and never writes the column, so the order stays in EUR after moving to a GBP customer, and
      * nothing on the order read says they differ. When G-107's closing work lands (refuse a currency-changing move, or
      * serve the customer's currency on the read), this test is the one that must change, deliberately.
+     *
+     * **Mutation, run:** `SalesOrderWriter::update()` also writing the new customer's currency → red here (BK-50 M-27,
+     * `docs/session13/bk50-build-progress.md`).
      */
     #[Test]
     public function aDraftMovedToACustomerWithAnotherCurrencyKeepsItsCurrency(): void
@@ -254,10 +256,8 @@ final class SalesOrderWriteTest extends PurchaseOrderTestCase
         $this->send('PATCH', '/sales-orders/'.$c['order'], ['warehouse_id' => Uuid::v4()->toRfc4122()]);
 
         self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame([['pointer' => '/warehouse_id', 'code' => 'unknown_reference']], array_map(
-            static fn (array $error): array => ['pointer' => $error['pointer'], 'code' => $error['code']],
-            $this->json()['errors'],
-        ));
+        self::assertSame([['pointer' => '/warehouse_id', 'code' => 'unknown_reference',
+            'message' => 'This warehouse is archived or isn\'t in this workspace, so it can\'t be chosen.']], $this->json()['errors']);
     }
 
     /**

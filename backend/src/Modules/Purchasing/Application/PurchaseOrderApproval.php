@@ -135,6 +135,9 @@ use Symfony\Component\Uid\Uuid;
  */
 final readonly class PurchaseOrderApproval
 {
+    /** Approval's own sentence for an archived order (BK-34, `UX` TO CONFIRM); the edit paths keep "can't be changed". */
+    public const ARCHIVED = 'This purchase order is archived, so it can\'t be approved.';
+
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
@@ -214,7 +217,7 @@ final readonly class PurchaseOrderApproval
                 if (null !== $row['deleted_at']) {
                     throw ApiProblem::businessRuleViolated(
                         'purchase_order.is_archived',
-                        'This purchase order is archived, so it can\'t be placed.',
+                        self::ARCHIVED,
                     );
                 }
 

@@ -24,17 +24,21 @@ use PHPUnit\Framework\TestCase;
  * **Domain, derived from `src/`, not listed:** every `catch (X $e)` outside `src/Modules/Inventory/` where `X` is a class
  * of `App\Modules\Inventory\Application\Contract` whose short name ends in `Refused`. The derived set of (catching class,
  * X) must equal {@see self::PAIRS}; a new caller fails here with its file and line until it is added with a `translated()`
- * of its own. Each such catch body must be exactly `throw self::translated(…);`, with no `getMessage`.
+ * of its own. Each pair must have exactly one catch, and its body must be exactly `throw self::translated(…);`, with no
+ * `getMessage`. A grouped or comma-separated import that names Inventory fails, because this reader would not follow it.
+ * **A catch of a parent class (`\DomainException`, `\Throwable`) is not seen.**
  *
  * **Cases, derived by reflection:** every public static factory of each exception class, with arguments built from its
  * parameters (a `bool` gives one case per value). Each case runs the writer's private `translated()`. The result is
- * either an {@see ApiProblem} whose every sentence carries no UUID and no "Line 0:"-shaped index (case-sensitive: "Order
- * line 3:" is V2-C-19's sanctioned form), or the same exception instance, and then only for a rule listed in
+ * either an {@see ApiProblem} whose every sentence carries no UUID, no "Line 0:"-shaped index (case-sensitive: "Order
+ * line 3:" is V2-C-19's sanctioned form) and none of Inventory's own message, and whose field errors point at the line
+ * the refusal named, or the same exception instance, and then only for a rule listed in
  * {@see self::UNREACHABLE} with its reason. **A rule Inventory adds later fails here until it is classified.**
  *
  * **Anti-vacuity** lives in its own method, not in the provider rows ({@see self::theCasesCoverEveryClassAndEveryUnreachableRule()}).
  *
- * *Mutation, run:* BK-61 M1, M3, M4, M7, M8, M11, M12, M13, M14, M15 (`docs/session13/bk61-build-progress.md`).
+ * *Mutation, run:* BK-61 M1, M3, M4, M7, M8, M11, M12, M13, M14, M15 (`docs/session13/bk61-build-progress.md`); BK-50
+ * M-24, M-25, M-26 (`docs/session13/bk50-build-progress.md`).
  */
 final class StockRefusalTranslationTest extends TestCase
 {
@@ -94,9 +98,12 @@ final class StockRefusalTranslationTest extends TestCase
             $sentences = array_values(array_filter([$result->getDetail(), $result->getRuleMessage()], static fn (?string $s): bool => null !== $s));
             foreach ($result->getErrors() ?? [] as $error) {
                 $sentences[] = (string) $error['message'];
+                // The factories are given line index 1, so a pointer built from a constant or an off-by-one shows here.
+                self::assertStringStartsWith('/lines/1/', (string) $error['pointer'], $where.' points at the wrong line.');
             }
             self::assertNotSame([], $sentences, $where.' answered a problem with no sentence at all.');
             foreach ($sentences as $sentence) {
+                self::assertStringNotContainsString($e->getMessage(), $sentence, $where.' passes Inventory\'s own message on.');
                 self::assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-/i', $sentence, $where.' answers with an id: "'.$sentence.'"');
                 self::assertDoesNotMatchRegularExpression('/\bLines? \d[\d, ]*:/', $sentence, $where.' answers with a request line index: "'.$sentence.'"');
             }
@@ -159,9 +166,11 @@ final class StockRefusalTranslationTest extends TestCase
         sort($expected);
         sort($derived);
         self::assertSame($expected, $derived, "The catches of an Inventory stock refusal outside Inventory are not PAIRS:\n"
-            .implode("\n", array_map(static fn (string $k, array $v): string => $k.' at '.$v['at'], array_keys($found), $found)));
+            .implode("\n", array_map(static fn (string $k, array $v): string => $k.' at '.implode(', ', array_column($v, 'at')), array_keys($found), $found)));
 
-        foreach ($found as $pair => $catch) {
+        foreach ($found as $pair => $catches) {
+            self::assertCount(1, $catches, $pair.' more than once, at '.implode(', ', array_column($catches, 'at')).'.');
+            $catch = $catches[0];
             self::assertSame(1, preg_match('/^throw\s*self::translated\([^;]*\);$/s', $catch['body']),
                 $pair.' at '.$catch['at'].': the catch body must be exactly `throw self::translated(…);`, got: '.$catch['body']);
             self::assertStringNotContainsString('getMessage', $catch['body'], $pair.' at '.$catch['at'].' reads the refusal\'s message.');
@@ -171,7 +180,7 @@ final class StockRefusalTranslationTest extends TestCase
     /**
      * Every `catch (X $e)` under `$src`, outside Inventory, where X resolves to an Inventory contract `…Refused` class.
      *
-     * @return array<string, array{at: string, body: string}> "<class> catches <X>" => where, and the body's code
+     * @return array<string, list<array{at: string, body: string}>> "<class> catches <X>" => each catch: where, and the body's code
      */
     private static function catches(string $src): array
     {
@@ -196,6 +205,12 @@ final class StockRefusalTranslationTest extends TestCase
                     $namespace = $next[1];
                 } elseif (\T_USE === $t[0] && null === $class && \is_array($next)
                     && \in_array($next[0], [\T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED, \T_STRING], true)) {
+                    $statement = '';
+                    for ($j = $i + 1; $j < $n && ';' !== $tokens[$j]; ++$j) {
+                        $statement .= \is_array($tokens[$j]) ? $tokens[$j][1] : $tokens[$j];
+                    }
+                    self::assertFalse(str_contains($statement, 'Inventory') && false !== strpbrk($statement, '{,'),
+                        $path.':'.$t[2].' imports from Inventory in a group or a list, which this scan does not follow. Import one class per `use`.');
                     $fqcn = ltrim($next[1], '\\');
                     $alias = self::short($fqcn);
                     if (\is_array($tokens[$i + 2] ?? null) && \T_AS === $tokens[$i + 2][0]) {
@@ -210,7 +225,7 @@ final class StockRefusalTranslationTest extends TestCase
                     foreach ($types as $type) {
                         $resolved = self::resolve($type, $uses, $namespace);
                         if (str_starts_with($resolved, 'App\\Modules\\Inventory\\Application\\Contract\\') && str_ends_with($resolved, 'Refused')) {
-                            $found[$class.' catches '.$resolved] = [
+                            $found[$class.' catches '.$resolved][] = [
                                 'at' => substr($path, (int) strpos($path, '/src/') + 1).':'.$t[2],
                                 'body' => $body,
                             ];

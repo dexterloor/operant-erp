@@ -12,12 +12,11 @@ use App\Platform\Http\Problem\ApiProblem;
  * **A proposal that is no longer pending, told in the proposal flow's own words** (`UX` flag F-1, ruled 2026-10-05,
  * `docs/session13/roles-s3-ux-copy.md` §4.3; roles slice 3 C2 for Confirm, C3 for Reject and Withdraw).
  *
- * **Why a handler rewrites a house sentence, and only this one.** The shipped translation of `IllegalTransition`
- * (`FrameworkProblemTranslator`) puts the table and the stored status in `detail` **on purpose**, and that house choice
- * stands (`DomainRefusalTest::theRefusalBodyNamesNoInternalIdentifier`). The ground here is **vocabulary only**: the
- * generic sentence would print `"cancelled"`, and this resource's copy says "withdrawn" — never "cancel", which a reader
- * takes to mean undoing a grant (`UX` §1's word table). It is the first handler-level override of a house-wide choice;
- * no later module may cite it as a sign that table names left the wire.
+ * **Why a handler rewrites this one.** It was written while the shared sentence still printed the table and the stored
+ * status, which would have said `"cancelled"` where this resource's copy says "withdrawn" — never "cancel", which a reader
+ * takes to mean undoing a grant (`UX` §1's word table). BK-50 replaced that house choice: an entity now passes its own
+ * sentence to its status guard, and `SalesOrder`, `PurchaseOrder` and `Invoice` do. This class stays as it shipped;
+ * without it a closed proposal would be told only `IllegalTransition::FALLBACK`.
  *
  * **The mechanism, as ruled:** a handler catches `IllegalTransition` around its ONE entity call and hands it here. Only a
  * refusal whose entity is `RoleGrantProposal` and whose rule ends `.status_transition_is_legal` is rewritten — same rule

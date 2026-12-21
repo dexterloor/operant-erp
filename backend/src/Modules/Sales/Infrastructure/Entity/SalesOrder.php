@@ -77,6 +77,45 @@ class SalesOrder
     public const STATUS_FULFILLED = 'fulfilled';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /** What `confirm()` answers for an order with no live line (D-C; BK-50, `UX` TO CONFIRM). */
+    public const NO_LINES = 'This sales order has no lines, so it can\'t be confirmed. It can be confirmed once it has at least one line.';
+
+    /**
+     * What a caller is told when `confirm()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CONFIRM_REFUSALS = [
+        self::STATUS_CONFIRMED => 'This sales order has already been confirmed.',
+        self::STATUS_PARTIALLY_FULFILLED => 'This sales order has already been confirmed.',
+        self::STATUS_FULFILLED => 'This sales order has already been confirmed.',
+        self::STATUS_CANCELLED => 'This sales order has been cancelled, so it can\'t be confirmed.',
+    ];
+
+    /**
+     * What a caller is told when `cancel()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const CANCEL_REFUSALS = [
+        self::STATUS_FULFILLED => 'This sales order has been shipped in full, so it can\'t be cancelled.',
+        self::STATUS_CANCELLED => 'This sales order is already cancelled.',
+    ];
+
+    /**
+     * What a caller is told when `recordFulfilment()` is refused, by the status the record is in (BK-50). Each one is pinned by
+     * `DomainRefusalTest::everyStatusRefusalSaysWhatThePersonNeeds`.
+     *
+     * @var array<string, string>
+     */
+    private const SHIP_REFUSALS = [
+        self::STATUS_DRAFT => 'This sales order hasn\'t been confirmed, so nothing can be shipped against it yet.',
+        self::STATUS_FULFILLED => 'Everything on this sales order has already been shipped.',
+        self::STATUS_CANCELLED => 'This sales order has been cancelled, so nothing can be shipped against it.',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;
@@ -313,8 +352,8 @@ class SalesOrder
      * no default, for `$liveLineCount`'s reason, and trusted as stated — the
      * caller reads it inside its transaction by statement, never through
      * `$this->customer` (`SoftDeleteFilter` would hide an archived customer).
-     * It runs **after** the line guard, so an empty draft is still told to add a
-     * line and no response the line guard shipped changes. It is the backstop,
+     * It runs **after** the line guard, so an empty draft is still told it has
+     * no lines and no response the line guard shipped changes. It is the backstop,
      * not the control: `CreateSalesOrder`/`UpdateSalesOrder` read the customer
      * `FOR KEY SHARE`, and `DeleteCustomer` (C5 C4b) refuses a customer with an
      * open order (a draft is open), so this fires only on an order reached by
@@ -322,7 +361,7 @@ class SalesOrder
      */
     public function confirm(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $customerIsLive): void
     {
-        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT]);
+        $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::CONFIRM_REFUSALS);
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(
@@ -330,7 +369,7 @@ class SalesOrder
                 __FUNCTION__,
                 $this->status,
                 'has_a_live_line',
-                'This sales order has no lines. Add at least one line before confirming it.',
+                self::NO_LINES,
             );
         }
 
@@ -423,7 +462,7 @@ class SalesOrder
             self::STATUS_DRAFT,
             self::STATUS_CONFIRMED,
             self::STATUS_PARTIALLY_FULFILLED,
-        ]);
+        ], self::CANCEL_REFUSALS);
 
         $this->status = self::STATUS_CANCELLED;
         $this->updatedAt = new \DateTimeImmutable();
@@ -450,7 +489,7 @@ class SalesOrder
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [
             self::STATUS_CONFIRMED,
             self::STATUS_PARTIALLY_FULFILLED,
-        ]);
+        ], self::SHIP_REFUSALS);
 
         $this->status = $allLinesFulfilled ? self::STATUS_FULFILLED : self::STATUS_PARTIALLY_FULFILLED;
         $this->updatedAt = new \DateTimeImmutable();

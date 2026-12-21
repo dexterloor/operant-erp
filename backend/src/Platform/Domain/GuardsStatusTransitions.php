@@ -30,11 +30,13 @@ trait GuardsStatusTransitions
      * method that refused rather than a string that can drift away from it.
      *
      * @param non-empty-list<string> $legalFrom `STATUS_*` constants of the using class — never literals
+     * @param array<string, string>  $sentences what to tell the caller, by the status the record is in (BK-50); a status
+     *                                          with none is told {@see IllegalTransition::FALLBACK}
      */
-    private function refuseUnlessStatusIsOneOf(string $method, array $legalFrom): void
+    private function refuseUnlessStatusIsOneOf(string $method, array $legalFrom, array $sentences = []): void
     {
         if (!\in_array($this->getStatus(), $legalFrom, true)) {
-            throw IllegalTransition::of(self::class, $method, $this->getStatus(), $legalFrom);
+            throw IllegalTransition::of(self::class, $method, $this->getStatus(), $legalFrom, $sentences[$this->getStatus()] ?? null);
         }
     }
 }
