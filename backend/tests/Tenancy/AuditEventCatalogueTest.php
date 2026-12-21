@@ -243,9 +243,10 @@ final class AuditEventCatalogueTest extends TenancyTestCase
         // BUSINESS under PC-11 (4a), subject the item, `{"fields", "from", "to"}`, no IP. About the item row's own state;
         // its subject is `inventory_item`, so (4c) does not reach it.
         'inventory_item.updated',
-        // Edited by hand 2026-10-22 (G7b `UpdateSettings`, owner ruling RO-S1; design R1.2 M-5; `SEC` TO CONFIRM): BUSINESS
-        // under PC-11 (4a), subject the settings row, `{"fields": ["display_name"], "to": …}`, no IP — the settings row's own
-        // state, `supplier.updated`'s reasoning. Its subject is `tenant_settings`, so (4c) does not reach it.
+        // Edited by hand 2026-10-22 (G7b `UpdateSettings`, owner ruling RO-S1; design R1.2 M-5; BUSINESS confirmed by `SEC`
+        // 2026-12-18): BUSINESS under PC-11 (4a), subject the settings row, `{"fields": ["display_name"], "from": …, "to": …}`
+        // since G-62 closing work 2 (`settings-g62-sec.md` R3-1, reversing M-5), no IP — the settings row's own state,
+        // `supplier.updated`'s reasoning. Its subject is `tenant_settings`, so (4c) does not reach it.
         'tenant_settings.updated',
     ];
 

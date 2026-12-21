@@ -16,7 +16,8 @@ use Symfony\Component\Uid\Uuid;
  * F-M3).
  *
  * The rename lives in `tenant_settings.display_name` and **never reaches `tenant`** (no RLS there); the currency stays
- * read-only; the event is `tenant_settings.updated` `{"fields": ["display_name"], "to": …}` — no `from` (design M-5).
+ * read-only; the event is `tenant_settings.updated` `{"fields": ["display_name"], "from": …, "to": …}`, `from` the name
+ * on the locked row (`RESIDUAL_GAPS.md` G-62 closing work 2; `docs/design/settings-g62-sec.md` R3-1, reversing design M-5).
  *
  * **The races are real second connections** (`support/hold_order_lock.php`, `ItemDeleteTest`'s shape): the holder takes
  * `SettingsWriter::LOCK` itself and renames (uncommitted), the HTTP request is the second connection.
@@ -30,6 +31,7 @@ final class SettingsWriteTest extends ApiTestCase
     {
         $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
         $before = $this->stored(self::TENANT_A);
+        self::assertSame('Tenant A', $before['display_name'], 'Control: the fixture name is the registry\'s.');
 
         $this->send('PATCH', '/settings', ['display_name' => 'Acme Trading']);
 
@@ -52,8 +54,8 @@ final class SettingsWriteTest extends ApiTestCase
             'ip_address' => null,
             'permission_code' => null,
         ], $rows[0]);
-        // F-M3: exactly `{fields, to}` — no `from` key (design M-5).
-        self::assertSame(['fields' => ['display_name'], 'to' => 'Acme Trading'], self::sortedKeys(json_decode($metadata, true, flags: \JSON_THROW_ON_ERROR)));
+        // G-62 closing work 2: exactly `{fields, from, to}`; the first rename records the name it replaced.
+        self::assertSame(['fields' => ['display_name'], 'from' => 'Tenant A', 'to' => 'Acme Trading'], self::sortedKeys(json_decode($metadata, true, flags: \JSON_THROW_ON_ERROR)));
 
         $this->send('GET', '/settings');
         self::assertSame('Acme Trading', $this->json()['display_name'], 'GetSettings does not serve the renamed value.');
@@ -235,9 +237,59 @@ final class SettingsWriteTest extends ApiTestCase
     }
 
     /**
+     * **G-62 closing work 2: each rename records the name it replaced, read from the locked row** (`RESIDUAL_GAPS.md`
+     * G-62 "Verified by"; `docs/design/settings-g62-sec.md` R3-1). A first rename records the fixture's starting name as
+     * `from`; a second records the first's `to`; then a change made by SQL (which writes no row) shows as the next rename's
+     * `from`, so that row's `from` differs from the previous row's `to`. Rows are matched by their `to`, never by position,
+     * so the test does not depend on `occurred_at` order.
+     *
+     * Mutations, each red here: pass the new name as `from` (all three rows); drop `from` (all three); read `from` from the
+     * previous audit row's `to` instead of the locked row (the third row says "Second Name", and the first has none).
+     */
+    #[Test]
+    public function eachRenameRecordsTheNameItReplacedEvenOneSetOutsideTheApp(): void
+    {
+        $this->actAsOwner(self::TENANT_A);
+        self::assertSame('Tenant A', $this->stored(self::TENANT_A)['display_name'], 'Control: the fixture name is the registry\'s.');
+
+        foreach (['First Name', 'Second Name'] as $name) {
+            $this->send('PATCH', '/settings', ['display_name' => $name]);
+            self::assertSame(200, $this->httpStatus(), $name.': '.$this->responseContent());
+        }
+
+        // Outside the app: the database owner renames the workspace. No audit row is written for it.
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE tenant_settings SET display_name = ? WHERE tenant_id = ?::uuid', ['Set By SQL', self::TENANT_A]);
+        self::assertSame('Set By SQL', $this->stored(self::TENANT_A)['display_name'], 'Control: the change made by SQL did not land.');
+        self::assertCount(2, $this->auditRowsOf(AuditEvent::TENANT_SETTINGS_UPDATED), 'Control: the change made by SQL wrote a row.');
+
+        $this->send('PATCH', '/settings', ['display_name' => 'Third Name']);
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+
+        $rows = $this->auditRowsOf(AuditEvent::TENANT_SETTINGS_UPDATED);
+        self::assertCount(3, $rows, 'Three renames through the app did not write exactly three rows.');
+        $byTo = [];
+        foreach ($rows as $row) {
+            $metadata = self::sortedKeys(json_decode($row['metadata'], true, flags: \JSON_THROW_ON_ERROR));
+            $byTo[(string) ($metadata['to'] ?? '')] = $metadata;
+        }
+        ksort($byTo);
+
+        self::assertSame([
+            'First Name' => ['fields' => ['display_name'], 'from' => 'Tenant A', 'to' => 'First Name'],
+            'Second Name' => ['fields' => ['display_name'], 'from' => 'First Name', 'to' => 'Second Name'],
+            'Third Name' => ['fields' => ['display_name'], 'from' => 'Set By SQL', 'to' => 'Third Name'],
+        ], $byTo, 'A rename did not record the name on the locked row as `from`.');
+        self::assertNotSame($byTo['Second Name']['to'], $byTo['Third Name']['from'], 'The change made by SQL is not visible in the trail.');
+    }
+
+    /**
      * **F-M3: concurrent renames serialise.** A rename in flight (the holder: the lock, the UPDATE, its own audit row,
      * uncommitted) ∥ a second rename: the second waits on the settings row lock, then writes. Two rows, in commit order, and
-     * the later row's `to` is the value stored. Mutation: drop `to` from the metadata → red here.
+     * the later row's `to` is the value stored. Mutation: drop `to` from the metadata → red here. **G-62 closing work 2:**
+     * the later row's `from` is the name the first rename committed, which the second can only see by reading it under the
+     * lock. Mutation: read `from` before the lock → it says "Tenant A" → red here. (Taking `from` from the previous audit
+     * row's `to` stays green here, because the holder's row is committed before the second rename reads;
+     * `eachRenameRecordsTheNameItReplacedEvenOneSetOutsideTheApp` catches that.)
      */
     #[Test]
     public function concurrentRenamesSerialise(): void
@@ -245,7 +297,9 @@ final class SettingsWriteTest extends ApiTestCase
         $this->actAsOwner(self::TENANT_A);
         $settings = $this->stored(self::TENANT_A)['id'];
 
-        $holder = $this->raceAgainstAHolder($this->holderRename($settings, 'First Name'), function (): void {
+        self::assertSame('Tenant A', $this->stored(self::TENANT_A)['display_name'], 'Control: the fixture name is the registry\'s.');
+
+        $holder = $this->raceAgainstAHolder($this->holderRename($settings, 'Tenant A', 'First Name'), function (): void {
             $this->send('PATCH', '/settings', ['display_name' => 'Second Name']);
         });
 
@@ -258,7 +312,8 @@ final class SettingsWriteTest extends ApiTestCase
         $rows = $this->auditRowsOf(AuditEvent::TENANT_SETTINGS_UPDATED);
         self::assertSame(['First Name', 'Second Name'], array_map(static fn (array $r): string => json_decode($r['metadata'], true, flags: \JSON_THROW_ON_ERROR)['to'] ?? '', $rows), 'The rows are not in commit order.');
         self::assertSame('Second Name', $this->stored(self::TENANT_A)['display_name']);
-        self::assertSame(['fields' => ['display_name'], 'to' => 'Second Name'], self::sortedKeys(json_decode($rows[1]['metadata'], true, flags: \JSON_THROW_ON_ERROR)));
+        self::assertSame(['fields' => ['display_name'], 'from' => 'First Name', 'to' => 'Second Name'], self::sortedKeys(json_decode($rows[1]['metadata'], true, flags: \JSON_THROW_ON_ERROR)),
+            'The second rename did not record, as `from`, the name the first one committed under the lock.');
     }
 
     /**
@@ -273,7 +328,7 @@ final class SettingsWriteTest extends ApiTestCase
         $this->actAsOwner(self::TENANT_A);
         $settings = $this->stored(self::TENANT_A)['id'];
 
-        $holder = $this->raceAgainstAHolder($this->holderRename($settings, 'Same Name'), function (): void {
+        $holder = $this->raceAgainstAHolder($this->holderRename($settings, 'Tenant A', 'Same Name'), function (): void {
             $this->send('PATCH', '/settings', ['display_name' => 'Same Name']);
         }, report: [[self::STAMPS, [self::TENANT_A]]]);
 
@@ -304,11 +359,13 @@ final class SettingsWriteTest extends ApiTestCase
 
     /**
      * The holder's half: the application's own lock and UPDATE statements (never transcriptions), then the row the first
-     * rename's writer would write.
+     * rename's writer would write. That row is planted by hand, so its shape is this test's, not the writer's: `$from` is the
+     * name the caller knows the locked row held, kept in the writer's `{fields, from, to}` shape (G-62 closing work 2) so the
+     * trail the tests read looks like one the application wrote. Nothing goes red if it drifts; change it with the writer.
      *
      * @return list<array{0: string, 1: list<string>}>
      */
-    private function holderRename(string $settings, string $name): array
+    private function holderRename(string $settings, string $from, string $name): array
     {
         return [
             [SettingsWriter::LOCK, [self::TENANT_A]],
@@ -316,7 +373,7 @@ final class SettingsWriteTest extends ApiTestCase
             [<<<'SQL'
                 INSERT INTO audit_log (id, tenant_id, occurred_at, event_type, actor_user_id, actor_label, subject_type, subject_id, ip_address, metadata)
                 VALUES (?::uuid, ?::uuid, now(), 'tenant_settings.updated', ?::uuid, 'Holder', 'tenant_settings', ?::uuid, NULL, ?::jsonb)
-                SQL, [Uuid::v4()->toRfc4122(), self::TENANT_A, (string) $this->actorId, $settings, json_encode(['fields' => ['display_name'], 'to' => $name], \JSON_THROW_ON_ERROR)]],
+                SQL, [Uuid::v4()->toRfc4122(), self::TENANT_A, (string) $this->actorId, $settings, json_encode(['fields' => ['display_name'], 'from' => $from, 'to' => $name], \JSON_THROW_ON_ERROR)]],
         ];
     }
 
