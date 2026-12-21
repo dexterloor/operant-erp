@@ -26,8 +26,8 @@ use Symfony\Component\Uid\Uuid;
  *  - the read is the same for every caller (Q-U2: the picker's caller-relative data is `ListOfferedRoles`');
  *  - 404s: non-uuid, absent and another workspace's id byte-equal (mutation 13); 403 before existence (`SEC` E-4);
  *  - the reads touch only {@see self::USER_READ_TABLES} (EXPLAIN ∪ text; mutation 5) and read only
- *    {@see self::APP_USER_COLUMNS} of `app_user` (EXPLAIN VERBOSE, with in-test controls; mutation 6); `password_mac`
- *    only as `password_mac IS NOT NULL`, on `User` paths only ({@see self::NULLNESS_ONLY});
+ *    {@see self::APP_USER_COLUMNS} of `app_user` (EXPLAIN VERBOSE under each join strategy, with in-test controls;
+ *    mutation 6); `password_mac` only as `password_mac IS NOT NULL`, on `User` paths only ({@see self::NULLNESS_ONLY});
  *  - a pending proposal leaves every body byte-identical (`SEC` V-4).
  */
 final class UserReadTest extends ApiTestCase
@@ -73,6 +73,47 @@ final class UserReadTest extends ApiTestCase
 
     /** A `*` select in statement text: `<alias>.*` or a bare `SELECT *`. */
     private const STAR = '/\\w\\.\\*|\\bSELECT\\s+\\*/i';
+
+    /**
+     * The join strategies every statement in the column check is planned under, keyed by the join node each must show:
+     * the planner settings turned off, `SET LOCAL`, for it.
+     *
+     * @var array<string, list<string>>
+     */
+    private const JOIN_STRATEGIES = [
+        'Nested Loop' => ['enable_hashjoin', 'enable_mergejoin'],
+        'Hash Join' => ['enable_nestloop', 'enable_mergejoin'],
+        'Merge Join' => ['enable_nestloop', 'enable_hashjoin'],
+    ];
+
+    /**
+     * The plan nodes reviewed for a plan that scans `app_user` (`RED` H-1): measured on the reader statements and the
+     * controls under every join strategy and with sequential or bitmap scans forced (PostgreSQL 17, 2026-12-21). Each prints every expression it evaluates
+     * in a field {@see self::appUserColumns()} reads, or evaluates none (`Hash`, `Bitmap Index Scan`'s condition is
+     * repeated as its heap scan's `Recheck Cond`), except `Limit`, whose count and offset EXPLAIN never prints: only a
+     * root `Limit` is reviewed (its count cannot name a column of the query); one below the root is refused (C-N14,
+     * C-N17), and also switches the seal's carve-out off. `Materialize` evaluates nothing; `Memoize` prints its cache key
+     * as `Cache Key`. Both appear once the tables are analysed (measured 2026-12-21 on rolled-back analysed copies: C-N1q
+     * under a forced nested loop, and `ListOfferedRoles` under a forced hash join, at 120 `app_user` rows); the live
+     * tables of a short run are not analysed, so their controls run on plans recorded from those copies (C-N16). Which
+     * scan the planner picks for `app_user` also follows the statistics — under the full suite, a scan forced to a bitmap
+     * scan came back an index scan (gate at `3630b9e`) — so `Seq Scan`, `Bitmap Heap Scan` and `Bitmap Index Scan` are
+     * covered by recorded plans too (C-N18, C-N19), never by forcing a scan live. Not listed: `Values Scan` (its list is not printed, C-N11), and every node no control here produces. A plan holding one
+     * is red until it is reviewed and listed with a control.
+     */
+    private const REVIEWED_PLAN_NODES = [
+        'Aggregate', 'Bitmap Heap Scan', 'Bitmap Index Scan', 'CTE Scan', 'Group', 'Hash', 'Hash Join', 'Incremental Sort',
+        'Index Only Scan', 'Index Scan', 'Limit', 'Materialize', 'Memoize', 'Merge Join', 'Nested Loop', 'Result', 'Seq Scan', 'Sort',
+    ];
+
+    /** Plan fields that name things rather than evaluate expressions: never parsed as a read (`RED` M-3). */
+    private const PLAN_IDENTIFIER_FIELDS = [
+        'Node Type', 'Parent Relationship', 'Relation Name', 'Alias', 'Schema', 'Index Name', 'Subplan Name', 'CTE Name',
+        'Function Name', 'Strategy', 'Join Type', 'Scan Direction', 'Partial Mode',
+    ];
+
+    /** The prefix of the entry {@see self::appUserColumns()} reports for an unreviewed plan node. */
+    private const UNREVIEWED = 'unreviewed plan node: ';
 
     /** @var list<string> `app_user`'s columns, read from the server by the column test. */
     private static array $appUserColumns = [];
@@ -365,49 +406,51 @@ final class UserReadTest extends ApiTestCase
 
     /**
      * Mutation 6 (`SEC` E-5; RED M-5; in-test controls RED-2 M-5): the `app_user` columns the reader statements read,
-     * derived from `EXPLAIN (VERBOSE)` — `Output`, `Filter`, `Index Cond`, `Join Filter` (and every other `* Cond`) of
-     * every plan node, parsed together — are a subset of {@see self::APP_USER_COLUMNS}; a whole-row `<alias>.*` anywhere
-     * is red; the join keys the statement text writes against `app_user` are exactly `id` and `tenant_id`.
-     * `ResponseShapeTest` is the primary wire control; this is the fetch-side backstop.
+     * derived from `EXPLAIN (VERBOSE)` by {@see self::appUserColumns()} — every node's `Output` and every other expression
+     * field, keys included — are a subset of {@see self::APP_USER_COLUMNS}; a whole-row `<alias>.*` anywhere is red; the
+     * join keys the statement text writes against `app_user` are exactly `id` and `tenant_id`. `ResponseShapeTest` is the
+     * primary wire control; this is the fetch-side backstop.
+     *
+     * **Every statement is planned once per join strategy** ({@see self::JOIN_STRATEGIES}, `SET LOCAL` inside the tenant
+     * transaction), so the colour does not depend on which join the statistics of the moment pick. The gate at `b1da6ff`
+     * went red on C-N1q when `app_user`, auto-analysed late in the suite, was planned as a hash join that carries the raw
+     * seal up to the join computing its nullness (inferred: the statistics were gone when it was looked at; the hash shape
+     * reproduces the red exactly). Each planted join control asserts that the forced join node is in its plan, so a
+     * strategy that forced nothing is red, not silently green. **That assertion cannot depend on the statistics:** every
+     * control marked as joined joins `app_user` to `user_role` on the plain equality `ur.user_id = u.id` (uuid, hashable
+     * and btree-sortable), so a nested loop, a hash join and a merge join are each always possible, and `enable_* = off`
+     * only adds a fixed penalty to a path, so the one join method left on always wins for that join (C-N11 and C-N14 add
+     * a lateral nested loop of their own; the forced join is still the `app_user`–`user_role` one). It is the only
+     * assertion here that names a node the planner must choose live; the scan method is never forced live (C-N18, C-N19
+     * are recorded plans). On the real reads, measured 2026-12-21 with the parameters
+     * bound: forcing changes only the joins inside `UserReader`'s SubPlans (`app_user` is that statement's one top-level
+     * relation, scanned the same way under all three), and leaves `ListOfferedRoles`' two joined `app_user` scans the inner
+     * side of a nested loop under all three (their join keys meet a constant or the tenant expression in one equivalence
+     * class, so there is no clause to hash or merge; measured 2026-12-21). The aggregation strategy (`enable_hashagg`) is
+     * not varied: no reader groups by an `app_user` column, and an aggregate's `Output` always lists its grouping columns
+     * (measured), so it carries nothing unseen.
      */
     #[Test]
     public function theUserReadsReadOnlyTheirAllowedColumns(): void
     {
-        self::$appUserColumns = array_map(strval(...), $this->owner()->fetchFirstColumn(
-            "SELECT attname FROM pg_attribute WHERE attrelid = 'public.app_user'::regclass AND attnum > 0 AND NOT attisdropped"));
-        self::assertContains('password_hash', self::$appUserColumns, 'Control: app_user\'s columns were not read from the server.');
-
-        // Control 4: a planted statement through the same parser has `password_hash` flagged, and `u.*` too.
-        $planted = self::appUserColumns($this->plan("SELECT u.id, u.password_hash FROM app_user u WHERE u.email = 'x'", []));
-        self::assertContains('password_hash', $planted, 'Control: the column parser missed a planted password_hash.');
-        // A whole-row `u.*` is expanded by the planner into every column, so it is caught as `password_hash`; the statement
-        // text is ALSO refused for any `*` select (control 3), so a planner that kept `u.*` cannot hide one.
-        self::assertContains('password_hash', self::appUserColumns($this->plan('SELECT u.* FROM app_user u', [])), 'Control: the parser missed a whole-row u.*.');
+        $this->loadAppUserColumns();
+        // Control 3: a whole-row `u.*` is expanded by the planner into every column, so the parser catches it as
+        // `password_hash` (control `u.*` below); the statement text is ALSO refused for any `*` select, so a planner that
+        // kept `u.*` cannot hide one.
         self::assertSame(1, preg_match(self::STAR, 'SELECT u.* FROM app_user u'), 'Control: the text check missed u.*.');
-        // A column a join's parent reads is seen even when the scan below returns its physical tuple.
-        self::assertContains('password_hash', self::appUserColumns($this->plan(
-            'SELECT ur.role_id, u.password_hash FROM user_role ur JOIN app_user u ON u.tenant_id = ur.tenant_id AND u.id = ur.user_id', [])),
-            'Control: a joined app_user column read by the parent was not seen.');
         self::assertSame(1, preg_match(self::STAR, 'SELECT * FROM app_user'), 'Control: the text check missed SELECT *.');
 
-        // G-89 (c), SEC E-5 as amended: only `password_mac IS NOT NULL` is stripped, and only where allowed (C-N1…C-N5,
-        // C-N1q, C-N3q; the q forms are multi-relation, so EXPLAIN qualifies the column as a real user read does).
-        $join = ' FROM app_user u JOIN user_role ur ON ur.tenant_id = u.tenant_id AND ur.user_id = u.id';
-        foreach (['C-N1' => 'SELECT u.id, u.password_mac IS NOT NULL AS x FROM app_user u', 'C-N1q' => 'SELECT u.id, u.password_mac IS NOT NULL AS x'.$join] as $control => $sql) {
-            self::assertNotContains('password_mac', self::appUserColumns($this->plan($sql, []), true),
-                $control.': the nullness of the seal, where allowed, is still read as password_mac.');
+        foreach (self::JOIN_STRATEGIES as $forced => $off) {
+            foreach (self::columnControls() as $name => [$sql, $allowed, $joined, $expected, $why]) {
+                $plan = $this->plan($sql, [], $off);
+                $label = $name.' ('.$forced.' forced): ';
+                if ($joined) {
+                    self::assertContains($forced, array_column(self::planNodes($plan), 'Node Type'),
+                        $label.'the forced join is not in the plan, so this strategy tested nothing.');
+                }
+                self::assertControl($plan, $allowed, $expected, $label.$why);
+            }
         }
-        foreach ([
-            'C-N2' => 'SELECT u.password_mac FROM app_user u',
-            'C-N3' => 'SELECT length(u.password_mac) > 0 FROM app_user u',
-            'C-N3q' => 'SELECT length(u.password_mac) > 0'.$join,
-            'C-N4' => 'SELECT u.password_mac IS NULL FROM app_user u',
-        ] as $control => $sql) {
-            self::assertContains('password_mac', self::appUserColumns($this->plan($sql, []), true),
-                $control.': a read of password_mac other than its nullness was stripped.');
-        }
-        self::assertContains('password_mac', self::appUserColumns($this->plan('SELECT u.id, u.password_mac IS NOT NULL AS x FROM app_user u', []), false),
-            'C-N5: the nullness was stripped where it is not allowed.');
 
         $user = $this->seedUser('Columns');
         $this->grant($user, $this->seedRole('Columns role', ['role.view']));
@@ -428,19 +471,23 @@ final class UserReadTest extends ApiTestCase
         $strippedOn = [];
         foreach ($this->readerPaths($user) as $path) {
             $allowed = self::nullnessOnlyAllowedOn($path);
-            $strippedOn[$path] = 0;
+            $strippedOn[$path] = array_fill_keys(array_keys(self::JOIN_STRATEGIES), 0);
             $drive = $this->recordedDrive($path);
             foreach (array_values(array_unique(array_diff($drive['statements'], $baseline['statements']))) as $sql) {
-                $plan = $this->plan($sql, $drive['params'][$sql] ?? []);
-                if (!\in_array('app_user', self::planRelations($plan), true)) {
+                $params = $drive['params'][$sql] ?? [];
+                if (!\in_array('app_user', self::planRelations($this->plan($sql, $params)), true)) {
                     continue;
                 }
-                $n = 0;
-                $columns = self::appUserColumns($plan, $allowed, $n);
-                $strippedOn[$path] += $n;
-                $observed = [...$observed, ...$columns];
-                foreach (array_diff($columns, self::APP_USER_COLUMNS) as $stranger) {
-                    $strangers[] = $path.' reads app_user.'.$stranger.': '.$sql;
+                foreach (self::JOIN_STRATEGIES as $forced => $off) {
+                    $n = 0;
+                    $columns = self::appUserColumns($this->plan($sql, $params, $off), $allowed, $n);
+                    $strippedOn[$path][$forced] += $n;
+                    $observed = [...$observed, ...$columns];
+                    foreach (array_diff($columns, self::APP_USER_COLUMNS) as $stranger) {
+                        $strangers[] = str_starts_with($stranger, self::UNREVIEWED)
+                            ? \sprintf('%s (%s forced) plans a %s; teach appUserColumns() its fields first, with a control: %s', $path, $forced, $stranger, $sql)
+                            : \sprintf('%s (%s forced) reads app_user.%s: %s', $path, $forced, $stranger, $sql);
+                    }
                 }
                 self::assertSame(0, preg_match(self::STAR, $sql), 'A user read selects `*`: '.$sql);
                 preg_match_all('/=\s*u\.([a-z_]+)/', $sql, $m);
@@ -459,11 +506,38 @@ final class UserReadTest extends ApiTestCase
         self::assertSame(['id', 'tenant_id'], $joinKeys, 'The statement joins app_user on columns other than exactly id and tenant_id.');
 
         self::assertSame([], $strangers,
-            'A user read reads an app_user column outside the allowlist (password_hash, last_login_at, … never; * never).');
+            'A user read reads an app_user column outside the allowlist (password_hash, last_login_at, … never; * never), '
+            .'or plans a node the parser has not been taught.');
         foreach ($this->userReadPaths($user) as $path) {
-            self::assertGreaterThanOrEqual(1, $strippedOn[$path] ?? 0, $path.': the has_password expression was not stripped once '
-                .'— the bit is not read where the check looks (statement moved, recorder empty, or the planner deparsed it '
-                .'differently). Red by design; never widen NULLNESS_ONLY.');
+            foreach (self::JOIN_STRATEGIES as $forced => $off) {
+                self::assertGreaterThanOrEqual(1, $strippedOn[$path][$forced] ?? 0, $path.' ('.$forced.' forced): the has_password '
+                    .'expression was not stripped once — the bit is not read where the check looks (statement moved, recorder '
+                    .'empty, or the planner deparsed it differently). Red by design; never widen NULLNESS_ONLY.');
+            }
+        }
+    }
+
+    /**
+     * Plan shapes a live run may not produce, fed to the same parser from recorded plans ({@see self::recordedPlans()}):
+     * which node the planner picks follows the statistics of the moment, so forcing one live and asserting it is a flake
+     * of its own (the gate at `3630b9e` asked for a bitmap scan and got an index scan).
+     *  - C-N16 (commit RED C-1, `docs/session13/s92-userread-fix-commit-red.md`): `Materialize` and `Memoize` appear once
+     *    `app_user` and `user_role` are analysed — C-N1q under a forced nested loop, and `ListOfferedRoles` under a forced
+     *    hash join, at 120 `app_user` rows, the gate's size — but every live control runs on the tables as the suite left
+     *    them, and a short run leaves them unanalysed, so the live controls never plan either node.
+     *  - C-N18, C-N19: `Seq Scan`, `Bitmap Heap Scan` and `Bitmap Index Scan` of `app_user`, under a nested loop and with
+     *    the raw seal carried through a hash join.
+     * These recorded plans are the only evidence for those nodes.
+     */
+    #[Test]
+    public function theColumnParserReadsRecordedPlans(): void
+    {
+        $this->loadAppUserColumns();
+        foreach (self::recordedPlans() as $name => [$json, $node, $allowed, $expected, $why]) {
+            $plan = json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
+            \assert(\is_array($plan));
+            self::assertContains($node, array_column(self::planNodes($plan), 'Node Type'), $name.': the recorded plan holds no '.$node.'.');
+            self::assertControl($plan, $allowed, $expected, $name.': '.$why);
         }
     }
 
@@ -644,19 +718,31 @@ final class UserReadTest extends ApiTestCase
     }
 
     /**
-     * `EXPLAIN (VERBOSE, FORMAT JSON)` as `erp_app` under tenant A.
+     * `EXPLAIN (VERBOSE, FORMAT JSON)` as `erp_app` under tenant A, with each planner setting in `$off` turned off
+     * `SET LOCAL` inside the same tenant transaction, so it ends with it (`SchemaQueryPlanTest::planWith()`'s precedent;
+     * never a bare `SET`, which would outlive the transaction on a pooled session).
      *
      * @param array<int|string, mixed> $params
+     * @param list<string>             $off
      *
      * @return array<string, mixed> the root plan node
      */
-    private function plan(string $sql, array $params): array
+    private function plan(string $sql, array $params, array $off = []): array
     {
         if (1 !== preg_match('/^\s*(SELECT|WITH)\b/i', $sql)) {
             return [];
         }
-        $json = $this->tenantContext()->run(self::TENANT_A,
-            static fn (EntityManagerInterface $em): string => (string) $em->getConnection()->fetchOne('EXPLAIN (VERBOSE, FORMAT JSON) '.$sql, $params));
+        foreach ($off as $setting) {
+            self::assertMatchesRegularExpression('/^enable_[a-z]+$/', $setting);
+        }
+        $json = $this->tenantContext()->run(self::TENANT_A, static function (EntityManagerInterface $em) use ($sql, $params, $off): string {
+            $connection = $em->getConnection();
+            foreach ($off as $setting) {
+                $connection->executeStatement('SET LOCAL '.$setting.' = off');
+            }
+
+            return (string) $connection->fetchOne('EXPLAIN (VERBOSE, FORMAT JSON) '.$sql, $params);
+        });
         $plan = json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
         \assert(\is_array($plan));
 
@@ -679,11 +765,182 @@ final class UserReadTest extends ApiTestCase
     }
 
     /**
-     * The `app_user` columns a plan reads: every `<alias>.<column>` in every node's `Output`, `Filter`, `Join Filter`
-     * and `* Cond`, for each alias a scan of `app_user` carries; `*` for a whole-row `<alias>.*`.
+     * The column parser's controls, each planned under every join strategy (`RED` P-1, M-1, C-1, H-1;
+     * `docs/session13/s92-userread-flake-red.md`): name => [statement, nullness strip allowed, joins `app_user` to another
+     * relation (so the forced join must show), what the parser must report — `null`: nothing outside
+     * {@see self::APP_USER_COLUMNS}, i.e. the seal's nullness, where allowed, is not a read — and the failure].
      *
-     * With `$nullnessOnlyAllowed`, every {@see self::NULLNESS_ONLY} match is removed before parsing and counted into
-     * `$stripped` (G-89 (c)); without it nothing is stripped.
+     * @return array<string, array{0: string, 1: bool, 2: bool, 3: ?string, 4: string}>
+     */
+    private static function columnControls(): array
+    {
+        $join = ' FROM app_user u JOIN user_role ur ON ur.tenant_id = u.tenant_id AND ur.user_id = u.id';
+        $nullness = 'SELECT u.id, u.password_mac IS NOT NULL AS x';
+
+        return [
+            // Control 4 and its siblings: a raw read of a forbidden column, through the same parser.
+            'Control 4' => ["SELECT u.id, u.password_hash FROM app_user u WHERE u.email = 'x'", false, false, 'password_hash',
+                'the column parser missed a planted password_hash.'],
+            'Control u.*' => ['SELECT u.* FROM app_user u', false, false, 'password_hash', 'the parser missed a whole-row u.*.'],
+            // A column a join's parent reads is seen even when the scan below returns its physical tuple.
+            'Control joined' => ['SELECT ur.role_id, u.password_hash FROM user_role ur JOIN app_user u ON u.tenant_id = ur.tenant_id AND u.id = ur.user_id',
+                false, true, 'password_hash', 'a joined app_user column read by the parent was not seen.'],
+            // G-89 (c), `SEC` E-5 as amended: only `password_mac IS NOT NULL` is stripped, and only where allowed. The q forms
+            // are multi-relation, so EXPLAIN qualifies the column as a real user read does.
+            'C-N1' => [$nullness.' FROM app_user u', true, false, null, 'the nullness of the seal, where allowed, is still read as password_mac.'],
+            'C-N1q' => [$nullness.$join, true, true, null, 'the nullness of the seal, where allowed, is still read as password_mac '
+                .'(a join carrying the raw seal up to the node computing its nullness is not a read of it).'],
+            'C-N2' => ['SELECT u.password_mac FROM app_user u', true, false, 'password_mac', 'a read of password_mac other than its nullness was stripped.'],
+            'C-N2q' => ['SELECT u.password_mac'.$join, true, true, 'password_mac', 'a raw read of password_mac through a join was taken for a carried column.'],
+            'C-N3' => ['SELECT length(u.password_mac) > 0 FROM app_user u', true, false, 'password_mac', 'a read of password_mac other than its nullness was stripped.'],
+            'C-N3q' => ['SELECT length(u.password_mac) > 0'.$join, true, true, 'password_mac', 'a read of password_mac other than its nullness was stripped.'],
+            'C-N4' => ['SELECT u.password_mac IS NULL FROM app_user u', true, false, 'password_mac', 'a read of password_mac other than its nullness was stripped.'],
+            'C-N5' => [$nullness.' FROM app_user u', false, false, 'password_mac', 'the nullness was stripped where it is not allowed.'],
+            // A raw seal read only in a sort key or a grouping, beside the allowed nullness.
+            'C-N7' => [$nullness.$join.' ORDER BY u.password_mac', true, true, 'password_mac', 'a raw read of password_mac in ORDER BY was taken for a carried column.'],
+            'C-N8' => [$nullness.$join.' GROUP BY u.id, u.password_mac', true, true, 'password_mac', 'a raw read of password_mac in GROUP BY was taken for a carried column.'],
+            // `RED` C-1: a one-relation read under a Sort or a Limit, whose columns EXPLAIN writes unqualified.
+            'C-N9' => ['SELECT u.password_hash FROM app_user u ORDER BY u.email', false, false, 'password_hash', 'a one-relation read under a Sort was not seen.'],
+            'C-N10' => ['SELECT u.password_hash FROM app_user u LIMIT 1', false, false, 'password_hash', 'a one-relation read under a Limit was not seen.'],
+            // `RED` H-1: a VALUES list is not printed, so the seal travels only in carried Outputs and only the node allowlist
+            // sees it; and the one-join form, which the physical-tlist exemption alone always missed.
+            'C-N11' => ['SELECT v.column1 IS NULL AS z'.$join." CROSS JOIN LATERAL (VALUES (u.password_mac), ('a')) v", true, true,
+                self::UNREVIEWED.'Values Scan', 'a plan node that hides its input was not refused.'],
+            'C-N11b' => ["SELECT v.column1 IS NULL AS z FROM app_user u CROSS JOIN LATERAL (VALUES (u.password_hash), ('a')) v", false, false,
+                self::UNREVIEWED.'Values Scan', 'a plan node that hides its input was not refused.'],
+            // `RED` M-1: a materialised CTE (an InitPlan; a CTE referenced once is inlined) and a scalar subquery (a SubPlan)
+            // read a column the root never shows.
+            'C-N12' => ['WITH c AS MATERIALIZED (SELECT u.id, u.password_hash AS p'.$join.') SELECT id FROM c', false, true, 'password_hash',
+                'a read inside an InitPlan was not seen.'],
+            'C-N12q' => ['WITH c AS MATERIALIZED (SELECT u.id, u.password_mac AS p'.$join.') SELECT id FROM c', true, true, 'password_mac',
+                'a raw seal read inside an InitPlan was taken for a carried column.'],
+            'C-N13' => ['SELECT ur.role_id, (SELECT u.password_hash FROM app_user u WHERE u.id = ur.user_id) FROM user_role ur', false, false,
+                'password_hash', 'a read inside a SubPlan was not seen.'],
+            'C-N13q' => ['SELECT ur.role_id, (SELECT u.password_mac FROM app_user u WHERE u.id = ur.user_id) FROM user_role ur', true, false,
+                'password_mac', 'a raw seal read inside a SubPlan was taken for a carried column.'],
+            // EXPLAIN never prints a Limit's count or offset: one computed from the seal shows it only in carried Outputs.
+            'C-N14' => ['SELECT u.id'.$join.' CROSS JOIN LATERAL (SELECT r.id FROM role r LIMIT length(u.password_mac)) x', true, true,
+                'password_mac', 'a seal read hidden in a Limit below the root was taken for a carried column.'],
+            // Commit RED H-1: a Limit's count can hide any column, so a Limit below the root is refused outright.
+            'C-N17' => ['SELECT u.id FROM app_user u CROSS JOIN LATERAL (SELECT r.id FROM role r LIMIT length(u.password_hash)) x', false, false,
+                self::UNREVIEWED.'Limit below the root', 'a read hidden in a Limit\'s count below the root was not refused.'],
+            'C-N17b' => ['SELECT u.id, (SELECT r.id FROM role r LIMIT length(u.password_hash)) FROM app_user u', false, false,
+                self::UNREVIEWED.'Limit below the root', 'a read hidden in a Limit\'s count inside a SubPlan was not refused.'],
+            // `RED` C-1 for the seal: a one-relation scan carries it bare to a Sort that shows it only unqualified.
+            'C-N15' => ['SELECT u.password_mac FROM app_user u ORDER BY u.email', true, false, 'password_mac',
+                'a one-relation raw seal read under a Sort was taken for a carried column.'],
+        ];
+    }
+
+    /**
+     * Recorded plans, PostgreSQL 17.11, 2026-12-21: name => [plan, the node it exercises, nullness strip allowed, what the
+     * parser must report (`null`: nothing outside {@see self::APP_USER_COLUMNS}), the failure].
+     *  - C-N16*: rolled-back analysed copies; `docs/session13/s92-userread-fix-commit-red.md` appendix (trimmed to the
+     *    fields the parser reads).
+     *  - C-N18*, C-N19*: live `EXPLAIN (VERBOSE, FORMAT JSON)` as `erp_app` under tenant A inside a rolled-back
+     *    transaction, with `enable_indexscan`, `enable_indexonlyscan` and `enable_bitmapscan` off (C-N18), or
+     *    `enable_indexscan`, `enable_indexonlyscan` and `enable_seqscan` off (C-N19), and for the q forms `enable_nestloop`
+     *    and `enable_mergejoin` off too; costs, row counts and widths
+     *    dropped. C-N18/C-N19 are "Control joined", C-N18q/C-N19q are C-N1q.
+     *
+     * @return array<string, array{0: string, 1: string, 2: bool, 3: ?string, 4: string}>
+     */
+    private static function recordedPlans(): array
+    {
+        return [
+            'C-N16' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.id","(u.password_mac IS NOT NULL)"],"Inner Unique":false,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Materialize","Parent Relationship":"Inner","Output":["ur.tenant_id","ur.user_id"],"Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.tenant_id","ur.user_id"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Materialize', true, null, 'C-N1q through a Materialize is refused or reads the seal.'],
+            'C-N16b' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.id","(u.password_mac IS NOT NULL)"],"Inner Unique":true,"Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.id","ur.tenant_id","ur.user_id","ur.role_id","ur.created_at","ur.updated_at","ur.inserted_by"],"Recheck Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Memoize","Parent Relationship":"Inner","Output":["u.id","u.password_mac","u.tenant_id"],"Cache Key":"ur.user_id","Cache Mode":"logical","Plans":[{"Node Type":"Index Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.id","u.password_mac","u.tenant_id"],"Index Cond":"(u.id = ur.user_id)","Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Memoize', true, null, 'C-N1q through a Memoize is refused or reads the seal.'],
+            'C-N16q' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.password_mac"],"Inner Unique":true,"Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.id","ur.tenant_id","ur.user_id","ur.role_id","ur.created_at","ur.updated_at","ur.inserted_by"],"Recheck Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Memoize","Parent Relationship":"Inner","Output":["u.password_mac","u.tenant_id","u.id"],"Cache Key":"ur.user_id","Cache Mode":"logical","Plans":[{"Node Type":"Index Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.password_mac","u.tenant_id","u.id"],"Index Cond":"(u.id = ur.user_id)","Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Memoize', true, 'password_mac', 'a raw seal read through a Memoize was taken for a carried column.'],
+            'C-N18' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["ur.role_id","u.password_hash"],"Inner Unique":true,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.role_id","ur.tenant_id","ur.user_id"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Seq Scan","Parent Relationship":"Inner","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}
+                JSON, 'Seq Scan', false, 'password_hash', 'a joined password_hash over a sequential scan of app_user was not seen.'],
+            'C-N18q' => [<<<'JSON'
+                {"Node Type":"Hash Join","Join Type":"Inner","Output":["u.id","(u.password_mac IS NOT NULL)"],"Inner Unique":true,"Hash Cond":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.tenant_id","ur.user_id"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Hash","Parent Relationship":"Inner","Output":["u.id","u.password_mac","u.tenant_id"],"Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.id","u.password_mac","u.tenant_id"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Seq Scan', true, null, 'C-N1q over a sequential scan, the raw seal carried through a hash join, is refused or reads the seal.'],
+            'C-N19' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["ur.role_id","u.password_hash"],"Inner Unique":true,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.role_id","ur.tenant_id","ur.user_id"],"Recheck Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Inner","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Recheck Cond":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Bitmap Heap Scan', false, 'password_hash', 'a joined password_hash over a bitmap scan of app_user was not seen.'],
+            'C-N19q' => [<<<'JSON'
+                {"Node Type":"Hash Join","Join Type":"Inner","Output":["u.id","(u.password_mac IS NOT NULL)"],"Inner Unique":true,"Hash Cond":"(ur.user_id = u.id)","Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.tenant_id","ur.user_id"],"Recheck Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Hash","Parent Relationship":"Inner","Output":["u.id","u.password_mac","u.tenant_id"],"Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.id","u.password_mac","u.tenant_id"],"Recheck Cond":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}]}
+                JSON, 'Bitmap Index Scan', true, null, 'C-N1q over a bitmap scan, the raw seal carried through a hash join, is refused or reads the seal.'],
+        ];
+    }
+
+    /** `app_user`'s columns, read from the server in `attnum` order, with a control. */
+    private function loadAppUserColumns(): void
+    {
+        self::$appUserColumns = array_map(strval(...), $this->owner()->fetchFirstColumn(
+            "SELECT attname FROM pg_attribute WHERE attrelid = 'public.app_user'::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum"));
+        self::assertContains('password_hash', self::$appUserColumns, 'Control: app_user\'s columns were not read from the server.');
+    }
+
+    /**
+     * One control's verdict: `$expected` reported, or — when `null` — nothing outside {@see self::APP_USER_COLUMNS}.
+     *
+     * @param array<string, mixed> $plan
+     */
+    private static function assertControl(array $plan, bool $allowed, ?string $expected, string $message): void
+    {
+        $columns = self::appUserColumns($plan, $allowed);
+        if (null === $expected) {
+            self::assertSame([], array_values(array_diff($columns, self::APP_USER_COLUMNS)), $message);
+        } else {
+            self::assertContains($expected, $columns, $message);
+        }
+    }
+
+    /**
+     * Every node of a plan, root first.
+     *
+     * @param array<string, mixed> $node
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function planNodes(array $node): array
+    {
+        $nodes = [$node];
+        foreach ($node['Plans'] ?? [] as $child) {
+            $nodes = [...$nodes, ...self::planNodes($child)];
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The `app_user` columns a plan reads (`RED` P-1, `docs/session13/s92-userread-flake-red.md`).
+     *
+     * **Where a read is seen:** every `<alias>.<column>`, for each alias a scan of `app_user` carries, in every node's
+     * `Output` and in every other string the node holds, read recursively — `* Cond`, `Filter`, `Sort Key`, `Group Key`,
+     * `Presorted Key`, `Cache Key`, a nested `Grouping Sets`, … — except the fields that name things
+     * ({@see self::PLAN_IDENTIFIER_FIELDS}); plus, on the `app_user` scan itself, the unqualified identifiers that name a
+     * column (EXPLAIN writes a one-relation statement's columns unqualified there), and `*` for a whole row. A column
+     * carried through a node counts as read, so `password_hash` and every other column are seen wherever they travel.
+     *
+     * **The physical-tlist optimisation**: a scan under a join may return the WHOLE stored tuple to skip a projection —
+     * every column in table order — although the statement reads only some (measured under `erp_app`, users slice 1 C3:
+     * `JOIN`/`EXISTS` on `app_user` inside `ListOfferedRoles`' CTEs). That `Output` is not a read; the columns actually
+     * read are the ones its parents reference, which the walk collects qualified. A projected scan (a single-table read)
+     * keeps its `Output`, so a planted `SELECT u.password_hash` is still seen, and a `u.*` select is refused on the text.
+     *
+     * **The seal** (G-89 (c); with `$nullnessOnlyAllowed` only): every {@see self::NULLNESS_ONLY} match is removed before
+     * parsing and counted into `$stripped`; without it nothing is stripped. A join that computes that nullness may carry
+     * the raw column up to the node computing it — under a hash join the `Hash` and the scan below it list
+     * `u.password_mac` in their `Output` (the gate's red at `b1da6ff`). So an `Output` entry that is exactly
+     * `<alias>.password_mac`, or a bare `password_mac` on the `app_user` scan, on a node feeding its parent as `Outer` or
+     * `Inner` is not counted — only when, after stripping, `password_mac` occurs nowhere else in the plan (any field, any
+     * other `Output` entry), and no `Limit` sits below the root: EXPLAIN never prints a `Limit`'s count or offset, which a
+     * correlated subquery may compute from a carried column (C-N14) — and such a `Limit` is refused. Everywhere else the
+     * seal is counted where it travels.
+     *
+     * **Unreviewed nodes** (`RED` H-1): a plan that scans `app_user` and holds a node outside
+     * {@see self::REVIEWED_PLAN_NODES} reports `unreviewed plan node: <type>`, which no allowlist holds, so the check is
+     * red until that node's fields are reviewed and it is listed with a control (a `Values Scan` hides its list: C-N11).
      *
      * @param array<string, mixed> $root
      *
@@ -692,42 +949,65 @@ final class UserReadTest extends ApiTestCase
     private static function appUserColumns(array $root, bool $nullnessOnlyAllowed = false, ?int &$stripped = null): array
     {
         $stripped = 0;
+        $nodes = self::planNodes($root);
         $aliases = [];
-        $texts = [];
-        $ownTexts = [];
-        $walk = static function (array $node) use (&$walk, &$aliases, &$texts, &$ownTexts): void {
-            $physical = false;
+        foreach ($nodes as $node) {
             if ('app_user' === ($node['Relation Name'] ?? null)) {
-                $alias = (string) ($node['Alias'] ?? 'app_user');
-                $aliases[] = $alias;
-                // **The physical-tlist optimisation**: a scan under a join may return the WHOLE stored tuple to skip a
-                // projection — every column in table order — although the statement reads only some (measured under
-                // `erp_app`, users slice 1 C3: `JOIN`/`EXISTS` on `app_user` inside `ListOfferedRoles`' CTEs). That
-                // Output is not a read; the columns actually read are the ones its parents reference, which the walk
-                // collects qualified. A projected scan (a single-table read) keeps its Output, so a planted
-                // `SELECT u.password_hash` is still seen, and a `u.*` select is refused on the statement text.
-                $physical = array_map(static fn (string $c): string => $alias.'.'.$c, self::$appUserColumns) === ($node['Output'] ?? null);
-                // A scan node writes its own columns UNQUALIFIED (`"Output": ["id", "password_hash"]`, `Index Cond: (id = …)`).
+                $aliases[] = (string) ($node['Alias'] ?? 'app_user');
+            }
+        }
+        $aliases = array_values(array_unique($aliases));
+        if ([] === $aliases) {
+            return [];
+        }
+
+        $unreviewed = [];
+        foreach ($nodes as $node) {
+            if (!\in_array($node['Node Type'] ?? null, self::REVIEWED_PLAN_NODES, true)) {
+                $unreviewed[] = self::UNREVIEWED.(string) ($node['Node Type'] ?? '(none)');
+            } elseif ('Limit' === $node['Node Type'] && isset($node['Parent Relationship'])) {
+                $unreviewed[] = self::UNREVIEWED.'Limit below the root';
+            }
+        }
+
+        // The seal's carve-out: on, only when the carried entries are the seal's only trace once its nullness is stripped.
+        $carveOut = false;
+        if ($nullnessOnlyAllowed) {
+            $elsewhere = [];
+            $limitBelowRoot = false;
+            foreach ($nodes as $node) {
+                $limitBelowRoot = $limitBelowRoot || ('Limit' === ($node['Node Type'] ?? null) && isset($node['Parent Relationship']));
+                $carried = self::carriedSeal($node, $aliases);
                 foreach ($node as $key => $value) {
-                    if ('Output' === $key && \is_array($value) && !$physical) {
-                        $ownTexts = [...$ownTexts, ...array_map(strval(...), $value)];
-                    } elseif (\is_string($key) && \is_string($value) && ('Filter' === $key || str_ends_with($key, ' Cond'))) {
-                        $ownTexts[] = $value;
+                    if ('Output' === $key && \is_array($value)) {
+                        $elsewhere = [...$elsewhere, ...array_diff(array_map(strval(...), $value), $carried)];
+                    } elseif ('Plans' !== $key) {
+                        $elsewhere = [...$elsewhere, ...self::planStrings($value, [])];
                     }
                 }
             }
+            $traces = (string) preg_replace(self::NULLNESS_ONLY, '', implode("\n", $elsewhere));
+            $carveOut = !$limitBelowRoot && 0 === preg_match('/\bpassword_mac\b/', $traces);
+        }
+
+        $texts = [];
+        $ownTexts = [];
+        foreach ($nodes as $node) {
+            $scan = 'app_user' === ($node['Relation Name'] ?? null);
+            $physical = $scan && array_map(static fn (string $c): string => ($node['Alias'] ?? 'app_user').'.'.$c, self::$appUserColumns) === ($node['Output'] ?? null);
+            $output = $physical ? [] : array_values(array_diff(array_map(strval(...), $node['Output'] ?? []), $carveOut ? self::carriedSeal($node, $aliases) : []));
+            $fields = [];
             foreach ($node as $key => $value) {
-                if ('Output' === $key && \is_array($value) && !$physical) {
-                    $texts = [...$texts, ...array_map(strval(...), $value)];
-                } elseif (\is_string($key) && \is_string($value) && ('Filter' === $key || 'Join Filter' === $key || str_ends_with($key, ' Cond'))) {
-                    $texts[] = $value;
+                if ('Output' !== $key && 'Plans' !== $key) {
+                    $fields = [...$fields, ...self::planStrings([$key => $value], self::PLAN_IDENTIFIER_FIELDS)];
                 }
             }
-            foreach ($node['Plans'] ?? [] as $child) {
-                $walk($child);
+            $texts = [...$texts, ...$output, ...$fields];
+            // A scan node writes its own columns UNQUALIFIED (`"Output": ["id", "password_hash"]`, `Index Cond: (id = …)`).
+            if ($scan) {
+                $ownTexts = [...$ownTexts, ...$output, ...$fields];
             }
-        };
-        $walk($root);
+        }
         if ($nullnessOnlyAllowed) {
             $strip = static function (array $list) use (&$stripped): array {
                 foreach ($list as $i => $text) {
@@ -742,7 +1022,7 @@ final class UserReadTest extends ApiTestCase
         }
 
         $columns = [];
-        foreach (array_unique($aliases) as $alias) {
+        foreach ($aliases as $alias) {
             foreach ($texts as $text) {
                 preg_match_all('/\b'.preg_quote($alias, '/').'\.(\*|"?[a-z_]+"?)/', $text, $m);
                 foreach ($m[1] as $column) {
@@ -763,7 +1043,56 @@ final class UserReadTest extends ApiTestCase
             }
         }
 
-        return array_values(array_unique($columns));
+        return array_values(array_unique([...$columns, ...$unreviewed]));
+    }
+
+    /**
+     * The seal's carried entries in a node's `Output`: exactly `<alias>.password_mac` for an `app_user` alias, or a bare
+     * `password_mac` on the `app_user` scan, on a node feeding its parent as `Outer` or `Inner` — never `InitPlan`,
+     * `SubPlan` or `Subquery`, whose `Output` leaves a plan fragment.
+     *
+     * @param array<string, mixed> $node
+     * @param list<string>         $aliases
+     *
+     * @return list<string>
+     */
+    private static function carriedSeal(array $node, array $aliases): array
+    {
+        if (!\in_array($node['Parent Relationship'] ?? null, ['Outer', 'Inner'], true)) {
+            return [];
+        }
+        $forms = array_map(static fn (string $alias): string => $alias.'.password_mac', $aliases);
+        if ('app_user' === ($node['Relation Name'] ?? null)) {
+            $forms[] = 'password_mac';
+        }
+
+        return array_values(array_intersect(array_map(strval(...), $node['Output'] ?? []), $forms));
+    }
+
+    /**
+     * Every string in a plan field's value, recursively (lists, and objects such as `Grouping Sets`), skipping any key in
+     * `$skip`.
+     *
+     * @param list<string> $skip
+     *
+     * @return list<string>
+     */
+    private static function planStrings(mixed $value, array $skip): array
+    {
+        if (\is_string($value)) {
+            return [$value];
+        }
+        if (!\is_array($value)) {
+            return [];
+        }
+        $strings = [];
+        foreach ($value as $key => $item) {
+            if (!\is_string($key) || !\in_array($key, $skip, true)) {
+                $strings = [...$strings, ...self::planStrings($item, $skip)];
+            }
+        }
+
+        return $strings;
     }
 
     /**
