@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, push: nav.push }), usePathname: () => '/admin/audit-log' }));
+import styles from '@/app/(app)/admin/audit-log/AuditLog.module.css';
 import { AuditLogList } from '@/app/(app)/admin/audit-log/AuditLogList';
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -101,6 +104,64 @@ describe('/admin/audit-log — the rows (T-8)', () => {
     expect(screen.queryByText(/Recorded as/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'ada@example.test' })).toBeNull();
     expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
+
+  // F-E6 = audit-log-a1-red.md A-5 (live-check-2026-12-21-evening-recommendation.md C2 as amended by Revision 1 R1-4): the name sits
+  // in a `.person` wrapper (at least 7em wide), so the link inside stays inline and its focus ring hugs the name.
+  it('the name is wrapped in .person: the link inside has no class, and a plain name is its own .person span', async () => {
+    expect(styles.person).toBeTruthy();
+    expect(styles.person).not.toBe(styles.breakable);
+    await show([entry(1), entry(2, { actor: null, actor_label: 'system' })]);
+    const link = screen.getByRole('link', { name: 'Ada Lovelace' });
+    expect(link.parentElement!.tagName).toBe('SPAN');
+    expect(link.parentElement!.className).toBe(styles.person);
+    expect(link.getAttribute('class')).toBeNull();
+    const plain = cells(1)[2]!.firstElementChild!;
+    expect(plain.tagName).toBe('SPAN');
+    expect(plain.className).toBe(styles.person);
+    expect(plain.textContent).toBe('system');
+  });
+
+  // F-E5 (C2 step 3): one preferred line break, before the email's last "@"; the text is unchanged.
+  it('the account’s email has one <wbr> just before its "@", and its text is unchanged', async () => {
+    await show([entry(1, { event_type: 'auth.login.success', actor_label: 'ada@example.test' })]);
+    const email = cells(0)[2]!.querySelector('p')!;
+    expect(email.textContent).toBe('ada@example.test');
+    const breaks = email.querySelectorAll('wbr');
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]!.previousSibling!.textContent).toBe('ada');
+    expect(breaks[0]!.nextSibling!.textContent).toBe('@example.test');
+  });
+
+  it('a recorded account with no "@" (the stored label may have been altered) shows as it is, with no <wbr>', async () => {
+    await show([entry(1, { event_type: 'auth.login.success', actor_label: 'not-an-email' })]);
+    const email = cells(0)[2]!.querySelector('p')!;
+    expect(email.textContent).toBe('not-an-email');
+    expect(email.querySelector('wbr')).toBeNull();
+  });
+
+  // vitest runs with `css: false`, so a class proves nothing about the rule: read the LAST `.person` rule of the comment-stripped
+  // stylesheet, as test/accessible-name-punctuation.test.ts's `rules()` does (copied here; R1-7 = evening RED L-6).
+  it('the last .person rule is inline-block, at least 7em wide, and breaks anywhere', () => {
+    const css = readFileSync(path.resolve(__dirname, '../../src/app/(app)/admin/audit-log/AuditLog.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const declarations = (body: string): Record<string, string> =>
+      Object.fromEntries(
+        body
+          .split(';')
+          .map((d) => d.trim())
+          .filter((d) => d !== '')
+          .map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]),
+      );
+    const end = /(^|[\s>+~\w\]\)-])\.person(:[\w-]+(\([^)]*\))?)*$/;
+    const found: Record<string, string>[] = [];
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (m[1]!.split(',').some((sel) => end.test(sel.trim()))) found.push(declarations(m[2]!));
+    }
+    expect(found.length, '.person is not in the stylesheet').toBeGreaterThan(0);
+    const last = found[found.length - 1]!;
+    expect(last.display).toBe('inline-block');
+    expect(last['min-inline-size']).toBe('7em');
+    expect(last['overflow-wrap']).toBe('anywhere');
   });
 
   it('a name that looks like another email doesn’t hide the account: both show, the name first', async () => {

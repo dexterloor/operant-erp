@@ -3,6 +3,16 @@
   overflow-wrap: anywhere;
 }
 
+/* The Who column's name: at least 7em wide (the name's own 14px text, not the root size), so a narrow table does not split it
+   mid-word (A-5, F-E6; 7em, not A-5's 7rem: at 320 px 7rem made the table wider than its box, live-fixes-commit-red.md M-1).
+   A wrapper, so the link inside stays inline and its focus ring hugs the name. Nothing inline follows it in the cell (only a
+   block <p>), so the inline-block cannot split punctuation off an accessible name (ST3-R2). */
+.person {
+  display: inline-block;
+  min-inline-size: 7em;
+  overflow-wrap: anywhere;
+}
+
 .second {
   margin: 0;
   color: var(--fg-muted);

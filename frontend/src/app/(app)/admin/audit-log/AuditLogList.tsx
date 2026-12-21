@@ -48,19 +48,36 @@ function Happened({ row, when, openable }: { row: AuditRow; when: string; openab
   );
 }
 
+/** The account's email, with a preferred line break before its last "@" (F-E5). Its text is unchanged. */
+function EmailText({ email }: { email: string }) {
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return <>{email}</>;
+  return (
+    <>
+      {email.slice(0, at)}
+      <wbr />
+      {email.slice(at)}
+    </>
+  );
+}
+
 /** Today's name, and one line under it: the account's email as plain text, or the name recorded at the time when it differs. */
 function Who({ row, openable }: { row: AuditRow; openable: Openable }) {
   const href = auditPersonHref(row.actor, openable);
   return (
     <>
       {href !== null ? (
-        <Link href={href} className={styles.breakable}>
-          {row.who}
-        </Link>
+        <span className={styles.person}>
+          <Link href={href}>{row.who}</Link>
+        </span>
       ) : (
-        <span className={styles.breakable}>{row.who}</span>
+        <span className={styles.person}>{row.who}</span>
       )}
-      {row.account !== null ? <p className={styles.second}>{row.account}</p> : null}
+      {row.account !== null ? (
+        <p className={styles.second}>
+          <EmailText email={row.account} />
+        </p>
+      ) : null}
       {row.recordedAs !== null ? <p className={styles.second}>{AUDIT_LOG.recordedAs(row.recordedAs)}</p> : null}
     </>
   );
