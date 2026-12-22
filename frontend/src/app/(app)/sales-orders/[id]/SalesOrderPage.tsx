@@ -25,11 +25,10 @@ import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import type { DeleteResult } from '@/lib/results';
-import type { ItemUnits } from '@/lib/sales/load';
-import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLinesWithUnits, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import type { ShipmentsLoad } from '@/lib/sales/shipments';
 import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
-import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesLineWiring } from '@/lib/sales/wired';
+import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesOrderWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -42,8 +41,8 @@ import { ShipmentsSection } from './ShipmentsSection';
 import styles from './SalesOrder.module.css';
 
 // The order page (sales S-2; s2-ux-copy.md Revision 1 — FINAL §3; b4-architecture.md Revision 14 R14-1, R14-3, R14-5).
-// Every total and price goes through `renderMoney` only (R14-5); every quantity is `renderQuantity` then the line item's
-// unit (the unit join, in `LinesSection.tsx`). The header link to the fulfil page: the server decides its kind from
+// Every total and price goes through `renderMoney` only (R14-5); every quantity is `renderQuantity` then the line's own
+// unit, as served. The header link to the fulfil page: the server decides its kind from
 // permissions alone (`fulfilAccess`: Ship, Pick list or none; the codes never reach this component) and this page shows it
 // only while the COMMITTED order is live and confirmed or partly shipped (S-5b D-4: a cancel hides it with no server render);
 // a plain primary click on it leaves the arrival target `order`, so the fulfil page offers the way back here (R14-3). A deleted draft shows the ST-9 banner
@@ -54,19 +53,18 @@ import styles from './SalesOrder.module.css';
 // render (`canEdit`, decided there and never because `edit` props arrived). The page holds COMMITTED state
 // (`useCommittedState`: the props are the first render's only; nothing refreshes the router except Delete's close (R10-8's shape; S-6 D-1), and later props never replace it) under the stamp rule
 // (items-i3-design.md §0a: a commit older than the one shown is dropped), with the lines as `{gen, value}`. Every reading
-// Save commits arrives with its live lines and units (one reading: the Total and the rows agree, po-4a-red M-2); a deleted
-// reading carries none. A re-read that failed is key 45's region error with Retry, below the status region; its Retry
-// reads the order and, live, its lines and units, and commits them together. A refused Save whose reading removed the editor
-// shows its sentence under Not saved at the page.
+// Save commits arrives with its live lines (one reading: the Total and the rows agree, po-4a-red M-2); a deleted reading
+// carries none. A re-read that failed is key 45's region error with Retry, below the status region; its Retry reads the
+// order and, live, its lines, and commits them together. A refused Save whose reading removed the editor shows its sentence
+// under Not saved at the page.
 //
-// Sales S-4b1 (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 3–5, 8–10, 12): the lines are `{gen, value, asOf}` and
-// their units live beside them in the committed reading. Every write's re-read is stamped immediately before it is sent; a
-// reading requested later wins, an older one is dropped; a line row's own 200 body carries the stamp of its header re-read.
-// Add line and Save line run one at a time (`lineWrites`, `begin()` synchronous, `end()` in a `finally`); the header Save and
-// key 45's Retry run outside it. Add line's ONE Idempotency-Key holder is made once per page instance here and passed into
-// every per-call wiring. A line write's re-read reads an item's unit only for an item not shown yet (`units`). The tab title
-// follows every commit: `document.title` is written from the committed order whenever its `pageTitle(…)` string changes (no
-// router refresh: D-13 reversed, FE-R20 (a)).
+// Sales S-4b1 (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 3–5, 8–10, 12): the lines are `{gen, value, asOf}`,
+// each with its own unit. Every write's re-read is stamped immediately before it is sent; a reading requested later wins,
+// an older one is dropped; a line row's own 200 body carries the stamp of its header re-read. Add line and Save line run
+// one at a time (`lineWrites`, `begin()` synchronous, `end()` in a `finally`); the header Save and key 45's Retry run
+// outside it. Add line's ONE Idempotency-Key holder is made once per page instance here and passed into every per-call
+// wiring. The tab title follows every commit: `document.title` is written from the committed order whenever its
+// `pageTitle(…)` string changes (no router refresh: D-13 reversed, FE-R20 (a)).
 //
 // Sales S-5b (s5-fe-lead-design.md Revision 1 — FINAL F-2, F-4, F-6, with its "Final-check fixes applied" A-1, A-3): a live
 // confirmed or partly shipped order offers **Cancel order** in the header for a viewer the server found passing CANCEL_GATES
@@ -95,7 +93,7 @@ import styles from './SalesOrder.module.css';
 // Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, D-2, with its "Final-check fixes applied"; s6-ux-copy.md
 // Revision 1 — FINAL F-4): a deleted draft's key-44 banner is the shared `RestoreActions`, with **Restore order** for a viewer
 // the server found passing RESTORE_GATES (`canRestore`, permission-only), no dialog. `salesOrderRestore` commits its re-read
-// (the order, its lines and units, a live draft's deleted lines); the banner then focuses the h1 and speaks the
+// (the order, its lines, a live draft's deleted lines); the banner then focuses the h1 and speaks the
 // after-sentence. Its wiring's `onRereadFailed` is `flushSync`'d, so key 45 mounts before that focus (M-F1). The refusal
 // sentences are chosen here by rule code from the committed order (D-5); only contention's served sentence passes. The
 // repeat-press flag (`restoreInterrupted`) is held HERE, like Cancel's and Confirm's, and captured before the press. D-2:
@@ -184,7 +182,7 @@ export interface SalesOrderPageProps {
   canDeleteLine?: boolean;
   /** S-4b2: `LINE_RESTORE_GATES.every(viewerMay)`, decided on the server only: Restore and the Deleted lines section. */
   canRestoreLine?: boolean;
-  /** S-4b2: the live draft's deleted lines with their units, read on the server while `canRestoreLine` and the lines are read; else null. */
+  /** S-4b2: the live draft's deleted lines, read on the server while `canRestoreLine` and the lines are read; else null. */
   deletedLines?: OrderLinesLoad | null;
   /** S-5b: `CANCEL_GATES.every(viewerMay)`, decided on the server only; Cancel order shows while the committed order is cancellable. */
   canCancel?: boolean;
@@ -361,13 +359,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       lineBusy.current = false;
     },
   }));
-  // The units the committed lines hold (FE-R20 (b)): a line write's re-read reads an item's unit only for an item missing here.
-  const knownUnits = useCallback((): ItemUnits => {
-    const v = committedLines.current?.value;
-    return v !== undefined && v.kind === 'ok' ? v.units : {};
-  }, []);
   // The line actions' wiring, built when the action runs (react-hooks/refs).
-  const lineWiring = useCallback((): SalesLineWiring => ({ caller, id, stamp, readLines: true, readDeleted, setOrder: commit, onRereadFailed: failed, units: knownUnits }), [caller, id, stamp, readDeleted, commit, failed, knownUnits]);
+  const lineWiring = useCallback((): SalesOrderWiring => ({ caller, id, stamp, readLines: true, readDeleted, setOrder: commit, onRereadFailed: failed }), [caller, id, stamp, readDeleted, commit, failed]);
   const addLine = useCallback((values: AddSalesLineValues) => salesOrderLineCreate(lineWiring(), addKey)(values), [lineWiring, addKey]);
   const saveLine = useCallback((line: { id: string }, changes: SalesLineChange) => salesOrderLineSave(lineWiring())(line, changes), [lineWiring]);
   const deleteLine = useCallback((line: { id: string }) => salesOrderLineDelete(lineWiring())(line), [lineWiring]);
@@ -386,7 +379,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       cancelFrom.current = committedStatus.current;
       // Read before the cut commits its reading (which clears the flag): the press itself came after the lost answer.
       const prior = cancelInterrupted.current !== null;
-      const r = await salesOrderCancel({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed, units: knownUnits })(reason);
+      const r = await salesOrderCancel({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })(reason);
       if (r.kind === 'unreachable' || r.kind === 'server-error') {
         cancelInterrupted.current = stamps.current;
         return r;
@@ -418,7 +411,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           return r;
       }
     },
-    [caller, id, stamp, canReadLines, commit, failed, knownUnits, initial.order_number],
+    [caller, id, stamp, canReadLines, commit, failed, initial.order_number],
   );
   const openCancel = () => {
     // One write at a time: while a line write or a header Save is in flight the press opens nothing (F-3; s5b-commit-red.md L-2).
@@ -440,7 +433,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal, knownUnits()).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     d.cancel();
     if (committedAsOf.current > mine) return;
     if (r.kind !== 'ok') {
@@ -460,7 +453,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const number = initial.order_number;
     // Read before the cut commits its reading (which clears the flag): the press itself came after the lost answer.
     const prior = confirmInterrupted.current !== null;
-    const r = await salesOrderConfirm({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed, units: knownUnits })();
+    const r = await salesOrderConfirm({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })();
     if (r.kind === 'unreachable' || r.kind === 'server-error') {
       confirmInterrupted.current = stamps.current;
       return r;
@@ -503,7 +496,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       case 'forbidden':
         return r;
     }
-  }, [caller, id, stamp, canReadLines, commit, failed, knownUnits, canAddLine, initial.order_number]);
+  }, [caller, id, stamp, canReadLines, commit, failed, canAddLine, initial.order_number]);
   const openConfirm = () => {
     // One write at a time: while a line write or a header Save is in flight the press opens nothing (F-3).
     if (lineBusy.current || headerSaving.current) return;
@@ -524,10 +517,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal, knownUnits()).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal, lines.units).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     if (committedAsOf.current > mine) return;
@@ -575,18 +568,18 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     }
   }, [caller]);
 
-  // Key 45's Retry: the order and, live, its lines and units, committed together (D-2).
+  // Key 45's Retry: the order and, live, its lines, committed together (D-2).
   const retry = async () => {
     if (retrying) return;
     setRetrying(true);
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     // S-4b2 (R3-L-1): key 45's Retry carries the deleted lines too, while they can be shown.
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal, lines.units).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     setRetrying(false);
@@ -606,7 +599,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     // the header form would mount with); `onRestored` refills them for this press.
     if (canEdit) setEditLoads(null);
     const prior = restoreInterrupted.current !== null;
-    const r = await salesOrderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: (f, s) => flushSync(() => failed(f, s)), units: knownUnits, prior })();
+    const r = await salesOrderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: (f, s) => flushSync(() => failed(f, s)), prior })();
     if (r.kind === 'unreachable' || r.kind === 'server-error') {
       restoreInterrupted.current = stamps.current;
       return r;
@@ -619,7 +612,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.customerArchived) return { ...r, message: RESTORE_SALES_ORDER.customerDeleted(n, o.customer.code, o.customer.name) };
     if (r.rule === SALES_ORDER_RESTORE_REFUSAL.orderKeyHeld || r.rule === SALES_ORDER_RESTORE_REFUSAL.lineKeyHeld || r.rule === SALES_ORDER_RESTORE_REFUSAL.lineNumberTaken) return { ...r, message: RESTORE_SALES_ORDER.clashes(n) };
     return r;
-  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, knownUnits, canEdit]);
+  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, canEdit]);
   // S-6a D-2 (H-1, L-F3): after a restore, for an editor holder, the editor's two loads are read again in the browser and
   // set only while no newer Restore press, a reading that is no longer an editable draft, or another customer intervened.
   // Each failure is that field's own load; nothing throws; never a router refresh.
@@ -657,7 +650,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const remove = useCallback(async (): Promise<DeleteResult> => {
     const n = initial.order_number;
     const prior = deleteInterrupted.current !== null;
-    const r = await salesOrderDelete({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, units: knownUnits, prior, onDeleted })();
+    const r = await salesOrderDelete({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, prior, onDeleted })();
     if (r.kind === 'unreachable' || r.kind === 'server-error') {
       deleteInterrupted.current = stamps.current;
       return r;
@@ -684,7 +677,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       default:
         return r;
     }
-  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, knownUnits, onDeleted, initial.order_number]);
+  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, onDeleted, initial.order_number]);
   // After a 204 (or the repeat-press success path): close, focus the h1, speak, refresh the router cache once (R10-8; S-6 D-1).
   // After a Go back / Close that followed any answer, re-read the order (and, live, its lines; a live draft's Deleted lines),
   // so what is under the dialog is the server's. A reading that is not a live draft removed the Delete order button the dialog
@@ -701,10 +694,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLinesWithUnits(readOf(caller), id, d.signal, knownUnits()).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal, lines.units).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     if (committedAsOf.current > mine) return;

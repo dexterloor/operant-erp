@@ -65,9 +65,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   ...over,
 });
 const LINES = [line(1), line(2)];
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
-const OK_LINES: OrderLinesLoad = { kind: 'ok', lines: LINES, units: UNITS };
-const getItem = (id: string, unit: string) => json(200, { id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
+const OK_LINES: OrderLinesLoad = { kind: 'ok', lines: LINES };
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const CHOICE_C = { id: ITEM_C, sku: 'SKU-C', name: 'Crates', unit_of_measure_code: 'BOX', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null };
 const ITEMS = () => json(200, page([CHOICE_C]));
@@ -118,8 +116,8 @@ async function fillNewLine(u: ReturnType<typeof userEvent.setup>, q = '1.50', p 
   await u.type(addPrice(), p);
 }
 const created = (over: Partial<SalesOrderLine> = {}) => json(201, line(3, { quantity: '1.500000', unit_price: '12.5000', ...over }));
-/** The re-read after an Add: the order, its lines with the new one, and the new item's unit only. */
-const afterAdd = (o: SalesOrder = draft({ total_amount: '118.7500' })) => [json(200, o), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000' })]), getItem(ITEM_C, 'BOX')];
+/** The re-read after an Add: the order and its lines with the new one. */
+const afterAdd = (o: SalesOrder = draft({ total_amount: '118.7500' })) => [json(200, o), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000' })])];
 
 describe('S-4b1 — who sees the line actions (T-2, T-31)', () => {
   it('T-2 — no Add row and no edit boxes without the line flags; both with them (mut: decide from ORDER_GATES → red)', () => {
@@ -134,7 +132,7 @@ describe('S-4b1 — who sees the line actions (T-2, T-31)', () => {
   });
 
   it('T-2 — a failed first lines read shows no Add row; the section’s Retry answering ok shows it (mut: decide the flag on lines-read success → red)', async () => {
-    stubFetch([linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([linesReply()]);
     show({ lines: { kind: 'server-error' } });
     expect(newRow()).toBeNull();
     const u = userEvent.setup();
@@ -167,7 +165,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
     expect(posts(calls)).toHaveLength(1);
     expect(JSON.parse(posts(calls)[0]!.body!)).toEqual({ inventory_item_id: ITEM_C, quantity: ' 1.50', unit_price: '12.50' });
     expect(keys(calls)[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(gets(calls)).toEqual(['/bff/api/items', `/bff/api/sales-orders/${ORDER}`, `/bff/api/sales-orders/${ORDER}/lines`, `/bff/api/items/${ITEM_C}`]);
+    expect(gets(calls)).toEqual(['/bff/api/items', `/bff/api/sales-orders/${ORDER}`, `/bff/api/sales-orders/${ORDER}/lines`]);
     await waitFor(() => expect(chooseButton()).toHaveFocus());
     expect((addQty() as HTMLInputElement).value).toBe('');
     expect(qty(3)).toBeInTheDocument();
@@ -175,7 +173,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-3b — a replayed 201 whose re-read is a confirmed order: `after` in the status region, no Add row, focus on the Lines heading (mut: focus Item unconditionally → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z', total_amount: '118.7500' });
-    stubFetch([ITEMS(), lost, created(), json(200, confirmed), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000' })]), getItem(ITEM_C, 'BOX')]);
+    stubFetch([ITEMS(), lost, created(), json(200, confirmed), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000' })])]);
     show();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -199,8 +197,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
   });
 
   it('T-4 — after a lost answer two presses send the SAME key; after a well-formed 201 and after a conflict the next press sends a new one (mut: mint per press → red)', async () => {
-    // The conflict's re-read reads no unit: SKU-C's is already shown (`known`).
-    const calls = stubFetch([ITEMS(), lost, lost, created(), ...afterAdd(), ITEMS(), conflict(), ...afterAdd().slice(0, 2), ITEMS(), lost]);
+    const calls = stubFetch([ITEMS(), lost, lost, created(), ...afterAdd(), ITEMS(), conflict(), ...afterAdd(), ITEMS(), lost]);
     show();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -271,8 +268,8 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
   });
 
   it('T-6c — from a draft with no lines: a conflict after a lost answer re-reads once, commits, keeps the entries, consumes the key, says `earlierAdded` in the status region, focus on Add line (mut: keep the key → red; focus the banner → red; draw the table only with lines → red)', async () => {
-    const calls = stubFetch([ITEMS(), lost, conflict(), json(200, draft({ total_amount: '18.7500' })), linesReply([line(1, { inventory_item: { id: ITEM_C, sku: 'SKU-C', name: 'Crates' }, unit_of_measure_code: 'BOX' })]), getItem(ITEM_C, 'BOX'), lost]);
-    show({ lines: { kind: 'ok', lines: [], units: {} } });
+    const calls = stubFetch([ITEMS(), lost, conflict(), json(200, draft({ total_amount: '18.7500' })), linesReply([line(1, { inventory_item: { id: ITEM_C, sku: 'SKU-C', name: 'Crates' }, unit_of_measure_code: 'BOX' })]), lost]);
+    show({ lines: { kind: 'ok', lines: [] } });
     expect(newRow()).not.toBeNull();
     expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();
     expect(screen.getByText(SALES_ORDER_LINES.emptyNote)).toBeInTheDocument();
@@ -294,7 +291,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-6c — the conflict’s lines re-read fails: `earlierAddedReload`, focus on the Lines heading (mut: no focus fallback → red)', async () => {
     stubFetch([ITEMS(), conflict(), json(200, draft()), json(500, {})]);
-    show({ lines: { kind: 'ok', lines: [], units: {} } });
+    show({ lines: { kind: 'ok', lines: [] } });
     const u = userEvent.setup();
     await fillNewLine(u);
     await u.click(addButton());
@@ -305,8 +302,8 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-6c — the conflict’s re-read shows a confirmed order: the order kind, not `earlierAdded` (mut: show earlierAdded on a non-draft re-read → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z' });
-    stubFetch([ITEMS(), conflict(), json(200, confirmed), linesReply([line(1)]), getItem(ITEM_A, 'EA')]);
-    show({ lines: { kind: 'ok', lines: [], units: {} } });
+    stubFetch([ITEMS(), conflict(), json(200, confirmed), linesReply([line(1)])]);
+    show({ lines: { kind: 'ok', lines: [] } });
     const u = userEvent.setup();
     await fillNewLine(u);
     await u.click(addButton());
@@ -317,7 +314,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-7 — Add 409 not-draft whose re-read is confirmed → `noLongerDraft` (mut: map it to generic → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z' });
-    stubFetch([ITEMS(), refused('sales_order.is_editable_only_while_draft', 'Only a draft sales order can be changed.'), json(200, confirmed), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([ITEMS(), refused('sales_order.is_editable_only_while_draft', 'Only a draft sales order can be changed.'), json(200, confirmed), linesReply()]);
     show();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -326,14 +323,14 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
     expect(document.body.textContent).not.toContain('Only a draft sales order can be changed.');
   });
 
-  it('T-14 — after adding a new item, exactly one GetItem, for that id (mut: drop `known` → red)', async () => {
+  it('T-14 — after adding a new item, no item is read: the new line carries its unit (mut: read the item again → red)', async () => {
     const calls = stubFetch([ITEMS(), created(), ...afterAdd()]);
     show();
     const u = userEvent.setup();
     await fillNewLine(u);
     await u.click(addButton());
     await waitFor(() => expect(document.body.textContent).toContain(ADD_SALES_LINE.after(3, 'SKU-C')));
-    expect(gets(calls).filter((p) => p.startsWith('/bff/api/items/'))).toEqual([`/bff/api/items/${ITEM_C}`]);
+    expect(gets(calls).filter((p) => p.startsWith('/bff/api/items/'))).toEqual([]);
   });
 
   it('M-2 (UX F-5) — the dialog’s columns are SKU · Name · Unit · Choose, and its Unit cell is unitLabel(code), never the bare code (mut: render the bare code → red)', async () => {
@@ -347,8 +344,8 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
     expect(cells.slice(0, 3)).toEqual(['SKU-C', 'Crates', 'Box (BOX)']);
   });
 
-  it('T-15 — the dialog’s unit is never seeded into the page’s units: the new row’s suffix is GetItem’s (mut: seed `known` from the choice → red)', async () => {
-    stubFetch([ITEMS(), created(), json(200, draft()), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000' })]), getItem(ITEM_C, 'KG')]);
+  it('T-15 — the dialog’s unit never reaches the page’s lines: the new row’s suffix is the served line’s own (mut: take the unit from the choice → red)', async () => {
+    stubFetch([ITEMS(), created(), json(200, draft()), linesReply([...LINES, line(3, { quantity: '1.500000', unit_price: '12.5000', unit_of_measure_code: 'KG' })])]);
     show();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -464,7 +461,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
   });
 
   it('T-12 — 409 is_archived with the line live in the re-read → `lineChanged(n)` in the row, typed values kept (mut: show changedSinceLoaded → red; clear typed values → red)', async () => {
-    stubFetch([refused('sales_order_line.is_archived', 'This line is already archived.'), json(200, draft()), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([refused('sales_order_line.is_archived', 'This line is already archived.'), json(200, draft()), linesReply()]);
     show();
     const u = userEvent.setup();
     await u.clear(qty(1));
@@ -477,7 +474,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
   });
 
   it('T-12 — 409 is_archived with the line absent from the re-read → `lineGone(n)` above the table under Not saved', async () => {
-    stubFetch([refused('sales_order_line.is_archived', 'This line is already archived.'), json(200, draft()), linesReply([line(2)]), getItem(ITEM_B, 'KG')]);
+    stubFetch([refused('sales_order_line.is_archived', 'This line is already archived.'), json(200, draft()), linesReply([line(2)])]);
     show();
     const u = userEvent.setup();
     await u.clear(qty(1));
@@ -489,7 +486,7 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
   });
 
   it('T-12b — Edit 404 → `lineGone(n)` (mut: show notFoundInline → red)', async () => {
-    stubFetch([problem(404, 'not-found'), json(200, draft()), linesReply([line(2)]), getItem(ITEM_B, 'KG')]);
+    stubFetch([problem(404, 'not-found'), json(200, draft()), linesReply([line(2)])]);
     show();
     const u = userEvent.setup();
     await u.clear(qty(1));
@@ -548,7 +545,6 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
       json(200, draft()),
       json(500, {}),
       linesReply([line(1, { quantity: '7.000000' })]),
-      getItem(ITEM_A, 'EA'),
     ]);
     show();
     const u = userEvent.setup();
@@ -572,7 +568,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
   });
 
   it('T-13 — the section’s own Retry: rows show the retried reading (review check: every row drawn from it remounts, so the planted `linesAsOf = lines.asOf` stays green; recorded)', async () => {
-    stubFetch([linesReply([line(1, { quantity: '9.000000' }), line(2)]), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([linesReply([line(1, { quantity: '9.000000' }), line(2)])]);
     show({ lines: { kind: 'server-error' } });
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Retry' }));
@@ -595,7 +591,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
   it('T-30 — a lines reading requested between a line PATCH and its 200 does not hide the row’s 200 body (mut: stamp the row body at send → red)', async () => {
     const patch = held();
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    stubFetch([patch.reply, json(200, north), json(200, north), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG'), json(200, north)]);
+    stubFetch([patch.reply, json(200, north), json(200, north), linesReply(), json(200, north)]);
     showEditor();
     const u = userEvent.setup();
     await u.clear(qty(1));
@@ -613,7 +609,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
   it('T-30 — a header Save started first and answered last does not lose to a line write’s older commit (mut: stamp the header Save at write start → red)', async () => {
     const header = held();
     const later = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '300.0000' });
-    stubFetch([header.reply, json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' })), json(200, later), linesReply([line(1, { quantity: '7.000000' }), line(2)]), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([header.reply, json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' })), json(200, later), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
     showEditor();
     const u = userEvent.setup();
     await u.selectOptions(warehouseSelect(), NORTH_ID);
@@ -628,7 +624,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
 
   it('T-9 / T-10 — a header choice survives a line Save 200; a typed line value survives a header Save 200 (mut: reset header choices on every new order → red; prune typed text on a header Save → red)', async () => {
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft()), json(200, north), json(200, north), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft()), json(200, north), json(200, north), linesReply()]);
     showEditor();
     const u = userEvent.setup();
     await u.selectOptions(warehouseSelect(), NORTH_ID);
@@ -688,7 +684,7 @@ describe('S-4b1 — R10-6 rows (T-20)', () => {
 describe('S-4b1 — the held key outlives the Add row (T-4b)', () => {
   it('T-4b — after a lost answer, a header Save whose lines read fails, then the lines Retry: the same entries typed again send the SAME key (mut: hold the key in the Add row → red)', async () => {
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    const calls = stubFetch([ITEMS(), lost, json(200, north), json(200, north), json(500, {}), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG'), ITEMS(), lost]);
+    const calls = stubFetch([ITEMS(), lost, json(200, north), json(200, north), json(500, {}), linesReply(), ITEMS(), lost]);
     showEditor();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -733,14 +729,14 @@ const O = `/bff/api/sales-orders/${ORDER}`;
 const DELETED_1 = line(1, { archived_at: '2026-03-05T09:00:00Z' });
 const DELETED_C = line(3, { archived_at: '2026-03-05T09:00:00Z', quantity: '2.000000' });
 const deletedReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
-const showAll = (over: Partial<SalesOrderPageProps> = {}) => show({ canDeleteLine: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [DELETED_C], units: { [ITEM_C]: 'BOX' } }, ...over });
+const showAll = (over: Partial<SalesOrderPageProps> = {}) => show({ canDeleteLine: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [DELETED_C] }, ...over });
 const deleteButton = (n: number) => screen.getByRole('button', { name: DELETE_SALES_LINE.deleteName(n) });
 const restoreButton = (n: number, sku: string) => screen.getByRole('button', { name: RESTORE_SALES_LINE.name(n, sku) });
 const deletedSection = () => screen.queryByRole('region', { name: SALES_ORDER_LINES.deletedLines });
 
 describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
   it('T-2′ — no Delete and no Deleted lines without the flags; both with them (mut: decide Delete from ORDER_GATES → red, server half)', () => {
-    const a = show({ deletedLines: { kind: 'ok', lines: [DELETED_C], units: { [ITEM_C]: 'BOX' } } });
+    const a = show({ deletedLines: { kind: 'ok', lines: [DELETED_C] } });
     expect(screen.queryByRole('button', { name: DELETE_SALES_LINE.deleteName(1) })).toBeNull();
     expect(deletedSection()).toBeNull();
     a.unmount();
@@ -757,9 +753,6 @@ describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
       [`GET ${O}`]: [json(500, {}), json(200, draft())],
       [`GET ${O}/lines`]: linesReply([line(2)]),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
-      [`GET /bff/api/items/${ITEM_B}`]: getItem(ITEM_B, 'KG'),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     showAll();
     const u = userEvent.setup();
@@ -777,7 +770,6 @@ describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
       [`GET ${O}`]: json(200, draft()),
       [`GET ${O}/lines`]: linesReply([line(2)]),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
     });
     show({ canDeleteLine: true, canRestoreLine: false });
     expect(deletedSection()).toBeNull();
@@ -789,14 +781,14 @@ describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
     expect(deletedSection()).toBeNull();
   });
 
-  it('T-25b — the deleted lines’ units failing on a re-read → deletedLinesLoadFailed in that section; the live lines show (mut: throw on it → red)', async () => {
+  it('T-25b — a deleted line without a unit on a re-read → deletedLinesLoadFailed in that section; the live lines show (mut: drop the check in `isSalesOrderLine` → red)', async () => {
+    const { unit_of_measure_code: _unit, ...bare } = DELETED_1;
+    void _unit;
     route({
       [`DELETE ${O}/lines/${L1}`]: empty(204),
       [`GET ${O}`]: json(200, draft()),
       [`GET ${O}/lines`]: linesReply([line(2)]),
-      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: json(500, {}),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
+      [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, bare as SalesOrderLine]),
     });
     showAll();
     const u = userEvent.setup();
@@ -806,7 +798,7 @@ describe('S-4b2 — who sees Delete and Deleted lines (T-2′, T-25b)', () => {
   });
 
   it('T-25b — a failed deleted-lines reading is that section’s own state (deletedLinesLoadFailed, Retry); the live lines show; its Retry answering ok shows the rows', async () => {
-    route({ [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]), [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX') });
+    route({ [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]) });
     showAll({ deletedLines: { kind: 'server-error' } });
     expect(qty(1)).toBeInTheDocument();
     expect(within(deletedSection()!).getByText(SALES_ORDER_LINES.deletedLinesLoadFailed)).toBeInTheDocument();
@@ -823,8 +815,6 @@ describe('S-4b2 — Delete line (T-22…T-22e, T-23)', () => {
       [`GET ${O}`]: json(200, draft({ total_amount: '100.0000' })),
       [`GET ${O}/lines`]: linesReply([line(2)]),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     showAll();
     const u = userEvent.setup();
@@ -856,8 +846,6 @@ describe('S-4b2 — Delete line (T-22…T-22e, T-23)', () => {
       [`GET ${O}`]: [json(200, draft()), json(500, {})],
       [`GET ${O}/lines`]: linesReply([line(2)]),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     const first = showAll();
     const u = userEvent.setup();
@@ -911,9 +899,6 @@ describe('S-4b2 — Delete line (T-22…T-22e, T-23)', () => {
       [`GET ${O}`]: json(200, north),
       [`GET ${O}/lines`]: linesReply(),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
-      [`GET /bff/api/items/${ITEM_B}`]: getItem(ITEM_B, 'KG'),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     showAll({ canEdit: true, edit: EDIT });
     const u = userEvent.setup();
@@ -956,9 +941,8 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}`]: json(200, draft()),
       [`GET ${O}/lines`]: linesReply([line(1), { ...A, archived_at: null }]),
       [`GET ${O}/lines?archived=true`]: deletedReply([Bb]),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
-    showAll({ lines: { kind: 'ok', lines: [line(1)], units: UNITS }, deletedLines: { kind: 'ok', lines: [A, Bb], units: UNITS } });
+    showAll({ lines: { kind: 'ok', lines: [line(1)] }, deletedLines: { kind: 'ok', lines: [A, Bb] } });
     const u = userEvent.setup();
     expect(screen.getAllByRole('button', { name: /^Restore line 2 / })).toHaveLength(2);
     await u.click(restoreButton(2, 'SKU-B'));
@@ -975,7 +959,6 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}`]: json(200, draft({ total_amount: '260.0000' })),
       [`GET ${O}/lines`]: linesReply([line(1), line(2), back]),
       [`GET ${O}/lines?archived=true`]: deletedReply([]),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     showAll();
     const u = userEvent.setup();
@@ -1016,7 +999,7 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}`]: json(200, confirmed),
       [`GET ${O}/lines`]: linesReply(),
     });
-    showAll({ lines: { kind: 'ok', lines: [line(2)], units: UNITS }, deletedLines: { kind: 'ok', lines: [DELETED_1], units: UNITS } });
+    showAll({ lines: { kind: 'ok', lines: [line(2)] }, deletedLines: { kind: 'ok', lines: [DELETED_1] } });
     const u = userEvent.setup();
     await u.click(restoreButton(1, 'SKU-A'));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.after(1, 'SKU-A')));
@@ -1057,8 +1040,6 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}`]: json(200, draft()),
       [`GET ${O}/lines`]: linesReply([line(2)]),
       [`GET ${O}/lines?archived=true`]: deletedReply([DELETED_C, DELETED_1]),
-      [`GET /bff/api/items/${ITEM_A}`]: getItem(ITEM_A, 'EA'),
-      [`GET /bff/api/items/${ITEM_C}`]: getItem(ITEM_C, 'BOX'),
     });
     showAll();
     const u = userEvent.setup();
@@ -1070,7 +1051,7 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
 
   it('T-37 — a failed re-read → `lineGone(n, false)`, typed values kept; order ok but live lines failed → `lineGone(n, false)` (S-4b1 commit RED L-3) (mut: pass true on a failed re-read → red)', async () => {
     route({ [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x'), [`GET ${O}`]: json(500, {}) });
-    const first = showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1], units: { [ITEM_C]: 'BOX', [ITEM_A]: 'EA' } } });
+    const first = showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1] } });
     const u = userEvent.setup();
     await u.clear(qty(1));
     await u.type(qty(1), '9');
@@ -1080,7 +1061,7 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
     first.unmount();
     vi.unstubAllGlobals();
     route({ [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x'), [`GET ${O}`]: json(200, draft()), [`GET ${O}/lines`]: json(500, {}) });
-    showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1], units: { [ITEM_C]: 'BOX', [ITEM_A]: 'EA' } } });
+    showAll({ deletedLines: { kind: 'ok', lines: [DELETED_C, DELETED_1] } });
     await u.clear(qty(1));
     await u.type(qty(1), '9');
     await u.click(saveLine(1));

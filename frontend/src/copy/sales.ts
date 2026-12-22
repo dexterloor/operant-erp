@@ -416,7 +416,7 @@ export const SALES_ORDER_LINES = {
   deletedLines: 'Deleted lines',
   deletedLinesEmpty: 'No deleted lines.',
   deletedLinesNote: "Lines deleted from this draft can be restored while it's still a draft.",
-  /** Also a units failure for deleted lines (UX row z). */
+  /** Also when a deleted line arrives without its unit (UX row z). */
   deletedLinesLoadFailed: "This draft's deleted lines couldn't be loaded.",
 } as const;
 

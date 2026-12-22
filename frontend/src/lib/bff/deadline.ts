@@ -162,10 +162,10 @@ export const ACTION_DEADLINES_MS = {
   salesOrderCreate: 30_000,
   /**
    * Save a draft sales order's header (sales S-4a): the request + the GetSalesOrder re-read and, for a ListSalesOrderLines
-   * holder, its lines and their units (also after a 409).
+   * holder, its lines (also after a 409).
    */
   salesOrderSave: 30_000,
-  /** Add line on a draft sales order (sales S-4b1): the request + the GetSalesOrder re-read, its lines and the new items' units (also after a 409). */
+  /** Add line on a draft sales order (sales S-4b1): the request + the GetSalesOrder re-read and its lines (also after a 409). */
   salesLineCreate: 30_000,
   /** Save line on a draft sales order (sales S-4b1): the PATCH + the header-only GetSalesOrder re-read; after a 409 the order and its lines read again. */
   salesLineSave: 30_000,
@@ -173,24 +173,24 @@ export const ACTION_DEADLINES_MS = {
   salesLineRestore: 30_000,
   /**
    * Cancel a confirmed or partly shipped sales order (sales S-5b): the request + the GetSalesOrder re-read and, for a
-   * ListSalesOrderLines holder, its lines and their units; also that re-read after the status guard's or the archived rule's
-   * refusal, to say what the order is now. The page's re-read after the dialog closes runs under `reread`.
+   * ListSalesOrderLines holder, its lines; also that re-read after the status guard's or the archived rule's refusal, to
+   * say what the order is now. The page's re-read after the dialog closes runs under `reread`.
    */
   salesOrderCancel: 30_000,
   /**
    * Confirm a draft sales order (sales S-5a): the request + the GetSalesOrder re-read and, for a ListSalesOrderLines holder,
-   * its lines and their units; also that re-read after the status guard's or the archived rule's refusal, to say what the
-   * order is now. The page's re-read after the dialog closes runs under `reread`.
+   * its lines; also that re-read after the status guard's or the archived rule's refusal, to say what the order is now. The
+   * page's re-read after the dialog closes runs under `reread`.
    */
   salesOrderConfirm: 30_000,
   /**
    * Restore a deleted draft sales order (sales S-6a): the request + the GetSalesOrder re-read and, for a ListSalesOrderLines
-   * holder, its lines and their units (and a live draft's deleted lines for a Restore line holder); also that re-read after
-   * a refusal, to say whether the order is live now. The editor's two choice reads after a restore run under `reread`.
+   * holder, its lines (and a live draft's deleted lines for a Restore line holder); also that re-read after a refusal, to
+   * say whether the order is live now. The editor's two choice reads after a restore run under `reread`.
    */
   salesOrderRestore: 30_000,
   /**
-   * Delete a draft sales order (sales S-6b): the request + the GetSalesOrder re-read (a live draft's lines, their units and
+   * Delete a draft sales order (sales S-6b): the request + the GetSalesOrder re-read (a live draft's lines and
    * deleted lines when it reads live); also that re-read after the stale refusals. The page's re-read after the dialog
    * closes runs under `reread`.
    */

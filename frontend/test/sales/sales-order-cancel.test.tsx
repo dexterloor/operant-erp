@@ -65,13 +65,12 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   archived_at: null,
   ...over,
 });
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const OPEN_LINES = [line(1), line(2)];
 /** The served lines of a cancelled order with nothing shipped: still to ship 0 as served (V2-C-14(b)). */
 const CANCELLED_LINES = [line(1, { quantity_outstanding: '0.000000' }), line(2, { quantity_outstanding: '0.000000' })];
 /** A cancelled order on which line 1 had 2 shipped. */
 const CANCELLED_SHIPPED = [line(1, { quantity_fulfilled: '2.000000', quantity_outstanding: '0.000000' }), line(2, { quantity_outstanding: '0.000000' })];
-const OK: OrderLinesLoad = { kind: 'ok', lines: OPEN_LINES, units: UNITS };
+const OK: OrderLinesLoad = { kind: 'ok', lines: OPEN_LINES };
 const linesReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const lost: Reply = () => {
   throw new TypeError('Failed to fetch');

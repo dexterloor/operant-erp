@@ -67,7 +67,7 @@ export interface PickList {
   lines: PickListLine[];
 }
 
-/** The one `GetItem` field the pick screen keeps (SEC C-2a): the item's unit code. */
+/** The one `GetItem` field the pages that still look the unit up keep (invoice, sales return, credit note; SEC C-2a): the item's unit code. */
 export interface ItemUnitRead {
   id: string;
   unit_of_measure_code: string;

@@ -16,26 +16,26 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
-import { loadDeletedSalesOrderLines, loadSalesOrderLinesWithUnits, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesOrderLines, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
 import type { AddLineState, AddSalesLineAction, SalesLineDeleteAction, SalesLineDeleteResult, SalesLineRestoreAction, SalesLineRestoreResult, SalesLineChange, SaveSalesLineAction } from '@/lib/sales/results';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 import { ItemChoiceList } from '../ItemChoiceList';
 
-// The order page's lines, read-only (sales S-2; s2-ux-copy.md §3 key 43; sales-plan.md R1-6 "the unit join on lines").
+// The order page's lines, read-only (sales S-2; s2-ux-copy.md §3 key 43; sales-plan.md R1-6; the unit comes with each line).
 // Line · Item · Ordered · Shipped so far · Still to ship · Unit price ({currency}). Each quantity is `renderQuantity` then
-// the line item's unit code, shown and hidden from assistive technology, its spoken word read instead (QR-8 "always"; the
+// the line's own unit code, shown and hidden from assistive technology, its spoken word read instead (QR-8 "always"; the
 // pick list's form, so the two tables look alike). Still to ship is the SERVED remainder (it reads 0 on a cancelled order);
 // nothing is computed, and no line total is shown (none is served). Unit price is `renderMoney` (R14-5). The read is whole
-// (no partial sentence). A failed read is the section's own region error with Retry: the Retry re-reads the lines and then
-// each distinct item's unit (R14-1's bounded join) in the browser, with the viewer's own session; it focuses the heading if
-// the Retry button took focus with it, then speaks the count (or the empty sentence). A 403 says which permission is
-// missing. The count is never spoken on first paint.
+// (no partial sentence). A failed read is the section's own region error with Retry: the Retry re-reads the lines (each
+// with its unit) in the browser, with the viewer's own session; it focuses the heading if the Retry button took focus with
+// it, then speaks the count (or the empty sentence). A 403 says which permission is missing. The count is never spoken on
+// first paint.
 // Sales S-4a (s4a-fe-lead-confirms.md F-1 D-2 3, M-2): the section shows the page's COMMITTED lines `{gen, value}` (the first
-// render's, a Save's re-read, key 45's Retry). Its own Retry reads through `loadSalesOrderLinesWithUnits` (the one browser
-// copy of the join) and records the page generation it was pressed under: its answer is shown, focused and announced only
-// while that generation is still the page's (purchasing's `retried.from === lines.gen`). A page commit always wins.
+// render's, a Save's re-read, key 45's Retry). Its own Retry reads through `loadSalesOrderLines` and records the page
+// generation it was pressed under: its answer is shown, focused and announced only while that generation is still the
+// page's (purchasing's `retried.from === lines.gen`). A page commit always wins.
 // Sales S-4b1 (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 items 1, 2, 5, 7, 8, 12, 14; s4b-ux-copy.md F-3): every viewer
 // of a draft sees Line · Item · Quantity · Unit price (D-1), plus Actions only while a line action is shown; a non-draft order
 // keeps the six columns. The page passes `add` / `edit` only while its server-decided flag holds and the committed order is
@@ -46,8 +46,8 @@ import { ItemChoiceList } from '../ItemChoiceList';
 // Sales S-4b2 (s4b-fe-lead-confirms.md FINAL F-3; s4b-ux-copy.md F-4): Delete per live row (no dialog), run here through
 // `lineWrites`; its outcome is spoken (`after`, `alreadyDeleted`, focus on the Lines heading) or said above the table under
 // Not deleted. The section ends with Deleted lines (the page's committed deleted reading, with its own Retry: the deleted
-// lines and their units, the live units as known), Line · Item · Quantity · Unit price · Restore; Restore's outcome is spoken
-// or said above the table under Not restored. `itemNote` shows only while Add, Edit and Delete are all shown.
+// lines), Line · Item · Quantity · Unit price · Restore; Restore's outcome is spoken or said above the table under Not
+// restored. `itemNote` shows only while Add, Edit and Delete are all shown.
 
 /** A quantity with its spoken unit (R15-4). */
 const Qty = SpokenQuantity;
@@ -146,7 +146,7 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
     setRetrying(true);
     const from = lines.gen;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const next = await loadSalesOrderLinesWithUnits(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const next = await loadSalesOrderLines(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     d.cancel();
     setRetrying(false);
     if (next.kind === 'session-ended') return;
@@ -285,15 +285,14 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
     }
   };
 
-  /** Deleted lines' own Retry: the deleted lines and their units (the live units as known); a page commit wins. */
+  /** Deleted lines' own Retry: the deleted lines; a page commit wins. */
   const retryDeleted = async () => {
     if (deletedRetrying || deleted === null) return;
     announce('');
     setDeletedRetrying(true);
     const from = deleted.gen;
-    const known = v.kind === 'ok' ? v.units : {};
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const next = await loadDeletedSalesOrderLines(readOf(caller), orderId, d.signal, known).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const next = await loadDeletedSalesOrderLines(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     d.cancel();
     setDeletedRetrying(false);
     if (next.kind === 'session-ended' || deletedGen.current !== from) return;
@@ -366,14 +365,13 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
               </thead>
               <tbody>
                 {v.lines.map((l) => {
-                  const unit = v.units[l.inventory_item.id] ?? '';
                   const item = itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id);
                   if (draft && editRows !== null) {
                     return (
                       <EditSalesLineRow
                         key={l.id}
                         line={l}
-                        unit={unit}
+                        unit={l.unit_of_measure_code}
                         linesAsOf={linesAsOf}
                         linesGen={lines.gen}
                         orderNumber={orderNumber}
@@ -400,18 +398,18 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                       <td>{item}</td>
                       {draft ? (
                         <td>
-                          <Qty served={l.quantity} unit={unit} />
+                          <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                         </td>
                       ) : (
                         <>
                           <td>
-                            <Qty served={l.quantity} unit={unit} />
+                            <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                           </td>
                           <td>
-                            <Qty served={l.quantity_fulfilled} unit={unit} />
+                            <Qty served={l.quantity_fulfilled} unit={l.unit_of_measure_code} />
                           </td>
                           <td>
-                            <Qty served={l.quantity_outstanding} unit={unit} />
+                            <Qty served={l.quantity_outstanding} unit={l.unit_of_measure_code} />
                           </td>
                         </>
                       )}
@@ -469,7 +467,7 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                           <td>{l.line_number}</td>
                           <td>{itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id)}</td>
                           <td>
-                            <Qty served={l.quantity} unit={deletedShown.units[l.inventory_item.id] ?? ''} />
+                            <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                           </td>
                           <td>{renderMoney(l.unit_price, currency)}</td>
                           <td>

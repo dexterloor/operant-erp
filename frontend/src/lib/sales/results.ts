@@ -12,7 +12,11 @@ import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, Ses
  */
 export const FULFIL_GATES = ['GetPickList', 'GetItem'] as const;
 
-/** The order page's gate set (built from S-2): the back link's `order` target needs it AND the order page on disk (R14-3). */
+/**
+ * The order page's gate set (built from S-2): the back link's `order` target needs it AND the order page on disk (R14-3). The
+ * item permission is still required here. The unit now comes with the line; whether to drop it is a separate decision (SEC +
+ * FE-LEAD).
+ */
 export const ORDER_GATES = ['GetSalesOrder', 'GetItem'] as const;
 
 /**

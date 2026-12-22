@@ -1,6 +1,5 @@
 import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesActorReference, type SalesCustomerAddress, type SalesCustomerChoice, type SalesCustomerReference, type SalesItemChoice, type SalesNamedReference, type SalesOrder, type SalesOrderLine, type SalesOrderSegment, type SalesWarehouseChoice } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
-import { loadItemUnits, type ItemUnits } from './load';
 
 // Sales S-2: the order loaders, kept apart from `load.ts` (fe-next-build recommendation Revision 1 — FINAL, L-1): the order
 // pages' reads, which carry money, stay out of the file R14-4's money check covers as a whole, so the pick surfaces' check
@@ -15,8 +14,13 @@ export type SalesOrdersLoad =
   | { readonly kind: 'ok'; readonly items: SalesOrder[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
   | { readonly kind: ReadFailure };
 export type SalesOrderLoad = { readonly kind: 'ok'; readonly order: SalesOrder } | { readonly kind: ReadFailure };
-/** The order's live lines, whole. The read is bounded (both cursors served null), so a non-null cursor is a server error. */
-export type SalesOrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+/**
+ * The order's lines (live, or deleted), whole, each with its own unit; or the read's failure. The read is bounded (both
+ * cursors served null), so a non-null cursor is a server error. It lives here, not in `SalesOrderPage.tsx` (S-4a F-1 D-2
+ * 1, L-9): the page imports `renderMoney`, and a lib type imported from it would put the money helper on the fulfil
+ * folder's path.
+ */
+export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -58,6 +62,8 @@ export const isSalesOrderLine = (x: unknown): x is SalesOrderLine =>
   typeof x.quantity_fulfilled === 'string' &&
   typeof x.quantity_outstanding === 'string' &&
   typeof x.unit_price === 'string' &&
+  // The line's own unit, required on the wire: a line without one fails the read, so no bare quantity can show.
+  typeof x.unit_of_measure_code === 'string' &&
   isNullableString(x.archived_at);
 
 /**
@@ -86,9 +92,10 @@ export async function loadSalesOrder(read: Read, id: string, signal?: AbortSigna
 /**
  * `ListSalesOrderLines`: the order's LIVE lines, the whole set in one answer, in served order (line number). It sends the
  * order id and nothing else — no `archived`, no `limit`, no cursor. The read is bounded and whole (both cursors served
- * null, so there is no partial sentence, UX §3): a non-null cursor is a server error, never a silent cut.
+ * null, so there is no partial sentence, UX §3): a non-null cursor is a server error, never a silent cut. Each line carries
+ * its own unit. The server's first read, every write's re-read, key 45's Retry and the lines section's Retry all read here.
  */
-export async function loadSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<SalesOrderLinesLoad> {
+export async function loadSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
   const a = await read('ListSalesOrderLines', { params: { id: orderId }, signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
@@ -98,40 +105,17 @@ export async function loadSalesOrderLines(read: Read, orderId: string, signal?: 
 }
 
 /**
- * The order's lines with each item's unit (the server's first read, a Save's re-read, key 45's Retry, or the section's
- * Retry), or the read's failure. Moved here from `SalesOrderPage.tsx` at S-4a (s4a-fe-lead-confirms.md F-1 D-2 1, L-9): the
- * page imports `renderMoney`, and a lib type imported from it would put the money helper on the fulfil folder's path.
- */
-export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[]; readonly units: ItemUnits } | { readonly kind: ReadFailure };
-
-/**
- * Browser-only (S-4a D-2 1): the order's live lines (`loadSalesOrderLines`), then each distinct item's unit (`loadItemUnits`,
- * R14-1's bounded join), under the caller's signal. `session-ended` from either read is returned as itself; every other
- * failure of either read becomes the section's own failure. Used by the Save's re-reads, key 45's Retry and the lines
- * section's Retry — the one copy of the join in the browser. The server page keeps its own two-step code (M-4: it redirects
- * on `session-ended` and throws on a units failure, which one merged kind cannot express).
- */
-export async function loadSalesOrderLinesWithUnits(read: Read, orderId: string, signal?: AbortSignal, known?: ItemUnits): Promise<OrderLinesLoad> {
-  const l = await loadSalesOrderLines(read, orderId, signal);
-  if (l.kind !== 'ok') return l;
-  const units = await loadItemUnits(read, l.lines.map((line) => line.inventory_item.id), signal, known);
-  return units.kind === 'ok' ? { kind: 'ok', lines: l.lines, units: units.units } : units;
-}
-
-/**
  * S-4b2: a live draft's DELETED lines (`ListSalesOrderLines?archived=true`), unpaged like the live read (a non-null cursor is a
- * server error), then each distinct item's unit, read only for ids missing from `known` (the live lines' units: the deleted
- * join runs after the live one). Read only while the page shows Deleted lines (`canRestoreLine`, a live draft, the live lines
- * readable). A failure of either read is the Deleted lines section's own failed state; it never throws the page.
+ * server error), each with its own unit. Read only while the page shows Deleted lines (`canRestoreLine`, a live draft, the
+ * live lines readable). A failure is the Deleted lines section's own failed state; it never throws the page.
  */
-export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal, known?: ItemUnits): Promise<OrderLinesLoad> {
+export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
   const a = await read('ListSalesOrderLines', { params: { id: orderId }, query: new URLSearchParams({ archived: 'true' }), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isSalesOrderLine) || (body?.next_cursor !== undefined && body.next_cursor !== null)) return { kind: 'server-error' };
-  const units = await loadItemUnits(read, items.map((line) => line.inventory_item.id), signal, known);
-  return units.kind === 'ok' ? { kind: 'ok', lines: items, units: units.units } : units;
+  return { kind: 'ok', lines: items };
 }
 
 /**

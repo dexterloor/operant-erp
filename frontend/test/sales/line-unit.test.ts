@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Read } from '@/lib/bff/reads';
 import { loadPickList } from '@/lib/sales/load';
+import { loadDeletedSalesOrderLines, loadSalesOrderLines } from '@/lib/sales/orders';
 import { loadShipment, loadShipments } from '@/lib/sales/shipments';
 
 // A sales line's unit comes with the line (`unit_of_measure_code`, required and never null on the wire). Each loader's line
@@ -74,5 +75,28 @@ describe('a shipment line without its unit fails the read (plant: drop the check
     it(`${name} → server-error, for the one shipment and for a list holding it`, async () => {
       expect(await loadShipment(answering(shipment(unit)), ID)).toEqual({ kind: 'server-error' });
       expect(await list(unit)).toEqual({ kind: 'server-error' });
+    });
+});
+
+describe('a sales order line without its unit fails the read (plant: drop the check in orders.ts `isSalesOrderLine`)', () => {
+  const ORDER_LINE = {
+    id: 'l1',
+    line_number: 1,
+    inventory_item: { id: 'i1', sku: 'SKU-1', name: 'Bolt' },
+    quantity: '5.000000',
+    quantity_fulfilled: '0.000000',
+    quantity_outstanding: '5.000000',
+    unit_price: '2.0000',
+    archived_at: null,
+  };
+  const lines = (unit: object) => answering(page([{ ...ORDER_LINE, unit_of_measure_code: 'EA' }, { ...ORDER_LINE, ...unit }]));
+  it('with a unit on every line the live and the deleted lines load', async () => {
+    expect((await loadSalesOrderLines(lines({ unit_of_measure_code: 'KG' }), ID)).kind).toBe('ok');
+    expect((await loadDeletedSalesOrderLines(lines({ unit_of_measure_code: 'KG' }), ID)).kind).toBe('ok');
+  });
+  for (const [name, unit] of BROKEN)
+    it(`${name} → server-error, for the live and for the deleted lines`, async () => {
+      expect(await loadSalesOrderLines(lines(unit), ID)).toEqual({ kind: 'server-error' });
+      expect(await loadDeletedSalesOrderLines(lines(unit), ID)).toEqual({ kind: 'server-error' });
     });
 });

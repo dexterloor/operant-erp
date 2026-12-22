@@ -7,8 +7,8 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // first, with no Archived view (Revision 10 R10-3), a search (sent as R14-2's `salesSearchSent`) and one optional fixed
 // filter, the warehouse the address names (R10-4, R11-2). Two narrow reads of other families' operations live here:
 // the warehouse links (`ListWarehouses`: id and name only) and, for the pages whose unit does not come from the line
-// (invoice, sales return, credit note, and the order page), each line item's unit (`GetItem`: the unit only, SEC C-2a).
-// The pick list, shipment and Record a return pages show the unit served on the line.
+// (invoice, sales return and credit note), each line item's unit (`GetItem`: the unit only, SEC C-2a). The order, pick
+// list, shipment and Record a return pages show the unit served on the line.
 // Nothing here writes, keeps state between calls, or imports a server module: the page passes its transport in.
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
@@ -114,16 +114,11 @@ const isItemUnit = (x: unknown, id: string): x is ItemUnitRead => isObject(x) &&
  * on the transport the page passes in (the viewer's own session). Every other `Item` field is dropped here (SEC C-2a). The
  * first failure is the answer (SEC C-2b: the page handles it like any page read; no other operation or credential is
  * tried, and no quantity is ever rendered without its unit). An answer naming another item is a server error.
- * Sales S-4b1 (FE-R20 (b)): an id already in `known` (the units the page holds from an earlier reading) is copied, not read
- * again, so a line write's re-read reads `GetItem` only for a new item. Only a `GetItem` answer ever fills `known`; a
- * dialog's unit never does (an item's unit cannot change once a sales line names it, BK-24).
  */
-export async function loadItemUnits(read: Read, itemIds: readonly string[], signal?: AbortSignal, known: ItemUnits = {}): Promise<ItemUnitsLoad> {
-  const wanted = [...new Set(itemIds)];
-  if (!wanted.every(isRecordId)) return { kind: 'server-error' };
+export async function loadItemUnits(read: Read, itemIds: readonly string[], signal?: AbortSignal): Promise<ItemUnitsLoad> {
+  const ids = [...new Set(itemIds)];
+  if (!ids.every(isRecordId)) return { kind: 'server-error' };
   const units: Record<string, string> = {};
-  for (const id of wanted) if (Object.hasOwn(known, id)) units[id] = known[id]!;
-  const ids = wanted.filter((id) => !Object.hasOwn(units, id));
   let failure: ReadFailure | null = null;
   let next = 0;
   const worker = async () => {

@@ -76,7 +76,6 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   archived_at: null,
   ...over,
 });
-const item = (id: string, unit = 'EA') => ({ id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
 const LINES = [line(1)];
 
 const CUSTOMERS = () => json(200, page([NW, ACME, NW2]));
@@ -105,7 +104,7 @@ const addressReads = (calls: Recorded[]) => gets(calls).filter((c) => /\/bff\/ap
 const describedBy = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
 
 const show = (o: SalesOrder = draft(), edit: Partial<SalesOrderEdit> = {}, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, ...edit }} {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, ...edit }} {...over} />);
 
 /** Opens the dialog (its first read answered by the queue) and chooses `code`. */
 async function choose(u: ReturnType<typeof userEvent.setup>, code: string) {
@@ -113,8 +112,8 @@ async function choose(u: ReturnType<typeof userEvent.setup>, code: string) {
   await u.click(within(await screen.findByRole('dialog', { name: 'Choose a customer' })).getByRole('button', { name: `Choose ${code}` }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
-/** The replies a 200's re-read takes under F-A (a): the order, its lines, then each line item's unit. */
-const reread = (o: SalesOrder, ls: SalesOrderLine[] = LINES) => [json(200, o), linesReply(ls), json(200, item(ITEM_A))];
+/** The replies a 200's re-read takes under F-A (a): the order, then its lines. */
+const reread = (o: SalesOrder, ls: SalesOrderLine[] = LINES) => [json(200, o), linesReply(ls)];
 
 describe('S-4a — the editor’s shape (F-A, F-B)', () => {
   it('Customer · Currency · Ship to · Warehouse, then Save; the facts list keeps Raised by and Total only; Currency read-only with its note', () => {
@@ -430,7 +429,7 @@ describe('S-4a — a 200 (F-A (a), D-2, D-10)', () => {
   it('T-13a/T-21 — saved once, focus on the h1, Total and lines from ONE reading, no router refresh (mut: commit the body’s total alone → red; keep the refresh → red)', async () => {
     const body = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '999.0000' });
     const reading = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '150.0000' });
-    stubFetch([json(200, body), json(200, reading), linesReply([line(1, { unit_price: '30.0000' })]), json(200, item(ITEM_A))]);
+    stubFetch([json(200, body), json(200, reading), linesReply([line(1, { unit_price: '30.0000' })])]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
@@ -508,7 +507,7 @@ describe('S-4a — a 200 (F-A (a), D-2, D-10)', () => {
 
   it('T-13c/T-13d — the re-read after a 200 fails: saved AND key 45; the body’s total over lines read again (mut: no region → red; commit the body with the old lines → red)', async () => {
     const body = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '120.0000' });
-    stubFetch([json(200, body), json(500, {}), linesReply([line(1, { unit_price: '24.0000' })]), json(200, item(ITEM_A))]);
+    stubFetch([json(200, body), json(500, {}), linesReply([line(1, { unit_price: '24.0000' })])]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
@@ -522,7 +521,7 @@ describe('S-4a — a 200 (F-A (a), D-2, D-10)', () => {
   it('T-34 — key 45’s Retry commits the order and its lines together (mut: commit the order alone → red)', async () => {
     const body = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
     const fresh = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '175.0000' });
-    stubFetch([json(200, body), json(500, {}), linesReply(), json(200, item(ITEM_A)), json(200, fresh), linesReply([line(1, { unit_price: '35.0000' })]), json(200, item(ITEM_A))]);
+    stubFetch([json(200, body), json(500, {}), linesReply(), json(200, fresh), linesReply([line(1, { unit_price: '35.0000' })])]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
@@ -665,7 +664,7 @@ describe('S-4a — a 422 (F-D, D-9)', () => {
 describe('S-4a — a 409: the reading first, then the rule (F-E, D-3)', () => {
   it('T-19/T-22b — re-read confirmed (contention served): the editor goes; noLongerDraft "…it\'s confirmed…" under Not saved (mut: key by rule only → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z' });
-    stubFetch([refused('transaction.contention', CONTENTION), json(200, confirmed), linesReply(), json(200, item(ITEM_A))]);
+    stubFetch([refused('transaction.contention', CONTENTION), json(200, confirmed), linesReply()]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
@@ -728,7 +727,7 @@ describe('S-4a — a 409: the reading first, then the rule (F-E, D-3)', () => {
 
   it('T-20/T-20b — is_editable_only_while_draft or is_archived with a failed re-read: changedSinceLoaded plus key 45; an ok Retry commits the reading (mut: show nothing beyond key 45 → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z' });
-    stubFetch([refused('sales_order.is_archived', 'Served.'), json(500, {}), json(200, confirmed), linesReply(), json(200, item(ITEM_A))]);
+    stubFetch([refused('sales_order.is_archived', 'Served.'), json(500, {}), json(200, confirmed), linesReply()]);
     show();
     const u = userEvent.setup();
     await u.selectOptions(warehouse(), NORTH_ID);
@@ -862,7 +861,7 @@ describe('S-4a — committed state (D-10)', () => {
     rerender(
       <TooltipProvider>
         <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA' } }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN }} />
+          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN }} />
         </BffProvider>
       </TooltipProvider>,
     );
@@ -874,7 +873,7 @@ describe('S-4a — committed state (D-10)', () => {
 describe('S-4a — LinesSection follows the page’s commits (D-2 3, M-2)', () => {
   it('T-39b — the section’s Retry answers first, then a Save 200 commits newer lines: the rows become the Save’s (mut: show a Retry answer from an older generation → red)', async () => {
     const reading = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '140.0000' });
-    stubFetch([linesReply([line(1, { unit_price: '11.0000' })]), json(200, item(ITEM_A)), json(200, reading), json(200, reading), linesReply([line(1, { unit_price: '28.0000' })]), json(200, item(ITEM_A))]);
+    stubFetch([linesReply([line(1, { unit_price: '11.0000' })]), json(200, reading), json(200, reading), linesReply([line(1, { unit_price: '28.0000' })])]);
     show(draft(), {}, { lines: { kind: 'server-error' } });
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Retry' }));
@@ -888,7 +887,7 @@ describe('S-4a — LinesSection follows the page’s commits (D-2 3, M-2)', () =
   it('T-39 — the section’s Retry in flight, then a Save 200 commits newer lines, then the Retry answers: the rows stay the Save’s, nothing announced (mut: drop the from check → red)', async () => {
     const retryLines = held();
     const reading = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '140.0000' });
-    stubFetch([retryLines.reply, json(200, reading), json(200, reading), linesReply([line(1, { unit_price: '28.0000' })]), json(200, item(ITEM_A)), json(200, item(ITEM_A))]);
+    stubFetch([retryLines.reply, json(200, reading), json(200, reading), linesReply([line(1, { unit_price: '28.0000' })])]);
     show(draft(), {}, { lines: { kind: 'server-error' } });
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Retry' }));

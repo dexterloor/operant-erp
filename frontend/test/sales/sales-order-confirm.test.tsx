@@ -73,12 +73,10 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   ...over,
 });
 const LINES = [line(1), line(2)];
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
-const OK: OrderLinesLoad = { kind: 'ok', lines: LINES, units: UNITS };
+const OK: OrderLinesLoad = { kind: 'ok', lines: LINES };
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const CHOICE_C = { id: ITEM_C, sku: 'SKU-C', name: 'Crates', unit_of_measure_code: 'BOX', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null };
 const ITEMS = () => json(200, page([CHOICE_C]));
-const getItem = (id: string, unit: string) => json(200, { id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
 const lost: Reply = () => {
   throw new TypeError('Failed to fetch');
 };
@@ -268,7 +266,7 @@ describe('S-5a — what makes Confirm order unavailable (T-6, T-7, T-8, T-8b, T-
   // T-10 (A-12). Plant: drop the row's unmount report → red (the gone row's flag stays set).
   it('T-10 — a dirty row whose line is gone from a later ok reading clears its flag', async () => {
     const north = order({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '100.0000' });
-    stubFetch([json(200, north), json(200, north), linesReply([line(1)]), getItem(ITEM_A, 'EA')]);
+    stubFetch([json(200, north), json(200, north), linesReply([line(1)])]);
     const u = userEvent.setup();
     showEditor();
     await u.clear(price(2));
@@ -327,7 +325,6 @@ describe('S-5a — the Add line row warns, never blocks (T-9a, T-9b, T-9c, T-9d)
       problem(409, 'idempotency-key-conflict', { detail: 'This Idempotency-Key was already used with a different request.' }),
       json(200, order({ total_amount: '227.0000' })),
       linesReply([...LINES, line(3, { quantity: '9.000000', unit_price: '3.0000' })]),
-      getItem(ITEM_C, 'BOX'),
     ]);
     const u = userEvent.setup();
     show();
@@ -349,7 +346,7 @@ describe('S-5a — the Add line row warns, never blocks (T-9a, T-9b, T-9c, T-9d)
   // T-9d (A-5). Plant: derive the state from the banner's visibility → red.
   it('T-9d — an interrupted Add whose banner a later lines commit hides still gives "unaddedLineInterrupted"', async () => {
     const north = order({ warehouse: { id: NORTH_ID, name: 'North' } });
-    stubFetch([ITEMS(), lost, json(200, north), json(200, north), linesReply(), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([ITEMS(), lost, json(200, north), json(200, north), linesReply()]);
     const u = userEvent.setup();
     showEditor();
     await chooseC(u);
@@ -414,16 +411,12 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
       problem(503, 'x'),
       // The header Save, held.
       save.reply,
-      // Key 45's Retry: the order now reads confirmed, with its lines and their units.
+      // Key 45's Retry: the order now reads confirmed, with its lines.
       json(200, CONFIRMED),
       linesReply(),
-      getItem(ITEM_A, 'EA'),
-      getItem(ITEM_B, 'KG'),
-      // The Save's answer once released: refused as no longer a draft, then its re-read with the lines and their units.
+      // The Save's answer once released: refused as no longer a draft, then its re-read with the lines.
       json(200, CONFIRMED),
       linesReply(),
-      getItem(ITEM_A, 'EA'),
-      getItem(ITEM_B, 'KG'),
     ]);
     const u = userEvent.setup();
     showEditor({ canCancel: true });
@@ -439,18 +432,17 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
     await u.click(cancelOrder());
     expect(screen.queryByRole('dialog')).toBeNull();
     await act(async () => save.release(refused('sales_order.is_editable_only_while_draft', 'x')));
-    // The Save settles once its re-read (order, lines and two units: the last four of the eleven requests) has been answered.
-    await waitFor(() => expect(calls).toHaveLength(11));
+    // The Save settles once its re-read (order and lines: the last two of the seven requests) has been answered.
+    await waitFor(() => expect(calls).toHaveLength(7));
     await act(async () => new Promise((r) => setTimeout(r, 0)));
     await u.click(cancelOrder());
     expect(dialog()).toHaveAccessibleName(CANCEL_SALES_ORDER.title('SO-000123'));
-    const unitsRead = [`GET /bff/api/items/${ITEM_A}`, `GET /bff/api/items/${ITEM_B}`];
-    expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `PATCH ${ORDER_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`, ...unitsRead, `GET ${ORDER_URL}`, `GET ${LINES_URL}`, ...unitsRead]);
+    expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `PATCH ${ORDER_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`]);
   });
 
   it('T-11 — Confirm order opens nothing while a line write is in flight', async () => {
     const write = held();
-    stubFetch([write.reply, json(200, DRAFT), linesReply([line(1, { quantity: '7.000000' }), line(2)]), getItem(ITEM_A, 'EA'), getItem(ITEM_B, 'KG')]);
+    stubFetch([write.reply, json(200, DRAFT), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
@@ -486,7 +478,7 @@ describe('S-5a — a 200 (T-12, T-13, T-14, T-15)', () => {
   it('T-12 — closes; focus h1; "after" with the warehouse; editor, Add row, line actions and Deleted lines gone; six columns; no deleted-lines request', async () => {
     const calls = stubFetch([json(200, CONFIRMED), json(200, CONFIRMED), linesReply()]);
     const u = userEvent.setup();
-    showEditor({ canDeleteLine: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [line(3, { archived_at: '2026-03-04T10:00:00Z' })], units: { [ITEM_C]: 'BOX' } } });
+    showEditor({ canDeleteLine: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [line(3, { archived_at: '2026-03-04T10:00:00Z' })] } });
     expect(screen.getByRole('region', { name: SALES_ORDER_LINES.deletedLines })).toBeInTheDocument();
     const spoken = textsOf(region());
     await confirmIt(u);
@@ -723,7 +715,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line: "noLines" with the Add row shown, final; no re-read in the cut; Go back re-reads', async () => {
     const calls = stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY), json(200, DRAFT), linesReply([])]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [], units: {} } });
+    show({ lines: { kind: 'ok', lines: [] } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES);
@@ -738,7 +730,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line, no Add row (canAddLine false): "noLinesPassive"', async () => {
     stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY)]);
     const u = userEvent.setup();
-    show({ canAddLine: false, lines: { kind: 'ok', lines: [], units: {} } });
+    show({ canAddLine: false, lines: { kind: 'ok', lines: [] } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES_PASSIVE);
