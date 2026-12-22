@@ -8,7 +8,9 @@ use App\Modules\AuditLog\Infrastructure\ItemAuditWriter;
 use App\Modules\Inventory\ApiResource\CreateItemInput;
 use App\Modules\Inventory\ApiResource\ItemResource;
 use App\Modules\Inventory\ApiResource\UpdateItemInput;
+use App\Modules\Inventory\Application\Port\Purchasing\ItemOpenPurchaseOrders;
 use App\Modules\Inventory\Application\Port\Purchasing\ItemPurchaseLines;
+use App\Modules\Inventory\Application\Port\Sales\ItemOpenSalesOrders;
 use App\Modules\Inventory\Application\Port\Sales\ItemSalesLines;
 use App\Modules\Inventory\Application\Port\Suppliers\ItemCatalogueEntries;
 use App\Modules\UserManagement\Application\Contract\WorkspaceSettings;
@@ -16,6 +18,8 @@ use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\Counted;
+use App\SharedKernel\Display\NamedList;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -176,6 +180,13 @@ final readonly class ItemWriter
      */
     public const HOLDS_STOCK = 'This item still holds stock, so it can\'t be deleted until no stock of it is left.';
 
+    /**
+     * 409 `inventory_item.has_open_purchase_orders` and `inventory_item.has_open_sales_orders` (BK-62, owner ruling
+     * 2026-12-22): one sentence, `%s` is {@see self::ordersWaiting()}'s phrase (`UX`, 2026-12-22). "Waiting for it", because an
+     * open order whose line for this item is complete does not count.
+     */
+    public const HAS_OPEN_ORDERS = 'This item still has %s, so it can\'t be deleted while it has any. Drafts count as open.';
+
     /** The archive, live rows only: 0 rows means another delete committed first (refused, no audit row). */
     public const ARCHIVE = 'UPDATE inventory_item SET deleted_at = now(), updated_at = now() WHERE id = ?::uuid AND deleted_at IS NULL';
 
@@ -198,6 +209,8 @@ final readonly class ItemWriter
         private ItemPurchaseLines $purchaseLines,
         private ItemSalesLines $salesLines,
         private ItemCatalogueEntries $catalogueEntries,
+        private ItemOpenPurchaseOrders $openPurchaseOrders,
+        private ItemOpenSalesOrders $openSalesOrders,
     ) {
     }
 
@@ -411,19 +424,28 @@ final readonly class ItemWriter
 
     /**
      * API-21 branch 3 — 204, and no body. In one `TenantContext::run()`, in this order: {@see self::DELETE_LOCK} (a
-     * non-uuid, absent or foreign id → 404); archived → 409 `inventory_item.is_archived`; {@see self::STOCKED}, its own
-     * statement after the lock → 409 `inventory_item.holds_stock` ({@see self::HOLDS_STOCK}); {@see self::ARCHIVE}, whose
-     * live-row predicate and row-count check refuse the same way should the lock ever be weakened; then
-     * `inventory_item.deleted`, `{}`, after the UPDATE, in its transaction — a refusal writes none (G5-C2a).
+     * non-uuid, absent or foreign id → 404); archived → 409 `inventory_item.is_archived`; open purchase orders that still
+     * have some of the item to receive (Purchasing answers) → 409 `inventory_item.has_open_purchase_orders`; open sales
+     * orders that still have some to ship (Sales answers) → 409 `inventory_item.has_open_sales_orders` ({@see
+     * self::HAS_OPEN_ORDERS}); {@see self::STOCKED}, its own statement after the lock → 409 `inventory_item.holds_stock`
+     * ({@see self::HOLDS_STOCK}); {@see self::ARCHIVE}, whose live-row predicate and row-count check refuse the same way
+     * should the lock ever be weakened; then `inventory_item.deleted`, `{}`, after the UPDATE, in its transaction — a
+     * refusal writes none (G5-C2a).
      *
      * **The stock refusal (G-51's closing work, owner ruling 2026-12-14).** Archived is asked FIRST, so a repeat delete of
      * an item that is both archived and stocked is told the truth ("already archived"), never "still holds stock", which
      * would send the reader to a count that refuses an archived item (`g51-delete-stocked-item-red.md` M-3). The lock is
      * taken BEFORE the stock read: the item `FOR UPDATE` conflicts with every stock writer's `KEY SHARE` on the item (the
      * `stock_movement` FK; `StockAdjuster` / `StockTransferrer`'s explicit read), so the read sees any write that got there
-     * first. Point-in-time all the same: a receipt or a return that waits on this lock posts once it is released, against
-     * the just-archived item (G-51's measured note; G-51 is narrowed, not closed: BK-62). The bulk archival's item member
-     * calls this method, so single and bulk are one rule.
+     * first.
+     *
+     * **The open-order refusal (BK-62, owner ruling 2026-12-22).** The open-order reads come before the stock read, as in
+     * `WarehouseWriter::delete()`: receiving an order adds stock. A line counts while its order is open and some of it is
+     * still to be received or shipped. That is safe because a line's quantity can change only while its order is a draft
+     * (`refuseUnlessDraft()` in both `updateLine()`s), and a draft line is always outstanding. **An operation that edits a
+     * line after approval or confirmation would break this rule and must check the item.** A receipt or shipment that waits
+     * on this lock finds no line left to move. A return still posts to a deleted item (`RESIDUAL_GAPS.md` G-51). The bulk
+     * archival's item member calls this method, so single and bulk are one rule.
      */
     public function archive(string $id): void
     {
@@ -446,6 +468,21 @@ final readonly class ItemWriter
                 throw self::alreadyArchived();
             }
 
+            // Orders before stock: receiving an order adds stock. The count goes to whoever may delete the item; the order
+            // numbers only to a holder of that order's view.
+            $purchase = $this->openPurchaseOrders->openOrdersInside($em, $id);
+            if ($purchase->count > 0) {
+                throw ApiProblem::businessRuleViolated('inventory_item.has_open_purchase_orders', \sprintf(self::HAS_OPEN_ORDERS, self::ordersWaiting(
+                    Counted::of($purchase->count, 'open purchase order', 'open purchase orders'), $purchase->count,
+                    $identity->holds('purchase_order.view') ? $purchase->firstNumbers : [])));
+            }
+            $sales = $this->openSalesOrders->openOrdersInside($em, $id);
+            if ($sales->count > 0) {
+                throw ApiProblem::businessRuleViolated('inventory_item.has_open_sales_orders', \sprintf(self::HAS_OPEN_ORDERS, self::ordersWaiting(
+                    Counted::of($sales->count, 'open sales order', 'open sales orders'), $sales->count,
+                    $identity->holds('sales_order.view') ? $sales->firstNumbers : [])));
+            }
+
             // Its own statement, after the lock and the archived check (M-3's order).
             if (true === $connection->fetchOne(self::STOCKED, [$id])) {
                 throw ApiProblem::businessRuleViolated('inventory_item.holds_stock', self::HOLDS_STOCK);
@@ -463,6 +500,22 @@ final readonly class ItemWriter
                 itemId: $id,
             );
         });
+    }
+
+    /**
+     * {@see self::HAS_OPEN_ORDERS}' phrase: `2 open sales orders waiting for it`, plus `(SO-000001 and SO-000002)` when the
+     * caller may see them, or `(including …)` when there are more than are named.
+     *
+     * @param list<string> $numbers empty when the caller may not see the orders
+     */
+    private static function ordersWaiting(string $orders, int $count, array $numbers): string
+    {
+        $waiting = $orders.' waiting for it';
+        if ([] === $numbers) {
+            return $waiting;
+        }
+
+        return $waiting.\sprintf($count > \count($numbers) ? ' (including %s)' : ' (%s)', NamedList::of($numbers));
     }
 
     /**

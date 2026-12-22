@@ -110,6 +110,33 @@ final class PasswordResetRequestTest extends AuthTestCase
     }
 
     /**
+     * **BK-65:** every address the format check refuses is told what an email looks like, in `CreateUser`'s words, and the
+     * workspace keeps its own sentence. Pinned literally: status, code and pointer did not move.
+     */
+    #[Test]
+    public function anEmailThatIsNotOneIsToldWhatAnEmailLooksLike(): void
+    {
+        $email = ['pointer' => '/email', 'code' => 'invalid_format', 'message' => 'Enter an email address like name@example.com.'];
+        foreach ([
+            'empty' => '',
+            'only spaces' => '   ',
+            'no @' => 'not-an-email',
+            'nothing after the @' => 'alice@',
+            '255 characters' => str_repeat('a', 242).'@example.test',
+        ] as $case => $address) {
+            $this->ask('acme', $address);
+            self::assertSame(422, $this->httpStatus(), "$case: not refused.");
+            self::assertSame([$email], $this->json()['errors'] ?? null, $case);
+        }
+
+        $this->ask('', '');
+        self::assertSame([
+            ['pointer' => '/workspace', 'code' => 'invalid_format', 'message' => 'Enter the workspace name you sign in with.'],
+            $email,
+        ], $this->json()['errors'] ?? null, 'Both fields empty.');
+    }
+
+    /**
      * **T-M1c:** the predicate is no stricter than what `app_user` can hold and sign-in accepts (L-7), and normalisation
      * runs before it (M-2): `" Acme "` and `"ALICE@EXAMPLE.COM "` are accepted.
      */

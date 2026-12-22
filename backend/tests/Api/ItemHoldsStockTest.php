@@ -21,8 +21,8 @@ use Symfony\Component\Uid\Uuid;
  * of any kind. Held here:
  *  - true for stock held only in a QUARANTINE bin (so it is not "available": G-47), false for a zero row and for no row;
  *  - true on an ARCHIVED item, read through `ListItems?archived=true` (G-51's case). Since `DeleteItem` refuses a stocked
- *    item (G-51's closing work, 2026-12-14), the archived item gets its stock the way that still happens: deleted at
- *    zero, then a receipt on an order line that already names it (G-51's remainder, BK-62);
+ *    item (G-51's closing work, 2026-12-14) or one an open order still needs (BK-62), the item is deleted as the owner, as
+ *    if before BK-62, and then a receipt on an order line that already names it brings its stock;
  *  - the same answer on `GetItem`, `ListItems`, the `UpdateItem` response and the `RestoreItem` response (one `ItemRow`);
  *  - the item EXPORT's header names the column and its cell carries the same answer (`SEC` RED M-1: pinned on purpose,
  *    not by accident of the header being derived from `ItemResource`);
@@ -61,8 +61,7 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
         $sku = 'HS-A-'.$this->suffix();
         $item = $this->seedItem(self::TENANT_A, $sku);
         $order = $this->orderedLine($item);
-        $this->send('DELETE', '/items/'.$item);
-        self::assertSame(204, $this->httpStatus(), 'Fixture: an item with no stock is no longer archived. '.(string) $this->client()->getResponse()->getContent());
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$item]);
         $this->receive($order, '5');
 
         $this->send('GET', '/items?'.http_build_query(['archived' => 'true', 'q' => $sku]));
@@ -81,13 +80,15 @@ final class ItemHoldsStockTest extends PurchaseOrderTestCase
         $emptySku = 'HS-E-'.$this->suffix();
         $empty = $this->seedItem(self::TENANT_A, $emptySku);
 
-        // Delete and restore first: `DeleteItem` refuses a stocked item (G-51's closing work, 2026-12-14), so the stocked
-        // item is deleted at zero and its stock arrives on an order line that already names it, before the restore.
+        // Delete and restore first: `DeleteItem` refuses a stocked item (G-51's closing work, 2026-12-14) and one an open order
+        // still needs (BK-62), so the stocked item is deleted as the owner and its stock arrives on that order, before the restore.
         foreach ([[$stocked, $order, true], [$empty, null, false]] as [$id, $line, $expected]) {
-            $this->send('DELETE', '/items/'.$id);
-            self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
             if (null !== $line) {
+                $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$id]);
                 $this->receive($line, '2');
+            } else {
+                $this->send('DELETE', '/items/'.$id);
+                self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
             }
             $this->send('POST', '/items/'.$id.'/restoration');
             self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());

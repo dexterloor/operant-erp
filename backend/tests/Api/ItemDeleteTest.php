@@ -135,7 +135,7 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
 
     /**
      * **The order of the checks (RED M-3).** An item already archived that still holds stock (deleted before 2026-12-14, or
-     * stocked by a receipt since: G-51's remainder) is told it is archived, never "still holds stock", which would send the
+     * stocked by a customer's return since: G-51's remainder) is told it is archived, never "still holds stock", which would send the
      * reader to a count that refuses an archived item. *Mutation:* ask the stock first → `inventory_item.holds_stock` here.
      */
     #[Test]
@@ -155,10 +155,10 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
 
     /**
      * **Where the stock read sits in `archive()`: a text pin, not behaviour evidence.** The order the design fixes is lock →
-     * archived → the stock read, its own statement → its refusal → the UPDATE → the trail row. A stock read moved after the
-     * UPDATE (but before the trail row) behaves the same, because the refusal rolls the UPDATE back in the same transaction,
-     * so no request can see it; this reads the method's own source instead. The statements are the class constants, never
-     * transcribed here.
+     * archived → the open purchase orders → the open sales orders (BK-62) → the stock read, its own statement → its refusal
+     * → the UPDATE → the trail row. A stock read moved after the UPDATE (but before the trail row) behaves the same, because
+     * the refusal rolls the UPDATE back in the same transaction, so no request can see it; this reads the method's own
+     * source instead. The statements are the class constants, never transcribed here.
      */
     #[Test]
     public function theStockReadSitsAfterTheArchivedCheckAndBeforeTheUpdate(): void
@@ -176,6 +176,8 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
         $order = [
             'self::DELETE_LOCK' => $at('self::DELETE_LOCK'),
             "\$row['archived']" => $at("\$row['archived']"),
+            '$this->openPurchaseOrders->openOrdersInside(' => $at('$this->openPurchaseOrders->openOrdersInside('),
+            '$this->openSalesOrders->openOrdersInside(' => $at('$this->openSalesOrders->openOrdersInside('),
             'self::STOCKED' => $at('self::STOCKED'),
             "'inventory_item.holds_stock'" => $at("'inventory_item.holds_stock'"),
             'self::ARCHIVE,' => $at('self::ARCHIVE,'),
@@ -183,7 +185,7 @@ final class ItemDeleteTest extends PurchaseOrderTestCase
         ];
         $sorted = $order;
         asort($sorted);
-        self::assertSame(array_keys($order), array_keys($sorted), 'ItemWriter::archive() no longer runs lock → archived → stock → refusal → UPDATE → trail row.');
+        self::assertSame(array_keys($order), array_keys($sorted), 'ItemWriter::archive() no longer runs lock → archived → purchase orders → sales orders → stock → refusal → UPDATE → trail row.');
     }
 
     /**

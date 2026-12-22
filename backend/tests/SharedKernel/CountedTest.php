@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\SharedKernel;
 
 use App\Modules\Customers\Application\CustomerWriter;
+use App\Modules\Inventory\Application\ItemWriter;
 use App\Modules\Suppliers\Application\SupplierWriter;
 use App\Modules\UserManagement\Application\RefusalCounts;
 use App\Modules\Warehouses\Application\WarehouseWriter;
@@ -94,6 +95,7 @@ final class CountedTest extends TestCase
             WarehouseWriter::HAS_OPEN_PURCHASE_ORDERS,
             WarehouseWriter::HAS_OPEN_SALES_ORDERS,
             WarehouseWriter::HOLDS_STOCK,
+            ItemWriter::HAS_OPEN_ORDERS,
         ] as $sentence) {
             self::assertSame(1, substr_count($sentence, '%s'), $sentence);
             self::assertStringNotContainsString('%d', $sentence);

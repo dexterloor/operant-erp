@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Inventory\Application\ItemWriter;
 use App\Modules\Purchasing\Application\GoodsReceiptWriter;
 use App\Modules\Purchasing\Application\PurchaseOrderApproval;
 use App\Modules\Purchasing\Application\PurchaseOrderDutySeparation;
@@ -59,6 +60,8 @@ final class RefusalSentencesTest extends TestCase
         yield 'SupplierProductWriter::MOQ_SHAPE' => [SupplierProductWriter::MOQ_SHAPE, 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.'];
         yield 'SupplierProductWriter::UNIT_COST_SHAPE' => [SupplierProductWriter::UNIT_COST_SHAPE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
 
+        yield 'ItemWriter::HAS_OPEN_ORDERS' => [ItemWriter::HAS_OPEN_ORDERS, "This item still has %s, so it can't be deleted while it has any. Drafts count as open."];
+
         yield 'SalesOrder::NO_LINES' => [SalesOrder::NO_LINES, "This sales order has no lines, so it can't be confirmed. It can be confirmed once it has at least one line."];
         yield 'SalesOrderWriter::NOT_A_DRAFT' => [SalesOrderWriter::NOT_A_DRAFT, "This sales order is no longer a draft, so it can't be changed."];
         yield 'SalesOrderWriter::DELETE_REFUSALS confirmed' => [SalesOrderWriter::DELETE_REFUSALS['confirmed'], "This sales order has been confirmed, so it can't be deleted. It can still be cancelled."];
@@ -83,6 +86,12 @@ final class RefusalSentencesTest extends TestCase
         yield 'SalesOrderWriter::RESTORE_ORDER_KEY_HELD' => [SalesOrderWriter::RESTORE_ORDER_KEY_HELD, "This order can't be restored, because another order was created with the same Idempotency-Key."];
         yield 'SalesOrderWriter::RESTORE_LINE_KEY_HELD' => [SalesOrderWriter::RESTORE_LINE_KEY_HELD, "This order can't be restored, because a line on another order was added with the same Idempotency-Key as one of this order's lines."];
         yield 'SalesOrderWriter::RESTORE_LINE_TOTAL_TOO_LARGE' => [SalesOrderWriter::RESTORE_LINE_TOTAL_TOO_LARGE, "Restoring this line would make the order's total larger than an order can hold, so it can't be restored. Lower or delete another line on this order first."];
+        yield 'SalesOrderWriter::RESTORE_ITEMS_ARCHIVED' => [SalesOrderWriter::RESTORE_ITEMS_ARCHIVED, "One or more items on this order are archived, so the order can't be restored. Those items have to be restored first."];
+        yield 'SalesOrderWriter::RESTORE_ONE_ITEM_ARCHIVED' => [SalesOrderWriter::RESTORE_ONE_ITEM_ARCHIVED, "Item %s on this order is archived, so the order can't be restored. That item has to be restored first."];
+        yield 'SalesOrderWriter::RESTORE_SOME_ITEMS_ARCHIVED' => [SalesOrderWriter::RESTORE_SOME_ITEMS_ARCHIVED, "Items %s on this order are archived, so the order can't be restored. Those items have to be restored first."];
+        yield 'SalesOrderWriter::RESTORE_MANY_ITEMS_ARCHIVED' => [SalesOrderWriter::RESTORE_MANY_ITEMS_ARCHIVED, "%d items on this order are archived, including %s, so the order can't be restored. Those items have to be restored first."];
+        yield 'SalesOrderWriter::RESTORE_LINE_ITEM_ARCHIVED' => [SalesOrderWriter::RESTORE_LINE_ITEM_ARCHIVED, "This line's item is archived, so the line can't be restored. The item has to be restored first."];
+        yield 'SalesOrderWriter::RESTORE_LINE_NAMED_ITEM_ARCHIVED' => [SalesOrderWriter::RESTORE_LINE_NAMED_ITEM_ARCHIVED, "This line's item, %s, is archived, so the line can't be restored. The item has to be restored first."];
 
         yield 'FulfilmentWriter::PICK_LOCATION_UNKNOWN' => [FulfilmentWriter::PICK_LOCATION_UNKNOWN, "This location isn't in this workspace, so stock can't be picked from it."];
         yield 'FulfilmentWriter::SHIPPED_IN_THE_FUTURE' => [FulfilmentWriter::SHIPPED_IN_THE_FUTURE, "The shipped date and time can't be in the future."];
@@ -124,6 +133,12 @@ final class RefusalSentencesTest extends TestCase
         yield 'PurchaseOrderWriter::RESTORE_LINE_ITS_KEY_HELD' => [PurchaseOrderWriter::RESTORE_LINE_ITS_KEY_HELD, "Another line, on this order or another, was added with the same Idempotency-Key as this one, so this line can't be restored. If it's still needed, add it again with a new key."];
         yield 'PurchaseOrderWriter::RESTORE_ORDER_KEY_HELD' => [PurchaseOrderWriter::RESTORE_ORDER_KEY_HELD, "This order can't be restored, because another order was created with the same Idempotency-Key."];
         yield 'PurchaseOrderWriter::RESTORE_LINE_KEY_HELD' => [PurchaseOrderWriter::RESTORE_LINE_KEY_HELD, "This order can't be restored, because a line on another order was added with the same Idempotency-Key as one of this order's lines."];
+        yield 'PurchaseOrderWriter::RESTORE_ITEMS_ARCHIVED' => [PurchaseOrderWriter::RESTORE_ITEMS_ARCHIVED, "One or more items on this order are archived, so the order can't be restored. Those items have to be restored first."];
+        yield 'PurchaseOrderWriter::RESTORE_ONE_ITEM_ARCHIVED' => [PurchaseOrderWriter::RESTORE_ONE_ITEM_ARCHIVED, "Item %s on this order is archived, so the order can't be restored. That item has to be restored first."];
+        yield 'PurchaseOrderWriter::RESTORE_SOME_ITEMS_ARCHIVED' => [PurchaseOrderWriter::RESTORE_SOME_ITEMS_ARCHIVED, "Items %s on this order are archived, so the order can't be restored. Those items have to be restored first."];
+        yield 'PurchaseOrderWriter::RESTORE_MANY_ITEMS_ARCHIVED' => [PurchaseOrderWriter::RESTORE_MANY_ITEMS_ARCHIVED, "%d items on this order are archived, including %s, so the order can't be restored. Those items have to be restored first."];
+        yield 'PurchaseOrderWriter::RESTORE_LINE_ITEM_ARCHIVED' => [PurchaseOrderWriter::RESTORE_LINE_ITEM_ARCHIVED, "This line's item is archived, so the line can't be restored. The item has to be restored first."];
+        yield 'PurchaseOrderWriter::RESTORE_LINE_NAMED_ITEM_ARCHIVED' => [PurchaseOrderWriter::RESTORE_LINE_NAMED_ITEM_ARCHIVED, "This line's item, %s, is archived, so the line can't be restored. The item has to be restored first."];
 
         yield 'GoodsReceiptWriter::OVER_RECEIVED' => [GoodsReceiptWriter::OVER_RECEIVED, 'Order line %d would reach %s received of %s ordered. Receiving more than was ordered is not accepted.'];
         yield 'GoodsReceiptWriter::LOCATION_UNKNOWN' => [GoodsReceiptWriter::LOCATION_UNKNOWN, "This location isn't in this workspace, so it can't take goods."];

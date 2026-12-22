@@ -481,6 +481,11 @@ services:
     App\Modules\Inventory\Application\Port\Sales\ItemSalesLines: '@App\Modules\Sales\Application\ItemSalesLinesAnswer'
     App\Modules\Inventory\Application\Port\Suppliers\ItemCatalogueEntries: '@App\Modules\Suppliers\Application\ItemCatalogueEntriesAnswer'
 
+    # BK-62 — `DeleteItem` asks Purchasing and Sales which open orders still need the item. Two more interfaces in the same
+    # two Port folders, so no new layer.
+    App\Modules\Inventory\Application\Port\Purchasing\ItemOpenPurchaseOrders: '@App\Modules\Purchasing\Application\ItemOpenPurchaseOrdersAnswer'
+    App\Modules\Inventory\Application\Port\Sales\ItemOpenSalesOrders: '@App\Modules\Sales\Application\ItemOpenSalesOrdersAnswer'
+
     # BK-18 R18-d — every record-id path parameter is published as `{type: string, format: uuid}`. Keyed by the class name
     # so it replaces the auto-registered definition rather than adding a second one. Priority 1: outside the link and
     # uri-template factories (500), so every uri variable already exists; inside the cached layer (-10), so the result is

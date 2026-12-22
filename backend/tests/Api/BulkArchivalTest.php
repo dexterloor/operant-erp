@@ -57,11 +57,19 @@ final class BulkArchivalTest extends PurchaseOrderTestCase
             $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$archived]);
             $stocked = $this->seedItem(self::TENANT_A, 'BLK-STK-'.$t);
             $this->stock($stocked, $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'WH ITM '.$t), 'S-01'), '2');
+            $toReceive = $this->seedItem(self::TENANT_A, 'BLK-PO-'.$t);
+            $purchase = $this->seedOrder(self::TENANT_A, self::freshNumber('PO'), $this->seedSupplier(self::TENANT_A, 'SUP ITM '.$t),
+                $this->seedWarehouse(self::TENANT_A, 'WH IPO '.$t), status: PurchaseOrder::STATUS_ORDERED);
+            $this->seedLine(self::TENANT_A, $purchase, $toReceive);
+            $toShip = $this->seedItem(self::TENANT_A, 'BLK-SO-'.$t);
+            $this->seedSalesOrderLine(self::TENANT_A, $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO')), $toShip);
 
             return [
                 'good' => [$this->seedItem(self::TENANT_A, 'BLK-OK-'.$t), '/items/%s', 204],
                 'archived' => [$archived, '/items/%s', 409],
                 'holds stock (G-51)' => [$stocked, '/items/%s', 409],
+                'on an open purchase order (BK-62)' => [$toReceive, '/items/%s', 409],
+                'on a draft sales order (BK-62)' => [$toShip, '/items/%s', 409],
                 'foreign' => [$this->seedItem(self::TENANT_B, 'BLK-FOR-'.$t), '/items/%s', 404],
                 'absent' => [Uuid::v4()->toRfc4122(), '/items/%s', 404],
             ];

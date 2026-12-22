@@ -19,12 +19,14 @@ use App\Modules\Inventory\Application\StockMovementListCriteria;
 use App\Modules\Inventory\Application\StockMovementReader;
 use App\Modules\Purchasing\Application\GoodsReceiptListCriteria;
 use App\Modules\Purchasing\Application\GoodsReceiptReader;
+use App\Modules\Purchasing\Application\ItemOpenPurchaseOrdersAnswer;
 use App\Modules\Purchasing\Application\ItemPurchaseLinesAnswer;
 use App\Modules\Purchasing\Application\PurchaseOrderListCriteria;
 use App\Modules\Purchasing\Application\PurchaseOrderReader;
 use App\Modules\Purchasing\Application\PurchaseOrderViews;
 use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Application\WarehouseOpenPurchaseOrdersCount;
+use App\Modules\Sales\Application\ItemOpenSalesOrdersAnswer;
 use App\Modules\Sales\Application\ItemSalesLinesAnswer;
 use App\Modules\Sales\Application\PickQueueCriteria;
 use App\Modules\Sales\Application\PickQueueReader;
@@ -864,6 +866,58 @@ final class SchemaQueryPlanTest extends TenancyTestCase
         $this->assertPlan('Inventory — does any row name this item (UpdateItem unit rule, BK-24)', $plan, $index);
         self::assertMatchesRegularExpression('/Index Cond:[^\n]*inventory_item_id = /', $plan,
             "The item is not an index condition, so every row of the workspace is read:\n$plan");
+    }
+
+    /**
+     * **BK-62 — `DeleteItem`'s two open-order questions seek the lines by item.** The statements are the answers' public
+     * constants. The test seeds one line on every order of both tenants, spread over 400 items, and ANALYZEs, so a
+     * sequential scan is a real alternative; no planner setting is changed.
+     *
+     * **Either of the item's two indexes is accepted, and only those two:** `…_tenant_item_idx` (live lines) and
+     * `…_tenant_item_all_idx` (every line, BK-24). Their keys are equal and this fixture has no deleted lines, so nothing
+     * separates them here. The name and the condition are read off one scan, so neither can be satisfied elsewhere in the plan.
+     *
+     * **It covers a selective item only.** Measured 2026-12-22 with 10,000 closed orders a side and three open ones: for the
+     * item on those three the planner starts from the open orders instead, rightly.
+     *
+     * @return iterable<string, array{string, list<string>, string}> statement, its open statuses, line table
+     */
+    public static function itemOpenOrderStatements(): iterable
+    {
+        yield 'purchase orders' => [ItemOpenPurchaseOrdersAnswer::OPEN, WarehouseOpenPurchaseOrdersCount::OPEN_STATUSES,
+            'purchase_order_line'];
+        yield 'sales orders' => [ItemOpenSalesOrdersAnswer::OPEN, WarehouseOpenSalesOrdersCount::OPEN_STATUSES,
+            'sales_order_line'];
+    }
+
+    /** @param list<string> $statuses */
+    #[Test]
+    #[DataProvider('itemOpenOrderStatements')]
+    public function anItemsOpenOrdersAreSoughtByItem(string $statement, array $statuses, string $lines): void
+    {
+        $this->seedWorld();
+        $seed = 'purchase_order_line' === $lines
+            ? 'INSERT INTO purchase_order_line (id, tenant_id, purchase_order_id, inventory_item_id, line_number, quantity_ordered, unit_cost, lead_time_days)
+               SELECT gen_random_uuid(), ?::uuid, o.id, i.id, 1, 1, 1, 7
+                 FROM (SELECT id, row_number() OVER (ORDER BY order_number) AS n FROM purchase_order) o'
+            : 'INSERT INTO sales_order_line (id, tenant_id, sales_order_id, inventory_item_id, line_number, quantity, unit_price)
+               SELECT gen_random_uuid(), ?::uuid, o.id, i.id, 1, 1, 1
+                 FROM (SELECT id, row_number() OVER (ORDER BY order_number) AS n FROM sales_order) o';
+        $seed .= ' JOIN (SELECT id, row_number() OVER (ORDER BY sku) AS n FROM inventory_item WHERE deleted_at IS NULL) i ON i.n = o.n % 400 + 1';
+        foreach ([self::TENANT_A, self::TENANT_B] as $tenant) {
+            $this->tenantContext()->run($tenant, fn () => $this->app()->executeStatement($seed, [$tenant]));
+        }
+        $this->owner()->executeStatement('ANALYZE '.$lines);
+        $item = $this->tenantContext()->run(self::TENANT_A, fn (): string => (string) $this->app()->fetchOne(
+            \sprintf('SELECT inventory_item_id::text FROM %s ORDER BY inventory_item_id LIMIT 1', $lines)));
+        self::assertNotSame('', $item, 'Fixture: no '.$lines.' row was seeded.');
+
+        $plan = $this->plan($statement, ['{'.implode(',', $statuses).'}', $item]);
+
+        $this->assertPlan('Inventory — the open orders still waiting for one item (DeleteItem, BK-62)', $plan, $lines.'_tenant_item_');
+        self::assertMatchesRegularExpression(
+            '/(?:using|Bitmap Index Scan on) '.$lines.'_tenant_item_(?:all_)?idx\b[^\n]*\n\s+Index Cond:[^\n]*tenant_id = [^\n]*inventory_item_id = /', $plan,
+            "The lines are not sought by item in one of its two indexes, so lines of other items are read:\n$plan");
     }
 
     /**

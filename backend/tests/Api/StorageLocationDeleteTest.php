@@ -215,12 +215,11 @@ final class StorageLocationDeleteTest extends PurchaseOrderTestCase
     }
 
     /**
-     * **An archived item's stock, as it still arrives** (`RESIDUAL_GAPS.md` G-51, narrowed 2026-12-14; BK-62). `DeleteItem`
-     * refuses an item that holds stock (G-51's closing work), so the archived item's stock comes the way that is still
-     * open: the item is deleted at zero (204) while an ordered purchase order names it, then the order is received into
-     * both locations (201 each). Both refusal sentences pinned literally, for all and for part of the stock being an
-     * archived item's (`UX` U-4: one sentence true for both; `PO` P-1, 2026-12-14: "one or more", and the remedy back).
-     * The day BK-62 makes `DeleteItem` refuse an item an open order names, the first step goes red: the deliberate move.
+     * **An archived item's stock** (`RESIDUAL_GAPS.md` G-51). Since BK-62 `DeleteItem` refuses while an open order still needs
+     * the item, so the state is seeded: the item is deleted as the owner, as if before BK-62, while an ordered purchase order
+     * names it, and the order is then received into both locations (201 each). The way still open to a request, a customer's
+     * return, is {@see ItemOpenOrdersDeleteTest}'s. Both refusal sentences pinned literally, for all and for part of the stock
+     * being an archived item's (`UX` U-4: one sentence true for both; `PO` P-1, 2026-12-14: "one or more", and the remedy back).
      */
     #[Test]
     public function aLocationHoldingAnArchivedItemsStockNamesTheItem(): void
@@ -231,9 +230,7 @@ final class StorageLocationDeleteTest extends PurchaseOrderTestCase
         $this->stockIn($this->seedItem(self::TENANT_A, 'SKU-LIVE-HELD'), $part, '2');
         $this->actAsRole(DefaultRoles::OWNER);
 
-        $this->send('DELETE', '/items/'.$po['item']);
-        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused an item with no stock but an open order: BK-62 has landed — move '
-            .'G-51 deliberately. '.(string) $this->client()->getResponse()->getContent());
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$po['item']]);
         $this->receive($po['order'], $po['line'], '3', $all);
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         $this->receive($po['order'], $po['line'], '1', $part);

@@ -187,6 +187,37 @@ final class UserCreateTest extends AuthTestCase
     }
 
     /**
+     * **BK-65:** every address `EmailAddress` refuses is told what an email looks like, in full and literally: status, code
+     * and pointer did not move, only the words. A missing, null or non-text email and an undeliverable one keep their own
+     * sentences.
+     */
+    #[Test]
+    public function anEmailThatIsNotOneIsToldWhatAnEmailLooksLike(): void
+    {
+        $this->workspaceWithAnAdmin();
+        $looksLike = ['pointer' => '/email', 'code' => 'invalid_format', 'message' => 'Enter an email address like name@example.com.'];
+        foreach ([
+            'empty' => ['email' => ''],
+            'only spaces' => ['email' => '   '],
+            'no @' => ['email' => 'not-an-email'],
+            'two @' => ['email' => 'ada@@example.test'],
+            'nothing before the @' => ['email' => '@example.test'],
+            'nothing after the @' => ['email' => 'ada@'],
+            'a control character' => ['email' => "ada\x07@example.test"],
+            '255 characters' => ['email' => str_repeat('a', 242).'@example.test'],
+        ] as $case => $body) {
+            $this->refusedWith($looksLike, $body, $case);
+        }
+
+        $required = ['pointer' => '/email', 'code' => 'required', 'message' => 'This field is required.'];
+        $this->refusedWith($required, [], 'missing');
+        $this->refusedWith($required, ['email' => null], 'null');
+        $this->refusedWith(['pointer' => '/email', 'code' => 'not_a_string', 'message' => 'This field must be a string.'], ['email' => 7], 'a number');
+        $this->refusedWith(['pointer' => '/email', 'code' => 'undeliverable', 'message' => UserCreation::EMAIL_UNDELIVERABLE], ['email' => 'ad a@example.test'], 'an inner space');
+        self::assertSame([], $this->transport()->getSent());
+    }
+
+    /**
      * **The checker IS the worker's call (final RED M-2):** over T-U4's rows plus an accented local part (accepted),
      * `MimeAddressCheck`'s verdict equals `new Address()`'s, except for the `\p{Z}` rows, which only the separator arm refuses.
      */
@@ -356,6 +387,17 @@ final class UserCreateTest extends AuthTestCase
     private function create(string $email, string $displayName): void
     {
         $this->send('POST', '/users', ['email' => $email, 'display_name' => $displayName], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+    }
+
+    /**
+     * @param array{pointer: string, code: string, message: string} $error the one error expected
+     * @param array<string, mixed>                                  $email the body's `email` member, or none
+     */
+    private function refusedWith(array $error, array $email, string $case): void
+    {
+        $this->send('POST', '/users', $email + ['display_name' => 'Someone'], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+        self::assertSame(422, $this->httpStatus(), "$case: ".$this->responseContent());
+        self::assertSame([$error], $this->json()['errors'] ?? null, "$case: ".$this->responseContent());
     }
 
     private function transport(): InMemoryTransport

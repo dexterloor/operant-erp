@@ -58,7 +58,7 @@ final readonly class PasswordResetRequest
         try {
             $email = EmailAddress::fromInput($command->email);
         } catch (\InvalidArgumentException) {
-            $errors[] = ['pointer' => '/email', 'code' => 'invalid_format', 'message' => 'Enter an email address.'];
+            $errors[] = ['pointer' => '/email', 'code' => 'invalid_format', 'message' => 'Enter an email address like name@example.com.'];
         }
         if (null === $workspace || null === $email) {
             return PasswordResetRequestResult::invalid($errors);

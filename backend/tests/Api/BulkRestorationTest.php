@@ -161,12 +161,19 @@ final class BulkRestorationTest extends PurchaseOrderTestCase
             $customerGone = $this->seedCustomer(self::TENANT_A, 'Cus RS SO '.$t);
             $ofArchivedCustomer = $this->archivedRow('sales_order', $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'), $customerGone));
             $this->archivedRow('customer', $customerGone);
+            // The line is archived with its order by the cascade, so the restore revives it (BK-62).
+            $itemGone = $this->seedItem(self::TENANT_A, 'RS-SO-ITEM-'.$t);
+            $naming = $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'));
+            $this->seedSalesOrderLine(self::TENANT_A, $naming, $itemGone);
+            $this->archivedRow('sales_order', $naming);
+            $this->archivedRow('inventory_item', $itemGone);
 
             return [
                 'good (draft)' => [$this->archivedRow('sales_order', $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'))), '/sales-orders/%s', 200],
                 'live' => [$this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO')), '/sales-orders/%s', 409],
                 'warehouse archived' => [$onArchivedWarehouse, '/sales-orders/%s', 409],
                 'customer archived' => [$ofArchivedCustomer, '/sales-orders/%s', 409],
+                'item archived (BK-62)' => [$naming, '/sales-orders/%s', 409],
                 'foreign' => [$this->archivedRow('sales_order', $this->seedSalesOrder(self::TENANT_B, self::freshNumber('SO')), self::TENANT_B), '/sales-orders/%s', 404],
                 'absent' => [Uuid::v4()->toRfc4122(), '/sales-orders/%s', 404],
             ];
@@ -183,12 +190,18 @@ final class BulkRestorationTest extends PurchaseOrderTestCase
             $ofArchivedSupplier = $this->seedDraft(self::TENANT_A, self::freshNumber('PO'));
             $this->archivedRow('purchase_order', $ofArchivedSupplier['order']);
             $this->archivedRow('supplier', $ofArchivedSupplier['supplier']);
+            // The line is archived with its order by the cascade, so the restore revives it (BK-62).
+            $naming = $this->seedDraft(self::TENANT_A, self::freshNumber('PO'));
+            $this->seedLine(self::TENANT_A, $naming['order'], $naming['item']);
+            $this->archivedRow('purchase_order', $naming['order']);
+            $this->archivedRow('inventory_item', $naming['item']);
 
             return [
                 'good (draft)' => [$this->archivedRow('purchase_order', $this->seedDraft(self::TENANT_A, self::freshNumber('PO'))['order']), '/purchase-orders/%s', 200],
                 'live' => [$this->seedDraft(self::TENANT_A, self::freshNumber('PO'))['order'], '/purchase-orders/%s', 409],
                 'warehouse archived' => [$onArchivedWarehouse['order'], '/purchase-orders/%s', 409],
                 'supplier archived' => [$ofArchivedSupplier['order'], '/purchase-orders/%s', 409],
+                'item archived (BK-62)' => [$naming['order'], '/purchase-orders/%s', 409],
                 'foreign' => [$this->archivedRow('purchase_order', $this->seedDraft(self::TENANT_B, self::freshNumber('PO'))['order'], self::TENANT_B), '/purchase-orders/%s', 404],
                 'absent' => [Uuid::v4()->toRfc4122(), '/purchase-orders/%s', 404],
             ];
