@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { ISSUE_CREDIT_NOTE, returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE } from '@/copy/sales';
 import type { SalesReturn } from '@/lib/api/sales';
@@ -216,50 +217,52 @@ function ReturnLinesSection({ salesReturn, initial, canReadUnits }: { salesRetur
       {v.kind !== 'ok' ? (
         <RegionError key={`lines-${load.gen}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={SALES_RETURN_PAGE.unitsLoadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={load.gen > 0} />
       ) : (
-        <LinesTable salesReturn={salesReturn} units={canReadUnits ? v.units : null} />
+        <LinesTable headingId={heading} salesReturn={salesReturn} units={canReadUnits ? v.units : null} />
       )}
     </section>
   );
 }
 
-function LinesTable({ salesReturn, units }: { salesReturn: SalesReturn; units: ItemUnits | null }) {
+function LinesTable({ headingId, salesReturn, units }: { headingId: string; salesReturn: SalesReturn; units: ItemUnits | null }) {
   const withUnits = units !== null;
   return (
     <>
-      <table className={listStyles.table}>
-        <thead>
-          <tr>
-            <th scope="col">{SALES_RETURN_PAGE.orderLine}</th>
-            <th scope="col">{SALES_RETURN_PAGE.item}</th>
-            {withUnits ? <th scope="col">{SALES_RETURN_PAGE.quantity}</th> : null}
-            {withUnits ? <th scope="col">{SALES_RETURN_PAGE.credited}</th> : null}
-            <th scope="col">{SALES_RETURN_PAGE.putBackInto}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {salesReturn.lines.map((l) => {
-            const item = SALES_RETURN_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
-            const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
-            return (
-              <tr key={l.id}>
-                <td>{l.fulfilment_line.sales_order_line.line_number}</td>
-                <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                {withUnits ? (
-                  <td>
-                    <SpokenQuantity served={l.quantity} unit={unit} />
-                  </td>
-                ) : null}
-                {withUnits ? (
-                  <td>
-                    <SpokenQuantity served={l.quantity_credited} unit={unit} />
-                  </td>
-                ) : null}
-                <td>{l.storage_location.code}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <TableScroll labelledBy={headingId}>
+        <table className={listStyles.table}>
+          <thead>
+            <tr>
+              <th scope="col">{SALES_RETURN_PAGE.orderLine}</th>
+              <th scope="col">{SALES_RETURN_PAGE.item}</th>
+              {withUnits ? <th scope="col">{SALES_RETURN_PAGE.quantity}</th> : null}
+              {withUnits ? <th scope="col">{SALES_RETURN_PAGE.credited}</th> : null}
+              <th scope="col">{SALES_RETURN_PAGE.putBackInto}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {salesReturn.lines.map((l) => {
+              const item = SALES_RETURN_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
+              const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
+              return (
+                <tr key={l.id}>
+                  <td>{l.fulfilment_line.sales_order_line.line_number}</td>
+                  <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                  {withUnits ? (
+                    <td>
+                      <SpokenQuantity served={l.quantity} unit={unit} />
+                    </td>
+                  ) : null}
+                  {withUnits ? (
+                    <td>
+                      <SpokenQuantity served={l.quantity_credited} unit={unit} />
+                    </td>
+                  ) : null}
+                  <td>{l.storage_location.code}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableScroll>
       {withUnits ? null : <p className={listStyles.muted}>{SALES_RETURN_PAGE.noUnitsNote}</p>}
     </>
   );

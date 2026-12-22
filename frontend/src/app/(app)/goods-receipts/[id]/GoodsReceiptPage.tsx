@@ -3,6 +3,7 @@
 import { useId } from 'react';
 import Link from 'next/link';
 import { DateTime } from '@/components/ui/DateTime';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { GOODS_RECEIPT_PAGE, GOODS_RECEIPTS_LIST, ORDER_LINES } from '@/copy/purchasing';
 import type { GoodsReceipt } from '@/lib/api/purchasing';
 import { renderQuantity } from '@/lib/format/quantity';
@@ -54,31 +55,33 @@ export function GoodsReceiptPage({ receipt, canOpenOrder, canOpenItem }: GoodsRe
       </div>
       <section aria-labelledby={linesHeading}>
         <h2 id={linesHeading}>{GOODS_RECEIPT_PAGE.linesHeading}</h2>
-        <table className={listStyles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{GOODS_RECEIPT_PAGE.orderLine}</th>
-              <th scope="col">{GOODS_RECEIPT_PAGE.item}</th>
-              <th scope="col">{GOODS_RECEIPT_PAGE.quantity}</th>
-              <th scope="col">{GOODS_RECEIPT_PAGE.unit}</th>
-              <th scope="col">{GOODS_RECEIPT_PAGE.location}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {receipt.lines.map((l) => {
-              const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
-              return (
-                <tr key={l.id}>
-                  <td>{l.purchase_order_line.line_number}</td>
-                  <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                  <td>{renderQuantity(l.quantity)}</td>
-                  <td>{l.unit_of_measure_code}</td>
-                  <td>{l.storage_location.code}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <TableScroll labelledBy={linesHeading}>
+          <table className={listStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{GOODS_RECEIPT_PAGE.orderLine}</th>
+                <th scope="col">{GOODS_RECEIPT_PAGE.item}</th>
+                <th scope="col">{GOODS_RECEIPT_PAGE.quantity}</th>
+                <th scope="col">{GOODS_RECEIPT_PAGE.unit}</th>
+                <th scope="col">{GOODS_RECEIPT_PAGE.location}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {receipt.lines.map((l) => {
+                const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
+                return (
+                  <tr key={l.id}>
+                    <td>{l.purchase_order_line.line_number}</td>
+                    <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                    <td>{renderQuantity(l.quantity)}</td>
+                    <td>{l.unit_of_measure_code}</td>
+                    <td>{l.storage_location.code}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
     </section>
   );

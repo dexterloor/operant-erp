@@ -5,6 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { SelectField } from '@/components/ui/SelectField';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { unitSuffixSpoken } from '@/copy/units';
@@ -19,6 +20,8 @@ import { isNotReceived, type ReceiveAction, type ReceiveLineValues, type Receive
 import styles from './Purchasing.module.css';
 
 export interface ReceiveFormProps {
+  /** The id of the page's heading, which names the table's box. */
+  headingId: string;
   /** The order as the page shows it: its number, warehouse name (intro, dialog, arrival) and id (`key` of the page). */
   order: PurchaseOrder;
   /** The order's live lines as served; only those with something still to come are rows (S-10). */
@@ -85,7 +88,7 @@ const receivable = (lines: readonly PurchaseOrderLine[]) => lines.filter((l) => 
  * Typed text is never dropped by a refusal or a failed reading. Focus moves before a sentence is spoken (the banner or the
  * field takes focus in the commit that renders it). Props only; branches on `kind`, never on a code (architecture.test.ts).
  */
-export function ReceiveForm({ order, lines: firstLines, locations: firstLocations, record, reloadLocations, createCode, onRecorded, onOrderChanged, onOrder, onNoLocations }: ReceiveFormProps) {
+export function ReceiveForm({ headingId, order, lines: firstLines, locations: firstLocations, record, reloadLocations, createCode, onRecorded, onOrderChanged, onOrder, onNoLocations }: ReceiveFormProps) {
   const [lines, setLines] = useState<readonly PurchaseOrderLine[]>(firstLines);
   const [locations, setLocations] = useState(firstLocations);
   const [entries, setEntries] = useState<ReadonlyMap<string, Entry>>(new Map());
@@ -336,71 +339,73 @@ export function ReceiveForm({ order, lines: firstLines, locations: firstLocation
         ) : null}
         <p className={styles.muted}>{RECEIVE.prefillNote}</p>
         <p className={styles.muted}>{RECEIVE.doneLinesNote}</p>
-        <table className={styles.receiveTable}>
-          <thead>
-            <tr>
-              <th scope="col">{RECEIVE.line}</th>
-              <th scope="col">{RECEIVE.item}</th>
-              <th scope="col">{RECEIVE.ordered}</th>
-              <th scope="col">{RECEIVE.receivedSoFar}</th>
-              <th scope="col">{RECEIVE.stillToCome}</th>
-              <th scope="col">{RECEIVE.receivingNow}</th>
-              <th scope="col">{RECEIVE.location}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((l) => {
-              const n = l.line_number;
-              const code = l.unit_of_measure_code;
-              const entry = entryOf(l.id);
-              const err = errors.get(l.id) ?? {};
-              return (
-                <tr key={l.id}>
-                  <td>{n}</td>
-                  <td>
-                    {l.inventory_item.sku} — {l.inventory_item.name}
-                  </td>
-                  <td>{`${renderQuantity(l.quantity)} ${code}`}</td>
-                  <td>{`${renderQuantity(l.quantity_received)} ${code}`}</td>
-                  <td>{`${renderQuantity(l.quantity_outstanding)} ${code}`}</td>
-                  <td>
-                    <TextField
-                      id={`receive-${l.id}-quantity`}
-                      name="quantity"
-                      label={RECEIVE.receivingNow}
-                      aria-label={RECEIVE.receivingNowName(n)}
-                      error={err.quantity}
-                      value={entry.quantity}
-                      onChange={(e) => type(l.id, 'quantity', e.target.value)}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      spellCheck={false}
-                      // po-4b-ux-unit.md §2 (the R1-C field rule): the line's unit code shown, its plural read.
-                      suffix={{ shown: code, spoken: unitSuffixSpoken(code) }}
-                    />
-                  </td>
-                  <td>
-                    <SelectField
-                      id={`receive-${l.id}-location`}
-                      name="storage_location_id"
-                      label={RECEIVE.location}
-                      accessibleName={RECEIVE.locationName(n)}
-                      options={options}
-                      // R10-5: a label is never an id. Every value is a listed id or the prompt's '': a choice a location re-read
-                      // no longer lists is reset to the prompt (D-3), so `''` here is never shown for a chosen value.
-                      labelOf={(id) => labels.get(id) ?? ''}
-                      value={entry.location}
-                      onChange={(v) => type(l.id, 'location', v)}
-                      hints={[RECEIVE.locationHint(order.warehouse.name)]}
-                      error={err.storage_location_id}
-                      prompt={RECEIVE.locationPrompt}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <TableScroll labelledBy={headingId}>
+          <table className={styles.receiveTable}>
+            <thead>
+              <tr>
+                <th scope="col">{RECEIVE.line}</th>
+                <th scope="col">{RECEIVE.item}</th>
+                <th scope="col">{RECEIVE.ordered}</th>
+                <th scope="col">{RECEIVE.receivedSoFar}</th>
+                <th scope="col">{RECEIVE.stillToCome}</th>
+                <th scope="col">{RECEIVE.receivingNow}</th>
+                <th scope="col">{RECEIVE.location}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((l) => {
+                const n = l.line_number;
+                const code = l.unit_of_measure_code;
+                const entry = entryOf(l.id);
+                const err = errors.get(l.id) ?? {};
+                return (
+                  <tr key={l.id}>
+                    <td>{n}</td>
+                    <td>
+                      {l.inventory_item.sku} — {l.inventory_item.name}
+                    </td>
+                    <td>{`${renderQuantity(l.quantity)} ${code}`}</td>
+                    <td>{`${renderQuantity(l.quantity_received)} ${code}`}</td>
+                    <td>{`${renderQuantity(l.quantity_outstanding)} ${code}`}</td>
+                    <td>
+                      <TextField
+                        id={`receive-${l.id}-quantity`}
+                        name="quantity"
+                        label={RECEIVE.receivingNow}
+                        aria-label={RECEIVE.receivingNowName(n)}
+                        error={err.quantity}
+                        value={entry.quantity}
+                        onChange={(e) => type(l.id, 'quantity', e.target.value)}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
+                        // po-4b-ux-unit.md §2 (the R1-C field rule): the line's unit code shown, its plural read.
+                        suffix={{ shown: code, spoken: unitSuffixSpoken(code) }}
+                      />
+                    </td>
+                    <td>
+                      <SelectField
+                        id={`receive-${l.id}-location`}
+                        name="storage_location_id"
+                        label={RECEIVE.location}
+                        accessibleName={RECEIVE.locationName(n)}
+                        options={options}
+                        // R10-5: a label is never an id. Every value is a listed id or the prompt's '': a choice a location re-read
+                        // no longer lists is reset to the prompt (D-3), so `''` here is never shown for a chosen value.
+                        labelOf={(id) => labels.get(id) ?? ''}
+                        value={entry.location}
+                        onChange={(v) => type(l.id, 'location', v)}
+                        hints={[RECEIVE.locationHint(order.warehouse.name)]}
+                        error={err.storage_location_id}
+                        prompt={RECEIVE.locationPrompt}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
         <div className={styles.actions}>
           <Button ref={submitRef} type="submit" variant="primary" loading={busy}>
             {RECEIVE.submit}

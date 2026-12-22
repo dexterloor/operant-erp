@@ -68,7 +68,7 @@ function ReadOnlyPickList({ list, back }: { list: PickList; back: ReactNode }) {
     <section className={listStyles.page}>
       {back}
       <header className={listStyles.header}>
-        <h1 tabIndex={-1}>{FULFIL.heading(list.order_number)}</h1>
+        <h1 id="pick-list-heading" tabIndex={-1}>{FULFIL.heading(list.order_number)}</h1>
       </header>
       <PickListHeader list={list} />
       {isShippable(list.status) ? (
@@ -79,7 +79,7 @@ function ReadOnlyPickList({ list, back }: { list: PickList; back: ReactNode }) {
         </p>
       ) : null}
       <StatusLine list={list} />
-      <ReadOnlyLines list={list} />
+      <ReadOnlyLines list={list} headingId="pick-list-heading" />
       <OnHandNote list={list} />
     </section>
   );

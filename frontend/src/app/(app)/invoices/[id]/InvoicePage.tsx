@@ -12,6 +12,7 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice, InvoiceLine } from '@/lib/api/sales';
@@ -494,54 +495,56 @@ function InvoiceLinesSection({ invoice, initial, canReadUnits, creditedColumns }
       {v.kind !== 'ok' ? (
         <RegionError key={`lines-${load.gen}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={INVOICE_PAGE.linesLoadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={load.gen > 0} />
       ) : (
-        <LinesTable lines={v.lines} units={canReadUnits ? v.units : null} currency={invoice.currency_code} creditedColumns={creditedColumns} />
+        <LinesTable headingId={heading} lines={v.lines} units={canReadUnits ? v.units : null} currency={invoice.currency_code} creditedColumns={creditedColumns} />
       )}
     </section>
   );
 }
 
-function LinesTable({ lines, units, currency, creditedColumns }: { lines: InvoiceLine[]; units: ItemUnits | null; currency: string; creditedColumns: boolean }) {
+function LinesTable({ headingId, lines, units, currency, creditedColumns }: { headingId: string; lines: InvoiceLine[]; units: ItemUnits | null; currency: string; creditedColumns: boolean }) {
   const withUnits = units !== null;
   return (
     <>
-      <table className={listStyles.table}>
-        <thead>
-          <tr>
-            <th scope="col">{INVOICE_PAGE.orderLine}</th>
-            <th scope="col">{INVOICE_PAGE.item}</th>
-            {withUnits ? <th scope="col">{INVOICE_PAGE.quantity}</th> : null}
-            <th scope="col">{INVOICE_PAGE.unitPrice(currency)}</th>
-            <th scope="col">{INVOICE_PAGE.amount}</th>
-            {creditedColumns && withUnits ? <th scope="col">{INVOICE_PAGE.creditedQuantity}</th> : null}
-            {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedAmount}</th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => {
-            const item = INVOICE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
-            const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
-            return (
-              <tr key={l.id}>
-                <td>{l.fulfilment_line.sales_order_line.line_number}</td>
-                <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                {withUnits ? (
-                  <td>
-                    <SpokenQuantity served={l.quantity_billed} unit={unit} />
-                  </td>
-                ) : null}
-                <td>{renderMoney(l.unit_price, currency)}</td>
-                <td>{renderMoney(l.amount_billed, currency)}</td>
-                {creditedColumns && withUnits ? (
-                  <td>
-                    <SpokenQuantity served={l.quantity_credited} unit={unit} />
-                  </td>
-                ) : null}
-                {creditedColumns ? <td>{renderMoney(l.amount_credited, currency)}</td> : null}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <TableScroll labelledBy={headingId}>
+        <table className={listStyles.table}>
+          <thead>
+            <tr>
+              <th scope="col">{INVOICE_PAGE.orderLine}</th>
+              <th scope="col">{INVOICE_PAGE.item}</th>
+              {withUnits ? <th scope="col">{INVOICE_PAGE.quantity}</th> : null}
+              <th scope="col">{INVOICE_PAGE.unitPrice(currency)}</th>
+              <th scope="col">{INVOICE_PAGE.amount}</th>
+              {creditedColumns && withUnits ? <th scope="col">{INVOICE_PAGE.creditedQuantity}</th> : null}
+              {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedAmount}</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => {
+              const item = INVOICE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
+              const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
+              return (
+                <tr key={l.id}>
+                  <td>{l.fulfilment_line.sales_order_line.line_number}</td>
+                  <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                  {withUnits ? (
+                    <td>
+                      <SpokenQuantity served={l.quantity_billed} unit={unit} />
+                    </td>
+                  ) : null}
+                  <td>{renderMoney(l.unit_price, currency)}</td>
+                  <td>{renderMoney(l.amount_billed, currency)}</td>
+                  {creditedColumns && withUnits ? (
+                    <td>
+                      <SpokenQuantity served={l.quantity_credited} unit={unit} />
+                    </td>
+                  ) : null}
+                  {creditedColumns ? <td>{renderMoney(l.amount_credited, currency)}</td> : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableScroll>
       {withUnits ? null : <p className={listStyles.muted}>{INVOICE_PAGE.noUnitsNote}</p>}
     </>
   );

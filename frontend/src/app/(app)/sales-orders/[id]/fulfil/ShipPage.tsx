@@ -346,7 +346,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
     <section className={listStyles.page}>
       {back}
       <header className={listStyles.header}>
-        <h1 ref={h1Ref} tabIndex={-1}>
+        <h1 id="pick-list-heading" ref={h1Ref} tabIndex={-1}>
           {FULFIL.heading(list.order_number)}
         </h1>
       </header>
@@ -360,6 +360,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
       {statusUnknown ? null : <StatusLine list={list} lineRef={lineRef} />}
       {showForm ? (
         <FulfilForm
+          headingId="pick-list-heading"
           lines={list.lines}
           shippable={hasRow}
           cells={(l) => <LineCells line={l} unit={l.unit_of_measure_code} />}
@@ -378,7 +379,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
           backRef={backRef}
         />
       ) : (
-        <ReadOnlyLines list={list} />
+        <ReadOnlyLines list={list} headingId="pick-list-heading" />
       )}
       {/* Key 16 guards itself: shown whenever a line lists a location, the stale table after a failed re-read included. */}
       <OnHandNote list={list} />

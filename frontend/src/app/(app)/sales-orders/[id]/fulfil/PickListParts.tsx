@@ -2,6 +2,7 @@
 
 import type { Ref } from 'react';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
@@ -101,33 +102,35 @@ function PickFrom({ line, unit, closed }: { line: PickListLine; unit: string; cl
   );
 }
 
-/** The read-only lines table (S-1a): no inputs, every candidate location with its on-hand figure. */
-export function ReadOnlyLines({ list }: { list: PickList }) {
+/** The read-only lines table (S-1a): no inputs, every candidate location with its on-hand figure. `headingId` is the page's `<h1>`. */
+export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: string }) {
   const state = pickListState(list);
   const closed = state === 'fulfilled' || state === 'cancelled';
   return (
-    <table className={listStyles.table}>
-      <thead>
-        <tr>
-          <th scope="col">{FULFIL.line}</th>
-          <th scope="col">{FULFIL.item}</th>
-          <th scope="col">{FULFIL.ordered}</th>
-          <th scope="col">{FULFIL.shippedSoFar}</th>
-          <th scope="col">{FULFIL.stillToShip}</th>
-          <th scope="col">{FULFIL.pickFrom}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.lines.map((l) => (
-          <tr key={l.sales_order_line.id}>
-            <LineCells line={l} unit={l.unit_of_measure_code} />
-            <td>
-              <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
-            </td>
+    <TableScroll labelledBy={headingId}>
+      <table className={listStyles.table}>
+        <thead>
+          <tr>
+            <th scope="col">{FULFIL.line}</th>
+            <th scope="col">{FULFIL.item}</th>
+            <th scope="col">{FULFIL.ordered}</th>
+            <th scope="col">{FULFIL.shippedSoFar}</th>
+            <th scope="col">{FULFIL.stillToShip}</th>
+            <th scope="col">{FULFIL.pickFrom}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {list.lines.map((l) => (
+            <tr key={l.sales_order_line.id}>
+              <LineCells line={l} unit={l.unit_of_measure_code} />
+              <td>
+                <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }
 

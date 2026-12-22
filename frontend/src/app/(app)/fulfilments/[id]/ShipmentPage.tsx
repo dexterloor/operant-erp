@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
 import { ISSUE_INVOICE, RECORD_RETURN, SHIPMENT_PAGE } from '@/copy/sales';
 import type { Fulfilment } from '@/lib/api/sales';
@@ -207,30 +208,32 @@ export function ShipmentPage({ fulfilment, canOpenOrder, showPickListLink, invoi
       </div>
       <section aria-labelledby={linesHeading}>
         <h2 id={linesHeading}>{SHIPMENT_PAGE.linesHeading}</h2>
-        <table className={listStyles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{SHIPMENT_PAGE.orderLine}</th>
-              <th scope="col">{SHIPMENT_PAGE.item}</th>
-              <th scope="col">{SHIPMENT_PAGE.quantity}</th>
-              <th scope="col">{SHIPMENT_PAGE.pickedFrom}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {fulfilment.lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.sales_order_line.line_number}</td>
-                <td>
-                  <Link href={`/items/${l.inventory_item.id}`}>{SHIPMENT_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name)}</Link>
-                </td>
-                <td>
-                  <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
-                </td>
-                <td>{l.storage_location.code}</td>
+        <TableScroll labelledBy={linesHeading}>
+          <table className={listStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{SHIPMENT_PAGE.orderLine}</th>
+                <th scope="col">{SHIPMENT_PAGE.item}</th>
+                <th scope="col">{SHIPMENT_PAGE.quantity}</th>
+                <th scope="col">{SHIPMENT_PAGE.pickedFrom}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {fulfilment.lines.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.sales_order_line.line_number}</td>
+                  <td>
+                    <Link href={`/items/${l.inventory_item.id}`}>{SHIPMENT_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name)}</Link>
+                  </td>
+                  <td>
+                    <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
+                  </td>
+                  <td>{l.storage_location.code}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
       {section.load !== null ? <InvoicesSection key={section.gen} fulfilmentId={fulfilment.id} fulfilmentNumber={number} initial={section.load} canOpenInvoice={canOpenInvoice} /> : null}
       {canRecordReturn ? (

@@ -13,6 +13,7 @@ import { STOCK_LEVELS } from '@/copy/stock';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { StockLevel } from '@/lib/api/stock';
 import type { Marker } from '@/lib/stock/marker';
+import { unlabelledCells } from '../stackedLabels';
 import { json, problem, renderWired, SID, TZ } from './harness';
 
 // Stock ST-2 (stock-st2-plan.md §7.5; UX `stock-st2-ux-copy.md` §B-3…§B-10): the real client view over the REAL marker
@@ -460,6 +461,62 @@ describe('/stock — the location links (step 2)', () => {
     expect(nav.replace).not.toHaveBeenCalled();
     expect(nav.push).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('/stock — every cell says its column when the rows stack (Revision 24, T-4)', () => {
+  it('both views, with and without Count and Move: each label is its own column’s heading', () => {
+    for (const canCount of [false, true]) {
+      for (const [view, columns] of [
+        [<StockLevelsView key="i" {...itemProps({ canCount })} />, 4],
+        [<StockLevelsView key="l" {...locationProps({ canCount })} />, 3],
+      ] as const) {
+        const { unmount } = renderWired(view);
+        const table = screen.getByRole('table');
+        expect(within(table).getAllByRole('columnheader')).toHaveLength(columns + (canCount ? 1 : 0));
+        expect(unlabelledCells(table)).toEqual([]);
+        unmount();
+      }
+    }
+  });
+
+  it('the check itself: a swapped, a missing and a doubled label are named; an empty, a spanning and a field cell are not', () => {
+    const { container } = render(
+      <table>
+        <thead>
+          <tr>
+            <th>A</th>
+            <th>B</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="B">1</td>
+            <td>2</td>
+          </tr>
+          <tr>
+            <td />
+            <td>
+              <label htmlFor="f">B</label>
+              <input id="f" />
+            </td>
+          </tr>
+          <tr>
+            <td data-label="A">
+              <label htmlFor="g">A</label>
+              <input id="g" />
+            </td>
+            <td>
+              <input aria-label="B" />
+            </td>
+          </tr>
+          <tr>
+            <td colSpan={2}>Not saved.</td>
+          </tr>
+        </tbody>
+      </table>,
+    );
+    expect(unlabelledCells(container.querySelector('table')!)).toEqual(['row 1, "A": "B"', 'row 1, "B": no label', 'row 3, "A": labelled twice', 'row 3, "B": no label']);
   });
 });
 

@@ -412,6 +412,8 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { Dialog } from '@/components/ui/Dialog'",
     "import { FULFIL } from '@/copy/sales'",
     "import { SelectField } from '@/components/ui/SelectField'",
+    // Tue 22 Dec 2026, moved on purpose (Revision 24): the box the table scrolls in. It reads nothing.
+    "import { TableScroll } from '@/components/ui/TableScroll'",
     "import { TextField } from '@/components/ui/TextField'",
     "import { unitSuffixSpoken } from '@/copy/units'",
   ],
@@ -445,6 +447,8 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     // F-0 (R15-4, moved on purpose): the spoken unit comes from the shared component, so `unitSpoken` is no longer imported
     // here; `renderQuantity` stays for the bin text.
     "import { SpokenQuantity } from '@/components/ui/SpokenQuantity'",
+    // Tue 22 Dec 2026, moved on purpose (Revision 24): the box the table scrolls in. It reads nothing.
+    "import { TableScroll } from '@/components/ui/TableScroll'",
     "import { isZeroQuantity, pickListState } from '@/lib/sales/results'",
     "import { renderQuantity } from '@/lib/format/quantity'",
   ],

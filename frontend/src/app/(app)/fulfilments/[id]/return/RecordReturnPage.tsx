@@ -244,7 +244,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>
-        <h1 tabIndex={-1}>{RECORD_RETURN.title(shipment)}</h1>
+        <h1 id="record-return-heading" tabIndex={-1}>{RECORD_RETURN.title(shipment)}</h1>
       </header>
       <LiveRegion message={announced} />
       {notice ? (
@@ -259,6 +259,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
       <p>{RECORD_RETURN.cameBackNow}</p>
       <p>{RECORD_RETURN.bodyFinal}</p>
       <RecordReturnForm
+        headingId="record-return-heading"
         lines={lines}
         bins={bins}
         reason={reason}

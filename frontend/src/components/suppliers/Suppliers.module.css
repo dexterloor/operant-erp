@@ -33,6 +33,12 @@
   min-width: 0;
 }
 
+/* The item list takes the row's width, so its table scrolls in its own box. */
+.choice > section {
+  align-self: stretch;
+  min-width: 0;
+}
+
 .choice > p {
   margin: 0;
 }

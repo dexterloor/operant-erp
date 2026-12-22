@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useId, useImperativeHandle, useMemo, useRef,
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion } from '@/components/ui/LiveRegion';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { Refetchable, RefetchFailedBanner, RegionError } from '@/components/states/PageStates';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { LIST_STATES } from '@/copy/shell';
@@ -788,27 +789,29 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
               // search, R14-2: `shown.page.q` is what the read sent, never the box's typed text).
               <EmptyBlock empty={empty} segmented={segments !== null} v={{ archived: shown.archived, q: paging !== null ? shown.page.q : q, tenantHasRows: shown.tenantHasRows, busy, switchTo, clearSearch, ...segmentControls }} />
             ) : (
-              <table className={styles.table}>
-                {archived && archivedView?.caption !== undefined ? <caption>{archivedView.caption}</caption> : null}
-                <thead>
-                  <tr>
-                    {cols.map((c) => (
-                      <th key={c.header} scope="col">
-                        {c.header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((item) => (
-                    <tr key={item.id} className={struck}>
+              <TableScroll {...(headingText !== null ? { label: headingText } : { labelledBy: headingId! })}>
+                <table className={styles.table}>
+                  {archived && archivedView?.caption !== undefined ? <caption>{archivedView.caption}</caption> : null}
+                  <thead>
+                    <tr>
                       {cols.map((c) => (
-                        <td key={c.header}>{c.cell(item)}</td>
+                        <th key={c.header} scope="col">
+                          {c.header}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {rows.map((item) => (
+                      <tr key={item.id} className={struck}>
+                        {cols.map((c) => (
+                          <td key={c.header}>{c.cell(item)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             )}
           </Refetchable>
           {footer ? footer(rows) : null}

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
 import { STOCK_COUNT, STOCK_COUNT_ITEM_CHOICES, STOCK_COUNT_LOCATION_CHOICES, STOCK_LEVELS, STOCK_LOCATION_MARKER, STOCK_MOVE, STOCK_SCOPE } from '@/copy/stock';
@@ -205,6 +206,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const router = useRouter();
   const caller = useApiCaller();
   const region = useLiveRegion();
+  const titleId = useId();
   const hintId = useId();
   const reasonId = useId();
   const h1Ref = useRef<HTMLHeadingElement>(null);
@@ -615,7 +617,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       <section className={listStyles.page}>
         {statusRegions}
         <header className={listStyles.header}>
-          <h1 ref={h1Ref} tabIndex={-1}>
+          <h1 id={titleId} ref={h1Ref} tabIndex={-1}>
             {STOCK_LEVELS.titleLocation(location.code, warehouse.name)}
           </h1>
         </header>
@@ -663,42 +665,44 @@ export function StockLevelsView(props: StockLevelsViewProps) {
             noneYet
           )
         ) : (
-          <table className={`${listStyles.table} ${styles.stacked}`}>
-            <caption>
-              {STOCK_LEVELS.captionLocation.lead}
-              {location.code}
-              <LocationBadges marker={marker} />
-              {STOCK_LEVELS.captionLocation.end}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">{STOCK_LEVELS.item}</th>
-                <th scope="col" aria-describedby={hintId}>
-                  {STOCK_LEVELS.onHand}
-                </th>
-                <th scope="col">{STOCK_LEVELS.unit}</th>
-                {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const text = STOCK_LEVELS.itemCell(r.inventory_item.sku, r.inventory_item.name);
-                return (
-                  <tr key={r.id}>
-                    <td data-label={STOCK_LEVELS.item}>{props.canOpenItem ? <Link href={`/items/${r.inventory_item.id}`}>{text}</Link> : text}</td>
-                    <td data-label={STOCK_LEVELS.onHand}>{onHandOf(r)}</td>
-                    <td data-label={STOCK_LEVELS.unit}>{r.unit_of_measure_code}</td>
-                    {actions ? (
-                      <td data-label={STOCK_COUNT.actions}>
-                        {props.canCount ? countButton(r, marker, warehouse.code, STOCK_COUNT.countNameItem(r.inventory_item.sku, r.inventory_item.name), blockedHere !== null ? reasonId : undefined) : null}
-                        {canMove ? moveButton(r, marker, warehouse.code, STOCK_MOVE.moveNameItem(r.inventory_item.sku, r.inventory_item.name), moveBlockedHere !== null ? moveReasonId : undefined) : null}
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TableScroll labelledBy={titleId} stack="phone">
+            <table className={listStyles.table}>
+              <caption>
+                {STOCK_LEVELS.captionLocation.lead}
+                {location.code}
+                <LocationBadges marker={marker} />
+                {STOCK_LEVELS.captionLocation.end}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{STOCK_LEVELS.item}</th>
+                  <th scope="col" aria-describedby={hintId}>
+                    {STOCK_LEVELS.onHand}
+                  </th>
+                  <th scope="col">{STOCK_LEVELS.unit}</th>
+                  {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const text = STOCK_LEVELS.itemCell(r.inventory_item.sku, r.inventory_item.name);
+                  return (
+                    <tr key={r.id}>
+                      <td data-label={STOCK_LEVELS.item}>{props.canOpenItem ? <Link href={`/items/${r.inventory_item.id}`}>{text}</Link> : text}</td>
+                      <td data-label={STOCK_LEVELS.onHand}>{onHandOf(r)}</td>
+                      <td data-label={STOCK_LEVELS.unit}>{r.unit_of_measure_code}</td>
+                      {actions ? (
+                        <td data-label={STOCK_COUNT.actions}>
+                          {props.canCount ? countButton(r, marker, warehouse.code, STOCK_COUNT.countNameItem(r.inventory_item.sku, r.inventory_item.name), blockedHere !== null ? reasonId : undefined) : null}
+                          {canMove ? moveButton(r, marker, warehouse.code, STOCK_MOVE.moveNameItem(r.inventory_item.sku, r.inventory_item.name), moveBlockedHere !== null ? moveReasonId : undefined) : null}
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
         )}
         {countDialog}
       </section>
@@ -717,7 +721,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     <section className={listStyles.page}>
       {statusRegions}
       <header className={listStyles.header}>
-        <h1 ref={h1Ref} tabIndex={-1}>
+        <h1 id={titleId} ref={h1Ref} tabIndex={-1}>
           {sku !== null ? STOCK_LEVELS.titleItem(sku) : STOCK_LEVELS.heading}
         </h1>
       </header>
@@ -758,58 +762,60 @@ export function StockLevelsView(props: StockLevelsViewProps) {
           noneYet
         )
       ) : (
-        <table className={`${listStyles.table} ${styles.stacked}`}>
-          <caption>{STOCK_LEVELS.captionItem(sku!)}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{STOCK_LEVELS.warehouse}</th>
-              <th scope="col">{STOCK_LEVELS.location}</th>
-              <th scope="col" aria-describedby={hintId}>
-                {STOCK_LEVELS.onHand}
-              </th>
-              <th scope="col">{STOCK_LEVELS.unit}</th>
-              {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map(({ row, marker, code }) => {
-              const moveBlockedRow = !canMove || itemMoveBlocked !== null ? null : marker.warehouseArchived ? STOCK_MOVE.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_MOVE.archivedLocation(row.storage_location.code) : null;
-              const moveRowReasonId = `${reasonId}-move-${row.id}`;
-              const blockedRow = !props.canCount || itemBlocked !== null ? null : marker.warehouseArchived ? STOCK_COUNT.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_COUNT.archivedLocation(row.storage_location.code) : null;
-              const rowReasonId = `${reasonId}-${row.id}`;
-              return (
-                <tr key={row.id}>
-                  <td data-label={STOCK_LEVELS.warehouse}>
-                    {code !== null ? STOCK_LEVELS.warehouseCell(code, row.warehouse.name) : row.warehouse.name}
-                    <WarehouseBadge marker={marker} />
-                  </td>
-                  <td data-label={STOCK_LEVELS.location}>
-                    <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link>
-                    <LocationBadges marker={marker} />
-                  </td>
-                  <td data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
-                  <td data-label={STOCK_LEVELS.unit}>{row.unit_of_measure_code}</td>
-                  {actions ? (
-                    <td data-label={STOCK_COUNT.actions}>
-                      {props.canCount ? countButton(row, marker, code, STOCK_COUNT.countNameLocation(row.storage_location.code, code, row.warehouse.name), itemBlocked !== null ? reasonId : blockedRow !== null ? rowReasonId : undefined) : null}
-                      {blockedRow !== null ? (
-                        <span id={rowReasonId} className={styles.reason}>
-                          {blockedRow}
-                        </span>
-                      ) : null}
-                      {canMove ? moveButton(row, marker, code, STOCK_MOVE.moveNameLocation(row.storage_location.code, code, row.warehouse.name), itemMoveBlocked !== null ? itemMoveReasonId : moveBlockedRow !== null ? moveRowReasonId : undefined) : null}
-                      {moveBlockedRow !== null ? (
-                        <span id={moveRowReasonId} className={styles.reason}>
-                          {moveBlockedRow}
-                        </span>
-                      ) : null}
+        <TableScroll labelledBy={titleId} stack="phone">
+          <table className={listStyles.table}>
+            <caption>{STOCK_LEVELS.captionItem(sku!)}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{STOCK_LEVELS.warehouse}</th>
+                <th scope="col">{STOCK_LEVELS.location}</th>
+                <th scope="col" aria-describedby={hintId}>
+                  {STOCK_LEVELS.onHand}
+                </th>
+                <th scope="col">{STOCK_LEVELS.unit}</th>
+                {actions ? <th scope="col">{STOCK_COUNT.actions}</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ row, marker, code }) => {
+                const moveBlockedRow = !canMove || itemMoveBlocked !== null ? null : marker.warehouseArchived ? STOCK_MOVE.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_MOVE.archivedLocation(row.storage_location.code) : null;
+                const moveRowReasonId = `${reasonId}-move-${row.id}`;
+                const blockedRow = !props.canCount || itemBlocked !== null ? null : marker.warehouseArchived ? STOCK_COUNT.archivedWarehouse(row.warehouse.name) : marker.locationArchived ? STOCK_COUNT.archivedLocation(row.storage_location.code) : null;
+                const rowReasonId = `${reasonId}-${row.id}`;
+                return (
+                  <tr key={row.id}>
+                    <td data-label={STOCK_LEVELS.warehouse}>
+                      {code !== null ? STOCK_LEVELS.warehouseCell(code, row.warehouse.name) : row.warehouse.name}
+                      <WarehouseBadge marker={marker} />
                     </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    <td data-label={STOCK_LEVELS.location}>
+                      <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link>
+                      <LocationBadges marker={marker} />
+                    </td>
+                    <td data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
+                    <td data-label={STOCK_LEVELS.unit}>{row.unit_of_measure_code}</td>
+                    {actions ? (
+                      <td data-label={STOCK_COUNT.actions}>
+                        {props.canCount ? countButton(row, marker, code, STOCK_COUNT.countNameLocation(row.storage_location.code, code, row.warehouse.name), itemBlocked !== null ? reasonId : blockedRow !== null ? rowReasonId : undefined) : null}
+                        {blockedRow !== null ? (
+                          <span id={rowReasonId} className={styles.reason}>
+                            {blockedRow}
+                          </span>
+                        ) : null}
+                        {canMove ? moveButton(row, marker, code, STOCK_MOVE.moveNameLocation(row.storage_location.code, code, row.warehouse.name), itemMoveBlocked !== null ? itemMoveReasonId : moveBlockedRow !== null ? moveRowReasonId : undefined) : null}
+                        {moveBlockedRow !== null ? (
+                          <span id={moveRowReasonId} className={styles.reason}>
+                            {moveBlockedRow}
+                          </span>
+                        ) : null}
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       {countDialog}
     </section>

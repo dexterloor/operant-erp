@@ -7,6 +7,7 @@ import { RegionError } from '@/components/states/PageStates';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { CREDIT_NOTE_PAGE, creditReasonLabel } from '@/copy/sales';
 import type { CreditNote } from '@/lib/api/sales';
@@ -114,43 +115,45 @@ function CreditNoteLinesSection({ creditNote, initial, canReadUnits }: { creditN
       {v.kind !== 'ok' ? (
         <RegionError key={`lines-${load.gen}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={CREDIT_NOTE_PAGE.linesLoadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={load.gen > 0} />
       ) : (
-        <LinesTable creditNote={creditNote} units={canReadUnits ? v.units : null} />
+        <LinesTable headingId={heading} creditNote={creditNote} units={canReadUnits ? v.units : null} />
       )}
     </section>
   );
 }
 
-function LinesTable({ creditNote, units }: { creditNote: CreditNote; units: ItemUnits | null }) {
+function LinesTable({ headingId, creditNote, units }: { headingId: string; creditNote: CreditNote; units: ItemUnits | null }) {
   const withUnits = units !== null;
   return (
     <>
-      <table className={listStyles.table}>
-        <thead>
-          <tr>
-            <th scope="col">{CREDIT_NOTE_PAGE.orderLine}</th>
-            <th scope="col">{CREDIT_NOTE_PAGE.item}</th>
-            {withUnits ? <th scope="col">{CREDIT_NOTE_PAGE.credited}</th> : null}
-            <th scope="col">{CREDIT_NOTE_PAGE.lineAmount}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {creditNote.lines.map((l) => {
-            const item = CREDIT_NOTE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
-            return (
-              <tr key={l.id}>
-                <td>{l.fulfilment_line.sales_order_line.line_number}</td>
-                <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                {withUnits ? (
-                  <td>
-                    <SpokenQuantity served={l.quantity} unit={units[l.inventory_item.id] ?? ''} />
-                  </td>
-                ) : null}
-                <td>{renderMoney(l.amount, creditNote.currency_code)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <TableScroll labelledBy={headingId}>
+        <table className={listStyles.table}>
+          <thead>
+            <tr>
+              <th scope="col">{CREDIT_NOTE_PAGE.orderLine}</th>
+              <th scope="col">{CREDIT_NOTE_PAGE.item}</th>
+              {withUnits ? <th scope="col">{CREDIT_NOTE_PAGE.credited}</th> : null}
+              <th scope="col">{CREDIT_NOTE_PAGE.lineAmount}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {creditNote.lines.map((l) => {
+              const item = CREDIT_NOTE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
+              return (
+                <tr key={l.id}>
+                  <td>{l.fulfilment_line.sales_order_line.line_number}</td>
+                  <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                  {withUnits ? (
+                    <td>
+                      <SpokenQuantity served={l.quantity} unit={units[l.inventory_item.id] ?? ''} />
+                    </td>
+                  ) : null}
+                  <td>{renderMoney(l.amount, creditNote.currency_code)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableScroll>
       {withUnits ? null : <p className={listStyles.muted}>{CREDIT_NOTE_PAGE.noUnitsNote}</p>}
     </>
   );

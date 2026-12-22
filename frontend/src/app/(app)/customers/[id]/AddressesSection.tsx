@@ -7,6 +7,7 @@ import { AddressForm } from '@/components/customers/AddressForm';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, NOT_REMOVED, WENT_WRONG } from '@/copy/headings';
 import { ADD_ADDRESS, ADDRESSES_SECTION, CUSTOMER_FORBIDDEN, EDIT_ADDRESS, REMOVE_ADDRESS, addressKindLabel } from '@/copy/customers';
 import type { CustomerAddress } from '@/lib/api/customers';
@@ -281,60 +282,62 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
           {mayAdd ? addButton('sm') : null}
         </>
       ) : (
-        <table className={listStyles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{ADDRESSES_SECTION.kind}</th>
-              <th scope="col">{ADDRESSES_SECTION.line}</th>
-              <th scope="col">{ADDRESSES_SECTION.city}</th>
-              <th scope="col">{ADDRESSES_SECTION.postalCode}</th>
-              <th scope="col">{ADDRESSES_SECTION.country}</th>
-              {mayEdit || mayRemove ? <th scope="col">{ADDRESSES_SECTION.actions}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {v.addresses.map((a) => (
-              <tr key={a.id}>
-                <td>{addressKindLabel(a.kind)}</td>
-                <td>{a.line}</td>
-                <td>{a.city}</td>
-                <td>{a.postal_code}</td>
-                <td>{a.country_code}</td>
-                {mayEdit || mayRemove ? (
-                  <td>
-                    {mayEdit ? (
-                      <Button
-                        size="sm"
-                        aria-label={ADDRESSES_SECTION.editFor(a.kind, a.line)}
-                        onClick={(ev) => {
-                          if (adding || editing !== null || removing !== null) return;
-                          opener.current = ev.currentTarget;
-                          setEditing(a);
-                        }}
-                      >
-                        {ADDRESSES_SECTION.edit}
-                      </Button>
-                    ) : null}
-                    {mayRemove ? (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        aria-label={ADDRESSES_SECTION.removeFor(a.kind, a.line)}
-                        onClick={(ev) => {
-                          if (adding || editing !== null || removing !== null) return;
-                          opener.current = ev.currentTarget;
-                          setRemoving(a);
-                        }}
-                      >
-                        {ADDRESSES_SECTION.remove}
-                      </Button>
-                    ) : null}
-                  </td>
-                ) : null}
+        <TableScroll labelledBy={headingId}>
+          <table className={listStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{ADDRESSES_SECTION.kind}</th>
+                <th scope="col">{ADDRESSES_SECTION.line}</th>
+                <th scope="col">{ADDRESSES_SECTION.city}</th>
+                <th scope="col">{ADDRESSES_SECTION.postalCode}</th>
+                <th scope="col">{ADDRESSES_SECTION.country}</th>
+                {mayEdit || mayRemove ? <th scope="col">{ADDRESSES_SECTION.actions}</th> : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {v.addresses.map((a) => (
+                <tr key={a.id}>
+                  <td>{addressKindLabel(a.kind)}</td>
+                  <td>{a.line}</td>
+                  <td>{a.city}</td>
+                  <td>{a.postal_code}</td>
+                  <td>{a.country_code}</td>
+                  {mayEdit || mayRemove ? (
+                    <td>
+                      {mayEdit ? (
+                        <Button
+                          size="sm"
+                          aria-label={ADDRESSES_SECTION.editFor(a.kind, a.line)}
+                          onClick={(ev) => {
+                            if (adding || editing !== null || removing !== null) return;
+                            opener.current = ev.currentTarget;
+                            setEditing(a);
+                          }}
+                        >
+                          {ADDRESSES_SECTION.edit}
+                        </Button>
+                      ) : null}
+                      {mayRemove ? (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          aria-label={ADDRESSES_SECTION.removeFor(a.kind, a.line)}
+                          onClick={(ev) => {
+                            if (adding || editing !== null || removing !== null) return;
+                            opener.current = ev.currentTarget;
+                            setRemoving(a);
+                          }}
+                        >
+                          {ADDRESSES_SECTION.remove}
+                        </Button>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       {/* Rendered on its open state alone (never `&& mayEdit`): it stays open when the page turns archived (M-4). */}
       {editing !== null ? <AddressForm key={editing.id} address={editing} kinds={orderKinds(wireEnum(UPDATE_INPUT, 'kind'))} save={save} editCode={gateCode('UpdateCustomerAddress')} onClose={(o) => void closeEdit(editing, o)} fallbackFocusRef={heading} onSaveStarted={() => announce('')} /> : null}

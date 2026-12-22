@@ -1,7 +1,7 @@
 /*
- * Stock on hand (stock-st2-plan.md §2.7; UX stock-st2-ux-copy.md §B-10, owner D5 and D6): the badges, the hint line, the
- * picker's full-width links and, at phone width, stacked rows. The phone layout is a CSS-only change of the same table, so
- * a row can never render without its badge. Tokens only. The focus ring is global.
+ * Stock on hand (stock-st2-plan.md §2.7; UX stock-st2-ux-copy.md §B-10, owner D5 and D6): the badges, the hint line and the
+ * picker's full-width links. At phone width its rows stack through components/ui/TableScroll, a CSS-only change of the same
+ * table, so a row can never render without its badge. Tokens only. The focus ring is global.
  */
 
 /* A badge is words (Quarantine, Archived, Status unknown); the border only frames them, colour never carries the meaning. */
@@ -113,37 +113,4 @@
   color: var(--fg-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
-}
-
-/* Below the table breakpoint each row stacks, its cells labelled by their column heading, in the same order. */
-@media (max-width: 640px) {
-  .stacked thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .stacked tr {
-    display: block;
-    padding-block: var(--space-4);
-    border-block-end: 1px solid var(--border-default);
-  }
-
-  .stacked td {
-    display: block;
-    padding: var(--space-1) 0;
-    border: 0;
-  }
-
-  .stacked td button {
-    min-height: 44px;
-  }
-
-  .stacked td::before {
-    content: attr(data-label) ' ';
-    color: var(--fg-muted);
-  }
 }

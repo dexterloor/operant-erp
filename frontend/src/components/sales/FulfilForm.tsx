@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode, RefObject } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { SelectField } from '@/components/ui/SelectField';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { TextField } from '@/components/ui/TextField';
 import { FULFIL } from '@/copy/sales';
 import { unitSuffixSpoken } from '@/copy/units';
@@ -22,6 +23,8 @@ export interface ShipRowErrors {
 }
 
 export interface FulfilFormProps {
+  /** The id of the page's heading, which names the table's box. */
+  headingId: string;
   /** Every line of the pick list, in served order. */
   lines: readonly PickListLine[];
   /** True for a line the form shows inputs for: something still to ship AND at least one candidate location (R1-1). */
@@ -58,7 +61,7 @@ export const shipFieldId = (lineId: string, field: keyof ShipEntry) => `ship-${l
  * dialog (initial focus on Go back, which sends nothing). Every box starts empty (sales-plan R1-3 D-3). No money, no
  * figure of what is free to promise (R14-4).
  */
-export function FulfilForm({ lines, shippable, cells, restOf, binLabel, entries, errors, onType, onSubmit, confirming, warehouse, busy, onConfirm, onDismiss, submitRef, backRef }: FulfilFormProps) {
+export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabel, entries, errors, onType, onSubmit, confirming, warehouse, busy, onConfirm, onDismiss, submitRef, backRef }: FulfilFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -68,71 +71,73 @@ export function FulfilForm({ lines, shippable, cells, restOf, binLabel, entries,
       <form method="post" noValidate className={styles.form} onSubmit={submit}>
         <p className={styles.muted}>{FULFIL.prefillNote}</p>
         <p className={styles.muted}>{FULFIL.splitNote}</p>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{FULFIL.line}</th>
-              <th scope="col">{FULFIL.item}</th>
-              <th scope="col">{FULFIL.ordered}</th>
-              <th scope="col">{FULFIL.shippedSoFar}</th>
-              <th scope="col">{FULFIL.stillToShip}</th>
-              <th scope="col">{FULFIL.shippingNow}</th>
-              <th scope="col">{FULFIL.pickFrom}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => {
-              const id = l.sales_order_line.id;
-              if (!shippable(l))
+        <TableScroll labelledBy={headingId}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{FULFIL.line}</th>
+                <th scope="col">{FULFIL.item}</th>
+                <th scope="col">{FULFIL.ordered}</th>
+                <th scope="col">{FULFIL.shippedSoFar}</th>
+                <th scope="col">{FULFIL.stillToShip}</th>
+                <th scope="col">{FULFIL.shippingNow}</th>
+                <th scope="col">{FULFIL.pickFrom}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => {
+                const id = l.sales_order_line.id;
+                if (!shippable(l))
+                  return (
+                    <tr key={id}>
+                      {cells(l)}
+                      <td />
+                      <td>{restOf(l)}</td>
+                    </tr>
+                  );
+                const n = l.sales_order_line.line_number;
+                const entry = entries.get(id) ?? { quantity: '', location: '' };
+                const err = errors.get(id) ?? {};
+                const code = l.unit_of_measure_code;
                 return (
                   <tr key={id}>
                     {cells(l)}
-                    <td />
-                    <td>{restOf(l)}</td>
+                    <td>
+                      <TextField
+                        id={shipFieldId(id, 'quantity')}
+                        name="quantity"
+                        label={FULFIL.shippingNow}
+                        aria-label={FULFIL.shippingNowName(n)}
+                        error={err.quantity}
+                        value={entry.quantity}
+                        onChange={(e) => onType(id, 'quantity', e.target.value)}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
+                        suffix={{ shown: code, spoken: unitSuffixSpoken(code) }}
+                      />
+                    </td>
+                    <td>
+                      <SelectField
+                        id={shipFieldId(id, 'location')}
+                        name="storage_location_id"
+                        label={FULFIL.pickFrom}
+                        accessibleName={FULFIL.pickFromName(n)}
+                        options={l.candidate_bins.map((b) => b.storage_location.id)}
+                        labelOf={(locationId) => binLabel(l, locationId)}
+                        value={entry.location}
+                        onChange={(v) => onType(id, 'location', v)}
+                        hints={[]}
+                        error={err.location}
+                        prompt={FULFIL.locationPrompt}
+                      />
+                    </td>
                   </tr>
                 );
-              const n = l.sales_order_line.line_number;
-              const entry = entries.get(id) ?? { quantity: '', location: '' };
-              const err = errors.get(id) ?? {};
-              const code = l.unit_of_measure_code;
-              return (
-                <tr key={id}>
-                  {cells(l)}
-                  <td>
-                    <TextField
-                      id={shipFieldId(id, 'quantity')}
-                      name="quantity"
-                      label={FULFIL.shippingNow}
-                      aria-label={FULFIL.shippingNowName(n)}
-                      error={err.quantity}
-                      value={entry.quantity}
-                      onChange={(e) => onType(id, 'quantity', e.target.value)}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      spellCheck={false}
-                      suffix={{ shown: code, spoken: unitSuffixSpoken(code) }}
-                    />
-                  </td>
-                  <td>
-                    <SelectField
-                      id={shipFieldId(id, 'location')}
-                      name="storage_location_id"
-                      label={FULFIL.pickFrom}
-                      accessibleName={FULFIL.pickFromName(n)}
-                      options={l.candidate_bins.map((b) => b.storage_location.id)}
-                      labelOf={(locationId) => binLabel(l, locationId)}
-                      value={entry.location}
-                      onChange={(v) => onType(id, 'location', v)}
-                      hints={[]}
-                      error={err.location}
-                      prompt={FULFIL.locationPrompt}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
         <div className={styles.actions}>
           <Button ref={submitRef} type="submit" variant="primary" loading={busy}>
             {FULFIL.submit}

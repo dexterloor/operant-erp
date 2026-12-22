@@ -8,6 +8,7 @@ import { AddEntryForm, type ChoicesFocus } from '@/components/suppliers/AddEntry
 import { EntryForm } from '@/components/suppliers/EntryForm';
 import { RegionError, Skeleton } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, NOT_REMOVED, WENT_WRONG } from '@/copy/headings';
 import { unitLabel } from '@/copy/units';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
@@ -388,72 +389,74 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
       ) : (
         <>
           {v.nextCursor !== null ? <p>{CATALOGUE.partial(v.entries.length)}</p> : null}
-          <table className={listStyles.table}>
-            <thead>
-              <tr>
-                <th scope="col">{CATALOGUE.supplierSku}</th>
-                <th scope="col">{CATALOGUE.item}</th>
-                <th scope="col">{CATALOGUE.unitCost}</th>
-                <th scope="col">{CATALOGUE.leadTime}</th>
-                <th scope="col">{CATALOGUE.minimumOrder}</th>
-                <th scope="col">{CATALOGUE.unit}</th>
-                {mayEdit || mayRemove ? <th scope="col">{CATALOGUE.actions}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {v.entries.map((e) => {
-                const item = CATALOGUE.itemCell(e.inventory_item.sku, e.inventory_item.name);
-                return (
-                  <tr key={e.id}>
-                    <td>{e.supplier_sku}</td>
-                    <td>{canOpenItem ? <Link href={`/items/${e.inventory_item.id}`}>{item}</Link> : item}</td>
-                    <td>{renderMoney(e.unit_cost, e.currency_code)}</td>
-                    <td>{CATALOGUE.days(e.lead_time_days)}</td>
-                    <td>{renderQuantity(e.minimum_order_quantity)}</td>
-                    <td>{e.unit_of_measure_code}</td>
-                    {mayEdit || mayRemove ? (
-                      <td>
-                        {mayEdit ? (
-                        <Button
-                          size="sm"
-                          aria-label={`${CATALOGUE.edit} ${e.inventory_item.sku}`}
-                          onClick={(ev) => {
-                            // suppliers-s5-red.md M-1: the later press wins — an Add whose first read is still in flight
-                            // is cancelled (its answer is dropped by `openAdd`'s check) and its button stops loading.
-                            choiceReads.current += 1;
-                            setOpening(false);
-                            opener.current = ev.currentTarget;
-                            setEditing(e);
-                          }}
-                        >
-                          {CATALOGUE.edit}
-                        </Button>
-                        ) : null}
-                        {mayRemove ? (
+          <TableScroll labelledBy={headingId}>
+            <table className={listStyles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{CATALOGUE.supplierSku}</th>
+                  <th scope="col">{CATALOGUE.item}</th>
+                  <th scope="col">{CATALOGUE.unitCost}</th>
+                  <th scope="col">{CATALOGUE.leadTime}</th>
+                  <th scope="col">{CATALOGUE.minimumOrder}</th>
+                  <th scope="col">{CATALOGUE.unit}</th>
+                  {mayEdit || mayRemove ? <th scope="col">{CATALOGUE.actions}</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {v.entries.map((e) => {
+                  const item = CATALOGUE.itemCell(e.inventory_item.sku, e.inventory_item.name);
+                  return (
+                    <tr key={e.id}>
+                      <td>{e.supplier_sku}</td>
+                      <td>{canOpenItem ? <Link href={`/items/${e.inventory_item.id}`}>{item}</Link> : item}</td>
+                      <td>{renderMoney(e.unit_cost, e.currency_code)}</td>
+                      <td>{CATALOGUE.days(e.lead_time_days)}</td>
+                      <td>{renderQuantity(e.minimum_order_quantity)}</td>
+                      <td>{e.unit_of_measure_code}</td>
+                      {mayEdit || mayRemove ? (
+                        <td>
+                          {mayEdit ? (
                           <Button
                             size="sm"
-                            variant="destructive"
-                            aria-label={`${CATALOGUE.remove} ${e.inventory_item.sku}`}
+                            aria-label={`${CATALOGUE.edit} ${e.inventory_item.sku}`}
                             onClick={(ev) => {
-                              // suppliers-s5-red.md M-1 / RED-2 L-2, as Edit's: the later press wins — an Add whose first read
-                              // is still in flight is cancelled and its button stops loading.
+                              // suppliers-s5-red.md M-1: the later press wins — an Add whose first read is still in flight
+                              // is cancelled (its answer is dropped by `openAdd`'s check) and its button stops loading.
                               choiceReads.current += 1;
                               setOpening(false);
                               opener.current = ev.currentTarget;
-                              removeParentStale.current = false;
-                              setRemoving(e);
+                              setEditing(e);
                             }}
                           >
-                            {CATALOGUE.remove}
+                            {CATALOGUE.edit}
                           </Button>
-                        ) : null}
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                          ) : null}
+                          {mayRemove ? (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              aria-label={`${CATALOGUE.remove} ${e.inventory_item.sku}`}
+                              onClick={(ev) => {
+                                // suppliers-s5-red.md M-1 / RED-2 L-2, as Edit's: the later press wins — an Add whose first read
+                                // is still in flight is cancelled and its button stops loading.
+                                choiceReads.current += 1;
+                                setOpening(false);
+                                opener.current = ev.currentTarget;
+                                removeParentStale.current = false;
+                                setRemoving(e);
+                              }}
+                            >
+                              {CATALOGUE.remove}
+                            </Button>
+                          ) : null}
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
         </>
       )}
       {/* An open Add dialog stays open when the page turns archived (the S-4 RED M-1 rule): its Add then meets C1. */}

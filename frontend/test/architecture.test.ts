@@ -506,7 +506,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.
   // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
-  'src/components': 99,
+  // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
+  'src/components': 100,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -610,8 +611,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Suppliers S-3 added: lib/format/money.ts (renderMoney, the QR-6 interim's one home; Revision 9 R9-2).
   'src/lib/format': 5,
   // Revision 7 step 3 (A-19 item 1) added: TextField.tsx. Items I-2 (Revision 8 R8-5) added: SelectField.tsx.
-  // Shipments F-0 (R15-4) added: SpokenQuantity.tsx.
-  'src/components/ui': 14,
+  // Shipments F-0 (R15-4) added: SpokenQuantity.tsx. Wide lists (Revision 24) added: TableScroll.tsx.
+  'src/components/ui': 15,
   [FIXTURE_DIR]: 4,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,
@@ -8006,5 +8007,109 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(threePartCodeViolations([{ file: `${AUDIT_ROUTE_DIR}/AuditLogList.tsx`, source: "const x = row.event_type === 'auth.login.success';" }])).toHaveLength(1);
     // A home may not type another's.
     expect(threePartCodeViolations([{ file: 'src/lib/audit/subject.ts', source: "const x = 'auth.login.success';" }])).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Wide lists (Revision 24, R24-1; wide-lists-design.md T-1): a table never widens the page
+// ---------------------------------------------------------------------------------------------------------------------
+
+const TABLE_BOX = 'src/components/ui/TableScroll.tsx';
+/** Every file with a table, except the component preview (a dev page). */
+const tableFiles = (): SourceFile[] => [...walk('src/app'), ...walk('src/components')].filter((f) => f.file.endsWith('.tsx') && !under(f.file, 'src/components/preview'));
+
+/** Each stacked table's file, its `stack` value and how many there are. A new one is a deliberate edit here. */
+const STACKED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  'src/app/(app)/stock/StockLevelsView.tsx': ['phone', 'phone'],
+};
+
+const tagOf = (node: ts.Node, tree: ts.SourceFile): string | null => (ts.isJsxElement(node) ? node.openingElement.tagName.getText(tree) : ts.isJsxSelfClosingElement(node) ? node.tagName.getText(tree) : null);
+
+/** How each box is named, in the order written. Nothing overflows in jsdom, so no rendered test sees a wrong name. */
+const BOX_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'src/app/(app)/ArchivableList.tsx': ['{...(headingText !== null ? { label: headingText } : { labelledBy: headingId! })}'],
+  'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/customers/[id]/AddressesSection.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/customers/[id]/ContactsSection.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx': ['labelledBy={linesHeading}'],
+  'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx': ['labelledBy={linesHeading}'],
+  'src/app/(app)/invoices/[id]/InvoicePage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/purchase-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
+  'src/app/(app)/sales-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
+  'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/sales-returns/[id]/ReturnPage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/stock/StockLevelsView.tsx': ['labelledBy={titleId}', 'labelledBy={titleId}'],
+  'src/app/(app)/suppliers/[id]/CatalogueSection.tsx': ['labelledBy={headingId}'],
+  'src/components/purchasing/ReceiveForm.tsx': ['labelledBy={headingId}'],
+  'src/components/sales/FulfilForm.tsx': ['labelledBy={headingId}'],
+  'src/components/sales/RecordReturnForm.tsx': ['labelledBy={headingId}'],
+};
+
+/** The tables of a file, those outside a box, each box's `stack` and name, and the table parts that carry a class of their own. */
+function tablesOf(sf: SourceFile): { tables: number; bare: string[]; stacks: string[]; names: string[]; classedParts: string[] } {
+  const tree = parse(sf);
+  const out = { tables: 0, bare: [] as string[], stacks: [] as string[], names: [] as string[], classedParts: [] as string[] };
+  const visit = (node: ts.Node) => {
+    const tag = tagOf(node, tree);
+    if (tag === 'table') {
+      out.tables += 1;
+      if (tagOf(node.parent, tree) !== 'TableScroll') out.bare.push(`${sf.file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+    }
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const name = node.tagName.getText(tree);
+      for (const a of node.attributes.properties) {
+        if (!ts.isJsxAttribute(a)) {
+          if (name === 'TableScroll') out.names.push(a.getText(tree));
+          continue;
+        }
+        const attribute = a.name.getText(tree);
+        if (name === 'TableScroll' && /^label(ledBy)?$/.test(attribute)) out.names.push(a.getText(tree));
+        const value = a.initializer === undefined ? 'true' : ts.isStringLiteral(a.initializer) ? a.initializer.text : a.initializer.getText(tree);
+        if (name === 'TableScroll' && attribute === 'stack') out.stacks.push(value);
+        if (/^(caption|thead|tbody|tr|td)$/.test(name) && attribute === 'className' && !(name === 'tr' && /^\{(\w+\.)?struck\}$/.test(value))) out.classedParts.push(`<${name} className=${value}>`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return out;
+}
+
+const bareTables = (files: readonly SourceFile[]) => files.flatMap((f) => tablesOf(f).bare);
+const stackedTables = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).stacks.sort()] as const).filter(([, s]) => s.length > 0));
+const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).names] as const).filter(([, n]) => n.length > 0));
+/** In a file that stacks a table: a class on a table part, whose rules the stylesheet check could not tie to a table. */
+const classedParts = (files: readonly SourceFile[]) => files.flatMap((f) => (tablesOf(f).stacks.length > 0 ? tablesOf(f).classedParts.map((p) => `${f.file}: ${p}`) : []));
+
+describe('architecture — R24-1: every table sits in TableScroll, and the stacked ones are listed', () => {
+  it('all 19 tables are direct children of the box', () => {
+    const files = tableFiles();
+    expect(files.some((f) => f.file === TABLE_BOX)).toBe(true);
+    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(19);
+    expect(bareTables(files)).toEqual([]);
+  });
+
+  it('the stacked tables are exactly the list, with their widths', () => {
+    expect(stackedTables(tableFiles())).toEqual(STACKED_TABLES);
+  });
+
+  it('each box is named as listed', () => {
+    expect(boxNames(tableFiles())).toEqual(BOX_NAMES);
+  });
+
+  it('in a file that stacks, no table part has a class of its own but a struck row', () => {
+    expect(classedParts(tableFiles())).toEqual([]);
+  });
+
+  it('planted: a bare table, one inside another element of the box, a new stacked one and a classed cell are each named', () => {
+    const plant = (source: string): SourceFile => ({ file: 'src/app/(app)/x/X.tsx', source });
+    expect(bareTables([plant('const a = <section><table><tbody /></table></section>;')])).toEqual(['src/app/(app)/x/X.tsx:1']);
+    expect(bareTables([plant('const a = <TableScroll label="x"><div><table /></div></TableScroll>;')])).toEqual(['src/app/(app)/x/X.tsx:1']);
+    expect(bareTables([plant('const a = <TableScroll label="x">\n<table><tbody /></table>\n</TableScroll>;')])).toEqual([]);
+    expect(stackedTables([plant('const a = <TableScroll label="x" stack="tablet"><table /></TableScroll>;')])).toEqual({ 'src/app/(app)/x/X.tsx': ['tablet'] });
+    expect(boxNames([plant('const a = <><TableScroll labelledBy={b}><table /></TableScroll><TableScroll {...c}><table /></TableScroll></>;')])).toEqual({ 'src/app/(app)/x/X.tsx': ['labelledBy={b}', '{...c}'] });
+    const cells = '<table><tbody><tr className={styles.struck}><td className={styles.wide} /></tr></tbody></table>';
+    expect(classedParts([plant(`const a = <TableScroll label="x" stack="phone">${cells}</TableScroll>;`)])).toEqual(['src/app/(app)/x/X.tsx: <td className={styles.wide}>']);
+    expect(classedParts([plant(`const a = <TableScroll label="x">${cells}</TableScroll>;`)])).toEqual([]);
   });
 });
