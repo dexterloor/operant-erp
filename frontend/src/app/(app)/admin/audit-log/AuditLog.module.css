@@ -38,3 +38,9 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
+
+/* What the list is filtered to: its own row under the filter. */
+.line {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}

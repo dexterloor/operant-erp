@@ -41,11 +41,11 @@ describe('audit log T-3 — the sentences', () => {
   });
 
   it.each([
-    ['Ada Lovelace', 'Showing only Ada Lovelace.'],
-    ['Ada L.', 'Showing only Ada L.'],
-    ['Ada!', 'Showing only Ada!'],
-    ['Ada (UK)', 'Showing only Ada (UK).'],
-  ])('the filter line for %s ends with one stop (T-17)', (name, line) => {
+    ['Ada Lovelace', "Showing only Ada Lovelace's account."],
+    ['Ada L.', "Showing only Ada L.'s account."],
+    ['Ada!', "Showing only Ada!'s account."],
+    ['James Ross', "Showing only James Ross's account."],
+  ])('the filter line for %s names the account and ends with one stop (T-17)', (name, line) => {
     expect(AUDIT_LOG_FILTER.onlyPerson(name)).toBe(line);
   });
 

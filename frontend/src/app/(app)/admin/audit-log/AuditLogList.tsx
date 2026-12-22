@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SelectField } from '@/components/ui/SelectField';
 import { AUDIT_EVENT_CODES, AUDIT_LOG, AUDIT_LOG_FILTER, AUDIT_LOG_PAGING, auditEventOption, auditEventSentence, auditRecordWord } from '@/copy/audit';
@@ -28,31 +28,45 @@ export interface AuditLogListProps {
 
 const asPaged = (r: AuditLogLoad): PagedLoad<AuditRow> => r;
 
-/** The kind of event to show. Choosing alone does nothing; **Show** goes to its address, or to the plain one for every kind. */
-function KindFilter({ shown }: { shown: string }) {
+/**
+ * The kind of event to show. Choosing alone does nothing; **Show** goes to its address, or to the plain one for every kind. When that
+ * is what the list already shows, the address would not change and nothing would happen, so `showAgain` reads the first page again,
+ * and the button is busy for as long as such a press would be ignored.
+ */
+function KindFilter({ filter, showAgain, busy }: { filter: ListFilter; showAgain: () => void; busy: boolean }) {
   const router = useRouter();
   const id = useId();
-  const [code, setCode] = useState(shown);
+  const [code, setCode] = useState(filter.kind === 'event' ? filter.code : '');
+  const [leaving, startLeaving] = useTransition();
+  // One person's list also has no kind chosen, but it is not every kind.
+  const alreadyShown = filter.kind === 'event' ? code === filter.code : filter.kind === 'all' && code === '';
+  // While a new address is on its way the shown filter must be asked for by address too, or the first one would still arrive.
+  const readsAgain = alreadyShown && !leaving;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    router.push(code === '' ? '/admin/audit-log' : `/admin/audit-log?event_type=${encodeURIComponent(code)}`);
+    if (readsAgain) showAgain();
+    else startLeaving(() => router.push(code === '' ? '/admin/audit-log' : `/admin/audit-log?event_type=${encodeURIComponent(code)}`));
   };
   return (
     <form method="post" noValidate className={styles.filter} onSubmit={onSubmit}>
       <div className={styles.kind}>
         <SelectField id={id} name="event_type" label={AUDIT_LOG_FILTER.label} prompt={AUDIT_LOG_FILTER.everyKind} options={AUDIT_EVENT_CODES} labelOf={auditEventOption} value={code} onChange={setCode} hints={[]} />
       </div>
-      <Button type="submit">{AUDIT_LOG_FILTER.apply}</Button>
+      <Button type="submit" loading={busy && readsAgain}>
+        {AUDIT_LOG_FILTER.apply}
+      </Button>
     </form>
   );
 }
 
-/** What a filtered list says it shows. A person is named from the first row of the page the server read, else not at all. */
-function filterLine(filter: ListFilter, initial: AuditLogLoad): string | null {
+/** Today's name of the person a page of rows is about (every row is theirs when the list is one person's), or null with no row. */
+const nameIn = (r: AuditLogLoad): string | null => (r.kind === 'ok' ? (r.items[0]?.who ?? null) : null);
+
+/** What a filtered list says it shows. */
+function filterLine(filter: ListFilter, name: string | null): string | null {
   if (filter.kind === 'event') return AUDIT_LOG_FILTER.onlyEvent(auditEventSentence(filter.code).sentence);
   if (filter.kind === 'all') return null;
-  const first = initial.kind === 'ok' ? initial.items[0] : undefined;
-  return first === undefined ? AUDIT_LOG_FILTER.onlyUnnamedPerson : AUDIT_LOG_FILTER.onlyPerson(first.who);
+  return name === null ? AUDIT_LOG_FILTER.onlyUnnamedPerson : AUDIT_LOG_FILTER.onlyPerson(name);
 }
 
 /** The sentence, then the kind of record under it: a link where the viewer can open it, a word otherwise, nothing when there is none. */
@@ -128,13 +142,19 @@ function auditLogColumns(timeZone: string, openable: Openable): Column<AuditRow>
 /**
  * `/admin/audit-log`. Paged by the server (R8-1), newest first as served, never re-sorted. No Archived view (an event is never
  * deleted) and no search. One kind of event or one person when the address asks: every read carries it, and the list never writes the
- * address. Limit, stated: a filtered list whose first read fails shows no filter line until it is read again, as the list core shows
- * its notice only over a loaded page, and then doesn't name the person. Limit, stated: two pages inside one rendered minute that start with the same event are spoken alike.
+ * address. What it is filtered to stands under the filter, in the header slot, which shows even when the first read failed. Limit,
+ * stated: two pages inside one rendered minute that start with the same event are spoken alike.
  */
 export function AuditLogList({ initial, openable, filter }: AuditLogListProps) {
   const timeZone = useViewerTimeZone();
-  const load = async (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal) => asPaged(await loadAuditLog(read, page, signal, sentFilter(filter)));
-  const line = filterLine(filter, initial);
+  /** From the last page read that had a row, so a Retry names the person and an empty page doesn't lose the name. */
+  const [name, setName] = useState(() => nameIn(initial));
+  const load = async (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal) => {
+    const r = await loadAuditLog(read, page, signal, sentFilter(filter));
+    setName((known) => nameIn(r) ?? known);
+    return asPaged(r);
+  };
+  const line = filterLine(filter, name);
   const empty: EmptyState = ({ tenantHasRows }) => {
     if (filter.kind === 'all' || tenantHasRows === false) return { heading: AUDIT_LOG.noneYet };
     return { heading: filter.kind === 'event' ? AUDIT_LOG_FILTER.noneOfEvent : AUDIT_LOG_FILTER.noneForPerson };
@@ -159,22 +179,23 @@ export function AuditLogList({ initial, openable, filter }: AuditLogListProps) {
       search={false}
       columns={() => auditLogColumns(timeZone, openable)}
       copy={{ heading: AUDIT_LOG.heading, archived: '', loadFailed: AUDIT_LOG.loadFailed, shown: AUDIT_LOG.shown }}
-      header={() => <KindFilter shown={filter.kind === 'event' ? filter.code : ''} />}
-      empty={empty}
-      notice={() => (
+      header={({ switchTo, busy }) => (
         <>
-          {AUDIT_LOG.notice(timeZone).map((sentence) => (
-            <p key={sentence} className={listStyles.muted}>
-              {sentence}
-            </p>
-          ))}
+          {/* The list's own switch to the view it is on: the first page, with its busy state and its settled sentence. */}
+          <KindFilter filter={filter} showAgain={() => switchTo(false)} busy={busy} />
           {line !== null ? (
-            <p className={styles.breakable}>
+            <p className={styles.line}>
               {line} <Link href="/admin/audit-log">{AUDIT_LOG_FILTER.clear}</Link>
             </p>
           ) : null}
         </>
       )}
+      empty={empty}
+      notice={() => AUDIT_LOG.notice(timeZone).map((sentence) => (
+        <p key={sentence} className={listStyles.muted}>
+          {sentence}
+        </p>
+      ))}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{AUDIT_LOG.footer(rows.length)}</p> : null)}
       denied={<AuditLogDenied />}
     />

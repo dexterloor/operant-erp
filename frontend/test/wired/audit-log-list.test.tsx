@@ -3,7 +3,7 @@ import path from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type React from 'react';
+import React, { Suspense, use, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, push: nav.push }), usePathname: () => '/admin/audit-log' }));
@@ -14,12 +14,13 @@ import { AuditLogView } from '@/app/(app)/admin/audit-log/AuditLogView';
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { AUDIT_EVENT_CODES } from '@/copy/audit';
+import { WENT_WRONG } from '@/copy/headings';
 import type { AuditLogEntry } from '@/lib/api/audit';
 import type { ListFilter } from '@/lib/audit/filter';
 import { loadAuditLog, type AuditLogLoad } from '@/lib/audit/load';
 import { openableBy, type Openable } from '@/lib/audit/subject';
 import { formatDateTime } from '@/lib/format/dates';
-import { json, page, problem, renderWired, SID, stubFetch, textsOf, TZ } from './harness';
+import { held, json, page, problem, renderWired, SID, stubFetch, textsOf, TZ } from './harness';
 
 // Audit log T-8, T-9 and T-12 (audit-log-design.md Revision 1 as changed by audit-log-final-red.md M-1, M-2; audit-log-email-sec.md
 // §1). The real list over the REAL loader: the first page is loaded from served rows, and a page press is read off the wire.
@@ -304,7 +305,7 @@ describe('/admin/audit-log — paging, speech and states (T-9)', () => {
 });
 
 describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)', () => {
-  const select = () => screen.getByRole('combobox', { name: 'Show' });
+  const select = () => screen.getByRole('combobox', { name: 'Kind of event' });
   const pressShow = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('button', { name: 'Show' }));
 
   it.each<[string, ListFilter, string]>([
@@ -343,7 +344,7 @@ describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)',
   it('choosing does nothing; Show goes to the filtered address, and to the plain one for every kind (T-15)', async () => {
     const calls = stubFetch([]);
     const u = userEvent.setup();
-    await show([entry(1)]);
+    await show([entry(1, { event_type: 'role.updated' })], { filter: { kind: 'event', code: 'role.updated' } });
     await u.selectOptions(select(), 'role.deleted');
     expect(nav.push).not.toHaveBeenCalled();
     expect(nav.replace).not.toHaveBeenCalled();
@@ -352,8 +353,144 @@ describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)',
     await u.selectOptions(select(), '');
     await pressShow(u);
     expect(nav.push.mock.calls[1]).toEqual(['/admin/audit-log']);
-    // The list never reads for a choice: the new address brings its own first page.
+    // The list never reads for a new choice: the new address brings its own first page.
     expect(calls).toEqual([]);
+  });
+
+  it.each<[string, ListFilter, string]>([
+    ['every kind', EVERY, ''],
+    ['one kind', DELETED_ROLE, 'event_type=role.deleted'],
+  ])('Show on the filter already shown, %s, reads its first page again from a later page, and says so (L-3)', async (_, filter, sent) => {
+    const calls = stubFetch([json(200, page([entry(2)], { previous_cursor: 'p2' })), json(200, page([entry(3, { event_type: 'role.deleted' }), entry(1)], { next_cursor: 'n1' }))]);
+    const u = userEvent.setup();
+    await show([entry(1)], { filter, next_cursor: 'n1' });
+    await u.click(screen.getByRole('button', { name: 'Older' }));
+    await screen.findByRole('button', { name: 'Newer' });
+    const said = textsOf(region());
+    await pressShow(u);
+    await screen.findByText(/^Deleted a role/);
+    expect(calls.map((c) => c.url)).toEqual([`/bff/api/audit-log?${sent === '' ? '' : `${sent}&`}after=n1`, `/bff/api/audit-log${sent === '' ? '' : `?${sent}`}`]);
+    expect(nav.push).not.toHaveBeenCalled();
+    await waitFor(() => expect(said.texts).toContain('2 events shown.'));
+    said.stop();
+    expect(screen.getByRole('button', { name: 'Show' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Newer' })).toBeNull();
+  });
+
+  it('changing back to the shown filter while a new one is on its way asks for it by address, not by a read (L-1)', async () => {
+    const calls = stubFetch([json(200, page([entry(1, { event_type: 'role.deleted' })]))]);
+    // As the router: the push starts an update that waits for the new page, so the press stays pending until it arrives.
+    let arrive!: () => void;
+    const newPage = new Promise<void>((resolve) => (arrive = resolve));
+    let wait!: (p: Promise<void>) => void;
+    function Route() {
+      const [p, setP] = useState<Promise<void> | null>(null);
+      wait = setP;
+      if (p === null) return null;
+      use(p);
+      return <p>The new page</p>;
+    }
+    nav.push.mockImplementation(() => wait(newPage));
+    const initial = await loaded([entry(1, { event_type: 'role.deleted' })]);
+    renderWired(
+      <Suspense>
+        <Route />
+        <AuditLogList initial={initial} openable={ALL} filter={DELETED_ROLE} />
+      </Suspense>,
+    );
+    const u = userEvent.setup();
+    // A press that suspends must sit in an awaited act, or React never picks the waiting update up again.
+    const press = () => act(async () => screen.getByRole('button', { name: 'Show' }).click());
+    await u.selectOptions(select(), 'role.updated');
+    await press();
+    await u.selectOptions(select(), 'role.deleted');
+    await press();
+    expect(nav.push.mock.calls).toEqual([['/admin/audit-log?event_type=role.updated'], ['/admin/audit-log?event_type=role.deleted']]);
+    expect(calls).toEqual([]);
+    // Once it has arrived, the shown filter is read again as usual.
+    await act(async () => arrive());
+    await screen.findByText('The new page');
+    await press();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(nav.push).toHaveBeenCalledTimes(2);
+  });
+
+  it('Show is busy while it reads again, and only while the shown filter is the one chosen (L-2)', async () => {
+    const answer = held();
+    stubFetch([answer.reply]);
+    const u = userEvent.setup();
+    await show([entry(1)]);
+    const button = screen.getByRole('button', { name: 'Show' });
+    expect(button).not.toHaveAttribute('aria-busy');
+    await pressShow(u);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    // Another kind can still be asked for.
+    await u.selectOptions(select(), 'role.deleted');
+    expect(button).not.toHaveAttribute('aria-busy');
+    await u.selectOptions(select(), '');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await act(async () => answer.release(json(200, page([entry(1)]))));
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+  });
+
+  it('Show fails, then works: the banner goes, the error then the count are spoken, focus stays on Show (L-3)', async () => {
+    stubFetch([problem(500, 'internal'), json(200, page([entry(1)]))]);
+    const u = userEvent.setup();
+    await show([entry(1)]);
+    const said = textsOf(region());
+    await pressShow(u);
+    await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByRole('button', { name: 'Show' })).toHaveFocus();
+    await pressShow(u);
+    await waitFor(() => expect(said.texts).toEqual(['', WENT_WRONG, '', '1 event shown.']));
+    said.stop();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show' })).toHaveFocus();
+  });
+
+  it('the first read failed and Show is pressed instead of Retry: the rows load, the count is spoken once, focus stays (L-3)', async () => {
+    const calls = stubFetch([json(200, page([entry(1), entry(2)]))]);
+    renderWired(<AuditLogList initial={{ kind: 'server-error' }} openable={ALL} filter={EVERY} />);
+    const said = textsOf(region());
+    await pressShow(userEvent.setup());
+    await screen.findByRole('table');
+    await waitFor(() => expect(said.texts).toEqual(['', '2 events shown.']));
+    said.stop();
+    expect(calls.map((c) => c.url)).toEqual(['/bff/api/audit-log']);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show' })).toHaveFocus();
+  });
+
+  it('for one person, Show on every kind goes to every event: it is not the filter shown (L-3)', async () => {
+    const calls = stubFetch([]);
+    await show([entry(1)], { filter: BY_ADA });
+    await pressShow(userEvent.setup());
+    expect(nav.push.mock.calls).toEqual([['/admin/audit-log']]);
+    expect(calls).toEqual([]);
+  });
+
+  it('one person, the first read failed: the line and the way back show, and a Retry names the person (L-4)', async () => {
+    stubFetch([json(200, page([entry(1)]))]);
+    renderWired(<AuditLogList initial={{ kind: 'unreachable' }} openable={ALL} filter={BY_ADA} />);
+    const line = () => screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent;
+    expect(line()).toBe("Showing only one person's account. Show everything");
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('table');
+    expect(line()).toBe("Showing only Ada Lovelace's account. Show everything");
+  });
+
+  it('one kind, the first read failed: the line shows (L-4)', () => {
+    renderWired(<AuditLogList initial={{ kind: 'server-error' }} openable={ALL} filter={DELETED_ROLE} />);
+    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe('Showing only: Deleted a role. Show everything');
+  });
+
+  it('an empty later page keeps the person’s name (L-4)', async () => {
+    stubFetch([json(200, page([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    await show([entry(1)], { filter: BY_ADA, next_cursor: 'n1' });
+    await u.click(screen.getByRole('button', { name: 'Older' }));
+    await screen.findByText('There are no more events here.', { selector: 'p' });
+    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe("Showing only Ada Lovelace's account. Show everything");
   });
 
   it('Show never submits the form natively (T-15)', async () => {
@@ -379,12 +516,12 @@ describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)',
   it('one person: named from the first row, today’s name (T-17)', async () => {
     await show([entry(1, { actor_label: 'Ada Byron' })], { filter: BY_ADA });
     expect(select()).toHaveValue('');
-    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe('Showing only Ada Lovelace. Show everything');
+    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe("Showing only Ada Lovelace's account. Show everything");
   });
 
   it.each<[string, ListFilter, string, string]>([
     ['a kind', DELETED_ROLE, 'No events of this kind.', 'Showing only: Deleted a role. Show everything'],
-    ['a person', BY_ADA, 'No events for this person.', 'Showing only one person. Show everything'],
+    ['a person', BY_ADA, 'No events for this account.', "Showing only one person's account. Show everything"],
   ])('%s with no events says so, and still offers the way back (T-17)', async (_, filter, sentence, line) => {
     await show([], { filter, tenant_has_rows: true });
     expect(screen.getByText(sentence)).toBeInTheDocument();

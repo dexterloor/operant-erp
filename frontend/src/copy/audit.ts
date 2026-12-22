@@ -185,17 +185,17 @@ export const AUDIT_LOG = {
 
 /** One kind of event, or one person (Commit A-2). */
 export const AUDIT_LOG_FILTER = {
-  label: 'Show',
+  label: 'Kind of event',
   everyKind: 'Every kind of event',
   apply: 'Show',
   onlyEvent: (sentence: string) => `Showing only: ${sentence}.`,
-  /** One full stop: a name that already ends a sentence is not given another (as `SETTINGS.saved`; FE-R27). */
-  onlyPerson: (name: string) => `Showing only ${name}${/[.!?…]$/u.test(name) ? '' : '.'}`,
+  /** "Account", as the link on the person's page says: someone else may have tried to sign in to it. */
+  onlyPerson: (name: string) => `Showing only ${name}'s account.`,
   /** The page has no row to take the name from. */
-  onlyUnnamedPerson: 'Showing only one person.',
+  onlyUnnamedPerson: "Showing only one person's account.",
   clear: 'Show everything',
   noneOfEvent: 'No events of this kind.',
-  noneForPerson: 'No events for this person.',
+  noneForPerson: 'No events for this account.',
   unknown: "This link asks for a filter we don't recognise.",
 } as const;
 
