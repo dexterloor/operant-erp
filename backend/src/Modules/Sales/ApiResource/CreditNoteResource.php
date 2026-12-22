@@ -15,6 +15,7 @@ use App\Modules\Sales\ApiResource\State\IssueAdjustmentCreditNoteProcessor;
 use App\Modules\Sales\ApiResource\State\IssueCreditNoteProcessor;
 use App\Modules\Sales\Application\CreditNoteLineView;
 use App\Modules\Sales\Application\CreditNoteView;
+use App\Modules\Sales\Application\CreditNoteWriter;
 use App\Modules\Sales\Application\InvoiceNumberRef;
 use App\Modules\Sales\Application\SalesActorRef;
 use App\Modules\Sales\Application\SalesReturnNumberRef;
@@ -160,6 +161,8 @@ final class CreditNoteResource
         public string $id,
         #[SerializedName('credit_note_number')]
         public string $creditNoteNumber,
+        /** Served as the enum {@see CreditNoteWriter::REASONS} (BK-59). */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => CreditNoteWriter::REASONS])]
         public string $reason,
         #[ApiProperty(schema: SalesReferenceSchema::INVOICE)]
         public InvoiceNumberRef $invoice,

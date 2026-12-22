@@ -510,6 +510,11 @@
                         "type": "array"
                     },
                     "reason": {
+                        "enum": [
+                            "goods_returned",
+                            "damaged_goods_kept",
+                            "short_shipped"
+                        ],
                         "type": "string"
                     },
                     "sales_return": {
@@ -4241,6 +4246,14 @@
                         "type": "array"
                     },
                     "reason": {
+                        "enum": [
+                            "damaged_in_transit",
+                            "wrong_item_shipped",
+                            "defective",
+                            "no_longer_wanted",
+                            "other",
+                            "recorded_in_error"
+                        ],
                         "type": "string"
                     },
                     "recorded_by": {
