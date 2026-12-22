@@ -22,3 +22,19 @@
 .record {
   margin: 0;
 }
+
+/* The filter: a kind and its Show button, on one row or two. A select is as wide as its longest choice (about 100 characters
+   here), so both boxes may shrink to the row; otherwise the page would scroll sideways on a phone. The select fills its box. */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.kind {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}

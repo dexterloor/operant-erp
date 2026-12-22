@@ -390,7 +390,7 @@ describe.each([
           {path === '/admin/users/new' ? (
             <h1 tabIndex={-1}>Add person</h1>
           ) : (
-            <PersonPage initial={{ person: ANN, access: null, catalogue: null }} viewerId={VIEWER_ID} gates={GATES} workspaceSignInName="Acme Trading" signInAddress="http://localhost:3000/login" />
+            <PersonPage initial={{ person: ANN, access: null, catalogue: null }} viewerId={VIEWER_ID} gates={GATES} showAuditLog={false} workspaceSignInName="Acme Trading" signInAddress="http://localhost:3000/login" />
           )}
         </main>
         <RouteFocus routeKey={path} />
@@ -449,7 +449,7 @@ describe('T-C11 — the chain: Add person → the new person page shows the arri
     first.unmount();
     vi.unstubAllGlobals();
     // The page at that target, with the same served body, a viewer who may read people and is not the person.
-    renderWired(<PersonPage initial={{ person: ANN, access: null, catalogue: null }} viewerId={VIEWER_ID} gates={GATES} workspaceSignInName="Acme Trading" signInAddress={signInAddress} />);
+    renderWired(<PersonPage initial={{ person: ANN, access: null, catalogue: null }} viewerId={VIEWER_ID} gates={GATES} showAuditLog={false} workspaceSignInName="Acme Trading" signInAddress={signInAddress} />);
     await waitFor(() => expect([...document.querySelectorAll('[role="status"]')].some((r) => r.textContent === 'Ann Lee was added.')).toBe(true));
     return within(screen.getByRole('note', { name: "Ann Lee hasn't got a password yet" }));
   }

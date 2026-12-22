@@ -30,7 +30,7 @@ const view = (over: Partial<PersonView> = {}): PersonView => ({
   catalogue: { roles: [BUYER, FINANCE], permissions: [] },
   ...over,
 });
-const show = (gates: PersonPageGates = ALL, initial: PersonView = view()) => renderWired(<PersonPage initial={initial} viewerId={VIEWER_ID} gates={gates} workspaceSignInName="acme" signInAddress={null} />);
+const show = (gates: PersonPageGates = ALL, initial: PersonView = view()) => renderWired(<PersonPage initial={initial} viewerId={VIEWER_ID} gates={gates} showAuditLog={false} workspaceSignInName="acme" signInAddress={null} />);
 
 /** The re-read's answers in order: GetUser, ListOfferedRoles, the walk's first page, ListRoles, ListPermissions. */
 const rereadOf = (over: Partial<Record<'user' | 'offered' | 'walk' | 'roles' | 'permissions', Reply>> = {}): Reply[] => [

@@ -117,8 +117,10 @@ describe('a page whose session has ended returns to itself after sign-in', () =>
     expect(landsOn(await redirectOf(SettingsPage()))).toBe('/admin/settings');
   });
 
-  it('/admin/audit-log → /admin/audit-log (the page takes no query)', async () => {
-    expect(landsOn(await redirectOf(AuditLogPage()))).toBe('/admin/audit-log');
+  it('/admin/audit-log → /admin/audit-log, with the filter it was opened with', async () => {
+    expect(landsOn(await redirectOf(AuditLogPage({ searchParams: Promise.resolve({}) })))).toBe('/admin/audit-log');
+    expect(landsOn(await redirectOf(AuditLogPage({ searchParams: Promise.resolve({ event_type: 'role.deleted' }) })))).toBe('/admin/audit-log?event_type=role.deleted');
+    expect(landsOn(await redirectOf(AuditLogPage({ searchParams: Promise.resolve({ actor_user_id: ID }) })))).toBe(`/admin/audit-log?actor_user_id=${ID}`);
   });
 
   it('/account/password checks the session too, and lands on / (an account page is never a return target, A-13)', async () => {

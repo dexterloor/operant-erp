@@ -459,8 +459,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
-  // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts.
-  'src/lib': 111,
+  // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
+  'src/lib': 112,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -558,8 +558,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/overview': 1,
   // Workspace settings: load.ts, then results.ts and wired.ts (the page).
   'src/lib/settings': 3,
-  // Audit log: load.ts and subject.ts.
-  'src/lib/audit': 2,
+  // Audit log: load.ts and subject.ts, then filter.ts.
+  'src/lib/audit': 3,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -693,7 +693,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
   // (Settings.module.css is not counted).
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
-  'src/app': 179, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
+  'src/app': 180, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2036,6 +2037,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
     expect(formMethodViolations(files)).toEqual([]);
     const withForm = files.filter((sf) => /<form\b/.test(sf.source)).map((sf) => sf.file);
     expect(withForm).toEqual([
+      // Audit log's filters (G-F2 row): the kind of event is a <form> (Enter shows it); it posts to its own page.
+      'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       // Workspace settings (G-F2 row): the display-name form posts to its own page.
       'src/app/(app)/admin/settings/WorkspaceNameForm.tsx',
       // Stock ST-3a-2 (G-F2 row): Count's dialog is a <form>; it posts to its own page.
@@ -7945,8 +7948,10 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
       'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
+      'src/app/(app)/admin/audit-log/AuditLogView.tsx',
       'src/app/(app)/admin/audit-log/page.tsx',
       'src/lib/api/audit.ts',
+      'src/lib/audit/filter.ts',
       'src/lib/audit/load.ts',
       'src/lib/audit/subject.ts',
     ]);

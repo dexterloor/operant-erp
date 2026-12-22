@@ -168,6 +168,8 @@ export const USERS_LIST = {
 /** NEW (ux-copy-b3b.md C5-2, RED M-4, unified): the person page's read failed after first paint, incl. after a delete. */
 export const PERSON_PAGE = {
   rereadFailed: "We couldn't load this person's details again, so what's shown may be out of date.",
+  /** To the audit log, this person only. "Account", not "they": someone else may have tried to sign in to it. UX TO CONFIRM. */
+  auditLog: (name: string) => `See what ${name}'s account did, in the audit log`,
 } as const;
 
 /**

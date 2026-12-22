@@ -1,16 +1,21 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, push: nav.push }), usePathname: () => '/admin/audit-log' }));
 import styles from '@/app/(app)/admin/audit-log/AuditLog.module.css';
 import { AuditLogList } from '@/app/(app)/admin/audit-log/AuditLogList';
+import { AuditLogUnknownFilter } from '@/app/(app)/admin/audit-log/AuditLogStates';
+import { AuditLogView } from '@/app/(app)/admin/audit-log/AuditLogView';
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { AUDIT_EVENT_CODES } from '@/copy/audit';
 import type { AuditLogEntry } from '@/lib/api/audit';
+import type { ListFilter } from '@/lib/audit/filter';
 import { loadAuditLog, type AuditLogLoad } from '@/lib/audit/load';
 import { openableBy, type Openable } from '@/lib/audit/subject';
 import { formatDateTime } from '@/lib/format/dates';
@@ -44,9 +49,12 @@ const entry = (n: number, over: Partial<AuditLogEntry> = {}): AuditLogEntry => (
 });
 const ALL = openableBy(() => true);
 const NONE = openableBy(() => false);
+const EVERY: ListFilter = { kind: 'all' };
+const DELETED_ROLE: ListFilter = { kind: 'event', code: 'role.deleted' };
+const BY_ADA: ListFilter = { kind: 'person', id: ADA.id };
 const loaded = (items: AuditLogEntry[], over: Record<string, unknown> = {}): Promise<AuditLogLoad> => loadAuditLog(async () => ({ kind: 'ok', body: page(items, over) }), { q: '', cursor: null });
-const show = async (items: AuditLogEntry[], { openable = ALL, ...over }: { openable?: Openable } & Record<string, unknown> = {}) =>
-  renderWired(<AuditLogList initial={await loaded(items, over)} openable={openable} />);
+const show = async (items: AuditLogEntry[], { openable = ALL, filter = EVERY, ...over }: { openable?: Openable; filter?: ListFilter } & Record<string, unknown> = {}) =>
+  renderWired(<AuditLogList initial={await loaded(items, over)} openable={openable} filter={filter} />);
 const bodyRows = () => screen.getAllByRole('row').slice(1);
 const cells = (n: number) => within(bodyRows()[n]!).getAllByRole('cell');
 /** The lines of the Who cell: the name, then what is under it. */
@@ -186,7 +194,12 @@ describe('/admin/audit-log — the rows (T-8)', () => {
     const time = cells(0)[0]!.querySelector('time')!;
     expect(time).toHaveAttribute('dateTime', '2026-12-18T05:30:00Z');
     expect(time).not.toHaveAttribute('tabindex');
-    await userEvent.setup().tab();
+    // The filter's select and button are the only stops on the page; the one after them would be the row's.
+    const u = userEvent.setup();
+    await u.tab();
+    await u.tab();
+    expect(screen.getByRole('button', { name: 'Show' })).toHaveFocus();
+    await u.tab();
     expect(document.body).toHaveFocus();
   });
 
@@ -198,7 +211,7 @@ describe('/admin/audit-log — the rows (T-8)', () => {
     render(
       <TooltipProvider>
         <BffProvider session={{ sid: SID, tz }} reload={() => {}}>
-          <AuditLogList initial={await loaded([entry(1)])} openable={ALL} />
+          <AuditLogList initial={await loaded([entry(1)])} openable={ALL} filter={EVERY} />
         </BffProvider>
       </TooltipProvider>,
     );
@@ -209,10 +222,10 @@ describe('/admin/audit-log — the rows (T-8)', () => {
     expect(screen.getByText("Reasons, notes and the values that changed aren't shown here.")).toBeInTheDocument();
   });
 
-  it('there is no Archived control and no search box', async () => {
+  it('there is no Archived control and no search box: the filter’s Show is the only button', async () => {
     await show([entry(1)]);
     expect(screen.queryByRole('searchbox')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Show']);
   });
 });
 
@@ -267,7 +280,7 @@ describe('/admin/audit-log — paging, speech and states (T-9)', () => {
 
   it('a first read that failed says so; its Retry announces how many', async () => {
     stubFetch([json(200, page([entry(1), entry(2)]))]);
-    renderWired(<AuditLogList initial={{ kind: 'server-error' }} openable={ALL} />);
+    renderWired(<AuditLogList initial={{ kind: 'server-error' }} openable={ALL} filter={EVERY} />);
     expect(screen.getByText("The audit log couldn't be loaded.")).toBeInTheDocument();
     const said = textsOf(region());
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
@@ -290,13 +303,165 @@ describe('/admin/audit-log — paging, speech and states (T-9)', () => {
   });
 });
 
+describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)', () => {
+  const select = () => screen.getByRole('combobox', { name: 'Show' });
+  const pressShow = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('button', { name: 'Show' }));
+
+  it.each<[string, ListFilter, string]>([
+    ['a kind', DELETED_ROLE, 'event_type=role.deleted'],
+    ['a person', BY_ADA, `actor_user_id=${ADA.id}`],
+  ])('%s: Older, Newer and the banner’s Retry all carry it (T-14)', async (_, filter, sent) => {
+    const calls = stubFetch([json(200, page([entry(2)], { previous_cursor: 'p2' })), problem(500, 'internal'), json(200, page([entry(1)], { next_cursor: 'n1' }))]);
+    const u = userEvent.setup();
+    await show([entry(1)], { filter, next_cursor: 'n1' });
+    await u.click(screen.getByRole('button', { name: 'Older' }));
+    await u.click(await screen.findByRole('button', { name: 'Newer' }));
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls.map((c) => c.url)).toEqual([`/bff/api/audit-log?${sent}&after=n1`, `/bff/api/audit-log?${sent}&before=p2`, `/bff/api/audit-log?${sent}&before=p2`]);
+    await screen.findByRole('button', { name: 'Older' });
+  });
+
+  it('a first read that failed is retried with the filter, and the kind can still be changed (T-14)', async () => {
+    const calls = stubFetch([json(200, page([entry(1, { event_type: 'role.deleted' })]))]);
+    renderWired(<AuditLogList initial={{ kind: 'unreachable' }} openable={ALL} filter={DELETED_ROLE} />);
+    expect(select()).toHaveValue('role.deleted');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('table');
+    expect(calls.map((c) => c.url)).toEqual(['/bff/api/audit-log?event_type=role.deleted']);
+  });
+
+  it('every code is an option, after "Every kind of event" (T-15)', async () => {
+    await show([entry(1)]);
+    const options = within(select()).getAllByRole<HTMLOptionElement>('option');
+    expect(options.map((o) => o.value)).toEqual(['', ...AUDIT_EVENT_CODES]);
+    expect(options[0]!.textContent).toBe('Every kind of event');
+    expect(within(select()).getByRole('option', { name: 'People and roles: Deleted a role' })).toHaveValue('role.deleted');
+    expect(select()).toHaveValue('');
+  });
+
+  it('choosing does nothing; Show goes to the filtered address, and to the plain one for every kind (T-15)', async () => {
+    const calls = stubFetch([]);
+    const u = userEvent.setup();
+    await show([entry(1)]);
+    await u.selectOptions(select(), 'role.deleted');
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.replace).not.toHaveBeenCalled();
+    await pressShow(u);
+    expect(nav.push.mock.calls).toEqual([['/admin/audit-log?event_type=role.deleted']]);
+    await u.selectOptions(select(), '');
+    await pressShow(u);
+    expect(nav.push.mock.calls[1]).toEqual(['/admin/audit-log']);
+    // The list never reads for a choice: the new address brings its own first page.
+    expect(calls).toEqual([]);
+  });
+
+  it('Show never submits the form natively (T-15)', async () => {
+    await show([entry(1)]);
+    // `false`: the event was cancelled.
+    expect(fireEvent.submit(select().closest('form')!)).toBe(false);
+  });
+
+  it('a filtered list in a workspace with no events says nothing has been recorded (T-17)', async () => {
+    await show([], { filter: DELETED_ROLE, tenant_has_rows: false });
+    expect(screen.getByText('Nothing has been recorded yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No events of this kind.')).toBeNull();
+  });
+
+  it('one kind: the select holds it, and the line names it with the way back (T-17)', async () => {
+    await show([entry(1, { event_type: 'role.deleted' })], { filter: DELETED_ROLE });
+    expect(select()).toHaveValue('role.deleted');
+    const back = screen.getByRole('link', { name: 'Show everything' });
+    expect(back).toHaveAttribute('href', '/admin/audit-log');
+    expect(back.closest('p')!.textContent).toBe('Showing only: Deleted a role. Show everything');
+  });
+
+  it('one person: named from the first row, today’s name (T-17)', async () => {
+    await show([entry(1, { actor_label: 'Ada Byron' })], { filter: BY_ADA });
+    expect(select()).toHaveValue('');
+    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe('Showing only Ada Lovelace. Show everything');
+  });
+
+  it.each<[string, ListFilter, string, string]>([
+    ['a kind', DELETED_ROLE, 'No events of this kind.', 'Showing only: Deleted a role. Show everything'],
+    ['a person', BY_ADA, 'No events for this person.', 'Showing only one person. Show everything'],
+  ])('%s with no events says so, and still offers the way back (T-17)', async (_, filter, sentence, line) => {
+    await show([], { filter, tenant_has_rows: true });
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing has been recorded yet.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Show everything' }).closest('p')!.textContent).toBe(line);
+  });
+
+  it('with no filter there is no line and no way back', async () => {
+    await show([entry(1)]);
+    expect(screen.queryByText(/^Showing only/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Show everything' })).toBeNull();
+  });
+
+  describe('focus (T-16)', () => {
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    const view = async (key: string, filter: ListFilter, items: AuditLogEntry[] = [entry(1)]) => (
+      <AuditLogView filterKey={key}>
+        <AuditLogList initial={await loaded(items)} openable={ALL} filter={filter} />
+      </AuditLogView>
+    );
+    const wrap = (el: React.ReactNode) => (
+      <TooltipProvider>
+        <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
+          {el}
+        </BffProvider>
+      </TooltipProvider>
+    );
+
+    it('not on first render; on a new filter, the heading, with the new rows and the select on the new kind', async () => {
+      const { rerender } = render(wrap(await view('all', EVERY)));
+      expect(document.body).toHaveFocus();
+      const button = screen.getByRole('button', { name: 'Show' });
+      act(() => button.focus());
+      // The same filter again (a refresh) keeps focus and the list.
+      rerender(wrap(await view('all', EVERY)));
+      expect(button).toHaveFocus();
+      rerender(wrap(await view('event_type=role.deleted', DELETED_ROLE, [entry(2, { event_type: 'role.deleted' })])));
+      expect(heading()).toHaveFocus();
+      expect(cells(0)[1]!.textContent).toBe('Deleted a roleSupplier');
+      expect(select()).toHaveValue('role.deleted');
+    });
+
+    it('from an address it can’t use back to everything, too', async () => {
+      const { rerender } = render(
+        wrap(
+          <AuditLogView filterKey="invalid">
+            <AuditLogUnknownFilter />
+          </AuditLogView>,
+        ),
+      );
+      expect(document.body).toHaveFocus();
+      rerender(wrap(await view('all', EVERY)));
+      expect(heading()).toHaveFocus();
+    });
+  });
+
+  // vitest runs with `css: false`, so a class proves nothing about the rule: read the stylesheet.
+  it('the select may be narrower than its longest option', () => {
+    const css = readFileSync(path.resolve(__dirname, '../../src/app/(app)/admin/audit-log/AuditLog.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const name of ['filter', 'kind']) {
+      expect(styles[name]).toBeTruthy();
+      const body = css.match(new RegExp(`\\.${name} \\{([^}]*)\\}`))![1]!;
+      expect(body, name).toMatch(/min-inline-size: 0;/);
+      expect(body, name).toMatch(/max-inline-size: 100%;/);
+    }
+  });
+});
+
 describe('/admin/audit-log — accessibility (T-12; the denied state is in test/audit/audit-log-page.test.tsx)', () => {
-  it.each<[string, () => Promise<AuditLogLoad>]>([
+  it.each<[string, () => Promise<AuditLogLoad>, ListFilter?]>([
     ['loaded', () => loaded([entry(1), entry(2, { actor_label: 'Ada Byron', event_type: 'something.new' }), entry(3, { event_type: 'auth.login.failure', actor_label: 'ada@example.test', subject_type: null, subject_id: null })], { next_cursor: 'n1' })],
     ['empty', () => loaded([])],
     ['failed', async () => ({ kind: 'unreachable' })],
-  ])('%s: no violation', async (_, first) => {
-    const { container } = renderWired(<AuditLogList initial={await first()} openable={ALL} />);
+    ['one kind', () => loaded([entry(1, { event_type: 'role.deleted' })]), DELETED_ROLE],
+    ['one person, empty', () => loaded([], { tenant_has_rows: true }), BY_ADA],
+  ])('%s: no violation', async (_, first, filter = EVERY) => {
+    const { container } = renderWired(<AuditLogList initial={await first()} openable={ALL} filter={filter} />);
     const results = await axe.run(container, { rules: { region: { enabled: false } } });
     expect(results.violations).toEqual([]);
   });

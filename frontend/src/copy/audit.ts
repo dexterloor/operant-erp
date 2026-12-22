@@ -114,6 +114,15 @@ export const AUDIT_EVENT_GROUPS: readonly { readonly name: string; readonly even
   },
 ];
 
+/** Every code, in the groups' order: the filter's choices, and the only kinds its address may name. */
+export const AUDIT_EVENT_CODES: readonly string[] = AUDIT_EVENT_GROUPS.flatMap(({ events }) => Object.keys(events));
+
+/** One of the filter's choices: "People and roles: Deleted a role". */
+export function auditEventOption(code: string): string {
+  const group = AUDIT_EVENT_GROUPS.find(({ events }) => Object.hasOwn(events, code));
+  return group === undefined ? code : `${group.name}: ${group.events[code]}`;
+}
+
 const NO_DESCRIPTION = 'Something this page has no description for yet';
 
 /** An event's sentence. For a code with none, the fallback and the code itself, which the page shows after it. */
@@ -172,6 +181,22 @@ export const AUDIT_LOG = {
   /** The rows on this page, never a total (TB-2b). */
   footer: (n: number) => `${n} shown`,
   shown: (n: number) => (n === 1 ? '1 event shown.' : `${n} events shown.`),
+} as const;
+
+/** One kind of event, or one person (Commit A-2). */
+export const AUDIT_LOG_FILTER = {
+  label: 'Show',
+  everyKind: 'Every kind of event',
+  apply: 'Show',
+  onlyEvent: (sentence: string) => `Showing only: ${sentence}.`,
+  /** One full stop: a name that already ends a sentence is not given another (as `SETTINGS.saved`; FE-R27). */
+  onlyPerson: (name: string) => `Showing only ${name}${/[.!?…]$/u.test(name) ? '' : '.'}`,
+  /** The page has no row to take the name from. */
+  onlyUnnamedPerson: 'Showing only one person.',
+  clear: 'Show everything',
+  noneOfEvent: 'No events of this kind.',
+  noneForPerson: 'No events for this person.',
+  unknown: "This link asks for a filter we don't recognise.",
 } as const;
 
 /** Served newest first, so Older sends the next cursor. A page's sentence ends with its first event. */

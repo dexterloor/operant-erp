@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_EVENT_GROUPS, AUDIT_LOG, auditEventSentence, auditRecordWord } from '@/copy/audit';
+import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditRecordWord } from '@/copy/audit';
 
 // Audit log T-3 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md M-2, M-3, L-3).
 
@@ -31,6 +31,22 @@ describe('audit log T-3 — the sentences', () => {
     expect(auditRecordWord('role_grant_proposal')).toBe('Role proposal');
     expect(auditRecordWord('zzz_internal')).toBe('Another kind of record');
     expect(auditRecordWord('constructor')).toBe('Another kind of record');
+  });
+
+  it('every code is one option, in group order, each labelled by its group and sentence (T-15)', () => {
+    expect(AUDIT_EVENT_CODES).toEqual(all.map(([code]) => code));
+    expect(auditEventOption('role.deleted')).toBe('People and roles: Deleted a role');
+    expect(auditEventOption('auth.login.failure')).toBe('Sign-in and passwords: Sign-in failed');
+    expect(new Set(AUDIT_EVENT_CODES.map(auditEventOption)).size).toBe(all.length);
+  });
+
+  it.each([
+    ['Ada Lovelace', 'Showing only Ada Lovelace.'],
+    ['Ada L.', 'Showing only Ada L.'],
+    ['Ada!', 'Showing only Ada!'],
+    ['Ada (UK)', 'Showing only Ada (UK).'],
+  ])('the filter line for %s ends with one stop (T-17)', (name, line) => {
+    expect(AUDIT_LOG_FILTER.onlyPerson(name)).toBe(line);
   });
 
   it('the notice names the zone with spaces for underscores', () => {
