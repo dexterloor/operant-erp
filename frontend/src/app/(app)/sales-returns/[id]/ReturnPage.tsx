@@ -14,12 +14,12 @@ import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { ISSUE_CREDIT_NOTE, returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE } from '@/copy/sales';
-import type { SalesReturn } from '@/lib/api/sales';
+import type { IssueCreditNoteInput, SalesReturn } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import type { ItemUnits } from '@/lib/sales/load';
-import { issueState, loadReturnUnits, loadSalesReturn, returnCreditKey, type IssueCreditDialogResult, type IssueState, type ReturnCreditKey, type ReturnCreditNotesLoad, type ReturnUnitsLoad } from '@/lib/sales/returns';
+import { didNotLand, issueState, loadReturnCreditNotes, loadReturnUnits, loadSalesReturn, returnCreditKey, type IssueCreditDialogResult, type IssueState, type ReturnCreditKey, type ReturnCreditNotesLoad, type ReturnUnitsLoad } from '@/lib/sales/returns';
 import { creditNoteIssue } from '@/lib/sales/wired';
 import { focusWasLost } from '../../ArchivableList';
 import { leaveArrivalMessage, useArrivalMessage } from '../../arrivalMessage';
@@ -78,7 +78,8 @@ export function ReturnPage({ salesReturn: served, units, canReadUnits, canOpenSh
   const key = returnCreditKey(r);
   const shipment = r.fulfilment;
   // F-3d (commit RED M-2; the F-2b ShipmentPage shape): the Credit notes section, remounted with a lost answer's or a conflict's
-  // notes re-read, so a sentence naming a new note never sits above a list that lacks it.
+  // notes re-read, so a sentence naming a new note never sits above a list that lacks it, and with the notes read again after a
+  // refusal (FE-R31).
   const [section, setSection] = useState<{ gen: number; load: ReturnCreditNotesLoad | null }>({ gen: 0, load: creditNotes });
   const issue = useIssueCredit({ salesReturn: r, setReturn, setSection, creditNotes, canOpenCreditNote, canOpenInvoice, h1, announce, router, caller });
   const offer = issueState(r, canIssueCredit);
@@ -273,7 +274,10 @@ function LinesTable({ headingId, salesReturn, units }: { headingId: string; sale
  * results from the action's; and what the page does after the dialog closes. A 201 goes to the new credit note's page for a
  * CREDIT_NOTE_GATES holder (its arrival sentence carries numbers only); anyone else stays, is told the number, and the return is
  * re-read. A lost answer tells a new note from the ones the section had already listed, never "you credited it" (43). A refusal
- * that means the return changed re-reads it when the dialog closes.
+ * that means the return changed, or a lost answer, re-reads the return AND its credit notes when the dialog closes (FE-R31), so
+ * the page never says no credit note exists above a return that has just been credited. The key is the action's alone. The
+ * quantities sent are those of the return on screen, so after a re-read the next press sends the new ones under the same key: the
+ * server replays the first note, refuses the key, or issues what is left.
  */
 function useIssueCredit(w: {
   salesReturn: SalesReturn;
@@ -289,28 +293,62 @@ function useIssueCredit(w: {
 }) {
   const r = w.salesReturn;
   const [action] = useState(() => creditNoteIssue(w.caller, r.id, w.creditNotes !== null));
-  // The credit notes this page already knew (the section's first page), so a lost answer's re-read names only a NEW one.
-  const [known] = useState<ReadonlySet<string> | null>(() => (w.creditNotes?.kind === 'ok' ? new Set(w.creditNotes.items.map((n) => n.id)) : null));
+  const [firstKnown] = useState<ReadonlySet<string> | null>(() => (w.creditNotes?.kind === 'ok' ? new Set(w.creditNotes.items.map((n) => n.id)) : null));
+  // The credit notes this page has listed (null: none ever loaded), so a lost answer names only a NEW one. Grows with the lists
+  // read here, always AFTER the "is it new?" check.
+  const known = useRef(firstKnown);
+  const learn = (notes: ReturnCreditNotesLoad | null) => {
+    if (notes?.kind === 'ok') known.current = new Set([...(known.current ?? []), ...notes.items.map((n) => n.id)]);
+  };
+  // What the oldest press without an answer sent: a new note may be this person's own, so a re-read must not mark it as known.
+  const unresolved = useRef<IssueCreditNoteInput | null>(null);
+  const turn = useRef(0);
+  const reading = useRef(0); // The re-read in flight; 0 when none.
   const [issuing, setIssuing] = useState(false);
   const [after, setAfter] = useState<After | null>(null);
   const closing = useRef<Closing | null>(null);
   const rereadOnClose = useRef(false);
   const number = r.sales_return_number;
 
-  const reread = async () => {
+  /**
+   * Reads the return, and with `withNotes` its first page of credit notes, and shows both in one render once both have answered.
+   * Notes that were read always show; a notes failure shows (the section's own error, never the old list) only with a good
+   * return. A new list over an old return is safe: a partly credited return looks like that.
+   */
+  const reread = async (withNotes: boolean) => {
+    const mine = ++turn.current;
+    reading.current = mine;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const again = await loadSalesReturn(readOf(w.caller), r.id, d.signal).catch(() => null);
+    const [again, notes] = await Promise.all([
+      loadSalesReturn(readOf(w.caller), r.id, d.signal).catch(() => null),
+      withNotes && w.creditNotes !== null ? loadReturnCreditNotes(readOf(w.caller), r.id, { q: '', cursor: null }, d.signal).catch((): ReturnCreditNotesLoad => ({ kind: 'server-error' })) : null,
+    ]);
     d.cancel();
-    if (again?.kind === 'ok') {
-      // Commit RED M-1: the re-read can remove the focused Issue button (paid, changed, decision owed); keep focus on the page.
-      flushSync(() => w.setReturn(again.salesReturn));
-      if (focusWasLost()) w.h1.current?.focus();
-    }
+    if (reading.current !== mine) return; // Issue was pressed meanwhile (or a newer re-read started).
+    reading.current = 0;
+    if (again?.kind === 'session-ended' || notes?.kind === 'session-ended') return;
+    if (again?.kind !== 'ok' && notes?.kind !== 'ok') return;
+    if (unresolved.current !== null && again?.kind === 'ok' && didNotLand(unresolved.current, again.salesReturn)) unresolved.current = null;
+    if (unresolved.current === null) learn(notes);
+    // Commit RED M-1: the re-read can remove the focused Issue button (paid, changed, decision owed); keep focus on the page.
+    flushSync(() => {
+      if (again?.kind === 'ok') w.setReturn(again.salesReturn);
+      if (notes !== null) w.setSection((cur) => ({ gen: cur.gen + 1, load: notes }));
+    });
+    if (focusWasLost()) w.h1.current?.focus();
   };
 
   const run = async (offer: Extract<IssueState, { kind: 'ready' }>): Promise<IssueCreditDialogResult> => {
+    // A re-read landing during this press could list the press's own note as already known, or close the dialog under it: drop
+    // it, and read again at Close.
+    if (reading.current !== 0) {
+      reading.current = 0;
+      rereadOnClose.current = true;
+    }
     const invoiceNumber = offer.invoice.invoice_number;
     const x = await action(offer.invoice.id, offer.body);
+    // The server looks for the key before any rule this screen can meet, so these five settle an earlier press that got no answer.
+    if (x.kind === 'issued' || x.kind === 'earlier-issued' || x.kind === 'paid' || x.kind === 'changed' || x.kind === 'decision-owed') unresolved.current = null;
     if ((x.kind === 'earlier-issued' || x.kind === 'unreachable' || x.kind === 'server-error') && x.notes?.kind === 'ok') {
       const load = x.notes;
       w.setSection((cur) => ({ gen: cur.gen + 1, load }));
@@ -321,7 +359,8 @@ function useIssueCredit(w: {
         return { kind: 'done' };
       case 'earlier-issued': {
         // D-3's rule, here too: name only a note the page had not already listed (the newest when the section never loaded).
-        const newest = x.notes?.kind === 'ok' ? x.notes.items.find((n) => known === null || !known.has(n.id)) : undefined;
+        const newest = x.notes?.kind === 'ok' ? x.notes.items.find((n) => known.current === null || !known.current.has(n.id)) : undefined;
+        learn(x.notes);
         if (newest !== undefined) {
           closing.current = { kind: 'meanwhile', id: newest.id, creditNoteNumber: newest.number, invoiceNumber };
           return { kind: 'done' };
@@ -331,12 +370,19 @@ function useIssueCredit(w: {
       }
       case 'unreachable':
       case 'server-error': {
-        const fresh = x.notes?.kind === 'ok' && known !== null ? x.notes.items.find((n) => !known.has(n.id)) : undefined;
+        const before = known.current;
+        const fresh = x.notes?.kind === 'ok' && before !== null ? x.notes.items.find((n) => !before.has(n.id)) : undefined;
+        // With nothing listed before, the list may hold this person's own note: learning it would turn the next lost answer from
+        // "We can't tell" into "none yet".
+        if (before !== null) learn(x.notes);
         if (fresh !== undefined) {
           closing.current = { kind: 'meanwhile', id: fresh.id, creditNoteNumber: fresh.number, invoiceNumber };
           return { kind: 'done' };
         }
-        return { kind: 'lost', cause: x.kind, message: x.notes?.kind === 'ok' && known !== null ? ISSUE_CREDIT_NOTE.noneYetAfterLoss : ISSUE_CREDIT_NOTE.unknownAfterLoss };
+        // FE-R31: the server may have issued it, and the read inside the action shares its deadline, so read both again at Close.
+        unresolved.current ??= offer.body;
+        rereadOnClose.current = true;
+        return { kind: 'lost', cause: x.kind, message: x.notes?.kind === 'ok' && before !== null ? ISSUE_CREDIT_NOTE.noneYetAfterLoss : ISSUE_CREDIT_NOTE.unknownAfterLoss };
       }
       case 'paid':
         rereadOnClose.current = true;
@@ -371,7 +417,7 @@ function useIssueCredit(w: {
     const again = rereadOnClose.current;
     rereadOnClose.current = false;
     if (!done || c === null) {
-      if (again) void reread();
+      if (again) void reread(true);
       return;
     }
     if (c.kind === 'issued' && w.canOpenCreditNote) {
@@ -393,7 +439,8 @@ function useIssueCredit(w: {
       );
     setAfter((cur) => ({ gen: (cur?.gen ?? 0) + 1, body }));
     w.announce(text);
-    void reread();
+    // `meanwhile` has just loaded a good list, which a failed second read must not replace; a 201 loaded none.
+    void reread(c.kind === 'issued');
   };
 
   return { issuing, after, open: () => setIssuing(true), run, close, started };

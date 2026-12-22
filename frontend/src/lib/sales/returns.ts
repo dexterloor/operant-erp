@@ -343,6 +343,18 @@ export function issueState(r: SalesReturn, canIssueCredit: boolean): IssueState 
 }
 
 /**
+ * Whether the return, read again, shows that a lost Issue did not go through. Issue always credits all that is left on each
+ * line it sends, so a sent line with some OTHER amount left was changed by someone else. Limit: a reversed decision can also
+ * raise what is left after the press landed; the page may then say no new note shows, and pressing again stays safe.
+ */
+export function didNotLand(sent: IssueCreditNoteInput, now: SalesReturn): boolean {
+  return sent.lines.some((l) => {
+    const left = now.lines.find((x) => x.fulfilment_line.id === l.fulfilment_line_id)?.quantity_creditable;
+    return typeof left === 'string' && left !== NOTHING_CREDITABLE && left !== l.quantity;
+  });
+}
+
+/**
  * What Issue credit note answers (key 100, R1-1, RF-3), chosen by rule or pointer, never by the served text. `issued` is the
  * 201 cut to the note's id and number (R17-4). `earlier-issued`: a 409 `idempotency-key-conflict` (an earlier press of this key
  * issued it). `paid`: `invoice.is_not_paid`. `changed`: every refusal that, for a body built from served remainders, means the

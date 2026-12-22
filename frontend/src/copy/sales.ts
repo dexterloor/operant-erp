@@ -1367,7 +1367,7 @@ export const ISSUE_CREDIT_NOTE = {
   /** On the return page, for a viewer who can't open credit notes. */
   issuedStayed: (cn: string) => `Credited as ${cn}.`,
   issuedMeanwhile: (cn: string) => `${cn} now shows for this return, so it has been credited. Nothing more needs pressing.`,
-  noneYetAfterLoss: "No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
+  noneYetAfterLoss: "No new credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
   unknownAfterLoss: "We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.",
   /** RF-3: the defensive arm (no line with a non-zero remainder). */
   nothingToCredit: (ret: string) => `Nothing is left to credit on ${ret}. Reload the page to see where it stands.`,
