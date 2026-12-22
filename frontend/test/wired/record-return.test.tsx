@@ -10,6 +10,7 @@ import type { SalesReturn } from '@/lib/api/sales';
 import { RecordReturnPage, type ReturnLocations } from '@/app/(app)/fulfilments/[id]/return/RecordReturnPage';
 import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
 import { RECORD_RETURN } from '@/copy/sales';
+import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { Fulfilment } from '@/lib/api/sales';
 import { atText, json, problem, refused, renderWired, shownText, stubFetch, type Recorded } from './harness';
 
@@ -35,13 +36,12 @@ const F: Fulfilment = {
     { id: L2, sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000002', line_number: 2 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000002', sku: 'SKU-2', name: 'Gadget' }, quantity: '5.500000', storage_location: { id: ORIGIN, code: 'A-01' }, unit_of_measure_code: 'KG' },
   ],
 };
-const UNITS = { 'c1b2c3d4-0000-4000-8000-000000000001': 'EA', 'c1b2c3d4-0000-4000-8000-000000000002': 'KG' };
 const SELECT: ReturnLocations = { kind: 'select', bins: [{ id: ORIGIN, code: 'A-01', kind: 'bin' }, { id: Q, code: 'Q-01', kind: 'quarantine' }] };
 const URL = `/bff/api/fulfilments/${SHIPMENT}/sales-returns`;
 const CREATED = { id: RETURN, sales_return_number: 'RET-000004', reason: 'defective', returned_at: '2026-03-05T00:00:00Z', fulfilment: { id: SHIPMENT, fulfilment_number: 'FUL-000003' }, invoice: null, credit_target: null, deducts: false, credit_blocked_by_payment: false, adjustment_decision_owed: false, recorded_by: { id: 'u', display_name: 'U' }, created_at: '2026-03-05T00:00:00Z', lines: [] };
 
 const show = (over: { locations?: ReturnLocations; canOpenReturn?: boolean; canListReturns?: boolean } = {}) =>
-  renderWired(<RecordReturnPage fulfilment={F} units={UNITS} locations={over.locations ?? SELECT} canOpenReturn={over.canOpenReturn ?? true} canListReturns={over.canListReturns ?? true} />);
+  renderWired(<RecordReturnPage fulfilment={F} locations={over.locations ?? SELECT} canOpenReturn={over.canOpenReturn ?? true} canListReturns={over.canListReturns ?? true} />);
 const paragraphs = () => [...document.querySelectorAll('p')].map((p) => p.textContent);
 const qty = (line: number) => screen.getByRole('textbox', { name: RECORD_RETURN.lineQuantity(line) });
 const loc = (line: number) => screen.getByRole('combobox', { name: RECORD_RETURN.lineLocation(line) }) as HTMLSelectElement;
@@ -58,6 +58,19 @@ afterEach(() => {
 });
 
 describe('F-3b test 25′ — the rows, the select and the fallback', () => {
+  // The server cannot send this. It exists only to tell "read from the line" from "looked up by item". Plant: look the
+  // unit up by item id → red.
+  it('two lines naming the same item with different codes: the Shipped cell and the box suffix show each line’s own', () => {
+    const [a, b] = F.lines;
+    renderWired(<RecordReturnPage fulfilment={{ ...F, lines: [a!, { ...b!, inventory_item: a!.inventory_item, unit_of_measure_code: 'BOX' }] }} locations={SELECT} canOpenReturn canListReturns />);
+    for (const [n, code, served] of [[1, 'EA', '2'], [2, 'BOX', '5.5']] as const) {
+      const cell = document.querySelectorAll('tbody tr')[n - 1]!.querySelectorAll('td')[2]!;
+      expect(shownText(cell)).toBe(`${served} ${code}`);
+      expect(atText(cell)).toBe(`${served} ${unitSpoken(code)}`);
+      expect(qty(n).parentElement!.querySelector('[aria-hidden="true"]')?.textContent).toBe(code);
+      expect(qty(n)).toHaveAccessibleDescription(unitSuffixSpoken(code));
+    }
+  });
   // Plants: preselect nothing when the origin is offered → red; drop the kind word → red.
   it('each line shows its shipped quantity with its unit; the select starts on the origin and offers a quarantine location by its kind', () => {
     show();
@@ -305,15 +318,15 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
 describe('F-3b test 24 — the shipment page’s Record return link, and the arrival sentence it hears', () => {
   // Plant: render the link without canRecordReturn → red.
   it('the link shows only for canRecordReturn, with or without the Returns section, and leads to /fulfilments/[id]/return', () => {
-    const view = renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} canRecordReturn />);
+    const view = renderWired(<ShipmentPage fulfilment={F} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} canRecordReturn />);
     expect(screen.getByRole('link', { name: RECORD_RETURN.action }).getAttribute('href')).toBe(`/fulfilments/${SHIPMENT}/return`);
     view.unmount();
-    renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
+    renderWired(<ShipmentPage fulfilment={F} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
     expect(screen.queryByRole('link', { name: RECORD_RETURN.action })).toBeNull();
   });
   it('the shipment page announces the stayed sentence Record return left for it', async () => {
     leaveArrivalMessage(`/fulfilments/${SHIPMENT}`, RECORD_RETURN.recordedStayed('RET-000004'));
-    renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
+    renderWired(<ShipmentPage fulfilment={F} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
     await waitFor(() => expect([...document.querySelectorAll('[role="status"]')].map((r) => r.textContent)).toContain(RECORD_RETURN.recordedStayed('RET-000004')));
   });
 });

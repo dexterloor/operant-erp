@@ -1,4 +1,4 @@
-import { ITEM_UNAVAILABLE, PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type PurchaseOrder } from '../api/purchasing';
+import { PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type PurchaseOrder } from '../api/purchasing';
 import { PLATFORM_REFUSAL } from '../api/problems';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
@@ -302,7 +302,8 @@ async function rereadAfterLineWrite(w: OrderWiring, signal: AbortSignal, sentAsO
 // requires an Idempotency-Key but the row never replays one (a lost answer says "check this order's lines", never "press
 // again"), so a fresh key is minted for EVERY submit (`newKey`) and never stored. The body is the three members copied by
 // name (never a spread), the quantity and the cost as typed. One deadline covers the request and its re-read. A 422 is mapped
-// onto the row; H-2's violation (`ITEM_UNAVAILABLE`, both members) is flagged so the row says UX's client sentence for it.
+// onto the row as sent; H-2's violation (an item archived or not in this workspace; both members) is flagged so the row
+// reads the catalogue again.
 // L1 (`notListed`) is returned as such (the row reads the catalogue again). P1 is returned as sent ("try again"). Any other
 // 409 goes through the stale re-read, which commits only a reading that is no longer an editable draft (the row's typed text
 // stays for another press).
@@ -316,8 +317,8 @@ export function lineCreate(w: OrderWiring, newKey: () => string = () => crypto.r
         switch (r.kind) {
           case 'refused': {
             if (r.violations !== undefined && r.violations.length > 0) {
-              const itemUnavailable = r.violations.some((v) => v.pointer === ITEM_UNAVAILABLE.pointer && v.code === ITEM_UNAVAILABLE.code);
-              return { kind: 'invalid', ...fieldErrorsFrom(r.violations, ADD_LINE_FIELDS), itemUnavailable };
+              const rereadCatalogue = r.violations.some((v) => v.pointer === '/inventory_item_id' && v.code === 'unknown_reference');
+              return { kind: 'invalid', ...fieldErrorsFrom(r.violations, ADD_LINE_FIELDS), rereadCatalogue };
             }
             if (r.rule === PURCHASE_ORDER_REFUSAL.notListed) return { kind: 'not-listed', message: r.message };
             if (r.rule === PLATFORM_REFUSAL.contention) return r;
@@ -385,7 +386,7 @@ export function lineDelete(w: OrderWiring): DeleteLineAction {
 // S-2). A failed re-read still resolves `deleted` (the delete happened); the page is told through `onRereadFailed`.
 // Refusals: P1 is `contention`; P9's rule (`refuseUnlessDraft()`, which Delete answers for a draft approved or cancelled
 // elsewhere — plan Response L-1) is followed by a stamped re-read under the same deadline, as Save's: a reading that is no
-// longer an editable draft is committed and named (UX D-2's sentence, never the server's developer words); a failed re-read
+// longer an editable draft is committed and named (UX D-2's sentence, never the served one); a failed re-read
 // is the page's region error and `changed-since-loaded`; an editable reading leaves the refusal as sent. Any other refusal
 // (P10) is returned as sent: the page re-reads once the dialog closes (FE-D1).
 export function orderDelete(w: OrderWiring): DeleteOrderAction {

@@ -7,7 +7,6 @@ import { FULFIL } from '@/copy/sales';
 import type { PickList } from '@/lib/api/sales';
 import { isRecordId } from '@/lib/bff/paths';
 import { gateCode } from '@/lib/bff/surface';
-import type { ItemUnits } from '@/lib/sales/load';
 import { isShippable } from '@/lib/sales/results';
 import { peekArrivalTarget, takeArrivalTarget, type ArrivalTarget } from '../../../arrivalTarget';
 import listStyles from '../../../Lists.module.css';
@@ -62,7 +61,7 @@ export function backLinkFor(target: ArrivalTarget | null, orderId: string, order
 }
 
 /** The read-only page (S-1a), for a viewer the server does not let ship. */
-function ReadOnlyPickList({ list, units, back }: { list: PickList; units: ItemUnits; back: ReactNode }) {
+function ReadOnlyPickList({ list, back }: { list: PickList; back: ReactNode }) {
   const code = gateCode('CreateFulfilment');
   const label = (code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? '';
   return (
@@ -80,13 +79,13 @@ function ReadOnlyPickList({ list, units, back }: { list: PickList; units: ItemUn
         </p>
       ) : null}
       <StatusLine list={list} />
-      <ReadOnlyLines list={list} units={units} />
+      <ReadOnlyLines list={list} />
       <OnHandNote list={list} />
     </section>
   );
 }
 
-export function FulfilPage({ list, units, canShip, canOrder, canQueue, canFulfilments, canShipment }: { list: PickList; units: ItemUnits; canShip: boolean } & BackProps) {
+export function FulfilPage({ list, canShip, canOrder, canQueue, canFulfilments, canShipment }: { list: PickList; canShip: boolean } & BackProps) {
   const href = `/sales-orders/${list.id}/fulfil`;
   const [target] = useState(() => peekArrivalTarget(href));
   const consumed = useRef(false);
@@ -103,5 +102,5 @@ export function FulfilPage({ list, units, canShip, canOrder, canQueue, canFulfil
         <Link href={back.href}>{back.label}</Link>
       </p>
     ) : null;
-  return canShip ? <ShipPage initial={list} units={units} back={backLink} /> : <ReadOnlyPickList list={list} units={units} back={backLink} />;
+  return canShip ? <ShipPage initial={list} back={backLink} /> : <ReadOnlyPickList list={list} back={backLink} />;
 }

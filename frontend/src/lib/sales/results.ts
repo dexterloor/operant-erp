@@ -6,18 +6,24 @@ import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, Ses
 
 /**
  * The fulfil page's gate set, checked in this order before `isRecordId` and before any read (R14-1; owner notice N-12):
- * the pick read, then the item read every quantity's unit needs (ST-4b "View items"). Every link into the fulfil page is
- * computed on the server as `FULFIL_GATES.every(viewerMay)` (the queue row, and from S-2 "Pick list" and "Ship").
+ * the pick read, then the item read (ST-4b "View items"). The item permission is still required here. The unit now comes with
+ * the line; whether to drop it is a separate decision (SEC + FE-LEAD). Every link into the fulfil page is computed on the
+ * server as `FULFIL_GATES.every(viewerMay)` (the queue row, and from S-2 "Pick list" and "Ship").
  */
 export const FULFIL_GATES = ['GetPickList', 'GetItem'] as const;
 
-/** The order page's gate set (built from S-2): the back link's `order` target needs it AND the order page on disk (R14-3). */
+/**
+ * The order page's gate set (built from S-2): the back link's `order` target needs it AND the order page on disk (R14-3). The
+ * item permission is still required here. The unit now comes with the line; whether to drop it is a separate decision (SEC +
+ * FE-LEAD).
+ */
 export const ORDER_GATES = ['GetSalesOrder', 'GetItem'] as const;
 
 /**
  * The shipment page's gate set (Shipments F-1a, D-3), checked in this order before `isRecordId` and before any read: the
- * shipment read, then the item read every quantity's unit needs (ST-4b "View items"). Every link to a shipment page is
- * computed on the server as `SHIPMENT_GATES.every(viewerMay)`, so no link leads to ST-4b.
+ * shipment read, then the item read (ST-4b "View items"). The item permission is still required here. The unit now comes with
+ * the line; whether to drop it is a separate decision (SEC + FE-LEAD). Every link to a shipment page is computed on the
+ * server as `SHIPMENT_GATES.every(viewerMay)`, so no link leads to ST-4b.
  */
 export const SHIPMENT_GATES = ['GetFulfilment', 'GetItem'] as const;
 
@@ -294,6 +300,7 @@ export type SalesLineRestoreResult =
   | { kind: 'number-taken' }
   | { kind: 'key-taken' }
   | { kind: 'total-too-large' }
+  | { kind: 'item-deleted' }
   | { kind: 'refused'; message: string | null }
   | LineStaleResult
   | Forbidden
@@ -427,7 +434,8 @@ export interface SalesOrderRestored {
  * committed (or the 200 body with a lines read for it); also a 409 "not archived" whose re-read reads live when an earlier
  * press on this page lost its answer. `already-live`: any other refusal whose re-read reads live (its message is always
  * empty: the family's own sentence is spoken). `refused`: the order is still deleted, or its re-read failed; its served
- * message is never passed on, except contention's (the page builds the sentence by rule). 403, 404 and a lost answer as answered.
+ * message is never passed on, except contention's and the deleted-item rule's (BK-62); the page builds any other sentence by
+ * rule. 403, 404 and a lost answer as answered.
  */
 export type SalesOrderRestoreOutcome = RestoreResult<SalesOrderRestored>;
 

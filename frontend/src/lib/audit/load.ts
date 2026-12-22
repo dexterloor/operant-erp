@@ -80,11 +80,11 @@ const rowOf = (row: ServedRow): AuditRow => ({
 
 /**
  * `ListAuditLogEntries`: one page for a cursor, its query built only by `pageQuery(false, page)` — at most one cursor, never
- * `archived`, `sort`, `limit` or a search. One malformed row fails the whole page: a log that silently drops a row is worse than
+ * `archived`, `sort`, `limit` or a search, and `fixed` (lib/audit/filter.ts) on every page of a filtered list. One malformed row fails the whole page: a log that silently drops a row is worse than
  * one that says it couldn't be loaded.
  */
-export async function loadAuditLog(read: Read, page: PageRequest, signal?: AbortSignal): Promise<AuditLogLoad> {
-  const a = await read('ListAuditLogEntries', { query: pageQuery(false, page), signal });
+export async function loadAuditLog(read: Read, page: PageRequest, signal?: AbortSignal, fixed?: { readonly name: string; readonly value: string }): Promise<AuditLogLoad> {
+  const a = await read('ListAuditLogEntries', { query: pageQuery(false, page, undefined, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

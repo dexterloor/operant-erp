@@ -234,11 +234,3 @@ export interface CreateGoodsReceiptInput {
  * pinned — the roles precedent; po-4a-red.md L-4).
  */
 export const PURCHASE_ORDER_REFUSAL = { notDraft: 'purchase_order.is_editable_only_while_draft', notListed: 'purchase_order_line.supplier_lists_the_item', illegalTransition: 'purchase_order.status_transition_is_legal', approverIsCreator: 'purchase_order.approver_is_not_the_creator', lineNotArchived: 'purchase_order_line.is_not_archived', lineArchived: 'purchase_order_line.is_archived', overReceived: 'purchase_order_line.is_not_over_received', onHandFits: 'stock_level.on_hand_fits' } as const;
-
-/**
- * PO-5 (purchase-orders-final-red.md H-2): the one 422 violation the new line row does not render as served — an item that
- * is archived or not in this workspace (`insertLineInside`'s `unknown_reference` at `/inventory_item_id`, W17/L2, whose
- * served words are developer words until BK-34's BE-P6). The row shows UX's client sentence beside Item instead and reads
- * the catalogue again. Matched on both members in `lib/purchasing/wired.ts`; deleted in the commit that merges BE-P6 back.
- */
-export const ITEM_UNAVAILABLE = { pointer: '/inventory_item_id', code: 'unknown_reference' } as const;

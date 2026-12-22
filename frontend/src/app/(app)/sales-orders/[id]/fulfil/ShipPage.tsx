@@ -11,12 +11,11 @@ import { PAGE_STATES } from '@/copy/shell';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { formatList } from '@/lib/format/lists';
-import type { ItemUnits } from '@/lib/sales/load';
 import { isNotShipped, isShippable, isZeroQuantity, MAXIMUM_FULFILMENT_LINES, SHIP_QUANTITY, type FulfilAction, type FulfilLineValues, type FulfilResult, type PickListReread } from '@/lib/sales/results';
 import { fulfilmentCreate } from '@/lib/sales/wired';
 import { useApiCaller } from '../../../BffProvider';
 import listStyles from '../../../Lists.module.css';
-import { binOption, LineCells, nothingHere, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, unitIn } from './PickListParts';
+import { binOption, LineCells, nothingHere, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine } from './PickListParts';
 
 // The pick list for a viewer the server lets ship (sales S-1b; s1b-ux-copy.md Revision 1 — FINAL with
 // s1b-ux-copy-final-red.md's fixes; s1b-sec.md F-1…F-4; b4-architecture.md Revision 14 R14-6). The Ship action
@@ -46,7 +45,7 @@ interface Notice {
 }
 type Focus = { gen: number; to: 'banner' | 'h1' | 'status-line' } | { gen: number; to: 'field'; lineId: string; field: keyof ShipEntry };
 
-export function ShipPage({ initial, units, back }: { initial: PickList; units: ItemUnits; back: ReactNode }) {
+export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode }) {
   const caller = useApiCaller();
   const [ship] = useState<FulfilAction>(() => fulfilmentCreate(caller, initial.id));
   const [list, setList] = useState(initial);
@@ -66,7 +65,6 @@ export function ShipPage({ initial, units, back }: { initial: PickList; units: I
   const lineRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
-  const unitOf = unitIn(units);
 
   // Focus moves in the commit that renders its target; a success sentence is written after the move (s1b R1-2, M-3).
   useLayoutEffect(() => {
@@ -143,9 +141,8 @@ export function ShipPage({ initial, units, back }: { initial: PickList; units: I
     setConfirming(included.map((l) => ({ sales_order_line_id: l.sales_order_line.id, quantity: entryOf(l.sales_order_line.id).quantity.trim(), storage_location_id: entryOf(l.sales_order_line.id).location })));
   };
 
-  /** A re-read the page can show: the same order, every item in the unit map (20c's fallback: a miss is a failure). */
-  const usable = (r: PickListReread): PickList | null =>
-    r.kind === 'ok' && r.list.id === list.id && r.list.lines.every((l) => Object.hasOwn(units, l.inventory_item.id)) ? r.list : null;
+  /** A re-read the page can show: the same order (20c's fallback). A line without its unit has already failed the read. */
+  const usable = (r: PickListReread): PickList | null => (r.kind === 'ok' && r.list.id === list.id ? r.list : null);
   /** SEC F-4 (c): only line numbers on the pick list are named; otherwise the Unnamed form. */
   const named = (on: PickList, numbers: string[] | null): string[] | null =>
     numbers !== null && numbers.length > 0 && numbers.every((n) => on.lines.some((l) => String(l.sales_order_line.line_number) === n)) ? numbers : null;
@@ -365,10 +362,9 @@ export function ShipPage({ initial, units, back }: { initial: PickList; units: I
         <FulfilForm
           lines={list.lines}
           shippable={hasRow}
-          cells={(l) => <LineCells line={l} unit={unitOf(l)} />}
+          cells={(l) => <LineCells line={l} unit={l.unit_of_measure_code} />}
           restOf={(l) => nothingHere(l, false)}
-          binLabel={(l, locationId) => binOption(l, locationId, unitOf(l))}
-          unitOf={unitOf}
+          binLabel={(l, locationId) => binOption(l, locationId, l.unit_of_measure_code)}
           entries={entries}
           errors={errors}
           onType={type}
@@ -382,7 +378,7 @@ export function ShipPage({ initial, units, back }: { initial: PickList; units: I
           backRef={backRef}
         />
       ) : (
-        <ReadOnlyLines list={list} units={units} />
+        <ReadOnlyLines list={list} />
       )}
       {/* Key 16 guards itself: shown whenever a line lists a location, the stale table after a failed re-read included. */}
       <OnHandNote list={list} />

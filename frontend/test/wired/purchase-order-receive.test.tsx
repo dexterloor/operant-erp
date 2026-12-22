@@ -80,7 +80,7 @@ const record = () => screen.getByRole('button', { name: 'Record receipt' });
 const dialog = () => screen.getByRole('dialog', { name: 'Record this receipt?' });
 const posts = (calls: Recorded[]) => calls.filter((c) => c.method === 'POST');
 const bodyOf = (c: Recorded) => JSON.parse(c.body ?? 'null') as { lines: { purchase_order_line_id: string; quantity: string; storage_location_id: string }[] };
-const R1_SENTENCE = 'Order line 1 would reach 6 received of 5 ordered. Over-receipt is not accepted.';
+const R1_SENTENCE = 'Order line 1 would reach 6 received of 5 ordered. Receiving more than was ordered is not accepted.';
 // GR-2 H-1 (UX FINAL, gr-2-h1-ux.md): the interrupted sentence offers pressing again — true only with the held key.
 const INTERRUPTED = "We can't tell whether the receipt was recorded. Stay on this page and press Record receipt again: it won't be recorded twice.";
 // ux-batch-2026-11-19.md B-4 (L-7): "kept on the lines still listed" (an earlier attempt may have finished some lines).
@@ -317,7 +317,7 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
   // N-19 / M-5 (owner notice 2026-11-27): the served R1 sentence carries quantities with no unit (owner D3) and is never
   // shown; the line it names is taken by the anchored pattern. `refreshed` replaces `stalePrefill`, which claimed another
   // receipt was recorded — false when the person simply entered too much.
-  const R1_LEAK = /would reach|Over-receipt|received of \d|\d+ ordered/;
+  const R1_LEAK = /would reach|Receiving more than|received of \d|\d+ ordered/;
   const recordedBanner = () => screen.getByText('Not recorded').closest('div')!.parentElement!;
 
   it('X-15 / N-19: R1 → the order and its lines are re-read; what is still to come is updated, every typed value kept by line, overReceived(n) and refreshed shown', async () => {
@@ -351,7 +351,7 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
   });
 
   it('N-19 (b): the named form takes its line number from the served text, not from the row typed in', async () => {
-    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Over-receipt is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
+    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Receiving more than was ordered is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
     const u = userEvent.setup();
     show();
     await enter(u, 1, '1');
@@ -362,8 +362,8 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
   });
 
   it.each([
-    ['no line number in the served text', 'Over-receipt is not accepted.'],
-    ['a line number that is not a line on this order', 'Order line 9 would reach 12 received of 10 ordered. Over-receipt is not accepted.'],
+    ['no line number in the served text', 'Receiving more than was ordered is not accepted.'],
+    ['a line number that is not a line on this order', 'Order line 9 would reach 12 received of 10 ordered. Receiving more than was ordered is not accepted.'],
     ['an empty served text', ''],
   ])('N-19 (c): %s → the unnamed form', async (_name, sentence) => {
     stubFetch([refused('purchase_order_line.is_not_over_received', sentence), json(200, ORDER), json(200, page(LINES))]);
@@ -388,7 +388,7 @@ describe('refusals (plan §2.6; R1-5 GR-2)', () => {
   });
 
   it('N-19 (e): no digit in the banner other than the line number', async () => {
-    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Over-receipt is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
+    stubFetch([refused('purchase_order_line.is_not_over_received', 'Order line 3 would reach 12 received of 10 ordered. Receiving more than was ordered is not accepted.'), json(200, ORDER), json(200, page(LINES))]);
     const u = userEvent.setup();
     show();
     await enter(u, 3, '7');

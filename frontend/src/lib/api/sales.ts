@@ -67,7 +67,7 @@ export interface PickList {
   lines: PickListLine[];
 }
 
-/** The one `GetItem` field the pick screen keeps (SEC C-2a): the item's unit code. */
+/** The one `GetItem` field the pages that still look the unit up keep (invoice, sales return, credit note; SEC C-2a): the item's unit code. */
 export interface ItemUnitRead {
   id: string;
   unit_of_measure_code: string;
@@ -348,8 +348,10 @@ export const SALES_ORDER_TRANSITION_REFUSAL = {
 /**
  * The `RestoreSalesOrder` refusal rules the page names by code, never by text (`SalesOrderWriter`'s restore path), in source
  * order: the order is live (`notArchived`, after which the cut re-reads), its warehouse is deleted (`warehouseArchived`),
- * and the three collisions a restore can meet. The customer rule is `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`,
- * reused, not repeated: one code from two operations, so its sentence is chosen by operation. The served sentence is never shown.
+ * the three collisions a restore can meet, and an item on the order is deleted (`itemArchived`, BK-62; `RestoreSalesOrderLine`
+ * answers it too, where the page has its own sentence). The customer rule is `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`,
+ * reused, not repeated: one code from two operations, so its sentence is chosen by operation. The served sentence is never
+ * shown, except `itemArchived`'s on an order: only the server knows which items are deleted.
  */
 export const SALES_ORDER_RESTORE_REFUSAL = {
   notArchived: 'sales_order.is_not_archived',
@@ -357,6 +359,7 @@ export const SALES_ORDER_RESTORE_REFUSAL = {
   orderKeyHeld: 'sales_order.retry_key_is_held_by_a_live_order',
   lineKeyHeld: 'sales_order.line_retry_key_is_held_by_another_order',
   lineNumberTaken: 'sales_order.line_number_is_taken_on_this_order',
+  itemArchived: 'sales_order.item_is_live',
 } as const;
 
 // ---- Invoices F-2a: the invoices register and the read-only invoice page (f2-fe-lead-design.md D-14) ----
@@ -369,8 +372,9 @@ export interface InvoiceShipmentReference {
 
 /**
  * An invoice (`Invoice`): `GetInvoice` and the item of `ListInvoices`. Amounts are decimal strings in `currency_code`, never
- * computed on the client; `status` is served as a free string (`issued`, `overdue`, `paid`, `void` today), read only through
- * `invoiceStatusKey()`. `paid_at` and `paid_by` are null until a payment is recorded. No sales order and no issuer are served.
+ * computed on the client; `status` is a served enum (BK-55: `issued`, `paid`, `overdue`, `void`), read only through
+ * `invoiceStatusKey()`. `amount_due` is served as zero on a paid and on a void invoice (BK-56). `paid_at` and `paid_by` are
+ * null until a payment is recorded. No sales order and no issuer are served.
  */
 export interface Invoice {
   id: string;
@@ -407,8 +411,9 @@ export interface InvoiceShipmentLine {
 }
 
 /**
- * One invoice line (`InvoiceLineCollection.items[]`, ListInvoiceLines). Quantities and amounts are decimal strings; no unit is
- * served (BK-54), so a quantity is shown only beside the item's unit from `GetItem` (D-5).
+ * One invoice line (`InvoiceLineCollection.items[]`, ListInvoiceLines). Quantities and amounts are decimal strings. The line
+ * carries its item's unit (BK-54), and `isInvoiceLine` requires it (R23-1's rule). The invoice page does not use it yet: it
+ * still shows a quantity only beside the item's unit from `GetItem` (D-5).
  */
 export interface InvoiceLine {
   id: string;
@@ -419,6 +424,8 @@ export interface InvoiceLine {
   amount_billed: string;
   quantity_credited: string;
   amount_credited: string;
+  /** The item's current unit code, beside the item reference and never inside it (BK-54). */
+  unit_of_measure_code: string;
 }
 
 /** `ListInvoiceLines`' answer: every line of one invoice (bounded: the cursors are always null). */
@@ -536,7 +543,7 @@ export interface CreditNoteLine {
 
 /**
  * A credit note (`CreditNote`): `GetCreditNote` and the item of `ListCreditNotes`, both gated on `invoice.view`. `reason` is a
- * free served string, read only through `creditReasonKey()`. `sales_return` is null for a credit made without a return.
+ * served enum (BK-59), read only through `creditReasonKey()`. `sales_return` is null for a credit made without a return.
  */
 export interface CreditNote {
   id: string;
@@ -635,7 +642,7 @@ export interface SalesReturnLine {
 }
 
 /**
- * A sales return (`SalesReturn`): `GetSalesReturn` and the item of `ListSalesReturns`. `reason` is a free served string, read
+ * A sales return (`SalesReturn`): `GetSalesReturn` and the item of `ListSalesReturns`. `reason` is a served enum (BK-59), read
  * only through `returnReasonKey()`. `invoice` is the stamp (null until invoiced); `credit_target` is non-null exactly when the
  * return is creditable now. `credit_blocked_by_payment` and `adjustment_decision_owed` are served to `invoice.view` holders
  * only, so they are optional; the credit state is read only through `returnCreditKey()`.

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CREDIT_NOTE_REASON, creditReasonLabel } from '@/copy/sales';
 import type { Read, ReadRequest } from '@/lib/bff/reads';
-import { gateCode } from '@/lib/bff/surface';
+import { gateCode, wireEnum } from '@/lib/bff/surface';
 import { CREDIT_NOTE_GATES, CREDIT_NOTES_LIST_GATE, CREDIT_REASONS, creditReasonKey, loadCreditNote, loadCreditNotes, loadInvoiceCreditNotes } from '@/lib/sales/creditNotes';
 import { loadReturnCreditNotes } from '@/lib/sales/returns';
 
@@ -57,6 +57,9 @@ describe('test 31a — the reason list equals the union of the two credit input 
   it('CREDIT_REASONS is IssueCreditNoteInput.reason then IssueAdjustmentCreditNoteInput.reason, in order (plant: drop short_shipped → red)', () => {
     const served = [...spec.components.schemas['CreditNote.IssueCreditNoteInput']!.properties.reason!.enum!, ...spec.components.schemas['CreditNote.IssueAdjustmentCreditNoteInput']!.properties.reason!.enum!];
     expect([...CREDIT_REASONS]).toEqual(served);
+  });
+  it('BK-59: the credit note itself serves exactly these reasons, in this order (plant: drop short_shipped → red)', () => {
+    expect([...CREDIT_REASONS]).toEqual(wireEnum('CreditNote', 'reason'));
   });
   it('each reason has UX’s label (key 90); any other served string is unknown and renders as served (plant: map unknown to goods_returned → red)', () => {
     for (const r of CREDIT_REASONS) expect(creditReasonKey(r)).toBe(r);

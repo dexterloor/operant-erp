@@ -73,9 +73,8 @@ const line = (id: string, n: number, over: Partial<SalesOrderLine> = {}): SalesO
 });
 const LINE1 = line(L1, 1);
 const DEL1 = line(D1, 2, { archived_at: '2026-03-01T10:00:00Z' });
-const UNITS = { [ITEM_A]: 'EA' };
-const OK: OrderLinesLoad = { kind: 'ok', lines: [LINE1], units: UNITS };
-const OK_DELETED: OrderLinesLoad = { kind: 'ok', lines: [DEL1], units: UNITS };
+const OK: OrderLinesLoad = { kind: 'ok', lines: [LINE1] };
+const OK_DELETED: OrderLinesLoad = { kind: 'ok', lines: [DEL1] };
 const linesReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 /** A live draft's re-read for the full seat: the order, its lines (unit known), its deleted lines. */
 const liveAgain = (o: SalesOrder = LIVE): Reply[] => [json(200, o), linesReply([LINE1]), linesReply([DEL1])];
@@ -299,7 +298,7 @@ describe('S-6b — Delete order: a 204 (T-B4, T-B7, T-B8, T-B9, T-B26)', () => {
     const u = userEvent.setup();
     for (const [over, body] of [
       [{}, BODY_LINES],
-      [{ lines: { kind: 'ok', lines: [], units: {} } as OrderLinesLoad, deletedLines: null }, BODY_EMPTY],
+      [{ lines: { kind: 'ok', lines: [] } as OrderLinesLoad, deletedLines: null }, BODY_EMPTY],
       [{ lines: { kind: 'server-error' } as OrderLinesLoad, deletedLines: null }, BODY_UNKNOWN],
       [LINELESS, BODY_UNKNOWN],
     ] as const) {

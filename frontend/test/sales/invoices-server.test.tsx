@@ -84,6 +84,7 @@ const line = (id: string, item: string, n: number) => ({
   amount_billed: '20.0000',
   quantity_credited: '0.000000',
   amount_credited: '0.0000',
+  unit_of_measure_code: item === ITEM_B ? 'KG' : 'EA',
 });
 const LINES = [line('a1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1), line('a1b2c3d4-0000-4000-8000-000000000002', ITEM_A, 2), line('a1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)];
 const item = (id: string) => ({ id, sku: 'SKU', name: 'Thing', unit_of_measure_code: id === ITEM_B ? 'KG' : 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null });

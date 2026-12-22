@@ -19,7 +19,7 @@ const BOXES: readonly LineBox[] = ['quantity', 'unit_price'];
 export interface EditSalesLineRowProps {
   /** The line as the committed lines reading serves it (a live line of a live draft). */
   line: SalesOrderLine;
-  /** The line item's unit code (the page's unit join): the Quantity suffix and Unit price's `per {code}`. */
+  /** The line's own unit code, as served: the Quantity suffix and Unit price's `per {code}`. */
   unit: string;
   /** The stamp of the committed lines reading (0 for the section's own Retry): the row's own Save answer stands over `line` only while it is newer. The 0 never hides a newer body: own-Retry rows always mount fresh, so they hold no earlier answer (unreachable, the purchasing shape). */
   linesAsOf: number;

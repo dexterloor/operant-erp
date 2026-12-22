@@ -45,7 +45,9 @@ const isShipmentLine = (x: unknown): x is FulfilmentLine =>
   typeof x.quantity === 'string' &&
   isObject(x.storage_location) &&
   typeof x.storage_location.id === 'string' &&
-  typeof x.storage_location.code === 'string';
+  typeof x.storage_location.code === 'string' &&
+  // The line's own unit: a line without it fails the read, so no quantity renders without its unit (R14-1, SEC C-2b).
+  typeof x.unit_of_measure_code === 'string';
 
 export const isFulfilment = (x: unknown): x is Fulfilment =>
   isObject(x) &&

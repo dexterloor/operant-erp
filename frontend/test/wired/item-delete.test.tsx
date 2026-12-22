@@ -47,9 +47,9 @@ const unit = () => screen.queryByRole('combobox', { name: 'Unit of measure' });
 const ddAfter = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
 /** A distinctive fixture for `ItemWriter::UNIT_IN_USE` (I-4). */
 const IN_USE = 'Fixture: this unit is in use, so it was refused.';
-/** stock-st3-sec-po.md P-3 version A (G-51's closing work, owner ruling 2026-12-14). */
+/** stock-st3-sec-po.md P-3 version A, with orders no longer named as a source of stock (BK-62). */
 const BODY =
-  "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it, and can still be received and shipped. Any stock of it that arrives after this can't be counted or moved between locations until it's restored.";
+  "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it. Any of it that customers return after this can't be counted or moved between locations until it's restored.";
 /** stock-st3-red.md L-10 (version A's warning). */
 const HOLDS = "This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.";
 /** `ItemWriter::HOLDS_STOCK` (backend), the server's refusal since G-51's closing work. */

@@ -32,7 +32,6 @@ export interface FulfilFormProps {
   restOf: (line: PickListLine) => ReactNode;
   /** A location's option text (S-1a key 15: `{code}: {on hand} {unit} on hand`). */
   binLabel: (line: PickListLine, locationId: string) => string;
-  unitOf: (line: PickListLine) => string;
   entries: ReadonlyMap<string, ShipEntry>;
   errors: ReadonlyMap<string, ShipRowErrors>;
   onType: (lineId: string, field: keyof ShipEntry, value: string) => void;
@@ -54,12 +53,12 @@ export const shipFieldId = (lineId: string, field: keyof ShipEntry) => `ship-${l
  * The Ship form (sales S-1b; b4-architecture.md Revision 14 R14-6, the receive form's twin; s1b-ux-copy.md Revision 1 —
  * FINAL §R1-1, §R1-4 keys 21b, 23, §R1-5). Props only (A-6): the page holds the entries, runs the checks and the
  * `CreateFulfilment` call (through `lib/sales/wired.ts`, under its held key) and maps every answer; this renders the
- * table with a **Shipping now** box (the line item's unit as its suffix, read `unitSuffixSpoken`) and a **Pick from**
+ * table with a **Shipping now** box (the line's unit as its suffix, read `unitSuffixSpoken`) and a **Pick from**
  * select over the line's candidate locations (no preselection, R8-5) per shippable line, the notes, Ship and its confirm
  * dialog (initial focus on Go back, which sends nothing). Every box starts empty (sales-plan R1-3 D-3). No money, no
  * figure of what is free to promise (R14-4).
  */
-export function FulfilForm({ lines, shippable, cells, restOf, binLabel, unitOf, entries, errors, onType, onSubmit, confirming, warehouse, busy, onConfirm, onDismiss, submitRef, backRef }: FulfilFormProps) {
+export function FulfilForm({ lines, shippable, cells, restOf, binLabel, entries, errors, onType, onSubmit, confirming, warehouse, busy, onConfirm, onDismiss, submitRef, backRef }: FulfilFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -95,7 +94,7 @@ export function FulfilForm({ lines, shippable, cells, restOf, binLabel, unitOf, 
               const n = l.sales_order_line.line_number;
               const entry = entries.get(id) ?? { quantity: '', location: '' };
               const err = errors.get(id) ?? {};
-              const code = unitOf(l);
+              const code = l.unit_of_measure_code;
               return (
                 <tr key={id}>
                   {cells(l)}

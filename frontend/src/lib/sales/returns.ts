@@ -19,8 +19,9 @@ export const RETURN_GATES = ['GetSalesReturn'] as const;
 
 /**
  * The Record a return page's gate set (D-8, F-3b), checked in its page file in this order before `isRecordId` and before any
- * read: the write, the shipment it returns from, and each line item's unit (every quantity shows its unit). The shipment
- * page's *Record return* link is `RECORD_RETURN_GATES.every(viewerMay)`, decided on the server.
+ * read: the write, the shipment it returns from, and the item read. The item permission is still required here. The unit now
+ * comes with the line; whether to drop it is a separate decision (SEC + FE-LEAD). The shipment page's *Record return* link
+ * is `RECORD_RETURN_GATES.every(viewerMay)`, decided on the server.
  */
 export const RECORD_RETURN_GATES = ['CreateSalesReturn', 'GetFulfilment', 'GetItem'] as const;
 

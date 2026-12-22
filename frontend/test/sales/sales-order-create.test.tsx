@@ -81,7 +81,13 @@ const optionTexts = (el: HTMLElement) => within(el).getAllByRole('option').map((
 const INTERRUPTED = "We can't tell whether the sales order was created. Check the Draft list before you try again.";
 const GENERIC = "This change wasn't made. Reload the page to see where things stand, then try again.";
 const invalid = (...errors: { pointer: string; code: string; message: string }[]) => problem(422, 'validation-failed', { errors });
-const gone = (pointer: string) => ({ pointer, code: 'unknown_reference', message: 'One of the ids sent names no row in this workspace.' });
+/** The served sentences for an id that can't be used (`SalesOrderWriter`): `CUSTOMER_UNKNOWN`, `WAREHOUSE_UNKNOWN`, `ADDRESS_UNKNOWN`. */
+const SERVED_GONE = {
+  '/customer_id': "This customer is archived or isn't in this workspace, so it can't be chosen.",
+  '/warehouse_id': "This warehouse is archived or isn't in this workspace, so it can't be chosen.",
+  '/ship_to_address_id': "This address isn't one of this customer's shipping addresses, so the order can't use it.",
+} as const;
+const gone = (pointer: keyof typeof SERVED_GONE) => ({ pointer, code: 'unknown_reference', message: SERVED_GONE[pointer] });
 
 const show = (warehouses: SalesWarehouseChoicesLoad = WAREHOUSES, canAddAddress = false) => renderWired(<NewSalesOrderPage warehouses={warehouses} canAddAddress={canAddAddress} />);
 
@@ -519,7 +525,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(changeButton()).toHaveAccessibleDescription(expect.stringContaining("The customer you chose has since been deleted, so a new order can't use it. Press Change to choose another."));
     expect(screen.getByText('NW — Northwind')).toBeInTheDocument();
     expect(shipTo()).toHaveValue(SHIP1_ID);
-    expect(screen.queryByText('One of the ids sent names no row in this workspace.')).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/customer_id']);
     expect(screen.queryByText('Not created')).toBeNull();
     await u.click(changeButton());
     expect(screen.queryByText(/has since been deleted/)).toBeNull();
@@ -527,7 +533,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
 
   // Plan S-3 test 7 (key 52, F-2): mut: render the served text → red; mut: skip the re-read → red.
   it('test 7 — a 422 at /ship_to_address_id: "The address you chose is no longer…" beside Ship to (never the served text), and the addresses are read again once; the gone one leaves, the choice clears, focus on Ship to', async () => {
-    const calls = stubFetch([CUSTOMERS(), ADDRESSES(), invalid({ pointer: '/ship_to_address_id', code: 'unknown_reference', message: 'No shipping address of this customer has this id.' }), ADDRESSES([SHIP2])]);
+    const calls = stubFetch([CUSTOMERS(), ADDRESSES(), invalid(gone('/ship_to_address_id')), ADDRESSES([SHIP2])]);
     const u = userEvent.setup();
     show();
     await fill(u);
@@ -536,7 +542,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(shipTo()).toHaveValue('');
     expect(shipTo()).toHaveFocus();
     expect(shipTo()).toHaveAccessibleDescription(expect.stringContaining("The address you chose is no longer one of this customer's shipping addresses, so a new order can't use it."));
-    expect(screen.queryByText('No shipping address of this customer has this id.')).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/ship_to_address_id']);
     expect(addressReads(calls)).toHaveLength(2);
     expect(screen.queryByText('Not created')).toBeNull();
   });
@@ -590,7 +596,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(screen.getByText('Check the marked fields below too.')).toBeInTheDocument();
     expect(warehouse()).toHaveAccessibleDescription(expect.stringContaining("The warehouse you chose has since been deleted, so a new order can't use it."));
     expect(screen.queryByText('This is not a currency code.')).toBeNull();
-    expect(screen.queryByText('One of the ids sent names no row in this workspace.')).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/warehouse_id']);
     await waitFor(() => expect(gets(calls).filter((c) => /\/bff\/api\/warehouses/.test(c.url))).toHaveLength(1));
   });
 

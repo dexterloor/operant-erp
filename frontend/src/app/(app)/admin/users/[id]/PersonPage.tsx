@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { NoPasswordNotice } from '@/components/people/NoPasswordNotice';
 import { PersonLifecycleActions } from '@/components/people/PersonLifecycleActions';
@@ -49,6 +50,8 @@ export interface PersonPageProps {
   /** GetCurrentUser's id. */
   viewerId: string;
   gates: PersonPageGates;
+  /** ListAuditLogEntries' codes: the link to this person's events. Not in `gates`, which also decide what the page reads. */
+  showAuditLog: boolean;
   /** The workspace name as the viewer typed it at sign-in (`session.workspaceTyped`), for the no-password notice (D-9). */
   workspaceSignInName: string;
   /** `signInAddress()`, read on the server; null when the public origin is not configured (the notice then says so). */
@@ -129,7 +132,7 @@ function wroteSomething(c: RereadContext): boolean {
  * before — *Given*, a refusal, a ticked box — cannot come back when they are switched on. The archived refusal stays in the
  * open dialog: the page turns to the deleted person behind it.
  */
-export function PersonPage({ initial, viewerId, gates, workspaceSignInName, signInAddress }: PersonPageProps) {
+export function PersonPage({ initial, viewerId, gates, showAuditLog, workspaceSignInName, signInAddress }: PersonPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -462,6 +465,11 @@ export function PersonPage({ initial, viewerId, gates, workspaceSignInName, sign
             proposal buttons (L-5). */}
         <p id={emailId} className={styles.subtitle}>{person.email}</p>
       </header>
+      {showAuditLog ? (
+        <p>
+          <Link href={`/admin/audit-log?actor_user_id=${id}`}>{PERSON_PAGE.auditLog(person.display_name)}</Link>
+        </p>
+      ) : null}
       {/* Under the email line, above the name form (D-8). It follows the committed `person`: a re-read, delete, restore or
           rename shows or hides it with no other wiring. */}
       {noPassword ? <NoPasswordNotice name={person.display_name} email={person.email} workspace={workspaceSignInName} address={signInAddress} switchedOff={!person.is_active} /> : null}

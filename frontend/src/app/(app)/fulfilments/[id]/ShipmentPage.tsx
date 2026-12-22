@@ -14,7 +14,6 @@ import { ISSUE_INVOICE, RECORD_RETURN, SHIPMENT_PAGE } from '@/copy/sales';
 import type { Fulfilment } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { liveInvoiceOf, type IssueInvoiceDialogResult, type ShipmentInvoicesLoad } from '@/lib/sales/invoices';
-import type { ItemUnits } from '@/lib/sales/load';
 import type { ShipmentReturnsLoad } from '@/lib/sales/returns';
 import { invoiceIssue } from '@/lib/sales/wired';
 import { leaveArrivalMessage, useArrivalMessage } from '../../arrivalMessage';
@@ -28,8 +27,6 @@ import { ReturnsSection } from './ReturnsSection';
 export interface ShipmentPageProps {
   /** GetFulfilment on first render. */
   fulfilment: Fulfilment;
-  /** Item id → unit code (GetItem once per distinct item, on the server), and nothing else of the item (SEC C-2a). */
-  units: ItemUnits;
   /** Passes ORDER_GATES (computed on the server): the order number is a link only then. */
   canOpenOrder: boolean;
   /** Cannot open the order but passes FULFIL_GATES (computed on the server, D-5′): the Pick list link shows only then. */
@@ -60,10 +57,10 @@ type Closing = { readonly kind: 'issued'; readonly id: string; readonly invoiceN
  * the order but can open its pick list (a warehouse operator), the Pick list link: a plain primary click leaves this
  * shipment as the pick page's back-link origin (R14-3 "Leaving", R15-5), so the pick page offers Back to the shipment. The
  * lines, in served order: Order line · Item (`{sku} — {name}`, a link: the page gate already needs the item read) ·
- * Quantity (the served decimal and the item's unit, spoken; R15-4) · Picked from (the location's code, never a link: the
+ * Quantity (the served decimal and the line's unit, spoken; R15-4) · Picked from (the location's code, never a link: the
  * shipment serves no warehouse id). No money is served to or shown on this page (R15-3, R16-4).
  */
-export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false, canRecordReturn = false }: ShipmentPageProps) {
+export function ShipmentPage({ fulfilment, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false, canRecordReturn = false }: ShipmentPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
@@ -227,7 +224,7 @@ export function ShipmentPage({ fulfilment, units, canOpenOrder, showPickListLink
                   <Link href={`/items/${l.inventory_item.id}`}>{SHIPMENT_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name)}</Link>
                 </td>
                 <td>
-                  <SpokenQuantity served={l.quantity} unit={units[l.inventory_item.id] ?? ''} />
+                  <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
                 </td>
                 <td>{l.storage_location.code}</td>
               </tr>

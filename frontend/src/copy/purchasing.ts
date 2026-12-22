@@ -209,8 +209,8 @@ export const PURCHASE_ORDER_PAGE = {
   interrupted: (number: string) => `We can't tell whether your changes to ${number} were saved. Reload the page to check.`,
   /**
    * `noLongerDraft(number, status)` (UX D-2 / R1-B): an edit refused because the order is no longer a draft, said from
-   * the re-read (`{status words}` = the B-0 spoken words) — never the server's P9 sentence (false for a draft cancelled
-   * elsewhere; developer words).
+   * the re-read (`{status words}` = the B-0 spoken words) — never the server's P9 sentence, which
+   * doesn't say what the order is now.
    */
   noLongerDraft: (number: string, status: string) => `${number} is no longer a draft: it's ${statusSpoken(status)}, so it can't be changed.`,
   /** `changedSinceLoaded(number)` (UX D-2 / R1-B): the same refusal when the re-read failed. */
@@ -363,7 +363,7 @@ export const ORDER_LINES = {
  * UX R1-B `ADD_LINE` (PO-5; R1a-1 row 5; IA §4.1: an inline empty row at the bottom of the lines table; heading `NOT_ADDED`).
  * The row's names carry *new line* (M-9; UX marks them I, FE-LEAD's tests make them unique). `archivedNote` is not here: it
  * ships only once BK-38 lets the list omit archived items (until then an archived item's entry is offered and refused after
- * the press with `itemUnavailable`, notice N-15).
+ * the press with the server's sentence beside Item, notice N-15).
  */
 export const ADD_LINE = {
   /** `rowName` (the row's name) · `itemName` · `quantityName` · `unitCostName` (accessible names). */
@@ -401,11 +401,6 @@ export const ADD_LINE = {
   after: (n: number, sku: string) => `Line ${n} added: ${sku}.`,
   afterListStale: (n: number, sku: string) => `Line ${n} added: ${sku}. We couldn't load the lines again, so they may be out of date.`,
   interrupted: (sku: string) => `We can't tell whether ${sku} was added. Check this order's lines before you try again.`,
-  /**
-   * `itemUnavailable` (final RED H-2; UX R1a-2 BE-P6, verbatim): beside Item for a 422 `unknown_reference` at
-   * `/inventory_item_id`, never the server's developer words. Deleted in the commit that merges BK-34 (BE-P6) back.
-   */
-  itemUnavailable: "This item is archived or isn't in this workspace, so it can't go on a purchase order.",
 } as const;
 
 /**
@@ -672,7 +667,7 @@ export const GOODS_RECEIPT_PAGE = {
  * location per order line in this build (S-8); no received-date field (S-9); no cost or total on the page (D-6). Every
  * Receiving-now box starts EMPTY beside *Still to come* (PO D-12), so `prefillNote` is final RED M-8 (a)'s text, not R1-B's.
  * `onHandTooLarge(n)` is final RED M-1's client sentence for R3 (`stock_level.on_hand_fits`; UX BE-P12's text), shown instead
- * of the served one; its last sentence names the count `/stock` now takes (Stock ST-3a-2); deleted when BK-34 lands. `action` is the order page's
+ * of the served one; its last sentence names the count `/stock` now takes (Stock ST-3a-2). `action` is the order page's
  * Receive action (R1a-1 row 11 "Actions this commit adds").
  */
 export const RECEIVE = {

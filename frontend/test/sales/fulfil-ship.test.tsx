@@ -6,6 +6,7 @@ import { FulfilPage } from '@/app/(app)/sales-orders/[id]/fulfil/FulfilPage';
 import { COULD_NOT_REACH, NOT_SHIPPED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { FULFIL, SALES_STATUS } from '@/copy/sales';
 import { PAGE_STATES } from '@/copy/shell';
+import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { MAXIMUM_FULFILMENT_LINES } from '@/lib/sales/results';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
@@ -49,7 +50,6 @@ const list = (over: Partial<PickList> = {}): PickList => ({
   lines: [L1, L2],
   ...over,
 });
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const NO_BACK = { canOrder: false, canQueue: false, canFulfilments: false, canShipment: false };
 const FULFILMENT = {
   id: '71b2c3d4-0000-4000-8000-0000000000e1',
@@ -67,7 +67,7 @@ afterEach(() => {
   takeArrivalTarget(HREF);
 });
 
-const show = (over: { list?: PickList; canShip?: boolean } = {}) => renderWired(<FulfilPage list={over.list ?? list()} units={UNITS} canShip={over.canShip ?? true} {...NO_BACK} />);
+const show = (over: { list?: PickList; canShip?: boolean } = {}) => renderWired(<FulfilPage list={over.list ?? list()} canShip={over.canShip ?? true} {...NO_BACK} />);
 const qty = (n: number) => screen.getByRole('textbox', { name: `Shipping now, line ${n}` });
 const loc = (n: number) => screen.getByRole('combobox', { name: `Pick from, line ${n}` });
 const shipButton = () => screen.getByRole('button', { name: 'Ship' });
@@ -111,6 +111,23 @@ describe('S-1b — when the form exists (R1-1; SEC F-2 (a); plan tests 10, 11)',
     expect(shipButton()).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(FULFIL.cannotShipBefore);
     expect(document.body.textContent).not.toMatch(/\bavailable\b|in stock/i);
+  });
+
+  // The server cannot send this. It exists only to tell "read from the line" from "looked up by item". Plant: look the
+  // unit up by item id → red.
+  it('two lines naming the same item with different codes: each cell, box suffix and location option shows its own line’s code', () => {
+    show({ list: list({ lines: [line(1, ITEM_A, { unit_of_measure_code: 'EA' }), line(2, ITEM_A, { unit_of_measure_code: 'BOX' })] }) });
+    for (const [n, code, spoken] of [[1, 'EA', 'each'], [2, 'BOX', 'boxes']] as const) {
+      const cells = [...document.querySelectorAll('tbody tr')[n - 1]!.querySelectorAll('td')];
+      for (const c of cells.slice(2, 5)) {
+        expect(c.querySelector('[aria-hidden="true"]')!.textContent).toBe(code);
+        expect(c.querySelector('.visually-hidden')!.textContent).toBe(unitSpoken(code));
+      }
+      expect(unitSpoken(code)).toBe(spoken);
+      expect(qty(n).parentElement!.querySelector('[aria-hidden="true"]')?.textContent).toBe(code);
+      expect(qty(n)).toHaveAccessibleDescription(unitSuffixSpoken(code));
+      expect(within(loc(n)).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a location', `A-0${n}: 7.25 ${code} on hand`, `B-0${n}: 12 ${code} on hand`]);
+    }
   });
 
   it('a viewer the server does not let ship: no input, no Ship; the cannot-ship note naming the permission, only while shippable', () => {
@@ -264,7 +281,9 @@ describe('S-1b — after a 201: B1N-12 (key 24), the box reset (H-2), the failed
     expect(posts(recorded)).toHaveLength(1);
   });
 
-  for (const [name, reply] of [['500', json(500, {})], ['403', problem(403, 'permission-denied')], ['an item missing from the unit map', json(200, shipped('partially_fulfilled', [line(1, '6b2c3d4e-0000-4000-8000-0000000000ff')]))]] as const) {
+  // A line as a broken contract would send it: everything but its unit. Plant (lib/sales/load.ts): drop the unit check → red.
+  const withoutUnit = { ...line(1, ITEM_A), unit_of_measure_code: undefined };
+  for (const [name, reply] of [['500', json(500, {})], ['403', problem(403, 'permission-denied')], ['a line without its unit', json(200, { ...shipped('partially_fulfilled'), lines: [withoutUnit] })]] as const) {
     it(`M-1: the re-read fails (${name}) → after + afterStatusUnknown; Status "Couldn't be loaded", no old status; the form hidden; focus on the h1`, async () => {
       await shipOne([json(201, FULFILMENT), reply]);
       await waitFor(() => expect(status().textContent).toBe(`${FULFIL.after('FUL-000007', 1, 'Main')} ${FULFIL.afterStatusUnknown}`));
@@ -338,8 +357,9 @@ describe('S-1b — F1/F2 in the client’s words (key 31; SEC F-4), and the re-r
   });
 });
 
-/** The server's own sentences for F3 and F4, as main words them; the page never shows them. */
+/** The server's own sentences for F3, F4 and a cancelled order; the page never shows them. */
 const SERVED_WAREHOUSE_ARCHIVED = "This order's warehouse is archived, so nothing can be shipped until it's restored.";
+const SERVED_CANCELLED = "This sales order has been cancelled, so nothing can be shipped against it.";
 const SERVED_NOT_PICKABLE = "Stock can't be picked from this location: it's archived, or it's a quarantine location.";
 
 describe('S-1b — F3, F4, the stale status, and the rest (keys 28–30; §R1-6)', () => {
@@ -370,10 +390,10 @@ describe('S-1b — F3, F4, the stale status, and the rest (keys 28–30; §R1-6)
   });
 
   it('the illegal-transition refusal → orderChanged from the re-read; a failed re-read → nothingShipped + reloadFailed', async () => {
-    const first = await shipOne([refused('sales_order.status_transition_is_legal', 'This sales_order is "cancelled", and that change is legal only from …'), json(200, list({ status: 'cancelled' }))]);
+    const first = await shipOne([refused('sales_order.status_transition_is_legal', SERVED_CANCELLED), json(200, list({ status: 'cancelled' }))]);
     await screen.findByText(NOT_SHIPPED);
     expect(banner().textContent).toContain(FULFIL.orderChanged('SO-000123', 'cancelled'));
-    expect(document.body.textContent).not.toContain('sales_order');
+    expect(document.body.textContent).not.toContain(SERVED_CANCELLED);
     first.unmount();
     vi.unstubAllGlobals();
     await shipOne([refused('sales_order.status_transition_is_legal', 'x'), json(500, {})]);

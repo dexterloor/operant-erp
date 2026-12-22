@@ -28,7 +28,7 @@ const GATES = { delete: true, assign: false, view: false, confirm: false, edit: 
 
 function show({ person, viewerId = VIEWER_ID, address = ADDRESS, edit = false }: { person: User; viewerId?: string; address?: string | null; edit?: boolean }) {
   return renderWired(
-    <PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...GATES, edit }} workspaceSignInName={WORKSPACE} signInAddress={address} />,
+    <PersonPage initial={{ person, access: null, catalogue: null }} viewerId={viewerId} gates={{ ...GATES, edit }} showAuditLog={false} workspaceSignInName={WORKSPACE} signInAddress={address} />,
   );
 }
 

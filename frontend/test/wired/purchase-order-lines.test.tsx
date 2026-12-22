@@ -77,11 +77,11 @@ const linesHeading = () => screen.getByRole('heading', { level: 2, name: 'Lines'
 const bodyRows = () => [...document.querySelectorAll('tbody tr')].filter((r) => r.getAttribute('aria-label') === null);
 const lineNumbers = () => bodyRows().map((r) => r.querySelector('td')?.textContent);
 
-const ITEM_UNAVAILABLE = "This item is archived or isn't in this workspace, so it can't go on a purchase order.";
-const SERVER_L2 = 'No live inventory item in this workspace has this id.';
-const L1 = "This order's supplier has no catalogue entry for that item, so the line has no lead time to record.";
+/** The served sentences (`PurchaseOrderWriter`): L2 (`ITEM_UNKNOWN`), L1 (`SUPPLIER_DOES_NOT_LIST_THE_ITEM`), P9 (`NOT_A_DRAFT`). */
+const L2 = "This item is archived or isn't in this workspace, so it can't go on a purchase order.";
+const L1 = "This order's supplier doesn't list that item in its catalogue, so it can't go on this order. It can be added once the item is in the supplier's catalogue.";
 const P8 = "This purchase order is archived, so it can't be changed.";
-const P9 = 'This purchase order has been placed, so it is read-only except for its transitions.';
+const P9 = "This purchase order is no longer a draft, so it can't be changed.";
 const W23 = 'This line is already archived.';
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 const NOT_LISTED_RULE = 'purchase_order_line.supplier_lists_the_item';
@@ -221,14 +221,13 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
     await waitFor(() => expect(screen.getByText("We couldn't load this purchase order again, so what's shown may be out of date.")).toBeInTheDocument());
   });
 
-  it('H-2: a 422 "unknown_reference" on /inventory_item_id shows the client sentence beside Item (never the server’s words), keeps the row, and re-reads the catalogue', async () => {
-    const calls = stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: SERVER_L2 }] }), json(200, { items: [E7, E8, E9], next_cursor: null })]);
+  it('H-2: a 422 "unknown_reference" on /inventory_item_id shows the server’s sentence beside Item, focused, keeps the row, and re-reads the catalogue', async () => {
+    const calls = stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }), json(200, { items: [E7, E8, E9], next_cursor: null })]);
     const u = userEvent.setup();
     show();
     await chooseAndType(u, E7, '1');
     await u.click(addLine());
-    await waitFor(() => expect(item()).toHaveAccessibleDescription(ITEM_UNAVAILABLE));
-    expect(document.body.textContent).not.toContain(SERVER_L2);
+    await waitFor(() => expect(item()).toHaveAccessibleDescription(L2));
     expect(item()).toHaveFocus();
     expect(item()).toHaveValue(E7.inventory_item.id);
     expect(quantity()).toHaveValue('1');
@@ -236,7 +235,7 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
   });
 
   it('another 422 field sentence (the quantity) is the server’s, beside its field, focused; nothing is re-read', async () => {
-    const SHAPE = 'This field must be a positive decimal string with at most 13 integer digits and 6 fractional digits.';
+    const SHAPE = 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.';
     const calls = stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/quantity', code: 'not_a_positive_decimal', message: SHAPE }] })]);
     const u = userEvent.setup();
     show();

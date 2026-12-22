@@ -355,14 +355,14 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // compared in lib/sales/wired.ts `salesOrderCancel` only (with SALES_ORDER_REFUSAL.archived and P1).
   // Sales S-5a (A-11, T-29a): Confirm's two preconditions, `SALES_ORDER_TRANSITION_REFUSAL.noLiveLine` and `.customerArchived`,
   // in source order; compared in lib/sales/wired.ts `salesOrderConfirm` only (with the status guard, the archived rule and P1); S-6a: also by the order page's Restore wrapper.
-  // Sales S-6a (s6-fe-lead-design.md R1-3, T-A20): Restore order's five rules, `SALES_ORDER_RESTORE_REFUSAL`, in source order;
-  // `notArchived` compared in lib/sales/wired.ts `salesOrderRestore`, the other four, with `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`, by the order page (by code, never text).
+  // Sales S-6a (s6-fe-lead-design.md R1-3, T-A20): Restore order's six rules, `SALES_ORDER_RESTORE_REFUSAL`, in source order;
+  // `notArchived` compared in lib/sales/wired.ts `salesOrderRestore`; `itemArchived` (BK-62) there and in `salesOrderLineRestore`; the other four, with `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`, by the order page (by code, never text).
   // Invoices F-2c (D-8 as replaced by Revision 1 R-3): Record and Reverse payment's six rules, `INVOICE_PAYMENT_REFUSAL`, in source order.
   // Invoices F-2b (f2-fe-lead-design.md D-6, Revision 1 H-3): Issue invoice's seven 409 rules, `INVOICE_ISSUE_REFUSAL`, in source
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3): Void invoice's three 409 rules, `INVOICE_VOID_REFUSAL` (the status guard,
   // V2-R-17, B′), in source order; compared in lib/sales/wired.ts `invoiceVoid` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'sales_order.item_is_live', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -459,8 +459,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Overview O-1 added: lib/api/overview.ts and lib/overview/load.ts.
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
-  // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts.
-  'src/lib': 111,
+  // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
+  'src/lib': 112,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -558,8 +558,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/overview': 1,
   // Workspace settings: load.ts, then results.ts and wired.ts (the page).
   'src/lib/settings': 3,
-  // Audit log: load.ts and subject.ts.
-  'src/lib/audit': 2,
+  // Audit log: load.ts and subject.ts, then filter.ts.
+  'src/lib/audit': 3,
   // Sales S-1b (R14-6) added: FulfilForm.tsx (the Ship form; Sales.module.css is not counted).
   // Sales S-3 added: NewSalesOrderForm.tsx (New sales order's form).
   // Sales S-4a added: OrderHeaderForm.tsx (the draft order's header editor).
@@ -693,7 +693,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
   // (Settings.module.css is not counted).
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
-  'src/app': 179, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
+  'src/app': 180, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2036,6 +2037,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
     expect(formMethodViolations(files)).toEqual([]);
     const withForm = files.filter((sf) => /<form\b/.test(sf.source)).map((sf) => sf.file);
     expect(withForm).toEqual([
+      // Audit log's filters (G-F2 row): the kind of event is a <form> (Enter shows it); it posts to its own page.
+      'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       // Workspace settings (G-F2 row): the display-name form posts to its own page.
       'src/app/(app)/admin/settings/WorkspaceNameForm.tsx',
       // Stock ST-3a-2 (G-F2 row): Count's dialog is a <form>; it posts to its own page.
@@ -7945,8 +7948,10 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
       'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
+      'src/app/(app)/admin/audit-log/AuditLogView.tsx',
       'src/app/(app)/admin/audit-log/page.tsx',
       'src/lib/api/audit.ts',
+      'src/lib/audit/filter.ts',
       'src/lib/audit/load.ts',
       'src/lib/audit/subject.ts',
     ]);

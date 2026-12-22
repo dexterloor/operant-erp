@@ -65,13 +65,12 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   archived_at: null,
   ...over,
 });
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const OPEN_LINES = [line(1), line(2)];
 /** The served lines of a cancelled order with nothing shipped: still to ship 0 as served (V2-C-14(b)). */
 const CANCELLED_LINES = [line(1, { quantity_outstanding: '0.000000' }), line(2, { quantity_outstanding: '0.000000' })];
 /** A cancelled order on which line 1 had 2 shipped. */
 const CANCELLED_SHIPPED = [line(1, { quantity_fulfilled: '2.000000', quantity_outstanding: '0.000000' }), line(2, { quantity_outstanding: '0.000000' })];
-const OK: OrderLinesLoad = { kind: 'ok', lines: OPEN_LINES, units: UNITS };
+const OK: OrderLinesLoad = { kind: 'ok', lines: OPEN_LINES };
 const linesReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const lost: Reply = () => {
   throw new TypeError('Failed to fetch');
@@ -82,8 +81,9 @@ const CANCEL_URL = `${ORDER_URL}/cancellation`;
 const LINES_URL = `${ORDER_URL}/lines`;
 const STATUS_RULE = 'sales_order.status_transition_is_legal';
 const ARCHIVED_RULE = 'sales_order.is_archived';
-/** The served status-guard sentence (developer words, `IllegalTransition.php`): never shown (B-8). */
-const STATUS_DECOY = 'This sales_order is "cancelled", and that change is legal only from "draft", "confirmed", "partially_fulfilled".';
+/** The served status-guard sentences (`SalesOrder::CANCEL_REFUSALS`), cancelled and shipped in full: never shown (B-8). */
+const STATUS_DECOY = 'This sales order is already cancelled.';
+const FULFILLED_DECOY = "This sales order has been shipped in full, so it can't be cancelled.";
 const ARCHIVED_DECOY = "This sales order is archived, so it can't be cancelled.";
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const DECOY_DETAIL = 'DECOY detail that must never be shown';
@@ -391,7 +391,7 @@ describe('S-5b — a 200 (T-22, T-23, T-24)', () => {
 describe('S-5b — the status guard and the archived rule (T-27, A-1 Cancel rows)', () => {
   // T-27. Plant: swap the shipped-in-full and already-cancelled mappings → red.
   it('T-27 — status 409, re-read fully shipped: "shipped in full", final (Close only); the page shows the re-read', async () => {
-    stubFetch([refused(STATUS_RULE, STATUS_DECOY), json(200, FULFILLED), linesReply(OPEN_LINES)]);
+    stubFetch([refused(STATUS_RULE, FULFILLED_DECOY), json(200, FULFILLED), linesReply(OPEN_LINES)]);
     const u = userEvent.setup();
     show();
     await confirmCancel(u);

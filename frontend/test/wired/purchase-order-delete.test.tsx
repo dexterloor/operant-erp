@@ -78,9 +78,9 @@ const REREAD_FAILED = "We couldn't load this purchase order again, so what's sho
 // Moved at PO-8 (R1a-1 row 9; final RED L-6): the final form names approving, without its unconfirmed owner sentence.
 const DRAFT_NOTE = "This is a draft. It can be changed or deleted until it's approved.";
 const SUPPLIER_FIXED = "The supplier can't be changed. To order from another supplier, this draft can be deleted and a new one created.";
-/** P10 (`PurchaseOrderWriter::archive()`, `purchase_order.is_archived`) and P9's rule (`refuseUnlessDraft()`; plan Response L-1: P11 is P9). */
+/** P10 (`PurchaseOrderWriter::archive()`, `purchase_order.is_archived`) and P11, P9's rule in Delete's own words (`DELETE_REFUSALS`, for an order approved elsewhere). */
 const P10 = 'This purchase order is already archived.';
-const P9 = 'This purchase order has been placed, so it is read-only except for its transitions.';
+const P11 = "This purchase order has been approved, so it can't be deleted. It can still be cancelled.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 /** P8 (`PurchaseOrderWriter::refuseIfArchived`): a Save refused because the order is deleted. */
@@ -223,13 +223,13 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
   });
 
   it('P11 (P9’s rule: approved elsewhere): the dialog says UX D-2’s sentence from the re-read, never the server’s; only Close; the page under it turns read-only while it stays open; Close re-reads, focus on the h1', async () => {
-    const calls = stubFetch([refused(NOT_DRAFT_RULE, P9), json(200, ORDERED), json(200, page([line(1), line(2)])), json(200, ORDERED), json(200, page([line(1), line(2)]))]);
+    const calls = stubFetch([refused(NOT_DRAFT_RULE, P11), json(200, ORDERED), json(200, page([line(1), line(2)])), json(200, ORDERED), json(200, page([line(1), line(2)]))]);
     const u = userEvent.setup();
     showEditor();
     await confirmDelete(u);
     await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
     expect(dialog()).toHaveTextContent("PO-000001 is no longer a draft: it's ordered, so it can't be changed.");
-    expect(dialog()).not.toHaveTextContent(P9);
+    expect(dialog()).not.toHaveTextContent(P11);
     expect(within(dialog()).queryByRole('button', { name: 'Delete purchase order' })).toBeNull();
     // The dialog renders on its open state alone: the reading committed under it removed the page's own Delete.
     expect(screen.queryByRole('button', { name: 'Delete purchase order', hidden: true })).toBeNull();
@@ -248,7 +248,7 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
   });
 
   it('P11 whose re-read fails: the dialog says UX D-2’s changed-since sentence; only Close; the page shows its region error', async () => {
-    stubFetch([refused(NOT_DRAFT_RULE, P9), problem(503, 'x'), problem(503, 'x')]);
+    stubFetch([refused(NOT_DRAFT_RULE, P11), problem(503, 'x'), problem(503, 'x')]);
     const u = userEvent.setup();
     show();
     await confirmDelete(u);

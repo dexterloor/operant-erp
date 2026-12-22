@@ -63,6 +63,7 @@ export default async function Page({ params }: Params) {
       initial={first.view}
       viewerId={viewer.id}
       gates={gatesOf(viewer.permissionCodes)}
+      showAuditLog={viewerMay('ListAuditLogEntries', viewer.permissionCodes)}
       workspaceSignInName={session.workspaceTyped}
       signInAddress={signInAddress()}
     />

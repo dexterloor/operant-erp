@@ -74,10 +74,8 @@ const DEL1 = line(D1, 2, { archived_at: '2026-03-01T10:00:00Z' });
 const DEL2 = line(D2, 3, { archived_at: '2026-03-02T10:00:00Z' });
 const linesReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const pathOf = (c: Recorded) => new URL(c.url, 'http://localhost').pathname;
-/** GetItem, answering the id it was asked for. */
-const itemReply: Reply = (req) => json(200, { id: pathOf(req).split('/').pop(), sku: 'SKU-A', name: 'Apples', unit_of_measure_code: 'EA', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
-/** The re-read of a live draft for a lines reader who also sees Deleted lines: the order, its lines, their unit, its deleted lines (unit known). */
-const liveSet = (o: SalesOrder = LIVE, deleted: SalesOrderLine[] = [DEL1]): Reply[] => [json(200, o), linesReply([LINE1]), itemReply, linesReply(deleted)];
+/** The re-read of a live draft for a lines reader who also sees Deleted lines: the order, its lines, its deleted lines. */
+const liveSet = (o: SalesOrder = LIVE, deleted: SalesOrderLine[] = [DEL1]): Reply[] => [json(200, o), linesReply([LINE1]), linesReply(deleted)];
 const WAREHOUSES = () => json(200, { items: [{ id: MAIN_ID, code: 'MAIN', name: 'Main warehouse' }, { id: NORTH_ID, code: 'NTH', name: 'North' }], next_cursor: null, previous_cursor: null });
 const ADDRESSES = () => json(200, { items: [{ id: '9d1e2f30-0000-4000-8000-00000000d001', kind: 'shipping', line: '1 High Street', city: 'Leeds', postal_code: 'LS1 1AA', country_code: 'GB' }], next_cursor: null, previous_cursor: null });
 const lost: Reply = () => {
@@ -95,7 +93,10 @@ const WAREHOUSE_RULE = 'sales_order.warehouse_is_live';
 const CUSTOMER_RULE = 'sales_order.customer_is_live';
 const COLLISIONS = ['sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order'];
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
-/** The served sentences (developer words): never shown (D-5). */
+/** BK-62: `RestoreSalesOrder` refused because an item on the order is deleted. Its served sentence names the SKUs, so it is shown as sent. */
+const ITEM_RULE = 'sales_order.item_is_live';
+const ITEM_ARCHIVED = "Items SKU-A and SKU-B on this order are archived, so the order can't be restored. Those items have to be restored first.";
+/** The other rules' served sentences (developer words): never shown (D-5). */
 const DECOY = 'DECOY served sentence that must never be shown';
 const DECOY_DETAIL = 'DECOY detail that must never be shown';
 
@@ -143,7 +144,7 @@ describe('S-6a — Restore order: where it shows (T-A3)', () => {
     expect(noRestoreButton()).toBeNull();
     second.unmount();
     for (const status of ['draft', 'confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled']) {
-      const live = show({ order: order({ status, ordered_at: status === 'draft' ? null : '2026-03-05T09:00:00Z' }), lines: { kind: 'ok', lines: [LINE1], units: { [ITEM_A]: 'EA' } } });
+      const live = show({ order: order({ status, ordered_at: status === 'draft' ? null : '2026-03-05T09:00:00Z' }), lines: { kind: 'ok', lines: [LINE1] } });
       expect(noRestoreButton(), status).toBeNull();
       expect(banner(), status).toBeNull();
       live.unmount();
@@ -163,7 +164,7 @@ describe('S-6a — Restore order: a 200 (T-A4…T-A11, T-A18, T-A39, T-A41)', ()
     expect(calls[0]!.headers.get('Idempotency-Key')).toBeNull();
   });
 
-  it('T-A5 — 200: the committed re-read with its lines, units and Deleted lines; h1 focused; after(n, 1); Confirm order and line actions back; no router refresh (mut: router.refresh() in onRestored → red)', async () => {
+  it('T-A5 — 200: the committed re-read with its lines and Deleted lines; h1 focused; after(n, 1); Confirm order and line actions back; no router refresh (mut: router.refresh() in onRestored → red)', async () => {
     const calls = stubFetch([json(200, LIVE), ...liveSet(), WAREHOUSES(), ADDRESSES()]);
     show({ canEdit: true });
     const first = h1();
@@ -183,7 +184,6 @@ describe('S-6a — Restore order: a 200 (T-A4…T-A11, T-A18, T-A39, T-A41)', ()
       `POST ${RESTORE_URL}`,
       `GET ${ORDER_URL}`,
       `GET ${ORDER_URL}/lines`,
-      `GET /bff/api/items/${ITEM_A}`,
       `GET ${ORDER_URL}/lines?archived=true`,
       'GET /bff/api/warehouses',
       `GET /bff/api/customers/${NW_ID}/addresses`,
@@ -306,8 +306,8 @@ describe('S-6a — Restore order: a 200 (T-A4…T-A11, T-A18, T-A39, T-A41)', ()
   it('T-A41 — after with deletedLines null (no Restore line, or a failed read), 0 and 2: the three UX forms (mut: the >0 form at 0 / 0 for null → red)', async () => {
     const u = userEvent.setup();
     const cases: [Partial<SalesOrderPageProps>, Reply[], string][] = [
-      [{ canRestoreLine: false }, [json(200, LIVE), json(200, LIVE), linesReply([LINE1]), itemReply], AFTER_NULL],
-      [{}, [json(200, LIVE), json(200, LIVE), linesReply([LINE1]), itemReply, json(500, {})], AFTER_NULL],
+      [{ canRestoreLine: false }, [json(200, LIVE), json(200, LIVE), linesReply([LINE1])], AFTER_NULL],
+      [{}, [json(200, LIVE), json(200, LIVE), linesReply([LINE1]), json(500, {})], AFTER_NULL],
       [{}, [json(200, LIVE), ...liveSet(LIVE, [])], AFTER_NONE],
       [{}, [json(200, LIVE), ...liveSet(LIVE, [DEL1, DEL2])], AFTER_SOME],
     ];
@@ -466,6 +466,33 @@ describe('S-6a — Restore order: refusals (T-A12…T-A17, T-A42)', () => {
     r = show(LINELESS);
     await u.click(restoreButton());
     await notRestored(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(restoreButton());
+    await waitFor(() => expect(region()).toHaveTextContent(ALREADY));
+    expect(region().textContent).toBe(ALREADY);
+  });
+
+  it('BK-62 — 409 item_is_live → its served sentence under Not restored, also when the re-read failed; a decoy detail absent; empty → REFUSED_WITHOUT_MESSAGE; re-read live → alreadyRestored (mut: drop `itemArchived` from the `salesOrderRestore` message → red)', async () => {
+    const u = userEvent.setup();
+    for (const reread of [json(200, DELETED), json(500, {})]) {
+      stubFetch([problem(409, 'business-rule-violated', { rule: ITEM_RULE, message: ITEM_ARCHIVED, detail: DECOY_DETAIL }), reread]);
+      const { unmount } = show();
+      await u.click(restoreButton());
+      await notRestored(ITEM_ARCHIVED);
+      expect(document.body.textContent).not.toContain(REFUSED_WITHOUT_MESSAGE);
+      expect(document.body.textContent).not.toContain(DECOY_DETAIL);
+      expect(banner()).toBeInTheDocument();
+      expect(restoreButton()).toBeInTheDocument();
+      unmount();
+      vi.unstubAllGlobals();
+    }
+    stubFetch([refused(ITEM_RULE, ''), json(200, DELETED)]);
+    const { unmount } = show();
+    await u.click(restoreButton());
+    await notRestored(REFUSED_WITHOUT_MESSAGE);
+    unmount();
+    vi.unstubAllGlobals();
+    stubFetch([refused(ITEM_RULE, ITEM_ARCHIVED), json(200, LIVE)]);
+    show(LINELESS);
     await u.click(restoreButton());
     await waitFor(() => expect(region()).toHaveTextContent(ALREADY));
     expect(region().textContent).toBe(ALREADY);

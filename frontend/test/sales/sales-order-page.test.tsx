@@ -8,7 +8,7 @@ import { SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sal
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
 import { json, renderWired, shownText, stubFetch } from '../wired/harness';
 
-// Sales S-2, the read-only order page (sales-plan.md §7 S-2 tests 4, 5, 6; §1c-1 M-2, M-6; R1-6 "the unit join on lines";
+// Sales S-2, the read-only order page (sales-plan.md §7 S-2 tests 4, 5, 6; §1c-1 M-2, M-6; the unit served on each line;
 // s2-ux-copy.md Revision 1 — FINAL §3 keys 40–44, 42b). The server half runs the page's default export over a RECORDING
 // `serverRead` (the fulfil-page test's harness): the gates in order before any read, the reads it causes, and the one
 // decision that crosses to the client (Ship, Pick list or none). The client half renders `SalesOrderPage` under the real
@@ -87,8 +87,6 @@ const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): Sa
   archived_at: null,
   ...over,
 });
-const item = (id: string, unit: string) => ({ id, sku: 'S', name: 'Thing', unit_of_measure_code: unit, supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null });
-const UNITS: Record<string, string> = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const LINES = [line(1, ITEM_A), line(2, ITEM_A), line(3, ITEM_B)];
 /** Shipments F-1b: one served shipment of this order (two lines), for the section's first page. */
 const SHIPMENT = {
@@ -97,12 +95,13 @@ const SHIPMENT = {
   shipped_at: '2026-03-05T09:30:00Z',
   sales_order: { id: ORDER, order_number: 'SO-000123' },
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
-  lines: [1, 2].map((n) => ({ id: `a${n}`, sales_order_line: { id: `l${n}`, line_number: n }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Item 1' }, quantity: '1.000000', storage_location: { id: 's1', code: 'A-01' } })),
+  lines: [1, 2].map((n) => ({ id: `a${n}`, sales_order_line: { id: `l${n}`, line_number: n }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Item 1' }, quantity: '1.000000', storage_location: { id: 's1', code: 'A-01' }, unit_of_measure_code: 'EA' })),
 };
-const defaultAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+const defaultAnswer = (o: SalesOrder) => (op: string): Answer => {
   if (op === 'GetSalesOrder') return { kind: 'ok', body: o };
   if (op === 'ListSalesOrderLines') return { kind: 'ok', body: { items: LINES, next_cursor: null, previous_cursor: null } };
-  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!, UNITS[params!.id!] ?? 'EA') };
+  // N-11: the page reads no item. A read of one would fail here, so nothing on the page can lean on it.
+  if (op === 'GetItem') return { kind: 'server-error' };
   if (op === 'ListFulfilments') return { kind: 'ok', body: { items: [SHIPMENT], next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
   return { kind: 'server-error' };
 };
@@ -157,14 +156,22 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
   });
 
-  it('reads GetSalesOrder, ListSalesOrderLines, GetItem once per DISTINCT item and (a confirmed order) ListFulfilments, and nothing else; units cross as id → code', async () => {
+  it('a 401 on the lines read → the session-ended notice with the order page as return path (plant: delete that redirect in page.tsx → red)', async () => {
+    v.answer = (op) => (op === 'ListSalesOrderLines' ? { kind: 'session-ended' } : defaultAnswer(order())(op));
+    const err = await route(codesOf('owner')).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Redirected);
+    expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
+  });
+
+  // N-11 (Tue 22 Dec 2026, moved on purpose): each line carries its own unit. Plant: restore the item read in page.tsx → red.
+  it('reads GetSalesOrder, ListSalesOrderLines and (a confirmed order) ListFulfilments, and nothing else; the lines render with a failing GetItem', async () => {
     const el = await route(codesOf('owner'));
     // Shipments F-1b (test 40′) moved this pin: a live, non-draft order read by a ListFulfilments holder adds the Shipments
     // section's first page.
-    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'GetItem', 'ListFulfilments']));
-    expect(v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id).sort()).toEqual([ITEM_A, ITEM_B].sort());
-    const props = el.props as { lines: { kind: string; units: Record<string, string> } };
-    expect(props.lines.units).toEqual(UNITS);
+    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'ListFulfilments']));
+    expect((el.props as { lines: unknown }).lines).toEqual({ kind: 'ok', lines: LINES });
+    renderWired(el);
+    expect(shownText(within(row(3)).getAllByRole('cell')[2]!)).toBe('5 KG');
   });
 
   // S-5b (A-6): the fulfil link's null on a deleted draft is the component's (T-5), no longer the route's.
@@ -175,9 +182,14 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     expect((el.props as { lines: unknown }).lines).toBeNull();
   });
 
-  it('a failed GetItem → the page throws (no quantity renders without its unit)', async () => {
-    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'server-error' } : defaultAnswer(order())(op, p));
-    await expect(route(codesOf('owner'))).rejects.toThrow();
+  it('a line without a unit → the Lines section says it could not load; the page does not throw and the facts show (plant: drop the check in `isSalesOrderLine` → red)', async () => {
+    const { unit_of_measure_code: _unit, ...bare } = line(2, ITEM_A);
+    void _unit;
+    v.answer = (op) => (op === 'ListSalesOrderLines' ? { kind: 'ok', body: { items: [line(1, ITEM_A), bare], next_cursor: null, previous_cursor: null } } : defaultAnswer(order())(op));
+    renderWired(await route(codesOf('owner')));
+    expect(screen.getByText(SALES_ORDER_LINES.loadFailed)).toBeInTheDocument();
+    expect(screen.getByText('1234.50 GBP')).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: /SKU-1/ })).toBeNull();
   });
 });
 
@@ -215,7 +227,7 @@ describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick lis
 });
 
 const page = (o: SalesOrder, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, units: UNITS }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
 const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).queryAllByRole('cell')[0]?.textContent === String(n))!;
 
 describe('the order page renders (keys 40–44)', () => {
@@ -269,16 +281,16 @@ describe('the order page renders (keys 40–44)', () => {
 
   it('test 4 — a cancelled order’s line shows still-to-ship 0 as served, never ordered − shipped', () => {
     const cancelled = [line(1, ITEM_A, { quantity: '5.000000', quantity_fulfilled: '2.000000', quantity_outstanding: '0.000000' })];
-    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: cancelled, units: UNITS } });
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: cancelled } });
     expect(shownText(within(row(1)).getAllByRole('cell')[4]!)).toBe('0 EA');
     expect(screen.getByText(SALES_ORDER_PAGE.closedCancelled)).toBeInTheDocument();
   });
 
   it('no lines: the draft sentence on a draft, the other sentence otherwise', () => {
-    const { unmount } = page(order({ status: 'draft', ordered_at: null }), { lines: { kind: 'ok', lines: [], units: {} } });
+    const { unmount } = page(order({ status: 'draft', ordered_at: null }), { lines: { kind: 'ok', lines: [] } });
     expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();
     unmount();
-    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: [], units: {} } });
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: [] } });
     expect(screen.getByText(SALES_ORDER_LINES.emptyNotDraft)).toBeInTheDocument();
   });
 
@@ -307,16 +319,13 @@ describe('the order page renders (keys 40–44)', () => {
     expect(document.body.textContent).toContain('View sales orders');
   });
 
-  it('a failed lines read: the region error; Retry re-reads the lines and the units in the browser, then speaks the count', async () => {
-    const calls = stubFetch([
-      json(200, { items: [line(1, ITEM_A)], next_cursor: null, previous_cursor: null }),
-      json(200, item(ITEM_A, 'EA')),
-    ]);
+  it('a failed lines read: the region error; Retry re-reads the lines alone in the browser, then speaks the count', async () => {
+    const calls = stubFetch([json(200, { items: [line(1, ITEM_A)], next_cursor: null, previous_cursor: null })]);
     page(order(), { lines: { kind: 'server-error' } });
     expect(screen.getByText(SALES_ORDER_LINES.loadFailed)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(within(row(1)).getAllByRole('cell')[2]!.textContent).toContain('5'));
-    expect(calls.map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/sales-orders/${ORDER}/lines`, `/bff/api/items/${ITEM_A}`]);
+    expect(calls.map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/sales-orders/${ORDER}/lines`]);
     await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_LINES.count(1)));
   });
 });
@@ -331,19 +340,19 @@ describe('S-2c — the order page title', () => {
 });
 
 // Sales S-4a (s4a-fe-lead-confirms.md Revision 1 — FINAL D-1, D-10 L-4; s4a-ux-copy.md F-A, T-1, T-2, T-32, T-33): the server
-// computes `canEdit` on the first render and reads the editor's two loads, AFTER the lines and units: the live warehouses, then
+// computes `canEdit` on the first render and reads the editor's two loads, AFTER the lines: the live warehouses, then
 // the order's customer's shipping addresses. Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3 D-2, R1-9 T-A37, T-A38;
 // FE-R20): `canEdit` is now ORDER_EDIT_GATES alone and `canAddAddress` its own permission-only prop, so S-4a's T-2/T-32 and
 // T-1's `canAddAddress` assertion moved on purpose (the reads still run only for a live draft).
 describe('S-4a — the editor’s server half (canEdit, the two editor reads)', () => {
-  const editAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  const editAnswer = (o: SalesOrder) => (op: string): Answer => {
     if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
     if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [{ id: 'a1', kind: 'shipping', line: '1 High Street', city: 'Leeds', postal_code: 'LS1 1AA', country_code: 'GB' }], next_cursor: null, previous_cursor: null } };
-    return defaultAnswer(o)(op, params);
+    return defaultAnswer(o)(op);
   };
   const draftOrder = () => order({ status: 'draft', ordered_at: null });
 
-  it('T-1 — a live draft and all four gates: canEdit, and the editor reads run after the lines and units, warehouses first (mut: read before the lines → red)', async () => {
+  it('T-1 — a live draft and all four gates: canEdit, and the editor reads run after the lines, warehouses first (mut: read before the lines → red)', async () => {
     v.answer = editAnswer(draftOrder());
     const el = await route(codesOf('owner'));
     const props = el.props as { canEdit: boolean; edit: { warehouses: { kind: string }; addresses: { kind: string } } | null; canReadLines: boolean };
@@ -353,7 +362,8 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     expect(props.edit!.addresses.kind).toBe('ok');
     const order_ = v.recorded.map((r) => r.op);
     expect(order_.slice(-2)).toEqual(['ListWarehouses', 'ListCustomerAddresses']);
-    expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('GetItem'));
+    expect(order_.indexOf('ListSalesOrderLines')).not.toBe(-1);
+    expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('ListSalesOrderLines'));
     expect(v.recorded.find((r) => r.op === 'ListCustomerAddresses')!.params).toEqual(expect.objectContaining({ id: 'c1b2c3d4-0000-4000-8000-0000000000c1' }));
   });
 
@@ -416,12 +426,12 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
   });
 
   it('a 401 on an editor read → the session-ended notice (the page’s rule); any other failure crosses as that field’s load (F-C)', async () => {
-    v.answer = (op, params) => (op === 'ListCustomerAddresses' ? { kind: 'forbidden' } : op === 'ListWarehouses' ? { kind: 'server-error' } : editAnswer(draftOrder())(op, params));
+    v.answer = (op) => (op === 'ListCustomerAddresses' ? { kind: 'forbidden' } : op === 'ListWarehouses' ? { kind: 'server-error' } : editAnswer(draftOrder())(op));
     const el = await route(codesOf('owner'));
     const edit = (el.props as { edit: { warehouses: { kind: string }; addresses: { kind: string } } }).edit;
     expect([edit.warehouses.kind, edit.addresses.kind]).toEqual(['server-error', 'forbidden']);
     v.recorded = [];
-    v.answer = (op, params) => (op === 'ListWarehouses' ? { kind: 'session-ended' } : editAnswer(draftOrder())(op, params));
+    v.answer = (op) => (op === 'ListWarehouses' ? { kind: 'session-ended' } : editAnswer(draftOrder())(op));
     await expect(route(codesOf('owner'))).rejects.toBeInstanceOf(Redirected);
   });
 });
@@ -429,10 +439,10 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
 // Sales S-4b1 T-2's server half (s4b-fe-lead-confirms.md Revision 1 — FINAL F-2 item 2): `canAddLine` / `canEditLine` are
 // decided on the server from LINE_ADD_GATES / LINE_EDIT_GATES alone (never from ORDER_GATES, never from the lines read).
 describe('S-4b1 — the line flags’ server half (T-2)', () => {
-  const lineAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  const lineAnswer = (o: SalesOrder) => (op: string): Answer => {
     if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
     if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [], next_cursor: null, previous_cursor: null } };
-    return defaultAnswer(o)(op, params);
+    return defaultAnswer(o)(op);
   };
   const flags = (el: ReactElement) => {
     const p = el.props as { canAddLine: boolean; canEditLine: boolean };
@@ -448,7 +458,7 @@ describe('S-4b1 — the line flags’ server half (T-2)', () => {
 
   it('T-2 — the flags do not depend on the lines read (mut: decide the flag on lines-read success → red)', async () => {
     const o = order({ status: 'draft', ordered_at: null });
-    v.answer = (op, params) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op, params));
+    v.answer = (op) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op));
     expect(flags(await route(codesOf('owner')))).toEqual({ canAddLine: true, canEditLine: true });
   });
 });
@@ -456,10 +466,10 @@ describe('S-4b1 — the line flags’ server half (T-2)', () => {
 // Sales S-4b2 T-2′'s server half (s4b-fe-lead-confirms.md FINAL F-3 items 1, 3): `canDeleteLine` / `canRestoreLine` come from
 // LINE_DELETE_GATES / LINE_RESTORE_GATES alone; the Deleted lines reading is made only for a Restore holder whose live lines read ok.
 describe('S-4b2 — the delete/restore flags’ server half and the deleted read (T-2′)', () => {
-  const lineAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
+  const lineAnswer = (o: SalesOrder) => (op: string): Answer => {
     if (op === 'ListWarehouses') return { kind: 'ok', body: { items: [{ id: 'w1', code: 'MAIN', name: 'Main warehouse', country_code: 'GB', archived_at: null }], next_cursor: null, previous_cursor: null } };
     if (op === 'ListCustomerAddresses') return { kind: 'ok', body: { items: [], next_cursor: null, previous_cursor: null } };
-    return defaultAnswer(o)(op, params);
+    return defaultAnswer(o)(op);
   };
   const flags = (el: ReactElement) => {
     const p = el.props as { canDeleteLine: boolean; canRestoreLine: boolean; deletedLines: unknown };
@@ -475,7 +485,7 @@ describe('S-4b2 — the delete/restore flags’ server half and the deleted read
 
   it('T-2′ — the flags do not depend on the lines read; a failed live lines read makes no deleted read (mut: read deleted lines on failed live lines → red)', async () => {
     const o = order({ status: 'draft', ordered_at: null });
-    v.answer = (op, params) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op, params));
+    v.answer = (op) => (op === 'ListSalesOrderLines' ? { kind: 'server-error' } : lineAnswer(o)(op));
     expect(flags(await route(codesOf('owner')))).toEqual({ canDeleteLine: true, canRestoreLine: true, read: false });
   });
 });
@@ -533,12 +543,12 @@ describe('Shipments F-1b — the Shipments section’s first read (test 40′)',
   });
 
   it('40′ — a 401 on the read → the session-ended notice returning to the order page; any other failure crosses as the section’s own load (no throw)', async () => {
-    v.answer = (op, p) => (op === 'ListFulfilments' ? { kind: 'session-ended' } : defaultAnswer(order())(op, p));
+    v.answer = (op) => (op === 'ListFulfilments' ? { kind: 'session-ended' } : defaultAnswer(order())(op));
     const err = await route(codesOf('owner')).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Redirected);
     expect(new URL((err as Redirected).to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders/${ORDER}`);
     for (const kind of ['forbidden', 'server-error', 'unreachable'] as const) {
-      v.answer = (op, p) => (op === 'ListFulfilments' ? { kind } : defaultAnswer(order())(op, p));
+      v.answer = (op) => (op === 'ListFulfilments' ? { kind } : defaultAnswer(order())(op));
       expect(props(await route(codesOf('owner'))).shipments, kind).toEqual({ kind });
     }
   });

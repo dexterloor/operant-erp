@@ -77,9 +77,9 @@ const NOTE = "Lines deleted from this draft can be restored while it's still a d
 const AFTER_3 = 'Line 3 (SKU-3) was restored and counts in the total again.';
 /** po-9-red.md M-2 (PLACEHOLDER, UX TO CONFIRM): a 200 whose re-read failed. */
 const STALE_3 = "Line 3 (SKU-3) was restored. We couldn't load this order again, so its lines and total may be out of date.";
-const L8 = 'A newer line on this order now has this line\'s number, so this line cannot be restored. Delete the newer line first, or add this line again.';
+const L8 = "Another line on this order now has this line's number, so this line can't be restored. Delete that line first, or add this line again.";
 const W24 = 'This line is not archived, so there is nothing to restore.';
-const P9 = 'This purchase order has been placed, so it is read-only except for its transitions.';
+const P9 = "This purchase order is no longer a draft, so it can't be changed.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 
 describe('/purchase-orders/[id] — Deleted lines (PO-9)', () => {
@@ -173,7 +173,7 @@ describe('/purchase-orders/[id] — Restore line (PO-9; no dialog)', () => {
     texts.stop();
   });
 
-  it('L8 (a newer line has the number): the server’s sentence under "Not restored", focused; the row and its Restore stay', async () => {
+  it('L8 (another line has the number): the server’s sentence under "Not restored", focused; the row and its Restore stay', async () => {
     stubFetch([refused('purchase_order_line.line_number_is_taken_by_a_live_line', L8), json(200, DRAFT), json(200, page([line(1), line(2), line(3, { id: 'f1b2c3d4-0000-4000-8000-000000000333' })])), json(200, page([gone(3), gone(4)]))]);
     const u = userEvent.setup();
     show();

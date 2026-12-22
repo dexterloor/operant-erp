@@ -176,7 +176,7 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     // S-4a: the order reads the Save imports are used only inside the two order actions, never by the Ship action or a helper it can call.
     const wired = read('lib/sales/wired.ts');
     const orderReads = ordersValueImports(wired);
-    expect(orderReads).toEqual(expect.arrayContaining(['loadSalesOrder', 'loadSalesOrderLinesWithUnits']));
+    expect(orderReads).toEqual(expect.arrayContaining(['loadSalesOrder', 'loadSalesOrderLines']));
     expect(orderReadsOutside(wired)).toEqual([]);
     // Invoices F-2b: Issue invoice's re-read is named only inside its cut (the import line aside), so the Ship action and the
     // helpers it can call cannot reach ListInvoices through it.
@@ -213,8 +213,8 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     // S-4a (deviations RED D-A-1): an order read by loader name, from the Ship action or a helper, is caught.
     const readsOrder = plantInto(wired, 'fulfilmentCreate', "void loadSalesOrder(readOf(caller), '1');");
     expect(orderReadsOutside(readsOrder)).toEqual(['loadSalesOrder']);
-    const helperReads = `${wired}\nconst lines = (c: ApiCaller) => loadSalesOrderLinesWithUnits(readOf(c), '1');`;
-    expect(orderReadsOutside(helperReads)).toEqual(['loadSalesOrderLinesWithUnits']);
+    const helperReads = `${wired}\nconst lines = (c: ApiCaller) => loadSalesOrderLines(readOf(c), '1');`;
+    expect(orderReadsOutside(helperReads)).toEqual(['loadSalesOrderLines']);
     // S-4a SEC C-1: each shape the loader rule must refuse.
     // 1. a call sharing an import's line
     expect(orderReadsOutside(`${wired}\nimport { loadPickList as lp } from './load'; const peek = (c: ApiCaller) => loadSalesOrder(readOf(c), '1');`)).toEqual(['loadSalesOrder']);
@@ -386,6 +386,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // Credit family F-3e moved it again deliberately (R17-6): `PayInvoiceInput`, the re-pinned `invoicePay` cut's body type, used
   // only inside that cut. No new reader name (the pay-past list is read by the invoice page through lib/sales/returns.ts, never
   // here). FE-R19's four residue items re-checked by hand and named clear (f3e-progress.md).
+  // Tue 22 Dec 2026, moved on purpose: a sales order's lines carry their own unit, so the units type left and the order
+  // actions re-read their lines through `loadSalesOrderLines`. No new reader. FE-R19's four residue items re-checked by
+  // hand and named clear.
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
@@ -393,12 +396,12 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
     "import { isRecordId } from '../bff/paths'",
+    "import { loadPickList } from './load'",
     "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
     "import { type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad, loadReturnCreditNotes, loadShipmentReturns } from './returns'",
     "import { type HeldKey, heldKey } from '../bff/heldKey'",
     "import { type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad, isInvoice, loadInvoice, loadShipmentInvoices } from './invoices'",
-    "import { type ItemUnits, loadPickList } from './load'",
-    "import { type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLinesWithUnits } from './orders'",
+    "import { type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines } from './orders'",
     "import { type ReadFailure, readOf } from '../bff/reads'",
   ],
   'components/sales/FulfilForm.tsx': [
@@ -413,14 +416,15 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { unitSuffixSpoken } from '@/copy/units'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type and `unitIn` left. FE-R19's four
+    // residue items re-checked by hand and named clear.
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList, PickListLine } from '@/lib/api/sales'",
     "import { Banner } from '@/components/ui/Banner'",
     "import { COULD_NOT_REACH, NOT_SHIPPED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings'",
     "import { FULFIL, SALES_FORBIDDEN, SALES_STATUS } from '@/copy/sales'",
     "import { FulfilForm, type ShipEntry, type ShipRowErrors, shipFieldId } from '@/components/sales/FulfilForm'",
-    "import { LineCells, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, binOption, nothingHere, unitIn } from './PickListParts'",
+    "import { LineCells, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, binOption, nothingHere } from './PickListParts'",
     "import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion'",
     "import { PAGE_STATES } from '@/copy/shell'",
     "import { PERMISSION_LABELS } from '@/copy/permissionLabels'",
@@ -432,8 +436,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { useApiCaller } from '../../../BffProvider'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type left. FE-R19's four residue items
+    // re-checked by hand and named clear.
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList, PickListLine } from '@/lib/api/sales'",
     "import type { Ref } from 'react'",
     "import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales'",
@@ -444,9 +449,10 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { renderQuantity } from '@/lib/format/quantity'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type left. FE-R19's four residue items
+    // re-checked by hand and named clear.
     "import Link from 'next/link'",
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList } from '@/lib/api/sales'",
     "import { FULFIL } from '@/copy/sales'",
     "import { OnHandNote, PickListHeader, ReadOnlyLines, StatusLine } from './PickListParts'",
@@ -471,7 +477,7 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
       { module: 'lib/bff/reads', name: 'readOf' },
     ]);
     // Not vacuous: the reader names wired.ts imports today, from all three modules.
-    expect(readerValueImports(wired)).toEqual(expect.arrayContaining(['loadPickList', 'readOf', 'loadSalesOrder', 'loadSalesOrderLinesWithUnits']));
+    expect(readerValueImports(wired)).toEqual(expect.arrayContaining(['loadPickList', 'readOf', 'loadSalesOrder', 'loadSalesOrderLines']));
     expect(readerNamesOutside(wired)).toEqual([]);
     // M-15: a reader imported and called by the Ship action is named.
     const imported = `import { loadItemUnits } from './load';\n${wired}`;
@@ -479,7 +485,7 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     // Control (not over-broad): the same name used only inside an order action is not.
     expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadItemUnits;'))).toEqual([]);
     // S-4b0 review L-3: another reader imported under the Ship action's own local name is not exempt.
-    const aliased = wired.replace("import { loadPickList, type ItemUnits } from './load';", "import { loadPickQueue as loadPickList, type ItemUnits } from './load';");
+    const aliased = wired.replace("import { loadPickList } from './load';", "import { loadPickQueue as loadPickList } from './load';");
     expect(aliased).not.toBe(wired);
     expect(readerNamesOutside(aliased)).toEqual(['loadPickList']);
   });

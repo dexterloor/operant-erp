@@ -62,28 +62,14 @@ const pickList = (over: Record<string, unknown> = {}) => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   lines: [
-    { sales_order_line: { id: 'l1', line_number: 1 }, inventory_item: { id: ITEM_A, sku: 'SKU-A', name: 'Bolt' }, quantity: '5.000000', quantity_fulfilled: '0.000000', quantity_outstanding: '5.000000', candidate_bins: [{ storage_location: { id: 'b1', code: 'A-01' }, qty_on_hand: '7.500000' }] },
-    { sales_order_line: { id: 'l2', line_number: 2 }, inventory_item: { id: ITEM_A, sku: 'SKU-A', name: 'Bolt' }, quantity: '2.000000', quantity_fulfilled: '0.000000', quantity_outstanding: '2.000000', candidate_bins: [] },
-    { sales_order_line: { id: 'l3', line_number: 3 }, inventory_item: { id: ITEM_B, sku: 'SKU-B', name: 'Nut' }, quantity: '1.000000', quantity_fulfilled: '1.000000', quantity_outstanding: '0.000000', candidate_bins: [] },
+    { sales_order_line: { id: 'l1', line_number: 1 }, inventory_item: { id: ITEM_A, sku: 'SKU-A', name: 'Bolt' }, quantity: '5.000000', quantity_fulfilled: '0.000000', quantity_outstanding: '5.000000', unit_of_measure_code: 'EA', candidate_bins: [{ storage_location: { id: 'b1', code: 'A-01' }, qty_on_hand: '7.500000' }] },
+    { sales_order_line: { id: 'l2', line_number: 2 }, inventory_item: { id: ITEM_A, sku: 'SKU-A', name: 'Bolt' }, quantity: '2.000000', quantity_fulfilled: '0.000000', quantity_outstanding: '2.000000', unit_of_measure_code: 'EA', candidate_bins: [] },
+    { sales_order_line: { id: 'l3', line_number: 3 }, inventory_item: { id: ITEM_B, sku: 'SKU-B', name: 'Nut' }, quantity: '1.000000', quantity_fulfilled: '1.000000', quantity_outstanding: '0.000000', unit_of_measure_code: 'BOX', candidate_bins: [] },
   ],
   ...over,
 });
-/** A whole served `Item`, extra fields included, so a test can prove they are dropped (SEC C-2a). */
-const item = (id: string, unit: string) => ({
-  id,
-  sku: `SKU-${id.slice(-2)}`,
-  name: 'Thing',
-  unit_of_measure_code: unit,
-  supplier: { id: 's', name: 'Acme' },
-  holds_stock: true,
-  reorder_point: '3.000000',
-  reorder_quantity: '10.000000',
-  archived_at: null,
-});
-const UNITS: Record<string, string> = { [ITEM_A]: 'EA', [ITEM_B]: 'BOX' };
-const defaultAnswer = (op: string, params?: Readonly<Record<string, string>>): Answer => {
+const defaultAnswer = (op: string): Answer => {
   if (op === 'GetPickList') return { kind: 'ok', body: pickList() };
-  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!, UNITS[params!.id!] ?? 'EA') };
   return { kind: 'ok', body: {} };
 };
 
@@ -132,18 +118,18 @@ describe('T9 — the fulfil gate order: GetPickList, then GetItem, then the id, 
   });
 
   it('T9 GetPickList 404 → ST-5; 403 → ST-4b for GetPickList; 401 → the session-ended notice returning to the fulfil page', async () => {
-    v.answer = (op, p) => (op === 'GetPickList' ? { kind: 'not-found' } : defaultAnswer(op, p));
+    v.answer = (op) => (op === 'GetPickList' ? { kind: 'not-found' } : defaultAnswer(op));
     await expect(fulfil(PICKER)).rejects.toBeInstanceOf(NotFoundThrown);
     expect(ops()).toEqual(new Set(['GetPickList']));
 
     v.recorded = [];
-    v.answer = (op, p) => (op === 'GetPickList' ? { kind: 'forbidden' } : defaultAnswer(op, p));
+    v.answer = (op) => (op === 'GetPickList' ? { kind: 'forbidden' } : defaultAnswer(op));
     const denied = await fulfil(PICKER);
     expect(denied.type).toBe(FulfilDenied);
     expect((denied.props as { operation: string }).operation).toBe('GetPickList');
     expect(ops()).toEqual(new Set(['GetPickList']));
 
-    v.answer = (op, p) => (op === 'GetPickList' ? { kind: 'session-ended' } : defaultAnswer(op, p));
+    v.answer = (op) => (op === 'GetPickList' ? { kind: 'session-ended' } : defaultAnswer(op));
     const err = await fulfil(PICKER).then(
       () => null,
       (e: unknown) => e,
@@ -156,18 +142,13 @@ describe('T9 — the fulfil gate order: GetPickList, then GetItem, then the id, 
   });
 });
 
-describe('C-1a — the fulfil render reads GetPickList and GetItem, and nothing else (recorded transport)', () => {
-  it('C-1a generateMetadata and the page, together, record only {GetPickList, GetItem}; GetItem once per distinct item', async () => {
+describe('C-1a — the fulfil render reads GetPickList, and nothing else (recorded transport)', () => {
+  // Plant (page.tsx): read the items for their units again → red.
+  it('C-1a generateMetadata and the page, together, record only {GetPickList}: the unit comes with the line', async () => {
     const meta = await generateMetadata({ params: Promise.resolve({ id: ORDER }) });
     expect(meta.title).toBe('Pick list for SO-000123 — NW-01 — Northwind');
     await fulfil(PICKER);
-    expect(ops()).toEqual(new Set(['GetPickList', 'GetItem']));
-    const itemReads = v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id);
-    expect(new Set(itemReads)).toEqual(new Set([ITEM_A, ITEM_B]));
-    // the page's own GetItem reads (after its GetPickList) are distinct ids, never once per line
-    const lastPick = v.recorded.map((r) => r.op).lastIndexOf('GetPickList');
-    const pageItems = v.recorded.slice(lastPick + 1).filter((r) => r.op === 'GetItem').map((r) => r.params!.id);
-    expect(pageItems.slice().sort()).toEqual([ITEM_A, ITEM_B].sort());
+    expect(ops()).toEqual(new Set(['GetPickList']));
   });
 
   it('C-1a a viewer failing the gates: generateMetadata reads nothing', async () => {
@@ -178,16 +159,12 @@ describe('C-1a — the fulfil render reads GetPickList and GetItem, and nothing 
   });
 });
 
-describe('C-2a — only the pick list, the unit map and the back-link booleans reach the client', () => {
-  it('C-2a the element is FulfilPage with exactly {list, units, canShip, canOrder, canQueue, canFulfilments, canShipment}; units is id → unit code only', async () => {
+describe('C-2a — only the pick list and the back-link and gate booleans reach the client', () => {
+  it('C-2a the element is FulfilPage with exactly {list, canShip, canOrder, canQueue, canFulfilments, canShipment}: no unit map', async () => {
     const el = await fulfil(PICKER);
     expect(el.type).toBe(FulfilPage);
     const props = el.props as Record<string, unknown>;
-    expect(new Set(Object.keys(props))).toEqual(new Set(['list', 'units', 'canShip', 'canOrder', 'canQueue', 'canFulfilments', 'canShipment']));
-    const units = props.units as Record<string, unknown>;
-    expect(new Set(Object.keys(units))).toEqual(new Set([ITEM_A, ITEM_B]));
-    for (const value of Object.values(units)) expect(typeof value).toBe('string');
-    expect(units).toEqual({ [ITEM_A]: 'EA', [ITEM_B]: 'BOX' });
+    expect(new Set(Object.keys(props))).toEqual(new Set(['list', 'canShip', 'canOrder', 'canQueue', 'canFulfilments', 'canShipment']));
     const serialised = JSON.stringify(props);
     for (const dropped of ['supplier', 'holds_stock', 'reorder_point', 'reorder_quantity', 'Acme']) expect(serialised).not.toContain(dropped);
     // the booleans: PICKER holds no sales_order.view (no order target); the queue needs fulfilment.create. Shipments F-1a
@@ -236,22 +213,19 @@ describe('Shipments F-1a tests 36–37 — the fulfil page offers the shipments 
   });
 });
 
-describe('T13 — a failed unit read is a page error, never a bare quantity', () => {
-  it('T13 a failed GetItem → the page throws; no other operation is read after it; nothing renders', async () => {
-    v.answer = (op, p) => (op === 'GetItem' && p!.id === ITEM_B ? { kind: 'server-error' } : defaultAnswer(op, p));
-    await expect(fulfil(PICKER)).rejects.toThrow();
-    const firstFailure = v.recorded.findIndex((r) => r.op === 'GetItem' && r.params!.id === ITEM_B);
-    expect(firstFailure).toBeGreaterThanOrEqual(0);
-    expect(v.recorded.slice(firstFailure + 1).every((r) => r.op === 'GetItem')).toBe(true);
-    expect(ops()).toEqual(new Set(['GetPickList', 'GetItem']));
-  });
-
-  it('T13 a 403 on GetItem also throws (no fallback read); a 401 → the session-ended notice', async () => {
-    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'forbidden' } : defaultAnswer(op, p));
-    await expect(fulfil(PICKER)).rejects.toThrow();
-    expect(ops()).toEqual(new Set(['GetPickList', 'GetItem']));
-    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'session-ended' } : defaultAnswer(op, p));
-    await expect(fulfil(PICKER)).rejects.toBeInstanceOf(Redirected);
+describe('T13 — a line without its unit is a page error, never a bare quantity', () => {
+  // Plant (lib/sales/load.ts): drop the unit check in the pick list's line guard → red.
+  it('T13 one line without a unit → the page throws; nothing is read after GetPickList; nothing renders', async () => {
+    const body = pickList();
+    v.answer = (op) => (op === 'GetPickList' ? { kind: 'ok', body: { ...body, lines: body.lines.map((l, i) => (i === 2 ? { ...l, unit_of_measure_code: undefined } : l)) } } : defaultAnswer(op));
+    const err = await fulfil(PICKER).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(Redirected);
+    expect(err).not.toBeInstanceOf(NotFoundThrown);
+    expect(v.recorded.map((r) => r.op)).toEqual(['GetPickList']);
   });
 });
 
