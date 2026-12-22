@@ -83,7 +83,13 @@ const CUSTOMERS = () => json(200, page([NW, ACME, NW2]));
 const ADDRESSES = (items: unknown[]) => json(200, { items, next_cursor: null, previous_cursor: null, tenant_has_rows: items.length > 0 });
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const invalid = (...errors: { pointer: string; code: string; message: string }[]) => problem(422, 'validation-failed', { errors });
-const gone = (pointer: string) => ({ pointer, code: 'unknown_reference', message: 'One of the ids sent names no row in this workspace.' });
+/** The served sentences for an id that can't be used (`SalesOrderWriter`): `CUSTOMER_UNKNOWN`, `WAREHOUSE_UNKNOWN`, `ADDRESS_UNKNOWN`. */
+const SERVED_GONE = {
+  '/customer_id': "This customer is archived or isn't in this workspace, so it can't be chosen.",
+  '/warehouse_id': "This warehouse is archived or isn't in this workspace, so it can't be chosen.",
+  '/ship_to_address_id': "This address isn't one of this customer's shipping addresses, so the order can't use it.",
+} as const;
+const gone = (pointer: keyof typeof SERVED_GONE) => ({ pointer, code: 'unknown_reference', message: SERVED_GONE[pointer] });
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 
 const save = () => screen.getByRole('button', { name: SALES_ORDER_PAGE.save });
@@ -540,7 +546,7 @@ describe('S-4a — a 422 (F-D, D-9)', () => {
     await u.click(save());
     expect(await screen.findByText(SALES_ORDER_HEADER.customerGone)).toBeInTheDocument();
     expect(screen.getByText('ACME — Acme Corp')).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('names no row');
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/customer_id']);
     await waitFor(() => expect(changeButton()).toHaveFocus());
   });
 

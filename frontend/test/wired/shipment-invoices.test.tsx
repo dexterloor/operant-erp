@@ -372,12 +372,12 @@ describe('F-2b — Issue invoice (D-6, FA-1; UX key 82)', () => {
     expect(calls).toHaveLength(1);
   });
 
-  // 40′ plant: render `total_is_not_negative`'s served "Correct the order's unit prices first" (or the raw rule code) → red.
+  // 40′ plant: render `total_is_not_negative`'s served "…price to less than nothing…" (or the raw rule code) → red.
   it('40′ refusals by rule: four of UX\'s sentences (final); the numbering refusals and contention as served; 403 names the permission; 404 and others say nothing of their own', async () => {
     const cases: [Response, string, boolean][] = [
       [refused('invoice.payment_terms_are_usable', 'served terms'), TERMS, true],
       [refused('invoice.fulfilment_has_something_to_bill', 'served nothing'), NOTHING, true],
-      [refused('invoice.total_is_not_negative', "Correct the order's unit prices first."), NEGATIVE, true],
+      [refused('invoice.total_is_not_negative', "The lines of this shipment price to less than nothing, so no invoice can be issued for it. A price below zero can't be entered, so this order's data needs checking: ask your workspace administrator to look into it."), NEGATIVE, true],
       [refused('invoice.total_fits', 'served too large'), TOO_LARGE, true],
       [refused('invoice.number_series_is_exhausted', 'This workspace has used every invoice number.'), 'This workspace has used every invoice number.', true],
       [refused('invoice.invoice_number_is_unique_per_workspace', 'Another invoice was issued at the same moment. Try again.'), 'Another invoice was issued at the same moment. Try again.', false],
@@ -392,7 +392,7 @@ describe('F-2b — Issue invoice (D-6, FA-1; UX key 82)', () => {
       await openAndIssue();
       await waitFor(() => expect(bannerText(), sentence).toContain(sentence));
       expect(bannerHeading(NOT_ISSUED), sentence).toBeInTheDocument();
-      expect(dialog().textContent, sentence).not.toMatch(/invoice\.|transaction\.|served (terms|nothing|too large|new)|unit prices first/);
+      expect(dialog().textContent, sentence).not.toMatch(/invoice\.|transaction\.|served (terms|nothing|too large|new)|price to less than nothing/);
       expect(within(dialog()).queryByRole('button', { name: 'Issue invoice' }) === null, sentence).toBe(final);
       unmount();
       vi.unstubAllGlobals();

@@ -338,8 +338,9 @@ describe('S-1b — F1/F2 in the client’s words (key 31; SEC F-4), and the re-r
   });
 });
 
-/** The server's own sentences for F3 and F4, as main words them; the page never shows them. */
+/** The server's own sentences for F3, F4 and a cancelled order; the page never shows them. */
 const SERVED_WAREHOUSE_ARCHIVED = "This order's warehouse is archived, so nothing can be shipped until it's restored.";
+const SERVED_CANCELLED = "This sales order has been cancelled, so nothing can be shipped against it.";
 const SERVED_NOT_PICKABLE = "Stock can't be picked from this location: it's archived, or it's a quarantine location.";
 
 describe('S-1b — F3, F4, the stale status, and the rest (keys 28–30; §R1-6)', () => {
@@ -370,10 +371,10 @@ describe('S-1b — F3, F4, the stale status, and the rest (keys 28–30; §R1-6)
   });
 
   it('the illegal-transition refusal → orderChanged from the re-read; a failed re-read → nothingShipped + reloadFailed', async () => {
-    const first = await shipOne([refused('sales_order.status_transition_is_legal', 'This sales_order is "cancelled", and that change is legal only from …'), json(200, list({ status: 'cancelled' }))]);
+    const first = await shipOne([refused('sales_order.status_transition_is_legal', SERVED_CANCELLED), json(200, list({ status: 'cancelled' }))]);
     await screen.findByText(NOT_SHIPPED);
     expect(banner().textContent).toContain(FULFIL.orderChanged('SO-000123', 'cancelled'));
-    expect(document.body.textContent).not.toContain('sales_order');
+    expect(document.body.textContent).not.toContain(SERVED_CANCELLED);
     first.unmount();
     vi.unstubAllGlobals();
     await shipOne([refused('sales_order.status_transition_is_legal', 'x'), json(500, {})]);

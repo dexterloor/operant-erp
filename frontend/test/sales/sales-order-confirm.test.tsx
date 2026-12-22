@@ -94,8 +94,8 @@ const STATUS_RULE = 'sales_order.status_transition_is_legal';
 const ARCHIVED_RULE = 'sales_order.is_archived';
 const NO_LINE_RULE = 'sales_order.has_a_live_line';
 const CUSTOMER_RULE = 'sales_order.customer_is_live';
-/** The served sentences (developer words): never shown (B-8). */
-const STATUS_DECOY = 'This sales_order is "confirmed", and that change is legal only from "draft".';
+/** What a refusal may carry, never shown (B-8). STATUS_DECOY is the served sentence (`SalesOrder::CONFIRM_REFUSALS`). */
+const STATUS_DECOY = 'This sales order has already been confirmed.';
 const ARCHIVED_DECOY = "This sales order is archived, so it can't be confirmed.";
 const NO_LINE_DECOY = 'A sales_order with no live line cannot be confirmed.';
 const CUSTOMER_DECOY = 'The customer of this sales_order is archived.';
@@ -639,6 +639,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
       await refusedWith(NOT_CONFIRMED);
       expect(dialog()).toHaveTextContent(ALREADY);
       expect(dialogButtons()).toEqual(['Go back']);
+      expect(document.body.textContent).not.toContain(STATUS_DECOY);
       expect(document.body.textContent).not.toContain('sales_order');
       unmount();
       vi.unstubAllGlobals();

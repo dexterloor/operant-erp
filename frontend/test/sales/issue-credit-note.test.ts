@@ -202,7 +202,7 @@ describe('F-3d tests 38–43 — the action: path, narrowing, held key, answers'
     const v = (pointer: string, code: string): ApiResult => ({ kind: 'refused', rule: '', message: '', violations: [{ pointer, code, message: 'served' }] });
     const s = scripted({
       IssueCreditNote: [
-        rule('invoice.is_not_paid', 'Reverse the payment before crediting it'),
+        rule('invoice.is_not_paid', "This invoice has been paid, so it can't be credited."),
         rule('invoice.is_not_void'),
         rule('credit_note.return_is_against_this_invoice'),
         rule('credit_note.quantity_within_returned', 'Line 0: 3 …'),

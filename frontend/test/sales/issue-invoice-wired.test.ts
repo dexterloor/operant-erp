@@ -149,7 +149,7 @@ describe('F-2b invoiceIssue — the write, its narrowing and its held key', () =
     const cases: [ApiResult, unknown][] = [
       [refusal('invoice.payment_terms_are_usable'), { kind: 'terms-unusable' }],
       [refusal('invoice.fulfilment_has_something_to_bill'), { kind: 'nothing-to-bill' }],
-      [refusal('invoice.total_is_not_negative', "Correct the order's unit prices first."), { kind: 'negative-total' }],
+      [refusal('invoice.total_is_not_negative', "The lines of this shipment price to less than nothing, so no invoice can be issued for it. A price below zero can't be entered, so this order's data needs checking: ask your workspace administrator to look into it."), { kind: 'negative-total' }],
       [refusal('invoice.total_fits'), { kind: 'total-too-large' }],
       [refusal('invoice.number_series_is_exhausted', 'Every number is used.'), { kind: 'served', message: 'Every number is used.', final: true }],
       [refusal('invoice.invoice_number_is_unique_per_workspace', 'Another invoice was issued at the same moment. Try again.'), { kind: 'served', message: 'Another invoice was issued at the same moment. Try again.', final: false }],

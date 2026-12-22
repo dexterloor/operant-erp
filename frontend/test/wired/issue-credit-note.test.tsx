@@ -172,17 +172,17 @@ describe('F-3d tests 41–43 — after the press', () => {
     await waitFor(() => expect(issueButton()).toBeNull());
   });
 
-  // 42 plant: the served remedy or a generic sentence for is_not_paid → red. M-1 (commit RED) plant: drop the re-read's
+  // 42 plant: the served sentence or a generic sentence for is_not_paid → red. M-1 (commit RED) plant: drop the re-read's
   // `focusWasLost` line → red (the re-read removes the focused Issue button, so focus would fall to <body>).
-  it('409 invoice.is_not_paid: paidNoCredit and a link to the target invoice, never the served remedy; final; after Close the re-read moves focus to the h1', async () => {
+  it('409 invoice.is_not_paid: paidNoCredit and a link to the target invoice, never the served sentence; final; after Close the re-read moves focus to the h1', async () => {
     // The re-read lands after the dialog has handed focus back to Issue (`later`), as on a real network; landing at once, the
     // Dialog's fallback would hide the defect.
-    stubFetch([refused('invoice.is_not_paid', 'Reverse the payment before crediting it'), later(60, () => json(200, { ...R, credit_target: null, credit_blocked_by_payment: true }))]);
+    stubFetch([refused('invoice.is_not_paid', "This invoice has been paid, so it can't be credited."), later(60, () => json(200, { ...R, credit_target: null, credit_blocked_by_payment: true }))]);
     show();
     const dialog = await openAndConfirm();
     await waitFor(() => expect(within(dialog).getByText(NOT_ISSUED, { selector: 'p' })).toBeTruthy());
     expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.paidNoCredit('INV-000002'));
-    expect(dialog.textContent).not.toContain('Reverse the payment');
+    expect(dialog.textContent).not.toContain('This invoice has been paid');
     expect(within(dialog).getByRole('link', { name: ISSUE_CREDIT_NOTE.goToInvoice('INV-000002') }).getAttribute('href')).toBe(`/invoices/${TARGET}`);
     expect(within(dialog).queryByRole('button', { name: ISSUE_CREDIT_NOTE.confirm })).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.close }));

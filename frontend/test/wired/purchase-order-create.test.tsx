@@ -67,6 +67,10 @@ const gets = (calls: Recorded[]) => calls.filter((c) => c.method === 'GET');
 const INTERRUPTED = "We can't tell whether the purchase order was created. Check the Draft list before you try again.";
 const P2 = () => refused('purchase_order.order_number_is_unique_per_workspace', 'Another order was raised in this workspace at the same moment. Try again.');
 
+/** P4's served sentences (`PurchaseOrderWriter`). */
+const SUPPLIER_UNKNOWN = "This supplier is archived or isn't in this workspace, so it can't be chosen.";
+const WAREHOUSE_UNKNOWN = "This warehouse is archived or isn't in this workspace, so it can't be chosen.";
+
 const show = (warehouses: WarehouseChoicesLoad = WAREHOUSES) => renderWired(<NewPurchaseOrderPage warehouses={warehouses} />);
 
 /** Opens the supplier dialog (its first read answered by the queue) and chooses `code`. */
@@ -399,37 +403,37 @@ describe('/purchase-orders/new — creating (plan Revision 0 §4 PO-3 tests)', (
   });
 
   it('P4 on the supplier (archived meanwhile): the server sentence beside the chosen supplier, Change focused, no banner', async () => {
-    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'unknown_reference', message: 'No live supplier in this workspace has this id.' }] })]);
+    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'unknown_reference', message: SUPPLIER_UNKNOWN }] })]);
     const u = userEvent.setup();
     show();
     await fill(u);
     await u.click(submit());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Change supplier' })).toHaveFocus());
-    expect(screen.getByRole('button', { name: 'Change supplier' })).toHaveAccessibleDescription(expect.stringContaining('No live supplier in this workspace has this id.'));
+    expect(screen.getByRole('button', { name: 'Change supplier' })).toHaveAccessibleDescription(expect.stringContaining(SUPPLIER_UNKNOWN));
     expect(screen.queryByText('Not created')).toBeNull();
   });
 
   it('P4 on the warehouse: the server sentence beside Deliver to, which takes focus; no banner', async () => {
-    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: 'No live warehouse in this workspace has this id.' }] })]);
+    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: WAREHOUSE_UNKNOWN }] })]);
     const u = userEvent.setup();
     show();
     await fill(u);
     await u.click(submit());
     await waitFor(() => expect(deliverTo()).toHaveAttribute('aria-invalid', 'true'));
     expect(deliverTo()).toHaveFocus();
-    expect(deliverTo()).toHaveAccessibleDescription(expect.stringContaining('No live warehouse in this workspace has this id.'));
+    expect(deliverTo()).toHaveAccessibleDescription(expect.stringContaining(WAREHOUSE_UNKNOWN));
     expect(screen.queryByText('Not created')).toBeNull();
   });
 
   it('po-3-red.md L-1: after a warehouse P4 the live list is read again; the refused warehouse leaves the list, the choice is cleared, the sentence stays, and no option is blank', async () => {
-    const calls = stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: 'No live warehouse in this workspace has this id.' }] }), json(200, { items: [NORTH], tenant_has_rows: true })]);
+    const calls = stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: WAREHOUSE_UNKNOWN }] }), json(200, { items: [NORTH], tenant_has_rows: true })]);
     const u = userEvent.setup();
     show();
     await fill(u);
     await u.click(submit());
     await waitFor(() => expect(within(deliverTo()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a warehouse', 'NTH — North']));
     expect(deliverTo()).toHaveValue('');
-    expect(deliverTo()).toHaveAccessibleDescription(expect.stringContaining('No live warehouse in this workspace has this id.'));
+    expect(deliverTo()).toHaveAccessibleDescription(expect.stringContaining(WAREHOUSE_UNKNOWN));
     expect(within(deliverTo()).getAllByRole('option').some((o) => (o.textContent ?? '') === '')).toBe(false);
     const reread = gets(calls).filter((c) => /\/bff\/api\/warehouses/.test(c.url));
     expect(reread).toHaveLength(1);
@@ -437,7 +441,7 @@ describe('/purchase-orders/new — creating (plan Revision 0 §4 PO-3 tests)', (
   });
 
   it('po-3-red.md L-1: a re-read that still lists the chosen warehouse keeps it; a failed re-read keeps the list shown', async () => {
-    const P4W = () => problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: 'No live warehouse in this workspace has this id.' }] });
+    const P4W = () => problem(422, 'validation-failed', { errors: [{ pointer: '/warehouse_id', code: 'unknown_reference', message: WAREHOUSE_UNKNOWN }] });
     stubFetch([SUPPLIERS(), P4W(), json(200, { items: [MAIN, NORTH], tenant_has_rows: true }), P4W(), problem(503, 'unavailable')]);
     const u = userEvent.setup();
     show();
@@ -454,12 +458,12 @@ describe('/purchase-orders/new — creating (plan Revision 0 §4 PO-3 tests)', (
   });
 
   it('a 422 that names no field shows in the banner under "Not created"', async () => {
-    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/currency_code', code: 'unknown_reference', message: 'This is not a currency this system knows.' }] })]);
+    stubFetch([SUPPLIERS(), problem(422, 'validation-failed', { errors: [{ pointer: '/currency_code', code: 'unknown_reference', message: "This currency isn't supported yet." }] })]);
     const u = userEvent.setup();
     show();
     await fill(u);
     await u.click(submit());
-    expect(await screen.findByText('This is not a currency this system knows.')).toBeInTheDocument();
+    expect(await screen.findByText("This currency isn't supported yet.")).toBeInTheDocument();
     expect(screen.getByText('Not created')).toHaveFocus();
   });
 
@@ -528,7 +532,7 @@ describe('/purchase-orders/new — after a 201, until the order page takes over'
   const OTHER_ANSWERS: [string, () => Reply, string][] = [
     ['409 refused (P2)', P2, 'Not created'],
     // A supplier field error: a warehouse one would also re-read the warehouses (po-3-red.md L-1), its own tests above.
-    ['422 field', () => problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'unknown_reference', message: 'No live supplier in this workspace has this id.' }] }), 'No live supplier in this workspace has this id.'],
+    ['422 field', () => problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'unknown_reference', message: SUPPLIER_UNKNOWN }] }), SUPPLIER_UNKNOWN],
     ['422 banner-only', () => problem(422, 'validation-failed', { errors: [{ pointer: '', code: 'y', message: 'Out of form.' }] }), 'Not created'],
     [
       'lost connection',

@@ -77,9 +77,9 @@ const SUPPLIER_FIXED = "The supplier can't be changed. To order from another sup
 const REREAD_FAILED = "We couldn't load this purchase order again, so what's shown may be out of date.";
 /** P8 (`PurchaseOrderWriter::refuseIfArchived`) and P9 (`refuseUnlessDraft`), as the server sends them. */
 const P8 = "This purchase order is archived, so it can't be changed.";
-const P9 = 'This purchase order has been placed, so it is read-only except for its transitions.';
+const P9 = "This purchase order is no longer a draft, so it can't be changed.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
-const P4 = 'No live warehouse in this workspace has this id.';
+const P4 = "This warehouse is archived or isn't in this workspace, so it can't be chosen.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 const optionTexts = () => within(deliverTo()).getAllByRole('option').map((o) => o.textContent);
 

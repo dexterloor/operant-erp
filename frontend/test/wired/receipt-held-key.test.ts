@@ -155,11 +155,11 @@ describe('GR-2 H-1 (f): receiptCreate holds its key until it is consumed', () =>
   // N-19 (owner notice 2026-11-27): R1's served sentence carries figures with no unit and is never carried to the page; only
   // the order line it names, by the anchored pattern, goes on.
   it('N-19: R1 carries the named line number and the re-read, never the served sentence; a failed re-read gives neither', async () => {
-    const served = refusal('purchase_order_line.is_not_over_received', { message: 'Order line 3 would reach 12 received of 10 ordered. Over-receipt is not accepted.' });
+    const served = refusal('purchase_order_line.is_not_over_received', { message: 'Order line 3 would reach 12 received of 10 ordered. Receiving more than was ordered is not accepted.' });
     const ok1 = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [ok(ORDER)], ListPurchaseOrderLines: [LINES_PAGE] });
     const r = await receiptCreate(ok1.caller, OID, counting)(SENT);
     expect(r).toEqual({ kind: 'over-received', lineNumber: '3', order: ORDER, lines: [LINE] });
-    expect(JSON.stringify(r)).not.toMatch(/would reach|Over-receipt/);
+    expect(JSON.stringify(r)).not.toMatch(/would reach|Receiving more than/);
     const orderFailed = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [{ kind: 'server-error' }] });
     expect(await receiptCreate(orderFailed.caller, OID, counting)(SENT)).toEqual({ kind: 'over-received', lineNumber: '3', order: null, lines: null });
     const linesFailed = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [ok(ORDER)], ListPurchaseOrderLines: [{ kind: 'server-error' }] });

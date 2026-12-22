@@ -96,16 +96,16 @@ const REREAD_FAILED = "We couldn't load this purchase order again, so what's sho
 const DRAFT_NOTE = "This is a draft. It can be changed or deleted until it's approved.";
 const OWNER_SENTENCE = "It has to be approved by someone other than the person who raised it, unless that person is an owner.";
 const ORDERED_NOTE = "This order has been approved, so it can't be changed. It can still be cancelled.";
-/** A1 (`PurchaseOrderDutySeparation.php:112`), A2 (`IllegalTransition`, developer words until BK-34), A3, A6, P1. */
+/** A1 (`PurchaseOrderDutySeparation.php:112`), A2 (`PurchaseOrder::APPROVE_REFUSALS`), A3 (`NO_LINES`), A6 (`PurchaseOrderApproval::ARCHIVED`), P1. */
 const A1_RULE = 'purchase_order.approver_is_not_the_creator';
 const A1 = 'You raised this order. It needs a different approver.';
 const A2_RULE = 'purchase_order.status_transition_is_legal';
-const A2 = 'PurchaseOrder::place() is legal only from "draft", and this purchase_order is "ordered".';
-const A3 = 'This purchase order has no lines. Add at least one line before ordering it.';
-const A6 = "This purchase order is archived, so it can't be placed.";
+const A2 = 'This purchase order has already been approved.';
+const A3 = "This purchase order has no lines, so it can't be approved. It can be approved once it has at least one line.";
+const A6 = "This purchase order is archived, so it can't be approved.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
-const P9 = 'This purchase order has been placed, so it is read-only except for its transitions.';
+const P9 = "This purchase order is no longer a draft, so it can't be changed.";
 
 /** Opens the dialog and presses its Approve. */
 async function confirmApprove(u: ReturnType<typeof userEvent.setup>) {

@@ -82,8 +82,8 @@ const CANCEL_URL = `${ORDER_URL}/cancellation`;
 const LINES_URL = `${ORDER_URL}/lines`;
 const STATUS_RULE = 'sales_order.status_transition_is_legal';
 const ARCHIVED_RULE = 'sales_order.is_archived';
-/** The served status-guard sentence (developer words, `IllegalTransition.php`): never shown (B-8). */
-const STATUS_DECOY = 'This sales_order is "cancelled", and that change is legal only from "draft", "confirmed", "partially_fulfilled".';
+/** The served status-guard sentence (`SalesOrder::CANCEL_REFUSALS`): never shown (B-8). */
+const STATUS_DECOY = 'This sales order is already cancelled.';
 const ARCHIVED_DECOY = "This sales order is archived, so it can't be cancelled.";
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const DECOY_DETAIL = 'DECOY detail that must never be shown';
