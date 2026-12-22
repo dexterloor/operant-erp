@@ -182,10 +182,10 @@ export const DELETE_ITEM = {
   holdsStock: "This item still holds stock in at least one location, so it can't be deleted until none is left. Stock in quarantine is included.",
   /**
    * stock-st3-sec-po.md P-3 version A (`PO`): "Once it's deleted" so it does not contradict the warning above it. The last
-   * sentence holds because a receipt still posts to an archived item (G-51's remainder, BK-62); it names no returns until
-   * a test shows one posting (g51 RED debate D-3).
+   * sentence holds because a customer's return still posts to an archived item (G-51), which a backend test shows. Orders
+   * are no longer named as a source: an item an open order still needs can't be deleted (BK-62).
    */
-  body: "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it, and can still be received and shipped. Any stock of it that arrives after this can't be counted or moved between locations until it's restored.",
+  body: "Once it's deleted, it moves to the archived items. Until it's restored, it can't be added to orders or supplier catalogues, and it isn't due for reordering. Orders that already name it keep showing it. Any of it that customers return after this can't be counted or moved between locations until it's restored.",
   confirm: 'Delete item',
   cancel: 'Cancel',
   /** ST-9b: after a refusal other than P1, a 403 or an interrupted press, the Delete button is removed and only this remains. */
