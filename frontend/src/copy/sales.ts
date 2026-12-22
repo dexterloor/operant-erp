@@ -966,6 +966,8 @@ export const INVOICE_PAGE = {
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
   noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   linesLoadFailed: "This invoice's lines couldn't be loaded.",
+  /** FE-R30 (UX 2026-12-22): under the lines table, when the read that follows a new credited total failed. `linesLoadFailed` is for no table. */
+  creditedLoadFailed: "The credited figures for these lines couldn't be loaded.",
   /** Invoices F-2c: the page's region error, with Retry, after a re-read following Record or Reverse payment failed (the key-45 shape). */
   rereadFailed: "We couldn't load this invoice again, so what's shown may be out of date.",
   /** Invoices F-2c: a status refusal whose re-read failed, or a 404 (reused wording of SALES_ORDER_PAGE.changedSinceLoaded). */

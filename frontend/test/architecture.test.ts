@@ -7258,8 +7258,8 @@ const AMOUNT_TESTS: readonly string[] = ['isZeroAmount'];
 
 /**
  * Test 8′ (R16-3): in the invoices route files, every property access named like an invoice amount is the first argument of a
- * `renderMoney(…)` call, or the argument of an admitted zero test. **Name-shaped**, so a destructured or renamed field
- * (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
+ * `renderMoney(…)` call, the argument of an admitted zero test, or `amount_credited` as the first argument of FE-R30's
+ * `useCreditedRead`. **Name-shaped**, so a destructured or renamed field (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
  */
 function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
@@ -7268,7 +7268,11 @@ function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
       if (ts.isPropertyAccessExpression(node) && INVOICE_AMOUNT_FIELD.test(node.name.text)) {
         const call = node.parent;
         const callee = call !== undefined && ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? call.expression.text : null;
-        const ok = (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) || (callee !== null && AMOUNT_TESTS.includes(callee));
+        const ok =
+          (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) ||
+          (callee !== null && AMOUNT_TESTS.includes(callee)) ||
+          // FE-R30: the hook compares the credited total with the one a reading goes with. Only that field, only as the first argument: it returns its second.
+          (callee === 'useCreditedRead' && node.name.text === 'amount_credited' && (call as ts.CallExpression).arguments[0] === node);
         if (!ok) out.push(`${sf.file}: ${node.getText(node.getSourceFile())}`);
       }
       ts.forEachChild(node, visit);
@@ -7313,6 +7317,12 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
     expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/X.tsx', source: 'export const cell = (i: { amount_due: string }) => i.amount_due;' }])).toEqual(['src/app/(app)/invoices/X.tsx: i.amount_due']);
     // Green: renderMoney's first argument, and the admitted zero test.
     expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/Ok.tsx', source: "import { renderMoney } from '@/lib/format/money';\nexport const a = (i: { unit_price: string; amount_credited: string }) => [renderMoney(i.unit_price, 'GBP'), isZeroAmount(i.amount_credited)];" }])).toEqual([]);
+    // FE-R30: `useCreditedRead` takes the credited total first, and no other amount anywhere (it hands its second argument back).
+    const hookCall = (args: string) => rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/H.tsx', source: `export const h = (i: Invoice) => useCreditedRead(${args});` }]);
+    expect(hookCall('i.total_amount, a, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.total_amount']);
+    expect(hookCall('i.amount_credited, i.amount_due, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_due']);
+    expect(hookCall('a, i.amount_credited, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_credited']);
+    expect(hookCall('i.amount_credited, a, b')).toEqual([]);
   });
 
   it('8b — lib/sales/invoices.ts never reaches lib/format/money; a planted import is red', () => {

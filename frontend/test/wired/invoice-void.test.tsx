@@ -7,7 +7,7 @@ import { COULD_NOT_REACH, NOT_VOIDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from
 import { INVOICE_PAGE, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
 import type { InvoiceLinesWithUnits } from '@/lib/sales/invoices';
-import { json, problem, refused, renderWired, stubFetch, textsOf, type Recorded, type Reply } from './harness';
+import { json, page, problem, refused, renderWired, stubFetch, textsOf, type Recorded, type Reply } from './harness';
 
 // Invoices F-2d — Void invoice on `/invoices/[id]` (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; R-5's Void row and
 // Focus; FA-2 one flag per operation; §9 tests 47, 48, 49′, 49b, 50 and R-7's 45c; f2-ux-copy.md key 85 as changed by R1-1,
@@ -204,7 +204,7 @@ describe('F-2d — refusals by rule code, never the served words (test 49′)', 
 
   // Plant: render `is_not_credited`'s served "Issue a further credit note instead" → red.
   it('49′ — invoice.is_not_credited → credited, final (Close only); the served sentence is never shown; Close re-reads', async () => {
-    const calls = stubFetch([decoyed('invoice.is_not_credited', 'Credit notes have been issued against this invoice, so it can no longer be voided. Issue a further credit note instead.'), json(200, inv({ amount_credited: '5.0000' }))]);
+    const calls = stubFetch([decoyed('invoice.is_not_credited', 'Credit notes have been issued against this invoice, so it can no longer be voided. Issue a further credit note instead.'), json(200, inv({ amount_credited: '5.0000' })), json(200, page([]))]);
     const u = userEvent.setup();
     show();
     await voidWith(u);
@@ -214,7 +214,8 @@ describe('F-2d — refusals by rule code, never the served words (test 49′)', 
     expect(document.body.textContent).not.toContain(DECOY);
     expect(dialogButtons()).toEqual(['Close']);
     await u.click(inDialog('Close'));
-    await waitFor(() => expect(requests(calls)).toEqual([`POST ${VOID_URL}`, `GET ${GET_URL}`]));
+    // FE-R30: the re-read carries a new credited total, so the lines are read again.
+    await waitFor(() => expect(requests(calls)).toEqual([`POST ${VOID_URL}`, `GET ${GET_URL}`, `GET ${GET_URL}/lines`]));
   });
 
   // Plant: render the served B′ sentence → red (the page's sentence carries the number).

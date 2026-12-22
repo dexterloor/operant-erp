@@ -1166,7 +1166,7 @@ export interface InvoiceTransitionWiring {
  * required box is ticked). One deadline (`invoicePay`) covers the request and its one re-read.
  *
  * - **200:** re-read `GetInvoice` and commit it; if the re-read fails, commit the 200 body and tell the page (`rereadFailed`).
- *   The lines are not re-read: no payment changes them.
+ *   The lines are not re-read here; the page reads them again if the credited amount moved (FE-R30).
  * - **409 status guard:** re-read and commit whatever it read; `reading` is its served status (null when the re-read failed).
  *   The page decides with its own flag (FA-2).
  * - **409 by rule** (`has_an_amount_due`, `has_no_uncredited_return`): the rule only — never the served text, which for the
