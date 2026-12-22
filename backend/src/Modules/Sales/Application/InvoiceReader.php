@@ -177,6 +177,7 @@ final readonly class InvoiceReader
                 SELECT fl.id, fl.quantity AS shipped_quantity,
                        sol.id AS sales_order_line_id, sol.line_number,
                        i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
+                       i.unit_of_measure_code,
                        %1$s::numeric(19,6) AS quantity_billed,
                        sol.unit_price,
                        round(%1$s * sol.unit_price, 4)::numeric(19,4) AS amount_billed,
@@ -213,6 +214,7 @@ final readonly class InvoiceReader
                     amountBilled: (string) $row['amount_billed'],
                     quantityCredited: (string) $row['quantity_credited'],
                     amountCredited: (string) $row['amount_credited'],
+                    unitOfMeasureCode: (string) $row['unit_of_measure_code'],
                 );
             }, $rows);
         });

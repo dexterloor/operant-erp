@@ -48,6 +48,7 @@ const line = (n: number, item: string, over: Partial<InvoiceLine> = {}): Invoice
   amount_billed: '25.0000',
   quantity_credited: '0.000000',
   amount_credited: '0.0000',
+  unit_of_measure_code: item === ITEM_B ? 'KG' : 'EA',
   ...over,
 });
 const LINES = [line(1, ITEM_A), line(2, ITEM_B, { quantity_billed: '7.000000', amount_billed: '70.0000' })];

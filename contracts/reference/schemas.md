@@ -115,7 +115,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `lines[].return_decisions[].sales_return.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].return_decisions[].sales_return.sales_return_number` | string | yes | no |  |  |
 | `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
-| `reason` | string | yes | no |  |  |
+| `reason` | string: `goods_returned`, `damaged_goods_kept`, `short_shipped` | yes | no |  |  |
 | `sales_return` | object | yes | yes |  |  |
 | `sales_return.id` | string (`uuid`) | yes | no |  |  |
 | `sales_return.sales_return_number` | string | yes | no |  |  |
@@ -403,7 +403,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `paid_by` | object | yes | yes |  |  |
 | `paid_by.display_name` | string | yes | no |  |  |
 | `paid_by.id` | string (`uuid`) | yes | no |  |  |
-| `status` | string | yes | no |  |  |
+| `status` | string: `issued`, `paid`, `overdue`, `void` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
 
 ## Invoice.PayInvoiceInput
@@ -458,6 +458,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `items[].inventory_item.sku` | string | yes | no |  |  |
 | `items[].quantity_billed` | string | yes | no |  |  |
 | `items[].quantity_credited` | string | yes | no |  |  |
+| `items[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `items[].unit_price` | string | yes | no |  |  |
 | `next_cursor` | string | yes | yes |  |  |
 | `previous_cursor` | string | yes | yes |  |  |
@@ -791,6 +792,7 @@ One field defect.
 | `items[].reorder_quantity` | string | yes | no |  |  |
 | `items[].suggested_quantity` | string | yes | no |  |  |
 | `items[].unit_cost` | string | yes | yes |  |  |
+| `items[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `next_cursor` | string | yes | yes |  |  |
 | `previous_cursor` | string | yes | yes |  |  |
 | `tenant_has_rows` | boolean | yes | no |  |  |
@@ -1065,7 +1067,7 @@ One field defect.
 | `lines[].storage_location.code` | string | yes | no |  |  |
 | `lines[].storage_location.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
-| `reason` | string | yes | no |  |  |
+| `reason` | string: `damaged_in_transit`, `wrong_item_shipped`, `defective`, `no_longer_wanted`, `other`, `recorded_in_error` | yes | no |  |  |
 | `recorded_by` | object | yes | no |  |  |
 | `recorded_by.display_name` | string | yes | no |  |  |
 | `recorded_by.id` | string (`uuid`) | yes | no |  |  |

@@ -48,9 +48,10 @@ final class RecordHistorySubjects
         // History is read under `supplier_product.view`, never the supplier's code (design D-C0-1). A removed entry's History
         // stays readable by id (G-52's precedent).
         'supplier_product' => 'supplier_product.view',
-        // G7b (2026-10-22): `tenant_settings.updated` is BUSINESS, so the domain derivation forces this entry. The History it
-        // opens is UNREACHABLE from the product: the Settings singleton serves no id, and `ListAuditRecords` requires one
-        // (final RED F-M4, `RESIDUAL_GAPS.md`). The read code is the singleton's own (`GetSettings`).
+        // G7b (2026-10-22): `tenant_settings.updated` is BUSINESS, so the domain derivation forces this entry. The Settings
+        // singleton serves no id and `ListAuditRecords` requires one, so only a caller who already has the id from a rename
+        // row's `subject_id` (owner / admin, through `ListAuditLogEntries`) can open this History; a viewer cannot (final RED
+        // F-M4, `RESIDUAL_GAPS.md` G-62 open 1). The read code is the singleton's own (`GetSettings`).
         'tenant_settings' => 'tenant_settings.view',
         'warehouse' => 'warehouse.view',
     ];

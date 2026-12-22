@@ -11,6 +11,8 @@ namespace App\Modules\Sales\Application;
  *   - `quantityBilled` = shipped − returned before issue (the DEDUCTING returns, Q-L (a′)) — `IssueInvoice`'s formula;
  *   - `amountBilled` = `round(quantityBilled × unitPrice, 4)` — the issuer's per-line rounding (D-A);
  *   - `quantityCredited` / `amountCredited` = the sums of this invoice's credit-note lines on that shipped line.
+ * `unitOfMeasureCode` is the item's current unit, the one every quantity here is in (BK-54): beside the item reference,
+ * never inside it, and read for an archived item too.
  * Money-bearing, so only under `invoice.view` (Q-B; V2-S-8 forbids `fulfilment.view` for amounts).
  */
 final readonly class InvoiceLineView
@@ -24,6 +26,7 @@ final readonly class InvoiceLineView
         public string $amountBilled,
         public string $quantityCredited,
         public string $amountCredited,
+        public string $unitOfMeasureCode,
     ) {
     }
 }

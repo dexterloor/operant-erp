@@ -366,14 +366,17 @@ namespace App\SharedKernel\ValueObject;
  *     it supersedes `Version20261022005000`. **Step 6 does not apply.** `PINNED_ALLOWLIST` edited by hand with two literals.
  *
  *   - **`TENANT_SETTINGS_UPDATED`**, 2026-10-22, G7b `UpdateSettings` — owner ruling RO-S1 (`docs/session13/
- *     remaining-ops-ruling.md`), designed in `g3-g7b-reorder-settings-design.md` Revision 1 FINAL (R1.2 M-5). Filed
- *     **`BUSINESS`** by the builder under PC-11 (4a) (`SEC` to confirm): about the settings row's own state, the
- *     `supplier.updated` reasoning. Its History is read under `tenant_settings.view` (`RecordHistorySubjects`) and is
- *     **unreachable from the product**: the singleton serves no id, so no screen can ask `ListAuditRecords` for it (final RED
- *     F-M4; `RESIDUAL_GAPS.md`); `ListAuditLogEntries` (owner / admin) shows it. Steps 3–5 done **with its writer in the same
- *     commit** (`SettingsAuditWriter`). Step 5 is `Version20261022020100`: the live constraint's sixty-one members (read off
- *     `pg_constraint`, not generated) plus this one; it supersedes `Version20261022010000`. **Step 6 does not apply.**
- *     `PINNED_ALLOWLIST` edited by hand with one literal.
+ *     remaining-ops-ruling.md`), designed in `g3-g7b-reorder-settings-design.md` Revision 1 FINAL (R1.2 M-5; `from` added
+ *     by `docs/design/settings-g62-sec.md` R3-1, reversing M-5). Filed **`BUSINESS`** by the builder under PC-11 (4a)
+ *     (confirmed by `SEC` 2026-12-18): about the settings row's own state, the `supplier.updated` reasoning. Its History is
+ *     read under `tenant_settings.view` (`RecordHistorySubjects`); the singleton serves no id, so only a caller who already
+ *     holds the id from a rename row's `subject_id` (owner / admin, through `ListAuditLogEntries`) can ask
+ *     `ListAuditRecords` for it, and a viewer cannot (final RED F-M4; `RESIDUAL_GAPS.md` G-62). Steps 3–5 done **with its
+ *     writer in the same commit** (`SettingsAuditWriter`). **`from` (G-62 closing work 2) changed only the metadata shape**:
+ *     no catalogue member, constraint or migration moved, and rows written before it keep `{fields, to}`. Step 5 is
+ *     `Version20261022020100`: the live constraint's sixty-one members (read off `pg_constraint`, not generated) plus this
+ *     one; it supersedes `Version20261022010000`. **Step 6 does not apply.** `PINNED_ALLOWLIST` edited by hand with one
+ *     literal.
  *
  *   - **`USER_DEACTIVATED`, `USER_REACTIVATED` and `USER_UPDATED`**, 2026-10-23, G4-C1 `UpdateUser` — `SEC` filed all three
  *     **`SECURITY`** before the code (`docs/session13/g4-users-design.md` §5.3, D-9, D-10): a liveness change is privilege
@@ -1192,11 +1195,12 @@ final class AuditEvent
 
     /**
      * **The workspace's display name changed** — `UpdateSettings` (G7b, 2026-10-22; owner ruling RO-S1). Subject
-     * `('tenant_settings', id)`, the settings row whose own state changed. **Business** under PC-11 (4a) (`SEC` to confirm):
-     * its History is read under `tenant_settings.view`, and no screen can ask for it (the singleton serves no id; final RED
-     * F-M4). No IP, no permission code. `metadata` `{"fields": ["display_name"], "to": <the stored name>}` — the NEW value
-     * only, no `from` (design M-5): the chain is reconstructed from the value the migration backfilled from `tenant.name`,
-     * which RO-S1 never rewrites. A workspace name is not personal data and not money. Written by
+     * `('tenant_settings', id)`, the settings row whose own state changed. **Business** under PC-11 (4a) (confirmed by `SEC`
+     * 2026-12-18): its History is read under `tenant_settings.view`, and a viewer has no way to ask for it (the singleton
+     * serves no id; final RED F-M4; `RESIDUAL_GAPS.md` G-62). No IP, no permission code. `metadata`
+     * `{"fields": ["display_name"], "from": <the name on the locked row>, "to": <the stored name>}` — the old and the new
+     * value, plain strings (`settings-g62-sec.md` R2-1/R3-1, reversing design M-5). A workspace name may be a person's name;
+     * `SEC` accepted keeping it (R3-1). Not money. Rows written before `from` was added keep `{fields, to}`. Written by
      * `SettingsAuditWriter::recordUpdated()` in `SettingsWriter::rename()`'s transaction, after the one-row UPDATE and under
      * the settings row lock, so two concurrent renames write two rows in commit order; none on a rename that changes nothing
      * or is refused. **Step 6 does not apply.**

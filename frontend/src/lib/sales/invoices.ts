@@ -99,7 +99,8 @@ const isInvoiceLine = (x: unknown): x is InvoiceLine =>
   typeof x.unit_price === 'string' &&
   typeof x.amount_billed === 'string' &&
   typeof x.quantity_credited === 'string' &&
-  typeof x.amount_credited === 'string';
+  typeof x.amount_credited === 'string' &&
+  typeof x.unit_of_measure_code === 'string';
 
 /** One page of invoices, structurally a `PagedLoad<Invoice>` (lib imports nothing from app). */
 export type InvoicesLoad =

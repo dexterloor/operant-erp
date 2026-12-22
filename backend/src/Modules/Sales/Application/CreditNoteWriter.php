@@ -99,6 +99,15 @@ final readonly class CreditNoteWriter
      */
     public const ISSUE_REASONS = ['goods_returned'];
 
+    /**
+     * Every reason a credit note can carry — the served `CreditNote.reason` enum (BK-59): what the two operations that
+     * write one accept, and nothing else. `CreditFamilyReasonSchemaTest` holds it to the live `credit_note_reason_values`
+     * CHECK and to the two operations' served request enums.
+     *
+     * @var non-empty-list<string>
+     */
+    public const REASONS = [...self::ISSUE_REASONS, ...self::ADJUST_REASONS];
+
     /** numeric(19,6): at most 13 digits before the point. */
     private const QUANTITY = '/\A\d{1,13}(\.\d{1,6})?\z/';
 

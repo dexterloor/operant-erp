@@ -50,6 +50,26 @@ final class InvoiceViews
     /** The same names, as a literal list, for the parameter's schema enum (an attribute cannot call `array_keys`). */
     public const SEGMENT_NAMES = ['unpaid', 'paid', 'credited', 'void'];
 
+    /**
+     * **Every status an invoice can be served with — the served `Invoice.status` enum (BK-55).** The entity's own
+     * `STATUS_*` constants, in their declaration order, never literals (API-15, §8.3a (c)).
+     *
+     * `overdue` belongs here although nothing stores it: {@see InvoiceReader::select()} works it out for an `issued`
+     * invoice past its due date (owner ruling Q2), so callers do receive it.
+     *
+     * It is still a list somebody wrote, so it is not trusted as written: `OrderStatusSchemaTest` holds it, in order,
+     * against reflection over `Invoice`'s `STATUS_*` constants and, as a set, against the live `invoice_status_values`
+     * CHECK; it holds `SEGMENTS` to a partition of it; and it measures the statuses `GetInvoice` answers with.
+     *
+     * @var non-empty-list<string>
+     */
+    public const STATUSES = [
+        Invoice::STATUS_ISSUED,
+        Invoice::STATUS_PAID,
+        Invoice::STATUS_OVERDUE,
+        Invoice::STATUS_VOID,
+    ];
+
     public const SORT_INVOICE_NUMBER = 'invoice_number';
     public const SORT_DUE_AT = 'due_at';
     public const SORT_ISSUED_AT = 'issued_at';

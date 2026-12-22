@@ -12,16 +12,21 @@ use Symfony\Component\Uid\Uuid;
 /**
  * **The writer of `tenant_settings.updated`** — G7b `UpdateSettings`, 2026-10-22 (owner ruling RO-S1;
  * `docs/session13/g3-g7b-reorder-settings-design.md` Revision 1 FINAL R1.2 M-5; final RED F-M3). `WarehouseAuditWriter`'s
- * shape, with the metadata narrowed to what the design adopted: **the new value only**.
+ * shape, with the values as plain strings.
  *
- * `metadata` is exactly `{"fields": ["display_name"], "to": <the stored name>}` — no `from`. The first value of the chain is
- * the one `Version20261022020000` backfilled from `btrim(tenant.name)`, which RO-S1 never rewrites, so each row's `to`
- * reconstructs the chain **from the migrated value** (final RED F-M4: a workspace set up later outside the app starts from
- * whatever that path wrote, unaudited). Writing the previous name a second time as `from` would record each value twice.
+ * `metadata` is exactly `{"fields": ["display_name"], "from": <the name on the locked row>, "to": <the stored name>}`
+ * (`RESIDUAL_GAPS.md` G-62 closing work 2; `docs/design/settings-g62-sec.md` R2-1/R3-1, **reversing design M-5**, which
+ * recorded the new value only). `from` is read from the row `SettingsWriter::LOCK` locked, never from an earlier audit row,
+ * so a name changed outside the app (SQL) shows as the next rename's `from`, and a `from` that differs from the previous
+ * row's `to` is that change. From a workspace's first rename after this change, that row's `from` is the name it replaced;
+ * after a rename, no app path reads the starting name otherwise (`tenant.name` is SQL-only). Both stay plain strings, unlike the objects in `warehouse.updated`, so rows written before this
+ * change (`{fields, to}`, kept as they are) and after it read alike. A workspace name may be a person's name; `SEC` and `PO`
+ * accepted keeping it (`settings-g62-sec.md` R3-1, `settings-g62-po.md`). Not money.
  *
- * **Business** under PC-11 (4a) (`SEC` to confirm), so there is **no `$ipAddress`** and no `permission_code`. Subject
- * `('tenant_settings', id)` — the singleton's row id, which no operation serves (its History is unreachable from the product,
- * final RED F-M4); `ListAuditLogEntries` shows the rows to owner and admin.
+ * **Business** under PC-11 (4a) (confirmed by `SEC` 2026-12-18), so there is **no `$ipAddress`** and no `permission_code`.
+ * Subject `('tenant_settings', id)` — the singleton's row id, which no operation serves: `owner` and `admin` see the rows
+ * through `ListAuditLogEntries` and can open the History by a row's `subject_id`; a `viewer` has no way to ask for it
+ * (`RESIDUAL_GAPS.md` G-62, open 1).
  *
  * @see \App\SharedKernel\ValueObject\AuditEvent::TENANT_SETTINGS_UPDATED
  */
@@ -37,10 +42,13 @@ final readonly class SettingsAuditWriter
     /**
      * `tenant_settings.updated` — `UpdateSettings`, after its UPDATE, in its transaction and under the settings row lock. A
      * rename that changes nothing writes no row (the writer never calls this then).
+     *
+     * @param string $from the display name on the row the writer locked, before its UPDATE
+     * @param string $to   the display name the UPDATE stored
      */
-    public function recordUpdated(string $tenantId, string $actorUserId, string $actorLabel, string $settingsId, string $displayName): void
+    public function recordUpdated(string $tenantId, string $actorUserId, string $actorLabel, string $settingsId, string $from, string $to): void
     {
-        $metadata = json_encode(['fields' => self::FIELDS, 'to' => $displayName], \JSON_THROW_ON_ERROR);
+        $metadata = json_encode(['fields' => self::FIELDS, 'from' => $from, 'to' => $to], \JSON_THROW_ON_ERROR);
 
         $this->tenants->run($tenantId, static function (EntityManagerInterface $em) use ($tenantId, $actorUserId, $actorLabel, $settingsId, $metadata): void {
             $em->getConnection()->executeStatement(<<<'SQL'

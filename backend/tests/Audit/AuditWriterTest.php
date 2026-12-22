@@ -471,7 +471,7 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         // G7b: `tenant_settings.updated`, BUSINESS (listed AND driven).
         $settingsWriter = self::getContainer()->get(SettingsAuditWriter::class);
         \assert($settingsWriter instanceof SettingsAuditWriter);
-        $settingsWriter->recordUpdated(tenantId: self::TENANT_A, actorUserId: $actor, actorLabel: 'Probe Actor', settingsId: Uuid::v4()->toRfc4122(), displayName: 'Probe Workspace');
+        $settingsWriter->recordUpdated(tenantId: self::TENANT_A, actorUserId: $actor, actorLabel: 'Probe Actor', settingsId: Uuid::v4()->toRfc4122(), from: 'Probe Old Workspace', to: 'Probe Workspace');
         // Warehouses slice 1 C2: `warehouse.created` / `warehouse.updated`, BUSINESS (listed AND driven).
         $warehouseWriter = self::getContainer()->get(WarehouseAuditWriter::class);
         \assert($warehouseWriter instanceof WarehouseAuditWriter);

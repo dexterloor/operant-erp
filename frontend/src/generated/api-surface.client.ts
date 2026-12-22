@@ -1284,7 +1284,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'Invoice.fulfilment': ['fulfilment_number', 'id'],
   'Invoice.paid_by': ['display_name', 'id'],
   InvoiceCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
-  InvoiceLine: ['amount_billed', 'amount_credited', 'fulfilment_line', 'id', 'inventory_item', 'quantity_billed', 'quantity_credited', 'unit_price'],
+  InvoiceLine: ['amount_billed', 'amount_credited', 'fulfilment_line', 'id', 'inventory_item', 'quantity_billed', 'quantity_credited', 'unit_of_measure_code', 'unit_price'],
   'InvoiceLine.fulfilment_line': ['id', 'inventory_item', 'quantity', 'sales_order_line'],
   'InvoiceLine.fulfilment_line.inventory_item': ['id', 'name', 'sku'],
   'InvoiceLine.fulfilment_line.sales_order_line': ['id', 'line_number'],
@@ -1371,6 +1371,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Each served `enum` of a mirrored schema's property, in served order (Revision 7 A-21). */
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  CreditNote: {
+    reason: ['goods_returned', 'damaged_goods_kept', 'short_shipped'],
+  },
   'CreditNote.IssueCreditNoteInput': {
     reason: ['goods_returned'],
   },
@@ -1387,6 +1390,12 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   'GoodsReceipt.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  Invoice: {
+    status: ['issued', 'paid', 'overdue', 'void'],
+  },
+  InvoiceLine: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   Item: {
@@ -1421,6 +1430,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   SalesOrderLine: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  SalesReturn: {
+    reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
   },
   'SalesReturn.CreateSalesReturnInput': {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],

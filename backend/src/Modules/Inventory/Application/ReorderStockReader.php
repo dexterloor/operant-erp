@@ -22,7 +22,7 @@ final readonly class ReorderStockReader implements ReorderStock
      * the stock is grouped once and joined, never probed per item (plan test P-2 asserts no `SubPlan`). Public so the plan
      * test explains the statement this reader issues.
      */
-    public const MANAGED_ITEMS = 'SELECT i.id::text AS id, i.sku, i.name, i.reorder_point::text AS reorder_point,'
+    public const MANAGED_ITEMS = 'SELECT i.id::text AS id, i.sku, i.name, i.unit_of_measure_code, i.reorder_point::text AS reorder_point,'
         .' i.reorder_quantity::text AS reorder_quantity, i.supplier_id::text AS supplier_id, s.on_hand::text AS on_hand'
         .' FROM inventory_item i'
         .' LEFT JOIN (SELECT sl.tenant_id, sl.inventory_item_id, SUM(sl.qty_on_hand) AS on_hand'
@@ -47,6 +47,7 @@ final readonly class ReorderStockReader implements ReorderStock
                     (string) $row['id'],
                     (string) $row['sku'],
                     (string) $row['name'],
+                    (string) $row['unit_of_measure_code'],
                     (string) $row['reorder_point'],
                     (string) $row['reorder_quantity'],
                     null === $row['supplier_id'] ? null : (string) $row['supplier_id'],

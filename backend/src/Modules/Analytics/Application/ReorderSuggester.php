@@ -118,6 +118,7 @@ final readonly class ReorderSuggester
                 $item->id,
                 $item->sku,
                 $item->name,
+                $item->unitOfMeasureCode,
                 $item->qtyOnHandPickable,
                 $onOrder[$item->id] ?? bcadd('0', '0', self::SCALE),
                 bcadd($item->reorderPoint, '0', self::SCALE),

@@ -17,6 +17,7 @@ use App\Modules\Sales\ApiResource\State\ReverseInvoicePaymentProcessor;
 use App\Modules\Sales\ApiResource\State\VoidInvoiceProcessor;
 use App\Modules\Sales\Application\FulfilmentRef;
 use App\Modules\Sales\Application\InvoiceView;
+use App\Modules\Sales\Application\InvoiceViews;
 use App\Modules\Sales\Application\SalesActorRef;
 use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
@@ -34,7 +35,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * `fulfilment = {id, fulfilment_number}` (the billed shipment, D-A) and `customer = {id, code, name}` (V2-C-10; `code`
  * by API-23b clause (iii), BK-48). **Never
  * `issued_by`** (`SEC` §2). Since sales step 7 C0: `amount_credited` and `amount_due` (scale 4, derived from
- * `credit_note`; `amount_due` is 0 once paid — V2-C-10's second half) and `credited_in_full` (boolean, never null:
+ * `credit_note`; `amount_due` is 0 once paid or void — V2-C-10's second half, BK-56) and `credited_in_full` (boolean, never null:
  * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³). Every write here returns this same
  * shape under its own code (`SECURITY_MODEL.md` PC-17).
  *
@@ -150,6 +151,8 @@ final class InvoiceResource
         public string $id,
         #[SerializedName('invoice_number')]
         public string $invoiceNumber,
+        /** One of `Invoice::STATUS_*`, served as the enum {@see InvoiceViews::STATUSES} (BK-55); `overdue` is worked out when read. */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => InvoiceViews::STATUSES])]
         public string $status,
         #[SerializedName('total_amount')]
         public string $totalAmount,

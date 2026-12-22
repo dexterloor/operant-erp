@@ -35,8 +35,10 @@ use Doctrine\ORM\EntityManagerInterface;
  *     here (`erp_app` holds no INSERT);
  *  2. the same name after trimming → nothing is written: no UPDATE, no audit row, `updated_at` unchanged; 200;
  *  3. {@see self::RENAME} — one row, the tenant predicate stated beside RLS's; then `tenant_settings.updated`
- *     `{"fields": ["display_name"], "to": <name>}`, in the same transaction, under the lock — so two concurrent renames
- *     serialise and write two rows in commit order, and a second rename to the value the first committed is step 2;
+ *     `{"fields": ["display_name"], "from": <the locked row's name>, "to": <name>}` (G-62 closing work 2,
+ *     `settings-g62-sec.md` R3-1), in the same transaction, under the lock — so two concurrent renames serialise and write
+ *     two rows in commit order, the later row's `from` the name the earlier one committed, and a second rename to the value the first
+ *     committed is step 2;
  *  4. 200 with `GetSettings`' body, read inside the transaction.
  * A `23514` on `tenant_settings_display_name_shape` (unreachable while validation refuses first) is answered as validation
  * would answer it, outside `run()`.
@@ -88,7 +90,9 @@ final readonly class SettingsWriter
                         actorUserId: $identity->userId,
                         actorLabel: $identity->actorLabel,
                         settingsId: (string) $row['id'],
-                        displayName: $displayName,
+                        // The locked row's value, read by step 1 under the lock: a name changed outside the app shows here.
+                        from: (string) $row['display_name'],
+                        to: $displayName,
                     );
                 }
 

@@ -19,6 +19,7 @@ use App\Modules\Sales\Application\InvoiceNumberRef;
 use App\Modules\Sales\Application\SalesActorRef;
 use App\Modules\Sales\Application\SalesReturnLineView;
 use App\Modules\Sales\Application\SalesReturnView;
+use App\Modules\Sales\Application\SalesReturnWriter;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
@@ -178,6 +179,8 @@ final class SalesReturnResource
         public string $id,
         #[SerializedName('sales_return_number')]
         public string $salesReturnNumber,
+        /** Served as the enum {@see SalesReturnWriter::REASONS}, the list `CreateSalesReturn` accepts (BK-59). */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => SalesReturnWriter::REASONS])]
         public string $reason,
         #[Instant]
         #[SerializedName('returned_at')]

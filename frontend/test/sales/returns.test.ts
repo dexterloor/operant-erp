@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RETURNS_FOR_SHIPMENT, SALES_RETURN_CREDIT, SALES_RETURN_REASON, returnCreditLabel, returnReasonLabel } from '@/copy/sales';
 import type { Read, ReadRequest } from '@/lib/bff/reads';
-import { gateCode } from '@/lib/bff/surface';
+import { gateCode, wireEnum } from '@/lib/bff/surface';
 import { addressedReturnView, loadReturns, loadSalesReturn, loadShipmentReturns, RETURN_GATES, RETURN_REASONS, RETURN_VIEWS, RETURNS_LIST_GATE, returnCreditKey, returnReasonKey, returnViewsFor } from '@/lib/sales/returns';
 
 // Credit family F-3a, the pure half (f3-fe-lead-design.md §9 tests 1, 3 (lists), 4, 13′ and the loaders' cut, 22′'s row keys).
@@ -49,6 +49,9 @@ describe('test 1 — the gate sets', () => {
 describe('test 3 — the reason list equals the served input enum', () => {
   it('RETURN_REASONS is CreateSalesReturnInput.reason’s enum, same order (plant: drop recorded_in_error → red)', () => {
     expect([...RETURN_REASONS]).toEqual(spec.components.schemas['SalesReturn.CreateSalesReturnInput']!.properties.reason!.enum);
+  });
+  it('BK-59: the return itself serves exactly these reasons, in this order (plant: drop recorded_in_error → red)', () => {
+    expect([...RETURN_REASONS]).toEqual(wireEnum('SalesReturn', 'reason'));
   });
   it('each reason has UX’s label; any other served string is unknown and renders as served (plant: map unknown to other → red)', () => {
     for (const r of RETURN_REASONS) expect(returnReasonKey(r)).toBe(r);

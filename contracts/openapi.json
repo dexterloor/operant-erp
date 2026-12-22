@@ -510,6 +510,11 @@
                         "type": "array"
                     },
                     "reason": {
+                        "enum": [
+                            "goods_returned",
+                            "damaged_goods_kept",
+                            "short_shipped"
+                        ],
                         "type": "string"
                     },
                     "sales_return": {
@@ -1653,6 +1658,12 @@
                         ]
                     },
                     "status": {
+                        "enum": [
+                            "issued",
+                            "paid",
+                            "overdue",
+                            "void"
+                        ],
                         "type": "string"
                     },
                     "total_amount": {
@@ -1852,6 +1863,16 @@
                                 "quantity_credited": {
                                     "type": "string"
                                 },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
+                                },
                                 "unit_price": {
                                     "type": "string"
                                 }
@@ -1864,7 +1885,8 @@
                                 "unit_price",
                                 "amount_billed",
                                 "quantity_credited",
-                                "amount_credited"
+                                "amount_credited",
+                                "unit_of_measure_code"
                             ],
                             "type": "object"
                         },
@@ -3191,11 +3213,22 @@
                                         "string",
                                         "null"
                                     ]
+                                },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
                                 }
                             },
                             "required": [
                                 "id",
                                 "inventory_item",
+                                "unit_of_measure_code",
                                 "qty_on_hand_total",
                                 "qty_on_order",
                                 "reorder_point",
@@ -4235,6 +4268,14 @@
                         "type": "array"
                     },
                     "reason": {
+                        "enum": [
+                            "damaged_in_transit",
+                            "wrong_item_shipped",
+                            "defective",
+                            "no_longer_wanted",
+                            "other",
+                            "recorded_in_error"
+                        ],
                         "type": "string"
                     },
                     "recorded_by": {

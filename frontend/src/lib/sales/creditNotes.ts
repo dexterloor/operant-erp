@@ -19,7 +19,7 @@ export const CREDIT_NOTE_GATES = ['GetCreditNote'] as const;
 
 /**
  * The served reasons (D-16): `IssueCreditNoteInput.reason`'s enum, then `IssueAdjustmentCreditNoteInput.reason`'s, in order
- * (test 31a). The response serves `reason` as a free string (BK-59 draft), so any other value is `unknown`.
+ * (test 31a). The response serves the same list as an enum (BK-59); a value added later is `unknown` until this list has it.
  */
 export const CREDIT_REASONS = ['goods_returned', 'damaged_goods_kept', 'short_shipped'] as const;
 export type CreditReason = (typeof CREDIT_REASONS)[number];

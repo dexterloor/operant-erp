@@ -22,6 +22,8 @@ use PHPUnit\Framework\Attributes\Test;
  * **The world** (test 1's nine rows, every `due_at` in the past so `overdue` is in play): uncredited · partially
  * credited · fully credited · over-credited (a credit above the total: unreachable through the API, pins `<= 0`) ·
  * zero-total never credited · paid · partially credited then paid · payment-reversed · void.
+ *
+ * **BK-56**, outside tests 1–11: {@see self::aVoidInvoiceOwesNothingWhateverWasCreditedOrReversed()}, on rows of its own.
  */
 final class InvoiceCreditedSegmentTest extends PurchaseOrderTestCase
 {
@@ -133,6 +135,47 @@ final class InvoiceCreditedSegmentTest extends PurchaseOrderTestCase
         self::assertSame(['4.0000', '6.0000'], [$partial['amount_credited'], $partial['amount_due']]);
         $over = $this->read($this->world['over']);
         self::assertSame(['12.0000', '-2.0000'], [$over['amount_credited'], $over['amount_due']], 'amount_due is not clamped: a G-15 over-credit reads negative.');
+    }
+
+    /**
+     * **BK-56: a void invoice owes nothing**, whatever was credited or reversed before it. The credited rows are
+     * unreachable through the API (V2-R-17 and `invoice.is_not_void`) and seeded as the owner (G-15's shape).
+     */
+    #[Test]
+    public function aVoidInvoiceOwesNothingWhateverWasCreditedOrReversed(): void
+    {
+        $order = $this->orderOf($this->world['void']);
+        $rows = [$this->world['void'] => '0.0000'];
+        foreach ([['INV-000211', '4.0000', false], ['INV-000212', '12.0000', false], ['INV-000213', null, true]] as [$number, $credit, $reversed]) {
+            $id = $this->seedInvoiceRow($this->seedBareFulfilment($order), $number, 'void', '10.0000', paymentReversed: $reversed);
+            if (null !== $credit) {
+                $this->seedCreditNote($id, $credit);
+            }
+            $rows[$id] = $credit ?? '0.0000';
+        }
+
+        $this->actAsRole(DefaultRoles::FINANCE);
+        foreach ($rows as $id => $credited) {
+            $body = $this->read($id);
+            self::assertSame(['void', '10.0000', $credited, '0.0000', false],
+                [$body['status'], $body['total_amount'], $body['amount_credited'], $body['amount_due'], $body['credited_in_full']]);
+        }
+
+        $this->send('GET', '/invoices?status=void');
+        self::assertSame(200, $this->httpStatus());
+        $listed = array_column($this->json()['items'], 'amount_due', 'id');
+        ksort($listed);
+        $expected = array_fill_keys(array_keys($rows), '0.0000');
+        ksort($expected);
+        self::assertSame($expected, $listed, 'ListInvoices serves a void invoice as still owed.');
+
+        // Controls: the same total, still open, owes it, with or without a reversed payment.
+        self::assertSame('10.0000', $this->read($this->world['uncredited'])['amount_due']);
+        self::assertSame('10.0000', $this->read($this->world['reversed'])['amount_due']);
+
+        // Control: a STORED `overdue` invoice owes it too. Every other open row here is stored `issued`.
+        $overdue = $this->seedInvoiceRow($this->seedBareFulfilment($order), 'INV-000214', 'overdue', '10.0000');
+        self::assertSame(['overdue', '10.0000'], [$this->read($overdue)['status'], $this->read($overdue)['amount_due']]);
     }
 
     /**

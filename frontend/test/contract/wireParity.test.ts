@@ -182,7 +182,7 @@ const MIRRORED: Record<string, string[]> = {
   'Invoice.customer': keysOf<Invoice['customer']>()({ id: true, code: true, name: true }),
   InvoiceCollection: keysOf<InvoiceCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   InvoiceLineCollection: keysOf<InvoiceLineCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
-  InvoiceLine: keysOf<InvoiceLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity_billed: true, unit_price: true, amount_billed: true, quantity_credited: true, amount_credited: true }),
+  InvoiceLine: keysOf<InvoiceLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity_billed: true, unit_price: true, amount_billed: true, quantity_credited: true, amount_credited: true, unit_of_measure_code: true }),
   'InvoiceLine.fulfilment_line': keysOf<InvoiceShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true }),
   'InvoiceLine.fulfilment_line.sales_order_line': keysOf<InvoiceShipmentLine['sales_order_line']>()({ id: true, line_number: true }),
   'InvoiceLine.fulfilment_line.inventory_item': keysOf<InvoiceShipmentLine['inventory_item']>()({ id: true, sku: true, name: true }),
