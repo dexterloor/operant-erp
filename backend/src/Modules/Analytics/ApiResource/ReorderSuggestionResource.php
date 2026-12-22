@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Analytics\ApiResource;
 
 use App\Modules\Analytics\Application\ReorderSuggestionView;
+use App\SharedKernel\Reference\UnitsOfMeasure;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -14,7 +15,9 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * row content in full — `inventory_item`, `qty_on_hand_total` (pickable bins only, M-4), `reorder_point`, `reorder_quantity`
  * (as stored), `suggested_quantity`, `preferred_supplier`, `lead_time_days`, `unit_cost` — plus `qty_on_order` (without it a
  * row reading *on hand 2, point 10, suggest 0* is unexplainable) and `currency_code` (the currency of `unit_cost`, the
- * `SupplierProduct` precedent). **No reserved or available figure** (`noResponseServesAnAvailableOrReservedStockFigure`).
+ * `SupplierProduct` precedent), and `unit_of_measure_code` (BK-64): the item's current unit, the one all five quantities are
+ * in, beside the `inventory_item` reference and never inside it (API-23b).
+ * **No reserved or available figure** (`noResponseServesAnAvailableOrReservedStockFigure`).
  *
  * `preferred_supplier` is null when the item names none or names an archived supplier; the three terms are null then, and
  * when the live supplier has no catalogue entry for the item. Quantities are numeric(19,6) strings, `unit_cost` numeric(19,4)
@@ -29,10 +32,11 @@ final readonly class ReorderSuggestionResource
     /** The published item schema — the members below, nothing more. */
     public const WIRE_SCHEMA = [
         'type' => 'object',
-        'required' => ['id', 'inventory_item', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'suggested_quantity', 'preferred_supplier', 'lead_time_days', 'unit_cost', 'currency_code'],
+        'required' => ['id', 'inventory_item', 'unit_of_measure_code', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'suggested_quantity', 'preferred_supplier', 'lead_time_days', 'unit_cost', 'currency_code'],
         'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'inventory_item' => ['type' => 'object', 'required' => ['id', 'sku', 'name'], 'properties' => ['id' => ['type' => 'string', 'format' => 'uuid'], 'sku' => ['type' => 'string'], 'name' => ['type' => 'string']]],
+            'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
             'qty_on_hand_total' => ['type' => 'string'],
             'qty_on_order' => ['type' => 'string'],
             'reorder_point' => ['type' => 'string'],
@@ -49,6 +53,9 @@ final readonly class ReorderSuggestionResource
         public string $id,
         #[SerializedName('inventory_item')]
         public ReorderItemReference $inventoryItem,
+        /** One of {@see UnitsOfMeasure::CODES}, served as that enum in {@see self::WIRE_SCHEMA}; never null. */
+        #[SerializedName('unit_of_measure_code')]
+        public string $unitOfMeasureCode,
         #[SerializedName('qty_on_hand_total')]
         public string $qtyOnHandTotal,
         #[SerializedName('qty_on_order')]
@@ -77,6 +84,7 @@ final readonly class ReorderSuggestionResource
         return new self(
             $line->itemId,
             new ReorderItemReference($line->itemId, $line->sku, $line->name),
+            $line->unitOfMeasureCode,
             $line->qtyOnHand,
             $line->qtyOnOrder,
             $line->reorderPoint,

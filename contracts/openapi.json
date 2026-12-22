@@ -3202,11 +3202,22 @@
                                         "string",
                                         "null"
                                     ]
+                                },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
                                 }
                             },
                             "required": [
                                 "id",
                                 "inventory_item",
+                                "unit_of_measure_code",
                                 "qty_on_hand_total",
                                 "qty_on_order",
                                 "reorder_point",

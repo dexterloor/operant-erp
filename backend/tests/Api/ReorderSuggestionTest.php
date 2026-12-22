@@ -25,6 +25,7 @@ use Symfony\Component\Uid\Uuid;
  *  - M-4's on hand (pickable bins only) and on order (live lines of live POs in ordered / partially_received);
  *  - the managed predicate `reorder_point > 0 OR reorder_quantity > 0`, a value ≤ 0 treated as unset (RED M-3, F-L3);
  *  - the suggestion `max(quantity, shortfall, MOQ)`, and the at-the-point-suggests-0 case (L-5);
+ *  - each row serves its item's current unit, beside the item reference (BK-64);
  *  - an archived preferred supplier is never suggested — the retired G-41 tripwire's last clause;
  *  - the summary is the list counted, and reads no catalogue (L-1); another workspace never counts.
  */
@@ -40,7 +41,7 @@ final class ReorderSuggestionTest extends PurchaseOrderTestCase
     public const DETAIL_CODES = ['forecast.view', 'inventory_item.view', 'purchase_order.view', 'stock_level.view', 'supplier.view', 'supplier_product.view'];
 
     /** `ReorderSuggestionResource`'s serialized members — §4.4.3's ReorderSuggestion row (design D-C1-4). */
-    public const PINNED_SUGGESTION_FIELDS = ['id', 'inventory_item', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'suggested_quantity', 'preferred_supplier', 'lead_time_days', 'unit_cost', 'currency_code'];
+    public const PINNED_SUGGESTION_FIELDS = ['id', 'inventory_item', 'unit_of_measure_code', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'suggested_quantity', 'preferred_supplier', 'lead_time_days', 'unit_cost', 'currency_code'];
 
     #[Test]
     public function theForecastPathDeclaresExactlyThePinnedOperations(): void
@@ -461,6 +462,7 @@ final class ReorderSuggestionTest extends PurchaseOrderTestCase
         self::assertSame([
             'id' => $item,
             'inventory_item' => ['id' => $item, 'sku' => 'SKU-RO-ARCHSUP', 'name' => 'SKU-RO-ARCHSUP'],
+            'unit_of_measure_code' => 'EA',
             'qty_on_hand_total' => '0.000000',
             'qty_on_order' => '0.000000',
             'reorder_point' => '10.000000',
@@ -487,6 +489,30 @@ final class ReorderSuggestionTest extends PurchaseOrderTestCase
         self::assertNull($row['unit_cost']);
         self::assertNull($row['currency_code']);
         self::assertSame('3.000000', $row['suggested_quantity']);
+    }
+
+    /**
+     * **Each row serves its item's unit, read live** (BK-64), beside the item reference and never inside it. The two items are
+     * `BOX` and `KG`, never the fixture's `EA`, so a reader that hard-codes a unit, or serves one row's unit on every row, is
+     * visible; and an owner `UPDATE` of the item's unit moves the served value, so nothing is copied.
+     */
+    #[Test]
+    public function eachSuggestionServesItsItemsUnit(): void
+    {
+        $box = $this->managedItem('SKU-RO-BOX', point: '5');
+        $kg = $this->managedItem('SKU-RO-KG', point: '5');
+        foreach ([$box => 'BOX', $kg => 'KG'] as $item => $unit) {
+            $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET unit_of_measure_code = ? WHERE id = ?::uuid', [$unit, $item]);
+        }
+
+        self::assertSame('BOX', $this->rowOf($box)['unit_of_measure_code'] ?? null);
+        self::assertSame('KG', $this->rowOf($kg)['unit_of_measure_code'] ?? null);
+        self::assertSame(['id' => $kg, 'sku' => 'SKU-RO-KG', 'name' => 'SKU-RO-KG'], $this->rowOf($kg)['inventory_item'],
+            'The unit belongs beside the item reference, not inside it.');
+
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET unit_of_measure_code = ? WHERE id = ?::uuid', ['L', $kg]);
+        self::assertSame('L', $this->rowOf($kg)['unit_of_measure_code'], 'The unit is the item\'s, read live.');
+        self::assertSame('BOX', $this->rowOf($box)['unit_of_measure_code']);
     }
 
     /** The summary is the same list, counted (one path); an empty list is a 0, never a 404. */

@@ -791,6 +791,7 @@ One field defect.
 | `items[].reorder_quantity` | string | yes | no |  |  |
 | `items[].suggested_quantity` | string | yes | no |  |  |
 | `items[].unit_cost` | string | yes | yes |  |  |
+| `items[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `next_cursor` | string | yes | yes |  |  |
 | `previous_cursor` | string | yes | yes |  |  |
 | `tenant_has_rows` | boolean | yes | no |  |  |
