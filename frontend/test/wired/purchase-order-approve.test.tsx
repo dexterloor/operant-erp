@@ -96,11 +96,13 @@ const REREAD_FAILED = "We couldn't load this purchase order again, so what's sho
 const DRAFT_NOTE = "This is a draft. It can be changed or deleted until it's approved.";
 const OWNER_SENTENCE = "It has to be approved by someone other than the person who raised it, unless that person is an owner.";
 const ORDERED_NOTE = "This order has been approved, so it can't be changed. It can still be cancelled.";
-/** A1 (`PurchaseOrderDutySeparation.php:112`), A2 (`PurchaseOrder::APPROVE_REFUSALS`), A3 (`NO_LINES`), A6 (`PurchaseOrderApproval::ARCHIVED`), P1. */
+/** A1 (`PurchaseOrderDutySeparation::MESSAGES`), A2 (`PurchaseOrder::APPROVE_REFUSALS`), A3 (`NO_LINES`), A6 (`PurchaseOrderApproval::ARCHIVED`), P1. */
 const A1_RULE = 'purchase_order.approver_is_not_the_creator';
 const A1 = 'You raised this order. It needs a different approver.';
 const A2_RULE = 'purchase_order.status_transition_is_legal';
 const A2 = 'This purchase order has already been approved.';
+/** A2's sentence for an order that was cancelled. */
+const A2_CANCELLED = "This purchase order has been cancelled, so it can't be approved.";
 const A3 = "This purchase order has no lines, so it can't be approved. It can be approved once it has at least one line.";
 const A6 = "This purchase order is archived, so it can't be approved.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
@@ -347,13 +349,13 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
   });
 
   it('A2, re-read cancelled (a draft cancelled elsewhere): UX D-2’s "no longer a draft" from the re-read, never the server’s words', async () => {
-    stubFetch([refused(A2_RULE, A2), json(200, CANCELLED), LINES_REPLY()]);
+    stubFetch([refused(A2_RULE, A2_CANCELLED), json(200, CANCELLED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await confirmApprove(u);
     await waitFor(() => expect(within(dialog()).getByText('Not approved')).toHaveFocus());
     expect(dialog()).toHaveTextContent(NO_LONGER_CANCELLED);
-    expect(dialog()).not.toHaveTextContent(A2);
+    expect(dialog()).not.toHaveTextContent(A2_CANCELLED);
     expect(screen.getByText('Cancelled', { selector: 'span' })).toBeInTheDocument();
   });
 

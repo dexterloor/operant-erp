@@ -92,8 +92,9 @@ const STATUS_RULE = 'sales_order.status_transition_is_legal';
 const ARCHIVED_RULE = 'sales_order.is_archived';
 const NO_LINE_RULE = 'sales_order.has_a_live_line';
 const CUSTOMER_RULE = 'sales_order.customer_is_live';
-/** What a refusal may carry, never shown (B-8). STATUS_DECOY is the served sentence (`SalesOrder::CONFIRM_REFUSALS`). */
+/** What a refusal may carry, never shown (B-8). The two status ones are the served sentences (`SalesOrder::CONFIRM_REFUSALS`): confirmed or further on, and cancelled. */
 const STATUS_DECOY = 'This sales order has already been confirmed.';
+const CANCELLED_DECOY = "This sales order has been cancelled, so it can't be confirmed.";
 const ARCHIVED_DECOY = "This sales order is archived, so it can't be confirmed.";
 const NO_LINE_DECOY = 'A sales_order with no live line cannot be confirmed.';
 const CUSTOMER_DECOY = 'The customer of this sales_order is archived.';
@@ -639,20 +640,20 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   });
 
   it('T-16 — status 409, re-read cancelled: "cancelledMeanwhile", final; archived: "deletedMeanwhile", final; re-read failed: "changedSinceLoaded", final', async () => {
-    const cases: [Response[], string][] = [
-      [[refused(STATUS_RULE, STATUS_DECOY), json(200, CANCELLED), linesReply()], CANCELLED_MEANWHILE],
-      [[refused(STATUS_RULE, STATUS_DECOY), json(200, DELETED)], DELETED_MEANWHILE],
-      [[refused(STATUS_RULE, STATUS_DECOY), problem(503, 'x')], CHANGED],
+    const cases: [string, Response[], string][] = [
+      [CANCELLED_DECOY, [json(200, CANCELLED), linesReply()], CANCELLED_MEANWHILE],
+      [STATUS_DECOY, [json(200, DELETED)], DELETED_MEANWHILE],
+      [STATUS_DECOY, [problem(503, 'x')], CHANGED],
     ];
-    for (const [replies, sentence] of cases) {
-      stubFetch(replies);
+    for (const [served, replies, sentence] of cases) {
+      stubFetch([refused(STATUS_RULE, served), ...replies]);
       const u = userEvent.setup();
       const { unmount } = show();
       await confirmIt(u);
       await refusedWith(NOT_CONFIRMED);
       expect(dialog()).toHaveTextContent(sentence);
       expect(dialogButtons()).toEqual(['Go back']);
-      expect(document.body.textContent).not.toContain(STATUS_DECOY);
+      expect(document.body.textContent).not.toContain(served);
       expect(document.body.textContent).not.toContain('sales_order');
       unmount();
       vi.unstubAllGlobals();

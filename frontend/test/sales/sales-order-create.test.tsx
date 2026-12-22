@@ -525,7 +525,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(changeButton()).toHaveAccessibleDescription(expect.stringContaining("The customer you chose has since been deleted, so a new order can't use it. Press Change to choose another."));
     expect(screen.getByText('NW — Northwind')).toBeInTheDocument();
     expect(shipTo()).toHaveValue(SHIP1_ID);
-    expect(screen.queryByText(SERVED_GONE['/customer_id'])).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/customer_id']);
     expect(screen.queryByText('Not created')).toBeNull();
     await u.click(changeButton());
     expect(screen.queryByText(/has since been deleted/)).toBeNull();
@@ -542,7 +542,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(shipTo()).toHaveValue('');
     expect(shipTo()).toHaveFocus();
     expect(shipTo()).toHaveAccessibleDescription(expect.stringContaining("The address you chose is no longer one of this customer's shipping addresses, so a new order can't use it."));
-    expect(screen.queryByText(SERVED_GONE['/ship_to_address_id'])).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/ship_to_address_id']);
     expect(addressReads(calls)).toHaveLength(2);
     expect(screen.queryByText('Not created')).toBeNull();
   });
@@ -596,7 +596,7 @@ describe('/sales-orders/new — creating (plan S-3 tests 3, 5, 7)', () => {
     expect(screen.getByText('Check the marked fields below too.')).toBeInTheDocument();
     expect(warehouse()).toHaveAccessibleDescription(expect.stringContaining("The warehouse you chose has since been deleted, so a new order can't use it."));
     expect(screen.queryByText('This is not a currency code.')).toBeNull();
-    expect(screen.queryByText(SERVED_GONE['/warehouse_id'])).toBeNull();
+    expect(document.body.textContent).not.toContain(SERVED_GONE['/warehouse_id']);
     await waitFor(() => expect(gets(calls).filter((c) => /\/bff\/api\/warehouses/.test(c.url))).toHaveLength(1));
   });
 

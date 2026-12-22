@@ -84,11 +84,13 @@ const CHANGED = "PO-000001 changed since this page was loaded, so this wasn't do
 const REREAD_FAILED = "We couldn't load this purchase order again, so what's shown may be out of date.";
 const ORDERED_NOTE = "This order has been approved, so it can't be changed. It can still be cancelled.";
 const CLOSED_CANCELLED = 'This order is closed: it was cancelled.';
-/** C1 (`PurchaseOrderDutySeparation.php:113`), C2 (`PurchaseOrder::CANCEL_REFUSALS`), C3, P1. */
+/** C1 (`PurchaseOrderDutySeparation::MESSAGES`), C2 (`PurchaseOrder::CANCEL_REFUSALS`), C3, P1. */
 const C1_RULE = 'purchase_order.canceller_is_not_the_creator';
 const C1 = "You raised this order, so you can't cancel it yourself.";
 const C2_RULE = 'purchase_order.status_transition_is_legal';
 const C2 = 'This purchase order is already cancelled.';
+/** C2's sentence for an order that was received in full. */
+const C2_RECEIVED = "This purchase order has been received in full, so it can't be cancelled.";
 const C3 = "This purchase order is archived, so it can't be cancelled.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 /** P9's rule on a draft approved elsewhere: P9 for a Save or a line Delete, P11 for Delete purchase order. */
@@ -288,7 +290,7 @@ describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
   });
 
   it('C2, re-read received in full: "…was received in full meanwhile, so it can’t be cancelled."', async () => {
-    stubFetch([refused(C2_RULE, C2), json(200, RECEIVED), LINES_REPLY()]);
+    stubFetch([refused(C2_RULE, C2_RECEIVED), json(200, RECEIVED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await confirmCancel(u);

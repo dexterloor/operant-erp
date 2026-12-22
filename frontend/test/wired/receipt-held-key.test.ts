@@ -159,7 +159,6 @@ describe('GR-2 H-1 (f): receiptCreate holds its key until it is consumed', () =>
     const ok1 = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [ok(ORDER)], ListPurchaseOrderLines: [LINES_PAGE] });
     const r = await receiptCreate(ok1.caller, OID, counting)(SENT);
     expect(r).toEqual({ kind: 'over-received', lineNumber: '3', order: ORDER, lines: [LINE] });
-    expect(JSON.stringify(r)).not.toMatch(/would reach|Receiving more than/);
     const orderFailed = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [{ kind: 'server-error' }] });
     expect(await receiptCreate(orderFailed.caller, OID, counting)(SENT)).toEqual({ kind: 'over-received', lineNumber: '3', order: null, lines: null });
     const linesFailed = scripted({ CreateGoodsReceipt: [served], GetPurchaseOrder: [ok(ORDER)], ListPurchaseOrderLines: [{ kind: 'server-error' }] });

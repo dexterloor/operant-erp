@@ -81,8 +81,9 @@ const CANCEL_URL = `${ORDER_URL}/cancellation`;
 const LINES_URL = `${ORDER_URL}/lines`;
 const STATUS_RULE = 'sales_order.status_transition_is_legal';
 const ARCHIVED_RULE = 'sales_order.is_archived';
-/** The served status-guard sentence (`SalesOrder::CANCEL_REFUSALS`): never shown (B-8). */
+/** The served status-guard sentences (`SalesOrder::CANCEL_REFUSALS`), cancelled and shipped in full: never shown (B-8). */
 const STATUS_DECOY = 'This sales order is already cancelled.';
+const FULFILLED_DECOY = "This sales order has been shipped in full, so it can't be cancelled.";
 const ARCHIVED_DECOY = "This sales order is archived, so it can't be cancelled.";
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const DECOY_DETAIL = 'DECOY detail that must never be shown';
@@ -390,7 +391,7 @@ describe('S-5b — a 200 (T-22, T-23, T-24)', () => {
 describe('S-5b — the status guard and the archived rule (T-27, A-1 Cancel rows)', () => {
   // T-27. Plant: swap the shipped-in-full and already-cancelled mappings → red.
   it('T-27 — status 409, re-read fully shipped: "shipped in full", final (Close only); the page shows the re-read', async () => {
-    stubFetch([refused(STATUS_RULE, STATUS_DECOY), json(200, FULFILLED), linesReply(OPEN_LINES)]);
+    stubFetch([refused(STATUS_RULE, FULFILLED_DECOY), json(200, FULFILLED), linesReply(OPEN_LINES)]);
     const u = userEvent.setup();
     show();
     await confirmCancel(u);
