@@ -59,12 +59,11 @@ const NOTE = { id: CN, credit_note_number: 'CN-000007', reason: 'goods_returned'
 const OLD_NOTE = { ...NOTE, id: OLD_CN, credit_note_number: 'CN-000001' };
 const listed = (...items: unknown[]) => json(200, { items, next_cursor: null, previous_cursor: null, tenant_has_rows: true });
 
-const show = (over: { salesReturn?: SalesReturn; canIssueCredit?: boolean; canOpenCreditNote?: boolean; creditNotes?: ReturnCreditNotesLoad | null } = {}) =>
+const show = (over: { salesReturn?: SalesReturn; canIssueCredit?: boolean; canOpenCreditNote?: boolean; creditNotes?: ReturnCreditNotesLoad | null; canOpenItem?: boolean } = {}) =>
   renderWired(
     <ReturnPage
       salesReturn={over.salesReturn ?? R}
-      units={{ kind: 'ok', units: { [ITEM]: 'KG' } }}
-      canReadUnits
+      canOpenItem={over.canOpenItem ?? true}
       canOpenShipment
       canOpenInvoice
       creditNotes={over.creditNotes === undefined ? NOTES : over.creditNotes}
@@ -133,17 +132,6 @@ describe('F-3d tests 37′, 37b, 44b — whether and how Issue shows', () => {
     const reason = describedBy.map((id) => document.getElementById(id)?.textContent).find(Boolean);
     expect(reason).toBe(SALES_RETURN_PAGE.decisionOwedReason('RET-000004'));
     await userEvent.click(b);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  // FP-5 defensive arm (fixture omits the unit; not wire-possible): plant: open the confirm → red.
-  it('a credited line with no served unit: aria-disabled with unitMissing, no confirm', async () => {
-    const noUnit: Partial<SalesReturn['lines'][number]> = { ...R.lines[0]! };
-    delete noUnit.unit_of_measure_code;
-    show({ salesReturn: { ...R, lines: [noUnit as SalesReturn['lines'][number]] } });
-    expect(issueButton()!.getAttribute('aria-disabled')).toBe('true');
-    expect(paragraphs()).toContain(ISSUE_CREDIT_NOTE.unitMissing('RET-000004'));
-    await userEvent.click(issueButton()!);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
@@ -511,5 +499,29 @@ describe('FE-R31 — the return and its credit notes are read again together', (
     expect(p1!.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/);
     expect(p2!.headers.get('idempotency-key')).toBe(p1!.headers.get('idempotency-key'));
     expect([p1, p2].map((p) => (JSON.parse(p!.body!) as { lines: unknown }).lines)).toEqual([[{ fulfilment_line_id: FL1, quantity: '3.500000' }], [{ fulfilment_line_id: FL1, quantity: '2.000000' }]]);
+  });
+});
+
+// Revision 27 R27-1: a re-read after Issue replaces each line's quantity and unit together, and looks up no item.
+describe('R27-1 — the lines after a re-read', () => {
+  // A used item's unit can't change on the server: the new code only shows that the unit came with the re-read line.
+  // Mutations: `reread` also requests the item → red; the lines section keeps its first lines in state → red.
+  it('finance: refused as changed, Close: the re-read line shows its new quantity with its own unit, and no item is requested', async () => {
+    const again: SalesReturn = { ...R, lines: [{ ...line('l1', FL1, 1, '2.000000'), quantity_credited: '3.000000', unit_of_measure_code: 'BOX' }, line('l2', FL2, 2, '0.000000')] };
+    const calls = serve({ press: [refused('credit_note.quantity_within_returned', 'Line 0: 3 …')], return: [json(200, again)], notes: [listed(OLD_NOTE)] });
+    show({ canOpenItem: false });
+    /** The first line's cell under Credited, as a sighted reader sees it. */
+    const credited = () => {
+      const table = screen.getByRole('heading', { level: 2, name: SALES_RETURN_PAGE.linesHeading }).closest('section')!.querySelector('table')!;
+      const at = [...table.querySelectorAll('th')].findIndex((h) => h.textContent === SALES_RETURN_PAGE.credited);
+      return shownText(table.querySelector('tbody tr')!.querySelectorAll('td')[at]!);
+    };
+    expect(credited()).toBe('1.5 KG');
+    const dialog = await openAndConfirm();
+    await waitFor(() => expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.changedSinceLoaded('RET-000004')));
+    await userEvent.click(within(dialog).getByRole('button', { name: ISSUE_CREDIT_NOTE.close }));
+    await waitFor(() => expect(credited()).toBe('3 BOX'));
+    await settle();
+    expect(calls.filter((c) => keyOf(c) === 'other')).toEqual([]);
   });
 });

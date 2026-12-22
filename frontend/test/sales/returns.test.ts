@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { RETURNS_FOR_SHIPMENT, SALES_RETURN_CREDIT, SALES_RETURN_REASON, returnCreditLabel, returnReasonLabel } from '@/copy/sales';
 import type { Read, ReadRequest } from '@/lib/bff/reads';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { addressedReturnView, loadReturns, loadSalesReturn, loadShipmentReturns, RETURN_GATES, RETURN_REASONS, RETURN_VIEWS, RETURNS_LIST_GATE, returnCreditKey, returnReasonKey, returnViewsFor } from '@/lib/sales/returns';
+import { addressedReturnView, isSalesReturn, loadReturns, loadSalesReturn, loadShipmentReturns, RETURN_GATES, RETURN_REASONS, RETURN_VIEWS, RETURNS_LIST_GATE, returnCreditKey, returnReasonKey, returnViewsFor } from '@/lib/sales/returns';
 
 // Credit family F-3a, the pure half (f3-fe-lead-design.md §9 tests 1, 3 (lists), 4, 13′ and the loaders' cut, 22′'s row keys).
 // Each test names its plant. Every fixture is a shape the server can serve (R-9's rule).
@@ -20,6 +20,7 @@ const line = {
   quantity: '2.000000',
   storage_location: { id: 'b1', code: 'BIN-SENTINEL' },
   quantity_credited: '0.000000',
+  unit_of_measure_code: 'EA',
 };
 export const aReturn = (over: Record<string, unknown> = {}) => ({
   id: '0190a000-0000-7000-8000-000000000001',
@@ -133,6 +134,14 @@ describe('the loaders', () => {
   });
   it('a malformed page is a server error', async () => {
     expect((await loadReturns(recorder({ items: [{ id: 1 }] }).read, { q: '', cursor: null }, undefined, 'all')).kind).toBe('server-error');
+  });
+  // R27-1. Plants (isReturnLine): allow undefined → red; accept any present value → red.
+  it('a line must carry its unit as a string: without it, or with a number, the return is refused', () => {
+    expect(isSalesReturn(aReturn())).toBe(true);
+    const bare: Record<string, unknown> = { ...line };
+    delete bare.unit_of_measure_code;
+    expect(isSalesReturn(aReturn({ lines: [line, bare] }))).toBe(false);
+    expect(isSalesReturn(aReturn({ lines: [{ ...line, unit_of_measure_code: 7 }] }))).toBe(false);
   });
   it('loadSalesReturn reads GetSalesReturn by id', async () => {
     const r = recorder(aReturn());

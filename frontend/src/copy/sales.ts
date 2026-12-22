@@ -1208,9 +1208,6 @@ export const CREDIT_NOTE_PAGE = {
   /** The Amount column's header (named so AC-7's money scan, which reads `.amount`, sees only served amounts). */
   lineAmount: 'Amount',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
-  /** FE-LEAD's, the F-2 `INVOICE_PAGE.linesLoadFailed` shape (BN-4): the units read failed, the facts rendered. */
-  linesLoadFailed: "This credit note's lines couldn't be loaded.",
 } as const;
 
 /** Key 99 (+ R1-1: `empty` whenever the list is empty; `mismatch` withdrawn): the invoice page's Credit notes section. */
@@ -1338,13 +1335,10 @@ export const SALES_RETURN_PAGE = {
   putBackInto: 'Put back into',
   credited: 'Credited',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
-  /** BN-4 (UX `f3b-ux-confirm.md`): the Lines section's region error replaces the whole lines table, so it names the lines. */
-  unitsLoadFailed: "This return's lines couldn't be loaded.",
 } as const;
 
 /**
- * Key 100 (+ R1-1, RF-3, FC-2): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
+ * Key 100 (+ R1-1, RF-3; FC-2's unitMissing was removed by R27-1): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
  * NOT_ISSUED. No amount anywhere (the server works it out; the credit note page shows it). Quantities render through
  * `SpokenQuantity` after `linePrefix` (lineWithQty's words before `{qty}`; R15-4: never a hand-built quantity + unit string).
  */
@@ -1370,8 +1364,6 @@ export const ISSUE_CREDIT_NOTE = {
   unknownAfterLoss: "We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.",
   /** RF-3: the defensive arm (no line with a non-zero remainder). */
   nothingToCredit: (ret: string) => `Nothing is left to credit on ${ret}. Reload the page to see where it stands.`,
-  /** FC-2: the defensive arm (a credited line with no served unit). */
-  unitMissing: (ret: string) => `The quantities on ${ret} can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.`,
   /** `invoice.is_not_paid` (race): never the served remedy (§4.2, BP-11). */
   paidNoCredit: (invoice: string) => `${invoice} has been paid, so it can't be credited.`,
   goToInvoice: (invoice: string) => `Go to ${invoice}`,

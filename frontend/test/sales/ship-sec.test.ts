@@ -487,10 +487,10 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     expect(readerValueImports(wired)).toEqual(expect.arrayContaining(['loadPickList', 'readOf', 'loadSalesOrder', 'loadSalesOrderLines']));
     expect(readerNamesOutside(wired)).toEqual([]);
     // M-15: a reader imported and called by the Ship action is named.
-    const imported = `import { loadItemUnits } from './load';\n${wired}`;
-    expect(readerNamesOutside(plantInto(imported, 'fulfilmentCreate', 'void loadItemUnits;'))).toEqual(['loadItemUnits']);
+    const imported = `import { loadPickQueue } from './load';\n${wired}`;
+    expect(readerNamesOutside(plantInto(imported, 'fulfilmentCreate', 'void loadPickQueue;'))).toEqual(['loadPickQueue']);
     // Control (not over-broad): the same name used only inside an order action is not.
-    expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadItemUnits;'))).toEqual([]);
+    expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadPickQueue;'))).toEqual([]);
     // S-4b0 review L-3: another reader imported under the Ship action's own local name is not exempt.
     const aliased = wired.replace("import { loadPickList } from './load';", "import { loadPickQueue as loadPickList } from './load';");
     expect(aliased).not.toBe(wired);

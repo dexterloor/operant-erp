@@ -7514,7 +7514,7 @@ describe('architecture — credit family F-3c: the family, the credit-note money
 // R17-3 (c)). ARCH's draft also admitted lib/sales/wired.ts for R17-4's re-read; as built, Issue credit note's re-read goes
 // through returns.ts `loadReturnCreditNotes` (money-free), so wired.ts is NOT admitted: stricter than the draft (TO CONFIRM ARCH).
 // The reader list is literal; it is re-derived when creditNotes.ts gains an export (the export list is pinned beside it).
-// `loadCreditNoteUnits` carries no money (`ItemUnits | null`) and is outside the pin. Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
+// Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
 const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
 const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
 function creditNoteReaderImports(file: string, source: string): string[] {
@@ -7540,7 +7540,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     const lib = walk('src/lib/sales').find((f) => f.file === 'src/lib/sales/creditNotes.ts')!;
     const exported = [...lib.source.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
     // Re-derive CREDIT_NOTE_FULL_ROW_READERS when this list moves.
-    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadCreditNoteUnits', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
+    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
     expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
     // The homes really import them (no vacuous pass).
     expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f.file, f.source).length > 0).length).toBeGreaterThanOrEqual(3);
@@ -7553,7 +7553,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     ];
     expect(creditNoteReaderOffenders(plants)).toEqual([`${plants[0]!.file}: loadCreditNotes`, `${plants[1]!.file}: loadCreditNote`, `${plants[2]!.file}: * as namespace`]);
     // Money-free names stay outside the pin.
-    expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, loadCreditNoteUnits } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
+    expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, creditReasonKey } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
   });
 });
 

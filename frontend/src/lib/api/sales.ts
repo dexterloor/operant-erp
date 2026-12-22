@@ -67,12 +67,6 @@ export interface PickList {
   lines: PickListLine[];
 }
 
-/** The one `GetItem` field the pages that still look the unit up keep (sales return, credit note; SEC C-2a): the item's unit code. */
-export interface ItemUnitRead {
-  id: string;
-  unit_of_measure_code: string;
-}
-
 /** `CreateFulfilment`'s body (`Fulfilment.CreateFulfilmentInput.lines[]`): one row per order line shipped, in row order. */
 export interface CreateFulfilmentLineInput {
   sales_order_line_id: string;
@@ -626,11 +620,7 @@ export interface SalesReturnLine {
   quantity: string;
   storage_location: { id: string; code: string };
   quantity_credited: string;
-  /**
-   * The item's current unit code, served on every return line beside the item reference (BK-57; required on the wire).
-   * `isSalesReturn` nevertheless admits its absence so Issue's defensive `unit-missing` arm is reachable (FP-5, F-3d D-5):
-   * any reader must test `typeof l.unit_of_measure_code === 'string'` before rendering it, as `issueState` does.
-   */
+  /** The item's current unit code, served on every return line beside the item reference (BK-57). */
   unit_of_measure_code: string;
   /**
    * What `IssueCreditNote` takes for this line now, served to `invoice.view` holders only (BK-58): a scale-6 decimal string,

@@ -335,7 +335,7 @@ describe('F-3b — the return page announces the arrival sentence (D-8)', () => 
   // Plant: drop useArrivalMessage from ReturnPage → red.
   it('after a 201, the new return’s page speaks recordedArrival once', async () => {
     leaveArrivalMessage(`/sales-returns/${RETURN}`, RECORD_RETURN.recordedArrival('RET-000004'));
-    renderWired(<ReturnPage salesReturn={CREATED as unknown as SalesReturn} units={{ kind: 'ok', units: null }} canReadUnits={false} canOpenShipment canOpenInvoice />);
+    renderWired(<ReturnPage salesReturn={CREATED as unknown as SalesReturn} canOpenItem={false} canOpenShipment canOpenInvoice />);
     await waitFor(() => expect([...document.querySelectorAll('[role="status"]')].map((r) => r.textContent)).toContain(RECORD_RETURN.recordedArrival('RET-000004')));
   });
 });

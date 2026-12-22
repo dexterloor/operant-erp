@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CREDIT_NOTE_REASON, creditReasonLabel } from '@/copy/sales';
 import type { Read, ReadRequest } from '@/lib/bff/reads';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { CREDIT_NOTE_GATES, CREDIT_NOTES_LIST_GATE, CREDIT_REASONS, creditReasonKey, loadCreditNote, loadCreditNotes, loadInvoiceCreditNotes } from '@/lib/sales/creditNotes';
+import { CREDIT_NOTE_GATES, CREDIT_NOTES_LIST_GATE, CREDIT_REASONS, creditReasonKey, isCreditNote, loadCreditNote, loadCreditNotes, loadInvoiceCreditNotes } from '@/lib/sales/creditNotes';
 import { loadReturnCreditNotes } from '@/lib/sales/returns';
 
 // Credit family F-3c, the pure half (f3-fe-lead-design.md §9 tests 31a (lists), 32's query, 35′'s cut, 36's read; R-7; D-16).
@@ -19,6 +19,7 @@ const line = {
   inventory_item: { id: 'i1', sku: 'SKU-1', name: 'Bolt' },
   quantity: '2.000000',
   amount: '20.0000',
+  unit_of_measure_code: 'EA',
 };
 export const aCreditNote = (over: Record<string, unknown> = {}) => ({
   id: '0190a000-0000-7000-8000-0000000000c1',
@@ -86,6 +87,14 @@ describe('test 32 — the register’s read', () => {
   it('a malformed row (a number for total_amount) is a server error, never rendered (plant: accept any row → red)', async () => {
     const { read } = recording(() => page([aCreditNote({ total_amount: 987.65 })]));
     expect((await loadCreditNotes(read, { q: '', cursor: null }, undefined)).kind).toBe('server-error');
+  });
+  // R27-1. Plants (isCreditNoteLine): drop the unit check → red; accept any present value → red.
+  it('a line must carry its unit as a string: without it, or with a number, the credit note is refused', () => {
+    expect(isCreditNote(aCreditNote())).toBe(true);
+    const bare: Record<string, unknown> = { ...line };
+    delete bare.unit_of_measure_code;
+    expect(isCreditNote(aCreditNote({ lines: [line, bare] }))).toBe(false);
+    expect(isCreditNote(aCreditNote({ lines: [{ ...line, unit_of_measure_code: 7 }] }))).toBe(false);
   });
   it('GetCreditNote reads one document by id; a null return is accepted (an adjustment)', async () => {
     const { read, calls } = recording(() => aCreditNote({ sales_return: null, reason: 'short_shipped' }));

@@ -89,15 +89,6 @@ describe('F-3d tests 37′, 38′, 44b — issueState: when Issue is offered, an
     expect(issueState(absent as SalesReturn, true)).toEqual({ kind: 'nothing-to-credit' });
   });
 
-  // FP-5 plant: open the confirm when a credited line has no served unit → red. The fixture omits the unit (the defensive
-  // arm's fixture under R-9's rule: BK-57 makes the unit required, so this is not wire-possible).
-  it('unit missing on a credited line: aria-disabled, no confirm (a zero line without a unit does not count)', () => {
-    const noUnit = { ...R, lines: [line('l1', FL1, 1, { unit_of_measure_code: undefined as unknown as string })] };
-    expect(issueState(noUnit, true)).toEqual({ kind: 'unit-missing' });
-    const zeroNoUnit = { ...R, lines: [line('l1', FL1, 1), line('l2', FL2, 2, { quantity_creditable: '0.000000', unit_of_measure_code: '' })] };
-    expect(issueState(zeroNoUnit, true).kind).toBe('ready');
-  });
-
   it('the validator takes the served unit and the optional remainder, and refuses a non-string remainder', () => {
     expect(isSalesReturn(R)).toBe(true);
     expect(isSalesReturn({ ...R, lines: [line('l1', FL1, 1, { quantity_creditable: 3.5 as unknown as string })] })).toBe(false);

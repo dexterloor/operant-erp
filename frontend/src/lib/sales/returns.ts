@@ -1,7 +1,6 @@
 import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, IssueCreditNoteInput, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import { readCreditNotesPage } from './creditNotes';
-import { loadItemUnits, type ItemUnits } from './load';
 
 // Credit family F-3a (f3-fe-lead-design.md D-4, D-5, D-6 as replaced by Revision 1 R-3, D-9, D-16; §5.1): the returns
 // register's, the return page's and the shipment page's Returns section's gate sets, reads and the two label keys, pure, over
@@ -12,8 +11,9 @@ import { loadItemUnits, type ItemUnits } from './load';
 export const RETURNS_LIST_GATE = 'ListSalesReturns';
 
 /**
- * The return page's gate set (D-5), checked before `isRecordId` and before any read. `GetItem` is NOT in it: a viewer without
- * it opens the page without quantities. Every link to a return page is computed on the server as `RETURN_GATES.every(viewerMay)`.
+ * The return page's gate set (D-5), checked before `isRecordId` and before any read. `GetItem` is NOT in it: it
+ * decides only whether an item is a link; the units come with the lines (R27-1). Every link to a return page is
+ * computed on the server as `RETURN_GATES.every(viewerMay)`.
  */
 export const RETURN_GATES = ['GetSalesReturn'] as const;
 
@@ -93,8 +93,8 @@ const isReturnLine = (x: unknown): x is SalesReturnLine =>
   typeof x.quantity === 'string' &&
   isRef(x.storage_location, 'code') &&
   typeof x.quantity_credited === 'string' &&
-  // BK-57: the line's unit, required on the wire; an absent one is let through so Issue's defensive arm can say so (FP-5).
-  (x.unit_of_measure_code === undefined || typeof x.unit_of_measure_code === 'string') &&
+  // The line's own unit (BK-57; R27-1): a line without it fails the read.
+  typeof x.unit_of_measure_code === 'string' &&
   // BK-58: served to invoice.view holders only, so optional.
   (x.quantity_creditable === undefined || typeof x.quantity_creditable === 'string');
 
@@ -175,20 +175,6 @@ export async function loadShipmentReturns(read: Read, fulfilmentId: string, page
   const a = await readReturnsPage(read, pageQuery(false, { q: '', cursor: page.cursor }, undefined, { name: 'fulfilment_id', value: fulfilmentId }), signal);
   if (a.kind !== 'ok') return a;
   return { ...a, items: a.items.map(toShipmentReturnRow) };
-}
-
-// ---- The return page's units (D-5): one `GetItem` per DISTINCT item, only for a `GetItem` holder (R14-1's bounded join).
-
-export type ReturnUnitsLoad = { readonly kind: 'ok'; readonly units: ItemUnits | null } | { readonly kind: ReadFailure };
-
-/**
- * The return page's quantity units: null without `GetItem` (no read; the page shows no quantity at all, only UX's note), else
- * each distinct item's unit. A failure is the lines part's own (the facts still render); `session-ended` is returned as itself.
- */
-export async function loadReturnUnits(read: Read, salesReturn: SalesReturn, withUnits: boolean, signal?: AbortSignal): Promise<ReturnUnitsLoad> {
-  if (!withUnits) return { kind: 'ok', units: null };
-  const units = await loadItemUnits(read, salesReturn.lines.map((l) => l.inventory_item.id), signal);
-  return units.kind === 'ok' ? { kind: 'ok', units: units.units } : units;
 }
 
 // ---- Credit family F-3b: Record a return (f3-fe-lead-design.md D-8 as replaced by R-4, R-5, FP-8, AC-1 as replaced by AC-8,
@@ -316,11 +302,11 @@ export interface CreditLine {
 /**
  * How the return page offers Issue credit note. `hidden`: not rendered (no `canIssueCredit`, or `credit_target` null, a paid
  * invoice included: R-6). `decision-owed`: rendered `aria-disabled`, pointing at `decisionOwedReason` (FP-10; the server refuses
- * 409 even though lines serve their room). `unit-missing` and `nothing-to-credit`: the defensive arms, `aria-disabled` with UX's
- * reason, no confirm (FP-5; R-6; not wire-possible). `ready`: the body and the confirm's lines.
+ * 409 even though lines serve their room). `nothing-to-credit`: the defensive arm, `aria-disabled` with UX's reason, no
+ * confirm (R-6; not wire-possible). `ready`: the body and the confirm's lines.
  */
 export type IssueState =
-  | { readonly kind: 'hidden' | 'decision-owed' | 'unit-missing' | 'nothing-to-credit' }
+  | { readonly kind: 'hidden' | 'decision-owed' | 'nothing-to-credit' }
   | { readonly kind: 'ready'; readonly invoice: { readonly id: string; readonly invoice_number: string }; readonly body: IssueCreditNoteInput; readonly lines: readonly CreditLine[] };
 
 /**
@@ -333,7 +319,6 @@ export function issueState(r: SalesReturn, canIssueCredit: boolean): IssueState 
   if (r.adjustment_decision_owed === true) return { kind: 'decision-owed' };
   const credited = r.lines.filter((l) => typeof l.quantity_creditable === 'string' && l.quantity_creditable !== NOTHING_CREDITABLE);
   if (credited.length === 0) return { kind: 'nothing-to-credit' };
-  if (credited.some((l) => typeof l.unit_of_measure_code !== 'string' || l.unit_of_measure_code === '')) return { kind: 'unit-missing' };
   return {
     kind: 'ready',
     invoice: { id: r.credit_target.id, invoice_number: r.credit_target.invoice_number },

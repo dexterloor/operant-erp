@@ -5,21 +5,19 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { IssueCreditNoteDialog } from '@/components/sales/IssueCreditNoteDialog';
-import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
-import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
 import { ISSUE_CREDIT_NOTE, returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE } from '@/copy/sales';
 import type { IssueCreditNoteInput, SalesReturn } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
-import type { ItemUnits } from '@/lib/sales/load';
-import { didNotLand, issueState, loadReturnCreditNotes, loadReturnUnits, loadSalesReturn, returnCreditKey, type IssueCreditDialogResult, type IssueState, type ReturnCreditKey, type ReturnCreditNotesLoad, type ReturnUnitsLoad } from '@/lib/sales/returns';
+import { didNotLand, issueState, loadReturnCreditNotes, loadSalesReturn, returnCreditKey, type IssueCreditDialogResult, type IssueState, type ReturnCreditKey, type ReturnCreditNotesLoad } from '@/lib/sales/returns';
 import { creditNoteIssue } from '@/lib/sales/wired';
 import { focusWasLost } from '../../ArchivableList';
 import { leaveArrivalMessage, useArrivalMessage } from '../../arrivalMessage';
@@ -31,10 +29,8 @@ import { ReturnCreditNotesSection } from './ReturnCreditNotesSection';
 export interface ReturnPageProps {
   /** GetSalesReturn on first render. */
   salesReturn: SalesReturn;
-  /** For a GetItem holder, each item's unit (read on the server), or the lines part's own failure; null units otherwise. */
-  units: ReturnUnitsLoad;
-  /** May use GetItem (computed on the server): quantities show (with their unit) only then, and the item is a link. */
-  canReadUnits: boolean;
+  /** May use GetItem (computed on the server): the item is a link only then. Quantities show to everyone (R27-1). */
+  canOpenItem: boolean;
   /** Passes SHIPMENT_GATES: the shipment number is a link only then (plain for finance). */
   canOpenShipment: boolean;
   /** Passes INVOICE_GATES: the stamp invoice number is a link only then (plain for the warehouse operator). */
@@ -64,7 +60,7 @@ type Closing = { readonly kind: 'issued' | 'meanwhile'; readonly id: string; rea
  * for a ListCreditNotes holder) the Credit notes section, number · reason · issued, never a total. No money anywhere (R17-3);
  * `quantity_covered_by_adjustment` and `adjustment_decisions` are never rendered (F3-R1), even when served.
  */
-export function ReturnPage({ salesReturn: served, units, canReadUnits, canOpenShipment, canOpenInvoice, creditNotes = null, canOpenCreditNote = false, canIssueCredit = false }: ReturnPageProps) {
+export function ReturnPage({ salesReturn: served, canOpenItem, canOpenShipment, canOpenInvoice, creditNotes = null, canOpenCreditNote = false, canIssueCredit = false }: ReturnPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
@@ -118,7 +114,7 @@ export function ReturnPage({ salesReturn: served, units, canReadUnits, canOpenSh
         <p>{SALES_RETURN_PAGE.readOnlyNote}</p>
         <CreditNote salesReturn={r} creditKey={key} canIssueCredit={canIssueCredit} offer={offer} onIssue={issue.open} />
       </div>
-      <ReturnLinesSection salesReturn={r} initial={units} canReadUnits={canReadUnits} />
+      <ReturnLinesSection salesReturn={r} canOpenItem={canOpenItem} />
       {section.load !== null ? <ReturnCreditNotesSection key={section.gen} salesReturnId={r.id} initial={section.load} canOpenCreditNote={canOpenCreditNote} /> : null}
       {issue.issuing && offer.kind === 'ready' ? (
         <IssueCreditNoteDialog
@@ -140,8 +136,8 @@ export function ReturnPage({ salesReturn: served, units, canReadUnits, canOpenSh
  * The credit-state note (R-3; FP-10; RA-1). Decision owed: `decisionOwedReason`, and `noteBlocked` beneath it when the invoice
  * is also paid. Invoice already paid: `noteBlocked`, which names no invoice and links none (RA-1, RA-2: the stamp need not be
  * the paid live invoice). Credit owed: `noteOwed` on `credit_target`. Set against the bill: `noteDeducts`. Otherwise
- * `noteNone`. Credit owed adds Issue credit note for a `canIssueCredit` viewer (aria-disabled with UX's reason on the defensive
- * arms), else `noteOwedPassive` (BN-2); decision owed adds the aria-disabled Issue described by the note (FP-10).
+ * `noteNone`. Credit owed adds Issue credit note for a `canIssueCredit` viewer (aria-disabled with UX's reason when nothing is
+ * left to credit), else `noteOwedPassive` (BN-2); decision owed adds the aria-disabled Issue described by the note (FP-10).
  */
 function CreditNote({ salesReturn: r, creditKey, canIssueCredit, offer, onIssue }: { salesReturn: SalesReturn; creditKey: ReturnCreditKey; canIssueCredit: boolean; offer: IssueState; onIssue: () => void }) {
   const decisionId = useId();
@@ -165,7 +161,7 @@ function CreditNote({ salesReturn: r, creditKey, canIssueCredit, offer, onIssue 
   if (creditKey === 'blockedByPayment') return <p data-credit-note="">{SALES_RETURN_PAGE.noteBlocked}</p>;
   if (creditKey === 'toCredit' && r.credit_target !== null) {
     // BN-2: noteOwed, then Issue for a viewer passing canIssueCredit; noteOwedPassive for anyone else.
-    const reason = offer.kind === 'unit-missing' ? ISSUE_CREDIT_NOTE.unitMissing(r.sales_return_number) : offer.kind === 'nothing-to-credit' ? ISSUE_CREDIT_NOTE.nothingToCredit(r.sales_return_number) : null;
+    const reason = offer.kind === 'nothing-to-credit' ? ISSUE_CREDIT_NOTE.nothingToCredit(r.sales_return_number) : null;
     return (
       <>
         <p data-credit-note="">{SALES_RETURN_PAGE.noteOwed(r.credit_target.invoice_number)}</p>
@@ -187,76 +183,39 @@ function CreditNote({ salesReturn: r, creditKey, canIssueCredit, offer, onIssue 
 }
 
 /**
- * The lines (D-5). For a GetItem holder: Order line · Item (`{sku} — {name}`, a link) · Came back and Credited (each the served
- * decimal with the item's unit, spoken) · Put back into (the bin code, plain text: no bin page exists). Without GetItem: no
- * quantity columns at all, the item as text, and `noUnitsNote`. A failed units read is this section's own region error with
- * Retry (the facts above stay); after Retry, focus moves to the Lines heading if the button took it (FE-D1).
+ * The lines (D-5), drawn from the return itself, never from a copy, so a re-read replaces quantities and units together: Order
+ * line · Item (`{sku} — {name}`, a link for a GetItem holder, text otherwise) · Came back and Credited (each the served decimal
+ * with the line's own unit, spoken; R27-1) · Put back into (the bin code, plain text: no bin page exists).
  */
-function ReturnLinesSection({ salesReturn, initial, canReadUnits }: { salesReturn: SalesReturn; initial: ReturnUnitsLoad; canReadUnits: boolean }) {
-  const caller = useApiCaller();
-  const heading = useId();
-  const [load, setLoad] = useState<{ gen: number; value: ReturnUnitsLoad }>({ gen: 0, value: initial });
-  const [retrying, setRetrying] = useState(false);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const retry = async () => {
-    if (retrying) return;
-    setRetrying(true);
-    const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const r = await loadReturnUnits(readOf(caller), salesReturn, canReadUnits, d.signal).catch((): ReturnUnitsLoad => ({ kind: 'server-error' }));
-    d.cancel();
-    setRetrying(false);
-    if (r.kind === 'session-ended') return;
-    flushSync(() => setLoad((cur) => ({ gen: cur.gen + 1, value: r })));
-    if (focusWasLost()) headingRef.current?.focus();
-  };
-  const v = load.value;
+function ReturnLinesSection({ salesReturn, canOpenItem }: { salesReturn: SalesReturn; canOpenItem: boolean }) {
+  const headingId = useId();
   return (
-    <section aria-labelledby={heading}>
-      <h2 id={heading} ref={headingRef} tabIndex={-1}>
-        {SALES_RETURN_PAGE.linesHeading}
-      </h2>
-      {v.kind !== 'ok' ? (
-        <RegionError key={`lines-${load.gen}`} heading={v.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={SALES_RETURN_PAGE.unitsLoadFailed} retrying={retrying} onRetry={() => void retry()} autoFocus={load.gen > 0} />
-      ) : (
-        <LinesTable headingId={heading} salesReturn={salesReturn} units={canReadUnits ? v.units : null} />
-      )}
-    </section>
-  );
-}
-
-function LinesTable({ headingId, salesReturn, units }: { headingId: string; salesReturn: SalesReturn; units: ItemUnits | null }) {
-  const withUnits = units !== null;
-  return (
-    <>
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId}>{SALES_RETURN_PAGE.linesHeading}</h2>
       <TableScroll labelledBy={headingId}>
         <table className={listStyles.table}>
           <thead>
             <tr>
               <th scope="col">{SALES_RETURN_PAGE.orderLine}</th>
               <th scope="col">{SALES_RETURN_PAGE.item}</th>
-              {withUnits ? <th scope="col">{SALES_RETURN_PAGE.quantity}</th> : null}
-              {withUnits ? <th scope="col">{SALES_RETURN_PAGE.credited}</th> : null}
+              <th scope="col">{SALES_RETURN_PAGE.quantity}</th>
+              <th scope="col">{SALES_RETURN_PAGE.credited}</th>
               <th scope="col">{SALES_RETURN_PAGE.putBackInto}</th>
             </tr>
           </thead>
           <tbody>
             {salesReturn.lines.map((l) => {
               const item = SALES_RETURN_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
-              const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
               return (
                 <tr key={l.id}>
                   <td>{l.fulfilment_line.sales_order_line.line_number}</td>
-                  <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                  {withUnits ? (
-                    <td>
-                      <SpokenQuantity served={l.quantity} unit={unit} />
-                    </td>
-                  ) : null}
-                  {withUnits ? (
-                    <td>
-                      <SpokenQuantity served={l.quantity_credited} unit={unit} />
-                    </td>
-                  ) : null}
+                  <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                  <td>
+                    <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
+                  </td>
+                  <td>
+                    <SpokenQuantity served={l.quantity_credited} unit={l.unit_of_measure_code} />
+                  </td>
                   <td>{l.storage_location.code}</td>
                 </tr>
               );
@@ -264,8 +223,7 @@ function LinesTable({ headingId, salesReturn, units }: { headingId: string; sale
           </tbody>
         </table>
       </TableScroll>
-      {withUnits ? null : <p className={listStyles.muted}>{SALES_RETURN_PAGE.noUnitsNote}</p>}
-    </>
+    </section>
   );
 }
 

@@ -10,7 +10,7 @@ import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
 import type { CreditNote, Invoice, SalesReturn } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
 import { toInvoiceCreditNoteRow } from '@/lib/sales/creditNotes';
-import { json, page as wirePage, renderWired, stubFetch } from './harness';
+import { json, page as wirePage, renderWired, shownText, stubFetch } from './harness';
 
 // Credit family F-3c, the client halves (f3-fe-lead-design.md D-11, D-12, D-13, R-7; §9 tests 32–36; UX keys 90, 93 R1, 97 R1,
 // 98, 99 R1). Every fixture is a shape the server can serve (R-9). Each test names its plant.
@@ -109,8 +109,8 @@ describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
   });
 });
 
-const creditNotePage = (c: CreditNote, canReadUnits = true, over: Partial<Parameters<typeof CreditNotePage>[0]> = {}) =>
-  renderWired(<CreditNotePage creditNote={c} units={{ kind: 'ok', units: canReadUnits ? { [ITEM_A]: 'EA' } : null }} canReadUnits={canReadUnits} canOpenInvoice canOpenReturn {...over} />);
+const creditNotePage = (c: CreditNote, canOpenItem = true, over: Partial<Parameters<typeof CreditNotePage>[0]> = {}) =>
+  renderWired(<CreditNotePage creditNote={c} canOpenItem={canOpenItem} canOpenInvoice canOpenReturn {...over} />);
 
 describe('/credit-notes/[id] — the credit-note page in the browser (test 33)', () => {
   it('the facts: number as h1, invoice and return links, reason, issued by, total through renderMoney; the effect and read-only notes', () => {
@@ -146,23 +146,26 @@ describe('/credit-notes/[id] — the credit-note page in the browser (test 33)',
     expect(document.body.textContent).not.toMatch(/7\.75|\b9\b/);
   });
 
-  it('finance (no GetItem): no quantity column, the item as text, the note (plant: render the quantity bare → red)', () => {
+  const lineCells = () => [...document.querySelectorAll('tbody tr')].map((r) => within(r as HTMLElement).getAllByRole('cell'));
+
+  // R27-1. Plants: show Credited only when canOpenItem → red; always draw the item link → red.
+  it('finance (no GetItem): the same columns, the credited quantity with its unit, the amount as before, the item as text, no note', () => {
     creditNotePage(C, false);
-    expect(headers()).toEqual(['Order line', 'Item', 'Amount']);
-    expect(screen.queryByRole('link', { name: 'SKU-1 — Bolt' })).toBeNull();
-    expect(document.querySelector('tbody')!.textContent).not.toContain('2.5');
-    expect(screen.getByText("Quantities aren't shown, because showing their units needs the View items permission.")).toBeTruthy();
+    expect(headers()).toEqual(['Order line', 'Item', 'Credited', 'Amount']);
+    const cells = lineCells()[0]!;
+    expect(shownText(cells[2]!)).toBe('2.5 EA');
+    expect(cells[2]!.querySelector('.visually-hidden')?.textContent).toBeTruthy();
+    expect(cells[3]!.textContent).toBe(renderMoney('25.4300', 'GBP'));
+    expect(cells[1]!.textContent).toBe('SKU-1 — Bolt');
+    expect(document.querySelector('a[href^="/items/"]')).toBeNull();
+    expect(screen.queryByText("Quantities aren't shown, because showing their units needs the View items permission.")).toBeNull();
   });
 
-  it('a units failure is the lines part’s own region error with Retry; the facts stay; Retry reads GetItem again', async () => {
-    const calls = stubFetch([json(200, { id: ITEM_A, sku: 'SKU-1', name: 'Bolt', unit_of_measure_code: 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null })]);
-    const u = userEvent.setup();
-    creditNotePage(C, true, { units: { kind: 'unreachable' } });
-    expect(screen.getByText("This credit note's lines couldn't be loaded.")).toBeTruthy();
-    expect(fact('Total')).toBe(renderMoney('987.6500', 'GBP'));
-    await u.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(headers()).toEqual(['Order line', 'Item', 'Credited', 'Amount']));
-    expect(calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/items/${ITEM_A}`]);
+  // The server can't send two codes for one item: this only tells "read from the line" from "looked up by item".
+  // Plant: take the unit from the first line with the same item → red.
+  it('two lines of the same item with different codes: each shows its own', () => {
+    creditNotePage({ ...C, lines: [C.lines[0]!, { ...C.lines[0]!, id: 'l2', quantity: '3.000000', unit_of_measure_code: 'BOX' }] }, false);
+    expect(lineCells().map((c) => shownText(c[2]!))).toEqual(['2.5 EA', '3 BOX']);
   });
 
   it('links only for their gates (plant: invoice link without INVOICE_GATES → red)', () => {
@@ -188,7 +191,7 @@ const SR: SalesReturn = {
   lines: [],
 };
 const returnPage = (over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
-  renderWired(<ReturnPage salesReturn={SR} units={{ kind: 'ok', units: null }} canReadUnits={false} canOpenShipment canOpenInvoice creditNotes={page([{ id: C.id, number: 'CN-000001', reason: 'goods_returned', issuedAt: C.issued_at }])} canOpenCreditNote {...over} />);
+  renderWired(<ReturnPage salesReturn={SR} canOpenItem={false} canOpenShipment canOpenInvoice creditNotes={page([{ id: C.id, number: 'CN-000001', reason: 'goods_returned', issuedAt: C.issued_at }])} canOpenCreditNote {...over} />);
 
 describe('the return page’s Credit notes section (test 35′; R-7: no money)', () => {
   it('heading, caption, Credit note · Reason · Issued; the number links for CREDIT_NOTE_GATES; no total, no currency (plant: a Total column → red)', () => {

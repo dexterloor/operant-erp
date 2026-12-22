@@ -370,6 +370,7 @@ const servedReturn = (over: Record<string, unknown> = {}) => ({
       quantity: '2.000000',
       storage_location: { id: 'b1', code: 'BIN-SENTINEL' },
       quantity_credited: '0.000000',
+      unit_of_measure_code: 'EA',
     },
   ],
   ...over,
