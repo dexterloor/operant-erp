@@ -6,8 +6,9 @@ import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, Ses
 
 /**
  * The fulfil page's gate set, checked in this order before `isRecordId` and before any read (R14-1; owner notice N-12):
- * the pick read, then the item read every quantity's unit needs (ST-4b "View items"). Every link into the fulfil page is
- * computed on the server as `FULFIL_GATES.every(viewerMay)` (the queue row, and from S-2 "Pick list" and "Ship").
+ * the pick read, then the item read (ST-4b "View items"). The item permission is still required here. The unit now comes with
+ * the line; whether to drop it is a separate decision (SEC + FE-LEAD). Every link into the fulfil page is computed on the
+ * server as `FULFIL_GATES.every(viewerMay)` (the queue row, and from S-2 "Pick list" and "Ship").
  */
 export const FULFIL_GATES = ['GetPickList', 'GetItem'] as const;
 
@@ -16,8 +17,9 @@ export const ORDER_GATES = ['GetSalesOrder', 'GetItem'] as const;
 
 /**
  * The shipment page's gate set (Shipments F-1a, D-3), checked in this order before `isRecordId` and before any read: the
- * shipment read, then the item read every quantity's unit needs (ST-4b "View items"). Every link to a shipment page is
- * computed on the server as `SHIPMENT_GATES.every(viewerMay)`, so no link leads to ST-4b.
+ * shipment read, then the item read (ST-4b "View items"). The item permission is still required here. The unit now comes with
+ * the line; whether to drop it is a separate decision (SEC + FE-LEAD). Every link to a shipment page is computed on the
+ * server as `SHIPMENT_GATES.every(viewerMay)`, so no link leads to ST-4b.
  */
 export const SHIPMENT_GATES = ['GetFulfilment', 'GetItem'] as const;
 

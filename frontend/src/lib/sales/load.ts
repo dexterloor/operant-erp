@@ -6,7 +6,9 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // render and the browser one for every re-read. `ListPickQueueEntries` is PAGED (Revision 8 R8-1), served longest ago
 // first, with no Archived view (Revision 10 R10-3), a search (sent as R14-2's `salesSearchSent`) and one optional fixed
 // filter, the warehouse the address names (R10-4, R11-2). Two narrow reads of other families' operations live here:
-// the warehouse links (`ListWarehouses`: id and name only) and each line item's unit (`GetItem`: the unit only, SEC C-2a).
+// the warehouse links (`ListWarehouses`: id and name only) and, for the pages whose unit does not come from the line
+// (invoice, sales return, credit note, and the order page), each line item's unit (`GetItem`: the unit only, SEC C-2a).
+// The pick list, shipment and Record a return pages show the unit served on the line.
 // Nothing here writes, keeps state between calls, or imports a server module: the page passes its transport in.
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
@@ -32,6 +34,8 @@ const isLine = (x: unknown): x is PickListLine =>
   typeof x.quantity === 'string' &&
   typeof x.quantity_fulfilled === 'string' &&
   typeof x.quantity_outstanding === 'string' &&
+  // The line's own unit: a line without it fails the read, so no quantity renders without its unit (R14-1, SEC C-2b).
+  typeof x.unit_of_measure_code === 'string' &&
   Array.isArray(x.candidate_bins) &&
   x.candidate_bins.every(isBin);
 export const isPickList = (x: unknown): x is PickList =>

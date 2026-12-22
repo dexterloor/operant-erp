@@ -5,23 +5,19 @@ import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
-import type { ItemUnits } from '@/lib/sales/load';
 import { isZeroQuantity, pickListState } from '@/lib/sales/results';
 import listStyles from '../../../Lists.module.css';
 
 // The pick list's pieces shared by the read-only page and the Ship page (sales S-1a, S-1b; UX `FULFIL`; b4-architecture.md
 // Revision 14 R14-1, R14-4). Owner ruling R1: each location shows its ON-HAND figure, `{code}: {on hand} {unit} on hand`,
-// never a figure of what is free to promise. Every quantity is `renderQuantity` then the line item's unit (R14-1's bounded
-// unit join, SEC C-2a): the code shown and hidden from assistive technology, its spoken word read instead. Nothing
+// never a figure of what is free to promise. Every quantity is `renderQuantity` then the unit served on its own
+// line (R14-1): the code shown and hidden from assistive technology, its spoken word read instead. Nothing
 // is computed.
 
 /** A quantity as the pick list shows it: QR-2's rendering, then the unit code (hidden from AT) and its spoken word (R15-4). */
 export function Qty({ served, unit }: { served: string; unit: string }) {
   return <SpokenQuantity served={served} unit={unit} />;
 }
-
-/** The line item's unit code (the page's map holds every item it shows; the Ship page treats a miss as a failed re-read). */
-export const unitIn = (units: ItemUnits) => (l: PickListLine) => units[l.inventory_item.id] ?? '';
 
 /** S-1a key 15 as the select's option text: `{code}: {on hand} {unit} on hand` (the code visible; a select reads its text). */
 export function binOption(line: PickListLine, locationId: string, unit: string): string {
@@ -106,10 +102,9 @@ function PickFrom({ line, unit, closed }: { line: PickListLine; unit: string; cl
 }
 
 /** The read-only lines table (S-1a): no inputs, every candidate location with its on-hand figure. */
-export function ReadOnlyLines({ list, units }: { list: PickList; units: ItemUnits }) {
+export function ReadOnlyLines({ list }: { list: PickList }) {
   const state = pickListState(list);
   const closed = state === 'fulfilled' || state === 'cancelled';
-  const unitOf = unitIn(units);
   return (
     <table className={listStyles.table}>
       <thead>
@@ -125,9 +120,9 @@ export function ReadOnlyLines({ list, units }: { list: PickList; units: ItemUnit
       <tbody>
         {list.lines.map((l) => (
           <tr key={l.sales_order_line.id}>
-            <LineCells line={l} unit={unitOf(l)} />
+            <LineCells line={l} unit={l.unit_of_measure_code} />
             <td>
-              <PickFrom line={l} unit={unitOf(l)} closed={closed} />
+              <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
             </td>
           </tr>
         ))}

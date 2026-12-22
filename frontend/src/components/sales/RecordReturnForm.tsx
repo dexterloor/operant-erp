@@ -27,7 +27,6 @@ export const RETURN_REASON_FIRST_ID = 'return-reason-first';
 export interface RecordReturnFormProps {
   /** The shipment's lines, in served order. */
   lines: readonly FulfilmentLine[];
-  unitOf: (line: FulfilmentLine) => string;
   /** The shipping warehouse's live locations (the select), or null on the fallback (each line's origin shown as a fact). */
   bins: readonly ReturnBin[] | null;
   reason: string;
@@ -47,11 +46,12 @@ export interface RecordReturnFormProps {
  * The Record return form (Credit family F-3b; f3-fe-lead-design.md D-8 as replaced by R-4, R-5, FP-8, AC-8; UX key 96 with
  * RF-2, FC-3, FS-1). Props only (A-6): the page holds the reason and the entries, runs the checks and the `CreateSalesReturn`
  * call (through `lib/sales/wired.ts`, under its held key) and maps every answer; this renders the reason choices with their
- * hints, the location hint once above the table (RF-2), then a table with a **Came back** box (the line item's unit as its suffix) and, when the page offers it, a **Put back
- * into** select over the shipping warehouse's live locations (kind word from `copy/kinds.ts`, the origin marked) for EVERY
- * reason (FP-8); on the fallback each line's origin location as a fact. No stock figure, no money, no date field.
+ * hints, the location hint once above the table (RF-2), then a table with a **Came back** box (the line's unit as its
+ * suffix) and, when the page offers it, a **Put back into** select over the shipping warehouse's live locations (kind word
+ * from `copy/kinds.ts`, the origin marked) for EVERY reason (FP-8); on the fallback each line's origin location as a fact.
+ * No stock figure, no money, no date field.
  */
-export function RecordReturnForm({ lines, unitOf, bins, reason, reasonError, onReason, entries, errors, onType, onSubmit, busy, cancel, submitRef }: RecordReturnFormProps) {
+export function RecordReturnForm({ lines, bins, reason, reasonError, onReason, entries, errors, onType, onSubmit, busy, cancel, submitRef }: RecordReturnFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -99,7 +99,7 @@ export function RecordReturnForm({ lines, unitOf, bins, reason, reasonError, onR
             const n = l.sales_order_line.line_number;
             const entry = entries.get(l.id) ?? { quantity: '', location: '' };
             const err = errors.get(l.id) ?? {};
-            const code = unitOf(l);
+            const code = l.unit_of_measure_code;
             const origin = l.storage_location;
             const originArchived = bins !== null && !binById.has(origin.id);
             return (

@@ -27,11 +27,10 @@ const F: Fulfilment = {
     { id: 'a1b2c3d4-0000-4000-8000-000000000001', sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Widget' }, quantity: '1234567890123.123456', storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' }, unit_of_measure_code: 'EA' },
   ],
 };
-const UNITS = { [ITEM_A]: 'EA', [ITEM_B]: 'KG' };
 const PICK = `/sales-orders/${ORDER.id}/fulfil`;
 // Invoices F-2b: the three new props default to a viewer without ListInvoices or IssueInvoice (no section, no button), so
 // these F-1a cases keep their meaning; the F-2b cases are in test/wired/shipment-invoices.test.tsx.
-const show = (over: { canOpenOrder?: boolean; showPickListLink?: boolean } = {}) => renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={over.canOpenOrder ?? false} showPickListLink={over.showPickListLink ?? false} invoices={null} canIssue={false} canOpenInvoice={false} />);
+const show = (over: { canOpenOrder?: boolean; showPickListLink?: boolean } = {}) => renderWired(<ShipmentPage fulfilment={F} canOpenOrder={over.canOpenOrder ?? false} showPickListLink={over.showPickListLink ?? false} invoices={null} canIssue={false} canOpenInvoice={false} />);
 const fact = (label: string) => {
   const dt = [...document.querySelectorAll('dt')].find((d) => d.textContent === label);
   return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;
@@ -60,6 +59,16 @@ describe('/fulfilments/[id] — the shipment page (UX key 70)', () => {
     unmount();
     show({ canOpenOrder: true });
     expect(screen.getByRole('link', { name: 'SO-000001' })).toHaveAttribute('href', `/sales-orders/${ORDER.id}`);
+  });
+
+  // The server cannot send this. It exists only to tell "read from the line" from "looked up by item". Plant: look the
+  // unit up by item id → red.
+  it('two lines naming the same item with different codes: each quantity shows and speaks its own line’s unit', () => {
+    const [a, b] = F.lines;
+    renderWired(<ShipmentPage fulfilment={{ ...F, lines: [a!, { ...b!, inventory_item: a!.inventory_item }] }} canOpenOrder={false} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
+    const units = rows().map((r) => r.querySelectorAll('td')[2]!);
+    expect(units.map((c) => c.querySelector('[aria-hidden="true"]')!.textContent)).toEqual(['KG', 'EA']);
+    expect(units.map((c) => c.querySelector('.visually-hidden')!.textContent)).toEqual(['kilograms', 'each']);
   });
 
   it('33 lines in served order: Order line · Item (sku — name, a link) · Quantity with its unit spoken · Picked from (no link)', () => {

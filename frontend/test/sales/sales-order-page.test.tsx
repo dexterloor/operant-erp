@@ -97,7 +97,7 @@ const SHIPMENT = {
   shipped_at: '2026-03-05T09:30:00Z',
   sales_order: { id: ORDER, order_number: 'SO-000123' },
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
-  lines: [1, 2].map((n) => ({ id: `a${n}`, sales_order_line: { id: `l${n}`, line_number: n }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Item 1' }, quantity: '1.000000', storage_location: { id: 's1', code: 'A-01' } })),
+  lines: [1, 2].map((n) => ({ id: `a${n}`, sales_order_line: { id: `l${n}`, line_number: n }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Item 1' }, quantity: '1.000000', storage_location: { id: 's1', code: 'A-01' }, unit_of_measure_code: 'EA' })),
 };
 const defaultAnswer = (o: SalesOrder) => (op: string, params?: Readonly<Record<string, string>>): Answer => {
   if (op === 'GetSalesOrder') return { kind: 'ok', body: o };

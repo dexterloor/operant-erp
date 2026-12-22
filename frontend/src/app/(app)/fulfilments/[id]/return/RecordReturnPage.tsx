@@ -11,7 +11,6 @@ import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { RECORD_RETURN, SALES_FORBIDDEN } from '@/copy/sales';
 import type { Fulfilment, ReturnBin } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
-import type { ItemUnits } from '@/lib/sales/load';
 import { isAllZeros, isBlankQuantity, RETURN_QUANTITY, returnBody, type RecordReturnAction, type RecordReturnResult, type ReturnEntry } from '@/lib/sales/returns';
 import { salesReturnCreate } from '@/lib/sales/wired';
 import { leaveArrivalMessage } from '../../../arrivalMessage';
@@ -24,8 +23,6 @@ export type ReturnLocations = { readonly kind: 'select'; readonly bins: readonly
 export interface RecordReturnPageProps {
   /** GetFulfilment on first render. */
   fulfilment: Fulfilment;
-  /** Each line item's unit (GetItem, read on the server). */
-  units: ItemUnits;
   locations: ReturnLocations;
   /** Passes RETURN_GATES (decided on the server): the 201 goes to the new return's page only then. */
   canOpenReturn: boolean;
@@ -43,7 +40,7 @@ type Focus = { gen: number; to: 'banner' } | { gen: number; to: 'reason' } | { g
  * (a pattern, never a comparison with what was shipped), and a location chosen on every filled line whose select starts empty
  * (FS-1). Every answer is mapped here by kind; the form stays editable after every answer, and keeps its entries.
  */
-export function RecordReturnPage({ fulfilment, units, locations, canOpenReturn, canListReturns }: RecordReturnPageProps) {
+export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canListReturns }: RecordReturnPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const [record] = useState<RecordReturnAction>(() => salesReturnCreate(caller, fulfilment.id, canListReturns));
@@ -72,7 +69,6 @@ export function RecordReturnPage({ fulfilment, units, locations, canOpenReturn, 
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const { message: announced, clear: clearAnnounced } = useLiveRegion();
-  const unitOf = (l: (typeof lines)[number]) => units[l.inventory_item.id] ?? '';
 
   useLayoutEffect(() => {
     if (focus === null) return;
@@ -264,7 +260,6 @@ export function RecordReturnPage({ fulfilment, units, locations, canOpenReturn, 
       <p>{RECORD_RETURN.bodyFinal}</p>
       <RecordReturnForm
         lines={lines}
-        unitOf={unitOf}
         bins={bins}
         reason={reason}
         reasonError={reasonError}

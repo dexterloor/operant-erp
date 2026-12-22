@@ -413,14 +413,15 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { unitSuffixSpoken } from '@/copy/units'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type and `unitIn` left. FE-R19's four
+    // residue items re-checked by hand and named clear.
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList, PickListLine } from '@/lib/api/sales'",
     "import { Banner } from '@/components/ui/Banner'",
     "import { COULD_NOT_REACH, NOT_SHIPPED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings'",
     "import { FULFIL, SALES_FORBIDDEN, SALES_STATUS } from '@/copy/sales'",
     "import { FulfilForm, type ShipEntry, type ShipRowErrors, shipFieldId } from '@/components/sales/FulfilForm'",
-    "import { LineCells, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, binOption, nothingHere, unitIn } from './PickListParts'",
+    "import { LineCells, OnHandNote, PickListHeader, ReadOnlyLines, StatusLine, binOption, nothingHere } from './PickListParts'",
     "import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion'",
     "import { PAGE_STATES } from '@/copy/shell'",
     "import { PERMISSION_LABELS } from '@/copy/permissionLabels'",
@@ -432,8 +433,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { useApiCaller } from '../../../BffProvider'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type left. FE-R19's four residue items
+    // re-checked by hand and named clear.
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList, PickListLine } from '@/lib/api/sales'",
     "import type { Ref } from 'react'",
     "import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales'",
@@ -444,9 +446,10 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { renderQuantity } from '@/lib/format/quantity'",
   ],
   'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx': [
+    // Tue 22 Dec 2026, moved on purpose: the unit comes with each line, so the units type left. FE-R19's four residue items
+    // re-checked by hand and named clear.
     "import Link from 'next/link'",
     "import listStyles from '../../../Lists.module.css'",
-    "import type { ItemUnits } from '@/lib/sales/load'",
     "import type { PickList } from '@/lib/api/sales'",
     "import { FULFIL } from '@/copy/sales'",
     "import { OnHandNote, PickListHeader, ReadOnlyLines, StatusLine } from './PickListParts'",

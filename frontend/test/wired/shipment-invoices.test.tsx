@@ -31,7 +31,6 @@ const F: Fulfilment = {
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
   lines: [{ id: 'a1b2c3d4-0000-4000-8000-000000000001', sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' }, quantity: '2.000000', storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' }, unit_of_measure_code: 'EA' }],
 };
-const UNITS = { 'c1b2c3d4-0000-4000-8000-000000000001': 'EA' };
 /** A whole served `Invoice`, money and a sentinel customer included: none of it may reach this page (R15-3, SEC (a)). */
 const served = (over: Record<string, unknown> = {}) => ({
   id: INVOICE,
@@ -87,7 +86,7 @@ type Seat = { invoices: ShipmentInvoicesLoad | null; canIssue: boolean; canOpenI
 const REP: Seat = { invoices: loadOf([]), canIssue: true, canOpenInvoice: true };
 /** A composed seat that may issue but not see invoices (FA-1: no default role). */
 const ISSUER_ONLY: Seat = { invoices: null, canIssue: true, canOpenInvoice: false };
-const show = (seat: Seat) => renderWired(<ShipmentPage fulfilment={F} units={UNITS} canOpenOrder={false} showPickListLink={false} invoices={seat.invoices} canIssue={seat.canIssue} canOpenInvoice={seat.canOpenInvoice} />);
+const show = (seat: Seat) => renderWired(<ShipmentPage fulfilment={F} canOpenOrder={false} showPickListLink={false} invoices={seat.invoices} canIssue={seat.canIssue} canOpenInvoice={seat.canOpenInvoice} />);
 const region = () => document.querySelector('[role="status"]')!;
 const paragraphs = () => [...document.querySelectorAll('p')].map((p) => p.textContent);
 const dialog = () => screen.getByRole('dialog');
