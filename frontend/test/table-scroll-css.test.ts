@@ -246,3 +246,25 @@ describe('T-6 — the item list in Add an item takes the dialog’s width', () =
     expect(valueOf(css, '.choice > section', 'min-width', null)).toBe('0');
   });
 });
+
+describe('T-6 — a list to choose from takes the full row of its dialog', () => {
+  // `Dialog` puts its children in a row that ends at the right. A wrapper left at its own width grows to the table's, and what
+  // doesn't fit runs off the LEFT edge, where nothing can scroll to it.
+  const WINDOWS: [name: string, file: string, wrapper: string, css: string][] = [
+    ['Choose an item to count', 'src/app/(app)/stock/StockLevelsView.tsx', 'choicesRef', 'src/app/(app)/stock/Stock.module.css'],
+    ['a sales line’s item', 'src/components/sales/AddSalesLineRow.tsx', 'choicesRef', 'src/components/sales/Sales.module.css'],
+    ['a sales order’s customer', 'src/components/sales/NewSalesOrderForm.tsx', 'choicesRef', 'src/components/sales/Sales.module.css'],
+    ['a purchase order’s supplier', 'src/components/purchasing/NewOrderForm.tsx', 'choicesRef', 'src/components/purchasing/Purchasing.module.css'],
+    ['a supplier’s item', 'src/components/suppliers/AddEntryForm.tsx', 'choiceArea', SUPPLIERS],
+  ];
+  it.each(WINDOWS)('%s', (_name, file, wrapper, css) => {
+    const source = read(file);
+    expect(source).toContain(`from './${path.basename(css)}'`);
+    const tags = source.split('\n').filter((line) => line.includes(`<div ref={${wrapper}}`));
+    expect(tags).toHaveLength(1);
+    const className = /className=\{styles\.(\w+)\}/.exec(tags[0]!)?.[1];
+    expect(className, 'the wrapper has no class').toBeDefined();
+    expect(valueOf(read(css), `.${className}`, 'flex', null)).toBe('1 1 100%');
+    expect(valueOf(read(css), `.${className}`, 'min-width', null)).toBe('0');
+  });
+});

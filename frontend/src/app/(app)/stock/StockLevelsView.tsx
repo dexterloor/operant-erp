@@ -558,7 +558,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         initialFocusRef={choicesFocus}
         fallbackFocusRef={h1Ref}
       >
-        <div ref={choicesRef}>
+        <div ref={choicesRef} className={styles.choiceArea}>
           {choosing.kind === 'item' ? (
             <>
               <CountItemChoices initial={choosing.load} onChoose={(i) => chooseItem(i, choosing)} headingId={choicesHeadingId} onRecordHere={onRecordHere} permission={props.scope === 'location' ? (props.itemsPermission ?? null) : null} />

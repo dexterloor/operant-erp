@@ -56,6 +56,12 @@
   max-width: 40rem;
 }
 
+/* The list in a choice dialog: a full row, never wider than the dialog, so its table scrolls in its own box. */
+.choiceArea {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 /* Full-width rows with at least a 44 px target (gloved hands on the warehouse floor; UX §B-10). */
 .choice {
   display: flex;
