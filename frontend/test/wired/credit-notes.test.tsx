@@ -235,7 +235,7 @@ const I: Invoice = {
   credited_in_full: false,
 };
 const invoicePage = (over: Partial<Parameters<typeof InvoicePage>[0]> = {}) =>
-  renderWired(<InvoicePage invoice={I} lines={{ kind: 'ok', lines: [], units: null }} canReadUnits={false} canOpenCustomer canOpenShipment canPay creditNotes={page([C, ADJ].map(toInvoiceCreditNoteRow))} canOpenCreditNote canOpenReturn {...over} />);
+  renderWired(<InvoicePage invoice={I} lines={{ kind: 'ok', lines: [] }} canOpenItem={false} canOpenCustomer canOpenShipment canPay creditNotes={page([C, ADJ].map(toInvoiceCreditNoteRow))} canOpenCreditNote canOpenReturn {...over} />);
 
 describe('the invoice page’s Credit notes section (test 36; D-13)', () => {
   it('heading names the invoice; Credit note · Reason · Return · Issued · Total; totals through renderMoney; None for a credit without a return', () => {

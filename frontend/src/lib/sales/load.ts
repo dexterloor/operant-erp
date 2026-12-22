@@ -7,8 +7,8 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // first, with no Archived view (Revision 10 R10-3), a search (sent as R14-2's `salesSearchSent`) and one optional fixed
 // filter, the warehouse the address names (R10-4, R11-2). Two narrow reads of other families' operations live here:
 // the warehouse links (`ListWarehouses`: id and name only) and, for the pages whose unit does not come from the line
-// (invoice, sales return and credit note), each line item's unit (`GetItem`: the unit only, SEC C-2a). The order, pick
-// list, shipment and Record a return pages show the unit served on the line.
+// (sales return and credit note), each line item's unit (`GetItem`: the unit only, SEC C-2a). The order, pick list,
+// shipment, Record a return and invoice pages show the unit served on the line.
 // Nothing here writes, keeps state between calls, or imports a server module: the page passes its transport in.
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';

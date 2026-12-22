@@ -7,7 +7,7 @@ import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import type { CreditNote, Invoice, InvoiceLine } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
 import { toInvoiceCreditNoteRow, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
-import type { InvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
 import { held, json, page, refused, renderWired, shownText, stubFetch, type Recorded, type Reply } from './harness';
 
 // FE-R30 (invoice-line-unit-design.md Revision 2 COMMIT A, tests A-1…A-15; invoice-stale-credits-ux.md): a credit note issued by
@@ -66,7 +66,7 @@ const note = (n: number): CreditNote => ({
   issued_by: { id: 'u1', display_name: 'Fiona' },
   lines: [],
 });
-const loaded = (l: InvoiceLine): InvoiceLinesWithUnits => ({ kind: 'ok', lines: [l], units: { [ITEM]: 'EA' } });
+const loaded = (l: InvoiceLine): InvoiceLinesLoad => ({ kind: 'ok', lines: [l] });
 const listing = (...notes: CreditNote[]): InvoiceCreditNotesLoad => ({ kind: 'ok', items: notes.map(toInvoiceCreditNoteRow), nextCursor: null, previousCursor: null, tenantHasRows: true });
 const linesReply = (l: InvoiceLine) => json(200, page([l]));
 const notesReply = (...notes: CreditNote[]) => json(200, page(notes, { tenant_has_rows: true }));
@@ -87,7 +87,6 @@ function serve(routes: Partial<Record<Key, Reply[]>>): Recorded[] {
   const left = new Map<string, Reply[]>(Object.entries(routes).map(([k, replies]) => [k, [...(replies ?? [])]] as const));
   const answer: Reply = (req) => {
     const key = keyOf(req);
-    if (key === 'item') return json(200, { id: ITEM, unit_of_measure_code: 'EA' });
     const next = left.get(key)?.shift() ?? json(500, { unexpected: req.url });
     return typeof next === 'function' ? next(req) : next;
   };
@@ -96,7 +95,7 @@ function serve(routes: Partial<Record<Key, Reply[]>>): Recorded[] {
 const count = (calls: Recorded[], key: Key) => calls.filter((c) => keyOf(c) === key).length;
 
 const show = (over: Partial<Parameters<typeof InvoicePage>[0]> = {}) =>
-  renderWired(<InvoicePage invoice={inv('0.0000')} lines={loaded(NONE)} canReadUnits canOpenCustomer canOpenShipment canVoid canPay creditNotes={listing()} canOpenCreditNote {...over} />);
+  renderWired(<InvoicePage invoice={inv('0.0000')} lines={loaded(NONE)} canOpenItem canOpenCustomer canOpenShipment canVoid canPay creditNotes={listing()} canOpenCreditNote {...over} />);
 const h1 = () => screen.getByRole('heading', { level: 1 });
 const region = () => h1().closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!;
 const fact = (label: string) => {
@@ -145,6 +144,8 @@ describe('FE-R30 — the lines never show a credited figure older than the total
     await settle();
     expect(count(calls, 'lines')).toBe(1);
     expect(count(calls, 'notes')).toBe(1);
+    // R26-1 (N-3): the unit comes with the line, so the automatic read asks for no item. Mutation: restore the item join → red.
+    expect(count(calls, 'item')).toBe(0);
   });
 
   // Mutation: drop `&& !stale` → red (the new total over 0 EA).

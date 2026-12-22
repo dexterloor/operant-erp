@@ -9,7 +9,7 @@ import { COULD_NOT_REACH, NOT_RECORDED, NOT_REVERSED, REFUSED_WITHOUT_MESSAGE, W
 import { INVOICE_PAGE, RECORD_PAYMENT, REVERSE_PAYMENT, SALES_FORBIDDEN } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
-import type { InvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // Invoices F-2c, Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1
@@ -45,7 +45,7 @@ const UNPAID: Invoice = {
 };
 const PAID: Invoice = { ...UNPAID, status: 'paid', paid_at: '2026-03-10T09:00:00Z', paid_by: RECORDER, amount_due: '0.0000' };
 const VOIDED: Invoice = { ...UNPAID, status: 'void', amount_due: '0.0000' };
-const LINES: InvoiceLinesWithUnits = { kind: 'ok', lines: [], units: {} };
+const LINES: InvoiceLinesLoad = { kind: 'ok', lines: [] };
 
 const PAY_URL = `/bff/api/invoices/${INVOICE}/payment`;
 const REVERSE_URL = `/bff/api/invoices/${INVOICE}/payment-reversal`;
@@ -74,7 +74,7 @@ const REREAD_FAILED = "We couldn't load this invoice again, so what's shown may 
 
 type Seat = { canPay?: boolean; canReverse?: boolean };
 const show = (invoice: Invoice, seat: Seat = { canPay: true, canReverse: true }) =>
-  renderWired(<InvoicePage invoice={invoice} lines={LINES} canReadUnits canOpenCustomer canOpenShipment canPay={seat.canPay} canReverse={seat.canReverse} />);
+  renderWired(<InvoicePage invoice={invoice} lines={LINES} canOpenItem canOpenCustomer canOpenShipment canPay={seat.canPay} canReverse={seat.canReverse} />);
 const region = () => document.querySelector('[role="status"]')!;
 const dialog = () => screen.getByRole('dialog');
 const bannerText = () => within(dialog()).getAllByRole('paragraph').map((p) => p.textContent);

@@ -9,7 +9,7 @@ import { NOT_RECORDED } from '@/copy/headings';
 import { RECORD_PAYMENT } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
 import type { Read } from '@/lib/bff/reads';
-import { readsPayPastReturns, type InvoiceLinesWithUnits } from '@/lib/sales/invoices';
+import { readsPayPastReturns, type InvoiceLinesLoad } from '@/lib/sales/invoices';
 import { loadPayPastReturns } from '@/lib/sales/returns';
 import { json, problem, refused, renderWired, stubFetch, type Recorded } from './harness';
 
@@ -46,7 +46,7 @@ const UNPAID: Invoice = {
   credited_in_full: false,
 };
 const PAID: Invoice = { ...UNPAID, status: 'paid', paid_at: '2026-03-10T09:00:00Z', paid_by: { id: 'd5b2c3d4-0000-4000-8000-000000000005', display_name: 'Fran Finance' }, amount_due: '0.0000' };
-const LINES: InvoiceLinesWithUnits = { kind: 'ok', lines: [], units: {} };
+const LINES: InvoiceLinesLoad = { kind: 'ok', lines: [] };
 
 /** A served return (every member `isSalesReturn` checks), as `ListSalesReturns` answers a finance seat. */
 const ret = (id: string, number: string, reason = 'damaged_in_transit', decisionOwed = false) => ({
@@ -94,7 +94,7 @@ const AFTER_ANYWAY = "Payment recorded for INV-000001: it's now paid. RET-000004
 type Seat = { canPay?: boolean; canListReturns?: boolean; canIssueCredit?: boolean; canOpenReturn?: boolean };
 const FINANCE: Seat = { canPay: true, canListReturns: true, canIssueCredit: true, canOpenReturn: true };
 const show = (invoice: Invoice = UNPAID, seat: Seat = FINANCE) =>
-  renderWired(<InvoicePage invoice={invoice} lines={LINES} canReadUnits canOpenCustomer canOpenShipment canPay={seat.canPay} canListReturns={seat.canListReturns} canIssueCredit={seat.canIssueCredit} canOpenReturn={seat.canOpenReturn} />);
+  renderWired(<InvoicePage invoice={invoice} lines={LINES} canOpenItem canOpenCustomer canOpenShipment canPay={seat.canPay} canListReturns={seat.canListReturns} canIssueCredit={seat.canIssueCredit} canOpenReturn={seat.canOpenReturn} />);
 const dialog = () => screen.getByRole('dialog');
 const region = () => document.querySelector('[role="status"]')!;
 const block = () => dialog().querySelector<HTMLElement>('[data-pay-past]');

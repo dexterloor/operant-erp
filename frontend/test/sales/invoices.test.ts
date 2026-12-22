@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { INVOICE_STATUS, invoiceStatusLabel } from '@/copy/sales';
 import type { Read, ReadRequest } from '@/lib/bff/reads';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { addressedInvoiceSegment, INVOICE_GATES, INVOICE_SEGMENTS, INVOICES_LIST_GATE, invoiceStatusKey, isZeroAmount, loadInvoiceLines, loadInvoiceLinesWithUnits, loadInvoices, showsAmountDue } from '@/lib/sales/invoices';
+import { addressedInvoiceSegment, INVOICE_GATES, INVOICE_SEGMENTS, INVOICES_LIST_GATE, invoiceStatusKey, isZeroAmount, loadInvoiceLines, loadInvoices, showsAmountDue } from '@/lib/sales/invoices';
 
 // Invoices F-2a, the pure half (f2-fe-lead-design.md §9 tests 1, 4, 13′; FA-3; D-13). Gate sets, segments, the status key and
 // its labels, the Amount-due condition, and the loaders' requests and validation. Each test names its plant.
@@ -99,19 +99,10 @@ describe('the loaders', () => {
     expect(await loadInvoiceLines(r.read, 'i1')).toEqual({ kind: 'server-error' });
     expect(r.sent).toEqual([{ op: 'ListInvoiceLines', params: { id: 'i1' }, query: undefined }]);
   });
-  it('BK-54: a line without its unit is a server error (plant: drop the unit check → red)', async () => {
+  it('BK-54: a line without its unit, or with a number for one, is a server error (plants: drop the unit check → red; allow undefined → red)', async () => {
     const answer = (line: unknown) => recording({ ListInvoiceLines: { items: [line], next_cursor: null, previous_cursor: null, tenant_has_rows: true } });
     expect(await loadInvoiceLines(answer(LINE).read, 'i1')).toEqual({ kind: 'ok', lines: [LINE] });
     expect(await loadInvoiceLines(answer({ ...LINE, unit_of_measure_code: undefined }).read, 'i1')).toEqual({ kind: 'server-error' });
-  });
-
-  it('loadInvoiceLinesWithUnits reads no item without the units flag, and each distinct item once with it', async () => {
-    const r = recording({ ListInvoiceLines: { items: [LINE, { ...LINE, id: 'l2' }], next_cursor: null, previous_cursor: null, tenant_has_rows: true }, GetItem: { id: 'c1b2c3d4-0000-4000-8000-000000000001', unit_of_measure_code: 'EA' } });
-    expect(await loadInvoiceLinesWithUnits(r.read, 'i1', false)).toEqual({ kind: 'ok', lines: [LINE, { ...LINE, id: 'l2' }], units: null });
-    expect(r.sent.map((s) => s.op)).toEqual(['ListInvoiceLines']);
-    r.sent.length = 0;
-    const withUnits = await loadInvoiceLinesWithUnits(r.read, 'i1', true);
-    expect(withUnits.kind === 'ok' && withUnits.units).toEqual({ 'c1b2c3d4-0000-4000-8000-000000000001': 'EA' });
-    expect(r.sent.map((s) => s.op)).toEqual(['ListInvoiceLines', 'GetItem']);
+    expect(await loadInvoiceLines(answer({ ...LINE, unit_of_measure_code: 7 }).read, 'i1')).toEqual({ kind: 'server-error' });
   });
 });

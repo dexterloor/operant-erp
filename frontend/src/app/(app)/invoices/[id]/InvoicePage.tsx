@@ -22,11 +22,10 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLinesWithUnits, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesWithUnits, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
-import type { ItemUnits } from '@/lib/sales/load';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -37,10 +36,10 @@ import { CreditNotesSection } from './CreditNotesSection';
 export interface InvoicePageProps {
   /** GetInvoice on first render. */
   invoice: Invoice;
-  /** The lines and, for a GetItem holder, each item's unit (read on the server), or the section's own failure. */
-  lines: InvoiceLinesWithUnits;
-  /** May use GetItem (computed on the server): quantities show (with their unit) only then, and the item is a link (D-5). */
-  canReadUnits: boolean;
+  /** The lines, each with its own unit (read on the server), or the section's own failure. */
+  lines: InvoiceLinesLoad;
+  /** May use GetItem (computed on the server): the item is a link only then. It decides nothing else (R26-1). */
+  canOpenItem: boolean;
   /** May use GetCustomer (computed on the server): the customer is a link only then. */
   canOpenCustomer: boolean;
   /** Passes SHIPMENT_GATES (computed on the server): the shipment number is a link only then. */
@@ -116,7 +115,7 @@ const VOID_SOURCES: readonly string[] = ['issued', 'overdue'];
  * passing `canPay` and `canListReturns`, on a pay source status (`readsPayPastReturns`); never on page load. The dialog lists
  * them and offers the one required box; the ids sent are served return ids, never a viewer id (R16-5 unchanged).
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnits, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -442,7 +441,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canReadUnit
           <p key={sentence}>{sentence}</p>
         ))}
       </div>
-      <InvoiceLinesSection invoice={invoice} initial={initialLines} canReadUnits={canReadUnits} creditedColumns={credited} />
+      <InvoiceLinesSection invoice={invoice} initial={initialLines} canOpenItem={canOpenItem} creditedColumns={credited} />
       {notesShown !== undefined ? <CreditNotesSection key={notes.gen} invoiceId={id} invoiceNumber={invoice.invoice_number} initial={notesShown} canOpenCreditNote={canOpenCreditNote} canOpenReturn={canOpenReturn} /> : null}
     </section>
   );
@@ -519,23 +518,22 @@ function useCreditedRead<T extends { kind: string } | undefined>(
 }
 
 /**
- * The lines (D-5). For a GetItem holder: Order line · Item (`{sku} — {name}`, a link) · Quantity (the served decimal and the
- * item's unit, spoken; R15-4) · Unit price ({currency}) · Amount, and — only when the invoice has a credit — Credited (a
- * quantity, with its unit) · Credited amount. Without GetItem: no quantity column at all (no quantity without its unit), the
- * item as text, and `noUnitsNote` under the table. A failed read (lines or units) is this section's own region error with
- * Retry: the facts above stay. After Retry, focus moves to the Lines heading if the button took it (FE-D1); a 401 commits
- * nothing. FE-R30: when the credited total changes, the credited columns go until the lines have been read again; the rest of
- * the table can't change, so it stays, and a failure of that read shows under it.
+ * The lines (R26-1): Order line · Item (`{sku} — {name}`, a link only with `canOpenItem`) · Quantity (the served decimal and the
+ * line's own served unit, spoken; R15-4) · Unit price ({currency}) · Amount, and — only when the invoice has a credit — Credited
+ * (a quantity, with its unit) · Credited amount. Every viewer of the page sees the quantities. A failed read is this section's
+ * own region error with Retry: the facts above stay. After Retry, focus moves to the Lines heading if the button took it
+ * (FE-D1); a 401 commits nothing. FE-R30: when the credited total changes, the credited columns go until the lines have been
+ * read again; the rest of the table can't change, so it stays, and a failure of that read shows under it.
  */
-function InvoiceLinesSection({ invoice, initial, canReadUnits, creditedColumns }: { invoice: Invoice; initial: InvoiceLinesWithUnits; canReadUnits: boolean; creditedColumns: boolean }) {
+function InvoiceLinesSection({ invoice, initial, canOpenItem, creditedColumns }: { invoice: Invoice; initial: InvoiceLinesLoad; canOpenItem: boolean; creditedColumns: boolean }) {
   const caller = useApiCaller();
   const heading = useId();
   const box = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { value, stale, failed, gen, byRetry, retrying, retry } = useCreditedRead<InvoiceLinesWithUnits>(
+  const { value, stale, failed, gen, byRetry, retrying, retry } = useCreditedRead<InvoiceLinesLoad>(
     invoice.amount_credited,
     initial,
-    (signal) => loadInvoiceLinesWithUnits(readOf(caller), invoice.id, canReadUnits, signal).catch((): InvoiceLinesWithUnits => ({ kind: 'server-error' })),
+    (signal) => loadInvoiceLines(readOf(caller), invoice.id, signal).catch((): InvoiceLinesLoad => ({ kind: 'server-error' })),
     { box, heading: headingRef },
   );
   const error = failed ?? (value.kind === 'ok' ? null : value);
@@ -545,7 +543,7 @@ function InvoiceLinesSection({ invoice, initial, canReadUnits, creditedColumns }
         {INVOICE_PAGE.linesHeading}
       </h2>
       {/* Two siblings, the table first: it must stay the same element when an error appears under it (focus, and TableScroll's measuring). */}
-      {value.kind === 'ok' ? <LinesTable headingId={heading} lines={value.lines} units={canReadUnits ? value.units : null} currency={invoice.currency_code} creditedColumns={creditedColumns && !stale} /> : null}
+      {value.kind === 'ok' ? <LinesTable headingId={heading} lines={value.lines} canOpenItem={canOpenItem} currency={invoice.currency_code} creditedColumns={creditedColumns && !stale} /> : null}
       {error !== null ? (
         <RegionError
           key={`lines-${gen}`}
@@ -560,51 +558,44 @@ function InvoiceLinesSection({ invoice, initial, canReadUnits, creditedColumns }
   );
 }
 
-function LinesTable({ headingId, lines, units, currency, creditedColumns }: { headingId: string; lines: InvoiceLine[]; units: ItemUnits | null; currency: string; creditedColumns: boolean }) {
-  const withUnits = units !== null;
+function LinesTable({ headingId, lines, canOpenItem, currency, creditedColumns }: { headingId: string; lines: InvoiceLine[]; canOpenItem: boolean; currency: string; creditedColumns: boolean }) {
   return (
-    <>
-      <TableScroll labelledBy={headingId}>
-        <table className={listStyles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{INVOICE_PAGE.orderLine}</th>
-              <th scope="col">{INVOICE_PAGE.item}</th>
-              {withUnits ? <th scope="col">{INVOICE_PAGE.quantity}</th> : null}
-              <th scope="col">{INVOICE_PAGE.unitPrice(currency)}</th>
-              <th scope="col">{INVOICE_PAGE.amount}</th>
-              {creditedColumns && withUnits ? <th scope="col">{INVOICE_PAGE.creditedQuantity}</th> : null}
-              {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedAmount}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => {
-              const item = INVOICE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
-              const unit = withUnits ? (units[l.inventory_item.id] ?? '') : '';
-              return (
-                <tr key={l.id}>
-                  <td>{l.fulfilment_line.sales_order_line.line_number}</td>
-                  <td>{withUnits ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                  {withUnits ? (
-                    <td>
-                      <SpokenQuantity served={l.quantity_billed} unit={unit} />
-                    </td>
-                  ) : null}
-                  <td>{renderMoney(l.unit_price, currency)}</td>
-                  <td>{renderMoney(l.amount_billed, currency)}</td>
-                  {creditedColumns && withUnits ? (
-                    <td>
-                      <SpokenQuantity served={l.quantity_credited} unit={unit} />
-                    </td>
-                  ) : null}
-                  {creditedColumns ? <td>{renderMoney(l.amount_credited, currency)}</td> : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </TableScroll>
-      {withUnits ? null : <p className={listStyles.muted}>{INVOICE_PAGE.noUnitsNote}</p>}
-    </>
+    <TableScroll labelledBy={headingId}>
+      <table className={listStyles.table}>
+        <thead>
+          <tr>
+            <th scope="col">{INVOICE_PAGE.orderLine}</th>
+            <th scope="col">{INVOICE_PAGE.item}</th>
+            <th scope="col">{INVOICE_PAGE.quantity}</th>
+            <th scope="col">{INVOICE_PAGE.unitPrice(currency)}</th>
+            <th scope="col">{INVOICE_PAGE.amount}</th>
+            {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedQuantity}</th> : null}
+            {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedAmount}</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => {
+            const item = INVOICE_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name);
+            return (
+              <tr key={l.id}>
+                <td>{l.fulfilment_line.sales_order_line.line_number}</td>
+                <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                <td>
+                  <SpokenQuantity served={l.quantity_billed} unit={l.unit_of_measure_code} />
+                </td>
+                <td>{renderMoney(l.unit_price, currency)}</td>
+                <td>{renderMoney(l.amount_billed, currency)}</td>
+                {creditedColumns ? (
+                  <td>
+                    <SpokenQuantity served={l.quantity_credited} unit={l.unit_of_measure_code} />
+                  </td>
+                ) : null}
+                {creditedColumns ? <td>{renderMoney(l.amount_credited, currency)}</td> : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }

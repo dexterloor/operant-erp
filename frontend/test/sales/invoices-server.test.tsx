@@ -5,7 +5,7 @@ import { ROLES } from '@/components/preview/fixtures/roles';
 import { deriveNavigation } from '@/lib/navigation';
 import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { readsPayPastReturns } from '@/lib/sales/invoices';
-import { renderWired } from '../wired/harness';
+import { renderWired, shownText } from '../wired/harness';
 
 // Invoices F-2a, the server halves of `/invoices` and `/invoices/[id]` (f2-fe-lead-design.md D-3, D-4, D-5, D-10 as revised;
 // §9 tests 6, 9, 17, 18, 19, 20, 22–25). `@/lib/bff/server/reads` is mocked so `serverRead()` returns a RECORDING `Read` that
@@ -87,12 +87,10 @@ const line = (id: string, item: string, n: number) => ({
   unit_of_measure_code: item === ITEM_B ? 'KG' : 'EA',
 });
 const LINES = [line('a1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1), line('a1b2c3d4-0000-4000-8000-000000000002', ITEM_A, 2), line('a1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)];
-const item = (id: string) => ({ id, sku: 'SKU', name: 'Thing', unit_of_measure_code: id === ITEM_B ? 'KG' : 'EA', supplier: { id: 's', name: 'Acme' }, holds_stock: true, reorder_point: '3.000000', reorder_quantity: '10.000000', archived_at: null });
-const defaultAnswer = (op: string, params?: Readonly<Record<string, string>>): Answer => {
+const defaultAnswer: (op: string, params?: Readonly<Record<string, string>>) => Answer = (op) => {
   if (op === 'ListInvoices') return { kind: 'ok', body: { items: [invoice()], next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
   if (op === 'GetInvoice') return { kind: 'ok', body: invoice() };
   if (op === 'ListInvoiceLines') return { kind: 'ok', body: { items: LINES, next_cursor: null, previous_cursor: null, tenant_has_rows: true } };
-  if (op === 'GetItem') return { kind: 'ok', body: item(params!.id!) };
   return { kind: 'server-error' };
 };
 
@@ -139,9 +137,12 @@ describe('/invoices — the register’s server half (tests 9, 17, 18)', () => {
   });
 
   it('9 the addressed segment is read first; an unknown ?status= is never sent (the default instead)', async () => {
+    // As served: nothing is owed on a void invoice (BK-56).
+    v.answer = (op, params) => (op === 'ListInvoices' ? { kind: 'ok', body: { items: [invoice({ status: 'void', amount_due: '0.0000' })], next_cursor: null, previous_cursor: null, tenant_has_rows: true } } : defaultAnswer(op, params));
     await register(VIEWER(), { status: 'void' });
     expect(v.recorded[0]!.query).toBe('status=void');
     v.recorded = [];
+    v.answer = defaultAnswer;
     await register(VIEWER(), { status: 'overdue' });
     expect(v.recorded[0]!.query).toBe('status=unpaid');
   });
@@ -191,23 +192,22 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
     expect(await caught(invoicePage(VIEWER()))).toBeInstanceOf(Error);
   });
 
-  it('22 a GetItem holder: GetInvoice → ListInvoiceLines → GetItem once per DISTINCT item; the units reach the page (plant: a read per line → red)', async () => {
+  // N-2. Plant: restore the item join for a GetItem holder → red.
+  it('22 a viewer who may open items: GetInvoice, the lines and the credit notes, no item read; canOpenItem is true', async () => {
     const el = await invoicePage(VIEWER());
     expect(el.type).toBe(InvoicePage);
-    expect(ops().slice(0, 2)).toEqual(['GetInvoice', 'ListInvoiceLines']);
-    const items = v.recorded.filter((r) => r.op === 'GetItem').map((r) => r.params!.id);
-    expect(items.sort()).toEqual([ITEM_A, ITEM_B]);
-    expect(props(el).canReadUnits).toBe(true);
-    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES, units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } });
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
+    expect(props(el).canOpenItem).toBe(true);
+    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES });
   });
 
-  it('23 finance (no GetItem): no GetItem read at all; the page gets no units (plant: read GetItem anyway → red)', async () => {
-    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'forbidden' } : defaultAnswer(op, params));
+  // N-2. Plant: restore the item join for every viewer → red.
+  it('23 finance (no GetItem): the same reads and the same lines, units included; canOpenItem is false', async () => {
     const el = await invoicePage(FINANCE());
     // Credit family F-3c moved this pin: the Credit notes section's ListCreditNotes is read with the lines (D-13).
     expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
-    expect(props(el).canReadUnits).toBe(false);
-    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES, units: null });
+    expect(props(el).canOpenItem).toBe(false);
+    expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES });
   });
 
   it('24 a lines read failure does not throw: the page renders with the section’s own failure (plant: throw on a lines failure → red)', async () => {
@@ -219,11 +219,16 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
     expect(await caught(invoicePage(VIEWER()))).toBeInstanceOf(Redirected);
   });
 
-  it('25 a units read failure for a GetItem holder is the section’s failure, not the error page (plant: render without units → red)', async () => {
-    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'unreachable' } : defaultAnswer(op, params));
-    const el = await invoicePage(VIEWER());
-    expect(el.type).toBe(InvoicePage);
-    expect(props(el).lines).toEqual({ kind: 'unreachable' });
+  // N-8. Plants: drop the unit check in `isInvoiceLine` → red; throw on a lines failure → red.
+  it('25 one line without its unit: the Lines section fails, and the facts and actions stay (rendered as finance)', async () => {
+    const noUnit: Record<string, unknown> = { ...LINES[1]! };
+    delete noUnit.unit_of_measure_code;
+    v.answer = (op, params) => (op === 'ListInvoiceLines' ? { kind: 'ok', body: { items: [LINES[0], noUnit], next_cursor: null, previous_cursor: null, tenant_has_rows: true } } : defaultAnswer(op, params));
+    renderWired(await invoicePage(FINANCE()));
+    expect(screen.getByText("This invoice's lines couldn't be loaded.")).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Quantity' })).toBeNull();
+    expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).toContain('Total');
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeInTheDocument();
   });
 
   it('the title is the invoice number for a viewer passing INVOICE_GATES, the list heading otherwise', async () => {
@@ -235,23 +240,33 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
 });
 
 // Test 6 (D-10 as revised): the per-seat matrix over the eight default roles' real code sets, written out row by row (never
-// derived), read from what the pages hand the client. F-2a's columns only: nav, register, invoice page, quantities, customer
-// link, shipment link, and the empty register's Go to shipments. Issue, Record / Reverse and Void arrive with F-2b–F-2d.
+// derived), read from what the pages hand the client. F-2a's columns only: nav, register, invoice page, quantities (read
+// from the rendered page: every opener sees them, R26-1), item link, customer link, shipment link, and
+// the empty register's Go to shipments. Issue, Record / Reverse and Void arrive with F-2b–F-2d.
 // Invoices F-2c added Record payment (`pay`) and Reverse payment (`reverse`), each read from its own prop (D-10: owner and
 // finance only). Plant: compute `canReverse` from GetInvoice → the admin, sales_rep and viewer rows red;
 // compute `canPay` from IssueInvoice → the admin, sales_rep and finance rows red. No viewer id is among the props (R16-5).
-// Plants: compute finance's shipment link from GetInvoice → its row turns red; show quantities to finance → red; compute the
+// Plants: compute finance's shipment link from GetInvoice → its row turns red; hide quantities from finance → red; compute the
 // register's customer link from GetInvoice → finance's customerLinkRegister turns red (each page's link is checked on its own).
-const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean; pay: boolean; reverse: boolean }>> = {
-  owner: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: true, reverse: true },
-  admin: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
-  sales_rep: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
-  finance: { nav: true, register: true, page: true, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: true, reverse: true },
-  viewer: { nav: true, register: true, page: true, quantities: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
-  warehouse_operator: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
-  buyer: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
-  purchasing_manager: { nav: false, register: false, page: false, quantities: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; itemLink: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean; pay: boolean; reverse: boolean }>> = {
+  owner: { nav: true, register: true, page: true, quantities: true, itemLink: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: true, reverse: true },
+  admin: { nav: true, register: true, page: true, quantities: true, itemLink: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  sales_rep: { nav: true, register: true, page: true, quantities: true, itemLink: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  finance: { nav: true, register: true, page: true, quantities: true, itemLink: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: true, reverse: true },
+  viewer: { nav: true, register: true, page: true, quantities: true, itemLink: true, customerLinkPage: true, customerLinkRegister: true, shipmentLink: true, goToShipments: true, pay: false, reverse: false },
+  warehouse_operator: { nav: false, register: false, page: false, quantities: false, itemLink: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  buyer: { nav: false, register: false, page: false, quantities: false, itemLink: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
+  purchasing_manager: { nav: false, register: false, page: false, quantities: false, itemLink: false, customerLinkPage: false, customerLinkRegister: false, shipmentLink: false, goToShipments: false, pay: false, reverse: false },
 };
+/** From the rendered page, not a prop: a Quantity column whose first cell reads "2 EA" (`textContent` also holds the spoken unit). */
+function showsQuantities(page: ReactElement): boolean {
+  const { container, unmount } = renderWired(page);
+  const at = [...container.querySelectorAll('th')].findIndex((h) => h.textContent === 'Quantity');
+  const cell = at < 0 ? undefined : container.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')[at];
+  const shown = cell !== undefined && shownText(cell) === '2 EA';
+  unmount();
+  return shown;
+}
 describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
   it('the eight default roles are the seats written here', () => {
     expect(ROLES.filter((r) => r.is_system).map((r) => r.name).sort()).toEqual(Object.keys(SEATS).sort());
@@ -266,7 +281,8 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
       nav,
       register: reg.type === InvoicesList,
       page: page.type === InvoicePage,
-      quantities: page.type === InvoicePage && props(page).canReadUnits === true,
+      quantities: page.type === InvoicePage && showsQuantities(page),
+      itemLink: page.type === InvoicePage && props(page).canOpenItem === true,
       customerLinkPage: page.type === InvoicePage && props(page).canOpenCustomer === true,
       customerLinkRegister: reg.type === InvoicesList && props(reg).canOpenCustomer === true,
       shipmentLink: page.type === InvoicePage && props(page).canOpenShipment === true,
@@ -280,7 +296,7 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
     // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
     // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReadUnits', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
   });
 });
 

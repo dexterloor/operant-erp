@@ -964,7 +964,6 @@ export const INVOICE_PAGE = {
   creditedQuantity: 'Credited',
   creditedAmount: 'Credited amount',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   linesLoadFailed: "This invoice's lines couldn't be loaded.",
   /** FE-R30 (UX 2026-12-22): under the lines table, when the read that follows a new credited total failed. `linesLoadFailed` is for no table. */
   creditedLoadFailed: "The credited figures for these lines couldn't be loaded.",

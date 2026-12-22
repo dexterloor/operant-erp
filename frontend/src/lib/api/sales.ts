@@ -67,7 +67,7 @@ export interface PickList {
   lines: PickListLine[];
 }
 
-/** The one `GetItem` field the pages that still look the unit up keep (invoice, sales return, credit note; SEC C-2a): the item's unit code. */
+/** The one `GetItem` field the pages that still look the unit up keep (sales return, credit note; SEC C-2a): the item's unit code. */
 export interface ItemUnitRead {
   id: string;
   unit_of_measure_code: string;
@@ -412,8 +412,8 @@ export interface InvoiceShipmentLine {
 
 /**
  * One invoice line (`InvoiceLineCollection.items[]`, ListInvoiceLines). Quantities and amounts are decimal strings. The line
- * carries its item's unit (BK-54), and `isInvoiceLine` requires it (R23-1's rule). The invoice page does not use it yet: it
- * still shows a quantity only beside the item's unit from `GetItem` (D-5).
+ * carries its item's unit (BK-54), and `isInvoiceLine` requires it (R23-1's rule): the invoice page shows
+ * every quantity with it (R26-1).
  */
 export interface InvoiceLine {
   id: string;
