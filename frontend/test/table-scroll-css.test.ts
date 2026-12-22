@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain ESM script without type declarations
 import { longhands, parseCss, parseSelector, stackReport as report } from '../scripts/stack-css-lib.mjs';
@@ -40,6 +41,11 @@ const cssFiles = (dir: string): string[] =>
   readdirSync(path.join(ROOT, dir)).flatMap((name) => {
     const rel = `${dir}/${name}`;
     return statSync(path.join(ROOT, rel)).isDirectory() ? cssFiles(rel) : name.endsWith('.css') ? [rel] : [];
+  });
+const tsxFiles = (dir: string): string[] =>
+  readdirSync(path.join(ROOT, dir)).flatMap((name) => {
+    const rel = `${dir}/${name}`;
+    return statSync(path.join(ROOT, rel)).isDirectory() ? tsxFiles(rel) : name.endsWith('.tsx') ? [rel] : [];
   });
 const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
 const SOURCE = cssFiles('src').map(read).join('\n');
@@ -247,24 +253,55 @@ describe('T-6 — the item list in Add an item takes the dialog’s width', () =
   });
 });
 
-describe('T-6 — a list to choose from takes the full row of its dialog', () => {
-  // `Dialog` puts its children in a row that ends at the right. A wrapper left at its own width grows to the table's, and what
-  // doesn't fit runs off the LEFT edge, where nothing can scroll to it.
-  const WINDOWS: [name: string, file: string, wrapper: string, css: string][] = [
-    ['Choose an item to count', 'src/app/(app)/stock/StockLevelsView.tsx', 'choicesRef', 'src/app/(app)/stock/Stock.module.css'],
-    ['a sales line’s item', 'src/components/sales/AddSalesLineRow.tsx', 'choicesRef', 'src/components/sales/Sales.module.css'],
-    ['a sales order’s customer', 'src/components/sales/NewSalesOrderForm.tsx', 'choicesRef', 'src/components/sales/Sales.module.css'],
-    ['a purchase order’s supplier', 'src/components/purchasing/NewOrderForm.tsx', 'choicesRef', 'src/components/purchasing/Purchasing.module.css'],
-    ['a supplier’s item', 'src/components/suppliers/AddEntryForm.tsx', 'choiceArea', SUPPLIERS],
-  ];
-  it.each(WINDOWS)('%s', (_name, file, wrapper, css) => {
+describe('T-6 — a block inside a dialog takes the full row', () => {
+  // `Dialog` puts its children in a row that ends at the right. A block left at its own width grows to the widest thing in it
+  // (a table, or a select's longest option), and what doesn't fit runs off the LEFT edge, where nothing can scroll to it.
+  // Every `<div>` directly inside a `<Dialog>` is read from the source, so a new window is checked without being listed here.
+
+  /** The class of each `<div>` directly inside a `<Dialog>`, through conditions and fragments; null when it isn't `styles.x`. */
+  const blocksIn = (source: string): (string | null)[] => {
+    const tree = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found: (string | null)[] = [];
+    const direct = (node: ts.Node): void => {
+      if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = ts.isJsxElement(node) ? node.openingElement : node;
+        if (tag.tagName.getText() === 'div') found.push(/\sclassName=\{styles\.(\w+)\}/.exec(tag.getText())?.[1] ?? null);
+        return;
+      }
+      ts.forEachChild(node, direct);
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxElement(node) && node.openingElement.tagName.getText() === 'Dialog') node.children.forEach(direct);
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+    return found;
+  };
+  /** Holds buttons only, which wrap: it needs no full row. */
+  const BUTTONS_ONLY = ['src/app/(app)/stock/MoveDialog.tsx .countActions'];
+
+  const blocks = tsxFiles('src').flatMap((file) => {
     const source = read(file);
-    expect(source).toContain(`from './${path.basename(css)}'`);
-    const tags = source.split('\n').filter((line) => line.includes(`<div ref={${wrapper}}`));
-    expect(tags).toHaveLength(1);
-    const className = /className=\{styles\.(\w+)\}/.exec(tags[0]!)?.[1];
-    expect(className, 'the wrapper has no class').toBeDefined();
-    expect(valueOf(read(css), `.${className}`, 'flex', null)).toBe('1 1 100%');
-    expect(valueOf(read(css), `.${className}`, 'min-width', null)).toBe('0');
+    const css = /import styles from '(\.[^']+\.css)'/.exec(source)?.[1];
+    return blocksIn(source).map((name) => ({ at: `${file} .${name}`, name, css: css === undefined ? null : path.join(path.dirname(file), css) }));
+  });
+
+  it('every one has a class that gives it the full row and lets it shrink', () => {
+    const wrong = blocks
+      .filter((b) => !BUTTONS_ONLY.includes(b.at))
+      .filter((b) => b.name === null || b.css === null || valueOf(read(b.css), `.${b.name}`, 'flex', null) !== '1 1 100%' || valueOf(read(b.css), `.${b.name}`, 'min-width', null) !== '0')
+      .map((b) => b.at);
+    expect(wrong).toEqual([]);
+  });
+
+  it('reads them all: seven choice windows, four boxes for a field and one row of buttons', () => {
+    expect(blocks.length).toBeGreaterThanOrEqual(12);
+    expect(blocks.map((b) => b.at)).toEqual(expect.arrayContaining(BUTTONS_ONLY));
+  });
+
+  it('planted: a bare block is found, also behind a condition or a fragment; one in a prop or deeper down is not', () => {
+    expect(blocksIn('<Dialog title="t"><div ref={r}><div>deep</div></div><Button>No</Button></Dialog>')).toEqual([null]);
+    expect(blocksIn('<Dialog>{a ? <div className={styles.x} /> : <><div /></>}</Dialog>')).toEqual(['x', null]);
+    expect(blocksIn('<Dialog description={<div />}><form><div /></form></Dialog>')).toEqual([]);
   });
 });
