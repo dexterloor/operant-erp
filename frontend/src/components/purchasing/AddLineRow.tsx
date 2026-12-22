@@ -78,7 +78,7 @@ type Target = 'banner' | AddLineField;
  * sentences, the first focused); the text is sent as typed. After `added` the row empties, its Item takes focus, and the
  * page's region says *"Line {n} added: {sku}."* — or, when the re-read failed, the same with *"…may be out of date."*: one
  * sentence, chosen after the re-read, never corrected later. A 422's sentences go beside their fields (the first focused);
- * H-2's violation shows `itemUnavailable` beside Item, never the server's words, and the catalogue is read again. L1 shows
+ * after H-2's violation (an item archived or not in this workspace) the catalogue is also read again. L1 shows
  * the server's sentence under **Not added** and the catalogue is read again; a choice it no longer lists is cleared. Every
  * other refusal and failure shows under **Not added**, focused, the row kept (until a newer reading of the lines is shown); the
  * stale ones go to the page. A press while a Delete is in flight sends nothing (one line write at a time). An empty
@@ -201,8 +201,8 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         return;
       }
       case 'invalid': {
-        const errors: FieldErrors<AddLineField> = r.itemUnavailable ? { ...r.fieldErrors, inventory_item_id: ADD_LINE.itemUnavailable } : r.fieldErrors;
-        if (r.itemUnavailable) void rereadAfterRefusal();
+        const errors: FieldErrors<AddLineField> = r.fieldErrors;
+        if (r.rereadCatalogue) void rereadAfterRefusal();
         if (r.formErrors.length > 0) {
           show(
             NOT_ADDED,

@@ -95,13 +95,13 @@ type StaleLineWrite = { kind: 'refused-archived'; message: string } | { kind: 'n
 /**
  * `POST /purchase-orders/{id}/lines` (PO-5; a fresh Idempotency-Key per submit). `added` carries the 201 body and resolves
  * after the stamped re-read (the order and its lines, one commit); `listStale` = that re-read did not answer both. `invalid`
- * a 422 mapped onto the row; `itemUnavailable` = it held H-2's violation (shown with the client sentence, the catalogue read
- * again). `not-listed` = L1 (the supplier no longer lists the item; the server's sentence, the catalogue read again). The
+ * a 422 mapped onto the row, its sentences as sent; `rereadCatalogue` = it held H-2's violation (the item is archived or not
+ * in this workspace), so the catalogue is read again. `not-listed` = L1 (the supplier no longer lists the item; the server's sentence, the catalogue read again). The
  * stale kinds as Save's. `refused` any other 409 as sent (P1, L6), the row kept.
  */
 export type AddLineResult =
   | { kind: 'added'; line: PurchaseOrderLine; listStale: boolean }
-  | { kind: 'invalid'; fieldErrors: FieldErrors<AddLineField>; formErrors: string[]; itemUnavailable: boolean }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<AddLineField>; formErrors: string[]; rereadCatalogue: boolean }
   | { kind: 'not-listed'; message: string }
   | StaleLineWrite
   | Refused
