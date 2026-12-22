@@ -313,6 +313,71 @@ describe('/admin/users/[id] — wired', () => {
   });
 });
 
+// person-switch-design.md Revision 1 C1-1 (SD-1): the chip follows the served person and needs no role gate.
+describe('/admin/users/[id] — T1-1: the Switched off chip', () => {
+  const header = () => screen.getByRole('heading', { level: 1 }).closest('header')!;
+
+  it('a live, switched-off person shows Switched off beside the name, to a viewer with no gate at all', () => {
+    show({ person: user({ is_active: false }), canDelete: false });
+    expect(within(header()).getByText('Switched off')).toBeInTheDocument();
+    expect(within(header()).queryByText('Deleted')).toBeNull();
+  });
+
+  it('a deleted person who was switched off shows Deleted only', () => {
+    show({ person: user({ is_active: false, archived_at: '2026-10-28T10:00:00Z' }) });
+    expect(within(header()).getByText('Deleted')).toBeInTheDocument();
+    expect(screen.queryByText('Switched off')).toBeNull();
+  });
+
+  it('a live person who is on shows neither', () => {
+    show();
+    expect(screen.queryByText('Switched off')).toBeNull();
+    expect(screen.queryByText('Deleted')).toBeNull();
+  });
+});
+
+// Switching an account off and on, through the page (person-switch-design.md Revision 1 C2; T2-1, T2-7).
+describe('/admin/users/[id] — switch an account off and on', () => {
+  const ARCHIVED_SENTENCE = "This person's account has been deleted, so it can't be changed.";
+  const showSwitch = ({ person = user(), edit = true }: { person?: ReturnType<typeof user>; edit?: boolean } = {}) =>
+    renderWired(<PersonPage initial={{ person, access: null, catalogue: null }} viewerId={VIEWER_ID} gates={{ ...NO_ROLES, edit }} workspaceSignInName="acme" signInAddress={null} />);
+  const switchButtons = () => screen.queryAllByRole('button', { name: /^Switch o(n|ff) account$/ }).map((b) => b.textContent);
+
+  it('T2-1: shown only with UpdateUser’s gate, by what the account is now, and never for a deleted person', () => {
+    for (const [person, edit, shown] of [
+      [user(), true, ['Switch off account']],
+      [user({ is_active: false }), true, ['Switch on account']],
+      [user(), false, []],
+      [user({ is_active: false }), false, []],
+      [DELETED, true, []],
+    ] as const) {
+      const v = showSwitch({ person, edit });
+      expect(switchButtons()).toEqual(shown);
+      v.unmount();
+    }
+  });
+
+  it('T2-7: 409 app_user.is_archived → the page turns to the deleted person behind the SAME open dialog, which holds the server sentence; Cancel → the <h1>; no refresh', async () => {
+    const calls = stubFetch([refused('app_user.is_archived', ARCHIVED_SENTENCE), json(200, DELETED)]);
+    const u = userEvent.setup();
+    showSwitch();
+    await u.click(screen.getByRole('button', { name: 'Switch off account' }));
+    const dialog = screen.getByRole('dialog', { name: "Switch off Ada Lovelace's account?" });
+    await u.click(within(dialog).getByRole('button', { name: 'Switch off account' }));
+    expect(await within(dialog).findByText(ARCHIVED_SENTENCE)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByText('Not switched off')).toHaveFocus());
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(screen.getByText(/This person was deleted on/)).toBeInTheDocument();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PATCH /bff/api/users/${ID}`, `GET /bff/api/users/${ID}`]);
+    await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(switchButtons()).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/account is switched o(n|ff)/);
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+});
+
 // Edit person, rename only (edit-person-rename-design.md T-3/T-4 as corrected by edit-person-rename-red.md H-1, M-4, L-3)
 // and the email under the name (g66-rename-sec-rating-red.md H-1 + M-1).
 describe('/admin/users/[id] — Edit person (rename only) and the email under the name', () => {

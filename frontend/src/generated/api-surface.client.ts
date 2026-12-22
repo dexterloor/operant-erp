@@ -493,6 +493,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.view'],
     },
   },
+  GetReorderSummary: {
+    method: 'GET',
+    template: '/api/v1/forecast/reorder/summary',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['forecast.view'],
+    },
+  },
   GetRole: {
     method: 'GET',
     template: '/api/v1/roles/{id}',
@@ -521,6 +531,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['sales_return.view'],
+    },
+  },
+  GetSettings: {
+    method: 'GET',
+    template: '/api/v1/settings',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['tenant_settings.view'],
     },
   },
   GetStockMovement: {
@@ -581,6 +601,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['invoice.issue'],
+    },
+  },
+  ListAuditLogEntries: {
+    method: 'GET',
+    template: '/api/v1/audit-log',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['audit_log.view'],
     },
   },
   ListCreditNotes: {
@@ -1083,6 +1113,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.edit'],
     },
   },
+  UpdateSettings: {
+    method: 'PATCH',
+    template: '/api/v1/settings',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['tenant_settings.edit'],
+    },
+  },
   UpdateStorageLocation: {
     method: 'PATCH',
     template: '/api/v1/warehouses/{id}/locations/{locationId}',
@@ -1197,6 +1237,8 @@ export const BULK_MAX_IDS: number = 50;
 /** Sorted served property names of each schema a hand-written lib/api type mirrors (checked by test C-1). */
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
+  AuditLogEntry: ['actor', 'actor_label', 'event_type', 'id', 'ip_address', 'metadata', 'occurred_at', 'subject_id', 'subject_type'],
+  'AuditLogEntry.actor': ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   CreditNote: ['credit_note_number', 'currency_code', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
   'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],
@@ -1219,7 +1261,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Fulfilment: ['fulfilment_number', 'id', 'lines', 'sales_order', 'shipped_at', 'shipped_by'],
   'Fulfilment.CreateFulfilmentInput': ['lines', 'shipped_at'],
   'Fulfilment.CreateFulfilmentInput.lines[]': ['quantity', 'sales_order_line_id', 'storage_location_id'],
-  'Fulfilment.lines[]': ['id', 'inventory_item', 'quantity', 'sales_order_line', 'storage_location'],
+  'Fulfilment.lines[]': ['id', 'inventory_item', 'quantity', 'sales_order_line', 'storage_location', 'unit_of_measure_code'],
   'Fulfilment.lines[].inventory_item': ['id', 'name', 'sku'],
   'Fulfilment.lines[].sales_order_line': ['id', 'line_number'],
   'Fulfilment.lines[].storage_location': ['code', 'id'],
@@ -1256,7 +1298,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Permission: ['code', 'description', 'margin_side', 'module', 'sod_rows'],
   PickList: ['customer', 'id', 'lines', 'order_number', 'ship_to_city', 'ship_to_country_code', 'ship_to_line', 'ship_to_postal_code', 'status', 'warehouse'],
   'PickList.customer': ['code', 'id', 'name'],
-  'PickList.lines[]': ['candidate_bins', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'sales_order_line'],
+  'PickList.lines[]': ['candidate_bins', 'inventory_item', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'sales_order_line', 'unit_of_measure_code'],
   'PickList.lines[].candidate_bins[]': ['qty_on_hand', 'storage_location'],
   PickQueueEntry: ['customer', 'id', 'order_number', 'ordered_at', 'status', 'warehouse'],
   'PickQueueEntry.customer': ['code', 'id', 'name'],
@@ -1269,6 +1311,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'PurchaseOrderLine.CreatePurchaseOrderLineInput': ['inventory_item_id', 'quantity', 'unit_cost'],
   'PurchaseOrderLine.UpdatePurchaseOrderLineInput.jsonMergePatch': ['quantity', 'unit_cost'],
   'PurchaseOrderLine.inventory_item': ['id', 'name', 'sku'],
+  ReorderSummary: ['items_below_reorder_point'],
   Role: ['archived_at', 'description', 'holder_count', 'id', 'is_system', 'margin_exposure', 'name', 'permission_codes'],
   RoleConflict: ['role', 'sod_row'],
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],
@@ -1279,7 +1322,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesOrder.CreateSalesOrderInput.lines[]': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrder.UpdateSalesOrderInput.jsonMergePatch': ['customer_id', 'ship_to_address_id', 'warehouse_id'],
   'SalesOrder.customer': ['code', 'id', 'name'],
-  SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_price'],
+  SalesOrderLine: ['archived_at', 'id', 'inventory_item', 'line_number', 'quantity', 'quantity_fulfilled', 'quantity_outstanding', 'unit_of_measure_code', 'unit_price'],
   'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
   SalesReturn: ['adjustment_decision_owed', 'created_at', 'credit_blocked_by_payment', 'credit_target', 'deducts', 'fulfilment', 'id', 'invoice', 'lines', 'reason', 'recorded_by', 'returned_at', 'sales_return_number'],
@@ -1293,12 +1336,14 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.lines[].storage_location': ['code', 'id'],
   'SalesReturn.recorded_by': ['display_name', 'id'],
   SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
+  Settings: ['default_currency_code', 'display_name', 'workspace'],
+  'Settings.UpdateSettingsInput.jsonMergePatch': ['display_name'],
   SodRowRef: ['half', 'id'],
-  StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'version', 'warehouse'],
+  StockLevel: ['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'],
   'StockLevel.inventory_item': ['id', 'name', 'sku'],
   'StockLevel.storage_location': ['code', 'id'],
   'StockLevel.warehouse': ['id', 'name'],
-  StockMovement: ['id', 'inventory_item', 'occurred_at', 'quantity', 'reason', 'source_id', 'source_type', 'storage_location'],
+  StockMovement: ['id', 'inventory_item', 'occurred_at', 'quantity', 'reason', 'source_id', 'source_type', 'storage_location', 'unit_of_measure_code'],
   'StockMovement.CreateStockAdjustmentInput': ['counted_quantity', 'inventory_item_id', 'note', 'storage_location_id', 'version'],
   'StockMovement.CreateStockTransferInput': ['destination_storage_location_id', 'inventory_item_id', 'note', 'quantity', 'source_storage_location_id'],
   'StockMovement.inventory_item': ['id', 'name', 'sku'],
@@ -1338,6 +1383,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   'CustomerAddress.UpdateCustomerAddressInput.jsonMergePatch': {
     kind: ['billing', 'shipping'],
   },
+  'Fulfilment.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   'GoodsReceipt.lines[]': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
@@ -1356,6 +1404,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   PickList: {
     status: ['confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled'],
   },
+  'PickList.lines[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   PickQueueEntry: {
     status: ['confirmed', 'partially_fulfilled'],
   },
@@ -1368,6 +1419,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   SalesOrder: {
     status: ['draft', 'confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled'],
   },
+  SalesOrderLine: {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   'SalesReturn.CreateSalesReturnInput': {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
   },
@@ -1376,6 +1430,12 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   },
   SodRowRef: {
     half: ['preparing', 'controlled'],
+  },
+  StockLevel: {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  StockMovement: {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   StorageLocation: {
     kind: ['bin', 'shelf', 'zone', 'staging', 'quarantine'],

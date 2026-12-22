@@ -70,6 +70,8 @@ const person = await import('@/app/(app)/admin/users/[id]/page');
 const role = await import('@/app/(app)/admin/roles/[id]/page');
 const { default: WarehousesPage } = await import('@/app/(app)/warehouses/page');
 const warehouse = await import('@/app/(app)/warehouses/[id]/page');
+const { default: SettingsPage } = await import('@/app/(app)/admin/settings/page');
+const { default: AuditLogPage } = await import('@/app/(app)/admin/audit-log/page');
 const { default: AccountPage } = await import('@/app/(app)/account/password/page');
 const { default: AppLayout } = await import('@/app/(app)/layout');
 const { SessionEndedReturn } = await import('@/app/(app)/SessionEndedReturn');
@@ -110,6 +112,14 @@ describe('a page whose session has ended returns to itself after sign-in', () =>
       expect(landsOn(to)).toBe(`${name}/abc%3Fx%23y%25`);
     });
   }
+
+  it('/admin/settings → /admin/settings (the page takes no query)', async () => {
+    expect(landsOn(await redirectOf(SettingsPage()))).toBe('/admin/settings');
+  });
+
+  it('/admin/audit-log → /admin/audit-log (the page takes no query)', async () => {
+    expect(landsOn(await redirectOf(AuditLogPage()))).toBe('/admin/audit-log');
+  });
 
   it('/account/password checks the session too, and lands on / (an account page is never a return target, A-13)', async () => {
     expect(landsOn(await redirectOf(AccountPage()))).toBe('/');

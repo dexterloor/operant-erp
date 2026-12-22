@@ -48,6 +48,7 @@ const line = (n: number) => ({
   inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' },
   quantity: '2.000000',
   storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' },
+  unit_of_measure_code: 'EA',
 });
 const shipment = (n: number, over: Partial<Fulfilment> = {}): Fulfilment => ({
   id: `e1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STOCK_COUNT_REFUSAL, type CreateStockAdjustmentInput } from '@/lib/api/stock';
+import { STOCK_COUNT_REFUSAL, type CreateStockAdjustmentInput, type StockMovement } from '@/lib/api/stock';
 import type { ApiCaller, ApiResult, CallOptions } from '@/lib/bff/apiCall';
 import type { CountEntry, StockCountResult } from '@/lib/stock/results';
 import { MATCHING_NOTE, stockCounts } from '@/lib/stock/wired';
@@ -15,7 +15,7 @@ const ITEM = 'a1b2c3d4-0000-4000-8000-000000000001';
 const OTHER_ITEM = 'a1b2c3d4-0000-4000-8000-000000000002';
 const PLACE = '91b2c3d4-0000-4000-8000-0000000000d1';
 const OTHER_PLACE = '91b2c3d4-0000-4000-8000-0000000000d2';
-const MOVEMENT = {
+const MOVEMENT: StockMovement = {
   id: '61b2c3d4-0000-4000-8000-0000000000f1',
   quantity: '3.000000',
   occurred_at: '2026-12-13T02:00:00+00:00',
@@ -24,6 +24,7 @@ const MOVEMENT = {
   source_id: null,
   inventory_item: { id: ITEM, sku: 'WIDGET-1', name: 'Widget' },
   storage_location: { id: PLACE, code: 'A-01' },
+  unit_of_measure_code: 'EA',
 };
 const ENTRY: CountEntry = { counted: '8', note: 'Found three behind the rack', onRecord: { figure: '5.000000', version: 4 } };
 

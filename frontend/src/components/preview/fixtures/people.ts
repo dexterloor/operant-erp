@@ -48,6 +48,18 @@ export const PERSON_NO_PASSWORD: User = {
   has_password: false,
 };
 
+/** Live and switched off, so holding no role: the chip beside the name and Switch on account (person-switch-design.md C2-7). */
+export const PERSON_SWITCHED_OFF: User = {
+  id: '00000000-0000-4000-8000-000000000006',
+  email: 'person.five@example.com',
+  display_name: 'Sample Colleague',
+  is_active: false,
+  archived_at: null,
+  roles: [],
+  margin_exposure: false,
+  has_password: true,
+};
+
 /** Deleted while active: Restore's "will be able to sign in" body. Delete took every role away (§2.1 E1). */
 export const PERSON_DELETED_ACTIVE: User = {
   id: '00000000-0000-4000-8000-000000000003',
@@ -94,6 +106,25 @@ export const RESTORE_REFUSALS: Refused[] = [
   refused('app_user.is_not_archived', "This person's account hasn't been deleted, so there is nothing to restore."),
   // UserLiveness.php:66 (reached only when a database edit left a role behind)
   refused('app_user.marker_needs_owner', 'Only an owner can do this, because this person holds a role that makes them an owner.'),
+];
+
+/**
+ * Refusals to switch an account off or on (`UpdateUser` with `is_active`), as served; the first four in `DELETE_REFUSALS`'
+ * order. Switching on meets the first only when a database edit left a role behind, and never the second or third.
+ */
+export const SWITCH_REFUSALS: Refused[] = [
+  // UserLiveness.php:66 (MARKER_NEEDS_OWNER), thrown at :131
+  refused('app_user.marker_needs_owner', 'Only an owner can do this, because this person holds a role that makes them an owner.'),
+  // UserLiveness.php:60 (ACTOR_IS_SUBJECT), passed at UserUpdate.php:156 (reached only by a stale page)
+  refused('app_user.actor_is_subject', 'Nobody can switch off their own account. Ask someone else who manages people to do it.'),
+  // UserLiveness.php:69 (LAST_OWNER), thrown at :142
+  refused('app_user.last_owner', 'This would leave the workspace with no owner. Make someone else an owner first.'),
+  // UserUpdate.php:71 (IS_ARCHIVED), thrown at :129
+  refused('app_user.is_archived', "This person's account has been deleted, so it can't be changed."),
+  // RoleAdministrationActor.php:109 (the app_user.edit arm)
+  refused('user_role.actor_is_inactive', "Your account is not active, so you can't change, switch off, delete or restore anyone's account."),
+  // TransactionContention.php:32 (MESSAGE)
+  refused('transaction.contention', 'Some of the same records were being changed at the same moment. Nothing was saved; try again.'),
 ];
 
 /** Add person refusals, as served (add person commit C). The client keeps no copy of these sentences. */

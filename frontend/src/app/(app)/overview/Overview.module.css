@@ -1,0 +1,11 @@
+/* Overview: the one figure, in the display face. Inline on purpose: the figure and the words after it are one heading, read
+   as one line ("12 items need reordering"). */
+.figure {
+  display: inline;
+  font-family: var(--type-display-family);
+  font-size: var(--type-display-size);
+  line-height: var(--type-display-line);
+  font-weight: var(--type-display-weight);
+  letter-spacing: var(--type-display-tracking);
+  font-variant-numeric: var(--font-numeric);
+}

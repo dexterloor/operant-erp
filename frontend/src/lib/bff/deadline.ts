@@ -3,7 +3,7 @@
 // `unreachable`, which the surfaces render as R1-1 ("We can't tell whether…"): an aborted request may have committed.
 
 export const ACTION_DEADLINES_MS = {
-  /** Delete / Restore person, request + re-read. */
+  /** Delete / Restore person, Save name and Switch off / on account: the request, and the re-read it may need. */
   personAction: 30_000,
   /**
    * Add a person: the request alone (the page navigates to the new person, which reads them). The server derives the
@@ -223,6 +223,8 @@ export const ACTION_DEADLINES_MS = {
   stockCount: 30_000,
   /** Move (stock ST-3c-1): the request alone; the page reads its rows again after the dialog closes. */
   stockMove: 30_000,
+  /** Save display name (workspace settings): the request alone; the page refreshes itself after it. */
+  settingsSave: 30_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: nav.refresh }) }));
 import { PersonPage, type PersonPageGates } from '@/app/(app)/admin/users/[id]/PersonPage';
+import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
+import { PERSON_PAGE } from '@/copy/people';
 import { PERSON_DELETED_WHILE_OPEN, PICKER, ROLES_FORBIDDEN_SENTENCE } from '@/copy/roles';
 import type { PersonView } from '@/lib/people/load';
-import { ID, PROPOSAL_1, ROLE_A, ROLE_B, VIEWER_ID, empty, json, later, offered, page, problem, proposal, renderWired, role, stubFetch, user, type Reply } from './harness';
+import { ID, PROPOSAL_1, ROLE_A, ROLE_B, VIEWER_ID, empty, held, json, later, offered, page, problem, proposal, refused, renderWired, role, stubFetch, user, type Reply } from './harness';
 
 // b3b-design.md §10's per-read re-read table (Revision 4), A-10, T-RR, and ux-copy-b3b.md C6-1 with RED round 2 R2-M1:
 // the page — never the B-4 components — decides what a re-read's 403 / 404 / newly-deleted answer does, and the
@@ -373,5 +375,508 @@ describe('R-15 — the router cache is refreshed once after a role change is on 
     await quiet();
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([MESSAGE]);
+  });
+});
+
+// person-switch-design.md Revision 1 C1: the page stays true after a restore, a delete or a rename (SD-2 to SD-5). Every
+// interleaving is released by hand (`held`), so the order under test is the order that runs.
+describe('C1 — the page stays true after the person is restored, deleted or renamed', () => {
+  const DELETED_AT = '2026-10-28T10:00:00Z';
+  const DELETED = () => user({ archived_at: DELETED_AT });
+  const EDIT: PersonPageGates = { ...ALL, edit: true };
+  const FINANCE_PENDING = proposal(PROPOSAL_1, ROLE_B, 'Finance');
+  const OFFERS = [offered(ROLE_A, 'Buyer'), offered(ROLE_B, 'Finance')];
+  const waitingView = (over: Partial<PersonView> = {}, pageOver: Record<string, unknown> = {}) => view({ access: { offered: OFFERS, pending: [FINANCE_PENDING], page: page([FINANCE_PENDING], pageOver) }, ...over });
+  const waiting = () => screen.queryByRole('heading', { name: 'Waiting for an owner' });
+  const chip = () => screen.queryByText('Switched off');
+  const h1 = () => screen.getByRole('heading', { level: 1 });
+  const regionError = () => screen.queryByText(PERSON_PAGE.rereadFailed, { selector: 'p' });
+  const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  const through = async (u: ReturnType<typeof userEvent.setup>, name: string) => {
+    await u.click(screen.getByRole('button', { name }));
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  };
+  const restoreIt = async (u: ReturnType<typeof userEvent.setup>) => {
+    await through(u, 'Restore person');
+    expect(await screen.findByText('Ada Lovelace was restored. Give them a role so they can work.')).toBeInTheDocument();
+  };
+  const deleteIt = async (u: ReturnType<typeof userEvent.setup>) => {
+    await through(u, 'Delete person');
+    expect(await screen.findByText("Ada Lovelace was deleted. They're now in the archived people.")).toBeInTheDocument();
+  };
+  const renameTo = async (u: ReturnType<typeof userEvent.setup>, name: string) => {
+    const field = screen.getByRole('textbox', { name: 'Name' });
+    await u.clear(field);
+    await u.type(field, name);
+    await u.click(screen.getByRole('button', { name: 'Save name' }));
+  };
+  const lineOf = (calls: ReturnType<typeof stubFetch>) => calls.map((c) => `${c.method} ${c.url}`);
+
+  it('T1-2 (SD-3): Restore, then Delete while the follow-up read is out → the older live answer is not put back, and adds no sentence', async () => {
+    const read = held();
+    const calls = stubFetch([json(200, user()), read.reply, empty(204), json(200, DELETED()), ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await deleteIt(u);
+    expect(lineOf(calls).slice(1)).toEqual([`GET /bff/api/users/${ID}`, `DELETE /bff/api/users/${ID}`, `GET /bff/api/users/${ID}`]);
+    read.release(json(200, user()));
+    await waitFor(() => expect(calls).toHaveLength(8)); // the follow-up's other four reads were made and answered 200
+    await settle();
+    expect(screen.getByText(/This person was deleted on/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore person' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete person' })).toBeNull();
+    expect(pageStatus().textContent).toBe('');
+    expect(screen.queryByText(PERSON_DELETED_WHILE_OPEN)).toBeNull();
+    expect(regionError()).toBeNull();
+  });
+
+  it('T1-3 (SD-5): a proposal was waiting; Delete, then Restore → it does not come back, neither while the follow-up read is out nor after that read fails', async () => {
+    const read = held();
+    const calls = stubFetch([empty(204), json(200, DELETED()), json(200, user()), read.reply]);
+    const u = userEvent.setup();
+    show(ALL, waitingView());
+    expect(waiting()).toBeInTheDocument();
+    await deleteIt(u);
+    expect(waiting()).toBeNull();
+    await restoreIt(u);
+    await waitFor(() => expect(calls).toHaveLength(4));
+    // The role parts are back on screen, so the group had somewhere to draw its rows.
+    expect(screen.getByRole('button', { name: PICKER.save })).toBeInTheDocument();
+    expect(waiting()).toBeNull();
+    read.release(json(500, {}));
+    await waitFor(() => expect(regionError()).toBeInTheDocument());
+    expect(waiting()).toBeNull();
+  });
+
+  it('T1-4 (SD-4): a rename answered for someone switched off meanwhile → the chip, no Waiting group, and no role read', async () => {
+    const calls = stubFetch([json(200, user({ display_name: 'Ada King', is_active: false }))]);
+    const u = userEvent.setup();
+    show(EDIT, waitingView());
+    expect(waiting()).toBeInTheDocument();
+    expect(chip()).toBeNull();
+    await renameTo(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ada King' })).toBeInTheDocument();
+    expect(chip()).toBeInTheDocument();
+    expect(waiting()).toBeNull();
+    await settle();
+    expect(lineOf(calls)).toEqual([`PATCH /bff/api/users/${ID}`]);
+  });
+
+  it('T1-5 (SD-4): a rename answered for someone switched on meanwhile → exactly one follow-up read, then a role can be ticked; one refresh', async () => {
+    const REFUSED_OFFERS = [offered(ROLE_A, 'Buyer', { refusal: 'user_role.subject_is_inactive' }), offered(ROLE_B, 'Finance', { refusal: 'user_role.subject_is_inactive' })];
+    const KING = user({ display_name: 'Ada King' });
+    const read = held();
+    const calls = stubFetch([json(200, KING), read.reply, ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(EDIT, view({ person: user({ is_active: false }), access: { offered: REFUSED_OFFERS, pending: [], page: page([]) } }));
+    expect(chip()).toBeInTheDocument();
+    await renameTo(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ada King' })).toBeInTheDocument();
+    expect(chip()).toBeNull();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    // Before the follow-up read lands the offers are still the ones read for a switched-off person.
+    await u.click(screen.getByRole('checkbox', { name: /Buyer/ }));
+    expect(screen.getByRole('checkbox', { name: /Buyer/ })).not.toBeChecked();
+    read.release(json(200, KING));
+    await waitFor(() => expect(calls).toHaveLength(6));
+    await settle();
+    await u.click(screen.getByRole('checkbox', { name: /Buyer/ }));
+    expect(screen.getByRole('checkbox', { name: /Buyer/ })).toBeChecked();
+    expect(lineOf(calls)).toEqual([
+      `PATCH /bff/api/users/${ID}`,
+      `GET /bff/api/users/${ID}`,
+      `GET /bff/api/users/${ID}/offered-roles`,
+      `GET /bff/api/role-grant-proposals?user=${ID}&status=pending`,
+      'GET /bff/api/roles',
+      'GET /bff/api/permissions',
+    ]);
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('T1-5 (C1-6): the same rename, then the follow-up read answers 403 → the denied page, and still one refresh (the rename’s own)', async () => {
+    stubFetch([json(200, user({ display_name: 'Ada King' })), later(60, () => problem(403, 'permission-denied'))]);
+    const u = userEvent.setup();
+    show(EDIT, view({ person: user({ is_active: false }) }));
+    await renameTo(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: "You don't have access to people." })).toBeInTheDocument();
+    await settle(100);
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('T1-6: Confirm refused and the re-read finds the person switched off → Not confirmed, the server sentence, focus on that heading, no Waiting group', async () => {
+    const LAPSED = 'X-planted lapsed sentence';
+    stubFetch([refused('role_grant_proposal.planted', LAPSED), ...rereadOf({ user: json(200, user({ is_active: false })) })]);
+    const u = userEvent.setup();
+    show(ALL, waitingView());
+    await u.click(screen.getByRole('button', { name: 'Confirm' }));
+    const heading = await screen.findByText('Not confirmed');
+    expect(screen.getByText(LAPSED)).toBeInTheDocument();
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(chip()).toBeInTheDocument();
+    expect(waiting()).toBeNull();
+  });
+
+  it('T1-7: an Older page asked before the person was switched off puts no rows back when it lands', async () => {
+    const older = held();
+    const calls = stubFetch([older.reply, json(200, user({ display_name: 'Ada King', is_active: false }))]);
+    const u = userEvent.setup();
+    show(EDIT, waitingView({}, { next_cursor: 'c2' }));
+    await u.click(screen.getByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await renameTo(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ada King' })).toBeInTheDocument();
+    expect(waiting()).toBeNull();
+    older.release(json(200, page([FINANCE_PENDING], { previous_cursor: 'c1' })));
+    await settle();
+    expect(waiting()).toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['a 500', () => json(500, {}), WENT_WRONG],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+      COULD_NOT_REACH,
+    ],
+  ] as const)('T1-8 (SD-2): Restore, then the follow-up read fails (%s) → the region error; both its sentences are spoken; focus stays on the name', async (_kind, fail, heading) => {
+    const read = held();
+    const calls = stubFetch([json(200, user()), read.reply, fail]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(h1()).toHaveFocus());
+    await waitFor(() => expect(calls).toHaveLength(2));
+    read.release(json(200, user()));
+    expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeInTheDocument();
+    expect(regionError()).toBeInTheDocument();
+    expect(pageStatus().textContent).toBe(`${heading} ${PERSON_PAGE.rereadFailed}`);
+    await settle(60);
+    expect(h1()).toHaveFocus();
+  });
+
+  it('T1-8: Retry after that failure works → the error is gone, focus is on the name, and the failure is no longer in the status region', async () => {
+    const calls = stubFetch([json(200, user()), json(500, {}), ...rereadOf({ user: json(200, user()) })]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(pageStatus().textContent).toBe(`${WENT_WRONG} ${PERSON_PAGE.rereadFailed}`));
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(regionError()).toBeNull());
+    expect(calls).toHaveLength(7);
+    await waitFor(() => expect(h1()).toHaveFocus());
+    expect(pageStatus().textContent).toBe('');
+  });
+
+  it('T1-9: the follow-up read answers 401 → nothing is shown or spoken for it (the caller goes to sign-in)', async () => {
+    const read = held();
+    const calls = stubFetch([json(200, user()), read.reply]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    read.release(new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } }));
+    await settle();
+    expect(regionError()).toBeNull();
+    expect(screen.queryByText(COULD_NOT_REACH)).toBeNull();
+    expect(pageStatus().textContent).toBe('');
+  });
+
+  it('T1-10: a failed follow-up read, then Delete, Restore and a good one → the region error is gone', async () => {
+    const calls = stubFetch([json(200, user()), json(500, {}), empty(204), json(200, DELETED()), json(200, user()), ...rereadOf({ user: json(200, user()) })]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(regionError()).toBeInTheDocument());
+    await deleteIt(u);
+    await restoreIt(u);
+    await waitFor(() => expect(calls).toHaveLength(10));
+    await waitFor(() => expect(regionError()).toBeNull());
+    expect(pageStatus().textContent).toBe('');
+  });
+
+  it('T1-10: Retry on that region error fails again → focus goes to the new error’s heading, as it does today', async () => {
+    stubFetch([json(200, user()), json(500, {}), json(500, {})]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    const first = await screen.findByRole('heading', { level: 2, name: WENT_WRONG });
+    expect(first).not.toHaveFocus();
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(first.isConnected).toBe(false));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: WENT_WRONG })).toHaveFocus());
+    await settle();
+    expect(screen.getByRole('heading', { level: 2, name: WENT_WRONG })).toHaveFocus();
+  });
+
+  it('T1-11: a rename that leaves the person as they were (live, on) sends no role read, and a Save roles re-read asked before it is still shown', async () => {
+    const read = held();
+    const KING = user({ display_name: 'Ada King' });
+    const calls = stubFetch([json(201, BUYER), read.reply, json(200, KING), ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(EDIT);
+    await giveBuyer(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await renameTo(u, 'Ada King');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ada King' })).toBeInTheDocument();
+    await settle();
+    expect(lineOf(calls)).toEqual([`POST /bff/api/users/${ID}/roles`, `GET /bff/api/users/${ID}`, `PATCH /bff/api/users/${ID}`]);
+    expect(screen.getByRole('checkbox', { name: /Buyer/ })).not.toBeChecked(); // given, but not yet re-read
+    read.release(json(200, user({ display_name: 'Ada King', roles: [{ id: ROLE_A, name: 'Buyer' }] })));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /Buyer/ })).toBeChecked());
+    expect(calls).toHaveLength(7);
+  });
+
+  it.each([
+    ['answers the person live', () => json(200, user()), 8],
+    ['fails', () => json(500, {}), 4],
+  ] as const)('T1-13: Restore, then a Delete whose own read fails, then the older follow-up read %s → the delete’s error, its focus and Retry stay', async (_kind, answer, requests) => {
+    const read = held();
+    const calls = stubFetch([json(200, user()), read.reply, empty(204), json(500, {}), ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(ALL, view({ person: DELETED() }));
+    await restoreIt(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await deleteIt(u);
+    const heading = await screen.findByRole('heading', { level: 2, name: WENT_WRONG });
+    await waitFor(() => expect(heading).toHaveFocus());
+    read.release(answer());
+    await waitFor(() => expect(calls).toHaveLength(requests));
+    await settle();
+    expect(heading.isConnected).toBe(true);
+    expect(heading).toHaveFocus();
+    expect(regionError()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+});
+
+// person-switch-design.md Revision 1 C2: switching an account off and on, with the role parts on screen.
+describe('C2 — switching an account off and on, with the roles on the page', () => {
+  const DELETED_AT = '2026-10-28T10:00:00Z';
+  const EDIT: PersonPageGates = { ...ALL, edit: true };
+  const FINANCE_PENDING = proposal(PROPOSAL_1, ROLE_B, 'Finance');
+  const OFFERS = [offered(ROLE_A, 'Buyer'), offered(ROLE_B, 'Finance')];
+  /** What the server offers for someone switched off: every role refused. */
+  const REFUSED_OFFERS = [offered(ROLE_A, 'Buyer', { refusal: 'user_role.subject_is_inactive' }), offered(ROLE_B, 'Finance', { refusal: 'user_role.subject_is_inactive' })];
+  const OFF_USER = () => user({ is_active: false });
+  const waitingView = () => view({ access: { offered: OFFERS, pending: [FINANCE_PENDING], page: page([FINANCE_PENDING]) } });
+  const offView = () => view({ person: OFF_USER(), access: { offered: REFUSED_OFFERS, pending: [], page: page([]) } });
+  const OFF_SAID = "Ada Lovelace's account is switched off.";
+  const ON_SAID = "Ada Lovelace's account is switched on. Give them a role so they can work.";
+  const waiting = () => screen.queryByRole('heading', { name: 'Waiting for an owner' });
+  const chip = () => screen.queryByText('Switched off');
+  const regionError = () => screen.queryByText(PERSON_PAGE.rereadFailed, { selector: 'p' });
+  const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  const lineOf = (calls: ReturnType<typeof stubFetch>) => calls.map((c) => `${c.method} ${c.url}`);
+  const FOLLOW_UP = [
+    `GET /bff/api/users/${ID}`,
+    `GET /bff/api/users/${ID}/offered-roles`,
+    `GET /bff/api/role-grant-proposals?user=${ID}&status=pending`,
+    'GET /bff/api/roles',
+    'GET /bff/api/permissions',
+  ];
+  const press = async (u: ReturnType<typeof userEvent.setup>, name: string) => {
+    await u.click(screen.getByRole('button', { name }));
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  };
+  const switchOff = async (u: ReturnType<typeof userEvent.setup>) => {
+    await press(u, 'Switch off account');
+    expect(await screen.findByText(OFF_SAID)).toBeInTheDocument();
+  };
+  const switchOn = async (u: ReturnType<typeof userEvent.setup>) => {
+    await press(u, 'Switch on account');
+    expect(await screen.findByText(ON_SAID)).toBeInTheDocument();
+  };
+
+  it('T2-9: switch off with a proposal waiting → the chip, the picker’s one banner, no Waiting group, the Name field still there, and no role read', async () => {
+    const calls = stubFetch([json(200, OFF_USER())]);
+    const u = userEvent.setup();
+    show(EDIT, waitingView());
+    expect(waiting()).toBeInTheDocument();
+    expect(chip()).toBeNull();
+    await switchOff(u);
+    expect(chip()).toBeInTheDocument();
+    expect(screen.getByText(PICKER.inactiveBanner)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: PICKER.save })).toBeNull();
+    expect(waiting()).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument();
+    await settle();
+    expect(lineOf(calls)).toEqual([`PATCH /bff/api/users/${ID}`]);
+  });
+
+  it('T2-10: switch on, with every offer refused → exactly one follow-up read, then a role can be ticked', async () => {
+    const calls = stubFetch([json(200, user()), ...rereadOf({ user: json(200, user()) })]);
+    const u = userEvent.setup();
+    show(EDIT, offView());
+    await switchOn(u);
+    expect(chip()).toBeNull();
+    await waitFor(() => expect(calls).toHaveLength(6));
+    await settle();
+    await u.click(screen.getByRole('checkbox', { name: /Buyer/ }));
+    expect(screen.getByRole('checkbox', { name: /Buyer/ })).toBeChecked();
+    expect(lineOf(calls)).toEqual([`PATCH /bff/api/users/${ID}`, ...FOLLOW_UP]);
+  });
+
+  it('T2-10: switch on without role.assign or role.view → no follow-up read', async () => {
+    const calls = stubFetch([json(200, user())]);
+    const u = userEvent.setup();
+    show({ delete: false, assign: false, view: false, confirm: false, edit: true }, view({ person: OFF_USER(), access: null, catalogue: null }));
+    await switchOn(u);
+    expect(screen.queryByRole('button', { name: 'Give a role' })).toBeNull();
+    await settle();
+    expect(lineOf(calls)).toEqual([`PATCH /bff/api/users/${ID}`]);
+  });
+
+  it('T2-11: switch on, then off while the follow-up read is out → its older "on" answer is not put back', async () => {
+    const read = held();
+    const calls = stubFetch([json(200, user()), read.reply, json(200, OFF_USER()), ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(EDIT, offView());
+    await switchOn(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await switchOff(u);
+    expect(chip()).toBeInTheDocument();
+    read.release(json(200, user()));
+    await waitFor(() => expect(calls).toHaveLength(7)); // the follow-up's other four reads were made and answered 200
+    await settle();
+    expect(chip()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch on account' })).toBeInTheDocument();
+    expect(regionError()).toBeNull();
+  });
+
+  it('T2-11: a proposal was waiting; off, then on → it does not come back, neither while the follow-up read is out nor after that read fails', async () => {
+    const read = held();
+    const calls = stubFetch([json(200, OFF_USER()), json(200, user()), read.reply]);
+    const u = userEvent.setup();
+    show(EDIT, waitingView());
+    expect(waiting()).toBeInTheDocument();
+    await switchOff(u);
+    await switchOn(u);
+    await waitFor(() => expect(calls).toHaveLength(3));
+    // The picker is back on screen, so the group had somewhere to draw its rows.
+    expect(screen.getByRole('button', { name: PICKER.save })).toBeInTheDocument();
+    expect(waiting()).toBeNull();
+    read.release(json(500, {}));
+    await waitFor(() => expect(regionError()).toBeInTheDocument());
+    expect(waiting()).toBeNull();
+  });
+
+  it('T2-12: give a role, switch off, switch on → nothing of the old picker is left: no Given chip, no "Given" sentence, nothing ticked', async () => {
+    const read = held();
+    const calls = stubFetch([json(201, BUYER), ...rereadOf(), json(200, OFF_USER()), json(200, user()), read.reply, ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(EDIT);
+    await giveBuyer(u);
+    expect(await screen.findByText('Given: Buyer.')).toBeInTheDocument();
+    expect(await screen.findByText(PICKER.given)).toBeInTheDocument();
+    const nothingLeft = () => {
+      expect(screen.getByRole('button', { name: PICKER.save })).toBeInTheDocument();
+      expect(screen.queryByText(PICKER.given)).toBeNull();
+      expect(screen.queryByText('Given: Buyer.')).toBeNull();
+      for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+    };
+    await switchOff(u);
+    await switchOn(u);
+    await waitFor(() => expect(calls).toHaveLength(9));
+    nothingLeft();
+    read.release(json(200, user()));
+    await waitFor(() => expect(calls).toHaveLength(13));
+    await settle();
+    nothingLeft();
+  });
+
+  it('T2-12b: a give refused because someone else switched the person off, then switch on → the refusal and the tick do not come back', async () => {
+    const MSG = "This person's account is not active, so they can't be given a role.";
+    const calls = stubFetch([
+      refused('user_role.subject_is_inactive', MSG),
+      ...rereadOf({ user: json(200, OFF_USER()), offered: json(200, page(REFUSED_OFFERS)) }),
+      json(200, user()),
+      ...rereadOf({ user: json(200, user()) }),
+    ]);
+    const u = userEvent.setup();
+    show(EDIT);
+    await giveBuyer(u);
+    await waitFor(() => expect(chip()).toBeInTheDocument());
+    await switchOn(u);
+    await waitFor(() => expect(calls).toHaveLength(12));
+    await settle();
+    expect(screen.getByRole('button', { name: PICKER.save })).toBeInTheDocument();
+    expect(screen.queryByText('Not given: Buyer')).toBeNull();
+    expect(screen.queryByText(MSG)).toBeNull();
+    for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+  });
+
+  it('T2-13: the router cache is refreshed exactly once per switch, with its sentence on screen; never on a refusal', async () => {
+    const u = userEvent.setup();
+    for (const [name, initial, answered, said] of [
+      ['Switch off account', view(), OFF_USER(), OFF_SAID],
+      ['Switch on account', offView(), user(), ON_SAID],
+    ] as const) {
+      const atRefresh: string[] = [];
+      nav.refresh.mockImplementation(() => {
+        atRefresh.push(screen.queryByText(said)?.textContent ?? '(no message)');
+      });
+      stubFetch([json(200, answered), ...rereadOf({ user: json(200, answered) })]);
+      const v = show(EDIT, initial);
+      await press(u, name);
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      await settle();
+      expect(atRefresh).toEqual([said]);
+      v.unmount();
+      nav.refresh.mockReset();
+
+      stubFetch([refused('app_user.planted', 'X-planted refusal.')]);
+      const w = show(EDIT, initial);
+      await press(u, name);
+      expect(await screen.findByText('X-planted refusal.')).toBeInTheDocument();
+      await settle();
+      expect(nav.refresh).not.toHaveBeenCalled();
+      w.unmount();
+    }
+  });
+
+  it('T2-13 (R-13b for a switch): switch on, then the follow-up read answers 403 later or at once → exactly 1 refresh in both orders', async () => {
+    const u = userEvent.setup();
+    for (const replies of [
+      [later(5, () => json(200, user())), later(60, () => problem(403, 'permission-denied'))],
+      [json(200, user()), problem(403, 'permission-denied')],
+    ] as const) {
+      stubFetch([...replies]);
+      const v = show(EDIT, offView());
+      await press(u, 'Switch on account');
+      expect(await screen.findByRole('heading', { level: 1, name: "You don't have access to people." })).toBeInTheDocument();
+      await settle(100);
+      expect(nav.refresh).toHaveBeenCalledTimes(1);
+      v.unmount();
+      nav.refresh.mockClear();
+    }
+  });
+
+  it('T2-14 (red L-1): a switch-on answered after the page committed the person’s deletion → "is switched on." with no "Give them a role", and the page stays deleted', async () => {
+    const retry = held();
+    const patch = held();
+    const calls = stubFetch([json(200, OFF_USER()), json(500, {}), retry.reply, patch.reply, ...rereadOf().slice(1)]);
+    const u = userEvent.setup();
+    show(EDIT, view({ person: user({ is_active: false, archived_at: DELETED_AT }) }));
+    await press(u, 'Restore person');
+    await waitFor(() => expect(regionError()).toBeInTheDocument());
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await press(u, 'Switch on account');
+    await waitFor(() => expect(calls).toHaveLength(4));
+    expect(lineOf(calls).slice(2)).toEqual([`GET /bff/api/users/${ID}`, `PATCH /bff/api/users/${ID}`]);
+    retry.release(json(200, user({ is_active: false, archived_at: DELETED_AT })));
+    expect(await screen.findByText(/This person was deleted on/)).toBeInTheDocument();
+    patch.release(json(200, user()));
+    expect(await screen.findByText("Ada Lovelace's account is switched on.")).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByText(/Give them a role/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Give a role' })).toBeNull();
+    expect(screen.getByText(/This person was deleted on/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Switch o(n|ff) account$/ })).toBeNull();
   });
 });

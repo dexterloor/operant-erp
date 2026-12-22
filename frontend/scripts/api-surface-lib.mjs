@@ -187,6 +187,14 @@ const MIRRORED = {
   'SalesOrder.customer': ['SalesOrder', 'properties', 'customer'],
   'PickList.customer': ['PickList', 'properties', 'customer'],
   'PickQueueEntry.customer': ['PickQueueEntryCollection', 'properties', 'items', 'items', 'properties', 'customer'],
+  // Overview O-1: the page's one number.
+  ReorderSummary: ['ReorderSummary'],
+  // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
+  Settings: ['Settings'],
+  'Settings.UpdateSettingsInput.jsonMergePatch': ['Settings.UpdateSettingsInput.jsonMergePatch'],
+  // Audit log: one row, and the person on it.
+  AuditLogEntry: ['AuditLogEntryCollection', 'properties', 'items', 'items'],
+  'AuditLogEntry.actor': ['AuditLogEntryCollection', 'properties', 'items', 'items', 'properties', 'actor'],
 };
 
 const BANNER =

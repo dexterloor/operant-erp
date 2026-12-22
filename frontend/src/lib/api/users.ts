@@ -39,9 +39,10 @@ export interface User {
 }
 
 /**
- * `UpdateUser`'s merge-patch body (`User.UpdateUserInput.jsonMergePatch`, mirrored exactly by C-1). Edit person sends
- * `display_name` alone, never `is_active`: a body holding `is_active` can switch a person back on, or strip roles left on a
- * switched-off person (edit-person-rename-red.md M-4). `lib/people/wired.ts` builds the body, in one place.
+ * `UpdateUser`'s merge-patch body (`User.UpdateUserInput.jsonMergePatch`, mirrored exactly by C-1). Two actions send it, one
+ * field each: Edit person sends `display_name` alone, and the switch sends `is_active` alone. Never both: a rename holding
+ * `is_active` can switch a person back on, or strip roles left on a switched-off person (edit-person-rename-red.md M-4).
+ * `lib/people/wired.ts` builds both bodies, in one place.
  */
 export interface UpdateUserInput {
   display_name?: string;
@@ -60,9 +61,10 @@ export interface CreateUserInput {
 }
 
 /**
- * The person Save's archived rule (`UserUpdate.php`, "This person's account has been deleted, so it can't be changed."),
- * compared in `lib/people/wired.ts` `renamePerson` only: the person is read again and the page turns to the deleted
- * person, with the server's sentence under **Not saved**. Every other refusal is shown as sent.
+ * `UpdateUser`'s archived rule (`UserUpdate.php`, "This person's account has been deleted, so it can't be changed."),
+ * compared in `lib/people/wired.ts` only, by `renamePerson` and `switchPerson`: the person is read again and the page turns to
+ * the deleted person, with the server's sentence under **Not saved**, or in the open switch dialog. Every other refusal is
+ * shown as sent.
  */
 export const PERSON_SAVE_REFUSAL = {
   archived: 'app_user.is_archived',

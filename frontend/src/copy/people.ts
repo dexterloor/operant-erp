@@ -1,6 +1,7 @@
 // Copy for deleting and restoring a person, word for word from docs/design/ux-copy-frontend.md §2.2–§2.3 (UX FINAL,
-// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1) and
-// R4-1's person strings. Templates are functions; components never concatenate. The "Forgot your password?" label is
+// R1 M-3; Delete ¶2–¶3 and Restore bodyActive/bodyNoPassword amended 2026-12-15, person-dialog-copy-fix-red.md M-1;
+// "workspace sign-in name" 2026-12-18, settings-design.md R1-3) and R4-1's person strings. Templates are functions;
+// components never concatenate. The "Forgot your password?" label is
 // typed here as a literal (a copy module may import only from lib/api/*); PersonLifecycle.test.tsx ties it to
 // FORGOT_LINK.label. A server refusal sentence
 // is NEVER stored here (ST-3, review L-6): the dialogs render the result's `message` as the server sends it.
@@ -19,7 +20,7 @@ export const DELETE_PERSON = {
   body2:
     "They'll move to the archived people. If you restore them later, no roles come back: someone will have to give them their roles again.",
   /** A third paragraph (person-dialog-copy-fix-red.md M-1): true whether or not the person has a password yet. */
-  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace name and their email.`,
+  body3: `Once they're restored and switched on, they can sign in with their password, if they have one. If they haven't got one yet, deleting them ends their invitation, and restoring them won't bring it back. They can use "Forgot your password?" on the sign-in page instead, once restored and switched on: tell them the workspace sign-in name and their email.`,
   confirm: 'Delete person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was deleted. They're now in the archived people.`,
@@ -40,13 +41,13 @@ export const RESTORE_PERSON = {
   bodyActive: (name: string) =>
     `${name} will be able to sign in with their password, if they have one. No roles come back, so they won't be able to do anything until someone gives them a role.`,
   /** Rendered only with `bodyActive` (person-dialog-copy-fix-red.md M-1). */
-  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
+  bodyNoPassword: `If they haven't got a password yet, their invitation no longer works. Tell them the workspace sign-in name and their email, and that they can use "Forgot your password?" on the sign-in page.`,
   bodySwitchedOff: (name: string) =>
     `${name}'s account will come back switched off, so they still won't be able to sign in. No roles come back.`,
   confirm: 'Restore person',
   cancel: 'Cancel',
   after: (name: string) => `${name} was restored.`,
-  /** Only when the restored person's served `is_active` is true. */
+  /** Only when the restored person's served `is_active` is true; also after a switch-on whose answer holds no role. */
   afterActive: 'Give them a role so they can work.',
   /** Only when active AND the viewer holds `role.assign` (ST-4c). */
   giveRole: 'Give a role',
@@ -89,6 +90,41 @@ export const PERSON_FORBIDDEN = {
   before: 'This needs the ',
   label: 'Delete and restore people',
   after: ' permission, which you no longer have. Your workspace administrator can grant it.',
+} as const;
+
+/**
+ * Switching a person's account off and on (person-switch-design.md Revision 1 C-1…C-11). UX TO CONFIRM: every string except
+ * `ownPageReason`, which is ruled (STATES ST-4f), and `on.body1` / `on.body2`, which are Restore's own by reference. Both no-password
+ * paragraphs are always shown: they begin with "If", so they hold whether or not the person has a password. The
+ * "Forgot your password?" label is typed here as a literal; PersonLifecycle.test.tsx ties it to FORGOT_LINK.label, and
+ * no-password.test.ts bans the phrases that would claim more than is known. The 403 reuses `PERSON_FORBIDDEN.before` /
+ * `.after` around the `app_user.edit` label from `copy/permissionLabels.ts`. When the answer is on and holds no role,
+ * `RESTORE_PERSON.afterActive` and the Give a role button follow `on.after`.
+ */
+export const SWITCH_PERSON = {
+  cancel: 'Cancel',
+  /** Your own page: the button is aria-disabled with this reason. */
+  ownPageReason: "You can't switch off your own account. Ask someone else who manages people.",
+  off: {
+    action: 'Switch off account',
+    confirm: 'Switch off account',
+    title: (name: string) => `Switch off ${name}'s account?`,
+    body1: (name: string) =>
+      `${name} will be signed out everywhere and won't be able to sign in. Any roles they have will be taken away, and any role proposals for them or made by them will end.`,
+    body2: 'Their account can be switched on again later, but no roles come back: someone will have to give them their roles again.',
+    body3: `If they haven't got a password yet, switching them off ends their invitation, and switching them on again won't bring it back. Once they're switched on, they can use "Forgot your password?" on the sign-in page instead: tell them the workspace sign-in name and their email.`,
+    after: (name: string) => `${name}'s account is switched off.`,
+    interrupted: (name: string) => `We can't tell whether ${name}'s account was switched off. Press Switch off account to try again.`,
+  },
+  on: {
+    action: 'Switch on account',
+    confirm: 'Switch on account',
+    title: (name: string) => `Switch on ${name}'s account?`,
+    body1: RESTORE_PERSON.bodyActive,
+    body2: RESTORE_PERSON.bodyNoPassword,
+    after: (name: string) => `${name}'s account is switched on.`,
+    interrupted: (name: string) => `We can't tell whether ${name}'s account was switched on. Press Switch on account to try again.`,
+  },
 } as const;
 
 /**
@@ -176,11 +212,17 @@ export const NO_PASSWORD = {
   heading: (name: string) => `${name} hasn't got a password yet`,
   body1:
     "So they can't sign in yet. The link we send when someone is added works for 72 hours, and it stops working if they're deleted or switched off first. If they haven't used it, tell them these three things:",
+  /**
+   * In place of `body1` when the person's account is switched off (person-switch-design.md N-2; live-check-2026-12-21-red.md
+   * M-1): no link works while off; the three things are for after the switch-on. UX TO CONFIRM.
+   */
+  body1Off:
+    "So they can't sign in yet. While their account is switched off, no link to choose a password works, and switching it on again won't bring back a link sent before. Once it's switched on, tell them these three things:",
   /** The three list items; each value is shown as text, never as a link. */
   address: (address: string) => `the sign-in address: ${address}`,
   /** The first item when the sign-in address is not configured (R1-B1; final RED L-6: UX may name "you" as the admin). */
   addressUnknown: 'the web address you use to sign in',
-  workspace: (workspace: string) => `the workspace name: ${workspace}`,
+  workspace: (workspace: string) => `the workspace sign-in name: ${workspace}`,
   email: (email: string) => `their email: ${email}`,
   body2:
     'Once their account is switched on, they can use "Forgot your password?" on the sign-in page to choose a password. Each link works for 30 minutes, and we send at most three links to one person in 24 hours.',

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { DateTime } from '@/components/ui/DateTime';
 import { reasonWords, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING } from '@/copy/stock';
+import { quantitySpoken } from '@/copy/units';
 import type { StockMovement, StockMovementItemReference } from '@/lib/api/stock';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDateTime } from '@/lib/format/dates';
@@ -36,10 +37,11 @@ export interface StockMovementsListProps {
 const asPaged = (r: MovementsLoad): PagedLoad<StockMovement> => r;
 
 /**
- * One movement row's columns (UX B-3): Date (DT date and time in the viewer's zone; the row's link to its page, named by
- * `rowLinkName`, for a GetStockMovement holder) · What happened (the reason's label; any other value *Other change*) · Item
- * (`{sku} — {name}`, a link only for a GetItem holder) · Location (the code alone, never a link: no warehouse is served) ·
- * Change (signed, R11-5; its heading says the figure is in the item's unit until BK-41) · Source (R11-4's one table).
+ * One movement row's seven columns (UX B-3): Date (DT date and time in the viewer's zone; the row's link to its page, named
+ * by `rowLinkName`, for a GetStockMovement holder, with the change read with its unit's spoken word, e.g. "+5 boxes") · What
+ * happened (the reason's label; any other value *Other change*) · Item (`{sku} — {name}`, a link only for a GetItem holder) ·
+ * Location (the code alone, never a link: no warehouse is served) · Change (signed, R11-5) · Unit (the movement's served
+ * unit code, as sent: never a label or a spoken word; BK-41) · Source (R11-4's one table).
  */
 export function movementColumns({ timeZone, gates, canOpenItem }: { timeZone: string; gates: SourceGates; canOpenItem: boolean }): Column<StockMovement>[] {
   return [
@@ -49,7 +51,7 @@ export function movementColumns({ timeZone, gates, canOpenItem }: { timeZone: st
         if (!gates.movement) return <DateTime value={m.occurred_at} form="date-time" timeZone={timeZone} />;
         const when = formatDateTime(m.occurred_at, timeZone);
         return (
-          <Link href={`/stock-movements/${m.id}`} aria-label={STOCK_MOVEMENTS_LIST.rowLinkName(when, reasonWords(m.reason).spoken, renderSignedQuantity(m.quantity), m.inventory_item.sku, m.storage_location.code)}>
+          <Link href={`/stock-movements/${m.id}`} aria-label={STOCK_MOVEMENTS_LIST.rowLinkName(when, reasonWords(m.reason).spoken, quantitySpoken(renderSignedQuantity(m.quantity), m.unit_of_measure_code), m.inventory_item.sku, m.storage_location.code)}>
             <time dateTime={m.occurred_at}>{when}</time>
           </Link>
         );
@@ -64,7 +66,8 @@ export function movementColumns({ timeZone, gates, canOpenItem }: { timeZone: st
       },
     },
     { header: STOCK_MOVEMENTS_LIST.location, cell: (m) => m.storage_location.code },
-    { header: STOCK_MOVEMENTS_LIST.changeInItemUnit, cell: (m) => renderSignedQuantity(m.quantity) },
+    { header: STOCK_MOVEMENTS_LIST.change, cell: (m) => renderSignedQuantity(m.quantity) },
+    { header: STOCK_MOVEMENTS_LIST.unit, cell: (m) => m.unit_of_measure_code },
     {
       header: STOCK_MOVEMENTS_LIST.source,
       cell: (m) => {

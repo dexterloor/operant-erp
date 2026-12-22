@@ -60,6 +60,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   quantity_fulfilled: '0.000000',
   quantity_outstanding: '5.000000',
   unit_price: '20.0000',
+  unit_of_measure_code: n === 1 ? 'EA' : n === 2 ? 'KG' : 'BOX',
   archived_at: null,
   ...over,
 });
@@ -270,7 +271,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
   });
 
   it('T-6c — from a draft with no lines: a conflict after a lost answer re-reads once, commits, keeps the entries, consumes the key, says `earlierAdded` in the status region, focus on Add line (mut: keep the key → red; focus the banner → red; draw the table only with lines → red)', async () => {
-    const calls = stubFetch([ITEMS(), lost, conflict(), json(200, draft({ total_amount: '18.7500' })), linesReply([line(1, { inventory_item: { id: ITEM_C, sku: 'SKU-C', name: 'Crates' } })]), getItem(ITEM_C, 'BOX'), lost]);
+    const calls = stubFetch([ITEMS(), lost, conflict(), json(200, draft({ total_amount: '18.7500' })), linesReply([line(1, { inventory_item: { id: ITEM_C, sku: 'SKU-C', name: 'Crates' }, unit_of_measure_code: 'BOX' })]), getItem(ITEM_C, 'BOX'), lost]);
     show({ lines: { kind: 'ok', lines: [], units: {} } });
     expect(newRow()).not.toBeNull();
     expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();

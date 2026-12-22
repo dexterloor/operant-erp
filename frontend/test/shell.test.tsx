@@ -177,9 +177,10 @@ describe('built pages only (b3b-followup C-3, F-1)', () => {
 
   it('codes that open no built page: no navigation landmark in the sidebar or the rail (brand kept), and no menu button', () => {
     // Sales S-2 moved this fixture deliberately: /sales-orders is built, so sales_order.view now opens a page.
-    // F-1a moved it again: /fulfilments is built, so fulfilment.view now opens a page; /overview and /invoices are not.
-    // Invoices F-2a (test 7b) moved it again: /invoices is built, so invoice.view now opens a page; /overview is not.
-    const codes = ['forecast.view'];
+    // F-1a moved it again: /fulfilments is built, so fulfilment.view now opens a page.
+    // Invoices F-2a (test 7b) moved it again: /invoices is built, so invoice.view now opens a page.
+    // Overview O-1 moved it again: /overview is built, so forecast.view now opens a page; no menu entry names ai_assistant.use.
+    const codes = ['ai_assistant.use'];
     const a = render(<Sidebar permissionCodes={codes} currentPath="/" />);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(a.container.querySelector('[aria-hidden="true"]')).not.toBeNull();
@@ -193,5 +194,23 @@ describe('built pages only (b3b-followup C-3, F-1)', () => {
     b.unmount();
     render(<MobileNav permissionCodes={codes} currentPath="/" />);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  // Overview O-1 test 3 (overview-o1-final-red.md §6 cut 4): the sidebar and the rail are compared with the whole built list above.
+  it('Overview O-1 test 3: the phone menu offers Overview first to a holder of forecast.view, and not to anyone else', async () => {
+    const user = userEvent.setup();
+    const menu = async (codes: string[]) => {
+      const { unmount } = render(
+        <TooltipProvider>
+          <MobileNav permissionCodes={codes} currentPath="/items" />
+        </TooltipProvider>,
+      );
+      await user.click(screen.getByRole('button', { name: 'Open menu' }));
+      const hrefs = links(await screen.findByRole('dialog'));
+      unmount();
+      return hrefs;
+    };
+    expect(await menu(['inventory_item.view', 'forecast.view'])).toEqual(['/overview', '/items']);
+    expect(await menu(['inventory_item.view'])).toEqual(['/items']);
   });
 });

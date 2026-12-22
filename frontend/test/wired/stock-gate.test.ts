@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StockLevel } from '@/lib/api/stock';
 
 // Stock ST-2 (stock-st2-plan.md §7.4; G-47's pin, rule (d)): the /stock server page, with the viewer's codes and the
 // address as its only inputs. It mocks the viewer, next/navigation and the server transport; the two STOCK READS of
@@ -103,7 +104,7 @@ const BUYER = ['stock_level.view', 'warehouse.view']; // V-2
 const NO_STOCK = ['storage_location.view', 'warehouse.view']; // V-4
 const NO_WAREHOUSE = ['stock_level.view', 'storage_location.view']; // V-5
 
-const row = (id: string, w: string, l: string, code: string) => ({ id, inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: l, code }, warehouse: { id: w, name: w === W1 ? 'Main' : 'Old' }, qty_on_hand: '1.000000', version: 1 });
+const row = (id: string, w: string, l: string, code: string): StockLevel => ({ id, inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: l, code }, warehouse: { id: w, name: w === W1 ? 'Main' : 'Old' }, qty_on_hand: '1.000000', unit_of_measure_code: 'EA', version: 1 });
 const ROWS = [row('d1000000-0000-4000-8000-000000000001', W1, LQ, 'Q-01'), row('d2000000-0000-4000-8000-000000000002', W1, LA, 'A-01'), row('d3000000-0000-4000-8000-000000000003', W1, LP, 'A-02'), row('d4000000-0000-4000-8000-000000000004', W2, L2, 'B-01')];
 const NONE = { quarantine: false, locationArchived: false, warehouseArchived: false, unknown: false };
 
@@ -280,7 +281,7 @@ describe('/stock — the G-47 gate on the server page', () => {
     v.calls = [];
     expect(await title(OPERATOR, { inventory_item_id: I })).toBe(STOCK_LEVELS.titleItem('WID-001'));
     expect(v.calls.map((c) => JSON.stringify(c)).filter((c) => !pageReads.has(c))).toEqual([]);
-    // Without the item read's code: no item read, the interim heading (item null).
+    // Without the item read's code: no item read (item null); the view still shows On hand + Unit from the rows (BK-42).
     v.calls = [];
     const noItem = await page(OPERATOR.filter((c) => c !== 'inventory_item.view'), { inventory_item_id: I });
     expect(noItem.props.item).toBeNull();

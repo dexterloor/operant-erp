@@ -4,8 +4,8 @@
 // is reading only: `/stock-movements` and `/stock-movements/[id]`. On those pages a past count or move is named as a fact,
 // never as an action; the actions are on Stock on hand only: Record count (Stock ST-3a-2, `STOCK_COUNT`) and Move (Stock
 // ST-3c-2, `STOCK_MOVE`, `STOCK_MOVE_DESTINATION`, `stock-st3c-ux-copy.md` FINAL). No
-// sentence says or implies that stock is available, pickable or in stock (G-7, G-47's R-4). The unit is not served on a movement yet (BK-41): until it is, the Change heading
-// says the figure is in the item's unit (`changeInItemUnit`, owner Q-ST1).
+// sentence says or implies that stock is available, pickable or in stock (G-7, G-47's R-4). Each movement carries its item's
+// unit (BK-41): the list and the page show it as its own Unit column or fact, straight after Change (owner Q-ST1's interim ended).
 // Stock ST-2 (`stock-st2-ux-copy.md` Revision 1 + 1a) adds Stock on hand (`/stock`): its badges, its hint and the page
 // shown when a marker permission is missing. No stock-on-hand sentence says a location's stock can be picked or is free;
 // a badge says what a location IS (quarantine, archived), and Status unknown says a check did not load. This file never
@@ -62,13 +62,15 @@ export const STOCK_MOVEMENTS_LIST = {
   heading: 'Stock movements',
   /** ST-4b's `{resource}`: *"You don't have access to stock movements."* */
   resourcePlural: 'stock movements',
-  /** Columns: Date · What happened · Item · Location · Change · Source (no Unit column until BK-41; owner Q-ST1). */
+  /** Columns: Date · What happened · Item · Location · Change · Unit · Source (the unit served on each movement, BK-41). */
   date: 'Date',
   whatHappened: 'What happened',
   item: 'Item',
   location: 'Location',
-  /** `changeInItemUnit` (the interim heading, list and page alike, until BK-41 serves the unit; owner Q-ST1). */
-  changeInItemUnit: "Change (in the item's unit)",
+  /** `change`: the signed figure's heading, list and page alike; its unit is the next column (or fact). */
+  change: 'Change',
+  /** `unit`: the movement's served unit code, as sent (this family's own key; `STOCK_LEVELS.unit` is Stock on hand's). */
+  unit: 'Unit',
   source: 'Source',
   /** `itemCell(sku, name)`: the purchasing shape, redefined here (A-3 forbids importing another family's copy). */
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
@@ -191,11 +193,9 @@ export const STOCK_LEVELS = {
   item: 'Item',
   warehouse: 'Warehouse',
   location: 'Location',
-  /** `onHand`: the one-item view with the item's unit known. */
+  /** `onHand`: the On hand heading, every view. */
   onHand: 'On hand',
-  /** `onHandInItemUnit`: the interim heading (the one-location view until BK-42; the one-item fallback). */
-  onHandInItemUnit: "On hand (in the item's unit)",
-  /** `unit`: the one-item view's Unit column, from the item's own record. */
+  /** `unit`: the Unit column of both views, each row's own served code, as sent (BK-42). */
   unit: 'Unit',
   /** `onHandHint` (IA H-3a; PO TO CONFIRM the words, UX Q-2): one line directly above the table, always shown. */
   onHandHint: 'On hand is everything physically in the location, including stock already promised on confirmed sales orders.',

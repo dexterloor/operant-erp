@@ -26,7 +26,7 @@ export interface StockMovementLocationReference {
  * `GetStockMovement` / `ListStockMovements` item. `quantity` is a signed decimal string (scale 6, never zero), never a
  * number (QR-1; rendered by `renderSignedQuantity`). `reason` and `source_type` are plain strings: no enum is served, so
  * every comparison of them lives in `lib/stock/source.ts` and `copy/stock.ts`, with a fallback that never shows the raw
- * value. `source_id` is served bare (stock-reads N-2) and is never shown as text. No unit is served yet (BK-41).
+ * value. `source_id` is served bare (stock-reads N-2) and is never shown as text. Each movement carries its item's unit (BK-41).
  */
 export interface StockMovement {
   id: string;
@@ -37,9 +37,11 @@ export interface StockMovement {
   source_id: string | null;
   inventory_item: StockMovementItemReference;
   storage_location: StockMovementLocationReference;
+  /** The item's current unit code, served on every movement beside the item reference, never inside it (BK-41). */
+  unit_of_measure_code: string;
 }
 
-/** A stock-on-hand row's `inventory_item` (served inline): the item stored, by id, SKU and name. No unit (BK-42). */
+/** A stock-on-hand row's `inventory_item` (served inline): the item stored, by id, SKU and name. No unit on the reference; the row carries it (BK-42). */
 export interface StockLevelItemReference {
   id: string;
   sku: string;
@@ -63,7 +65,7 @@ export interface StockLevelWarehouseReference {
 
 /**
  * A stock-on-hand row: what is physically in one location for one item. `qty_on_hand` is a decimal string (scale 6),
- * never a number (QR-1; rendered by `renderQuantity`), never "available". No unit is served on the row yet (BK-42).
+ * never a number (QR-1; rendered by `renderQuantity`), never "available". The row carries its item's unit (BK-42).
  */
 export interface StockLevel {
   id: string;
@@ -71,6 +73,8 @@ export interface StockLevel {
   storage_location: StockLevelLocationReference;
   warehouse: StockLevelWarehouseReference;
   qty_on_hand: string;
+  /** The item's current unit code, served on every stock-on-hand row beside the item reference, never inside it (BK-42). */
+  unit_of_measure_code: string;
   version: number;
 }
 

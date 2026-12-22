@@ -26,7 +26,7 @@ import { PERSON, USERS_LIST } from '@/copy/people';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { LIST_STATES } from '@/copy/shell';
 import type { User } from '@/lib/api/users';
-import type { CreatePersonResult, DeletePersonResult, RestorePersonResult } from '@/lib/people/results';
+import type { CreatePersonResult, DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
 import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
 import { RoleRestoreActions } from '@/components/permissions/RoleRestoreActions';
 import type { Role } from '@/lib/api/roles';
@@ -51,7 +51,9 @@ import {
   PERSON_DELETED_SWITCHED_OFF,
   PERSON_NO_PASSWORD,
   PERSON_SELF,
+  PERSON_SWITCHED_OFF,
   RESTORE_REFUSALS,
+  SWITCH_REFUSALS,
   VIEWER_ID,
 } from './fixtures/people';
 import { RolePicker } from '@/components/roles/RolePicker';
@@ -321,6 +323,7 @@ const PEOPLE_SCENARIOS: { label: string; person: User }[] = [
   { label: 'Person page', person: PERSON_ACTIVE },
   { label: 'Your own page', person: PERSON_SELF },
   { label: "Hasn't got a password yet", person: PERSON_NO_PASSWORD },
+  { label: 'Switched off', person: PERSON_SWITCHED_OFF },
   { label: 'Deleted (was active)', person: PERSON_DELETED_ACTIVE },
   { label: 'Deleted (was switched off)', person: PERSON_DELETED_SWITCHED_OFF },
 ];
@@ -328,20 +331,21 @@ const PEOPLE_SCENARIOS: { label: string; person: User }[] = [
 /** Preview answers: success, each served refusal (fixture), or a lost connection. */
 type PreviewAnswer = 'ok' | 'unreachable' | number;
 
-/** B-4 step 2: delete and restore a person, driven by the one fixture copy. Preview-only labels are not product copy. */
+/** B-4 step 2: delete and restore a person, and switch their account off and on, driven by the one fixture copy. Preview-only labels are not product copy. */
 function PeoplePreview() {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [person, setPerson] = useState<User>(PERSON_ACTIVE);
   const [answer, setAnswer] = useState<PreviewAnswer>('ok');
   const archived = person.archived_at !== null;
-  const refusals = archived ? RESTORE_REFUSALS : DELETE_REFUSALS;
+  // A live person's Delete shares the switch's list: its first four are in DELETE_REFUSALS' order, and it can meet the rest.
+  const refusals = archived ? RESTORE_REFUSALS : SWITCH_REFUSALS;
   const pick = (p: User) => {
     setPerson(p);
     setAnswer('ok');
   };
   const deletePerson = async (): Promise<DeletePersonResult> => {
     if (answer === 'unreachable') return { kind: 'unreachable' };
-    if (typeof answer === 'number') return DELETE_REFUSALS[answer] ?? { kind: 'server-error' };
+    if (typeof answer === 'number') return DELETE_REFUSALS[answer] ?? SWITCH_REFUSALS[answer] ?? { kind: 'server-error' };
     setPerson((p) => ({ ...p, archived_at: '2026-10-27T03:00:00Z', roles: [] }));
     return { kind: 'deleted' };
   };
@@ -352,9 +356,16 @@ function PeoplePreview() {
     setPerson(restored);
     return { kind: 'restored', person: restored };
   };
+  const switchPerson = async (isActive: boolean): Promise<SwitchPersonResult> => {
+    if (answer === 'unreachable') return { kind: 'unreachable' };
+    if (typeof answer === 'number') return SWITCH_REFUSALS[answer] ?? { kind: 'server-error' };
+    const switched = { ...person, is_active: isActive, roles: isActive ? person.roles : [] };
+    setPerson(switched);
+    return { kind: 'switched', person: switched, sentAsOf: 0 };
+  };
   return (
     <section className={styles.section} aria-labelledby="pv-people" data-fixture={FIXTURE_ONLY}>
-      <h2 id="pv-people">B-4 delete and restore a person</h2>
+      <h2 id="pv-people">B-4 delete and restore a person, switch their account off and on</h2>
       <div className={styles.row}>
         {PEOPLE_SCENARIOS.map((s) => (
           <Button key={s.label} size="sm" aria-pressed={person.id === s.person.id} onClick={() => pick(s.person)}>
@@ -380,10 +391,11 @@ function PeoplePreview() {
           {person.id === VIEWER_ID ? PERSON.ownName(person.display_name) : person.display_name}
         </h3>
         {archived ? <Chip tone="neutral">{PERSON.deletedChip}</Chip> : null}
+        {!archived && !person.is_active ? <Chip tone="neutral">{USERS_LIST.switchedOff}</Chip> : null}
       </div>
       <p className={styles.muted}>{person.email}</p>
       {!archived && person.id !== VIEWER_ID && person.has_password === false ? (
-        <NoPasswordNotice name={person.display_name} email={person.email} workspace="sample-workspace" address="http://localhost:3000/login" />
+        <NoPasswordNotice name={person.display_name} email={person.email} workspace="sample-workspace" address="http://localhost:3000/login" switchedOff={!person.is_active} />
       ) : null}
       <PersonLifecycleActions
         person={person}
@@ -396,6 +408,7 @@ function PeoplePreview() {
         onPageTookOver={() => undefined}
         fallbackFocusRef={h1}
         timeZone="UTC"
+        switchAccount={{ run: switchPerson, editCode: 'app_user.edit' }}
       />
     </section>
   );

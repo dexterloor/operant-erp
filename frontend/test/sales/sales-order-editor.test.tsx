@@ -72,6 +72,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   quantity_fulfilled: '0.000000',
   quantity_outstanding: '5.000000',
   unit_price: '20.0000',
+  unit_of_measure_code: 'EA',
   archived_at: null,
   ...over,
 });
@@ -1036,5 +1037,242 @@ describe('S-4a — a commit keeps a choice unless what it was made against chang
     await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
     expect(undoButton()).toBeNull();
     expect(save()).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+// A Save refused at Ship to waits for one re-read of the addresses before its sentence (key 54c), with Save pressable again.
+// Whatever the person did meanwhile, that sentence lands only while it is still about what Ship to shows (FE-R20, FE-R22).
+describe('S-4a — a late Ship to refusal never lands over what came after it', () => {
+  const HIGH_STREET = NEW_SALES_ORDER.shipToOption('1 High Street', 'Leeds', 'LS1 1AA', 'GB');
+  const DOCK_ROAD = NEW_SALES_ORDER.shipToOption('2 Dock Road', 'Hull', 'HU1 2BB', 'GB');
+  const refusedShipTo = () => invalid(gone('/ship_to_address_id'));
+  /** Picks `id`, Saves, and waits until the refusal's re-read is out and the form takes presses again. */
+  async function refuseAt(u: ReturnType<typeof userEvent.setup>, calls: Recorded[], id: string) {
+    await u.selectOptions(shipTo(), id);
+    await u.click(save());
+    await waitFor(() => expect(addressReads(calls)).toHaveLength(1));
+    await waitFor(() => expect(undoButton()).not.toBeNull());
+  }
+  async function release(late: ReturnType<typeof held>, items: unknown[]) {
+    await act(async () => late.release(ADDRESSES(items)));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+  function expectNoShipToRefusal() {
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressGone)).toBeNull();
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressChangedElsewhere)).toBeNull();
+    expect(shipTo()).not.toHaveAttribute('aria-invalid');
+  }
+
+  it('T-43a — another address saved during the re-read: the late answer updates the list only; no sentence, focus stays on the h1 (mut: drop the turn comparison → red)', async () => {
+    const late = held();
+    const shipped = draft({ ship_to_line: '1 High Street', ship_to_city: 'Leeds', ship_to_postal_code: 'LS1 1AA' });
+    const calls = stubFetch([refusedShipTo(), late.reply, json(200, shipped), ...reread(shipped)]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.selectOptions(shipTo(), SHIP1_ID);
+    await u.click(save());
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    expect(patches(calls)).toHaveLength(2);
+    await release(late, [SHIP1]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]);
+    expectNoShipToRefusal();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('T-43b — the SAME address pressed again and saved: still no late sentence (mut: do not move the turn on at a press → red)', async () => {
+    const late = held();
+    const shipped = draft({ ship_to_line: '2 Dock Road', ship_to_city: 'Hull', ship_to_postal_code: 'HU1 2BB' });
+    const calls = stubFetch([refusedShipTo(), late.reply, json(200, shipped), ...reread(shipped)]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.click(save());
+    await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    await release(late, [SHIP1]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]);
+    expectNoShipToRefusal();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('T-43c — the second press fails: its own banner and focus stand (mut: do not move the turn on at a press → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply, json(500, {})]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.click(save());
+    const heading = await screen.findByText(WENT_WRONG);
+    await waitFor(() => expect(heading).toHaveFocus());
+    await release(late, [SHIP2]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, DOCK_ROAD]);
+    expect(screen.getByText(WENT_WRONG)).toHaveFocus();
+    expect(document.body.textContent).toContain(SALES_ORDER_PAGE.interrupted('SO-000123'));
+    expectNoShipToRefusal();
+    expect((shipTo() as HTMLSelectElement).value).toBe(SHIP2_ID);
+  });
+
+  it('T-43d — the second press is refused at Ship to as well: nothing until its own re-read answers, then its one sentence (mut: do not move the turn on at a press → red)', async () => {
+    const first = held();
+    const second = held();
+    const calls = stubFetch([refusedShipTo(), first.reply, refusedShipTo(), second.reply]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.click(save());
+    await waitFor(() => expect(addressReads(calls)).toHaveLength(2));
+    await release(first, [SHIP1]);
+    expectNoShipToRefusal();
+    await release(second, [SHIP1, SHIP2]);
+    expect(await screen.findByText(SALES_ORDER_HEADER.addressChangedElsewhere)).toBeInTheDocument();
+    expect(screen.queryByText(SALES_ORDER_HEADER.addressGone)).toBeNull();
+    await waitFor(() => expect(shipTo()).toHaveFocus());
+  });
+
+  it('T-43e — another address picked during the re-read, not yet saved: no sentence beside it, and the pick is kept (mut: do not move the turn on at a pick → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.selectOptions(shipTo(), SHIP1_ID);
+    await release(late, [SHIP1]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]);
+    expectNoShipToRefusal();
+    expect((shipTo() as HTMLSelectElement).value).toBe(SHIP1_ID);
+  });
+
+  it('T-43f — another customer chosen during the re-read: no sentence under the new customer’s Ship to (mut: do not move the turn on at a choice → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply, CUSTOMERS(), ADDRESSES([ACME_SHIP])]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await choose(u, 'ACME');
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    await release(late, [SHIP1]);
+    expectNoShipToRefusal();
+    // The late list did land: it is the order's own customer's, shown again after Undo.
+    await u.click(undoButton()!);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]);
+  });
+
+  it('T-43f — the order’s own customer chosen during the re-read: no sentence, focus stays on Change (mut: move the turn on only for another customer → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply, CUSTOMERS()]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await choose(u, 'NW');
+    await waitFor(() => expect(changeButton()).toHaveFocus());
+    await release(late, [SHIP2]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, DOCK_ROAD]);
+    expectNoShipToRefusal();
+    expect(changeButton()).toHaveFocus();
+  });
+
+  it('T-43g — another customer and one of its addresses picked during the re-read: the pick is kept (mut: clear it whichever customer is shown → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply, CUSTOMERS(), ADDRESSES([ACME_SHIP])]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await choose(u, 'ACME');
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    await u.selectOptions(shipTo(), ACME_SHIP_ID);
+    await release(late, [SHIP1]);
+    expect((shipTo() as HTMLSelectElement).value).toBe(ACME_SHIP_ID);
+    expectNoShipToRefusal();
+    // The late list did land (as in T-43f).
+    await u.click(undoButton()!);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]);
+  });
+
+  it('T-43h — Undo changes during the re-read: no sentence over the order as it is, focus stays on Change (mut: do not move the turn on at Undo → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.click(undoButton()!);
+    await waitFor(() => expect(changeButton()).toHaveFocus());
+    await release(late, [SHIP2]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, DOCK_ROAD]);
+    expectNoShipToRefusal();
+    expect(changeButton()).toHaveFocus();
+  });
+
+  it('T-43i — another address picked while the Save itself is in flight: the refusal says nothing beside it, and the pick is kept (mut: take the turn when the refusal arrives, not at the press → red)', async () => {
+    const patch = held();
+    const calls = stubFetch([patch.reply, ADDRESSES([SHIP1])]);
+    show();
+    const u = userEvent.setup();
+    await u.selectOptions(shipTo(), SHIP2_ID);
+    await u.click(save());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await u.selectOptions(shipTo(), SHIP1_ID);
+    await act(async () => patch.release(refusedShipTo()));
+    await waitFor(() => expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, HIGH_STREET]));
+    expectNoShipToRefusal();
+    expect((shipTo() as HTMLSelectElement).value).toBe(SHIP1_ID);
+  });
+
+  it('T-43j — another customer chosen while the Save itself is in flight: no sentence under the new customer’s Ship to, and no read for the old one (mut: re-read whichever customer is shown → red on the count)', async () => {
+    const patch = held();
+    const calls = stubFetch([patch.reply, CUSTOMERS(), ADDRESSES([ACME_SHIP]), ADDRESSES([SHIP1])]);
+    show();
+    const u = userEvent.setup();
+    await u.selectOptions(shipTo(), SHIP2_ID);
+    await u.click(save());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await choose(u, 'ACME');
+    await waitFor(() => expect(shipTo()).not.toHaveAttribute('aria-disabled'));
+    expect(undoButton()).toBeNull();
+    await act(async () => patch.release(refusedShipTo()));
+    // Undo is back once the refusal has arrived.
+    await waitFor(() => expect(undoButton()).not.toBeNull());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(addressReads(calls)).toHaveLength(1);
+    expectNoShipToRefusal();
+    expect(optionTexts(shipTo())).toEqual([NEW_SALES_ORDER.shipToPrompt, NEW_SALES_ORDER.shipToOption('5 Bay Street', 'Boston', '02101', 'US')]);
+  });
+
+  it('T-43k — the late list takes away the address picked during the re-read: addressGone beside Ship to, focus not moved (mut: clear it without a word → red; focus Ship to → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.selectOptions(shipTo(), SHIP1_ID);
+    act(() => warehouse().focus());
+    await release(late, [SHIP2]);
+    expect(optionTexts(shipTo())).toEqual([SALES_ORDER_HEADER.shipToKeep, DOCK_ROAD]);
+    expect((shipTo() as HTMLSelectElement).value).toBe('');
+    expect(describedBy(shipTo())).toContain(SALES_ORDER_HEADER.addressGone);
+    expect(shipTo()).toHaveAttribute('aria-invalid', 'true');
+    expect(warehouse()).toHaveFocus();
+  });
+
+  it('T-43k — the same after a second press whose answer was lost: its banner stays above the sentence, and keeps the focus (mut: clear the banner → red)', async () => {
+    const late = held();
+    const calls = stubFetch([refusedShipTo(), late.reply, json(500, {})]);
+    show();
+    const u = userEvent.setup();
+    await refuseAt(u, calls, SHIP2_ID);
+    await u.click(save());
+    const heading = await screen.findByText(WENT_WRONG);
+    await waitFor(() => expect(heading).toHaveFocus());
+    await release(late, [SHIP1]);
+    expect((shipTo() as HTMLSelectElement).value).toBe('');
+    expect(describedBy(shipTo())).toContain(SALES_ORDER_HEADER.addressGone);
+    expect(screen.getByText(WENT_WRONG)).toHaveFocus();
+    expect(document.body.textContent).toContain(SALES_ORDER_PAGE.interrupted('SO-000123'));
   });
 });

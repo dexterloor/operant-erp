@@ -25,7 +25,7 @@ function gatesOf(codes: readonly string[]) {
   const assign = viewerMay('ListOfferedRoles', codes) && viewerMay('ListRoleGrantProposals', codes);
   return {
     delete: viewerMay('DeleteUser', codes),
-    // Edit person, rename only (edit-person-rename-design.md D-2): UpdateUser's codes.
+    // Edit person's Name field and the account switch: UpdateUser's codes.
     edit: viewerMay('UpdateUser', codes),
     assign,
     view: viewerMay('ListRoles', codes) && viewerMay('ListPermissions', codes),

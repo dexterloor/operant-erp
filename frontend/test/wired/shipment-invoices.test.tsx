@@ -29,7 +29,7 @@ const F: Fulfilment = {
   shipped_at: '2026-03-04T11:00:00Z',
   sales_order: { id: 'd1b2c3d4-0000-4000-8000-000000000001', order_number: 'SO-000001' },
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
-  lines: [{ id: 'a1b2c3d4-0000-4000-8000-000000000001', sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' }, quantity: '2.000000', storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' } }],
+  lines: [{ id: 'a1b2c3d4-0000-4000-8000-000000000001', sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'SKU-1', name: 'Widget' }, quantity: '2.000000', storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' }, unit_of_measure_code: 'EA' }],
 };
 const UNITS = { 'c1b2c3d4-0000-4000-8000-000000000001': 'EA' };
 /** A whole served `Invoice`, money and a sentinel customer included: none of it may reach this page (R15-3, SEC (a)). */

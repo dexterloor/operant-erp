@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { AuditLogActor, AuditLogEntry } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
+import type { ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
+import type { Settings, UpdateSettingsInput } from '@/lib/api/settings';
 import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
@@ -32,7 +35,7 @@ const MIRRORED: Record<string, string[]> = {
   // `{id, name}` (it was a list of nullable strings before d95d475), so the person's roles are checked from the
   // description rather than taken from the backend source by hand.
   'User.roles[]': keysOf<RoleReference>()({ id: true, name: true }),
-  // Edit person (rename only): the merge-patch body, mirrored exactly; only `display_name` is ever sent (red M-4).
+  // Edit person and the account switch: the merge-patch body, mirrored exactly; each sends its one field alone (red M-4).
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
   // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
   'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),
@@ -141,32 +144,33 @@ const MIRRORED: Record<string, string[]> = {
   'GoodsReceipt.lines[].purchase_order_line': keysOf<GoodsReceiptOrderLineReference>()({ id: true, line_number: true }),
   'GoodsReceipt.lines[].inventory_item': keysOf<PurchaseOrderItemReference>()({ id: true, sku: true, name: true }),
   'GoodsReceipt.lines[].storage_location': keysOf<GoodsReceiptLocationReference>()({ id: true, code: true }),
-  // Stock ST-1 (stock-plan.md §1.1): the movement and its two inline references (read only; no unit served yet, BK-41).
-  StockMovement: keysOf<StockMovement>()({ id: true, quantity: true, occurred_at: true, reason: true, source_type: true, source_id: true, inventory_item: true, storage_location: true }),
+  // Stock ST-1 (stock-plan.md §1.1): the movement and its two inline references (read only). The movement carries its item's
+  // unit since BK-41; the item reference has none.
+  StockMovement: keysOf<StockMovement>()({ id: true, quantity: true, occurred_at: true, reason: true, source_type: true, source_id: true, inventory_item: true, storage_location: true, unit_of_measure_code: true }),
   'StockMovement.inventory_item': keysOf<StockMovementItemReference>()({ id: true, sku: true, name: true }),
   'StockMovement.storage_location': keysOf<StockMovementLocationReference>()({ id: true, code: true }),
   // Stock ST-3a-1: Record count's body.
   'StockMovement.CreateStockAdjustmentInput': keysOf<CreateStockAdjustmentInput>()({ inventory_item_id: true, storage_location_id: true, counted_quantity: true, version: true, note: true }),
   'StockMovement.CreateStockTransferInput': keysOf<CreateStockTransferInput>()({ inventory_item_id: true, source_storage_location_id: true, destination_storage_location_id: true, quantity: true, note: true }),
   // Stock ST-2 (stock-st2-plan.md §7.6): the stock-on-hand row (served inline in its collection) and its three references.
-  StockLevel: keysOf<StockLevel>()({ id: true, inventory_item: true, storage_location: true, warehouse: true, qty_on_hand: true, version: true }),
+  StockLevel: keysOf<StockLevel>()({ id: true, inventory_item: true, storage_location: true, warehouse: true, qty_on_hand: true, unit_of_measure_code: true, version: true }),
   'StockLevel.inventory_item': keysOf<StockLevelItemReference>()({ id: true, sku: true, name: true }),
   'StockLevel.storage_location': keysOf<StockLevelLocationReference>()({ id: true, code: true }),
   'StockLevel.warehouse': keysOf<StockLevelWarehouseReference>()({ id: true, name: true }),
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row (served inline) and the pick list, with its line and bin.
   PickQueueEntry: keysOf<PickQueueEntry>()({ id: true, order_number: true, status: true, ordered_at: true, customer: true, warehouse: true }),
   PickList: keysOf<PickList>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, lines: true }),
-  'PickList.lines[]': keysOf<PickListLine>()({ sales_order_line: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, candidate_bins: true }),
+  'PickList.lines[]': keysOf<PickListLine>()({ sales_order_line: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_of_measure_code: true, candidate_bins: true }),
   'PickList.lines[].candidate_bins[]': keysOf<PickListBin>()({ storage_location: true, qty_on_hand: true }),
   // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body, its row, and its 201 (top level).
   Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
   'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
   'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
   // Shipments F-1a (f1-fe-lead-design.md D-8, test 10): the shipment's typed members and the register's collection. No money
-  // and no unit on any of them (a unit would come from GetItem, N-12).
+  // on any of them; each line carries its item's unit (BK-49); the item reference has none.
   'Fulfilment.sales_order': keysOf<FulfilmentOrderReference>()({ id: true, order_number: true }),
   'Fulfilment.shipped_by': keysOf<SalesActorReference>()({ id: true, display_name: true }),
-  'Fulfilment.lines[]': keysOf<FulfilmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true, storage_location: true }),
+  'Fulfilment.lines[]': keysOf<FulfilmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true, storage_location: true, unit_of_measure_code: true }),
   'Fulfilment.lines[].sales_order_line': keysOf<FulfilmentLine['sales_order_line']>()({ id: true, line_number: true }),
   'Fulfilment.lines[].inventory_item': keysOf<FulfilmentLine['inventory_item']>()({ id: true, sku: true, name: true }),
   'Fulfilment.lines[].storage_location': keysOf<FulfilmentLine['storage_location']>()({ id: true, code: true }),
@@ -225,12 +229,20 @@ const MIRRORED: Record<string, string[]> = {
   SalesReturnCollection: keysOf<SalesReturnCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   'SalesReturn.CreateSalesReturnInput': keysOf<CreateSalesReturnInput>()({ reason: true, returned_at: true, lines: true }),
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),
+  // Overview O-1: the page's one number.
+  ReorderSummary: keysOf<ReorderSummary>()({ items_below_reorder_point: true }),
+  // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
+  Settings: keysOf<Settings>()({ display_name: true, workspace: true, default_currency_code: true }),
+  'Settings.UpdateSettingsInput.jsonMergePatch': keysOf<UpdateSettingsInput>()({ display_name: true }),
+  // Audit log: one row, and the person on it.
+  AuditLogEntry: keysOf<AuditLogEntry>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, metadata: true, ip_address: true }),
+  'AuditLogEntry.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   'PickList.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   'PickQueueEntry.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
-  SalesOrderLine: keysOf<SalesOrderLine>()({ id: true, line_number: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_price: true, archived_at: true }),
+  SalesOrderLine: keysOf<SalesOrderLine>()({ id: true, line_number: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_price: true, unit_of_measure_code: true, archived_at: true }),
 };
 
 describe('C-1 — wire parity of the hand-written lib/api types', () => {

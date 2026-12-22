@@ -150,6 +150,9 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   // for a choice no longer shown is dropped (S-3's mechanism). Own reads have their own number.
   const chosenReads = useRef(0);
   const ownReads = useRef(0);
+  // Which question Ship to is asking: moved on by each Save press and by each change to Ship to or to the customer, so a
+  // refusal that waited for its addresses re-read says nothing once something else has been asked (FE-R20).
+  const shipToTurn = useRef(0);
   const gen = useRef(0);
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
@@ -214,6 +217,11 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   useLayoutEffect(() => {
     committed.current = order;
   }, [order]);
+  // What Ship to shows now (whose addresses, which pick), for a refusal or a re-read that answers after something changed.
+  const shownShipTo = useRef({ customerId: order.customer.id, pick: '' });
+  useLayoutEffect(() => {
+    shownShipTo.current = { customerId: chosen?.id ?? order.customer.id, pick: shipToId };
+  }, [chosen, order, shipToId]);
 
   // Field focus moves only after the commit that renders what it lands on (the `LocationForm` rule).
   useLayoutEffect(() => {
@@ -274,8 +282,8 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   };
 
   // Starts each requested read once per request: the refs keep a re-run of an effect with the same request (Fast Refresh,
-  // StrictMode's mount pass) from reading twice. A chosen request with no customer only moves the chosen counter on (Undo,
-  // own-customer-back, a commit): any chosen read in flight is then dropped.
+  // StrictMode's mount pass) from reading twice. A chosen request with no customer starts no read: it moves the chosen counter
+  // on (own-customer-back, a commit), so any chosen read in flight is dropped. Every chosen request also moves `shipToTurn` on.
   const ownStarted = useRef(0);
   const chosenStarted = useRef(0);
   const startOwn = useEffectEvent((customerId: string | null) => {
@@ -283,6 +291,7 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     else void readOwn(customerId, false, false);
   });
   const startChosen = useEffectEvent((customerId: string | null) => {
+    shipToTurn.current += 1;
     if (customerId === null) chosenReads.current += 1;
     else void readChosen(customerId, false, false);
   });
@@ -344,6 +353,7 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   // sentences, the warning and the editor banner gone; focus Change.
   const undo = () => {
     chosenReads.current += 1;
+    shipToTurn.current += 1;
     setChosen(null);
     setChosenAddresses(null);
     setShipToId('');
@@ -361,14 +371,20 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     if (r?.kind === 'ok') focusTo('ship_to_address_id');
   };
   /**
-   * After a refusal at `/ship_to_address_id`: one re-read of the shown customer's addresses; only `ok` replaces them. Resolves
-   * whether that `ok` answer still lists `sentId` (S-4b1 key 54c: false for any failed re-read).
+   * After a refusal at `/ship_to_address_id`: one re-read of the refused customer's addresses, or none when another customer
+   * has been chosen since the press (it would drop that customer's own read). Only `ok` replaces the list. Resolves whether
+   * that answer still lists `sentId` (S-4b1 key 54c: false for any failed re-read), and whether it took the shown pick away.
    */
-  const rereadAddressesAfterRefusal = async (sentId: string | undefined): Promise<boolean> => {
-    const r = chosen !== null ? await readChosen(chosen.id, true, false) : await readOwn(order.customer.id, true, false);
-    if (r?.kind !== 'ok') return false;
-    setShipToId((cur) => (r.addresses.some((a) => a.id === cur) ? cur : ''));
-    return sentId !== undefined && r.addresses.some((a) => a.id === sentId);
+  const rereadAddressesAfterRefusal = async (sentId: string | undefined): Promise<{ listed: boolean; dropped: boolean }> => {
+    const customerId = chosen?.id ?? order.customer.id;
+    if (shownShipTo.current.customerId !== customerId) return { listed: false, dropped: false };
+    const r = chosen !== null ? await readChosen(customerId, true, false) : await readOwn(customerId, true, false);
+    if (r?.kind !== 'ok') return { listed: false, dropped: false };
+    const has = (id: string) => r.addresses.some((a) => a.id === id);
+    const now = shownShipTo.current;
+    const dropped = now.customerId === customerId && now.pick !== '' && !has(now.pick);
+    if (dropped) setShipToId('');
+    return { listed: sentId !== undefined && has(sentId), dropped };
   };
 
   const retryWarehouses = async () => {
@@ -436,7 +452,8 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
     if (first) focusTo(first);
   };
 
-  const settle = (r: SalesOrderSaveResult, number: string, sent: OrderHeaderChange) => {
+  /** `turn`: the `shipToTurn` the press took. */
+  const settle = (r: SalesOrderSaveResult, number: string, sent: OrderHeaderChange, turn: number) => {
     switch (r.kind) {
       case 'saved': {
         // F-E 200 row, L-9: everything back to the committed order, explicitly (the ship-to id is never served back, so a
@@ -464,7 +481,17 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
           settleInvalid(r, SALES_ORDER_HEADER.addressGone);
           return;
         }
-        void rereadAddressesAfterRefusal(sent.ship_to_address_id).then((listed) => settleInvalid(r, sent.customer_id === undefined && listed ? SALES_ORDER_HEADER.addressChangedElsewhere : SALES_ORDER_HEADER.addressGone));
+        // The sentence (with the banner it clears and the focus it moves) lands only while nothing at Ship to has changed
+        // since this press and Save has not been pressed again. The list is taken either way, unless a newer read or choice
+        // has replaced it; when it takes away a newer pick, that is said beside the field, with no focus move and no banner
+        // change.
+        void rereadAddressesAfterRefusal(sent.ship_to_address_id).then(({ listed, dropped }) => {
+          if (turn !== shipToTurn.current) {
+            if (dropped) setFieldErrors((cur) => ({ ...cur, ship_to_address_id: SALES_ORDER_HEADER.addressGone }));
+            return;
+          }
+          settleInvalid(r, sent.customer_id === undefined && listed ? SALES_ORDER_HEADER.addressChangedElsewhere : SALES_ORDER_HEADER.addressGone);
+        });
         return;
       }
       case 'no-longer-draft':
@@ -508,6 +535,7 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy || nothing) return;
+    const turn = ++shipToTurn.current;
     // Key 54: a changed customer needs one of its shipping addresses; nothing is sent.
     if (chosen !== null && shipToId === '') {
       setNotice(null);
@@ -525,7 +553,7 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
       r = { kind: 'unreachable' };
     }
     setBusy(false);
-    settle(r, order.order_number, sent);
+    settle(r, order.order_number, sent, turn);
   };
 
   const customerError = fieldErrors.customer_id;
@@ -567,6 +595,7 @@ export function OrderHeaderForm({ order, customer, warehouse, warehouses: firstW
         labelOf={(id) => addressLabels.get(id) ?? ''}
         value={unavailable ? '' : shipToId}
         onChange={(v) => {
+          shipToTurn.current += 1;
           setShipToId(v);
           setFieldErrors(dropping('ship_to_address_id'));
         }}

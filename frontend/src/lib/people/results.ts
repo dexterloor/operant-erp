@@ -1,11 +1,12 @@
-// Typed results of the two person lifecycle actions (b4-architecture.md tree: `lib/people/results.ts`, on the shared
-// kinds in `lib/results.ts`). The component renders what these say; B-3b maps BFF responses onto them.
+// Typed results of the person actions: Delete, Restore, switch off / on, Edit person and Add person (b4-architecture.md
+// tree: `lib/people/results.ts`, on the shared kinds in `lib/results.ts`). The components render what these say;
+// `lib/people/wired.ts` maps BFF responses onto them.
 // Framework-free: no react, next or component import (architecture.test.ts).
 
 import type { CreateUserInput, User } from '../api/users';
 import type { FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
-/** What either action can answer besides success. A refusal's `message` is the server's sentence (ST-3), verbatim. */
+/** What Delete, Restore, a switch or a rename can answer besides success. A refusal's `message` is the server's sentence (ST-3), verbatim. */
 export type PersonActionFailure = Refused | NotFound | Forbidden | SessionEnded | Unreachable | ServerError;
 
 /** Why a delete's re-read did not answer a person, when the page takes over (a 401 navigates instead: R1-4). */
@@ -39,6 +40,18 @@ export type RestorePersonResult = { kind: 'restored'; person: User } | PersonAct
 export type DeletePersonAction = () => Promise<DeletePersonResult>;
 export type RestorePersonAction = () => Promise<RestorePersonResult>;
 
+/**
+ * `PATCH /api/v1/users/{id}` with `{is_active}` alone (`UpdateUser`; person-switch-design.md Revision 1 C2-1). `switched`
+ * carries the 200 body, the person as served, committed with no second read; `sentAsOf` is the stamp taken when the PATCH
+ * was sent. `deletedSince` is set by the page only, when it committed a deleted person after that: the body was dropped, so
+ * nothing may invite the viewer to give a role. The archived rule is a `refused` like any other, but the person has been
+ * read again and committed first, so the page shows the deleted person behind the open dialog.
+ */
+export type SwitchPersonResult = { kind: 'switched'; person: User; sentAsOf: number; deletedSince?: boolean } | PersonActionFailure;
+
+/** Switching an account off (`false`) or on (`true`): the one value is all a caller gives. A thrown action is `unreachable`. */
+export type SwitchPersonAction = (isActive: boolean) => Promise<SwitchPersonResult>;
+
 /** The one field Edit person sends (edit-person-rename-red.md M-4: the body is built in `wired.ts` only). */
 export type PersonNameField = 'display_name';
 
@@ -59,7 +72,8 @@ export type RenamePersonResult =
 
 /**
  * Edit person's Save. Takes the name as typed (red L-1: the server's trim is the one rule) and nothing else, so no caller
- * can add `is_active` or the whole person to the body (red M-4). A thrown action is treated as `unreachable`.
+ * can add `is_active` or the whole person to the body (red M-4); the switch is an action of its own, `SwitchPersonAction`. A
+ * thrown action is treated as `unreachable`.
  */
 export type RenamePersonAction = (name: string) => Promise<RenamePersonResult>;
 

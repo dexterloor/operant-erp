@@ -1,0 +1,95 @@
+import type { AuditLogActor, AuditLogEntry } from '../api/audit';
+import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
+
+// The audit log's one read (audit-log-design.md Revision 1), pure and run over the server transport on first render and the
+// browser one for every page press. `ListAuditLogEntries` is PAGED (Revision 8 R8-1), served newest first, with no Archived view
+// and no search. Every row is rebuilt field by field: `metadata` and `ip_address` never reach the page: on first render they stay
+// on the server; on a page press the browser receives the raw answer and this function drops them. `actor_label` leaves only as one
+// of the three worded fields below (R22-4).
+
+/**
+ * The events whose recorded label is the account's email, not a name (audit-log-email-sec.md §1). Test T-2 holds each to the
+ * contract's list. A new sign-in event that is missing here would read *Recorded as {email}*.
+ */
+export const EMAIL_LABELLED: readonly string[] = [
+  'auth.login.success',
+  'auth.login.failure',
+  'auth.login.tenant_inactive',
+  'auth.login.credential_mismatch',
+  'auth.password_reset.issued',
+  'auth.credential.identity_mismatch',
+  'auth.password.reset',
+];
+
+/** One row as the page shows it. */
+export interface AuditRow {
+  readonly id: string;
+  readonly occurred_at: string;
+  readonly event_type: string;
+  readonly actor: AuditLogActor | null;
+  /** Today's name; with no person on the row, the recorded label. */
+  readonly who: string;
+  /** The account's email, on an `EMAIL_LABELLED` event with a person; null everywhere else. */
+  readonly account: string | null;
+  /** The name recorded at the time, when it differs from today's; never an email. */
+  readonly recordedAs: string | null;
+  readonly subject_type: string | null;
+  readonly subject_id: string | null;
+}
+
+/** One page of the log, structurally a `PagedLoad<AuditRow>` (lib imports nothing from app). */
+export type AuditLogLoad =
+  | { readonly kind: 'ok'; readonly items: AuditRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+/** The served fields this file reads; the type leaves out the two it never does. */
+type ServedRow = Omit<AuditLogEntry, 'metadata' | 'ip_address'>;
+
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
+const isNullableString = (x: unknown): x is string | null => x === null || typeof x === 'string';
+
+const isServedRow = (x: unknown): x is ServedRow =>
+  isObject(x) &&
+  typeof x.id === 'string' &&
+  typeof x.occurred_at === 'string' &&
+  typeof x.event_type === 'string' &&
+  (x.actor === null || (isObject(x.actor) && typeof x.actor.id === 'string' && typeof x.actor.display_name === 'string')) &&
+  typeof x.actor_label === 'string' &&
+  isNullableString(x.subject_type) &&
+  isNullableString(x.subject_id);
+
+const isEmailLabelled = (row: ServedRow) => EMAIL_LABELLED.includes(row.event_type);
+
+/** Always set on those events, even when it equals the name: a name may itself look like an email. */
+const accountOf = (row: ServedRow): string | null => (row.actor !== null && isEmailLabelled(row) ? row.actor_label : null);
+
+const recordedAsOf = (row: ServedRow): string | null =>
+  row.actor === null || isEmailLabelled(row) || row.actor_label === row.actor.display_name ? null : row.actor_label;
+
+const rowOf = (row: ServedRow): AuditRow => ({
+  id: row.id,
+  occurred_at: row.occurred_at,
+  event_type: row.event_type,
+  actor: row.actor === null ? null : { id: row.actor.id, display_name: row.actor.display_name },
+  who: row.actor === null ? row.actor_label : row.actor.display_name,
+  account: accountOf(row),
+  recordedAs: recordedAsOf(row),
+  subject_type: row.subject_type,
+  subject_id: row.subject_id,
+});
+
+/**
+ * `ListAuditLogEntries`: one page for a cursor, its query built only by `pageQuery(false, page)` — at most one cursor, never
+ * `archived`, `sort`, `limit` or a search. One malformed row fails the whole page: a log that silently drops a row is worse than
+ * one that says it couldn't be loaded.
+ */
+export async function loadAuditLog(read: Read, page: PageRequest, signal?: AbortSignal): Promise<AuditLogLoad> {
+  const a = await read('ListAuditLogEntries', { query: pageQuery(false, page), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
+  const items = body?.items;
+  if (!Array.isArray(items) || !items.every(isServedRow) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor) || typeof body?.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(rowOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}

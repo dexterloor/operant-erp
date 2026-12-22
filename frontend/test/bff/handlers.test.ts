@@ -96,10 +96,12 @@ describe('sign-in handler — POST /bff/session', () => {
     // Sales S-2 moved this pin deliberately: /sales-orders is built, so its return path is kept; an unbuilt route
     // (/invoices) still falls back to /.
     ['/sales-orders', '/sales-orders'],
-    // Invoices F-2a (test 7b) moved it again: /invoices is built, so its return path is kept; an unbuilt route (/overview)
-    // still falls back to /.
+    // Invoices F-2a (test 7b) moved it again: /invoices is built, so its return path is kept.
     ['/invoices', '/invoices'],
-    ['/overview', '/'],
+    // Overview O-1 moved it again: /overview is built, so its return path is kept. Every menu entry's first segment is built
+    // now, so the unbuilt example is a route that does not exist.
+    ['/overview', '/overview'],
+    ['/not-a-page', '/'],
     ['/', '/'],
   ])('return_to %s → redirect %s (SD-1: only built pages; the fallback is always /)', async (returnTo, want) => {
     stubApi(() => Response.json({ access_token: JWT, token_type: 'Bearer', expires_at: EXPIRES }));

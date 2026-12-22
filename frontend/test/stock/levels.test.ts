@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import type { StockLevel } from '@/lib/api/stock';
 import type { Read, ReadAnswer, ReadRequest } from '@/lib/bff/reads';
 import { addressedStock, loadMarkerInputs, loadStockForItem, loadStockForLocation } from '@/lib/stock/levels';
 import { stockRowMarker } from '@/lib/stock/marker';
@@ -55,12 +56,14 @@ const recorder = (answers: Record<string, Answer>) => {
   return { read, calls };
 };
 const ok = (body: unknown): ReadAnswer => ({ kind: 'ok', body });
-const row = (over: { w?: string; l?: string; i?: string } = {}) => ({
+// Typed, so tsc holds the fixture to the wire (stock-unit-columns-final-red.md M-3).
+const row = (over: { w?: string; l?: string; i?: string } = {}): StockLevel => ({
   id: `f0000000-0000-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`,
   inventory_item: { id: over.i ?? I, sku: 'WID-001', name: 'Widget' },
   storage_location: { id: over.l ?? L, code: 'A-01' },
   warehouse: { id: over.w ?? W, name: 'Main' },
   qty_on_hand: '3.000000',
+  unit_of_measure_code: 'EA',
   version: 1,
 });
 const page = (items: unknown[], over: Record<string, unknown> = {}) => ok({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
@@ -84,6 +87,17 @@ describe('the stock loaders — a row of another scope is a server error', () =>
     expect(await loadStockForItem(read, I)).toMatchObject({ kind: 'ok' });
     expect([...calls[0]![1].query!.entries()]).toEqual([['inventory_item_id', I]]);
     expect(await loadStockForItem(recorder({ ListStockLevels: page([row({ i: W2 })]) }).read, I)).toEqual({ kind: 'server-error' });
+  });
+
+  it('T-1 (D-4 strict): a row served without its unit is a server error; the same row with it is accepted', async () => {
+    const { unit_of_measure_code: _u, ...bare } = row();
+    void _u;
+    expect(await loadStockForLocation(recorder({ ListStockLevels: page([bare]) }).read, W, L)).toEqual({ kind: 'server-error' });
+    expect(await loadStockForItem(recorder({ ListStockLevels: page([bare]) }).read, I)).toEqual({ kind: 'server-error' });
+    expect(await loadStockForLocation(recorder({ ListStockLevels: page([{ ...bare, unit_of_measure_code: 'KG' }]) }).read, W, L)).toMatchObject({ kind: 'ok' });
+    // Not a code check: a code outside the five is accepted and rendered as sent.
+    expect(await loadStockForLocation(recorder({ ListStockLevels: page([{ ...bare, unit_of_measure_code: 'PAIR' }]) }).read, W, L)).toMatchObject({ kind: 'ok' });
+    expect(await loadStockForLocation(recorder({ ListStockLevels: page([{ ...bare, unit_of_measure_code: null }]) }).read, W, L)).toEqual({ kind: 'server-error' });
   });
 
   it('a failed read passes through', async () => {

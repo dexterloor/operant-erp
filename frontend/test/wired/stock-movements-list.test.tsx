@@ -38,6 +38,7 @@ const mv = (n: number, over: Partial<StockMovement> = {}): StockMovement => ({
   source_id: RECEIPT_ID,
   inventory_item: WIDGET,
   storage_location: A01,
+  unit_of_measure_code: 'EA',
   ...over,
 });
 const M3 = mv(3, { occurred_at: '2026-03-05T09:30:00Z' });
@@ -67,16 +68,16 @@ function listRequests(calls: readonly Recorded[]) {
 }
 
 describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4-14)', () => {
-  it('Date · What happened · Item · Location · Change (in the item’s unit) · Source, in served order', () => {
+  it('Date · What happened · Item · Location · Change · Unit · Source, in served order', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Stock movements' })).toBeInTheDocument();
-    expect(headers()).toEqual(['Date', 'What happened', 'Item', 'Location', "Change (in the item's unit)", 'Source']);
-    // D-1: no Unit column until BK-41.
-    expect(headers()).not.toContain('Unit');
-    expect(cellsOf(rowOf(M3))).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'Goods receipt']);
+    expect(headers()).toEqual(['Date', 'What happened', 'Item', 'Location', 'Change', 'Unit', 'Source']);
+    // BK-41 serves the unit on every movement: the Unit column follows Change (owner Q-ST1's interim heading ended).
+    expect(headers()).toContain('Unit');
+    expect(cellsOf(rowOf(M3))).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'EA', 'Goods receipt']);
     // Shipments F-1a test 5c (UX key 74) moved this pin: the last cell reads Shipment.
-    expect(cellsOf(rowOf(M2))).toEqual([formatDateTime(M2.occurred_at, TZ), 'Shipped', 'GAD-002 — Gadget', 'B-02', '−2.5', 'Shipment']);
-    expect(cellsOf(rowOf(M1))).toEqual([formatDateTime(M1.occurred_at, TZ), 'Count correction', 'WID-001 — Widget', 'A-01', '−0.5', 'None']);
+    expect(cellsOf(rowOf(M2))).toEqual([formatDateTime(M2.occurred_at, TZ), 'Shipped', 'GAD-002 — Gadget', 'B-02', '−2.5', 'EA', 'Shipment']);
+    expect(cellsOf(rowOf(M1))).toEqual([formatDateTime(M1.occurred_at, TZ), 'Count correction', 'WID-001 — Widget', 'A-01', '−0.5', 'EA', 'None']);
     // Commit RED L-3 (M37): the footer counts the rows on this page, never a total (TB-2b).
     expect(screen.getByText('3 shown', { selector: 'p' })).toBeInTheDocument();
   });
@@ -84,11 +85,28 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
   it('each Date links to its movement page; its name is rowLinkName and starts with the visible date (RED L-3)', () => {
     show();
     const when = formatDateTime(M2.occurred_at, TZ);
-    const link = within(rowOf(M2)).getByRole('link', { name: `${when}, shipped −2.5, GAD-002 in B-02` });
+    const link = within(rowOf(M2)).getByRole('link', { name: `${when}, shipped −2.5 each, GAD-002 in B-02` });
     expect(link).toHaveAttribute('href', `/stock-movements/${M2.id}`);
     expect(link.textContent).toBe(when);
     expect(link.querySelector('time')).toHaveAttribute('dateTime', M2.occurred_at);
     expect(link.getAttribute('aria-label')!.startsWith(link.textContent!)).toBe(true);
+  });
+
+  it('T-6 (D-3): each row’s Unit cell is its own served code, and its Date link is read with the unit’s spoken word (always plural, S-3)', () => {
+    const rows = [
+      mv(11, { quantity: '5.000000', unit_of_measure_code: 'BOX', occurred_at: '2026-03-09T10:00:00Z' }),
+      mv(12, { quantity: '1.000000', unit_of_measure_code: 'BOX', occurred_at: '2026-03-08T10:00:00Z' }),
+      mv(13, { quantity: '-0.500000', reason: 'adjustment', source_type: null, source_id: null, unit_of_measure_code: 'KG', occurred_at: '2026-03-07T10:00:00Z' }),
+      mv(14, { quantity: '5.000000', unit_of_measure_code: 'EA', occurred_at: '2026-03-06T10:00:00Z' }),
+    ];
+    show({ initial: ok(rows) });
+    expect(rows.map((m) => cellsOf(rowOf(m))[5])).toEqual(['BOX', 'BOX', 'KG', 'EA']);
+    expect(rows.map((m) => within(rowOf(m)).getAllByRole('link')[0]!.getAttribute('aria-label'))).toEqual([
+      `${formatDateTime(rows[0]!.occurred_at, TZ)}, received +5 boxes, WID-001 in A-01`,
+      `${formatDateTime(rows[1]!.occurred_at, TZ)}, received +1 boxes, WID-001 in A-01`,
+      `${formatDateTime(rows[2]!.occurred_at, TZ)}, count correction −0.5 kilograms, WID-001 in A-01`,
+      `${formatDateTime(rows[3]!.occurred_at, TZ)}, received +5 each, WID-001 in A-01`,
+    ]);
   });
 
   it('a Source link’s name is sourceLinkName ({word} for {sku}, {when}) and opens the receipt for a GetGoodsReceipt holder', () => {
@@ -104,7 +122,7 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     show({ gates: { goodsReceipt: false, movement: false }, canOpenItem: false, initial: ok([M3]) });
     const tr = screen.getByText('A-01').closest('tr')!;
     expect(within(tr).queryAllByRole('link')).toEqual([]);
-    expect(cellsOf(tr)).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'Goods receipt']);
+    expect(cellsOf(tr)).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'EA', 'Goods receipt']);
   });
 
   it('the item links to its page only for a GetItem holder; the location is never a link', () => {
@@ -119,7 +137,7 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     const out = mv(8, { reason: 'transfer_out', source_type: 'stock_movement', source_id: 'f1b2c3d4-0000-4000-8000-000000000008', quantity: '-3.000000', occurred_at: '2026-03-07T10:00:00Z' });
     const into = mv(7, { reason: 'transfer_in', source_type: 'stock_movement', source_id: 'f1b2c3d4-0000-4000-8000-000000000007', quantity: '3.000000', occurred_at: '2026-03-08T10:00:00Z', storage_location: B02 });
     show({ initial: ok([into, out, odd]) });
-    expect(cellsOf(rowOf(odd)).slice(1)).toEqual(['Other change', 'WID-001 — Widget', 'A-01', '+12', 'Other']);
+    expect(cellsOf(rowOf(odd)).slice(1)).toEqual(['Other change', 'WID-001 — Widget', 'A-01', '+12', 'EA', 'Other']);
     expect(document.body.textContent).not.toContain('zzz');
     expect(cellsOf(rowOf(out))[1]).toBe('Moved out');
     expect(within(rowOf(out)).getByRole('link', { name: /^Matching move in for WID-001/ })).toHaveAttribute('href', '/stock-movements/f1b2c3d4-0000-4000-8000-000000000008');
