@@ -12,8 +12,8 @@ namespace App\SharedKernel\Reference;
  * only). The API serves this list as the `enum` of every item `unit_of_measure_code` — the item read shape, both item
  * inputs, the supplier catalogue entry's (BK-31), each purchase-order line's and goods-receipt line's (BK-33), each return
  * and credit-note line's (BK-57), each sales-order, pick-list and shipment line's (BK-49), each stock movement's and
- * stock row's (BK-41, BK-42), and each reorder suggestion's (BK-64) — so the web app's unit picker reads it from
- * the generated surface and never holds a copy.
+ * stock row's (BK-41, BK-42), each reorder suggestion's (BK-64), and each invoice line's (BK-54) — so the web app's unit
+ * picker reads it from the generated surface and never holds a copy.
  *
  * The order is the seed's, and it is the order a picker shows (`UX` to confirm). The table, not this list, stays the
  * validator: `ItemWriter` still looks a submitted code up in `unit_of_measure` and refuses an unknown one

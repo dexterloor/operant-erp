@@ -1863,6 +1863,16 @@
                                 "quantity_credited": {
                                     "type": "string"
                                 },
+                                "unit_of_measure_code": {
+                                    "enum": [
+                                        "EA",
+                                        "BOX",
+                                        "KG",
+                                        "L",
+                                        "M"
+                                    ],
+                                    "type": "string"
+                                },
                                 "unit_price": {
                                     "type": "string"
                                 }
@@ -1875,7 +1885,8 @@
                                 "unit_price",
                                 "amount_billed",
                                 "quantity_credited",
-                                "amount_credited"
+                                "amount_credited",
+                                "unit_of_measure_code"
                             ],
                             "type": "object"
                         },

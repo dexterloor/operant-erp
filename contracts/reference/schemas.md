@@ -458,6 +458,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `items[].inventory_item.sku` | string | yes | no |  |  |
 | `items[].quantity_billed` | string | yes | no |  |  |
 | `items[].quantity_credited` | string | yes | no |  |  |
+| `items[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `items[].unit_price` | string | yes | no |  |  |
 | `next_cursor` | string | yes | yes |  |  |
 | `previous_cursor` | string | yes | yes |  |  |
