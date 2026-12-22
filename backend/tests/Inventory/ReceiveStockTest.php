@@ -398,8 +398,9 @@ final class ReceiveStockTest extends ApiTestCase
     /**
      * Item 7's other half, pinned so a future "tidy-up" cannot quietly reverse
      * it: an archived ITEM still takes stock in. SCHEMA §7 soft-deletes items
-     * because order lines and movements keep referencing them, and goods
-     * ordered before the item was archived still arrive at the dock.
+     * because order lines and movements keep referencing them, and a
+     * customer's return, or an order that named an item deleted before BK-62,
+     * still brings goods to it.
      */
     #[Test]
     public function anArchivedItemStillTakesStockIn(): void

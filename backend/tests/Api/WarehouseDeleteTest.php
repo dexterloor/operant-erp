@@ -289,9 +289,9 @@ final class WarehouseDeleteTest extends PurchaseOrderTestCase
     }
 
     /**
-     * G-51 (`UX` U-4; `PO` P-1, 2026-12-14): an archived item's stock adds the sentence. `DeleteItem` refuses an item that
-     * holds stock (G-51's closing work), so the item is deleted at zero while an ordered purchase order names it, and the
-     * whole order is then received (201), which also leaves no open order to answer first (BK-62's route).
+     * G-51 (`UX` U-4; `PO` P-1, 2026-12-14): an archived item's stock adds the sentence. Since BK-62 `DeleteItem` refuses while an
+     * open order still needs the item, so the item is deleted as the owner, as if before BK-62, while an ordered purchase order
+     * names it. The whole order is then received (201), which also leaves no open order to answer first.
      */
     #[Test]
     public function stockOfAnArchivedItemAddsTheSentence(): void
@@ -303,9 +303,7 @@ final class WarehouseDeleteTest extends PurchaseOrderTestCase
             status: PurchaseOrder::STATUS_ORDERED);
         $line = $this->seedLine(self::TENANT_A, $order, $item, quantity: '1');
         $this->actAsRole(DefaultRoles::OWNER);
-        $this->send('DELETE', '/items/'.$item);
-        self::assertSame(204, $this->httpStatus(), 'DeleteItem refused an item with no stock but an open order: BK-62 has landed. '
-            .(string) $this->client()->getResponse()->getContent());
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$item]);
         $this->send('POST', '/purchase-orders/'.$order.'/goods-receipts', ['lines' => [
             ['purchase_order_line_id' => $line, 'quantity' => '1', 'storage_location_id' => $location],
         ]], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);

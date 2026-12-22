@@ -18,9 +18,9 @@ use Symfony\Component\Uid\Uuid;
  *
  * **Why no deadlock is possible here, and what is measured instead.** A cycle needs each side to hold a lock the other
  * wants. `DeleteItem` takes exactly one row lock ({@see ItemWriter::DELETE_LOCK}, then {@see ItemWriter::ARCHIVE} on the
- * same row) (since 2026-12-14 also `ItemWriter::STOCKED`, a plain read that takes no row
- * lock) and then only an `audit_log` INSERT (whose trigger reads the trail without locking). So against a multi-line
- * receipt or fulfilment whose lines run `[B, A]`, the writer holds B and waits on A, and `DeleteItem` wants nothing B
+ * same row) (since 2026-12-14 also `ItemWriter::STOCKED`, and since BK-62 the two open-order questions: plain reads that
+ * take no row lock) and then only an `audit_log` INSERT (whose trigger reads the trail without locking). So against a
+ * multi-line receipt or fulfilment whose lines run `[B, A]`, the writer holds B and waits on A, and `DeleteItem` wants nothing B
  * holds: one side waits, the other commits. The cycle M-3 describes needs a SECOND item lock on the archiving side, which
  * only the bulk archival (G5-C2) will take — its pairs are measured there.
  *
@@ -31,16 +31,17 @@ use Symfony\Component\Uid\Uuid;
  *
  * Each race is a real second connection (`support/hold_order_lock.php`) and fails if the request never waited:
  *  - **the delete first** (the writer's two locking statements, `DELETE_LOCK` and `ARCHIVE`, uncommitted; its stock
- *    read takes no lock and is left out, so the stocked fixtures here stage a lock race that `DeleteItem` itself would now
- *    refuse — lock-order evidence only) ∥ each shipped stock writer over HTTP with the deleted
- *    item on its LAST line: the writer waits on the item, then answers as recorded below — never a 500, never `40P01`;
+ *    read takes no lock and is left out, so the fixtures here, stocked or named by an open order, stage a lock race that
+ *    `DeleteItem` itself would now refuse (stock 2026-12-14, open orders BK-62) — lock-order evidence only) ∥ each shipped
+ *    stock writer over HTTP with the deleted item on its LAST line: the writer waits on the item, then answers as recorded below — never a 500, never `40P01`;
  *  - **the stock writer first** (its two item `KEY SHARE`s, lines `[B, A]`, uncommitted) ∥ `DeleteItem(A)`: the delete
  *    waits, then archives (204).
  *
  * **What the writers answer after waiting** (measured 2026-10-22, `docs/session13/g5-c2a-progress.md`): the adjustment and
  * the transfer re-read the item `FOR KEY SHARE` and refuse it as archived (409 `inventory_item.is_archived`, the owner's
  * Q4 refusal). The receipt and the fulfilment read no item liveness, so they post against the just-archived item (201) —
- * the same outcome as before G5-C2a, when they did not even wait; recorded, not changed here.
+ * the same outcome as before G5-C2a, when they did not even wait; recorded, not changed here. Since BK-62 a request cannot
+ * reach this for an open order: the delete is refused first. The holder here is raw SQL.
  */
 final class ItemDeleteLockOrderTest extends PurchaseOrderTestCase
 {

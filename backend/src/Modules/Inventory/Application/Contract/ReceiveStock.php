@@ -128,9 +128,9 @@ namespace App\Modules\Inventory\Application\Contract;
  * ---------------------------------------------------------------------------
  * An archived `inventory_item` still takes stock in. SCHEMA §7 soft-deletes
  * items precisely because order lines and movements keep referencing them
- * after archival, and goods ordered before an item was archived still arrive
- * at the dock — refusing them would leave a physical delivery with no way to
- * be booked. An archived WAREHOUSE is refused (`warehouse.is_live`): archiving
+ * after archival, and a customer's return, or an order that named an item
+ * deleted before BK-62, still brings goods to it — refusing them would leave a
+ * physical delivery with no way to be booked. An archived WAREHOUSE is refused (`warehouse.is_live`): archiving
  * a warehouse closes the site, stock cannot arrive at a place that no longer
  * operates, and its bins are not archived with it.
  *

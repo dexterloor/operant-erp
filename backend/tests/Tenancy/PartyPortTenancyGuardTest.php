@@ -6,10 +6,12 @@ namespace App\Tests\Tenancy;
 
 use App\Modules\Inventory\Application\InventoryHeldStock;
 use App\Modules\Inventory\Application\Port\Purchasing\ItemPurchaseLines;
+use App\Modules\Purchasing\Application\ItemOpenPurchaseOrdersAnswer;
 use App\Modules\Purchasing\Application\ItemPurchaseLinesAnswer;
 use App\Modules\Purchasing\Application\SupplierOpenPurchaseOrders;
 use App\Modules\Purchasing\Application\WarehouseOpenPurchaseOrdersCount;
 use App\Modules\Sales\Application\CustomerOpenSalesWork;
+use App\Modules\Sales\Application\ItemOpenSalesOrdersAnswer;
 use App\Modules\Sales\Application\ItemSalesLinesAnswer;
 use App\Modules\Sales\Application\WarehouseOpenSalesOrdersCount;
 use App\Modules\Suppliers\Application\ItemCatalogueEntriesAnswer;
@@ -40,6 +42,9 @@ use Symfony\Component\Uid\Uuid;
  * **Items batch C3 (2026-11-10, BK-24):** Inventory's three unit-in-use ports (`ItemPurchaseLines`, `ItemSalesLines`,
  * `ItemCatalogueEntries`) join them, driven by one provider. They fail open the same way: `false` lets a used item's unit
  * change.
+ *
+ * **BK-62 (2026-12-22):** the two open-order ports `DeleteItem` asks (`ItemOpenPurchaseOrders`, `ItemOpenSalesOrders`) join
+ * them. Zero would let an item an open order still needs be deleted.
  */
 final class PartyPortTenancyGuardTest extends TenancyTestCase
 {
@@ -209,6 +214,64 @@ final class PartyPortTenancyGuardTest extends TenancyTestCase
             (new InventoryHeldStock())->stockedLocationCountInWarehouseInside($em, Uuid::v4()->toRfc4122()));
 
         self::assertSame([0, 0], [$held->stocked, $held->archivedItemStocked]);
+    }
+
+    #[Test]
+    public function theItemOpenPurchaseOrdersPortRefusesOutsideATransaction(): void
+    {
+        self::assertSame(0, $this->em()->getConnection()->getTransactionNestingLevel(), 'Precondition: no transaction is open.');
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('ItemOpenPurchaseOrders needs the caller\'s open tenancy transaction');
+        (new ItemOpenPurchaseOrdersAnswer())->openOrdersInside($this->em(), Uuid::v4()->toRfc4122());
+    }
+
+    #[Test]
+    public function theItemOpenPurchaseOrdersPortRefusesATransactionWithNoTenant(): void
+    {
+        $this->inATransactionWithNoTenant(function (EntityManagerInterface $em): void {
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessage('ItemOpenPurchaseOrders was called in a transaction with no tenant set');
+            (new ItemOpenPurchaseOrdersAnswer())->openOrdersInside($em, Uuid::v4()->toRfc4122());
+        });
+    }
+
+    #[Test]
+    public function theItemOpenPurchaseOrdersPortAnswersInsideATenancyTransaction(): void
+    {
+        $open = $this->tenantContext()->run(self::TENANT_A, static fn (EntityManagerInterface $em) =>
+            (new ItemOpenPurchaseOrdersAnswer())->openOrdersInside($em, Uuid::v4()->toRfc4122()));
+
+        self::assertSame([0, []], [$open->count, $open->firstNumbers]);
+    }
+
+    #[Test]
+    public function theItemOpenSalesOrdersPortRefusesOutsideATransaction(): void
+    {
+        self::assertSame(0, $this->em()->getConnection()->getTransactionNestingLevel(), 'Precondition: no transaction is open.');
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('ItemOpenSalesOrders needs the caller\'s open tenancy transaction');
+        (new ItemOpenSalesOrdersAnswer())->openOrdersInside($this->em(), Uuid::v4()->toRfc4122());
+    }
+
+    #[Test]
+    public function theItemOpenSalesOrdersPortRefusesATransactionWithNoTenant(): void
+    {
+        $this->inATransactionWithNoTenant(function (EntityManagerInterface $em): void {
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessage('ItemOpenSalesOrders was called in a transaction with no tenant set');
+            (new ItemOpenSalesOrdersAnswer())->openOrdersInside($em, Uuid::v4()->toRfc4122());
+        });
+    }
+
+    #[Test]
+    public function theItemOpenSalesOrdersPortAnswersInsideATenancyTransaction(): void
+    {
+        $open = $this->tenantContext()->run(self::TENANT_A, static fn (EntityManagerInterface $em) =>
+            (new ItemOpenSalesOrdersAnswer())->openOrdersInside($em, Uuid::v4()->toRfc4122()));
+
+        self::assertSame([0, []], [$open->count, $open->firstNumbers]);
     }
 
     /**

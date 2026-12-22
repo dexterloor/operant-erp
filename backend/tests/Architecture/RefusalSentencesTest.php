@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Inventory\Application\ItemWriter;
 use App\Modules\Purchasing\Application\GoodsReceiptWriter;
 use App\Modules\Purchasing\Application\PurchaseOrderApproval;
 use App\Modules\Purchasing\Application\PurchaseOrderDutySeparation;
@@ -58,6 +59,8 @@ final class RefusalSentencesTest extends TestCase
         yield 'FieldShape::MONEY_SENTENCE' => [FieldShape::MONEY_SENTENCE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
         yield 'SupplierProductWriter::MOQ_SHAPE' => [SupplierProductWriter::MOQ_SHAPE, 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.'];
         yield 'SupplierProductWriter::UNIT_COST_SHAPE' => [SupplierProductWriter::UNIT_COST_SHAPE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
+
+        yield 'ItemWriter::HAS_OPEN_ORDERS' => [ItemWriter::HAS_OPEN_ORDERS, "This item still has %s, so it can't be deleted while it has any. Drafts count as open."];
 
         yield 'SalesOrder::NO_LINES' => [SalesOrder::NO_LINES, "This sales order has no lines, so it can't be confirmed. It can be confirmed once it has at least one line."];
         yield 'SalesOrderWriter::NOT_A_DRAFT' => [SalesOrderWriter::NOT_A_DRAFT, "This sales order is no longer a draft, so it can't be changed."];

@@ -230,8 +230,8 @@ final class PurchaseOrderReadTest extends PurchaseOrderTestCase
         self::assertSame(200, $this->httpStatus());
         self::assertSame([$l1 => 'BOX', $l2 => 'KG'], array_column($this->json()['items'], 'unit_of_measure_code', 'id'));
 
-        $this->send('DELETE', '/items/'.$box);
-        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        // As the owner: since BK-62 `DeleteItem` refuses while this draft still needs the item.
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$box]);
         $this->send('GET', '/purchase-orders/'.$d['order'].'/lines');
         self::assertSame([$l1 => 'BOX', $l2 => 'KG'], array_column($this->json()['items'], 'unit_of_measure_code', 'id'),
             'A line whose item was archived must still serve that item\'s unit.');
