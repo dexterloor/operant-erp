@@ -21,6 +21,7 @@ use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\Display\FieldShape;
+use App\SharedKernel\Display\NamedList;
 use App\SharedKernel\Display\QuantityRendering;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -906,6 +907,38 @@ final readonly class SalesOrderWriter
     public const RESTORE = 'UPDATE sales_order SET deleted_at = NULL, updated_at = now() WHERE id = ?::uuid';
 
     /**
+     * BK-62: the items of the order's live lines, locked in ascending id (`ARCHITECTURE.md` W-5). Run AFTER {@see
+     * self::RESTORE}, so the live lines are exactly the ones the trigger revived. `archived` is read, never filtered on:
+     * a `WHERE` on it would be answered from before the wait when a delete commits while this read waits. Public so a
+     * race test's holder runs it.
+     */
+    public const RESTORE_ITEMS_READ = <<<'SQL'
+        SELECT i.sku, i.deleted_at IS NOT NULL AS archived
+          FROM inventory_item i
+         WHERE i.id IN (SELECT sol.inventory_item_id FROM sales_order_line sol
+                         WHERE sol.sales_order_id = ?::uuid AND sol.deleted_at IS NULL)
+         ORDER BY i.id FOR KEY SHARE OF i
+        SQL;
+
+    /** BK-62: the one item of a line being restored; {@see self::RESTORE_ITEMS_READ}'s shape. */
+    public const RESTORE_LINE_ITEM_READ = <<<'SQL'
+        SELECT i.sku, i.deleted_at IS NOT NULL AS archived
+          FROM inventory_item i WHERE i.id = ?::uuid FOR KEY SHARE OF i
+        SQL;
+
+    /**
+     * BK-62 (`UX`, 2026-12-22): `sales_order.item_is_live`, one rule for the order and the line. The SKUs go only to a
+     * holder of `sales_order.view`; the others read the first or the fifth sentence. They give the next step only:
+     * another refusal may follow.
+     */
+    public const RESTORE_ITEMS_ARCHIVED = 'One or more items on this order are archived, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_ONE_ITEM_ARCHIVED = 'Item %s on this order is archived, so the order can\'t be restored. That item has to be restored first.';
+    public const RESTORE_SOME_ITEMS_ARCHIVED = 'Items %s on this order are archived, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_MANY_ITEMS_ARCHIVED = '%d items on this order are archived, including %s, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_LINE_ITEM_ARCHIVED = 'This line\'s item is archived, so the line can\'t be restored. The item has to be restored first.';
+    public const RESTORE_LINE_NAMED_ITEM_ARCHIVED = 'This line\'s item, %s, is archived, so the line can\'t be restored. The item has to be restored first.';
+
+    /**
      * BK-50's wording (`UX` TO CONFIRM), except the line-number one, which is unchanged. None says "on this order" for a key
      * collision (order restores RED M-3), and none says which record came first: the database does not know (BK-50 RED F-M1).
      */
@@ -942,14 +975,18 @@ final readonly class SalesOrderWriter
      *     `DeleteWarehouse` likewise, API-O-34). Without this a restore would be the first route to that state;
      *  7. {@see self::RESTORE} — the trigger revives exactly the lines archived with the order; an individually deleted line
      *     stays deleted (Q3);
-     *  8. `sales_order.restored`, `{}`, after the UPDATE, in its transaction — a refusal or a 23505 leaves no row;
-     *  9. the order read back.
+     *  8. {@see self::RESTORE_ITEMS_READ}: an archived item → 409 `sales_order.item_is_live` (below);
+     *  9. `sales_order.restored`, `{}`, after the UPDATE, in its transaction — a refusal or a 23505 leaves no row;
+     * 10. the order read back.
      *
      * **No recompute** (R1.3, sales): the delete leaves `total_amount` as it was, and the revived lines are exactly the
      * lines that were live at archive time, so the stored total already equals their sum. Recomputing would mask a defect
      * in that sentence; `SalesOrderRestoreTest` asserts the equality instead. Sales has no legacy window (`ac7d362` landed
-     * after `3292c4a`). **No item-liveness check**: a live draft keeps lines whose items were archived since, and restoring
-     * one should not be stricter than keeping one (`PO` to confirm).
+     * after `3292c4a`).
+     *
+     * **An archived item refuses the restore** (BK-62): `DeleteItem` refuses while an open order still needs the item, so a
+     * restore must not bring back a draft that names a deleted one. {@see self::RESTORE_ITEMS_READ} runs after the UPDATE, so
+     * it reads exactly the lines the trigger revived; a refusal rolls the UPDATE back.
      *
      * **Collisions** — {@see self::translatingRestoreCollisions()}, outside `run()`, by name, on this path only (R1.2):
      * the order key and the line key across orders are reachable; `sales_order_line_unique` is unreachable through the
@@ -983,6 +1020,9 @@ final readonly class SalesOrderWriter
 
                 $connection->executeStatement(self::RESTORE, [$order->id]);
 
+                // Every row fetched before deciding, so every item lock is taken. A refusal rolls the UPDATE back.
+                self::refuseArchivedItems($connection->fetchAllAssociative(self::RESTORE_ITEMS_READ, [$order->id]), $identity->holds('sales_order.view'));
+
                 $this->audit->recordRestored(
                     tenantId: $identity->tenantId,
                     actorUserId: $identity->userId,
@@ -994,6 +1034,34 @@ final readonly class SalesOrderWriter
                     ?? throw new \LogicException('The sales order just restored is not readable.');
             },
         ));
+    }
+
+    /**
+     * BK-62: `sales_order.item_is_live` for an order restore, when any of the items read is archived. SKUs ascending, at
+     * most three.
+     *
+     * @param list<array<string, mixed>> $items {@see self::RESTORE_ITEMS_READ}'s rows
+     */
+    private static function refuseArchivedItems(array $items, bool $mayNameThem): void
+    {
+        $skus = [];
+        foreach ($items as $item) {
+            if (true === $item['archived']) {
+                $skus[] = (string) $item['sku'];
+            }
+        }
+        if ([] === $skus) {
+            return;
+        }
+        sort($skus, \SORT_STRING);
+        $count = \count($skus);
+
+        throw ApiProblem::businessRuleViolated('sales_order.item_is_live', match (true) {
+            !$mayNameThem => self::RESTORE_ITEMS_ARCHIVED,
+            1 === $count => \sprintf(self::RESTORE_ONE_ITEM_ARCHIVED, $skus[0]),
+            $count <= 3 => \sprintf(self::RESTORE_SOME_ITEMS_ARCHIVED, NamedList::of($skus)),
+            default => \sprintf(self::RESTORE_MANY_ITEMS_ARCHIVED, $count, NamedList::of(\array_slice($skus, 0, 3))),
+        });
     }
 
     /**
@@ -1059,12 +1127,18 @@ final readonly class SalesOrderWriter
      * → **two live rows on one key → `23505`**. Untranslated that is an HTTP 500 on an operation the
      * caller cannot possibly have understood. {@see self::translatingConstraintFailures()} maps it by
      * name, and a test drives all four steps rather than asserting it in a docblock.
+     *
+     * **An archived item refuses the restore, and it is asked before the line number** (BK-62): {@see
+     * self::RESTORE_LINE_ITEM_READ} runs once the line is known to be archived, before the UPDATE. The number's refusal says
+     * to delete the other line first; told that first, someone would delete a good line only to learn the item is deleted.
      */
     public function restoreLine(string $orderId, string $lineId): SalesOrderLineResource
     {
+        $identity = $this->identities->authenticated();
+
         return $this->translatingConstraintFailures(fn (): SalesOrderLineResource => $this->tenants->run(
             $this->tenant->tenantId(),
-            function (EntityManagerInterface $em) use ($orderId, $lineId): SalesOrderLineResource {
+            function (EntityManagerInterface $em) use ($orderId, $lineId, $identity): SalesOrderLineResource {
                 SalesOrderRowLock::holdInside($em, $orderId);
                 $order = $this->readOrderInside($em, $orderId) ?? throw ApiProblem::notFound();
                 $this->refuseIfArchived($order);
@@ -1078,6 +1152,15 @@ final readonly class SalesOrderWriter
                         'sales_order_line.is_not_archived',
                         'This line is not archived, so there is nothing to restore.',
                     );
+                }
+
+                // The item before the UPDATE, so before the line number: see above.
+                $item = $em->getConnection()->fetchAssociative(self::RESTORE_LINE_ITEM_READ, [$line->inventoryItem->id])
+                    ?: throw new \LogicException('A line names an item that does not exist.');
+                if (true === $item['archived']) {
+                    throw ApiProblem::businessRuleViolated('sales_order.item_is_live', $identity->holds('sales_order.view')
+                        ? \sprintf(self::RESTORE_LINE_NAMED_ITEM_ARCHIVED, $item['sku'])
+                        : self::RESTORE_LINE_ITEM_ARCHIVED);
                 }
 
                 $em->getConnection()->executeStatement(

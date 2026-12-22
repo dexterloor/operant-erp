@@ -22,6 +22,7 @@ use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\Display\FieldShape;
+use App\SharedKernel\Display\NamedList;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -663,6 +664,38 @@ final readonly class PurchaseOrderWriter
     public const RESTORE = 'UPDATE purchase_order SET deleted_at = NULL, updated_at = now() WHERE id = ?::uuid';
 
     /**
+     * BK-62: the items of the order's live lines, locked in ascending id (`ARCHITECTURE.md` W-5). Run AFTER {@see
+     * self::RESTORE}, so the live lines are exactly the ones the trigger revived. `archived` is read, never filtered on:
+     * a `WHERE` on it would be answered from before the wait when a delete commits while this read waits. Public so a
+     * race test's holder runs it.
+     */
+    public const RESTORE_ITEMS_READ = <<<'SQL'
+        SELECT i.sku, i.deleted_at IS NOT NULL AS archived
+          FROM inventory_item i
+         WHERE i.id IN (SELECT pol.inventory_item_id FROM purchase_order_line pol
+                         WHERE pol.purchase_order_id = ?::uuid AND pol.deleted_at IS NULL)
+         ORDER BY i.id FOR KEY SHARE OF i
+        SQL;
+
+    /** BK-62: the one item of a line being restored; {@see self::RESTORE_ITEMS_READ}'s shape. */
+    public const RESTORE_LINE_ITEM_READ = <<<'SQL'
+        SELECT i.sku, i.deleted_at IS NOT NULL AS archived
+          FROM inventory_item i WHERE i.id = ?::uuid FOR KEY SHARE OF i
+        SQL;
+
+    /**
+     * BK-62 (`UX`, 2026-12-22): `purchase_order.item_is_live`, one rule for the order and the line. The SKUs go only to a
+     * holder of `purchase_order.view`; the others read the first or the fifth sentence. They give the next step only:
+     * another refusal may follow.
+     */
+    public const RESTORE_ITEMS_ARCHIVED = 'One or more items on this order are archived, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_ONE_ITEM_ARCHIVED = 'Item %s on this order is archived, so the order can\'t be restored. That item has to be restored first.';
+    public const RESTORE_SOME_ITEMS_ARCHIVED = 'Items %s on this order are archived, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_MANY_ITEMS_ARCHIVED = '%d items on this order are archived, including %s, so the order can\'t be restored. Those items have to be restored first.';
+    public const RESTORE_LINE_ITEM_ARCHIVED = 'This line\'s item is archived, so the line can\'t be restored. The item has to be restored first.';
+    public const RESTORE_LINE_NAMED_ITEM_ARCHIVED = 'This line\'s item, %s, is archived, so the line can\'t be restored. The item has to be restored first.';
+
+    /**
      * `UX` TO CONFIRM (design §6, R1.2; the two key sentences are BK-34's). Passive, because the person refused may not hold
      * the parent's `.delete` (`restore-warehouse-rule-code-spar.md`). None says "on this order" for a key collision (RED
      * M-3), neither key sentence says which record came first (BK-50 RED F-M1), and none promises a remedy the API lacks
@@ -700,13 +733,17 @@ final readonly class PurchaseOrderWriter
      *     rule code** (the spar, binding): `purchase_order.warehouse_is_live` and `purchase_order.supplier_is_live`, the codes
      *     `ApprovePurchaseOrder` already answers, with restore sentences — both codes now come from two operations;
      *  7. {@see self::RESTORE};
-     *  8. **the total RECOMPUTED** (R1.3, the first difference): a purchase order deleted before `3292c4a` (2026-09-21)
+     *  8. **an archived item refuses the restore** (BK-62) → 409 `purchase_order.item_is_live`: `DeleteItem` refuses while an
+     *     open order still needs the item, so a restore must not bring back a draft that names a deleted one.
+     *     {@see self::RESTORE_ITEMS_READ} runs after the UPDATE, so it reads exactly the lines the trigger revived; a refusal
+     *     rolls the UPDATE back;
+     *  9. **the total RECOMPUTED** (R1.3, the first difference): a purchase order deleted before `3292c4a` (2026-09-21)
      *     may revive lines its user deleted one by one, because the old cascade re-stamped them with the order's instant.
      *     **Disclosed limit (RED H-1 c):** those lines cannot be told apart from the ones deleted with the order — the
      *     information was destroyed at the time, and no data repair is possible; fixture-only or legacy-only. An overflow is
      *     the domain 409 `purchase_order.total_would_exceed_the_limit_on_restore`, never `recomputeTotal()`'s LogicException;
-     *  9. `purchase_order.restored`, `{}`, after the UPDATE, in its transaction — a refusal or a 23505 leaves no row;
-     * 10. the order read back.
+     * 10. `purchase_order.restored`, `{}`, after the UPDATE, in its transaction — a refusal or a 23505 leaves no row;
+     * 11. the order read back.
      *
      * **Collisions** — {@see self::translatingRestoreCollisions()}, outside `run()`, by name, on this path only (R1.2,
      * purchase column; the second difference): the order key and the line key across orders are reachable; the order
@@ -740,6 +777,9 @@ final readonly class PurchaseOrderWriter
 
                 $connection->executeStatement(self::RESTORE, [$order->id]);
 
+                // Every row fetched before deciding, so every item lock is taken. A refusal rolls the UPDATE back.
+                self::refuseArchivedItems($connection->fetchAllAssociative(self::RESTORE_ITEMS_READ, [$order->id]), $identity->holds('purchase_order.view'));
+
                 $this->recomputeTotal($em, $order->id, null, static fn (): ApiProblem => ApiProblem::businessRuleViolated(
                     'purchase_order.total_would_exceed_the_limit_on_restore', self::RESTORE_TOTAL_TOO_LARGE));
 
@@ -754,6 +794,34 @@ final readonly class PurchaseOrderWriter
                     ?? throw new \LogicException('The purchase order just restored is not readable.');
             },
         ));
+    }
+
+    /**
+     * BK-62: `purchase_order.item_is_live` for an order restore, when any of the items read is archived. SKUs ascending,
+     * at most three.
+     *
+     * @param list<array<string, mixed>> $items {@see self::RESTORE_ITEMS_READ}'s rows
+     */
+    private static function refuseArchivedItems(array $items, bool $mayNameThem): void
+    {
+        $skus = [];
+        foreach ($items as $item) {
+            if (true === $item['archived']) {
+                $skus[] = (string) $item['sku'];
+            }
+        }
+        if ([] === $skus) {
+            return;
+        }
+        sort($skus, \SORT_STRING);
+        $count = \count($skus);
+
+        throw ApiProblem::businessRuleViolated('purchase_order.item_is_live', match (true) {
+            !$mayNameThem => self::RESTORE_ITEMS_ARCHIVED,
+            1 === $count => \sprintf(self::RESTORE_ONE_ITEM_ARCHIVED, $skus[0]),
+            $count <= 3 => \sprintf(self::RESTORE_SOME_ITEMS_ARCHIVED, NamedList::of($skus)),
+            default => \sprintf(self::RESTORE_MANY_ITEMS_ARCHIVED, $count, NamedList::of(\array_slice($skus, 0, 3))),
+        });
     }
 
     /**
@@ -1099,12 +1167,18 @@ final readonly class PurchaseOrderWriter
      * key is TENANT-wide, so a line on ANOTHER order may take the archived line's key. The create path keeps its
      * race answers. No audit row: draft line edits write none in either module (`RESIDUAL_GAPS.md` G-19, widened
      * by this operation — a notice).
+     *
+     * **An archived item refuses the restore, and it is asked before the line number** (BK-62): {@see
+     * self::RESTORE_LINE_ITEM_READ} runs once the line is known to be archived, before the UPDATE. The number's refusal says
+     * to delete the other line first; told that first, someone would delete a good line only to learn the item is deleted.
      */
     public function restoreLine(string $orderId, string $lineId): PurchaseOrderLineResource
     {
+        $identity = $this->identities->authenticated();
+
         return $this->translatingConstraintFailures(fn (): PurchaseOrderLineResource => $this->tenants->run(
             $this->tenant->tenantId(),
-            function (EntityManagerInterface $em) use ($orderId, $lineId): PurchaseOrderLineResource {
+            function (EntityManagerInterface $em) use ($orderId, $lineId, $identity): PurchaseOrderLineResource {
                 PurchaseOrderRowLock::holdInside($em, $orderId);
                 $order = $this->readOrderInside($em, $orderId) ?? throw ApiProblem::notFound();
                 $this->refuseIfArchived($order);
@@ -1118,6 +1192,15 @@ final readonly class PurchaseOrderWriter
                         'purchase_order_line.is_not_archived',
                         'This line is not archived, so there is nothing to restore.',
                     );
+                }
+
+                // The item before the UPDATE, so before the line number: see above.
+                $item = $em->getConnection()->fetchAssociative(self::RESTORE_LINE_ITEM_READ, [$line->inventoryItem->id])
+                    ?: throw new \LogicException('A line names an item that does not exist.');
+                if (true === $item['archived']) {
+                    throw ApiProblem::businessRuleViolated('purchase_order.item_is_live', $identity->holds('purchase_order.view')
+                        ? \sprintf(self::RESTORE_LINE_NAMED_ITEM_ARCHIVED, $item['sku'])
+                        : self::RESTORE_LINE_ITEM_ARCHIVED);
                 }
 
                 $em->getConnection()->executeStatement(
