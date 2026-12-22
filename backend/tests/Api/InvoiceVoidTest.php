@@ -51,6 +51,7 @@ final class InvoiceVoidTest extends PurchaseOrderTestCase
         self::assertSame($i['invoice'], $body['id']);
         self::assertNull($body['paid_at']);
         self::assertNull($body['paid_by']);
+        self::assertSame(['10.0000', '0.0000'], [$body['total_amount'], $body['amount_due']], 'A void invoice owes nothing (BK-56).');
         self::assertArrayNotHasKey('payment_reversed_at', $body, 'B′\'s column is not on the wire (SEC §17.2).');
 
         self::assertSame([['status' => 'void']], $this->fetchAsOwnerForTenant(self::TENANT_A,
@@ -183,6 +184,7 @@ final class InvoiceVoidTest extends PurchaseOrderTestCase
         $this->actAsRole(DefaultRoles::OWNER);
         $this->void($i['invoice'], 'Wrong price.');
         self::assertSame(200, $this->httpStatus());
+        self::assertSame('0.0000', $this->json()['amount_due'], 'The shipment is owed once, not twice: the void invoice owes nothing (BK-56).');
 
         $this->actAsRole(DefaultRoles::SALES_REP);
         $this->issue($i['shipment']['fulfilment']);
@@ -190,6 +192,7 @@ final class InvoiceVoidTest extends PurchaseOrderTestCase
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertNotSame($i['number'], $this->json()['invoice_number'], 'The voided invoice\'s number was reissued.');
         self::assertNotSame($i['invoice'], $this->json()['id']);
+        self::assertSame('10.0000', $this->json()['amount_due'], 'The new invoice carries the debt.');
         self::assertSame([['status' => 'void'], ['status' => 'issued']], $this->fetchAsOwnerForTenant(self::TENANT_A,
             'SELECT status FROM invoice WHERE fulfilment_id = ?::uuid ORDER BY invoice_number', [$i['shipment']['fulfilment']]));
     }
@@ -297,6 +300,7 @@ final class InvoiceVoidTest extends PurchaseOrderTestCase
         }
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('void', $this->json()['status']);
+        self::assertSame('0.0000', $this->json()['amount_due'], 'A void invoice owes nothing, even after a reversed payment (BK-56).');
     }
 
     /**

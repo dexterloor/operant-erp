@@ -53,13 +53,18 @@ final class InvoiceCredit
         );
     }
 
-    /** `amount_due`: what is still owed — `total_amount − credited`, `0` once paid; never clamped (a G-15 over-credit reads negative). */
+    /**
+     * `amount_due`: what is still owed — `0` once paid or void, else `total_amount − credited`, never clamped (a G-15
+     * over-credit on an open invoice reads negative). A void invoice's debt is withdrawn whatever was credited or
+     * reversed before (BK-56). The zero is cast: a bare `0` would leave the wire at scale 0 (§4.4.3).
+     */
     public static function amountDue(string $alias = 'inv'): string
     {
         return \sprintf(
-            "CASE WHEN %1\$s.status = '%2\$s' THEN 0::numeric(19,4) ELSE (%1\$s.total_amount - %3\$s)::numeric(19,4) END",
+            "CASE WHEN %1\$s.status IN ('%2\$s', '%3\$s') THEN 0::numeric(19,4) ELSE (%1\$s.total_amount - %4\$s)::numeric(19,4) END",
             $alias,
             Invoice::STATUS_PAID,
+            Invoice::STATUS_VOID,
             self::credited($alias),
         );
     }

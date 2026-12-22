@@ -35,7 +35,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * `fulfilment = {id, fulfilment_number}` (the billed shipment, D-A) and `customer = {id, code, name}` (V2-C-10; `code`
  * by API-23b clause (iii), BK-48). **Never
  * `issued_by`** (`SEC` §2). Since sales step 7 C0: `amount_credited` and `amount_due` (scale 4, derived from
- * `credit_note`; `amount_due` is 0 once paid — V2-C-10's second half) and `credited_in_full` (boolean, never null:
+ * `credit_note`; `amount_due` is 0 once paid or void — V2-C-10's second half, BK-56) and `credited_in_full` (boolean, never null:
  * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³). Every write here returns this same
  * shape under its own code (`SECURITY_MODEL.md` PC-17).
  *
