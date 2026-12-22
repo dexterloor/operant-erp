@@ -3839,7 +3839,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * back; this pin moved in the merge of that branch into main.
      *
      * **Honest limits.** A call naming neither the operation nor the collection path (a computed string, a path built
-     * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. A dynamic or catch-all segment
+     * from parts) is invisible. A stub page satisfies nothing, because the pin is exact. The pin holds at most one
+     * line per file for each trigger: once a file is pinned for naming CreateUser, a further use of CreateUser inside it
+     * moves no line. A dynamic or catch-all segment
      * under `/admin/users` (`[id]`, `[...x]`, `[[...x]]`) that renders Add person at `/admin/users/new` is invisible to
      * (a); (b) and (d) carry it. Shared with noFrontendShipsWithoutThePickRouteCarry: an intercepting segment ABOVE
      * `users` (for example `(app)/admin/@modal/(.)users/new/page.tsx`) is not seen by the route scan, (a) included; (b)
@@ -4334,12 +4336,17 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             public static function make(): self { return new self(); }
             public static function late(): static { return new static(); }
         }
+
+        final class tenant
+        {
+            public static function make(): self { return new self(); }
+        }
         PHP;
 
     /**
      * BK-63b: read off the first run (2026-12-17) and pinned as `[class, route, at]`, each line checked against the probe's
-     * planted forms (P1…P13, all found; no negative found). P12's lower-case row was added on 2026-12-18. Routes 1+2 first,
-     * then 3, then 4.
+     * planted forms (P1…P13, all found; no negative found). P12's lower-case row was added on 2026-12-18, the
+     * lower-case class's row on 2026-12-22. Routes 1+2 first, then 3, then 4.
      */
     private const WORKSPACE_CREATION_PROBE_EXPECTED = [
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'statement', 'probe:7'], // P2, the private const
@@ -4364,6 +4371,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         ['App\\Probe\\Workspace\\WorkspaceProbe', 'new-tenant', 'probe:27'], // P12, lower-case
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:43'], // new self in a class named Tenant
         ['App\\Probe\\Workspace\\Tenant', 'new-tenant', 'probe:44'], // new static in a class named Tenant
+        ['App\\Probe\\Workspace\\tenant', 'new-tenant', 'probe:49'], // new self in a class named tenant, any letter case
     ];
 
     /**

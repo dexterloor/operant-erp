@@ -59,8 +59,12 @@ final readonly class UserCreation
     /** PLACEHOLDER — `UX` to confirm. Names no person (the caller typed the address). */
     public const EMAIL_TAKEN = 'Someone in this workspace already uses this email address.';
 
-    /** PLACEHOLDER — `UX` to confirm. */
-    public const EMAIL_INVALID = 'Enter an email address.';
+    /**
+     * Every address {@see EmailAddress} refuses: empty, malformed or over its length (BK-65). The sentence says what an email
+     * looks like; `PasswordResetRequest` words all of these the same way, and Customers' contact email words a malformed or
+     * over-long one the same way (an empty one there is `blank`).
+     */
+    public const EMAIL_INVALID = 'Enter an email address like name@example.com.';
 
     /** PLACEHOLDER — `UX` to confirm (L-3 / N-9). */
     public const EMAIL_UNDELIVERABLE = 'This email address can\'t receive mail from us. Check it for spaces or hidden characters.';
