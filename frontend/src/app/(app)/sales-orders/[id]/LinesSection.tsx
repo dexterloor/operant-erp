@@ -259,6 +259,9 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
       case 'total-too-large':
         say(NOT_RESTORED, RESTORE_SALES_LINE.totalTooLarge(n, sku));
         return;
+      case 'item-deleted':
+        say(NOT_RESTORED, RESTORE_SALES_LINE.itemDeleted(n, sku));
+        return;
       case 'refused':
         say(NOT_RESTORED, r.message ?? REFUSED_WITHOUT_MESSAGE);
         return;

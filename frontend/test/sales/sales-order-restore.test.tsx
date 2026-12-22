@@ -93,7 +93,10 @@ const WAREHOUSE_RULE = 'sales_order.warehouse_is_live';
 const CUSTOMER_RULE = 'sales_order.customer_is_live';
 const COLLISIONS = ['sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order'];
 const CONTENTION = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
-/** The served sentences (developer words): never shown (D-5). */
+/** BK-62: `RestoreSalesOrder` refused because an item on the order is deleted. Its served sentence names the SKUs, so it is shown as sent. */
+const ITEM_RULE = 'sales_order.item_is_live';
+const ITEM_ARCHIVED = "Items SKU-A and SKU-B on this order are archived, so the order can't be restored. Those items have to be restored first.";
+/** The other rules' served sentences (developer words): never shown (D-5). */
 const DECOY = 'DECOY served sentence that must never be shown';
 const DECOY_DETAIL = 'DECOY detail that must never be shown';
 
@@ -463,6 +466,33 @@ describe('S-6a — Restore order: refusals (T-A12…T-A17, T-A42)', () => {
     r = show(LINELESS);
     await u.click(restoreButton());
     await notRestored(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(restoreButton());
+    await waitFor(() => expect(region()).toHaveTextContent(ALREADY));
+    expect(region().textContent).toBe(ALREADY);
+  });
+
+  it('BK-62 — 409 item_is_live → its served sentence under Not restored, also when the re-read failed; a decoy detail absent; empty → REFUSED_WITHOUT_MESSAGE; re-read live → alreadyRestored (mut: drop `itemArchived` from the `salesOrderRestore` message → red)', async () => {
+    const u = userEvent.setup();
+    for (const reread of [json(200, DELETED), json(500, {})]) {
+      stubFetch([problem(409, 'business-rule-violated', { rule: ITEM_RULE, message: ITEM_ARCHIVED, detail: DECOY_DETAIL }), reread]);
+      const { unmount } = show();
+      await u.click(restoreButton());
+      await notRestored(ITEM_ARCHIVED);
+      expect(document.body.textContent).not.toContain(REFUSED_WITHOUT_MESSAGE);
+      expect(document.body.textContent).not.toContain(DECOY_DETAIL);
+      expect(banner()).toBeInTheDocument();
+      expect(restoreButton()).toBeInTheDocument();
+      unmount();
+      vi.unstubAllGlobals();
+    }
+    stubFetch([refused(ITEM_RULE, ''), json(200, DELETED)]);
+    const { unmount } = show();
+    await u.click(restoreButton());
+    await notRestored(REFUSED_WITHOUT_MESSAGE);
+    unmount();
+    vi.unstubAllGlobals();
+    stubFetch([refused(ITEM_RULE, ITEM_ARCHIVED), json(200, LIVE)]);
+    show(LINELESS);
     await u.click(restoreButton());
     await waitFor(() => expect(region()).toHaveTextContent(ALREADY));
     expect(region().textContent).toBe(ALREADY);

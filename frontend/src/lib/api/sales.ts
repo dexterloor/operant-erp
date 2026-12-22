@@ -348,8 +348,10 @@ export const SALES_ORDER_TRANSITION_REFUSAL = {
 /**
  * The `RestoreSalesOrder` refusal rules the page names by code, never by text (`SalesOrderWriter`'s restore path), in source
  * order: the order is live (`notArchived`, after which the cut re-reads), its warehouse is deleted (`warehouseArchived`),
- * and the three collisions a restore can meet. The customer rule is `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`,
- * reused, not repeated: one code from two operations, so its sentence is chosen by operation. The served sentence is never shown.
+ * the three collisions a restore can meet, and an item on the order is deleted (`itemArchived`, BK-62; `RestoreSalesOrderLine`
+ * answers it too, where the page has its own sentence). The customer rule is `SALES_ORDER_TRANSITION_REFUSAL.customerArchived`,
+ * reused, not repeated: one code from two operations, so its sentence is chosen by operation. The served sentence is never
+ * shown, except `itemArchived`'s on an order: only the server knows which items are deleted.
  */
 export const SALES_ORDER_RESTORE_REFUSAL = {
   notArchived: 'sales_order.is_not_archived',
@@ -357,6 +359,7 @@ export const SALES_ORDER_RESTORE_REFUSAL = {
   orderKeyHeld: 'sales_order.retry_key_is_held_by_a_live_order',
   lineKeyHeld: 'sales_order.line_retry_key_is_held_by_another_order',
   lineNumberTaken: 'sales_order.line_number_is_taken_on_this_order',
+  itemArchived: 'sales_order.item_is_live',
 } as const;
 
 // ---- Invoices F-2a: the invoices register and the read-only invoice page (f2-fe-lead-design.md D-14) ----

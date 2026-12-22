@@ -95,9 +95,10 @@ import styles from './SalesOrder.module.css';
 // the server found passing RESTORE_GATES (`canRestore`, permission-only), no dialog. `salesOrderRestore` commits its re-read
 // (the order, its lines, a live draft's deleted lines); the banner then focuses the h1 and speaks the
 // after-sentence. Its wiring's `onRereadFailed` is `flushSync`'d, so key 45 mounts before that focus (M-F1). The refusal
-// sentences are chosen here by rule code from the committed order (D-5); only contention's served sentence passes. The
-// repeat-press flag (`restoreInterrupted`) is held HERE, like Cancel's and Confirm's, and captured before the press. D-2:
-// `canEdit` is permission-only; the editor's two loads are page state (`editLoads`, the props' on the first render only),
+// sentences are chosen here by rule code from the committed order (D-5); only the served sentences of contention and
+// the deleted-item rule (BK-62) pass. The repeat-press flag (`restoreInterrupted`) is held HERE, like Cancel's and Confirm's,
+// and captured before the press. D-2: `canEdit` is permission-only; the editor's two loads are page state (`editLoads`,
+// the props' on the first render only),
 // read again after a restore (`onRestored`) under `editGen`, which only a Restore press moves. Restore refreshes no router.
 //
 // Sales S-6b (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, R1-6, with its "Final-check fixes applied"; s6-ux-copy.md
@@ -592,7 +593,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
 
   // S-6a: Restore order (R1-4, the page's wrapper). The flag is read before the cut commits (which clears it); the cut's
   // re-read failure mounts key 45 synchronously (M-F1). A refusal's sentence is chosen by rule from the committed order;
-  // the cut passes on only contention's served sentence, kept as it is. Returns at once: the banner speaks and focuses.
+  // the cut passes on only the served sentences of contention and the deleted-item rule (BK-62), kept as they are.
+  // Returns at once: the banner speaks and focuses.
   const restore = useCallback(async (): Promise<SalesOrderRestoreOutcome> => {
     editGen.current += 1;
     // A Restore press drops the editor's loads held so far (a page that loaded live keeps its first render's otherwise, which

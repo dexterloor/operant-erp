@@ -300,6 +300,7 @@ export type SalesLineRestoreResult =
   | { kind: 'number-taken' }
   | { kind: 'key-taken' }
   | { kind: 'total-too-large' }
+  | { kind: 'item-deleted' }
   | { kind: 'refused'; message: string | null }
   | LineStaleResult
   | Forbidden
@@ -433,7 +434,8 @@ export interface SalesOrderRestored {
  * committed (or the 200 body with a lines read for it); also a 409 "not archived" whose re-read reads live when an earlier
  * press on this page lost its answer. `already-live`: any other refusal whose re-read reads live (its message is always
  * empty: the family's own sentence is spoken). `refused`: the order is still deleted, or its re-read failed; its served
- * message is never passed on, except contention's (the page builds the sentence by rule). 403, 404 and a lost answer as answered.
+ * message is never passed on, except contention's and the deleted-item rule's (BK-62); the page builds any other sentence by
+ * rule. 403, 404 and a lost answer as answered.
  */
 export type SalesOrderRestoreOutcome = RestoreResult<SalesOrderRestored>;
 

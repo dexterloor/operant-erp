@@ -978,6 +978,19 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
     expect(screen.getByText(NOT_RESTORED)).toBeInTheDocument();
   });
 
+  it('BK-62 — 409 item_is_live on Restore → `itemDeleted(n, sku)` under Not restored; the served sentence never renders; the row and Restore stay; no re-read (mut: drop `itemArchived` from `salesOrderLineRestore` → red)', async () => {
+    const calls = route({ [`POST ${O}/lines/${L3}/restoration`]: refused('sales_order.item_is_live', "This line's item, SKU-C, is archived, so the line can't be restored. The item has to be restored first.") });
+    showAll();
+    const u = userEvent.setup();
+    await u.click(restoreButton(3, 'SKU-C'));
+    expect(await screen.findByText("Line 3 (SKU-C) can't be restored while its item is deleted: the item has to be restored first.")).toBeInTheDocument();
+    expect(screen.getByText(NOT_RESTORED)).toBeInTheDocument();
+    expect(screen.queryByText(REFUSED_WITHOUT_MESSAGE)).toBeNull();
+    expect(document.body.textContent).not.toContain('is archived, so the line');
+    expect(restoreButton(3, 'SKU-C')).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+  });
+
   it('M-1 — Delete 204, then the re-read shows a confirmed order: `after(…, false)` is announced, no Not deleted (mut: return the order kind after a successful write → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-06T09:00:00Z' });
     route({

@@ -6,8 +6,8 @@ import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResu
 
 /**
  * `POST /purchase-orders/{id}/restoration` (PO-2; no body, no key). `restored` carries the 200 body. `refused` is a 409
- * (P12 not archived, P13 warehouse archived, P14 supplier archived, P16 line numbers, P17 total, P1 contention), shown
- * under the deleted banner as sent. `already-live`: a refusal after which the re-read found the order live (an
+ * (P12 not archived, P13 warehouse archived, P14 supplier archived, P16 line numbers, an archived item on the order (BK-62),
+ * P17 total, P1 contention), shown under the deleted banner as sent. `already-live`: a refusal after which the re-read found the order live (an
  * interrupted press that committed, another tab).
  */
 export type RestoreOrderResult = RestoreResult<{ order: PurchaseOrder }>;
@@ -163,7 +163,7 @@ export type SaveLineAction = (line: PurchaseOrderLine, changes: LineChange) => P
  * resolves after the stamped re-read (order, live lines and deleted lines, one commit) is committed, or after the page was
  * told it failed — then `listStale` (po-9-red.md M-2: the screen may still show the old total and the line struck). `already-restored`: W24 once the re-read is an editable draft, or any refusal after which the re-read shows the
  * line live (R1-17: restored elsewhere or by an interrupted press; po-9-red.md L-1). The stale kinds as Delete line's. `contention` is P1; `refused` any other 409 as sent (L8: a
- * newer line holds the number), after the re-read was committed. `not-found` likewise follows a committed re-read.
+ * newer line holds the number; BK-62: the line's item is archived), after the re-read was committed. `not-found` likewise follows a committed re-read.
  * `sentAsOf` is the stamp taken when the request was sent: the page says, shows and focuses nothing for an answer to a
  * request sent before the person's own Delete purchase order, Cancel order or Approve outcome.
  */

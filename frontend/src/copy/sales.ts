@@ -27,7 +27,7 @@
 // Rules for every key (R1-1): every quantity goes through `renderQuantity` and is followed by the line item's unit code;
 // nothing is computed; quotes are “ ”; "at", never "in", before a served name; no money in PICK_QUEUE or FULFIL (R14-4;
 // the S-2 objects carry money through renderMoney, rendered by their pages).
-// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6); on Issue invoice, the two numbering refusals and contention (F-2b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
+// A server sentence renders as served only where its key says so: under NOT_SHIPPED, an archived order (F5) and the two numbering refusals (F7a, F7b) (S-1b); on the new order page, the number race, numbers exhausted and contention (S-3); on the header Save, contention (S-4a); on the line actions, contention, and on Add line the add race (S-4b); on Confirm order and Cancel order, contention (S-5); on Delete order and Restore order, contention (S-6), and on Restore order the deleted-item rule (BK-62); on Issue invoice, the two numbering refusals and contention (F-2b). Every other refusal, and every served sentence that carries a quantity, is said in these words.
 // R14-4: no string here says that stock is free to promise (the word is checked by test, whole word, case-insensitive).
 // This file imports nothing.
 
@@ -555,6 +555,8 @@ export const RESTORE_SALES_LINE = {
   /** R9b replacement; "another", never "newer" (the colliding live line can be older); reachable after one lost Add answer, a delete and another press under the held key, and through the API. */
   keyTaken: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored, because another line on this order came from the same attempt to add it. Check this order's lines before you add ${sku} again.`,
   totalTooLarge: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored, because the order's total would then be too large to store. Lower another line's quantity or unit price first.`,
+  /** BK-62: the line's item is deleted. States the next step only: the line's number can still be taken afterwards. */
+  itemDeleted: (n: number, sku: string) => `Line ${n} (${sku}) can't be restored while its item is deleted: the item has to be restored first.`,
 } as const;
 
 /** `SALES_ITEM_CHOICES` (key 56b): the new line's item choice dialog over ListItems, live items only. Unit cell: unitLabel(code). 403: SALES_FORBIDDEN + ListItems' label. */

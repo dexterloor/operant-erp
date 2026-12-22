@@ -613,9 +613,9 @@ export function salesOrderLineDelete(w: SalesOrderWiring): SalesLineDeleteAction
 /**
  * Restore line (S-4b2, F-3 item 4). `RestoreSalesOrderLine`, no body, no Idempotency-Key. One deadline (`salesLineRestore`).
  * A 200 re-reads the order, its live lines and its deleted lines and commits them. 409 `lineNotArchived` → re-read →
- * `already-restored` (its stale form when the order or live lines read failed). R9a / R9b / the restore total → their own
- * kinds, never the served text. Order rules and a 404 re-read → the S-4a kinds; contention is served; any other refusal says
- * nothing of its own. A lost answer: no re-read.
+ * `already-restored` (its stale form when the order or live lines read failed). R9a / R9b / the restore total / the line's
+ * item is deleted (BK-62) → their own kinds, never the served text. Order rules and a 404 re-read → the S-4a kinds;
+ * contention is served; any other refusal says nothing of its own. A lost answer: no re-read.
  */
 export function salesOrderLineRestore(w: SalesOrderWiring): SalesLineRestoreAction {
   const liveDraft = (o: SalesOrder) => o.archived_at === null && o.status === 'draft';
@@ -653,6 +653,7 @@ export function salesOrderLineRestore(w: SalesOrderWiring): SalesLineRestoreActi
           if (r.rule === SALES_ORDER_LINE_REFUSAL.numberTaken) return { kind: 'number-taken' };
           if (r.rule === SALES_ORDER_LINE_REFUSAL.keyTaken) return { kind: 'key-taken' };
           if (r.rule === SALES_ORDER_LINE_REFUSAL.restoreTotal) return { kind: 'total-too-large' };
+          if (r.rule === SALES_ORDER_RESTORE_REFUSAL.itemArchived) return { kind: 'item-deleted' };
           if (r.rule === SALES_ORDER_LINE_REFUSAL.lineNotArchived) {
             const after = await rereadAndCommit(deadline.signal);
             if (after !== null && !liveDraft(after.order)) return stale(after.order);
@@ -877,8 +878,8 @@ export interface SalesOrderRestoreWiring extends SalesOrderWiring {
  *   `restored`, with the number and, when a Deleted lines reading was committed ok for a live draft, its count (else `null`).
  * - **409, any rule:** re-read under a fresh stamp and commit what it reads. Live: "not archived" with `prior` → `restored`;
  *   any other live answer → `already-live` with no message (the page says `alreadyRestored`), whatever the flag (X-3).
- *   Still deleted, or the re-read failed (`onRereadFailed` first, X-2) → `refused` with no message, except contention's
- *   served sentence, the only one passed on; the page names the rule by code.
+ *   Still deleted, or the re-read failed (`onRereadFailed` first, X-2) → `refused` with no message, except the served
+ *   sentences of contention and the deleted-item rule (BK-62), the only two passed on; the page names any other rule by code.
  * - **422:** `refused` with no message. 403, 404, 401 and a lost answer come back as answered, with no re-read.
  */
 export function salesOrderRestore(w: SalesOrderRestoreWiring): SalesOrderRestoreAction {
@@ -916,7 +917,7 @@ export function salesOrderRestore(w: SalesOrderRestoreWiring): SalesOrderRestore
         }
         case 'refused': {
           if (r.violations !== undefined) return { kind: 'refused', rule: r.rule, message: '' };
-          const message = r.rule === PLATFORM_REFUSAL.contention ? r.message : '';
+          const message = r.rule === PLATFORM_REFUSAL.contention || r.rule === SALES_ORDER_RESTORE_REFUSAL.itemArchived ? r.message : '';
           const s = w.stamp();
           const again = await reread();
           if (again.kind !== 'ok') {
