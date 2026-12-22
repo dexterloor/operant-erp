@@ -60,19 +60,19 @@ export function StatusLine({ list, lineRef }: { list: PickList; lineRef?: Ref<HT
   );
 }
 
-/** The first five cells of a line's row: Line · Item · Ordered · Shipped so far · Still to ship. */
+/** The first five cells of a line's row: Line · Item · Ordered · Shipped so far · Still to ship, each naming its column for the stacked layout. */
 export function LineCells({ line, unit }: { line: PickListLine; unit: string }) {
   return (
     <>
-      <td>{line.sales_order_line.line_number}</td>
-      <td>{FULFIL.itemCell(line.inventory_item.sku, line.inventory_item.name)}</td>
-      <td>
+      <td data-label={FULFIL.line}>{line.sales_order_line.line_number}</td>
+      <td data-label={FULFIL.item}>{FULFIL.itemCell(line.inventory_item.sku, line.inventory_item.name)}</td>
+      <td data-label={FULFIL.ordered}>
         <Qty served={line.quantity} unit={unit} />
       </td>
-      <td>
+      <td data-label={FULFIL.shippedSoFar}>
         <Qty served={line.quantity_fulfilled} unit={unit} />
       </td>
-      <td>
+      <td data-label={FULFIL.stillToShip}>
         <Qty served={line.quantity_outstanding} unit={unit} />
       </td>
     </>
@@ -107,7 +107,7 @@ export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: 
   const state = pickListState(list);
   const closed = state === 'fulfilled' || state === 'cancelled';
   return (
-    <TableScroll labelledBy={headingId}>
+    <TableScroll labelledBy={headingId} stack="tablet">
       <table className={listStyles.table}>
         <thead>
           <tr>
@@ -123,7 +123,7 @@ export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: 
           {list.lines.map((l) => (
             <tr key={l.sales_order_line.id}>
               <LineCells line={l} unit={l.unit_of_measure_code} />
-              <td>
+              <td data-label={FULFIL.pickFrom}>
                 <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
               </td>
             </tr>

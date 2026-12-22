@@ -59,7 +59,8 @@ export const shipFieldId = (lineId: string, field: keyof ShipEntry) => `ship-${l
  * table with a **Shipping now** box (the line's unit as its suffix, read `unitSuffixSpoken`) and a **Pick from**
  * select over the line's candidate locations (no preselection, R8-5) per shippable line, the notes, Ship and its confirm
  * dialog (initial focus on Go back, which sends nothing). Every box starts empty (sales-plan R1-3 D-3). No money, no
- * figure of what is free to promise (R14-4).
+ * figure of what is free to promise (R14-4). On a phone or tablet each line is a labelled block (Revision 24); the two field
+ * cells carry no `data-label`, because each field shows its own label.
  */
 export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabel, entries, errors, onType, onSubmit, confirming, warehouse, busy, onConfirm, onDismiss, submitRef, backRef }: FulfilFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -71,7 +72,7 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
       <form method="post" noValidate className={styles.form} onSubmit={submit}>
         <p className={styles.muted}>{FULFIL.prefillNote}</p>
         <p className={styles.muted}>{FULFIL.splitNote}</p>
-        <TableScroll labelledBy={headingId}>
+        <TableScroll labelledBy={headingId} stack="tablet">
           <table className={styles.table}>
             <thead>
               <tr>
@@ -92,7 +93,7 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
                     <tr key={id}>
                       {cells(l)}
                       <td />
-                      <td>{restOf(l)}</td>
+                      <td data-label={FULFIL.pickFrom}>{restOf(l)}</td>
                     </tr>
                   );
                 const n = l.sales_order_line.line_number;

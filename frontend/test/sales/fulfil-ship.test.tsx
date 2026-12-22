@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { takeArrivalTarget } from '@/app/(app)/arrivalTarget';
 import { FulfilPage } from '@/app/(app)/sales-orders/[id]/fulfil/FulfilPage';
@@ -9,6 +10,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { MAXIMUM_FULFILMENT_LINES } from '@/lib/sales/results';
+import { unlabelledCells } from '../stackedLabels';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
 
 // Sales S-1b, Ship from the pick list, driven through the real browser transport (`fetch` stubbed; s1b-ux-copy.md
@@ -160,6 +162,30 @@ describe('S-1b — when the form exists (R1-1; SEC F-2 (a); plan tests 10, 11)',
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.getByText(FULFIL.nothingToPick)).toBeInTheDocument();
     expect(screen.getByText(FULFIL.nothingLeftToShip)).toBeInTheDocument();
+  });
+});
+
+describe('the Ship form on a phone or tablet: every cell says its column when the rows stack (Revision 24, T-4)', () => {
+  const labels = (row: number) => [...document.querySelectorAll(`tbody tr:nth-child(${row}) > td`)].map((c) => c.getAttribute('data-label'));
+  const PLAIN = ['Line', 'Item', 'Ordered', 'Shipped so far', 'Still to ship'];
+
+  it('a line to ship: five labelled cells, then the two fields under their own labels', () => {
+    show();
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
+    expect(labels(1)).toEqual([...PLAIN, null, null]);
+    for (const field of [qty(1), loc(1)]) expect((field as HTMLInputElement).labels![0]).not.toHaveClass('visually-hidden');
+  });
+
+  it('a line that can’t ship, beside one that can: its empty cell has no label, its Pick from sentence does', () => {
+    show({ list: list({ lines: [L1, line(2, ITEM_B, { candidate_bins: [] }), line(3, ITEM_B, { quantity_fulfilled: '5.000000', quantity_outstanding: '0.000000' })] }) });
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
+    for (const row of [2, 3]) expect(labels(row)).toEqual([...PLAIN, null, 'Pick from']);
+  });
+
+  it('T-5: axe finds nothing on the form', async () => {
+    const { container } = show();
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(result.violations.map((v) => v.id)).toEqual([]);
   });
 });
 

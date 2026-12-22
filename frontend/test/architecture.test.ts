@@ -8020,7 +8020,11 @@ const tableFiles = (): SourceFile[] => [...walk('src/app'), ...walk('src/compone
 
 /** Each stacked table's file, its `stack` value and how many there are. A new one is a deliberate edit here. */
 const STACKED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  // The pick page (owner decision D5), its read-only list and its Ship form: `tablet`, because with `phone` the fields would
+  // be out of sight on small tablets, and on larger ones when a location code is long.
+  'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['tablet'],
   'src/app/(app)/stock/StockLevelsView.tsx': ['phone', 'phone'],
+  'src/components/sales/FulfilForm.tsx': ['tablet'],
 };
 
 const tagOf = (node: ts.Node, tree: ts.SourceFile): string | null => (ts.isJsxElement(node) ? node.openingElement.tagName.getText(tree) : ts.isJsxSelfClosingElement(node) ? node.tagName.getText(tree) : null);

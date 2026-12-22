@@ -6,6 +6,7 @@ import { FULFIL } from '@/copy/sales';
 import { unitSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
+import { unlabelledCells } from '../stackedLabels';
 import { shownText } from '../wired/harness';
 
 // Sales S-1a, the fulfil page's client half rendered directly (sales-plan.md §1c-5 T11, T12, T14, T15, T16, T17).
@@ -100,6 +101,14 @@ describe('T12 — every line quantity reads "{qty} {code}", the code hidden from
         expect(unitSpoken(code)).not.toBe(code);
       }
     }
+  });
+});
+
+describe('T-4 (Revision 24) — on a phone or tablet the rows stack, so every cell says its column', () => {
+  it('locations, no location and nothing left: all six cells carry their own heading', () => {
+    render(<FulfilPage list={list({ lines: [line(1, ITEM_A), line(2, ITEM_B, { candidate_bins: [] }), line(3, ITEM_B, { quantity_outstanding: '0.000000' })] })} {...NO_BACK} />);
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
+    for (const r of rows()) expect(cells(r).map((c) => c.dataset.label)).toEqual(['Line', 'Item', 'Ordered', 'Shipped so far', 'Still to ship', 'Pick from']);
   });
 });
 
