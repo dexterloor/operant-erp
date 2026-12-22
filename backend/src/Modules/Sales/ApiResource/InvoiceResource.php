@@ -17,6 +17,7 @@ use App\Modules\Sales\ApiResource\State\ReverseInvoicePaymentProcessor;
 use App\Modules\Sales\ApiResource\State\VoidInvoiceProcessor;
 use App\Modules\Sales\Application\FulfilmentRef;
 use App\Modules\Sales\Application\InvoiceView;
+use App\Modules\Sales\Application\InvoiceViews;
 use App\Modules\Sales\Application\SalesActorRef;
 use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
@@ -150,6 +151,8 @@ final class InvoiceResource
         public string $id,
         #[SerializedName('invoice_number')]
         public string $invoiceNumber,
+        /** One of `Invoice::STATUS_*`, served as the enum {@see InvoiceViews::STATUSES} (BK-55); `overdue` is worked out when read. */
+        #[ApiProperty(schema: ['type' => 'string', 'enum' => InvoiceViews::STATUSES])]
         public string $status,
         #[SerializedName('total_amount')]
         public string $totalAmount,

@@ -1653,6 +1653,12 @@
                         ]
                     },
                     "status": {
+                        "enum": [
+                            "issued",
+                            "paid",
+                            "overdue",
+                            "void"
+                        ],
                         "type": "string"
                     },
                     "total_amount": {

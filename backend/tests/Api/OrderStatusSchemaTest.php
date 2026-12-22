@@ -6,38 +6,43 @@ namespace App\Tests\Api;
 
 use App\Modules\Purchasing\Application\PurchaseOrderViews;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
+use App\Modules\Sales\Application\InvoiceViews;
 use App\Modules\Sales\Application\SalesOrderViews;
+use App\Modules\Sales\Infrastructure\Entity\Invoice;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Tests\Support\GeneratedSpec;
 use App\Tests\Support\StatusMachines;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * **BK-51 + BK-37 — a sales order's, a purchase order's and a pick list's `status` are served as enums**
- * (`docs/design/owed-to-backend.md` BK-51 and BK-37; design `docs/session13/s86-bk51-bk37-design.md` "Revision 1 —
+ * **BK-51, BK-37 and BK-55 — a sales order's, a purchase order's, a pick list's and an invoice's `status` are served as
+ * enums** (`docs/design/owed-to-backend.md` BK-51, BK-37 and BK-55; design `docs/session13/s86-bk51-bk37-design.md` "Revision 1 —
  * FINAL" as amended by `s86-bk51-bk37-final-red.md`). `ItemUnitSchemaTest` is the shape this follows.
  *
  * Held here:
- *  - `SalesOrder.status` and `PurchaseOrder.status` serve the entity's whole vocabulary, in declaration order, and that
+ *  - `SalesOrder.status`, `PurchaseOrder.status` and `Invoice.status` serve the entity's whole vocabulary, in declaration order, and that
  *    vocabulary is the live `*_status_values` CHECK — compared against reflection and the server, never only against the
  *    constant the attribute is generated from (first RED M-1: that comparison moves both sides at once);
- *  - `SalesOrderViews::STATUSES` / `PurchaseOrderViews::STATUSES` are those same lists, and each module's `SEGMENTS`
- *    partitions its list, so a new status cannot be served in the enum and missing from every segment;
+ *  - `SalesOrderViews::STATUSES` / `PurchaseOrderViews::STATUSES` / `InvoiceViews::STATUSES` are those same lists, and each
+ *    `SEGMENTS` partitions its list (an invoice's by status and credit condition), so a new status cannot be served in
+ *    the enum and missing from every segment;
  *  - `PickList.status` serves exactly the statuses `GetPickList` answers 200 for, measured end to end over every status
  *    the live CHECK admits — and that set is "every status except `draft`" (final RED M-1: the read and the served enum
  *    come from one constant, so only this independent truth can see a change to its content);
+ *  - `Invoice.status` serves exactly the statuses `GetInvoice` answers with, measured over every stored status the live
+ *    CHECK admits: `overdue` is among them because an `issued` invoice past its due date reads it;
  *  - every `status` property in the regenerated spec is a pinned site of a pinned kind, two-way: a future plain-string
  *    `status` is red until somebody decides it, and so is a pinned enum whose attribute was removed (first RED M-2).
  */
 final class OrderStatusSchemaTest extends PurchaseOrderTestCase
 {
+    use CreditFixtures;
+
     /**
-     * Every `properties.status` under `components.schemas`, by path, with the kind it must be served as. The two
-     * plain-string entries are decided exceptions, not oversights:
-     *  - `Invoice`: `overdue` is in `invoice_status_values` but nothing writes it (V2-R-14: no trigger, no job runner), so
-     *    whether to serve it as a possible value is a `PO` call; not filed under BK-51/BK-37;
-     *  - `RoleGrantProposal`: not filed, and another module (UserManagement); its list filter already serves
-     *    `RoleGrantProposalCollectionProvider::STATUSES`, so a later BK can type it in one line.
+     * Every `properties.status` under `components.schemas`, by path, with the kind it must be served as. The one
+     * plain-string entry is a decided exception, not an oversight: `RoleGrantProposal` is not filed, and is another
+     * module's (UserManagement); its list filter already serves `RoleGrantProposalCollectionProvider::STATUSES`, so a
+     * later BK can type it in one line.
      * `Problem.status` is the HTTP integer, not a status vocabulary.
      */
     private const SITES = [
@@ -46,14 +51,18 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
         'PickList' => [['PickList'], 'enum'],
         'PickQueueEntryCollection.items[]' => [['PickQueueEntryCollection', 'properties', 'items', 'items'], 'enum'],
         'Problem' => [['Problem'], 'integer'],
-        'Invoice' => [['Invoice'], 'plain'],
+        'Invoice' => [['Invoice'], 'enum'],
         'RoleGrantProposal' => [['RoleGrantProposal'], 'plain'],
     ];
 
-    /** schema name => [entity, Views::STATUSES, table, CHECK name] */
-    private const ORDERS = [
-        'SalesOrder' => [SalesOrder::class, SalesOrderViews::STATUSES, 'sales_order', 'sales_order_status_values'],
-        'PurchaseOrder' => [PurchaseOrder::class, PurchaseOrderViews::STATUSES, 'purchase_order', 'purchase_order_status_values'],
+    /**
+     * schema name => [entity, Views::STATUSES, table, CHECK name, a status the CHECK must admit, how many it admits at
+     * least] — the last two are the controls that the CHECK was really read.
+     */
+    private const DOCUMENTS = [
+        'SalesOrder' => [SalesOrder::class, SalesOrderViews::STATUSES, 'sales_order', 'sales_order_status_values', 'cancelled', 5],
+        'PurchaseOrder' => [PurchaseOrder::class, PurchaseOrderViews::STATUSES, 'purchase_order', 'purchase_order_status_values', 'cancelled', 5],
+        'Invoice' => [Invoice::class, InvoiceViews::STATUSES, 'invoice', 'invoice_status_values', 'void', 4],
     ];
 
     /** Any instant: `sales_order` carries no CHECK tying `ordered_at` to status, so every status accepts one. */
@@ -64,11 +73,11 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
      * the constant the attribute is generated from (which is asserted only secondarily).
      */
     #[Test]
-    public function theServedOrderStatusIsTheEntitysVocabularyAndTheCheck(): void
+    public function theServedStatusIsTheEntitysVocabularyAndTheCheck(): void
     {
         $schemas = $this->spec()['components']['schemas'];
 
-        foreach (self::ORDERS as $name => [$entity, $statuses, $table, $constraint]) {
+        foreach (self::DOCUMENTS as $name => [$entity, $statuses, $table, $constraint]) {
             self::assertArrayHasKey($name, $schemas, $name.' is not served.');
             $status = $schemas[$name]['properties']['status'] ?? null;
             self::assertIsArray($status, $name.'.status is not served.');
@@ -79,7 +88,7 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
             self::assertArrayNotHasKey('default', $status, $name.'.status serves a default; a response status has none.');
 
             $enum = $status['enum'] ?? null;
-            self::assertIsArray($enum, $name.'.status serves no enum (BK-51): the ApiProperty attribute is missing.');
+            self::assertIsArray($enum, $name.'.status serves no enum (BK-51, BK-55): the ApiProperty attribute is missing.');
             self::assertSame(StatusMachines::statusesOf($entity), $enum,
                 $name.'.status does not serve '.$entity.'\'s STATUS_* constants, in declaration order.');
 
@@ -99,11 +108,11 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
     #[Test]
     public function eachStatusListIsItsEntitysConstantsAndTheLiveCheck(): void
     {
-        foreach (self::ORDERS as $name => [$entity, $statuses, $table, $constraint]) {
+        foreach (self::DOCUMENTS as $name => [$entity, $statuses, $table, $constraint, $known, $atLeast]) {
             $live = $this->checkValues($table, $constraint);
             self::assertNotSame([], $live, 'Control: '.$constraint.' read back no values, so the comparison below would be vacuous.');
-            self::assertContains('cancelled', $live, 'Control: '.$constraint.' does not admit cancelled; the read is not the real CHECK.');
-            self::assertGreaterThanOrEqual(5, \count($live), 'Control: '.$constraint.' read back fewer than five statuses.');
+            self::assertContains($known, $live, 'Control: '.$constraint.' does not admit '.$known.'; the read is not the real CHECK.');
+            self::assertGreaterThanOrEqual($atLeast, \count($live), 'Control: '.$constraint.' read back fewer than '.$atLeast.' statuses.');
 
             self::assertSame(StatusMachines::statusesOf($entity), $statuses,
                 $name.'Views::STATUSES is not '.$entity.'\'s STATUS_* constants, in declaration order.');
@@ -117,7 +126,7 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
         }
     }
 
-    /** T-3. Each module's `SEGMENTS` partitions its `STATUSES`: every status in exactly one segment, no other value. */
+    /** T-3. Each order's `SEGMENTS` partitions its `STATUSES`: every status in exactly one segment, no other value. */
     #[Test]
     public function theSegmentsPartitionTheStatuses(): void
     {
@@ -138,6 +147,35 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
             $expected = $statuses;
             sort($expected);
             self::assertSame($expected, $union, $views.'::SEGMENTS is not a partition of '.$views.'::STATUSES, as a set.');
+        }
+    }
+
+    /**
+     * T-3b. The invoice segments partition `InvoiceViews::STATUSES` too, one level down: a status is either in one segment
+     * with no credit condition, or in exactly two, one for each side of "credited in full" (TB-4). So no served status is
+     * missing from the list filter, and none is held twice on the same side.
+     */
+    #[Test]
+    public function theInvoiceSegmentsPartitionTheStatuses(): void
+    {
+        $conditions = [];
+        foreach (InvoiceViews::SEGMENTS as $segment) {
+            foreach ($segment['statuses'] as $status) {
+                $conditions[$status][] = $segment['credit'];
+            }
+        }
+
+        $held = array_keys($conditions);
+        sort($held);
+        $statuses = InvoiceViews::STATUSES;
+        sort($statuses);
+        self::assertSame($statuses, $held, 'InvoiceViews::SEGMENTS does not hold exactly InvoiceViews::STATUSES, as a set.');
+
+        foreach ($conditions as $status => $credits) {
+            sort($credits);
+            self::assertContains($credits, [[null], [InvoiceViews::CREDIT_IN_FULL, InvoiceViews::CREDIT_NOT_IN_FULL]],
+                'InvoiceViews::SEGMENTS holds '.$status.' neither once without a credit condition nor once on each side of it: '
+                .json_encode($credits, \JSON_THROW_ON_ERROR));
         }
     }
 
@@ -199,6 +237,53 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
         $constant = SalesOrderViews::PICK_LIST_STATUSES;
         sort($constant);
         self::assertSame($readable, $constant, 'SalesOrderViews::PICK_LIST_STATUSES is not the set of statuses GetPickList answers 200 for.');
+    }
+
+    /**
+     * T-4b. `Invoice.status` serves exactly the statuses `GetInvoice` answers with (BK-55). Every stored status the live
+     * CHECK admits, not yet due, reads as itself; an `issued` invoice past its due date reads `overdue`; and one credited
+     * in full reads `issued` again. The union of those answers is the served enum, so `overdue` is in it because callers
+     * receive it, not because the CHECK lists it.
+     *
+     * Rows are seeded as the owner: nothing in `src/` stores `overdue` (G-18), and the read must still be total over it.
+     */
+    #[Test]
+    public function theInvoiceServesExactlyTheStatusesItsReadReturns(): void
+    {
+        // Read the spec first: the requests below go through the kernel's client.
+        $enum = $this->spec()['components']['schemas']['Invoice']['properties']['status']['enum'] ?? null;
+        $domain = $this->checkValues('invoice', 'invoice_status_values');
+        self::assertGreaterThanOrEqual(4, \count($domain), 'Control: the status domain read off the server is too small to be the real one.');
+
+        $order = $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'), status: SalesOrder::STATUS_CONFIRMED, orderedAt: self::ORDERED_AT);
+        $issuedOn = new \DateTimeImmutable('-10 days')->format('Y-m-d');
+        $dueLater = new \DateTimeImmutable('+30 days')->format('Y-m-d');
+        $dueBefore = new \DateTimeImmutable('-5 days')->format('Y-m-d');
+
+        $expected = [];
+        foreach ($domain as $status) {
+            $expected[$this->seedInvoiceRow($this->seedBareFulfilment($order), self::freshNumber('INV'), $status, '10.0000', $issuedOn, $dueLater)] = $status;
+        }
+        $expected[$this->seedInvoiceRow($this->seedBareFulfilment($order), self::freshNumber('INV'), Invoice::STATUS_ISSUED, '10.0000', $issuedOn, $dueBefore)] = Invoice::STATUS_OVERDUE;
+        $credited = $this->seedInvoiceRow($this->seedBareFulfilment($order), self::freshNumber('INV'), Invoice::STATUS_ISSUED, '10.0000', $issuedOn, $dueBefore);
+        $this->seedCreditNote($credited, '10.0000');
+        $expected[$credited] = Invoice::STATUS_ISSUED;
+
+        $this->actAs(self::TENANT_A, ['invoice.view']);
+
+        $served = [];
+        foreach ($expected as $id => $status) {
+            $this->send('GET', '/invoices/'.$id);
+            self::assertSame(200, $this->httpStatus(), $this->responseContent());
+            $served[$id] = $this->json()['status'] ?? null;
+        }
+        self::assertSame($expected, $served, 'GetInvoice did not answer with the status each seeded invoice must read.');
+
+        self::assertIsArray($enum, 'Invoice.status serves no enum (BK-55): the ApiProperty attribute is missing.');
+        $answers = array_values(array_unique($served));
+        sort($answers);
+        sort($enum);
+        self::assertSame($answers, $enum, 'Invoice.status\'s served enum is not the set of statuses GetInvoice answers with.');
     }
 
     /**

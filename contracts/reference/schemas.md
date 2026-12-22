@@ -403,7 +403,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `paid_by` | object | yes | yes |  |  |
 | `paid_by.display_name` | string | yes | no |  |  |
 | `paid_by.id` | string (`uuid`) | yes | no |  |  |
-| `status` | string | yes | no |  |  |
+| `status` | string: `issued`, `paid`, `overdue`, `void` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
 
 ## Invoice.PayInvoiceInput
