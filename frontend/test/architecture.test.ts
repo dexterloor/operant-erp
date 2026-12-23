@@ -7537,10 +7537,10 @@ describe('architecture — credit family F-3c: the family, the credit-note money
 // Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
 const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
 const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
-function creditNoteReaderImports(file: string, source: string): string[] {
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+function creditNoteReaderImports(sf: SourceFile): string[] {
+  const { file } = sf;
   const out: string[] = [];
-  for (const st of sf.statements) {
+  for (const st of parse(sf).statements) {
     if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
     const spec = st.moduleSpecifier.text;
     const resolved = spec.startsWith('@/') ? `src/${spec.slice(2)}` : spec.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), spec)) : spec;
@@ -7553,7 +7553,7 @@ function creditNoteReaderImports(file: string, source: string): string[] {
   return out;
 }
 const creditNoteReaderOffenders = (files: readonly SourceFile[]): string[] =>
-  files.filter((f) => !CREDIT_NOTE_READER_HOMES(f.file)).flatMap((f) => creditNoteReaderImports(f.file, f.source).map((name) => `${f.file}: ${name}`));
+  files.filter((f) => !CREDIT_NOTE_READER_HOMES(f.file)).flatMap((f) => creditNoteReaderImports(f).map((name) => `${f.file}: ${name}`));
 
 describe('architecture — credit family F-3d: R17-2 importer pin (the full-row credit-note readers stay on the two money surfaces)', () => {
   it('the readers are the pinned list, and no file outside their homes imports one', () => {
@@ -7563,7 +7563,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
     expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
     // The homes really import them (no vacuous pass).
-    expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f.file, f.source).length > 0).length).toBeGreaterThanOrEqual(3);
+    expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f).length > 0).length).toBeGreaterThanOrEqual(3);
   });
   it('planted: loadCreditNotes imported into a sales-orders or customers file, or into wired.ts, is named (plant → red)', () => {
     const plants: SourceFile[] = [

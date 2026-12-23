@@ -1,9 +1,8 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
 import { BUILT_PAGE_HREFS, DECLARED_ROUTES, startDestination } from '@/lib/routes';
 import { safeReturnPath } from '@/lib/session';
+import { readSourceTree } from '../sourceTree';
 
 // Sales S-1a T18 and T10's source half (sales-plan.md §1c-5); T10's pin moved by S-1b and by S-2. S-2 removed T22 (the L-4
 // interim): /sales-orders is built, so it declares the segment and a sign-in return to the fulfil page is kept.
@@ -164,20 +163,14 @@ describe('S-2 — the L-4 interim is over: a sign-in return to the fulfil page o
 });
 
 describe('T10 — the shipping write is named only where S-1b put it (pin moved at S-1b)', () => {
-  const SRC = path.resolve(__dirname, '../../src');
-  const files = (dir: string): string[] =>
-    readdirSync(dir).flatMap((name) => {
-      const p = path.join(dir, name);
-      if (statSync(p).isDirectory()) return p === path.join(SRC, 'generated') ? [] : files(p);
-      return [p];
-    });
+  // Read once while this file loads (FE-R41).
+  const all = readSourceTree().filter((f) => !f.file.startsWith('generated/'));
   it('T10 the files under src/ outside src/generated/ naming CreateFulfilment are exactly the S-1b set', () => {
-    const all = files(SRC);
-    expect(all.some((f) => f.includes(`${path.sep}sales-orders${path.sep}`))).toBe(true);
+    expect(all.some((f) => f.file.includes('/sales-orders/'))).toBe(true);
     // S-1a pinned this set empty. S-1b: the Ship action, its types and refusals, the form, the Ship page and the server
     // gate that decides whether the form exists. S-2: the order page's server gate that decides Ship or Pick list (keys
     // 42 / 42b), and the copy file whose docblock for those keys names the write. A new entry is a deliberate edit.
-    expect(all.filter((f) => readFileSync(f, 'utf8').includes('CreateFulfilment')).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()).toEqual([
+    expect(all.filter((f) => f.source.includes('CreateFulfilment')).map((f) => f.file).sort()).toEqual([
       'app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
       'app/(app)/sales-orders/[id]/fulfil/ShipPage.tsx',
       'app/(app)/sales-orders/[id]/fulfil/page.tsx',

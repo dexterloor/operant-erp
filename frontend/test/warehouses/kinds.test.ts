@@ -87,6 +87,8 @@ function walk(dir: string): SourceFile[] {
     return /\.(ts|tsx|mjs|js)$/.test(n) ? [{ file: rel, source: readFileSync(path.join(FRONTEND, rel), 'utf8') }] : [];
   });
 }
+/** Read once while this file loads, outside the time limit of any one test (FE-R41). */
+const SCANNED_FILES: readonly SourceFile[] = SCANNED.flatMap((d) => walk(d));
 
 const literal = new RegExp(`(['"\`])(${SERVED_KINDS.join('|')})\\1`);
 /** RED L-4: a kind named through the label map (`KIND_LABELS.quarantine`, `KIND_LABELS['bin']`) decides from a kind with no quoted literal. A dynamic `KIND_LABELS[l.kind]` stays allowed. */
@@ -97,7 +99,7 @@ const kindLiteralViolations = (files: readonly SourceFile[]) =>
 
 describe('A-21 — the kind-literal scan (holds from step 4.4)', () => {
   it('the real tree holds no kind literal in the scanned dirs, and the scan reads files', () => {
-    const files = SCANNED.flatMap((d) => walk(d));
+    const files = SCANNED_FILES;
     expect(files.length).toBeGreaterThan(100);
     expect(files.some((f) => f.file === 'src/app/(app)/warehouses/[id]/LocationsSection.tsx')).toBe(true);
     expect(files.some((f) => f.file === 'src/components/warehouses/LocationForm.tsx')).toBe(true);

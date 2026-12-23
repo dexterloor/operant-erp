@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +8,7 @@ import { INVOICE_PAGE, RECORD_PAYMENT, REVERSE_PAYMENT, SALES_FORBIDDEN } from '
 import type { Invoice } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
 import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
+import { readSourceTree } from '../sourceTree';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // Invoices F-2c, Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1
@@ -442,8 +441,8 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
 // under another name is not seen (the server-side test 6 pins the page's exact prop list, which is the stronger half).
 // The roles home exports the marker as `OWNER_MARKER`, so the alias is scanned too (commit RED L-1): no invoice file names it
 // or imports from api/roles.
-const SRC = join(__dirname, '../../src');
-const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
+/** Every file under src/, read once while this file loads (FE-R41). */
+const ALL_SOURCES = readSourceTree();
 const VIEWER_ID = /\bviewerId\b|\bviewer\.id\b|\bpaid_by\??\.id\b|\bVIEWER_ID\b/;
 const viewerIdFiles = (files: { file: string; source: string }[]) => files.filter((f) => VIEWER_ID.test(f.source)).map((f) => f.file);
 const OWNER_MARKER = 'tenant_settings' + '.edit';
@@ -457,7 +456,11 @@ const aliasFiles = (files: { file: string; source: string }[]) => files.filter((
 const markerFiles = (files: { file: string; source: string }[]) =>
   files.filter((f) => !f.file.startsWith('generated/') && !MARKER_HOMES.includes(f.file) && f.source.includes(OWNER_MARKER)).map((f) => f.file);
 const invoiceSurface = () =>
-  [...walk(join(SRC, 'app/(app)/invoices')), join(SRC, 'lib/sales/invoices.ts'), join(SRC, 'components/sales/RecordPaymentDialog.tsx'), join(SRC, 'components/sales/ReversePaymentDialog.tsx'), join(SRC, 'components/sales/VoidInvoiceDialog.tsx')].map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
+  ALL_SOURCES.filter(
+    (f) =>
+      f.file.startsWith('app/(app)/invoices/') ||
+      ['lib/sales/invoices.ts', 'components/sales/RecordPaymentDialog.tsx', 'components/sales/ReversePaymentDialog.tsx', 'components/sales/VoidInvoiceDialog.tsx'].includes(f.file),
+  );
 
 describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
   // Plant: a `viewerId` prop on the invoice page → red.
@@ -469,10 +472,9 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     expect(files.length).toBe(12);
     expect(viewerIdFiles(files)).toEqual([]);
     expect(aliasFiles(files)).toEqual([]);
-    const all = walk(SRC).map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
-    expect(markerFiles(all)).toEqual([]);
+    expect(markerFiles([...ALL_SOURCES])).toEqual([]);
     // Not vacuous, and the homes exact: every listed home still names the marker (a stale entry is red).
-    for (const home of MARKER_HOMES) expect(all.some((f) => f.file === home && f.source.includes(OWNER_MARKER)), home).toBe(true);
+    for (const home of MARKER_HOMES) expect(ALL_SOURCES.some((f) => f.file === home && f.source.includes(OWNER_MARKER)), home).toBe(true);
   });
   it('planted controls: a viewerId prop, a paid_by.id comparison, the marker and an OWNER_MARKER import in a page are each caught', () => {
     const page = invoiceSurface().find((f) => f.file === 'app/(app)/invoices/[id]/InvoicePage.tsx')!;

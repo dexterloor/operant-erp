@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
@@ -6,6 +6,10 @@ import { BUILT_PAGE_HREFS } from '@/lib/routes';
 import { BUILT_TARGET_PAGES } from '@/lib/sales/arrival';
 import { RECORD_RETURN_GATES } from '@/lib/sales/returns';
 import { CANCEL_GATES, CONFIRM_GATES, CREATE_ORDER_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
+import { readSourceTree } from '../sourceTree';
+
+/** The text of every .ts and .tsx file under src/app, read once while this file loads (FE-R41). */
+const APP_SOURCES: readonly string[] = readSourceTree('app').filter((f) => /\.(ts|tsx)$/.test(f.file)).map((f) => f.source);
 
 // Sales S-1a: the fulfil page and the queue's row links gate on FULFIL_GATES through `viewerMay` (and ST-4b names the
 // failed gate through `gateCode`). Both read the client projection, so every gate operation must be wired there, or the
@@ -462,20 +466,8 @@ const CLIENT_OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '.
 const literalViewerMayOps = (sources: readonly string[]) => [...new Set(sources.flatMap((s) => [...s.matchAll(/\bviewerMay\(\s*'([A-Za-z]+)'/g)].map((m) => m[1]!)))].sort();
 const unwiredOf = (sources: readonly string[]) => literalViewerMayOps(sources).filter((op) => !CLIENT_OPS.includes(op));
 describe('Invoices F-2a test 2 — every operation a page names through viewerMay is wired', () => {
-  const appSources = (): string[] => {
-    const out: string[] = [];
-    const walkDir = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walkDir(p);
-        else if (/\.(ts|tsx)$/.test(name)) out.push(readFileSync(p, 'utf8'));
-      }
-    };
-    walkDir(join(__dirname, '../../src/app'));
-    return out;
-  };
   it('no literal viewerMay operation under src/app is missing from client-ops; the invoice gates are wired', () => {
-    const sources = appSources();
+    const sources = APP_SOURCES;
     // Positive control: the scan sees the invoice pages' own literal calls.
     expect(literalViewerMayOps(sources)).toEqual(expect.arrayContaining(['GetCustomer', 'GetItem', 'ListFulfilments']));
     expect(unwiredOf(sources)).toEqual([]);
@@ -489,7 +481,7 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
   // client page uses it yet). Credit family F-3d moved it once more: IssueCreditNote is wired from F-3d, so the unwired
   // operation planted is IssueAdjustmentCreditNote (out of F-3, F3-R1).
   it('plant: a page naming IssueAdjustmentCreditNote (unwired) through viewerMay is red', () => {
-    expect(unwiredOf([...appSources(), "export const canCredit = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
+    expect(unwiredOf([...APP_SOURCES, "export const canCredit = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
     expect(isWired('IssueAdjustmentCreditNote')).toBe(false);
   });
 });
@@ -537,18 +529,6 @@ describe('Invoices F-2d — VoidInvoice is wired and gated on invoice.void alone
 // name ListSalesReturns and GetSalesReturn (through literals and RETURN_GATES), each wired in client-ops in this commit.
 // IssueCreditNote stays unwired until F-3d, so no F-3a page may name it.
 describe('Credit family F-3a test 2 — the return operations are wired', () => {
-  const sources = (): string[] => {
-    const out: string[] = [];
-    const walkDir = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walkDir(p);
-        else if (/\.(ts|tsx)$/.test(name)) out.push(readFileSync(p, 'utf8'));
-      }
-    };
-    walkDir(join(__dirname, '../../src/app'));
-    return out;
-  };
   const OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
   const unwired = (src: readonly string[]) => [...new Set(src.flatMap((s) => [...s.matchAll(/\bviewerMay\(\s*'([A-Za-z]+)'/g)].map((m) => m[1]!)))].filter((op) => !OPS.includes(op));
   it('ListSalesReturns and GetSalesReturn are wired and gated on sales_return.view; no literal viewerMay under src/app is unwired', () => {
@@ -556,12 +536,12 @@ describe('Credit family F-3a test 2 — the return operations are wired', () => 
       expect(OPS, operation).toContain(operation);
       expect(gateCode(operation), operation).toBe('sales_return.view');
     }
-    expect(sources().some((s) => /viewerMay\('ListSalesReturns'/.test(s))).toBe(true);
-    expect(unwired(sources())).toEqual([]);
+    expect(APP_SOURCES.some((s) => /viewerMay\('ListSalesReturns'/.test(s))).toBe(true);
+    expect(unwired(APP_SOURCES)).toEqual([]);
   });
   it('plant: a page naming an unwired operation through viewerMay is red (IssueCreditNote is wired from F-3d)', () => {
     expect(OPS).toContain('IssueCreditNote');
-    expect(unwired([...sources(), "export const canX = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
+    expect(unwired([...APP_SOURCES, "export const canX = viewerMay('IssueAdjustmentCreditNote', codes);"])).toEqual(['IssueAdjustmentCreditNote']);
   });
 });
 

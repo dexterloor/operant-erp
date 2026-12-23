@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { mayHold, parsed as parse, readSourceTree, SRC } from '../sourceTree';
 
 // Sales S-1b, SEC s1b-sec.md F-1 (a), (b), (d), (e), F-2 (b) (with sales-s1b-dev10-sec.md C-1…C-4), F-3 (d) and C-1a as source checks over the Ship files (the behaviour is pinned by
 // test/sales/fulfil-wired.test.ts and fulfil-ship.test.tsx, which record every request). The Ship files read the pick list
@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 // `lib/sales/orders`; wired.ts re-exports nothing), no order action named in another Ship file, no server action, and no
 // server re-render (`router.refresh()`), which would re-run the server read and drop the in-page state M-1/M-2 need.
 
-const SRC = path.resolve(__dirname, '../../src');
 const SHIP_FILES = [
   'lib/sales/wired.ts',
   'components/sales/FulfilForm.tsx',
@@ -24,7 +23,13 @@ const SHIP_FILES = [
 const ALLOWED = new Set(['CreateFulfilment', 'GetPickList']);
 /** An operation id shape: a verb then a resource, as §12.3 spells them. */
 const OPERATION_ID = /\b(?:Get|List|Create|Update|Delete|Restore|Cancel|Confirm|Approve|Issue|Pay|Reverse|Void|Assign|Revoke)[A-Z][A-Za-z]+\b/g;
-const read = (file: string) => readFileSync(path.join(SRC, file), 'utf8');
+/** Every file under src/, read once while this file loads (FE-R41); a file that isn't there is an error, never empty. */
+const SOURCES: ReadonlyMap<string, string> = new Map(readSourceTree().map((f) => [f.file, f.source]));
+const read = (file: string): string => {
+  const source = SOURCES.get(file);
+  if (source === undefined) throw new Error(`no such file under src/: ${file}`);
+  return source;
+};
 
 /**
  * Sales S-3 (D-13): `salesOrderCreate` lives in lib/sales/wired.ts beside the Ship action (sales-plan §1.3; R8-4's
@@ -193,8 +198,8 @@ describe('S-1b SEC F-1 — the Ship files name the write and the pick list re-re
     expect(read('lib/sales/wired.ts')).toMatch(/loadPickList\(readOf\(caller\)/);
   });
 
-  // Invoices F-2c: every plant re-parses wired.ts once per cut, and the two payment cuts took this test past the 5 s default on a
-  // loaded machine (measured 2.9 s → 4.4 s idle). The bound is raised; no assertion changed.
+  // Invoices F-2c raised this test's bound when every plant re-parsed wired.ts once per cut. Each text is now parsed once (FE-R41);
+  // the bound stays, because every plant is still a new text of the whole file.
   it('F-1 planted controls: a GetSalesOrder or a browser GetItem in the action is caught', () => {
     const wired = read('lib/sales/wired.ts');
     expect(foreignOperations(outsideCreate(`${wired}\nconst x = () => read('GetSalesOrder', {});`))).toEqual(['GetSalesOrder']);
@@ -578,15 +583,8 @@ function cutPinDefects(cuts: readonly string[], pins: Readonly<Record<string, re
 }
 
 /** Every .ts/.tsx file under src/, outside src/generated/, as a path relative to src/ with forward slashes. */
-function sourceFiles(dir = SRC): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const p = path.join(dir, name);
-    if (statSync(p).isDirectory()) return p === path.join(SRC, 'generated') ? [] : sourceFiles(p);
-    return /\.tsx?$/.test(name) ? [path.relative(SRC, p).split(path.sep).join('/')] : [];
-  });
-}
+const sourceFiles = (): string[] => [...SOURCES.keys()].filter((f) => /\.tsx?$/.test(f) && !f.startsWith('generated/'));
 
-const parse = (file: string, source: string) => ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 const nameText = (n: ts.PropertyName) => (ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : n.getText());
 
 /** Where a literal sits, in words the exemption table uses (dev10 SEC C-1). */
@@ -610,6 +608,7 @@ function placeOf(node: ts.Node): string {
 
 /** Every string literal (a code, never a comment) `fulfilment.create` in the source, with its line and place. */
 function shipCodeOccurrences(file: string, source: string): { line: number; place: string }[] {
+  if (!mayHold(source, 'fulfilment.create')) return [];
   const tree = parse(file, source);
   const out: { line: number; place: string }[] = [];
   const visit = (node: ts.Node) => {
@@ -683,6 +682,12 @@ describe('S-1b SEC F-2 (b) — the Ship gate is never typed by hand (commit RED 
     const handTyped = page.replace("viewerMay('CreateFulfilment', codes)", "codes.includes('fulfilment.create')");
     expect(handTyped).not.toBe(page);
     expect(handTypedHolders(sourceFiles(), (f) => (f === FULFIL_PAGE ? handTyped : read(f)))).toEqual([FULFIL_PAGE]);
+  });
+
+  it('planted control: the code spelled with an escape is caught too, so a file is skipped only when it can’t hold it (FE-R41)', () => {
+    const escaped = "export const ok = (codes: string[]) => codes.includes('fulfilment\\u002ecreate');";
+    expect(escaped).not.toContain('fulfilment.create');
+    expect(handTypedHolders(['lib/x.ts'], () => escaped)).toEqual(['lib/x.ts']);
   });
 });
 
