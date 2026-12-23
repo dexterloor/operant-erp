@@ -32,7 +32,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * `supplier_id`, implied by the path), then `id`; **no `archived_at`** (`supplier_product` is class `hard`); plus the
  * additions row's **`currency_code`**, copied from the supplier when the entry is added (owner Q-S4 (a)), plus the additions
  * row's **`unit_of_measure_code`**: the item's unit, the unit `minimum_order_quantity` is in, never a supplier's pack unit
- * (BK-31); not a member of the `inventory_item` reference, which stays `{id, sku, name}` (API-23b, owner Q-A). Decimals are
+ * (BK-31); not a member of the `inventory_item` reference, which stays `{id, sku, name}` (API-23b, owner Q-A); plus
+ * **`item_archived`**, whether the entry's item is archived (BK-38), beside that reference and never in it. Decimals are
  * strings (S-12): `unit_cost` at scale 4, `minimum_order_quantity` at scale 6 (the column is `min_order_quantity`).
  *
  * **This is a cost read** (PC-12): `unit_cost` is classified `cost` (`MarginSources::columns()`), so from this commit
@@ -148,6 +149,10 @@ final class SupplierProductResource
         public string $unitOfMeasureCode,
         #[SerializedName('currency_code')]
         public string $currencyCode,
+        /** Never null; the description sits in the schema, or it is not published (BK-67). */
+        #[SerializedName('item_archived')]
+        #[ApiProperty(schema: ['type' => 'boolean', 'description' => 'True when the entry\'s item is archived. A purchase order line for it is refused until the item is restored.'])]
+        public bool $itemArchived,
     ) {
     }
 
@@ -162,6 +167,7 @@ final class SupplierProductResource
             $view->minimumOrderQuantity,
             $view->unitOfMeasureCode,
             $view->currencyCode,
+            $view->itemArchived,
         );
     }
 }

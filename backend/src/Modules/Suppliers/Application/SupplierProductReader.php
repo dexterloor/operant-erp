@@ -35,12 +35,17 @@ use Symfony\Component\Uid\Uuid;
  * owed sweep of undeclared cross-module SQL reads covers this join). While an entry exists the unit cannot change
  * (`supplier_product` is a leg of `ItemWriter::UNIT_IN_USE_LEGS`, BK-24), so it is the unit the minimum order was entered in;
  * only owner SQL bypasses that. Served under `PC-9`'s seventh exception (`SECURITY_MODEL.md`).
+ *
+ * And it says whether the entry's item is archived (`item_archived`, BK-38): one boolean from the same join, never the date,
+ * so a screen can leave out an entry a purchase order would refuse. Archived items' entries stay in the list. It is true at the
+ * moment of the read; the refusal on the write stays the control. Served under `PC-9`'s fourteenth exception.
  */
 final readonly class SupplierProductReader
 {
     private const SELECT = <<<'SQL'
         SELECT sp.id, sp.inventory_item_id, i.sku AS item_sku, i.name AS item_name, sp.supplier_sku, sp.unit_cost,
-               sp.lead_time_days, sp.min_order_quantity, i.unit_of_measure_code AS item_unit_of_measure_code, sp.currency_code
+               sp.lead_time_days, sp.min_order_quantity, i.unit_of_measure_code AS item_unit_of_measure_code, sp.currency_code,
+               i.deleted_at IS NOT NULL AS item_archived
           FROM supplier_product sp
           JOIN inventory_item i ON i.tenant_id = sp.tenant_id AND i.id = sp.inventory_item_id
         SQL;
@@ -125,6 +130,7 @@ final readonly class SupplierProductReader
             minimumOrderQuantity: (string) $row['min_order_quantity'],
             unitOfMeasureCode: (string) $row['item_unit_of_measure_code'],
             currencyCode: (string) $row['currency_code'],
+            itemArchived: (bool) $row['item_archived'],
         );
     }
 }

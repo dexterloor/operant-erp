@@ -53,7 +53,7 @@ final class SupplierProductWriteTest extends PurchaseOrderTestCase
         self::assertTrue(Uuid::isValid($body['id']));
         self::assertSame(['id' => $body['id'], 'inventory_item' => ['id' => $item, 'sku' => 'SKU-BOLT', 'name' => 'SKU-BOLT'],
             'supplier_sku' => 'ACME-BOLT', 'unit_cost' => '12.5000', 'lead_time_days' => 9, 'minimum_order_quantity' => '1.000000',
-            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR'], $body, 'The MOQ omitted takes the column default 1; the currency is copied from the supplier.');
+            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR', 'item_archived' => false], $body, 'The MOQ omitted takes the column default 1; the currency is copied from the supplier.');
         self::assertSame('/api/v1/suppliers/'.$supplier.'/products/'.$body['id'], $this->client()->getResponse()->headers->get('Location'));
 
         $this->send('GET', '/suppliers/'.$supplier.'/products');
@@ -88,6 +88,22 @@ final class SupplierProductWriteTest extends PurchaseOrderTestCase
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame(['12.000000', 'BOX'], [$this->json()['minimum_order_quantity'], $this->json()['unit_of_measure_code'] ?? null],
             "The 200 does not carry the item's unit.");
+    }
+
+    /** **BK-38:** terms can still be corrected on an entry whose item is archived, and the 200 says the item is. */
+    #[Test]
+    public function correctingAnArchivedItemsEntrySaysTheItemIsArchived(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Archived Item Terms');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-ARCHIVED-TERMS');
+        $entry = $this->seedSupplierProduct(self::TENANT_A, $supplier, $item);
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE inventory_item SET deleted_at = now() WHERE id = ?::uuid', [$item]);
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::BUYER));
+
+        $this->update($supplier, $entry, ['lead_time_days' => 21]);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([21, true], [$this->json()['lead_time_days'], $this->json()['item_archived']]);
     }
 
     /** Every field is checked by shape before anything is read; nothing is written. */
@@ -249,7 +265,7 @@ final class SupplierProductWriteTest extends PurchaseOrderTestCase
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame(['id' => $entry, 'inventory_item' => ['id' => $item, 'sku' => 'SKU-REP', 'name' => 'SKU-REP'],
             'supplier_sku' => 'SP-'.substr(md5($item), 0, 8), 'unit_cost' => '7.2500', 'lead_time_days' => 12, 'minimum_order_quantity' => '1.000000',
-            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR'], $this->json());
+            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR', 'item_archived' => false], $this->json());
 
         $this->update($supplier, $entry, ['supplier_sku' => 'NEW-SKU', 'minimum_order_quantity' => '24']);
         self::assertSame(['NEW-SKU', '24.000000', '7.2500', 12], [$this->json()['supplier_sku'], $this->json()['minimum_order_quantity'],

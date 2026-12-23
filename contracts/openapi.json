@@ -5165,6 +5165,10 @@
                     "inventory_item": {
                         "$ref": "#/components/schemas/SupplierItemReference"
                     },
+                    "item_archived": {
+                        "description": "True when the entry's item is archived. A purchase order line for it is refused until the item is restored.",
+                        "type": "boolean"
+                    },
                     "lead_time_days": {
                         "type": "integer"
                     },
@@ -5196,7 +5200,8 @@
                     "lead_time_days",
                     "minimum_order_quantity",
                     "unit_of_measure_code",
-                    "currency_code"
+                    "currency_code",
+                    "item_archived"
                 ],
                 "type": "object"
             },

@@ -45,11 +45,11 @@ final class SupplierProductListTest extends PurchaseOrderTestCase
         self::assertSame([...$tied, $entries[$bolt]], array_column($body['items'], 'id'), 'Not ordered supplier_sku, id.');
         self::assertSame(['id' => $entries[$bolt], 'inventory_item' => ['id' => $bolt, 'sku' => 'SKU-BOLT', 'name' => 'SKU-BOLT'],
             'supplier_sku' => 'ZZ-SKU', 'unit_cost' => '1.0000', 'lead_time_days' => 7, 'minimum_order_quantity' => '1.000000',
-            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR'], $body['items'][2]);
+            'unit_of_measure_code' => 'EA', 'currency_code' => 'EUR', 'item_archived' => false], $body['items'][2]);
         self::assertSame([null, null, true], [$body['next_cursor'], $body['previous_cursor'], $body['tenant_has_rows']]);
     }
 
-    /** §5.2a: an archived supplier's catalogue is read; PC-15 condition 3: an archived item stays named. */
+    /** §5.2a: an archived supplier's catalogue is read; PC-15 condition 3: an archived item stays named, and is marked (BK-38). */
     #[Test]
     public function anArchivedSupplierAndAnArchivedItemAreStillRead(): void
     {
@@ -62,8 +62,43 @@ final class SupplierProductListTest extends PurchaseOrderTestCase
         $this->send('GET', '/suppliers/'.$supplier.'/products');
 
         self::assertSame(200, $this->httpStatus());
-        self::assertSame([$entry], array_column($this->json()['items'], 'id'));
+        self::assertSame([$entry], array_column($this->json()['items'], 'id'), 'The archived item\'s entry left the list.');
         self::assertSame(['id' => $item, 'sku' => 'SKU-GONE', 'name' => 'SKU-GONE'], $this->json()['items'][0]['inventory_item']);
+        self::assertTrue($this->json()['items'][0]['item_archived'], 'The archived item\'s entry is not marked.');
+    }
+
+    /**
+     * **BK-38: only the archived item's entry is marked, and restoring the item clears the mark.** The supplier is live, so a
+     * mark read from the supplier instead of the item is visible; the entry stays listed throughout.
+     */
+    #[Test]
+    public function onlyTheArchivedItemsEntryIsMarkedAndARestoreClearsIt(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Half Archived Catalogue');
+        $kept = $this->seedItem(self::TENANT_A, 'SKU-KEPT');
+        $retired = $this->seedItem(self::TENANT_A, 'SKU-RETIRED');
+        $keptEntry = $this->seedSupplierProduct(self::TENANT_A, $supplier, $kept);
+        $retiredEntry = $this->seedSupplierProduct(self::TENANT_A, $supplier, $retired);
+        $this->actAs(self::TENANT_A);
+
+        $this->send('DELETE', '/items/'.$retired);
+        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->assertMarks([$keptEntry => false, $retiredEntry => true], $supplier, 'after the item was archived');
+
+        $this->send('POST', '/items/'.$retired.'/restoration');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->assertMarks([$keptEntry => false, $retiredEntry => false], $supplier, 'after the item was restored');
+    }
+
+    /** @param array<string, bool> $expected entry id => `item_archived` */
+    private function assertMarks(array $expected, string $supplier, string $when): void
+    {
+        $this->send('GET', '/suppliers/'.$supplier.'/products');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $served = array_column($this->json()['items'], 'item_archived', 'id');
+        ksort($served);
+        ksort($expected);
+        self::assertSame($expected, $served, 'item_archived '.$when.'.');
     }
 
     /**

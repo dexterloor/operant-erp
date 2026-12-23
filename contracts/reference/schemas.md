@@ -1295,6 +1295,7 @@ One field defect.
 | `currency_code` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `inventory_item` | [SupplierItemReference](schemas.md#supplieritemreference) | yes | no |  |  |
+| `item_archived` | boolean | yes | no |  | True when the entry's item is archived. A purchase order line for it is refused until the item is restored. |
 | `lead_time_days` | integer | yes | no |  |  |
 | `minimum_order_quantity` | string | yes | no |  |  |
 | `supplier_sku` | string | yes | no |  |  |
