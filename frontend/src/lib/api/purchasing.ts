@@ -38,7 +38,7 @@ export interface PurchaseOrder {
   expected_at: string | null;
   created_by: ActorReference | null;
   archived_at: string | null;
-  /** Changes whenever the order or one of its lines changes; compare it only for equality. No page reads it yet, so `isPurchaseOrder` doesn't check it. */
+  /** Rises whenever the order or one of its lines changes, by one or more. An approval sends the version that was read (`expectedVersion`). `isPurchaseOrder` doesn't check it: an older API serves none. */
   version: number;
 }
 
