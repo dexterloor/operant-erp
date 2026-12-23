@@ -38,7 +38,7 @@ const po = (n: number, status: string, over: Partial<PurchaseOrder> = {}): Purch
   ordered_at: status === 'draft' ? null : '2026-03-04T11:00:00Z',
   expected_at: null,
   created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000001', display_name: 'Bea Buyer' },
-  archived_at: null,
+  archived_at: null, version: 1,
   ...over,
 });
 const O1 = po(1, 'ordered');

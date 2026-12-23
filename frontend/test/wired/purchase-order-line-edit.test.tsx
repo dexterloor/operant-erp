@@ -30,7 +30,7 @@ const DRAFT: PurchaseOrder = {
   ordered_at: null,
   expected_at: null,
   created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000001', display_name: 'Bea Buyer' },
-  archived_at: null,
+  archived_at: null, version: 1,
 };
 const line = (n: number, over: Partial<PurchaseOrderLine> = {}): PurchaseOrderLine => ({
   id: `f1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
