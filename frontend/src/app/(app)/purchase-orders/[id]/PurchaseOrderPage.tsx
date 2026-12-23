@@ -218,7 +218,8 @@ interface Shown {
  * was read is still what was read, but Approve is unavailable, with a reason, while the lines area shows it. Refused as changed, the dialog shows the server's sentence and Go back, which re-reads both.
  *
  * FE-R21: the Approve dialog says first when a new line was typed and not added, or its Add's answer was lost (`newLine`). An
- * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: nothing served tells.
+ * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: the
+ * approval's own answers don't say. The order's History does, so where the page has one the message points to it.
  */
 export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
@@ -717,7 +718,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         const cancelled = body.status === 'cancelled';
         const changed = body.total_amount !== outcome.openedTotal || body.warehouse.id !== outcome.openedWarehouseId || body.supplier.id !== outcome.openedSupplierId;
         const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
-        if (!changed || approving?.version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
+        if (!changed || approving?.version === undefined) {
+          said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
+          if (history !== null) said.push(APPROVE_ORDER.seeHistory);
+        }
         if (changed) said.push(APPROVE_ORDER.changedSinceRead);
         if (ordered) said.push(APPROVE_ORDER.checkSent(body.supplier.name));
         announce(said.join(' '));

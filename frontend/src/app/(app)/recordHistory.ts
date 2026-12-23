@@ -10,8 +10,11 @@ import { viewerMay } from '@/lib/bff/surface';
  * it: nothing is asked then, because a refusal would be written to the trail against them. Any failure is the section's own to show, but the page redirects on `session-ended`.
  */
 export async function recordHistory<T extends string>(session: Session, codes: readonly string[], record: Readonly<Record<T, string>>): Promise<RecordHistory<T> | null> {
+  const records = Object.entries(record) as [T, string][];
+  const [first] = records;
+  if (first === undefined || records.length > 1) throw new Error('A History is about one record.');
   if (!viewerMay('ListAuditRecords', codes)) return null;
-  const [[type, id]] = Object.entries(record) as [[T, string]];
+  const [type, id] = first;
   const subject = { type, id };
   return { subject, load: await loadRecordHistory(serverRead(session), subject, { q: '', cursor: null }), readId: crypto.randomUUID() };
 }

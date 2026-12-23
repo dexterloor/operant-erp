@@ -49,6 +49,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
 const { default: Page } = await import('@/app/(app)/purchase-orders/[id]/page');
 const { PurchaseOrderPage } = await import('@/app/(app)/purchase-orders/[id]/PurchaseOrderPage');
 const { PurchaseOrdersDenied } = await import('@/app/(app)/purchase-orders/PurchaseOrderStates');
+const { recordHistory } = await import('@/app/(app)/recordHistory');
 const { sessionEndedPath } = await import('@/app/(app)/currentViewer');
 
 beforeEach(() => {
@@ -109,5 +110,15 @@ describe('/purchase-orders/[id] — reading the order’s History', () => {
     v.history = { kind: 'unreachable' };
     const [a, b] = [await open(), await open()];
     expect(a.props.history!.readId).not.toBe(b.props.history!.readId);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['two records', { purchase_order: OID, customer: OID }],
+    ['none', {}],
+  ])('%s given for one History is a mistake in the page: it throws, whoever is looking, and asks for nothing', async (_, record) => {
+    for (const codes of [[VIEW, HISTORY], [VIEW]]) {
+      await expect(recordHistory({ sid: 's' } as never, codes, record)).rejects.toThrow('one record');
+    }
+    expect(v.reads).toEqual([]);
   });
 });
