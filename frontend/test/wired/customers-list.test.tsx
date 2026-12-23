@@ -9,7 +9,7 @@ import type { Customer } from '@/lib/api/customers';
 import { formatDate } from '@/lib/format/dates';
 import type { Read } from '@/lib/bff/reads';
 import { loadCustomer, type CustomersLoad } from '@/lib/customers/load';
-import { TZ, json, page, renderWired, textsOf, stubFetch, type Recorded } from './harness';
+import { TZ, held, json, page, renderWired, textsOf, stubFetch, type Recorded } from './harness';
 import styles from '@/app/(app)/Lists.module.css';
 
 // Customers C-1 (customers-plan.md Revision 0 §8 C-1 tests 1–5 under Revision 1 — FINAL R1-6; STATES.md ST-9a;
@@ -186,6 +186,24 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
     expect(screen.getByText('Bolt & Co')).toBeInTheDocument();
     expect(screen.getByText('Cash Only Ltd')).toBeInTheDocument();
     expect(listRequests(calls)).toEqual([{ q: ' aC' }]);
+  });
+});
+
+// The list's read isn't stopped when the list goes away, so its answer can arrive on another page.
+describe('/customers — an answer that arrives after the person has left', () => {
+  it('writes no address once the list has gone (mut: drop the guard in useArchivedAddress → red)', async () => {
+    const late = held();
+    const calls = stubFetch([late.reply]);
+    const u = userEvent.setup();
+    const { unmount } = renderWired(<CustomersList initial={ok([ACME])} />);
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    unmount();
+    await act(async () => {
+      late.release(json(200, page([ZED])));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 });
 
