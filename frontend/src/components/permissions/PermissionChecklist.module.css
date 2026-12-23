@@ -38,11 +38,13 @@
   align-items: start;
 }
 
-/* The Save bar (.dirtyBar) sticks over the boxes, and on New role over the two fields: one that takes the focus scrolls clear
-   of it. The sum is the bar at three rows (a narrow phone has two; larger text makes a third), its distance from the edge,
-   and the focus ring. Going backwards, it scrolls clear of the header (as in Stock.module.css). */
+/* The Save bar (.dirtyBar) sticks over the boxes, and over Name and Description (.createFields on New role, .details on a
+   role's page): one that takes the focus scrolls clear of it. The sum is the bar at three rows (a narrow phone has two;
+   larger text makes a third), its distance from the edge, and the focus ring. Going backwards, it scrolls clear of the
+   header (as in Stock.module.css). */
 .groups input,
-.createFields input {
+.createFields input,
+.details input {
   scroll-margin-block-start: calc(var(--size-topbar) + var(--space-4));
   scroll-margin-block-end: calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset));
 }
