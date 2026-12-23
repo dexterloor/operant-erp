@@ -121,6 +121,23 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     for (const cell of ['.table', '.table td', '.table th']) expect(valueOf(css, cell, 'overflow-wrap', null)).toBeUndefined();
   });
 
+  it('FE-R69: a list’s empty, no-match and error sentences are never wider than the list, so a long name in them breaks', () => {
+    const css = read(LISTS);
+    expect(valueOf(css, '.empty', 'align-items', null)).toBe('flex-start');
+    expect(valueOf(css, '.empty > *', 'max-inline-size', null)).toBe('100%');
+    expect(valueOf(read('src/components/states/PageStates.module.css'), '.regionText', 'max-inline-size', null)).toBe('100%');
+    // The banner over rows that couldn't be read again.
+    expect(valueOf(read('src/components/ui/Banner.module.css'), '.text', 'min-width', null)).toBe('0');
+    // All three take the page's `break-word`: nothing on the way sets another value.
+    for (const [file, selectors] of [[LISTS, ['.empty', '.empty > *', '.emptyHeading', '.emptyBody']], ['src/components/states/PageStates.module.css', ['.region', '.regionText', '.muted', '.refetchable']], ['src/components/ui/Banner.module.css', ['.banner', '.text', '.body', '.text p']]] as const)
+      for (const selector of selectors) for (const property of ['overflow-wrap', 'white-space']) expect(valueOf(read(file), selector, property, null), `${selector} ${property}`).toBeUndefined();
+    // The four registers for one customer or supplier draw these sentences through the shared list, whose empty block is `.empty`.
+    for (const list of ['sales-orders/SalesOrdersList', 'invoices/InvoicesList', 'credit-notes/CreditNotesList', 'purchase-orders/PurchaseOrdersList']) expect(read(`src/app/(app)/${list}.tsx`), list).toMatch(/<ArchivableList[<\s]/);
+    const shared = read('src/app/(app)/ArchivableList.tsx');
+    expect(shared).toMatch(/<div className=\{styles\.empty\}>\s*<p className=\{styles\.emptyHeading\}>\{e\.heading\}<\/p>/);
+    expect(shared).toContain("import styles from './Lists.module.css';");
+  });
+
   it('FE-R35: the lines above the stock page, and a movement’s facts, break too', () => {
     expect(valueOf(read('src/app/(app)/stock/Stock.module.css'), '.notice', 'overflow-wrap', null)).toBe('break-word');
     expect(valueOf(read('src/app/(app)/stock-movements/StockMovements.module.css'), '.fields', 'grid-template-columns', null)).toBe('max-content minmax(0, 1fr)');
