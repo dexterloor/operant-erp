@@ -1,16 +1,16 @@
 # Operant ERP
 
-An AI-powered, multi-tenant ERP for small businesses: a versioned JSON API and the start of its web app. Its
+An AI-powered, multi-tenant ERP for small businesses: a versioned JSON API and the web app that uses it. Its
 AI assistant is designed, not built. Solo portfolio project. Source-available, not open source (see
 [Licence](#licence)).
 
 ## For recruiters and hiring managers
 
-**What it is.** A business system for small companies, mostly its backend: inventory, warehouses and storage
+**What it is.** A business system for small companies, an API and its web app: inventory, warehouses and storage
 locations, purchasing and goods receipts, sales orders, shipments, invoices, returns and credit notes,
 customers, suppliers, reorder suggestions, data exports, an audit trail, and user and role management. Each
 business gets its own workspace, and PostgreSQL itself keeps one workspace's rows out of another's queries.
-It is built in PHP on Symfony 7.4, API Platform 4 and PostgreSQL 17.
+The API is built in PHP on Symfony 7.4, API Platform 4 and PostgreSQL 17; the web app in TypeScript on Next.js and React.
 
 **What works today.** The API serves 132 operations, and one more, the AI assistant, is designed but not
 built. The built operations include signing in, inviting a new user by email, password reset by emailed
@@ -18,17 +18,19 @@ link, roles and permissions with separation-of-duty rules, and the order-to-invo
 flows. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
 not a real inbox.
 
+The web app, in `frontend/`, calls the API through its own server rather than from the browser. It has screens for
+signing in and passwords; an overview of what to reorder; items, stock on hand, stock movements, counts and moves;
+warehouses and their storage locations; suppliers, purchase orders and goods receipts; customers, sales orders, orders
+to pick, shipments, invoices, returns and credit notes; and users, roles, the audit log and settings. To try it, see
+"Run the web app" below.
+
 **What is not built.**
 
 - **The AI assistant.** A read-only assistant that answers questions about a workspace's data. It would use
   its own database login, which can only read, and only inside one workspace. The design exists; the code
   does not.
-- **Most of the web app.** The `frontend/` directory holds the web application (Next.js, React and TypeScript), which
-  calls the API through its own server rather than from the browser. Its built screens include signing in, forgotten
-  and reset passwords, changing a password, viewing users, removing and restoring them and setting their roles,
-  editing and restoring roles, and warehouses and their storage locations. The other business screens (stock,
-  purchasing, sales, invoices and the rest) are not built yet, and this README does not yet explain how to run the web
-  app.
+- **A web app screen for every operation.** The web app covers the everyday work above. Some operations the API offers have no screen;
+  `contracts/reference/README.md` leads to every operation.
 - **A way to create a workspace.** There is no supported way to create a workspace or its first owner. For trying the
   system locally there is a demo workspace; see "Try the demo" below. The test suite creates its own workspaces.
 - **Hosting.** There is no public deployment.
@@ -62,20 +64,22 @@ review, build, final ruling), not people.
 | Permissions and separation of duties | `backend/src/Modules/UserManagement/Domain/PermissionCatalogue.php`, `SeparationOfDuty.php` |
 | Safe retries for create requests | `backend/src/Platform/Http/Idempotency/` |
 | Queued email: workspace stamping and the invitation sender | `backend/src/Platform/Messaging/`, `backend/src/Modules/UserManagement/Infrastructure/Messaging/` |
+| The web app's own server: the sealed session and the calls to the API | `frontend/src/lib/bff/server/` |
 | Every API operation, who may call it and how it is refused | `contracts/reference/README.md` |
 
 ## For engineers
 
 ### Stack
 
-| Layer | Choice (versions as locked in `backend/composer.lock` and `infra/docker-compose.yml`) |
+| Layer | Choice (versions as locked in `backend/composer.lock`, `frontend/package-lock.json` and `infra/docker-compose.yml`) |
 |---|---|
 | Language | PHP 8.4.1 or later |
 | Framework | Symfony 7.4, API Platform 4.3, Doctrine ORM 3, Doctrine Migrations |
 | Database | PostgreSQL 17, behind PgBouncer 1.23 in transaction pooling mode |
 | Queue and mail | Symfony Messenger on Redis 7.4; Symfony Mailer; Mailpit as the local mail catcher |
 | Auth | Signed access tokens (`firebase/php-jwt`), Argon2id password hashing |
-| Tests | PHPUnit 13 against a real database; Deptrac for module boundaries |
+| Web app | Next.js 16.4, React 19, TypeScript 5.9 |
+| Tests | PHPUnit 13 against a real database; Deptrac for module boundaries; Vitest for the web app |
 | Local infrastructure | Docker Compose: `postgres`, `pgbouncer`, `redis`, `mailpit` |
 
 ### Layout
@@ -91,6 +95,8 @@ backend/src/
   SharedKernel/   value objects and display helpers any module may use
 backend/migrations/   Doctrine migrations, run by the schema owner only
 backend/tests/        Api, Tenancy, Auth, Architecture, Security, Messaging, Runtime, ...
+contracts/            the published API spec and reference, generated from the code
+frontend/             the web app: src/app holds its pages, test/ its tests
 infra/                Compose file, PgBouncer config, database role bootstrap
 .github/              the docs-free CI job and its two scripts (see Checks)
 ```
@@ -112,6 +118,7 @@ code yet.
   missing; check with `php -m`.
 - Composer.
 - Docker with Compose.
+- For the web app only: Node.js 20.9 or later, with npm.
 - Free host ports for Postgres, PgBouncer, Redis and Mailpit. The defaults are in `.env.infra.example`.
 - The checkout in a directory your Docker engine shares with its VM. The stack bind-mounts
   `infra/postgres/init` and the PgBouncer config; Colima shares only your home directory by default, and
@@ -123,6 +130,9 @@ every command, for example `make DOCKER_CONTEXT=default up`.
 
 Every published port listens on `127.0.0.1` only.
 
+In zsh, the default shell on macOS, run `setopt interactive_comments` before pasting the commands below; without it, zsh passes the
+`# ...` notes to the command as arguments.
+
 **1. Create the settings files.**
 
 ```sh
@@ -133,7 +143,7 @@ The five files are split by who may read them. `.env.infra` is read only by Dock
 password the database needs to set itself up. `.env` is read by the application. `.env.test` holds the schema
 owner's connection, used only by the test suite and migrations. `.env.worker` is read only by the mail worker.
 `.env.demo` holds the demo's password and is needed only for the demo (step 5).
-The web application refuses to serve requests if it can see the owner's or the worker's database login.
+The API refuses to serve requests if it can see the owner's or the worker's database login.
 
 **2. Replace every `CHANGE_ME_` placeholder.** Never commit the filled-in files; they are gitignored.
 
@@ -142,7 +152,7 @@ The web application refuses to serve requests if it can see the owner's or the w
   `CHANGE_ME_SUPERUSER`) appears in `.env.infra` and in every connection URL that uses it. Generate one value
   per placeholder with `openssl rand -hex 24` (hex is safe inside a URL) and replace **every** occurrence of
   that placeholder with it. As a cross-check:
-  - the five logins the web application uses → `APP_DATABASE_URL` and `APP_DIRECT_DATABASE_URL`,
+  - the five logins the API uses → `APP_DATABASE_URL` and `APP_DIRECT_DATABASE_URL`,
     `AI_DATABASE_URL`, `AUTH_DATABASE_URL`, `AUTHLOG_DATABASE_URL`, `RATELIMIT_DATABASE_URL` in `.env`;
   - the schema owner → `DATABASE_URL` in `.env.test`;
   - the mail worker → `WORKER_DATABASE_URL` in both `.env.test` and `.env.worker`;
@@ -185,8 +195,8 @@ make worker-loop   # the same, restarted whenever it exits
 ```
 
 Mail the worker sends goes to Mailpit. Its inbox is at `http://127.0.0.1:58025` with the default ports. Invitation and
-password-reset links open `/reset-password` at the address in `APP_PUBLIC_URL` (`.env.worker`). That page is part of
-the web app, which this README does not yet explain how to run; set `APP_PUBLIC_URL` to wherever you run it.
+password-reset links open `/reset-password` at the address in `APP_PUBLIC_URL` (`.env.worker`), a page of the web app
+(step 6).
 
 **5. Optional: try the demo.**
 
@@ -226,6 +236,33 @@ After ten wrong attempts, that person cannot sign in for 15 minutes. The demo co
 refuses while `.env.infra` says `demo`, so the tests never wipe the demo by accident. To go back to the tests, set
 `DB_PURPOSE=gate` (or remove the line) and run `make reset`.
 
+**6. Optional: run the web app.**
+
+The web app needs the API running and a workspace to sign in to, so do step 5 first, up to `make demo-populate`, and
+leave `make serve` running. In another terminal, from the repository root:
+
+```sh
+cd frontend
+npm ci
+cat > .env.local <<EOF
+ERP_API_BASE_URL=http://127.0.0.1:8000
+APP_PUBLIC_ORIGIN=http://localhost:3000
+BFF_SESSION_KEY=local:$(openssl rand -base64 32 | tr '+/' '-_')
+EOF
+npm run build
+npm run start -- -H localhost -p 3000
+```
+
+The build downloads the fonts, so it needs a network connection. Open `http://localhost:3000` in a Chromium-based browser and sign in to the workspace `demo` as `owner@example.com` with
+the password from `.env.demo`. The other demo people sign in the same way; the Users screen lists their addresses, and
+each sees only what their role allows. Use `localhost`, not `127.0.0.1`: the app refuses changes sent from any address
+but `APP_PUBLIC_ORIGIN`. To use another port, change it in `APP_PUBLIC_ORIGIN`, in `APP_PUBLIC_URL` and in the start command. The session cookie is marked `Secure`, and a browser that does not accept one over plain HTTP on
+`localhost` cannot stay signed in. `.env.local` is gitignored; its session key encrypts that cookie.
+
+Emailed links open the web app at `APP_PUBLIC_URL` in `.env.worker`, which must be the same address as `APP_PUBLIC_ORIGIN`; the example
+files already agree with the commands above. If you change it, restart `make worker-loop`. The web app runs only on your own machine:
+it refuses an API or a public address that is not local.
+
 ### Checks
 
 A change is pushed only when both of these pass, run from a wiped database:
@@ -233,10 +270,13 @@ A change is pushed only when both of these pass, run from a wiped database:
 - `make test`: the full PHPUnit suite, run against real PostgreSQL through PgBouncer.
 - `make deptrac`: zero violations against the declared module edges.
 
+A change to the web app must also pass `npm run check` in `frontend/` (generated files, colour contrast, lint, types and
+the Vitest suite) and `npm run build`.
+
 Contract tests that compare the code against the private design record are skipped without it, so a clone of
 this repository runs fewer checks than the project is held to.
 
-A subset of the test suite runs on GitHub Actions for each push to this repository: the tests that compare the
+A subset of the PHPUnit suite runs on GitHub Actions for each push to this repository: the tests that compare the
 code with the private design record skip there, and the run lists them. It is not the project's gate, which runs
 locally with those documents present. Each run's result and its list of skipped tests are on the repository's
 Actions tab.
