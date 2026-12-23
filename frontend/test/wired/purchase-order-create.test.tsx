@@ -578,7 +578,7 @@ describe.each([
           {path === '/purchase-orders/new' ? (
             <h1 tabIndex={-1}>New purchase order</h1>
           ) : (
-            <PurchaseOrderPage order={CREATED} lines={{ kind: 'ok', lines: [], nextCursor: null }} viewerId="u1" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} />
+            <PurchaseOrderPage order={CREATED} lines={{ kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 }} viewerId="u1" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} />
           )}
         </main>
         <RouteFocus routeKey={path} />

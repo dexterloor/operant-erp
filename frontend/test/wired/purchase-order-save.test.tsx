@@ -50,7 +50,7 @@ const line = (n: number): PurchaseOrderLine => ({
   archived_at: null,
   unit_of_measure_code: 'EA',
 });
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
 const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', warehouses: [W1, W2] } };
 const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
   renderWired(<PurchaseOrderPage order={DRAFT} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} edit={EDIT} {...over} />);

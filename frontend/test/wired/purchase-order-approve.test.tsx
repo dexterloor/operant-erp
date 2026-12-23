@@ -54,7 +54,7 @@ const line = (n: number): PurchaseOrderLine => ({
   archived_at: null,
   unit_of_measure_code: 'EA',
 });
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
 const LINES_REPLY = () => json(200, page([line(1), line(2)]));
 const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', warehouses: [W1, W2] } };
 const ADD: { catalogue: CatalogueChoicesLoad } = { catalogue: { kind: 'ok', entries: [] } };
@@ -129,7 +129,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(approve()).toBeInTheDocument();
     unmount();
     // A draft with no lines is offered Approve too (A3 is said after the press, never predicted).
-    show({ lines: { kind: 'ok', lines: [], nextCursor: null } });
+    show({ lines: { kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 } });
     expect(approve()).toBeInTheDocument();
   });
 
@@ -175,7 +175,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(spoken.texts.filter((t) => t !== '')).toEqual([AFTER]);
   });
 
-  it('a 200: POST {} with no key; the re-read (order + lines) turns the page Ordered in the same mount — the draft’s inputs gone; focus h1; "After" spoken once; one refresh', async () => {
+  it('a 200: POST the version read, with no key; the re-read (order + lines) turns the page Ordered in the same mount — the draft’s inputs gone; focus h1; "After" spoken once; one refresh', async () => {
     const calls = stubFetch([json(200, ORDERED), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
     show({ edit: EDIT, add: ADD, canDeleteLine: true, canDelete: true, canCancel: true });
@@ -193,8 +193,8 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
       ['GET', URL],
       ['GET', LINES_URL],
     ]);
-    // D-4 unruled: always `{}` (the order's expected date is never sent).
-    expect(calls[0]!.body).toBe('{}');
+    // BK-40: the version read (purchase-order-approve-version.test.tsx). D-4 unruled: the order's expected date is never sent.
+    expect(calls[0]!.body).toBe('{"expected_version":1}');
     expect(calls[0]!.headers.get('idempotency-key')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     // The same mount: the h1 is the element it was.
@@ -269,7 +269,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
   it('A3 (no live line): the server sentence in the dialog, the dialog stays, only Go back', async () => {
     const calls = stubFetch([refused('purchase_order.has_a_live_line', A3)]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [], nextCursor: null } });
+    show({ lines: { kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 } });
     await confirmApprove(u);
     await waitFor(() => expect(within(dialog()).getByText('Not approved')).toHaveFocus());
     expect(dialog()).toHaveTextContent(A3);

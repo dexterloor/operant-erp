@@ -5,7 +5,7 @@ const nav = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, refresh: nav.refresh }), usePathname: () => '/purchase-orders/x' }));
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
-import type { CatalogueChoice, CatalogueChoicesLoad, LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
+import type { CatalogueChoice, CatalogueChoicesLoad, DeletedLinesLoad, LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
 import { empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, VIEWER_ID } from './harness';
 
 // Purchase orders PO-5 — Add line (from the supplier's catalogue) and Delete line (a direct row action, no dialog)
@@ -56,9 +56,9 @@ const E7 = entry(7, { inventory_item: { id: 'a1b2c3d4-0000-4000-8000-00000000000
 const E8 = entry(8, { inventory_item: { id: 'a1b2c3d4-0000-4000-8000-000000000008', sku: 'FLOUR-8', name: 'Flour' }, unit_cost: '3.2500', unit_of_measure_code: 'KG' });
 const E9 = entry(9, { inventory_item: { id: 'a1b2c3d4-0000-4000-8000-000000000009', sku: 'GADGET-9', name: 'Gadget' }, unit_cost: '9.0000', currency_code: 'USD', unit_of_measure_code: 'BOX' });
 const CATALOGUE: CatalogueChoicesLoad = { kind: 'ok', entries: [E7, E8, E9] };
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
 /** A Deleted lines reading with one row, so the page draws the subsection (delete-swap). */
-const GONE_5: LinesLoad = { kind: 'ok', lines: [line(5, { archived_at: '2026-01-01T00:00:00Z' })], nextCursor: null };
+const GONE_5: DeletedLinesLoad = { kind: 'ok', lines: [line(5, { archived_at: '2026-01-01T00:00:00Z' })], nextCursor: null };
 const NEW_LINE = line(3, { inventory_item: E8.inventory_item, quantity: '2.500000', quantity_outstanding: '2.500000', unit_cost: '3.2500' });
 
 const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
@@ -338,7 +338,7 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
 
 describe('/purchase-orders/[id] — an empty draft, and who sees Add and Delete (L-5; the composed shape)', () => {
   it('an empty draft with Add: "This draft has no lines yet.", then the note, then the table holding only the new row', () => {
-    show({ lines: { kind: 'ok', lines: [], nextCursor: null } });
+    show({ lines: { kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 } });
     expect(screen.getByText('This draft has no lines yet.')).toBeInTheDocument();
     expect(screen.getByText(EMPTY_NOTE)).toBeInTheDocument();
     expect(bodyRows()).toHaveLength(0);
@@ -346,7 +346,7 @@ describe('/purchase-orders/[id] — an empty draft, and who sees Add and Delete 
   });
 
   it('L-5: the note renders exactly when Add renders — a seat that may delete lines but not read the catalogue gets Delete, no Add and no note', () => {
-    const a = show({ lines: { kind: 'ok', lines: [], nextCursor: null }, add: null, canDeleteLine: true });
+    const a = show({ lines: { kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 }, add: null, canDeleteLine: true });
     expect(screen.getByText('This draft has no lines yet.')).toBeInTheDocument();
     expect(screen.queryByText(EMPTY_NOTE)).toBeNull();
     expect(screen.queryByRole('row', { name: 'New line' })).toBeNull();

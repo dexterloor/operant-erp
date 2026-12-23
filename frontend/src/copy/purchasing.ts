@@ -299,6 +299,8 @@ export const APPROVE_ORDER = {
   unsavedLines: 'Save or undo your changes to the lines before approving.',
   /** FINAL (UX, ux-batch C-2; po-4b-red.md S-2): typed line text hidden by a failed lines reading (no row to save or undo). Wins over `unsavedLines`. */
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before approving.",
+  /** UX TO CONFIRM (BK-40): the lines area shows a failed read. After the unsaved-change reasons, which win. */
+  linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before approving.",
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
   afterSupplier: (supplier: string) => `Remember to send the order to ${supplier}: the app doesn't.`,
@@ -423,7 +425,7 @@ export const EDIT_LINE = {
    */
   itemNote: 'To order a different item, delete this line and add a new one.',
   saved: (n: number) => `Line ${n} was saved.`,
-  /** `savedListStale(n)`: a line Save re-reads the header only (M-9), so "the total" is what can be stale. */
+  /** `savedListStale(n)`: said when the order could not be read again after a line Save. Lines alone that could not be read are the section's own error. */
   savedListStale: (n: number) => `Line ${n} was saved. We couldn't load this order again, so the total may be out of date.`,
   interrupted: (n: number) => `We can't tell whether your changes to line ${n} were saved. Check this order's lines before you try again.`,
 } as const;

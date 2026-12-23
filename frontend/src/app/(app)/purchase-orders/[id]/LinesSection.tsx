@@ -11,13 +11,13 @@ import { COULD_NOT_REACH, NOT_DELETED, NOT_RESTORED, NOT_SAVED, REFUSED_WITHOUT_
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { DELETE_LINE, EDIT_LINE, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RESTORE_LINE } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
-import type { PurchaseOrderLine } from '@/lib/api/purchasing';
+import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
-import { loadDeletedLines, loadLines, type LinesLoad } from '@/lib/purchasing/load';
+import { loadDeletedLines, loadLines, type DeletedLinesLoad, type LinesLoad } from '@/lib/purchasing/load';
 import type { DeleteLineAction, DeleteLineResult, LineChange, RestoreLineAction, RestoreLineResult, SaveLineAction } from '@/lib/purchasing/results';
 import { EditLineRow } from '@/components/purchasing/EditLineRow';
 import { focusWasLost } from '../../ArchivableList';
@@ -25,9 +25,12 @@ import { useApiCaller } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
 
 export interface LinesSectionProps {
-  orderId: string;
-  /** The order's number (UX D-2's changed-since sentence after a refused Delete). */
-  orderNumber: string;
+  /**
+   * The order on the page: its lines are read after it (`loadLines`), its number is in UX D-2's changed-since sentence, its
+   * served status decides the columns and the empty sentence (IA L-5; UX B-4), and its currency is the Unit cost heading's and
+   * every cost cell's (`renderMoney`).
+   */
+  order: PurchaseOrder;
   /**
    * The page's committed lines and their generation (ListPurchaseOrderLines on first render, then each commit's). PO-5: the
    * section is NOT remounted per commit (the new line row keeps its typed text across another row's Delete); a newer
@@ -35,10 +38,11 @@ export interface LinesSectionProps {
    * generation it was pressed under.
    */
   lines: { gen: number; value: LinesLoad; asOf: number };
-  /** The order's served status: it decides the columns and the empty sentence (IA L-5; UX B-4). */
-  status: string;
-  /** The order's currency: the Unit cost heading's and every cost cell's (`renderMoney`). */
-  currency: string;
+  /**
+   * BK-40: the section's own Retry was answered: the answer, and the lines generation it was pressed under. The page uses it
+   * only while that generation is the committed one (only then is the answer shown).
+   */
+  onLinesRead: (answer: LinesLoad, from: number) => void;
   /** Holds GetItem's codes (ST-4c): the item cell is a link to `/items/[id]` only then. */
   canOpenItem: boolean;
   /** The page's one region writer. */
@@ -94,7 +98,7 @@ export interface LinesSectionProps {
     onHiddenDirtyChange: (hidden: boolean) => void;
   } | null;
   deleted?: {
-    lines: { gen: number; value: LinesLoad };
+    lines: { gen: number; value: DeletedLinesLoad };
     restore: RestoreLineAction;
     restoreCode: string | null;
     ownOutcomeAfter: (sentAsOf: number) => boolean;
@@ -160,7 +164,8 @@ const NOTHING_TYPED: LineChange = {};
  * saved**, focused (the row has left with the re-read). *"To order a different item, delete this line and add a new one."*
  * shows under the table only while Edit, Delete and Add are all offered.
  */
-export function LinesSection({ orderId, orderNumber, lines, status, currency, canOpenItem, announce, headingRef, add = null, remove = null, deleteCode = null, onRefusedStale, lineWrites, edit = null, deleted = null }: LinesSectionProps) {
+export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce, headingRef, add = null, remove = null, deleteCode = null, onRefusedStale, lineWrites, edit = null, deleted = null }: LinesSectionProps) {
+  const { id: orderId, order_number: orderNumber, status, currency_code: currency } = order;
   const caller = useApiCaller();
   const headingId = useId();
   const ownHeading = useRef<HTMLHeadingElement>(null);
@@ -173,7 +178,7 @@ export function LinesSection({ orderId, orderNumber, lines, status, currency, ca
   // PO-9: the line whose Restore is in flight, and the Deleted lines' own Retry answer (kept only while it belongs to the
   // committed deleted-lines generation it was pressed under, as the live lines' Retry is).
   const [restoring, setRestoring] = useState<string | null>(null);
-  const [deletedRetried, setDeletedRetried] = useState<{ from: number; gen: number; value: LinesLoad } | null>(null);
+  const [deletedRetried, setDeletedRetried] = useState<{ from: number; gen: number; value: DeletedLinesLoad } | null>(null);
   const [retryingDeleted, setRetryingDeleted] = useState(false);
   const deletedHeading = useRef<HTMLHeadingElement>(null);
   const deletedHeadingId = useId();
@@ -235,7 +240,7 @@ export function LinesSection({ orderId, orderNumber, lines, status, currency, ca
     setRetrying(true);
     const from = lines.gen;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const r = await loadLines(readOf(caller), orderId, d.signal);
+    const r = await loadLines(readOf(caller), order, d.signal);
     // po-4b-red.md L-1 (po-9-red.md R3-L-1): while Deleted lines is shown, an ok live Retry reads them too, so the two lists
     // come from one reading (an OK answer replaces the subsection's; a failed one keeps what is shown).
     const own = deleted;
@@ -249,6 +254,7 @@ export function LinesSection({ orderId, orderNumber, lines, status, currency, ca
       if (rd !== null && rd.kind === 'ok' && fromDeleted !== null) setDeletedRetried((cur) => ({ from: fromDeleted, gen: (cur?.gen ?? 0) + 1, value: rd }));
       // po-5-red-2.md L-4: an ok Retry is a newer reading of the lines, so a refusal raised before it describes nothing shown.
       if (r.kind === 'ok') setNotice(null);
+      onLinesRead(r, from);
     });
     // FE-D1: focus first (the Retry button is gone from under it, whatever the answer — po-1-red.md L-6), then speak. A
     // failure's own region error takes focus itself (autoFocus); a 403 announces nothing new.

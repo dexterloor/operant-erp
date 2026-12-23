@@ -51,7 +51,7 @@ const line = (n: number): PurchaseOrderLine => ({
   archived_at: null,
   unit_of_measure_code: 'EA',
 });
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
 const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', warehouses: [W1, W2] } };
 const E7: CatalogueChoice = { id: 'b1b2c3d4-0000-4000-8000-000000000007', inventory_item: { id: 'a1b2c3d4-0000-4000-8000-000000000007', sku: 'BOLT-7', name: 'Bolt' }, unit_cost: '1.0000', currency_code: 'GBP', unit_of_measure_code: 'EA' };
 

@@ -53,7 +53,7 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The purchase order could not be read.');
   if (!isReceivable(first.order)) return <ReceivePage order={first.order} lines={[]} locations={[]} />;
-  const lines = await loadLines(serverRead(session), id);
+  const lines = await loadLines(serverRead(session), first.order);
   if (lines.kind === 'session-ended') redirect(back);
   if (lines.kind === 'forbidden') return <ReceiveDenied operation="ListPurchaseOrderLines" />;
   // gr-2-red.md L-2: the lines read is whole today (no cursor served); a page that is not the whole set throws rather than

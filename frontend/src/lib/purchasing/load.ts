@@ -18,7 +18,9 @@ export type PurchaseOrdersLoad =
   | { readonly kind: ReadFailure };
 export type PurchaseOrderLoad = { readonly kind: 'ok'; readonly order: PurchaseOrder } | { readonly kind: ReadFailure };
 /** `nextCursor` is served null always (a bounded list); a non-null one shows the section's partial notice, never a silent cut. */
-export type LinesLoad = { readonly kind: 'ok'; readonly lines: PurchaseOrderLine[]; readonly nextCursor: string | null } | { readonly kind: ReadFailure };
+export type DeletedLinesLoad = { readonly kind: 'ok'; readonly lines: PurchaseOrderLine[]; readonly nextCursor: string | null } | { readonly kind: ReadFailure };
+/** The live lines, with `orderVersion`: the version of the order they were read after (BK-40), set by `loadLines` alone. */
+export type LinesLoad = { readonly kind: 'ok'; readonly lines: PurchaseOrderLine[]; readonly nextCursor: string | null; readonly orderVersion: number } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -85,14 +87,17 @@ export async function loadPurchaseOrder(read: Read, id: string, signal?: AbortSi
  * `ListPurchaseOrderLines`: the order's LIVE lines, the whole set in one answer, in served order (line number). It sends
  * the order id and nothing else — no `archived`, no `limit`, no cursor — and reports the answer's `next_cursor`, so a
  * later paging change shows the section's partial notice instead of truncating silently.
+ *
+ * It takes the ORDER, not its id (BK-40): the answer carries that order's version, and a caller cannot hold an order whose
+ * read has not finished, so the version is always from before these lines were read — never newer than what they show.
  */
-export async function loadLines(read: Read, orderId: string, signal?: AbortSignal): Promise<LinesLoad> {
-  const a = await read('ListPurchaseOrderLines', { params: { id: orderId }, signal });
+export async function loadLines(read: Read, order: PurchaseOrder, signal?: AbortSignal): Promise<LinesLoad> {
+  const a = await read('ListPurchaseOrderLines', { params: { id: order.id }, signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isPurchaseOrderLine) || !isCursor(body?.next_cursor)) return { kind: 'server-error' };
-  return { kind: 'ok', lines: items, nextCursor: body.next_cursor };
+  return { kind: 'ok', lines: items, nextCursor: body.next_cursor, orderVersion: order.version };
 }
 
 /**
@@ -100,7 +105,7 @@ export async function loadLines(read: Read, orderId: string, signal?: AbortSigna
  * read: its page shows no lines, po-2-progress.md D-1) — the whole set in one answer, in served order. It sends `archived=true`
  * and nothing else (no `limit`, no cursor) and reports the answer's `next_cursor` as `loadLines` does.
  */
-export async function loadDeletedLines(read: Read, orderId: string, signal?: AbortSignal): Promise<LinesLoad> {
+export async function loadDeletedLines(read: Read, orderId: string, signal?: AbortSignal): Promise<DeletedLinesLoad> {
   const a = await read('ListPurchaseOrderLines', { params: { id: orderId }, query: new URLSearchParams({ archived: 'true' }), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;

@@ -197,8 +197,9 @@ export interface CancelPurchaseOrderInput {
 /**
  * `ApprovePurchaseOrder`'s body (served `PurchaseOrder.ApprovePurchaseOrderInput`; PO-8; the body is required, `{}` allowed).
  * Absent `expected_at` keeps the order's date; a value sets it; `null` clears it (`ApprovePurchaseOrderInput.php`). The confirm
- * dialog always sends `{}`: it has no date field while D-4 (which instant a chosen day sends) is unruled, and it doesn't send
- * `expected_version` (the `version` the order was read at) yet.
+ * dialog has no date field while D-4 (which instant a chosen day sends) is unruled. It sends `expected_version`: the version of
+ * the order and lines on screen when it opened (`expectedVersion`, BK-40), so an approval of anything newer is refused. Left out,
+ * nothing is checked.
  */
 export interface ApprovePurchaseOrderInput {
   expected_at?: string | null;

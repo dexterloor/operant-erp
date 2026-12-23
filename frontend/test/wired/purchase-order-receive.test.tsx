@@ -460,7 +460,7 @@ describe('the no-form state (plan §2.6 "nothing to receive")', () => {
 });
 
 describe('the order page\'s Receive action (R1-3; R1a-1 row 11 "+ Receive")', () => {
-  const order = (over: Partial<PurchaseOrder>) => renderWired(<PurchaseOrderPage order={{ ...ORDER, ...over }} lines={{ kind: 'ok', lines: LINES, nextCursor: null }} viewerId="v" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canReceive />);
+  const order = (over: Partial<PurchaseOrder>) => renderWired(<PurchaseOrderPage order={{ ...ORDER, ...over }} lines={{ kind: 'ok', lines: LINES, nextCursor: null, orderVersion: 1 }} viewerId="v" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canReceive />);
 
   it('an ordered or partly received live order offers Receive, a link to the receive page', () => {
     for (const status of ['ordered', 'partially_received']) {
@@ -476,7 +476,7 @@ describe('the order page\'s Receive action (R1-3; R1a-1 row 11 "+ Receive")', ()
       expect(screen.queryByRole('link', { name: 'Receive' })).toBeNull();
       unmount();
     }
-    renderWired(<PurchaseOrderPage order={ORDER} lines={{ kind: 'ok', lines: LINES, nextCursor: null }} viewerId="v" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} />);
+    renderWired(<PurchaseOrderPage order={ORDER} lines={{ kind: 'ok', lines: LINES, nextCursor: null, orderVersion: 1 }} viewerId="v" canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} />);
     expect(screen.queryByRole('link', { name: 'Receive' })).toBeNull();
   });
 });

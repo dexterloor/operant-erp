@@ -53,7 +53,7 @@ const line = (n: number): PurchaseOrderLine => ({
   archived_at: null,
   unit_of_measure_code: 'EA',
 });
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
 const LINES_REPLY = () => json(200, page([line(1), line(2)]));
 const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', warehouses: [W1, W2] } };
 

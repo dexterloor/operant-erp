@@ -9,7 +9,7 @@ import type { CatalogueChoice, CatalogueChoicesLoad, LinesLoad } from '@/lib/pur
 import { empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, VIEWER_ID } from './harness';
 
 // Purchase orders PO-4b — inline line Edit on a draft (purchase-orders-final-red.md apply list PO-4b: R1-5 PO-4b + M-6, the
-// Rev 1a per-row names with ≥ 2 rows (L-10), L-11's served unit; plan Revision 1 R1-5 PO-4b (M-9, the unit suffix), Revision
+// Rev 1a per-row names with ≥ 2 rows (L-10), L-11's served unit; plan Revision 1 R1-5 PO-4b (the unit suffix; its M-9 replaced by BK-40), Revision
 // 0 §2.3 / §4 PO-4's line half, D-9 per-row Save; UX R1a-1 row 10 `EDIT_LINE.*`; po-4b-ux-unit.md (the Unit column, the
 // suffixes); b4-architecture.md R10-6 (a form-attribute row, ≥ 2 rows from PO-4b); po-5-red-2.md D-18 (one home for one
 // line write at a time); po-9-red.md R3-L-1). The page is the real `PurchaseOrderPage`, `LinesSection`, `EditLineRow` and
@@ -47,7 +47,7 @@ const line = (n: number, over: Partial<PurchaseOrderLine> = {}): PurchaseOrderLi
 /** Two live lines in DIFFERENT units (po-4b-ux-unit.md test notes: a cell that reads the first row or the item goes red). */
 const L1 = line(1);
 const L2 = line(2, { quantity: '1.500000', quantity_outstanding: '1.500000', unit_cost: '3.2500', unit_of_measure_code: 'KG' });
-const LINES: LinesLoad = { kind: 'ok', lines: [L1, L2], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [L1, L2], nextCursor: null, orderVersion: 1 };
 const gone = (n: number, over: Partial<PurchaseOrderLine> = {}) => line(n, { archived_at: '2026-03-04T11:00:00Z', ...over });
 const E8: CatalogueChoice = {
   id: 'b1b2c3d4-0000-4000-8000-000000000008',
@@ -82,6 +82,8 @@ const LINE_ARCHIVED_RULE = 'purchase_order_line.is_archived';
 const CONTENTION = 'Another change to this purchase order was being saved at the same moment. Nothing was saved; try again.';
 const SAVED_ORDER: PurchaseOrder = { ...DRAFT, total_amount: '32.0000' };
 const SAVED_L1 = line(1, { quantity: '3.500000', quantity_outstanding: '3.500000' });
+/** The lines read again after row 1's Save (BK-40). */
+const SAVED_LINES = () => json(200, page([SAVED_L1, L2]));
 
 describe('/purchase-orders/[id] — each live line of a draft is edited in its row (PO-4b)', () => {
   it('each row: Quantity and Unit cost boxes named per line, as served (quantity trimmed, cost untrimmed), its Unit, and its own Save line', () => {
@@ -124,13 +126,13 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
   });
 
   it('only the changed field is sent, as typed (a string); an untouched cost sends nothing', async () => {
-    const calls = stubFetch([json(200, SAVED_L1), json(200, SAVED_ORDER)]);
+    const calls = stubFetch([json(200, SAVED_L1), json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
     await u.type(qty(1), '3.50');
     await u.click(save(1));
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(calls).toHaveLength(3));
     expect(calls[0]!.method).toBe('PATCH');
     expect(calls[0]!.url).toBe(lineUrl(L1));
     expect(calls[0]!.headers.get('content-type')).toBe('application/json');
@@ -138,8 +140,8 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
     expect(calls[0]!.headers.get('idempotency-key')).toBeNull();
   });
 
-  it('M-9: type in row 2, save row 1 → row 2 keeps its text; the header Total re-reads; the lines list is not re-read; "Line 1 was saved."', async () => {
-    const calls = stubFetch([json(200, SAVED_L1), json(200, SAVED_ORDER)]);
+  it('BK-40 (replaces M-9): type in row 2, save row 1 → the order, then its lines, are read again; row 2 keeps its text; the Total is the new one; "Line 1 was saved."', async () => {
+    const calls = stubFetch([json(200, SAVED_L1), json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show();
     const { texts } = textsOf(region());
@@ -149,10 +151,10 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
     await u.type(qty(1), '3.5');
     await u.click(save(1));
     await waitFor(() => expect(region()).toHaveTextContent('Line 1 was saved.'));
-    expect(calls.map((c) => [c.method, c.url])).toEqual([['PATCH', lineUrl(L1)], ['GET', URL]]);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([['PATCH', lineUrl(L1)], ['GET', URL], ['GET', LINES_URL]]);
     expect(cost(2)).toHaveValue('4');
     expect(totalShown()).toBe(renderMoney('32.0000', 'GBP'));
-    // The row shows the 200 body's served values; nothing left to save there.
+    // The row shows the saved values; nothing left to save there.
     expect(qty(1)).toHaveValue('3.5');
     expect(save(1)).toHaveAttribute('aria-disabled', 'true');
     // Focus stays on the row's Save line (it is still on the page), and the sentence is said once.
@@ -173,7 +175,7 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
   });
 
   it('R10-6: each row is a form-attribute form (fields join the form in its last cell, no form ancestor); Enter in row 2 sends row 2 only', async () => {
-    const calls = stubFetch([json(200, line(2, { ...L2, unit_cost: '4.0000' })), json(200, SAVED_ORDER)]);
+    const calls = stubFetch([json(200, line(2, { ...L2, unit_cost: '4.0000' })), json(200, SAVED_ORDER), json(200, page([L1, line(2, { ...L2, unit_cost: '4.0000' })]))]);
     const u = userEvent.setup();
     show();
     const forms = [1, 2].map((n) => save(n).closest('form')!);
@@ -188,14 +190,14 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
     }
     await u.clear(cost(2));
     await u.type(cost(2), '4{Enter}');
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(calls).toHaveLength(3));
     expect(calls[0]!.url).toBe(lineUrl(L2));
     expect(calls[0]!.body).toBe('{"unit_cost":"4"}');
   });
 
   it('D-18: Enter in row 1, then Save line 2, before row 1 answers → one write in flight; Add line and Delete send nothing meanwhile', async () => {
     const h = held();
-    const calls = stubFetch([h.reply, json(200, SAVED_ORDER)]);
+    const calls = stubFetch([h.reply, json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
@@ -218,7 +220,7 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
 
   it('two presses of one row before its answer (Enter, then Save line) send one PATCH', async () => {
     const h = held();
-    const calls = stubFetch([h.reply, json(200, SAVED_ORDER)]);
+    const calls = stubFetch([h.reply, json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
@@ -228,12 +230,12 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
     expect(calls).toHaveLength(1);
     await act(async () => h.release(json(200, SAVED_L1)));
     await waitFor(() => expect(region()).toHaveTextContent('Line 1 was saved.'));
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   it('what is typed into the row while its Save is in flight is kept after the answer (only what was sent gives way to the served value)', async () => {
     const h = held();
-    stubFetch([h.reply, json(200, SAVED_ORDER)]);
+    stubFetch([h.reply, json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
@@ -438,8 +440,9 @@ describe('/purchase-orders/[id] — typed text in other rows survives every re-r
   });
 
   it('a newer lines reading than a Save’s answer wins; an older one does not (the row’s 200 body stands until a later reading)', async () => {
-    // Row 1 saved (3.5). Then Delete row 2: its re-read is newer and serves row 1 at 4 → 4 shown.
-    stubFetch([json(200, SAVED_L1), json(200, SAVED_ORDER), empty(204), json(200, DRAFT), json(200, page([line(1, { quantity: '4.000000' })]))]);
+    // Row 1 saved (3.5); the order can't be read again, so its lines aren't either and the older reading (2) is still the page's.
+    // Then Delete row 2: its re-read is newer and serves row 1 at 4 → 4 shown.
+    stubFetch([json(200, SAVED_L1), json(500, {}), empty(204), json(200, DRAFT), json(200, page([line(1, { quantity: '4.000000' })]))]);
     const u = userEvent.setup();
     show();
     await u.clear(qty(1));
@@ -461,7 +464,7 @@ describe('/purchase-orders/[id] — po-9-red.md R3-L-1: a held deleted line neve
     // First render: line 3 is live AND (an older reading) deleted — the held deleted reading predates its restore.
     stubFetch([json(201, L4), json(200, DRAFT), json(200, page([L1, L2, L4])), json(200, page([NEW3]))]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [L1, L2, line(3)], nextCursor: null }, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [OLD3], nextCursor: null } });
+    show({ lines: { kind: 'ok', lines: [L1, L2, line(3)], nextCursor: null, orderVersion: 1 }, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [OLD3], nextCursor: null } });
     await u.selectOptions(screen.getByRole('combobox', { name: 'Item, new line' }), E8.inventory_item.id);
     await u.type(screen.getByRole('textbox', { name: 'Quantity, new line' }), '1');
     await u.click(screen.getByRole('button', { name: 'Add line' }));
@@ -475,7 +478,7 @@ describe('/purchase-orders/[id] — po-9-red.md R3-L-1: a held deleted line neve
     const NEW3 = gone(3, { quantity: '7.000000' });
     const calls = stubFetch([refused('purchase_order.is_archived', 'This purchase order is already archived.'), json(200, DRAFT), json(200, page([L1, L2])), json(200, page([NEW3]))]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [L1, L2, line(3)], nextCursor: null }, canDelete: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [OLD3], nextCursor: null } });
+    show({ lines: { kind: 'ok', lines: [L1, L2, line(3)], nextCursor: null, orderVersion: 1 }, canDelete: true, canRestoreLine: true, deletedLines: { kind: 'ok', lines: [OLD3], nextCursor: null } });
     await u.click(screen.getByRole('button', { name: 'Delete purchase order' }));
     await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete purchase order' }));
     await u.click(await within(screen.getByRole('dialog')).findByRole('button', { name: 'Close' }));
@@ -526,7 +529,7 @@ describe('/purchase-orders/[id] — po-4b-red.md fixes', () => {
 
   it('H-1: silent while the row’s Save is in flight (the press opens nothing); available once it has answered saved', async () => {
     const h = held();
-    const calls = stubFetch([h.reply, json(200, SAVED_ORDER)]);
+    const calls = stubFetch([h.reply, json(200, SAVED_ORDER), SAVED_LINES()]);
     const u = userEvent.setup();
     show({ canApprove: true });
     await u.clear(qty(1));
@@ -542,7 +545,7 @@ describe('/purchase-orders/[id] — po-4b-red.md fixes', () => {
   });
 
   it('H-2: lines failed → the section’s Retry → edit row 1 → Save → the row shows the saved value; a later refusal’s re-read still replaces the Retry answer', async () => {
-    stubFetch([json(200, page([L1, L2])), json(200, SAVED_L1), json(200, SAVED_ORDER), refused('transaction.other', 'Something else.'), json(200, DRAFT), json(200, page([line(1, { quantity: '6.000000' }), L2]))]);
+    stubFetch([json(200, page([L1, L2])), json(200, SAVED_L1), json(200, SAVED_ORDER), SAVED_LINES(), refused('transaction.other', 'Something else.'), json(200, DRAFT), json(200, page([line(1, { quantity: '6.000000' }), L2]))]);
     const u = userEvent.setup();
     show({ lines: { kind: 'server-error' } });
     await u.click(screen.getByRole('button', { name: 'Retry' }));

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -23,8 +23,8 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
-import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import type { AddLineValues, ApproveDialogResult, CancelDialogResult, LineChange, OrderChange } from '@/lib/purchasing/results';
+import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
+import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type OrderChange } from '@/lib/purchasing/results';
 import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -101,7 +101,7 @@ export interface PurchaseOrderPageProps {
    * lines were read and a `canRestoreLine` viewer (a failed read is the subsection's own state). A draft that LOADED deleted
    * gets them from its restore's re-read.
    */
-  deletedLines?: LinesLoad | null;
+  deletedLines?: DeletedLinesLoad | null;
   /**
    * PO-4b: holds UpdatePurchaseOrderLine's codes (`purchase_order.edit`) — each live line of a live draft is edited in its row
    * (Quantity, Unit cost, **Save line**).
@@ -117,7 +117,7 @@ interface Shown {
   order: PurchaseOrder;
   lines: { gen: number; value: LinesLoad; asOf: number } | null;
   /** PO-9: the live draft's deleted lines, or null (not read, or a deleted order). */
-  deleted: { gen: number; value: LinesLoad } | null;
+  deleted: { gen: number; value: DeletedLinesLoad } | null;
 }
 
 /**
@@ -136,7 +136,7 @@ interface Shown {
  * re-read order — and, for a ListPurchaseOrderLines holder, its live lines, in the same commit — so the page turns live
  * without a remount and shows the lines that came back. The page holds the stamp rule (the supplier page's): a commit or
  * failure older than what is shown is dropped. A failed re-read → the region error (focus on its heading), whose Retry
- * re-reads the order (and its lines, when it turns live with none shown); 403 → ST-4b; 404 → ST-5. A commit that turns
+ * re-reads the order, then its lines (BK-40); 403 → ST-4b; 404 → ST-5. A commit that turns
  * the page deleted moves lost focus to the h1. After a restore's message is on screen the router cache is refreshed once.
  * The page owns one region (the restore's after-sentence and the lines Retry's count speak there). After a create (PO-3)
  * the page speaks *"{number} was created as a draft."* once, in that region, after `RouteFocus` has moved focus to its h1.
@@ -204,10 +204,15 @@ interface Shown {
  * From PO-4b each live line of a live draft is edited in its row (`canEditLine`; `LinesSection` → `EditLineRow`): Quantity and
  * Unit cost with the line's unit beside them, **Save line** per row (D-9). Save line is one of the page's line writes (one
  * at a time; Approve and Delete purchase order open nothing while it is in flight, po-8-red.md H-1's shape). After its 200
- * the page reads the order alone (M-9) and commits it with the lines kept as shown, so the Total is the server's and every
- * other row keeps what was typed in it; each lines reading carries its stamp, so the row's own answer stands until a newer
+ * the page reads the order, then its lines, and commits both (BK-40, replacing M-9), so the Total and the rows are one reading
+ * and every other row keeps what was typed in it; each lines reading carries its stamp, so the row's own answer stands until a newer
  * reading. Its answers and commits carry the stamp of its send (the own-outcome floors). Every commit of a live draft's live
  * lines here also reads its deleted lines when they are shown (po-9-red.md R3-L-1), the dialogs' re-reads included.
+ *
+ * BK-40: an approval names the version of the order and lines the person read, so the server refuses it when either changed
+ * since. The page keeps `linesVersion`, the version of the order the lines it last showed were read after, and sends the lower
+ * of that and the order's own (`expectedVersion`), worked out when the dialog opens. A lines read that fails changes nothing: what
+ * was read is still what was read, but Approve is unavailable, with a reason, while the lines area shows it. Refused as changed, the dialog shows the server's sentence and Go back, which re-reads both.
  */
 export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
@@ -227,8 +232,17 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const [deleting, setDeleting] = useState(false);
   // PO-7: the Cancel order dialog is open (it renders on this alone, never on what the page shows under it).
   const [cancelling, setCancelling] = useState(false);
-  // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it).
-  const [approving, setApproving] = useState(false);
+  // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it), with the version of what
+  // was on screen when it opened (BK-40: a reading committed under it was not read by the person approving).
+  const [approving, setApproving] = useState<{ version: number | undefined } | null>(null);
+  // BK-40: the version of the order that the lines last shown here were read after; null while none were. Set by every OK
+  // reading of the live lines the page shows (the first, each commit's, the section's Retry); never changed or cleared by a
+  // failed one or by a deleted order.
+  const [linesVersion, setLinesVersion] = useState<number | null>(firstLines !== null && firstLines.value.kind === 'ok' ? firstLines.value.orderVersion : null);
+  // BK-40: the lines generation whose failed read the section's own Retry replaced, by the lines or by "not allowed" (the page's
+  // own value stays the failed one): Approve asks for no Retry then.
+  const [answeredGen, setAnsweredGen] = useState<number | null>(null);
+  const linesFailedId = useId();
   // PO-8 M-1 (b): the header editor holds a change not yet saved (`OrderHeaderForm`'s `onDirtyChange`): Approve says why it is unavailable.
   const [headerDirty, setHeaderDirty] = useState(false);
   // po-4b-red.md H-1 (PO-8 M-1 (b) extended to the line rows): the ids of the live rows holding a change not yet saved
@@ -275,7 +289,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // moment its reading was requested, and one older than what is on screen is dropped.
   const stamps = useRef(0);
   const committedAsOf = useRef(0);
-  // The lines last committed (a commit that keeps them reuses them; a Retry reads lines only when none are shown).
+  // The lines last committed (a commit of a viewer without the lines read keeps them).
   const committedLines = useRef<Shown['lines']>(firstLines);
   const committedDeleted = useRef<Shown['deleted']>(firstDeleted);
   const deletedReads = useRef(0);
@@ -326,7 +340,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
    * generation; a live one read without lines keeps what is shown.
    */
   const commit = useCallback(
-    async (order: PurchaseOrder, lines: LinesLoad | null, asOf: number, sentAsOf?: number, deleted?: LinesLoad) => {
+    async (order: PurchaseOrder, lines: LinesLoad | null, asOf: number, sentAsOf?: number, deleted?: DeletedLinesLoad) => {
       if (asOf < committedAsOf.current) return;
       if (sentAsOf !== undefined && beforeOwnOutcome(sentAsOf)) return;
       committedAsOf.current = asOf;
@@ -342,6 +356,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       // arrived) stands over an older reading and gives way to a newer one.
       const next = order.archived_at !== null ? null : lines !== null ? { gen: ++linesReads.current, value: lines, asOf } : committedLines.current;
       committedLines.current = next;
+      if (next !== null && lines !== null && lines.kind === 'ok') setLinesVersion(lines.orderVersion);
       // PO-9: the deleted lines read with this reading replace what is shown, in the same commit; unread, they are kept. A line
       // is never drawn both live and deleted (po-9-red.md M-1 (a), N-1, N-2): `LinesSection` holds that rule, where the list is
       // drawn, over every source (this commit, a kept reading, its own Retry).
@@ -351,6 +366,12 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     },
     [setShown, beforeOwnOutcome],
   );
+  // BK-40: the lines section's own Retry. An answer to a press under an older generation is not shown, so it is not kept.
+  const onLinesRead = useCallback((answer: LinesLoad, from: number) => {
+    if (committedLines.current?.gen !== from) return;
+    if (answer.kind === 'ok') setLinesVersion(answer.orderVersion);
+    if (answer.kind === 'ok' || answer.kind === 'forbidden') setAnsweredGen(from);
+  }, []);
 
   // The wiring is built when the action runs, not during render: `commit` writes the stamp refs (react-hooks/refs).
   const restore = useCallback(() => orderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed })(), [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
@@ -417,7 +438,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // PO-9: Restore line (the same wiring, stamp and commit; its re-reads carry the stamp of its send, so the own-outcome floors
   // drop them).
   const restoreLine = useCallback((line: PurchaseOrderLine) => lineRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed })(line), [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
-  // PO-4b: Save line (the same wiring, stamp and commit; header-only re-read after a 200, M-9; its answer and commits carry
+  // PO-4b: Save line (the same wiring, stamp and commit; after a 200 the order and its lines are read again; its answer and commits carry
   // the stamp of its send, so the own-outcome floors drop them).
   const saveLine = useCallback((line: PurchaseOrderLine, changes: LineChange) => lineSave({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed })(line, changes), [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
   // PO-6: the 204 floor, raised before the delete's re-read is sent, so a reading requested earlier is dropped even when that
@@ -489,8 +510,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // PO-8: Approve. A2's stale kinds become the dialog's own refusal (Go back only) in UX D-2's words, built from the re-read
   // (`alreadyApproved`; `noLongerDraft` for a draft cancelled elsewhere) or, when it failed, `changedSinceLoaded`; the order
   // number never changes.
-  const approveRun = useCallback(async (): Promise<ApproveDialogResult> => {
-    const r = await orderApprove({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onApproved })();
+  const approveRun = useCallback(async (version: number | undefined): Promise<ApproveDialogResult> => {
+    const r = await orderApprove({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onApproved })(version);
     if (r.kind === 'already-approved') return { kind: 'refused', rule: '', message: APPROVE_ORDER.alreadyApproved(r.order.order_number) };
     if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
     if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
@@ -502,7 +523,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // approval answers: whether a change went into the approved order is always settled, and said, before the dialog opens.
   const openApprove = () => {
     if (lineWriting.current || headerSaving.current) return;
-    setApproving(true);
+    // The rendered order and lines, never a ref: what the person can see at the press.
+    setApproving({ version: expectedVersion(shown.order, linesVersion) });
   };
   const reloadCatalogue = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
@@ -521,6 +543,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const editorShown = edit !== null && actionable;
   // PO-4b: the line rows are editable (the lines' own rule; a viewer may hold it without the header editor's ListWarehouses).
   const lineEditShown = canEditLine && actionable;
+  const unsaved = headerDirty && editorShown ? APPROVE_ORDER.unsavedHeader : linesHiddenDirty && lineEditShown ? APPROVE_ORDER.unsavedLinesHidden : dirtyLines.size > 0 && lineEditShown ? APPROVE_ORDER.unsavedLines : undefined;
+  // BK-40: the lines area shows a failed read, so the person can't check what they would approve. Not when they may not read the
+  // lines: there is no Retry to press. An unsaved change's reason wins (`unsavedLinesHidden` says the same and more).
+  const linesFailed = unsaved === undefined && shown.lines !== null && shown.lines.value.kind !== 'ok' && shown.lines.value.kind !== 'forbidden' && answeredGen !== shown.lines.gen;
 
   // After the commit that renders the stale banner (focus never runs ahead of what it lands on).
   const staleGen = staleRefusal?.gen ?? null;
@@ -545,8 +571,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     // po-9-red.md M-1 (b): a live draft whose Deleted lines are shown reads them with its lines (a failed re-read after a line
     // write may have left both out of date, M-2).
     const withDeleted = r.kind === 'ok' && readDeleted && r.order.archived_at === null && r.order.status === 'draft';
-    // Live with no lines shown (a restore whose lines were not committed): read them now, with the order.
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines && (committedLines.current === null || withDeleted) ? await loadLines(readOf(caller), id, d.signal) : null;
+    // BK-40: the lines are read after the order, always, so the page never shows a new order over lines read before it.
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), r.order, d.signal) : null;
     const deleted = withDeleted ? await loadDeletedLines(readOf(caller), id, d.signal) : undefined;
     d.cancel();
     setRetrying(false);
@@ -576,7 +602,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadPurchaseOrder(readOf(caller), id, d.signal);
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), id, d.signal) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), r.order, d.signal) : null;
     // po-9-red.md R3-L-1 (closed at PO-4b): a live draft's reading takes its deleted lines when they are shown.
     const deletedRead = r.kind === 'ok' && readDeleted && lines !== null && r.order.status === 'draft' ? await loadDeletedLines(readOf(caller), id, d.signal) : undefined;
     d.cancel();
@@ -612,7 +638,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadPurchaseOrder(readOf(caller), id, d.signal);
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), id, d.signal) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), r.order, d.signal) : null;
     // po-9-red.md R3-L-1 (closed at PO-4b): a live draft's reading takes its deleted lines when they are shown.
     const deletedRead = r.kind === 'ok' && readDeleted && lines !== null && r.order.status === 'draft' ? await loadDeletedLines(readOf(caller), id, d.signal) : undefined;
     d.cancel();
@@ -634,7 +660,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // dialog is the server's (an interrupted press may have committed). A reading that is no longer an actionable draft removed
   // the button focus goes back to, so the h1 takes focus and the router cache is refreshed.
   const closeApprove = async ({ approved, reread, outcome }: { approved: boolean; reread: boolean; outcome?: ApprovedOutcome }) => {
-    flushSync(() => setApproving(false));
+    flushSync(() => setApproving(null));
     if (approved) {
       h1.current?.focus();
       // M-2 (po-8-m1-m2-recommendation.md Revision 1 — FINAL): the RAW served strings the dialog opened with against the 200
@@ -651,7 +677,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadPurchaseOrder(readOf(caller), id, d.signal);
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), id, d.signal) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), r.order, d.signal) : null;
     // po-9-red.md R3-L-1 (closed at PO-4b): a live draft's reading takes its deleted lines when they are shown.
     const deletedRead = r.kind === 'ok' && readDeleted && lines !== null && r.order.status === 'draft' ? await loadDeletedLines(readOf(caller), id, d.signal) : undefined;
     d.cancel();
@@ -687,9 +713,15 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           </Button>
         ) : null}
         {canApprove && actionable ? (
-          <Button variant="primary" unavailableReason={headerDirty && editorShown ? APPROVE_ORDER.unsavedHeader : linesHiddenDirty && lineEditShown ? APPROVE_ORDER.unsavedLinesHidden : dirtyLines.size > 0 && lineEditShown ? APPROVE_ORDER.unsavedLines : undefined} onClick={openApprove}>
+          <Button variant="primary" unavailableReason={unsaved} unavailableReasonId={linesFailed ? linesFailedId : undefined} onClick={openApprove}>
             {APPROVE_ORDER.action}
           </Button>
+        ) : null}
+        {/* The reason stands beside the button, never around it: the button keeps its node, so Go back's focus stays on it. */}
+        {canApprove && actionable && linesFailed ? (
+          <p id={linesFailedId} className={listStyles.subtitle}>
+            {APPROVE_ORDER.linesFailed}
+          </p>
         ) : null}
         {canReceive && cancellable(order) ? <Link href={`/purchase-orders/${order.id}/receive`}>{RECEIVE.action}</Link> : null}
         {canCancel && cancellable(order) ? (
@@ -788,11 +820,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       ) : null}
       {shown.lines !== null ? (
         <LinesSection
-          orderId={order.id}
-          orderNumber={order.order_number}
+          order={order}
           lines={shown.lines}
-          status={s}
-          currency={order.currency_code}
+          onLinesRead={onLinesRead}
           canOpenItem={canOpenItem}
           announce={announce}
           headingRef={linesHeading}
@@ -851,7 +881,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           fallbackFocusRef={h1}
         />
       ) : null}
-      {approving ? <PlaceOrderDialog order={order} run={approveRun} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
+      {approving !== null ? <PlaceOrderDialog order={order} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
       {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
     </section>
   );
