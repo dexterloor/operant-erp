@@ -151,11 +151,7 @@ export function MoveDialog(props: MoveDialogProps) {
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const choiceRef = useRef<HTMLDivElement>(null);
   const previewId = useId();
-  const [focusTarget, setFocusTarget] = useState<{ readonly gen: number; readonly to: 'quantity' | 'note' } | null>(null);
-  useLayoutEffect(() => {
-    if (focusTarget !== null) (focusTarget.to === 'quantity' ? quantityRef : noteRef).current?.focus();
-  }, [focusTarget]);
-  const focusField = (to: 'quantity' | 'note') => setFocusTarget({ gen: (gen.current += 1), to });
+  // The choice's first control: Warehouse, or what stands in its place.
   const choiceFocus = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -164,6 +160,12 @@ export function MoveDialog(props: MoveDialogProps) {
     }),
     [],
   );
+  // ST3-R6: `choice` when the window goes back to the choice. The window stays open, so nothing else moves focus there.
+  const [focusTarget, setFocusTarget] = useState<{ readonly gen: number; readonly to: 'quantity' | 'note' | 'choice' } | null>(null);
+  useLayoutEffect(() => {
+    if (focusTarget !== null) (focusTarget.to === 'quantity' ? quantityRef : focusTarget.to === 'note' ? noteRef : choiceFocus).current?.focus();
+  }, [focusTarget, choiceFocus]);
+  const focusField = (to: 'quantity' | 'note' | 'choice') => setFocusTarget({ gen: (gen.current += 1), to });
   const show = (heading: string, body: ReactNode, tone: Notice['tone'] = 'danger') => {
     gen.current += 1;
     setNotice({ gen: gen.current, heading, body, tone });
@@ -339,6 +341,7 @@ export function MoveDialog(props: MoveDialogProps) {
     }
     // ST3-R3: Go back / Change the move keeps the place the person chose, so a value no longer listed is said (st3-r3-red M-3).
     setMode({ kind: 'choose', initial: d === null ? sourceWarehouse(source) : { warehouse: { id: d.warehouseId, name: d.warehouseName }, location: { id: d.id, code: d.code }, kept: true } });
+    focusField('choice');
   };
 
   const startNew = () => {
@@ -349,6 +352,7 @@ export function MoveDialog(props: MoveDialogProps) {
     setPressed(false);
     outcome.current = { ...outcome.current, unreachable: false };
     setMode({ kind: 'choose', initial: sourceWarehouse(source) });
+    focusField('choice');
   };
 
   const dontMake = () => {

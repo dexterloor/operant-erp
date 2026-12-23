@@ -737,6 +737,46 @@ describe('Move — ST3-R3: Go back keeps the destination; the opening default ne
   });
 });
 
+describe('Move — ST3-R6: back at the choice, focus is on Warehouse', () => {
+  const warehouseSelect = () => within(dialog()).getByRole('combobox', { name: 'Warehouse' });
+  /** On Warehouse at once, and still there after the window's own focus handling and the two reads. */
+  async function onWarehouse() {
+    expect(warehouseSelect()).toHaveFocus();
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: 'Location' })).not.toHaveAttribute('aria-disabled', 'true'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(warehouseSelect()).toHaveFocus();
+  }
+
+  it('Go back from the form', async () => {
+    server([]);
+    show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    const location = await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(within(location).getAllByRole('option').length).toBeGreaterThan(1));
+    await u.selectOptions(location, within(location).getByRole('option', { name: 'B-02 — Bin' }));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await waitFor(() => expect(within(dialog()).getByRole('textbox', { name: 'Quantity to move' })).toHaveFocus());
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.back }));
+    await onWarehouse();
+  });
+
+  it('Change the move after a lost answer, then Start a new move once the earlier one turns out to be recorded', async () => {
+    server(['lost', problem(409, 'idempotency-key-conflict')]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.changeMove }));
+    await onWarehouse();
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: 'Location' })).toHaveValue(L2));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await u.click(await within(dialog()).findByRole('button', { name: 'Move stock' }));
+    await u.click(await within(dialog()).findByRole('button', { name: STOCK_MOVE.startNewMove }));
+    await onWarehouse();
+  });
+});
+
 describe('Move — guard commit RED L-1a', () => {
   it('closing after a refusal made before the key lookup asks for no refresh, as after a field refusal', async () => {
     server([invalid(['/inventory_item_id', 'required'])]);
