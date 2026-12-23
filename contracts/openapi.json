@@ -5874,7 +5874,7 @@
                     },
                     {
                         "deprecated": false,
-                        "description": "Required. The record's id. An id this workspace has no history for (unknown, another workspace's, or a record with no listed event) is an empty page, never a 404.",
+                        "description": "The record's id. Required, except when `subject_type` is `tenant_settings`: a workspace has at most one settings record, so you can leave the id out and get that record's history. For any other kind, leaving it out is refused 422 `required`; sending it empty is refused for every kind. An id this workspace has no history for (unknown, another workspace's, or a record with no listed event) is an empty page, never a 404.",
                         "explode": true,
                         "in": "query",
                         "name": "subject_id",

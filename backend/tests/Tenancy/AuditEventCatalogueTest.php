@@ -627,8 +627,9 @@ final class AuditEventCatalogueTest extends TenancyTestCase
      *
      * **It also refuses a subjectless event on the allowlist, which is broader
      * than (4c)'s own text and is `BE-LEAD`'s addition rather than `SEC`'s.**
-     * `.view_record` binds on `subject_id` (E-5), so a row with none can never
-     * be returned by it: admitting one grants nothing, and refusing one costs
+     * `.view_record` binds on `subject_type`, and on `subject_id` for every type
+     * but `tenant_settings` (E-5); a row with no subject has neither, so it can
+     * never be returned by it: admitting one grants nothing, and refusing one costs
      * nothing. It is here because it is the case the deleted prefix denylist
      * used to cover — an `auth.*` event is `SUBJECTLESS` by E-13, so without
      * this branch an `auth.*` event filed onto `BUSINESS` by someone who also

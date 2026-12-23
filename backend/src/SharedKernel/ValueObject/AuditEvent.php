@@ -369,9 +369,9 @@ namespace App\SharedKernel\ValueObject;
  *     remaining-ops-ruling.md`), designed in `g3-g7b-reorder-settings-design.md` Revision 1 FINAL (R1.2 M-5; `from` added
  *     by `docs/design/settings-g62-sec.md` R3-1, reversing M-5). Filed **`BUSINESS`** by the builder under PC-11 (4a)
  *     (confirmed by `SEC` 2026-12-18): about the settings row's own state, the `supplier.updated` reasoning. Its History is
- *     read under `tenant_settings.view` (`RecordHistorySubjects`); the singleton serves no id, so only a caller who already
- *     holds the id from a rename row's `subject_id` (owner / admin, through `ListAuditLogEntries`) can ask
- *     `ListAuditRecords` for it, and a viewer cannot (final RED F-M4; `RESIDUAL_GAPS.md` G-62). Steps 3–5 done **with its
+ *     read under `tenant_settings.view` (`RecordHistorySubjects`); the singleton serves no id, so `ListAuditRecords` may be
+ *     asked for this type without one (2026-12-23, `RESIDUAL_GAPS.md` G-62 closing work 1; until then a viewer could not ask,
+ *     final RED F-M4). Steps 3–5 done **with its
  *     writer in the same commit** (`SettingsAuditWriter`). **`from` (G-62 closing work 2) changed only the metadata shape**:
  *     no catalogue member, constraint or migration moved, and rows written before it keep `{fields, to}`. Step 5 is
  *     `Version20261022020100`: the live constraint's sixty-one members (read off `pg_constraint`, not generated) plus this
@@ -577,7 +577,7 @@ final class AuditEvent
      * cites it for exactly that. And the event has no single subject row — it
      * describes a filtered list — so `subject_type`/`subject_id` are NULL and it
      * could never surface through `.view_record` anyway, whose query is bound to
-     * one `subject_id` (E-5). Filing it here makes that explicit instead of
+     * one `subject_type`, and to one `subject_id` except for `tenant_settings` (E-5). Filing it here makes that explicit instead of
      * incidental.
      *
      * **Name assigned here** — E-16 specifies the write path and not the string.
@@ -798,7 +798,7 @@ final class AuditEvent
      * neither survives: `SUBJECT_RESOLVED_AT_WRITE` can never satisfy PC-11 (4c)
      * by that constant's own docblock, so an admitted event cannot sit there; and
      * `SUBJECTLESS` would pass (4c) but could never surface in L-7's History,
-     * because E-5 binds `.view_record` to one `subject_id` — filing it `BUSINESS`
+     * because E-5 binds `.view_record` to a named subject — filing it `BUSINESS`
      * would then buy exactly nothing. The subject is fixed by the event type and
      * it is the order.
      *
@@ -1196,8 +1196,8 @@ final class AuditEvent
     /**
      * **The workspace's display name changed** — `UpdateSettings` (G7b, 2026-10-22; owner ruling RO-S1). Subject
      * `('tenant_settings', id)`, the settings row whose own state changed. **Business** under PC-11 (4a) (confirmed by `SEC`
-     * 2026-12-18): its History is read under `tenant_settings.view`, and a viewer has no way to ask for it (the singleton
-     * serves no id; final RED F-M4; `RESIDUAL_GAPS.md` G-62). No IP, no permission code. `metadata`
+     * 2026-12-18): its History is read under `tenant_settings.view`, and asked for without an id, because the singleton serves
+     * none (2026-12-23, `RESIDUAL_GAPS.md` G-62 closing work 1). No IP, no permission code. `metadata`
      * `{"fields": ["display_name"], "from": <the name on the locked row>, "to": <the stored name>}` — the old and the new
      * value, plain strings (`settings-g62-sec.md` R2-1/R3-1, reversing design M-5). A workspace name may be a person's name;
      * `SEC` accepted keeping it (R3-1). Not money. Rows written before `from` was added keep `{fields, to}`. Written by

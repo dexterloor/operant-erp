@@ -20,11 +20,12 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * R1.5; `audit-reads-owner-q-ruling.md` §3, §5 C2). `Get` on `/audit-log/records`, `AuditLogEntryCollection`'s reason.
  *
  * **PC-11's colleague-readable half — one record's History** (L-7): gated `audit_log.view_record` (E-1), then the
- * subject's own read code through PC-9's map (E-5, `AuditRecordAccess`), bounded to one `(subject_type, subject_id)`, and
+ * subject's own read code through PC-9's map (E-5, `AuditRecordAccess`), bounded to one `(subject_type, subject_id)` (or, for
+ * `tenant_settings`, to the workspace's rows of that type, at most one record: `RecordHistorySubjects::ONE_PER_WORKSPACE`), and
  * admitting only `AuditEvent::isReadableAsRecordHistory()` events. **Code-level** (H-3 (ii)): a deleted record's History
  * is served by id to its type's code holders (`RESIDUAL_GAPS.md` G-52).
  *
- * **Parameters:** `subject_type` and `subject_id`, **both required** — refused in the provider AFTER the gate (the
+ * **Parameters:** `subject_type` and `subject_id`, **both required** (`subject_id` may be left out for `tenant_settings` only) — refused in the provider AFTER the gate (the
  * `ListStockLevels` precedent: a non-holder sending nothing gets the gate's 403, never a 422; mutation N9), so the schema
  * does not mark them `required`; `limit`; `after`│`before`. `subject_type`'s enum is `RecordHistorySubjects::TYPES`.
  * **No `sort`**: one order, newest first, `occurred_at DESC, id DESC`.
@@ -43,7 +44,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
                     schema: ['type' => 'string', 'enum' => RecordHistorySubjects::TYPES],
                 ),
                 'subject_id' => new QueryParameter(
-                    description: 'Required. The record\'s id. An id this workspace has no history for (unknown, another workspace\'s, or a record with no listed event) is an empty page, never a 404.',
+                    description: 'The record\'s id. Required, except when `subject_type` is `tenant_settings`: a workspace has at most one settings record, so you can leave the id out and get that record\'s history. For any other kind, leaving it out is refused 422 `required`; sending it empty is refused for every kind. An id this workspace has no history for (unknown, another workspace\'s, or a record with no listed event) is an empty page, never a 404.',
                     schema: ['type' => 'string', 'format' => 'uuid'],
                 ),
                 'limit' => new QueryParameter(

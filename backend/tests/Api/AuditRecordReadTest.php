@@ -7,6 +7,7 @@ namespace App\Tests\Api;
 use App\Modules\AuditLog\ApiResource\AuditRecordResource;
 use App\Modules\AuditLog\Application\AuditRecordCriteria;
 use App\Modules\AuditLog\Application\AuditRecordReader;
+use App\Modules\AuditLog\Application\RecordHistorySubjects;
 use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\SharedKernel\ValueObject\AuditEvent;
@@ -23,7 +24,7 @@ use Symfony\Component\Uid\Uuid;
  * Pins (the path family is pinned in `AuditLogReadTest::PINNED_AUDIT_OPERATIONS`):
  *  - the row's members (no `metadata`, no `ip_address`), and its inline wire schema equal to them (N6, N17);
  *  - **refusal order:** the gate's 403 first (a non-holder with no parameters, N9), then 422 `required` on each missing
- *    parameter, then the subject's own code (E-5): 403 naming it and one E-3 row on the query's pair (N1, N10), before
+ *    parameter (`subject_id` may be left out for `tenant_settings` only: `everyOtherTypeStillNeedsItsId`), then the subject's own code (E-5): 403 naming it and one E-3 row on the query's pair (N1, N10), before
  *    any History statement runs;
  *  - **R-7:** a credit note's History under `invoice.view` (N2); a contact's under `customer.view`;
  *  - **the allowlist:** a denial and a sign-in naming the subject never appear (N3, N5); `role.*` on a user → empty page;
@@ -32,7 +33,9 @@ use Symfony\Component\Uid\Uuid;
  *    clock step (T-H, `audit_log_monotonic_occurred_at`);
  *  - **H-3 (ii), code-level:** a hard-deleted contact's History is served to `customer.view` holders (N16; `RESIDUAL_GAPS.md`
  *    G-52 trigger (a)); a deleted draft order's History is its deletion row only (N18; G-52 trigger (b)); an archived
- *    customer's History is served.
+ *    customer's History is served;
+ *  - **the workspace's own History** (`RESIDUAL_GAPS.md` G-62 closing work 1, 2026-12-23): `tenant_settings`, and no other type,
+ *    may be asked for without `subject_id`; bounded to the caller's workspace, read under `tenant_settings.view`.
  */
 final class AuditRecordReadTest extends PurchaseOrderTestCase
 {
@@ -101,7 +104,8 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
 
     /**
      * **Refusal order (N9):** a caller without `audit_log.view_record` gets the gate's 403 even with no parameters; a holder
-     * missing either parameter gets 422 `required` on that pointer — never a 500, never a whole-tenant History.
+     * missing either parameter gets 422 `required` on that pointer (`subject_id` may be left out for `tenant_settings` only:
+     * `everyOtherTypeStillNeedsItsId`) — never a 500, never a whole-tenant History.
      */
     #[Test]
     public function theGateRefusesFirstThenEachMissingParameterIsRequired(): void
@@ -454,7 +458,203 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         self::assertSame([AuditEvent::CUSTOMER_DELETED, AuditEvent::CUSTOMER_CREATED], array_column($this->json()['items'], 'event_type'));
     }
 
+    /**
+     * **G-62 "Verified by", 1:** a `viewer`, who has no way to learn the settings id, reads the workspace's renames without it,
+     * newest first, and another workspace's rename never appears. Two real renames over HTTP. Control: the other workspace's
+     * row is there, and its own viewer reads exactly it.
+     */
+    #[Test]
+    public function aViewerReadsTheWorkspacesRenamesWithoutAnId(): void
+    {
+        $path = '/audit-log/records?subject_type=tenant_settings';
+        $foreign = $this->entry(AuditEvent::TENANT_SETTINGS_UPDATED, '2026-03-03 00:00:00+00', null, 'Other Owner', 'tenant_settings', $this->settingsOf(self::TENANT_B), tenant: self::TENANT_B);
+        // Another type's row in the same workspace: the type is the only bound left in the statement, so it must hold.
+        $this->entry(AuditEvent::CUSTOMER_UPDATED, '2026-03-04 00:00:00+00', null, 'system', 'customer', Uuid::v4()->toRfc4122());
+
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+        foreach (['First Name', 'Second Name'] as $name) {
+            $this->send('PATCH', '/settings', ['display_name' => $name]);
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        }
+        $renames = array_column($this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT id::text AS id FROM audit_log WHERE event_type = ? ORDER BY occurred_at DESC, id DESC', [AuditEvent::TENANT_SETTINGS_UPDATED]), 'id');
+        self::assertCount(2, $renames, 'Control: the two renames were not recorded.');
+
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::VIEWER));
+        $this->send('GET', $path);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $items = $this->json()['items'];
+        self::assertSame($renames, array_column($items, 'id'));
+        self::assertSame(['tenant_settings'], array_values(array_unique(array_column($items, 'subject_type'))));
+        self::assertStringNotContainsString('Second Name', (string) $this->client()->getResponse()->getContent(), 'metadata leaked onto the History.');
+
+        // Sending the id still works, and answers the same.
+        $this->send('GET', $path.'&subject_id='.$this->settingsOf(self::TENANT_A));
+        self::assertSame(200, $this->httpStatus());
+        self::assertSame($renames, array_column($this->json()['items'], 'id'));
+
+        $this->actAs(self::TENANT_B, DefaultRoles::codesFor(DefaultRoles::VIEWER));
+        $this->send('GET', $path);
+        self::assertSame(200, $this->httpStatus());
+        self::assertSame([$foreign], array_column($this->json()['items'], 'id'), 'Control: the other workspace\'s rename is not readable even there, so its absence above proves nothing.');
+    }
+
+    /** Every type but `tenant_settings` still needs its id: 422 `required`, never a whole type's rows. */
+    #[Test]
+    public function everyOtherTypeStillNeedsItsId(): void
+    {
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+
+        $refused = [];
+        foreach (RecordHistorySubjects::TYPES as $type) {
+            $this->send('GET', '/audit-log/records?subject_type='.$type);
+            if (422 === $this->httpStatus() && [['pointer' => '?subject_id', 'code' => 'required']] === $this->errorCodes()) {
+                $refused[] = $type;
+            } else {
+                self::assertSame(200, $this->httpStatus(), $type.': '.$this->client()->getResponse()->getContent());
+            }
+        }
+        self::assertSame(array_values(array_diff(RecordHistorySubjects::TYPES, ['tenant_settings'])), $refused);
+    }
+
+    /** An id that is sent but empty, not a string or not a uuid is refused for every type, `tenant_settings` too. */
+    #[Test]
+    public function anIdThatIsSentMustBeAnIdForTheSettingsToo(): void
+    {
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+
+        foreach (['tenant_settings', 'purchase_order'] as $type) {
+            foreach (['subject_id=', 'subject_id', 'subject_id[]='.Uuid::v4()->toRfc4122(), 'subject_id=not-a-uuid'] as $sent) {
+                $this->send('GET', '/audit-log/records?subject_type='.$type.'&'.$sent);
+                self::assertSame(422, $this->httpStatus(), $type.' '.$sent.': '.$this->client()->getResponse()->getContent());
+                self::assertSame(['?subject_id'], array_values(array_unique(array_column($this->json()['errors'], 'pointer'))), $type.' '.$sent);
+            }
+        }
+    }
+
+    /** Without an id, a tie group in the workspace's History is walked at `limit=1` forward and backward, each row once. */
+    #[Test]
+    public function theWorkspacesHistoryIsPagedBothWaysWithoutAnId(): void
+    {
+        $settings = $this->settingsOf(self::TENANT_A);
+        $tied = [];
+        for ($i = 0; $i < 3; ++$i) {
+            $tied[] = $this->entry(AuditEvent::TENANT_SETTINGS_UPDATED, '2026-04-01 12:00:00+00', null, 'system', 'tenant_settings', $settings);
+        }
+        usort($tied, static fn (string $a, string $b): int => strcmp($b, $a));
+        $newest = $this->entry(AuditEvent::TENANT_SETTINGS_UPDATED, '2026-04-02 12:00:00+00', null, 'system', 'tenant_settings', $settings);
+        $expected = [$newest, ...$tied];
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'tenant_settings.view']);
+        $path = '/audit-log/records?subject_type=tenant_settings&limit=1';
+
+        $seen = [];
+        $cursor = null;
+        $pages = 0;
+        do {
+            $this->send('GET', $path.(null === $cursor ? '' : '&after='.urlencode($cursor)));
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $body = $this->json();
+            $seen = [...$seen, ...array_column($body['items'], 'id')];
+            $cursor = $body['next_cursor'];
+        } while (null !== $cursor && ++$pages < 10);
+        self::assertSame($expected, $seen);
+
+        $backward = array_column($body['items'], 'id');
+        $cursor = $body['previous_cursor'];
+        $pages = 0;
+        while (null !== $cursor && $pages++ < 10) {
+            $this->send('GET', $path.'&before='.urlencode($cursor));
+            self::assertSame(200, $this->httpStatus());
+            $backward = [...array_column($this->json()['items'], 'id'), ...$backward];
+            $cursor = $this->json()['previous_cursor'];
+        }
+        self::assertSame($expected, $backward);
+    }
+
+    /**
+     * **E-5 without an id:** the order is unchanged — the gate, then the parameters, then `tenant_settings.view` — and the
+     * denial row names the missing code with a null subject pair (`DenialAuditWriter`: both or neither). A repeat the same day
+     * names no new resource, so it adds no row (E-3a).
+     */
+    #[Test]
+    public function aCallerWithoutTheSettingsCodeIsRefusedAndTheDenialNamesNoSubject(): void
+    {
+        $this->entry(AuditEvent::TENANT_SETTINGS_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'tenant_settings', $this->settingsOf(self::TENANT_A));
+        $path = '/audit-log/records?subject_type=tenant_settings';
+
+        $this->actAs(self::TENANT_A, ['tenant_settings.view']);
+        $this->send('GET', $path);
+        self::assertSame(403, $this->httpStatus());
+        self::assertStringContainsString(self::VIEW_RECORD, (string) $this->client()->getResponse()->getContent());
+
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'purchase_order.view']);
+        $this->send('GET', $path.'&limit=0');
+        self::assertSame(422, $this->httpStatus(), 'The parameters are read before the subject\'s own code.');
+
+        $recorder = self::getContainer()->get('test.sql_recorder.app');
+        \assert($recorder instanceof SqlRecorder);
+        $recorder->start();
+        $this->send('GET', $path);
+        $recorder->stop();
+        self::assertSame(403, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertStringContainsString('tenant_settings.view', (string) $this->client()->getResponse()->getContent());
+        self::assertSame([], $recorder->matching(self::READER_SHAPE), 'The History was read for a caller E-5 refused.');
+        $this->send('GET', $path);
+        self::assertSame(403, $this->httpStatus());
+
+        $denials = array_values(array_filter($this->auditRowsOf(AuditEvent::AUTHZ_PERMISSION_DENIED), static fn (array $r): bool => 'tenant_settings.view' === $r['permission_code']));
+        self::assertCount(1, $denials);
+        self::assertSame([null, null, $this->actorId], [$denials[0]['subject_type'], $denials[0]['subject_id'], $denials[0]['actor_user_id']]);
+
+        // Control: the same read by a holder runs the reader's statement and serves the row.
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'tenant_settings.view']);
+        $recorder->start();
+        $this->send('GET', $path);
+        $recorder->stop();
+        self::assertSame(200, $this->httpStatus());
+        self::assertCount(1, $this->json()['items']);
+        self::assertNotSame([], $recorder->matching(self::READER_SHAPE), 'Control: the reader\'s statement is not recognised by its shape.');
+    }
+
+    /** The reader's own refusal, behind the provider's: a null id builds a statement for `tenant_settings` and no other type. */
+    #[Test]
+    public function theReaderRefusesANullIdForEveryOtherType(): void
+    {
+        $built = [];
+        foreach (RecordHistorySubjects::TYPES as $type) {
+            try {
+                [$sql, $parameters] = AuditRecordReader::listStatement(new AuditRecordCriteria($type, null));
+            } catch (\LogicException) {
+                continue;
+            }
+            $built[] = $type;
+            self::assertStringContainsString('WHERE a.subject_type = ? AND a.event_type IN (', $sql);
+            self::assertSame($type, $parameters[0]);
+            self::assertSame(substr_count($sql, '?'), \count($parameters), 'The placeholders and the bound values disagree.');
+        }
+        self::assertSame(['tenant_settings'], $built);
+    }
+
+    /** `RecordHistorySubjects::ONE_PER_WORKSPACE` is a claim about the schema: each table has a `UNIQUE (tenant_id)`. */
+    #[Test]
+    public function everyTypeAskedForWithoutAnIdHasOneRowPerWorkspace(): void
+    {
+        $unique = array_column($this->fetchAsOwnerForTenant(self::TENANT_A, <<<'SQL'
+            SELECT c.conrelid::regclass::text AS name FROM pg_constraint c
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND c.conkey = ARRAY[a.attnum]
+            WHERE c.contype = 'u' AND a.attname = 'tenant_id'
+            SQL, []), 'name');
+
+        self::assertNotContains('purchase_order', $unique, 'Control: the lookup finds a table that has many rows per workspace.');
+        self::assertSame([], array_values(array_diff(RecordHistorySubjects::ONE_PER_WORKSPACE, $unique)));
+    }
+
     // -----------------------------------------------------------------------
+
+    private function settingsOf(string $tenant): string
+    {
+        return (string) $this->fetchAsOwnerForTenant($tenant, 'SELECT id::text AS id FROM tenant_settings WHERE tenant_id = ?::uuid', [$tenant])[0]['id'];
+    }
 
     /** @return string the new user's id, in tenant A */
     private function user(string $displayName): string
