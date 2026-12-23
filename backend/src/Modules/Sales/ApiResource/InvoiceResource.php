@@ -36,7 +36,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * by API-23b clause (iii), BK-48). **Never
  * `issued_by`** (`SEC` §2). Since sales step 7 C0: `amount_credited` and `amount_due` (scale 4, derived from
  * `credit_note`; `amount_due` is 0 once paid or void — V2-C-10's second half, BK-56) and `credited_in_full` (boolean, never null:
- * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³). Every write here returns this same
+ * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³), and `version` (BK-69). Every write here returns this same
  * shape under its own code (`SECURITY_MODEL.md` PC-17).
  *
  * `GetInvoice` is declared FIRST on purpose: API Platform's own `Location` names a resource's first item operation,
@@ -82,8 +82,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             ],
         ),
         // Sales step 6, C5 (2026-09-28). API-21 branch 5: a transition creates no row, so 200 with the invoice in its
-        // NEW state. `guard:invoice.status` — a repeat meets the status guard, so no `Idempotency-Key` is demanded
-        // (API-14 as amended). `read: false`: the invoice is locked and re-read inside the paying transaction
+        // NEW state. `guard:invoice.status` — a repeat meets the status guard, unless somebody undid the payment in
+        // between: `expected_version` (BK-69). So no `Idempotency-Key` is demanded (API-14 as amended). `read: false`: the invoice is locked and re-read inside the paying transaction
         // (`InvoicePayment` step 2), never by a provider before it opens.
         new Post(
             uriTemplate: '/invoices/{id}/payment',
@@ -107,7 +107,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
         ),
         // Sales step 6, C6 (2026-09-28). `paid → issued` under `invoice.pay` itself (ADR-008 R-15), reason required,
         // reverser ≠ recorder unless an owner (A2.3, the one owner predicate). 200 with the invoice in its new state
-        // (API-21 branch 5); `guard:invoice.status`, so no `Idempotency-Key` is demanded.
+        // (API-21 branch 5); `guard:invoice.status`, so no `Idempotency-Key` is demanded; `expected_version` refuses a
+        // repeat that would reverse a newer payment (BK-69).
         new Post(
             uriTemplate: '/invoices/{id}/payment-reversal',
             name: 'ReverseInvoicePayment',
@@ -180,6 +181,9 @@ final class InvoiceResource
         public string $amountDue,
         #[SerializedName('credited_in_full')]
         public bool $creditedInFull,
+        /** Moved by the database (BK-69, `Version20261223000300`). Kept last: it is the last column of the CSV export too. */
+        #[ApiProperty(description: 'Changes whenever the invoice is paid, its payment is reversed or it is voided. A credit note does not change it. Compare it only for equality, and send it as `expected_version` when you record or reverse a payment.')]
+        public int $version,
     ) {
     }
 
@@ -187,6 +191,6 @@ final class InvoiceResource
     {
         return new self($view->id, $view->invoiceNumber, $view->status, $view->totalAmount, $view->currencyCode,
             $view->issuedAt, $view->dueAt, $view->paidAt, $view->paidBy, $view->fulfilment, $view->customer,
-            $view->amountCredited, $view->amountDue, $view->creditedInFull);
+            $view->amountCredited, $view->amountDue, $view->creditedInFull, $view->version);
     }
 }

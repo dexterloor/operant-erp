@@ -146,6 +146,28 @@ final class InvoicePaymentReturnsTest extends PurchaseOrderTestCase
             '(α)\'s 422 answered before the status guard.');
     }
 
+    /** BK-69: an invoice that changed is said to have changed, before anything about a return the payer may not have seen. */
+    #[Test]
+    public function anOldVersionIsRefusedBeforeAnUncreditedReturn(): void
+    {
+        $i = $this->invoicedShipment('PR-VERSION', [['4', '10.0000', '2']]);
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->send('GET', '/invoices/'.$i['invoice']);
+        $version = $this->json()['version'];
+        $this->send('POST', '/invoices/'.$i['invoice'].'/payment', []);
+        self::assertSame(200, $this->httpStatus());
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->send('POST', '/invoices/'.$i['invoice'].'/payment-reversal', ['reason' => 'Recorded in error.']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->actAsRole(DefaultRoles::OWNER);
+        $this->returnOf($i, [[0, '1']]);
+
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->send('POST', '/invoices/'.$i['invoice'].'/payment', ['expected_version' => $version]);
+
+        self::assertSame([409, 'invoice.changed_since_read'], [$this->httpStatus(), $this->json()['rule'] ?? null]);
+    }
+
     /**
      * Zero-priced and zero-telescope returns are not creditable, so they stop nothing: the free-goods `recorded_in_error`
      * case is closed (design §4.2) — an invoice of free goods with such a return is paid in the ordinary way.

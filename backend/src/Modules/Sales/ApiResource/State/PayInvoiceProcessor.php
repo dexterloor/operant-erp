@@ -8,10 +8,11 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Modules\Sales\ApiResource\InvoiceResource;
 use App\Modules\Sales\ApiResource\PayInvoiceInput;
+use App\Modules\Sales\Application\ExpectedInvoiceVersion;
 use App\Modules\Sales\Application\InvoicePayment;
 
 /**
- * `PayInvoice` (sales step 6, C5). The body's one field is handed to the writer as the string it arrived as, so the
+ * `PayInvoice` (sales step 6, C5). Each field is handed to the writer as it arrived, so the
  * Application layer needs no `ApiResource` input type (the `IssueInvoice` arrangement: the writer returns an
  * Application view and this class maps it).
  *
@@ -27,6 +28,11 @@ final readonly class PayInvoiceProcessor implements ProcessorInterface
     {
         \assert($data instanceof PayInvoiceInput);
 
-        return InvoiceResource::fromView($this->payment->pay((string) ($uriVariables['id'] ?? ''), $data->paidAt, $data->acknowledgedReturnIds));
+        return InvoiceResource::fromView($this->payment->pay(
+            (string) ($uriVariables['id'] ?? ''),
+            $data->paidAt,
+            $data->acknowledgedReturnIds,
+            ExpectedInvoiceVersion::fromSubmitted(get_object_vars($data)),
+        ));
     }
 }

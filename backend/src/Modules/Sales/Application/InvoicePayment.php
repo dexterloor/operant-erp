@@ -38,6 +38,8 @@ use Symfony\Component\Uid\Uuid;
  *     since sales step 7 C0 (`Invoice::assertPayable()`; `markPaid()` keeps it as its first statement too). A
  *     repeat finds the invoice `paid` and is refused `invoice.status_transition_is_legal` — `guard:invoice.status`, so
  *     no `Idempotency-Key` is demanded (API-14 as amended).
+ *  3-v. **the version the request read**, when it names one (`ExpectedInvoiceVersion`, BK-69), straight after the status
+ *     guard, so a plain repeat is still told the invoice is paid.
  *  3a. **`invoice.has_an_amount_due` (409, sales step 7 C0 — a change to shipped `PayInvoice`, vacuous until C1
  *     writes a credit):** an invoice **credited in full** ({@see InvoiceCredit::creditedInFull()}, the one predicate)
  *     owes nothing and cannot be marked paid. AFTER the status guard, so no shipped answer moves
@@ -72,7 +74,7 @@ use Symfony\Component\Uid\Uuid;
  * issues no query.
  *
  * **Stated decisions:** full payment only (partial payment is not ruled); no payment amount, method or reference is
- * accepted (§4.2's cell is `paid_at` alone).
+ * accepted.
  */
 final readonly class InvoicePayment
 {
@@ -88,7 +90,7 @@ final readonly class InvoicePayment
     ) {
     }
 
-    public function pay(string $id, ?string $paidAtValue, mixed $acknowledgedReturnIds = null): InvoiceView
+    public function pay(string $id, ?string $paidAtValue, mixed $acknowledgedReturnIds, ExpectedInvoiceVersion $expected): InvoiceView
     {
         // The shape of `paid_at` is decidable without the database; its bounds are not (step 4).
         $requested = null === $paidAtValue ? null : (Rfc3339Timestamp::parse($paidAtValue) ?? throw ApiProblem::validationFailed([
@@ -114,14 +116,14 @@ final readonly class InvoicePayment
 
         return $this->tenants->run(
             $this->tenant->tenantId(),
-            fn (EntityManagerInterface $em): InvoiceView => $this->payInside($em, $id, (string) $orderId, $requested, $acknowledged, $identity),
+            fn (EntityManagerInterface $em): InvoiceView => $this->payInside($em, $id, (string) $orderId, $requested, $acknowledged, $identity, $expected),
         );
     }
 
     /**
      * @param list<string> $acknowledged
      */
-    private function payInside(EntityManagerInterface $em, string $id, string $orderId, ?\DateTimeImmutable $requested, array $acknowledged, Identity $identity): InvoiceView
+    private function payInside(EntityManagerInterface $em, string $id, string $orderId, ?\DateTimeImmutable $requested, array $acknowledged, Identity $identity, ExpectedInvoiceVersion $expected): InvoiceView
     {
         // 2.
         SalesOrderRowLock::holdInside($em, $orderId);
@@ -154,6 +156,9 @@ final readonly class InvoicePayment
 
         // 3. The status guard, explicitly, before any new refusal (N-4).
         $invoice->assertPayable();
+
+        // 3-v.
+        $expected->assertStillCurrent($em, $id, ExpectedInvoiceVersion::PAYMENT_NOT_RECORDED);
 
         // 3b.
         $pastReturns = $this->refuseUncreditedReturns($em, (string) $orders['fulfilment'], $acknowledged, $identity);

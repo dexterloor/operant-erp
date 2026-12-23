@@ -28,6 +28,9 @@ use Symfony\Component\Uid\Uuid;
  *  3. **The status guard, first** — `Invoice::reversePayment()` refuses anything but `paid` (§8.3), so an unpaid
  *     invoice gets the transition 409 before anything else is said about the request. Nothing is flushed until step 6,
  *     so a refusal below leaves the row as it was (the transaction rolls back).
+ *  3a. **The version the request read**, when it names one (`ExpectedInvoiceVersion`, BK-69), straight after the status
+ *     guard, so a plain repeat is still told there is no payment to reverse, and before anything is said about a payment
+ *     the person has not seen.
  *  4. **`reason` is required** (§8.3, OI-2): absent or blank → 422 `/reason` `required`.
  *  5. **Reverser ≠ recorder, unless the caller is an owner** (ADR-008 A2.3, DSoD-1's shape): the recorder is
  *     `paid_by_user_id` as read under the lock; the exemption is `OwnerPredicate::holdsMarker()` over the request's own
@@ -66,7 +69,7 @@ final readonly class InvoicePaymentReversal
     ) {
     }
 
-    public function reverse(string $id, ?string $reason): InvoiceView
+    public function reverse(string $id, ?string $reason, ExpectedInvoiceVersion $expected): InvoiceView
     {
         if (!Uuid::isValid($id)) {
             throw ApiProblem::notFound();
@@ -76,11 +79,11 @@ final readonly class InvoicePaymentReversal
 
         return $this->tenants->run(
             $this->tenant->tenantId(),
-            fn (EntityManagerInterface $em): InvoiceView => $this->reverseInside($em, $id, $reason, $identity),
+            fn (EntityManagerInterface $em): InvoiceView => $this->reverseInside($em, $id, $reason, $identity, $expected),
         );
     }
 
-    private function reverseInside(EntityManagerInterface $em, string $id, ?string $reason, Identity $identity): InvoiceView
+    private function reverseInside(EntityManagerInterface $em, string $id, ?string $reason, Identity $identity, ExpectedInvoiceVersion $expected): InvoiceView
     {
         // 2.
         InvoiceRowLock::holdInside($em, $id);
@@ -95,6 +98,9 @@ final readonly class InvoicePaymentReversal
 
         // 3. The status guard is `reversePayment()`'s first statement; nothing is flushed before step 6.
         $invoice->reversePayment();
+
+        // 3a.
+        $expected->assertStillCurrent($em, $id, ExpectedInvoiceVersion::PAYMENT_NOT_REVERSED);
 
         // 4 and 5.
         $reason = self::assertReasonGiven($reason);

@@ -30,6 +30,7 @@ final readonly class InvoiceView
         public string $amountCredited,
         public string $amountDue,
         public bool $creditedInFull,
+        public int $version,
     ) {
     }
 }

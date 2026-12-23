@@ -85,7 +85,7 @@ final class InvoiceIssueTest extends PurchaseOrderTestCase
         $body = $this->json();
         self::assertSame('/api/v1/invoices/'.$body['id'], $this->client()->getResponse()->headers->get('Location'));
         self::assertSame(['id', 'invoice_number', 'status', 'total_amount', 'currency_code', 'issued_at', 'due_at',
-            'paid_at', 'paid_by', 'fulfilment', 'customer', 'amount_credited', 'amount_due', 'credited_in_full'], array_keys($body));
+            'paid_at', 'paid_by', 'fulfilment', 'customer', 'amount_credited', 'amount_due', 'credited_in_full', 'version'], array_keys($body));
         // Sales step 7 C0: V2-C-10's second half, literal scale 4 (a bare COALESCE(SUM(…), 0) would read "0").
         self::assertSame('0.0000', $body['amount_credited']);
         self::assertSame('25.0002', $body['amount_due']);

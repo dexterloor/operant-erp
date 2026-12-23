@@ -416,18 +416,21 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `paid_by.id` | string (`uuid`) | yes | no |  |  |
 | `status` | string: `issued`, `paid`, `overdue`, `void` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
+| `version` | integer | yes | no |  | Changes whenever the invoice is paid, its payment is reversed or it is voided. A credit note does not change it. Compare it only for equality, and send it as `expected_version` when you record or reverse a payment. |
 
 ## Invoice.PayInvoiceInput
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
 | `acknowledged_return_ids` | array of string (`uuid`) | no | yes |  |  |
+| `expected_version` | integer | no | no |  | The `version` of the invoice you read. If the invoice has changed since, no payment is recorded. Send the same number again when you repeat a request whose answer was lost: without it, a repeat can undo what somebody else did in between. |
 | `paid_at` | string (`date-time`) | no | yes |  | An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
 
 ## Invoice.ReverseInvoicePaymentInput
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
+| `expected_version` | integer | no | no |  | The `version` of the invoice you read. If the invoice has changed since, no payment is reversed. Send the same number again when you repeat a request whose answer was lost: without it, a repeat can undo what somebody else did in between. |
 | `reason` | string | yes | no |  |  |
 
 ## Invoice.VoidInvoiceInput

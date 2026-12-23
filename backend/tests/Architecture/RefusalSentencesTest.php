@@ -12,6 +12,7 @@ use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\Sales\Application\AdjustmentDecisionWriter;
 use App\Modules\Sales\Application\CreditNoteWriter;
+use App\Modules\Sales\Application\ExpectedInvoiceVersion;
 use App\Modules\Sales\Application\FulfilmentWriter;
 use App\Modules\Sales\Application\InvoiceIssuer;
 use App\Modules\Sales\Application\SalesOrderWriter;
@@ -61,6 +62,9 @@ final class RefusalSentencesTest extends TestCase
         yield 'SupplierProductWriter::UNIT_COST_SHAPE' => [SupplierProductWriter::UNIT_COST_SHAPE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
 
         yield 'ItemWriter::HAS_OPEN_ORDERS' => [ItemWriter::HAS_OPEN_ORDERS, "This item still has %s, so it can't be deleted while it has any. Drafts count as open."];
+
+        yield 'ExpectedInvoiceVersion::PAYMENT_NOT_RECORDED' => [ExpectedInvoiceVersion::PAYMENT_NOT_RECORDED, "This invoice has changed since you last checked it, so this request didn't record a payment. Check the invoice before you record one."];
+        yield 'ExpectedInvoiceVersion::PAYMENT_NOT_REVERSED' => [ExpectedInvoiceVersion::PAYMENT_NOT_REVERSED, "This invoice has changed since you last checked it, so this request didn't reverse a payment. Check the invoice before you reverse one."];
 
         yield 'SalesOrder::CHANGED_SINCE_READ' => [SalesOrder::CHANGED_SINCE_READ, "This sales order has changed since you last checked it, so it hasn't been confirmed. Check it again before you confirm it."];
         yield 'SalesOrder::NO_LINES' => [SalesOrder::NO_LINES, "This sales order has no lines, so it can't be confirmed. It can be confirmed once it has at least one line."];

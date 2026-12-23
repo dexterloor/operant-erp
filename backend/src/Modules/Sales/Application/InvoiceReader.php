@@ -255,7 +255,7 @@ final readonly class InvoiceReader
                    CASE WHEN %1$s THEN ?::text
                         WHEN inv.status = ?::text OR (inv.status = ?::text AND inv.due_at < now())
                         THEN ?::text ELSE inv.status END AS status,
-                   inv.total_amount, inv.currency_code, inv.issued_at, inv.due_at, inv.paid_at,
+                   inv.total_amount, inv.currency_code, inv.issued_at, inv.due_at, inv.paid_at, inv.version,
                    %2$s AS amount_credited, %3$s AS amount_due, %1$s AS credited_in_full,
                    pu.id AS paid_by_id, pu.display_name AS paid_by_display_name,
                    f.id AS fulfilment_id, f.fulfilment_number,
@@ -294,6 +294,7 @@ final readonly class InvoiceReader
             amountCredited: (string) $row['amount_credited'],
             amountDue: (string) $row['amount_due'],
             creditedInFull: (bool) $row['credited_in_full'],
+            version: (int) $row['version'],
         );
     }
 }

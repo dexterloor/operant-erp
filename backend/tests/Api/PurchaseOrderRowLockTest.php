@@ -1581,6 +1581,39 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     }
 
     /**
+     * **BK-69: the version is read under the lock.** A holds the invoice, reverses its payment and records a new one; the
+     * reversal names the version read before that. It must wait, read the number A left, and refuse. The invoice is `paid`
+     * again by then, so the status guard cannot help; read before the lock, the old number would match and A's payment
+     * would be reversed.
+     */
+    #[Test]
+    public function aReversalWaitsForAReversalAndANewPaymentAndThenRefusesTheOldVersion(): void
+    {
+        $i = $this->issuedInvoice('RACE-VERSION');
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->send('POST', '/invoices/'.$i['invoice'].'/payment', []);
+        self::assertSame(200, $this->httpStatus(), 'Fixture: the payment was refused.');
+        $version = $this->json()['version'];
+        $second = $this->actAsRole(DefaultRoles::FINANCE);
+        $this->actAsRole(DefaultRoles::FINANCE);
+
+        $holder = $this->raceAgainstAHolder($i['invoice'], before: [
+            ["UPDATE invoice SET status = 'issued', paid_at = NULL, paid_by_user_id = NULL, updated_at = now() WHERE id = ?::uuid", [$i['invoice']]],
+            ["UPDATE invoice SET status = 'paid', paid_at = GREATEST(now(), issued_at), paid_by_user_id = ?::uuid, updated_at = now() WHERE id = ?::uuid", [$second, $i['invoice']]],
+        ], request: fn () => $this->send('POST', '/invoices/'.$i['invoice'].'/payment-reversal',
+            ['reason' => 'Concurrent', 'expected_version' => $version]), table: 'invoice');
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('invoice.changed_since_read', $this->json()['rule']);
+        self::assertSame([['p' => $second]], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT paid_by_user_id::text AS p FROM invoice WHERE id = ?::uuid', [$i['invoice']]), 'The new payment was reversed.');
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM audit_log WHERE event_type = ?', [AuditEvent::INVOICE_PAYMENT_REVERSED]),
+            'The refused reversal wrote a trail row.');
+    }
+
+    /**
      * **Pay ∥ void (sales step 6, C7), both commit orders.** A takes the invoice's lock and, under it, either records a
      * payment or voids the invoice as `erp_app` would; the real request for the OTHER act must wait, re-read the invoice
      * under the lock and be refused by the status guard — a paid invoice is not voidable, a void one is not payable

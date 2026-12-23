@@ -200,6 +200,13 @@ class Invoice
     #[ORM\Column(name: 'updated_at', type: Types::DATETIMETZ_IMMUTABLE, options: ['default' => 'now()'])]
     private \DateTimeImmutable $updatedAt;
 
+    /**
+     * Here so the mapping matches the table (BK-69, `Version20261223000300`). The database moves it, and it can be out of
+     * date after a flush: read it by SQL.
+     */
+    #[ORM\Column(type: Types::INTEGER, insertable: false, updatable: false, options: ['default' => 1])]
+    private int $version = 1;
+
     public function __construct(
         Uuid $id,
         Uuid $tenantId,
