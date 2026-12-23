@@ -26,7 +26,7 @@ export interface StockMovementsListProps {
    * first read). The notice and the empty state read only this, never the rows.
    */
   itemName: Pick<StockMovementItemReference, 'sku' | 'name'> | null;
-  /** The source links' gates, read on the server (R11-4, RED L-2): GetGoodsReceipt's and GetStockMovement's. */
+  /** The source links' gates, read on the server (R11-4, RED L-2; `SOURCE_GATE_OPERATIONS`). */
   gates: SourceGates;
   /** Holds GetItem's codes (ST-4c): each row's item is a link to its page only then. */
   canOpenItem: boolean;

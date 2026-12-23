@@ -45,7 +45,7 @@ const M3 = mv(3, { occurred_at: '2026-03-05T09:30:00Z' });
 const M2 = mv(2, { occurred_at: '2026-03-04T11:00:00Z', quantity: '-2.500000', reason: 'fulfilment', source_type: 'fulfilment', inventory_item: GADGET, storage_location: B02 });
 const M1 = mv(1, { occurred_at: '2026-03-03T08:00:00Z', quantity: '-0.500000', reason: 'adjustment', source_type: null, source_id: null });
 const ok = (items: StockMovement[], over: Partial<Extract<MovementsLoad, { kind: 'ok' }>> = {}): MovementsLoad => ({ kind: 'ok', items, nextCursor: null, previousCursor: null, tenantHasRows: items.length > 0, ...over });
-const ALL_GATES = { goodsReceipt: true, movement: true };
+const ALL_GATES = { goodsReceipt: true, movement: true, shipment: true, customerReturn: true };
 const base: StockMovementsListProps = { initial: ok([M3, M2, M1]), itemId: null, itemName: null, gates: ALL_GATES, canOpenItem: true, canListOrders: true };
 const show = (over: Partial<StockMovementsListProps> = {}) => renderWired(<StockMovementsList {...base} {...over} />);
 const region = () => screen.getByRole('heading', { level: 1 }).closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!;
@@ -113,13 +113,26 @@ describe('/stock-movements — the columns and cells (UX B-3; 6.4-1, 6.4-11, 6.4
     show();
     const when = formatDateTime(M3.occurred_at, TZ);
     expect(within(rowOf(M3)).getByRole('link', { name: `Goods receipt for WID-001, ${when}` })).toHaveAttribute('href', `/goods-receipts/${RECEIPT_ID}`);
-    // A shipment and a count are plain words (a shipment does not link yet, residual F1-R5; no page exists for a count).
-    // Shipments F-1a test 5c: the source word is Shipment now (UX key 74); the regex follows it, or this would pass vacuously.
+    // A count is a plain word: no page exists for one.
+    expect(cellsOf(rowOf(M1))[6]).toBe('None');
+    expect(within(rowOf(M1)).getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('F1-R5, F3-R13: a shipment’s and a customer return’s row open their page, each only with its gate; else the plain word', () => {
+    const back = mv(6, { reason: 'return', source_type: 'sales_return', occurred_at: '2026-03-06T10:00:00Z' });
+    const { unmount } = show({ initial: ok([back, M2]) });
+    expect(within(rowOf(M2)).getByRole('link', { name: `Shipment for GAD-002, ${formatDateTime(M2.occurred_at, TZ)}` })).toHaveAttribute('href', `/fulfilments/${RECEIPT_ID}`);
+    expect(within(rowOf(back)).getByRole('link', { name: `Customer return for WID-001, ${formatDateTime(back.occurred_at, TZ)}` })).toHaveAttribute('href', `/sales-returns/${RECEIPT_ID}`);
+    unmount();
+    show({ initial: ok([back, M2]), gates: { ...ALL_GATES, shipment: false, customerReturn: false } });
     expect(within(rowOf(M2)).queryByRole('link', { name: /Shipment/ })).toBeNull();
+    expect(cellsOf(rowOf(M2))[6]).toBe('Shipment');
+    expect(within(rowOf(back)).queryByRole('link', { name: /Customer return/ })).toBeNull();
+    expect(cellsOf(rowOf(back))[6]).toBe('Customer return');
   });
 
   it('without GetGoodsReceipt the receipt is a plain word; without GetItem the item is text; without GetStockMovement the date is text', () => {
-    show({ gates: { goodsReceipt: false, movement: false }, canOpenItem: false, initial: ok([M3]) });
+    show({ gates: { goodsReceipt: false, movement: false, shipment: false, customerReturn: false }, canOpenItem: false, initial: ok([M3]) });
     const tr = screen.getByText('A-01').closest('tr')!;
     expect(within(tr).queryAllByRole('link')).toEqual([]);
     expect(cellsOf(tr)).toEqual([formatDateTime(M3.occurred_at, TZ), 'Received', 'WID-001 — Widget', 'A-01', '+12', 'EA', 'Goods receipt']);

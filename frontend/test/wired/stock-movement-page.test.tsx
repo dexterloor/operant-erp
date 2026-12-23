@@ -25,7 +25,7 @@ const RECEIVED: StockMovement = {
   storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' },
   unit_of_measure_code: 'EA',
 };
-const ALL = { goodsReceipt: true, movement: true };
+const ALL = { goodsReceipt: true, movement: true, shipment: true, customerReturn: true };
 const props = (over: Partial<StockMovementPageProps> = {}): StockMovementPageProps => ({ movement: RECEIVED, source: sourceOf(RECEIVED, ALL), receiptNumber: 'GR-000123', partnerLocation: null, canOpenItem: true, canListMovements: true, ...over });
 const show = (over: Partial<StockMovementPageProps> = {}) => renderWired(<StockMovementPage {...props(over)} />);
 const ddAfter = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
@@ -88,7 +88,7 @@ describe('/stock-movements/[id] — the source (UX B-2 detail column, S-13; 6.5-
     const { unmount } = show({ receiptNumber: null });
     expect(within(ddAfter('Source')).getByRole('link', { name: 'Goods receipt' })).toHaveAttribute('href', `/goods-receipts/${RECEIPT_ID}`);
     unmount();
-    show({ source: sourceOf(RECEIVED, { goodsReceipt: false, movement: true }), receiptNumber: null });
+    show({ source: sourceOf(RECEIVED, { ...ALL, goodsReceipt: false }), receiptNumber: null });
     expect(within(ddAfter('Source')).queryByRole('link')).toBeNull();
     expect(ddAfter('Source')).toHaveTextContent(/^Goods receipt$/);
     expect(document.body.textContent).not.toContain(RECEIPT_ID);
@@ -111,9 +111,24 @@ describe('/stock-movements/[id] — the source (UX B-2 detail column, S-13; 6.5-
     expect(within(ddAfter('Source')).queryByText(LOCATION_HINT)).toBeNull();
   });
 
-  it('a shipment, a customer return, a count and an unknown kind are plain words', () => {
-    // Shipments F-1a test 5c (UX key 74) moved this pin: the shipment source word is Shipment.
-    for (const [source_type, reason, word] of [['fulfilment', 'fulfilment', 'Shipment'], ['sales_return', 'return', 'Customer return'], [null, 'adjustment', 'None'], ['zzz', 'receipt', 'Other']] as const) {
+  it('F1-R5, F3-R13: a shipment and a customer return open their pages; without the gate, the plain word', () => {
+    for (const [source_type, reason, word, href, gate] of [
+      ['fulfilment', 'fulfilment', 'Shipment', `/fulfilments/${RECEIPT_ID}`, 'shipment'],
+      ['sales_return', 'return', 'Customer return', `/sales-returns/${RECEIPT_ID}`, 'customerReturn'],
+    ] as const) {
+      const m: StockMovement = { ...RECEIVED, source_type, reason };
+      const { unmount } = show({ movement: m, source: sourceOf(m, ALL), receiptNumber: null });
+      expect(within(ddAfter('Source')).getByRole('link', { name: word })).toHaveAttribute('href', href);
+      unmount();
+      const plain = show({ movement: m, source: sourceOf(m, { ...ALL, [gate]: false }), receiptNumber: null });
+      expect(within(ddAfter('Source')).queryByRole('link')).toBeNull();
+      expect(ddAfter('Source')).toHaveTextContent(new RegExp(`^${word}$`));
+      plain.unmount();
+    }
+  });
+
+  it('a count and an unknown kind are plain words', () => {
+    for (const [source_type, reason, word] of [[null, 'adjustment', 'None'], ['zzz', 'receipt', 'Other']] as const) {
       const m: StockMovement = { ...RECEIVED, source_type, reason, source_id: source_type === null ? null : RECEIPT_ID };
       const { unmount } = show({ movement: m, source: sourceOf(m, ALL), receiptNumber: null });
       expect(within(ddAfter('Source')).queryByRole('link')).toBeNull();

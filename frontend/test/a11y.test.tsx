@@ -394,7 +394,7 @@ describe('axe — Delete item (items I-3)', () => {
 describe('axe — stock movements (stock ST-1)', () => {
   const ITEM = { id: 'c1b2c3d4-0000-4000-8000-000000000001', sku: 'WID-001', name: 'Widget' };
   const M = { id: 'a1b2c3d4-0000-4000-8000-000000000001', quantity: '-2.500000', occurred_at: '2026-03-04T11:00:00Z', reason: 'receipt', source_type: 'goods_receipt', source_id: 'e1b2c3d4-0000-4000-8000-000000000003', inventory_item: ITEM, storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' }, unit_of_measure_code: 'EA' };
-  const gates = { goodsReceipt: true, movement: true };
+  const gates = { goodsReceipt: true, movement: true, shipment: true, customerReturn: true };
   const run = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
 
   it('the list with rows, filtered: no violations', async () => {
