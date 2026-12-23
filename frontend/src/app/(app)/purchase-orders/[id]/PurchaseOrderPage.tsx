@@ -718,7 +718,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       const parts = [APPROVE_ORDER.after(initial.order_number)];
       if (outcome !== undefined && outcome.body.total_amount !== outcome.openedTotal) parts.push(APPROVE_ORDER.totalChanged(renderMoney(outcome.body.total_amount, outcome.body.currency_code)));
       if (outcome !== undefined && outcome.body.warehouse.id !== outcome.openedWarehouseId) parts.push(APPROVE_ORDER.warehouseChanged(outcome.body.warehouse.name));
-      parts.push(APPROVE_ORDER.afterSupplier(initial.supplier.name));
+      // The approved order's own supplier: a draft's can have been changed since the page was loaded.
+      parts.push(APPROVE_ORDER.afterSupplier(outcome?.body.supplier.name ?? initial.supplier.name));
       announce(parts.join(' '));
       router.refresh();
       return;

@@ -690,6 +690,23 @@ describe('/purchase-orders/[id] — Approve and what the approval carries (M-1 /
     expect(region().textContent).toBe(`${AFTER_HEAD} ${TOTAL_CHANGED} ${WAREHOUSE_CHANGED} ${AFTER_TAIL}`);
   });
 
+  it('the supplier was changed since the page was loaded, and the page has read the order again: the reminder names the approved order’s supplier', async () => {
+    const BIRCH = { id: 'c1b2c3d4-0000-4000-8000-0000000000a2', name: 'Birch Foods' };
+    const approved = { ...ORDERED, supplier: BIRCH };
+    stubFetch([refused('transaction.contention', P1), json(200, { ...DRAFT, supplier: BIRCH }), LINES_REPLY(), json(200, approved), json(200, approved), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await confirmApprove(u);
+    await waitFor(() => expect(dialog()).toHaveTextContent(P1));
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(screen.queryByText('Acme Supplies')).toBeNull());
+    await u.click(approve());
+    expect(dialog()).toHaveTextContent('Supplier: Birch Foods');
+    await u.click(inDialog('Approve'));
+    await waitFor(() => expect(region()).toHaveTextContent(AFTER_HEAD));
+    expect(region().textContent).toBe(`${AFTER_HEAD} Remember to send the order to Birch Foods: the app doesn't.`);
+  });
+
   it('the comparison uses what the dialog OPENED with: a newer reading committed under the open dialog (total 99) does not move it; a 200 with total 99 still says it', async () => {
     const retry = held();
     const changed = { ...DRAFT, total_amount: '99.0000' };
