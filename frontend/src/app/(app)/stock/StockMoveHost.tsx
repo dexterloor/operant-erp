@@ -110,17 +110,20 @@ export function useStockMove(): StockMoveContext | null {
   return useContext(MoveContext);
 }
 
+const movedWords = (last: LastMove) => (last.afterUnanswered ? STOCK_MOVE.recordedAfterUnanswered : STOCK_MOVE.moved)(last.sku, last.sourceCode, last.destinationCode);
+
 /** The text of a move outcome line, as spoken: the figures in their unit words. */
 function moveLineSpoken(last: LastMove, figures: StockFigures): string {
-  const first = (last.afterUnanswered ? STOCK_MOVE.recordedAfterUnanswered : STOCK_MOVE.moved)(last.quantity, last.unit, last.sku, last.sourceCode, last.destinationCode);
+  const said = movedWords(last);
+  const first = `${said.before}${quantitySpoken(renderEnteredQuantity(last.quantity), last.unit)}${said.after}`;
   if (last.phase === 'updating') return `${first} ${STOCK_MOVE.updatingFigures}`;
   if (last.phase === 'stale') return `${first} ${STOCK_MOVE.notRefreshed}`;
   const parts = [
     [last.sourceCode, figures[figureKey(last.itemId, last.sourceId)]],
     [last.destinationCode, figures[figureKey(last.itemId, last.destinationId)]],
   ] as const;
-  const said = parts.filter(([, f]) => f !== undefined).map(([code, f]) => `${STOCK_MOVE.nowHolds(code).before}${quantitySpoken(renderEnteredQuantity(f!.qty), last.unit)}${badgeWords(f!.marker)}`);
-  return said.length === 0 ? first : `${first} ${said.join(STOCK_MOVE.and)}${STOCK_MOVE.end}`;
+  const holds = parts.filter(([, f]) => f !== undefined).map(([code, f]) => `${STOCK_MOVE.nowHolds(code).before}${quantitySpoken(renderEnteredQuantity(f!.qty), last.unit)}${badgeWords(f!.marker)}`);
+  return holds.length === 0 ? first : `${first} ${holds.join(STOCK_MOVE.and)}${STOCK_MOVE.end}`;
 }
 
 /**
@@ -194,6 +197,15 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
   // M-A: Move closed after a press that couldn't reach the server, so the page was not read again.
   const [outOfDate, setOutOfDate] = useState<{ readonly at: string | null } | null>(null);
 
+  // The render the hidden region last spoke on. Once the page is read again the figures are no longer out of date: the region is
+  // emptied, not shortened, so nothing is spoken again (ST3-R7).
+  const [saidAt, setSaidAt] = useState<string | null>(null);
+  const say = (message: string) => {
+    region.announce(message);
+    setSaidAt(rowsReadId);
+  };
+  const spoken = saidAt !== rowsReadId && region.message.includes(STOCK_MOVE.mayBeOutOfDate) ? '' : region.message;
+
   const refresh = () => startRefresh(() => router.refresh());
 
   const openMove = (request: MoveRequest, opener: HTMLElement | null) => {
@@ -248,8 +260,8 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
     const opener = openerRef.current;
     const lostAccess = closed.kind === 'closed' && closed.lostAccess;
     (opener !== null && opener.isConnected && !lostAccess ? opener : pageHeading.current)?.focus();
-    if (closed.kind === 'dropped') region.announce(STOCK_MOVE.dropped(item.sku, source.code));
-    if (closed.kind === 'closed' && closed.unreachable && !noticeWillSpeak) region.announce(STOCK_MOVE.mayBeOutOfDate);
+    if (closed.kind === 'dropped') say(STOCK_MOVE.dropped(item.sku, source.code));
+    if (closed.kind === 'closed' && closed.unreachable && !noticeWillSpeak) say(STOCK_MOVE.mayBeOutOfDate);
     // The line is above the page's heading and focus is on a row, so on a phone it can be off screen. Focus stays where it is.
     if (closed.kind === 'moved') moveLineRef.current?.scrollIntoView({ block: 'nearest' });
     if (closed.kind === 'moved' || (closed.kind === 'closed' && closed.refresh)) refresh();
@@ -272,7 +284,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
   const pendingLast = stored !== null && stored.kind === 'move' && target !== null && stored.itemId === target.item.id && stored.phase !== 'refreshed' ? stored : null;
   return (
     <>
-      <LiveRegion message={region.message} visuallyHidden />
+      <LiveRegion message={spoken} visuallyHidden />
       {canMove ? <LiveRegion message={waiting} visuallyHidden /> : null}
       {hydrated ? (
         <MoveNotes
@@ -288,7 +300,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
           outOfDate={outOfDate !== null && outOfDate.at === rowsReadId}
           ownCount={ownCount}
           countHere={ownCount === null || attached !== ownCount.view}
-          announce={region.announce}
+          announce={say}
           onCheck={check}
           moveLineRef={moveLineRef}
         />
@@ -420,13 +432,16 @@ function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refresh
   // The outcome line (UX §7): a move's always; a count's only when the view that said it is gone.
   let line: ReactNode = null;
   if (lineShown && last !== null && last.kind === 'move') {
-    const first = (last.afterUnanswered ? STOCK_MOVE.recordedAfterUnanswered : STOCK_MOVE.moved)(last.quantity, last.unit, last.sku, last.sourceCode, last.destinationCode);
+    const said = movedWords(last);
+    const moved = renderEnteredQuantity(last.quantity);
     const source = figures[figureKey(last.itemId, last.sourceId)];
     const destination = figures[figureKey(last.itemId, last.destinationId)];
     const shown = [source !== undefined ? ([last.sourceCode, source] as const) : null, destination !== undefined ? ([last.destinationCode, destination] as const) : null].filter((x) => x !== null);
     line = (
       <p ref={moveLineRef} className={`${styles.notice} ${styles.outcome}`} data-move-outcome="">
-        {first}{' '}
+        {said.before}
+        {last.unit === null ? moved : <SpokenQuantity served={moved} unit={last.unit} />}
+        {said.after}{' '}
         {last.phase === 'updating' ? STOCK_MOVE.updatingFigures : null}
         {last.phase === 'stale' ? (
           <>

@@ -137,6 +137,8 @@ export function MoveDialog(props: MoveDialogProps) {
   const [mode, setMode] = useState<Mode>(startMode);
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
+  // The chosen warehouse's code, for the To line. A stored move doesn't hold it, so after a reload it may not be known.
+  const [chosenWarehouse, setChosenWarehouse] = useState<{ readonly id: string; readonly code: string } | null>(null);
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -361,6 +363,7 @@ export function MoveDialog(props: MoveDialogProps) {
   };
 
   const choose = (place: CountPlace) => {
+    setChosenWarehouse(place.warehouse);
     const destination: MoveDestination = { id: place.location.id, code: place.location.code, warehouseId: place.warehouse.id, warehouseName: place.warehouse.name, kind: place.location.kind };
     setErrors(NO_ERRORS);
     setMode({ kind: 'form', destination, ended: false, conflict: false, submitOffered: true, changeOffered: pressed });
@@ -398,7 +401,10 @@ export function MoveDialog(props: MoveDialogProps) {
     );
   }
 
-  const placeOf = (code: string, wcode: string | null, wh: string) => STOCK_MOVE.place(code, wcode, wh);
+  // ST3-R7: From and To in one form: both with their warehouse's code, or neither.
+  const toCode =
+    formDestination === null ? null : formDestination.warehouseId === chosenWarehouse?.id ? chosenWarehouse.code : formDestination.warehouseId === source.warehouseId ? source.warehouseCode : null;
+  const fromCode = formDestination !== null && toCode === null ? null : source.warehouseCode;
   const destMarker = formDestination !== null ? liveLocationMarker(formDestination.kind) : null;
   const sourceBadge = badgeWords(target.marker);
   const facts = (
@@ -407,14 +413,14 @@ export function MoveDialog(props: MoveDialogProps) {
       <dd>{item.name === null ? item.sku : STOCK_MOVE.itemValue(item.sku, item.name)}</dd>
       <dt>{STOCK_MOVE.fromLabel}</dt>
       <dd>
-        {placeOf(source.code, source.warehouseCode, source.warehouseName)}
+        {STOCK_MOVE.place(source.code, fromCode, source.warehouseName)}
         {sourceBadge}
       </dd>
       {formDestination !== null ? (
         <>
           <dt>{STOCK_MOVE.toLabel}</dt>
           <dd>
-            {placeOf(formDestination.code, null, formDestination.warehouseName)}
+            {STOCK_MOVE.place(formDestination.code, fromCode === null ? null : toCode, formDestination.warehouseName)}
             {destMarker !== null && destMarker.quarantine && !destMarker.unknown ? ` (${STOCK_LOCATION_MARKER.quarantine})` : ''}
             {errors.destination !== null ? (
               <span className={styles.reason} role="alert">

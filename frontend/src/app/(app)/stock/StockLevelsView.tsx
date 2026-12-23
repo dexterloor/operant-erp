@@ -467,7 +467,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const onHandOf = (row: StockLevel) => (patch !== null && patch.forRows === props.rows && patch.rowId === row.id ? patch.figure : renderQuantity(row.qty_on_hand));
   /** One row's Count. `blocked` is the id of the visible reason it can't be used, if there is one. */
   const countButton = (row: StockLevel, marker: Marker, warehouseCode: string | null, name: string, blocked: string | undefined) => (
-    <Button size="sm" aria-label={name} loading={rereading || busy} unavailableReasonId={blocked} onClick={(e) => openCount(e, row, marker, warehouseCode)}>
+    <Button size="sm" className={styles.rowButton} aria-label={name} loading={rereading || busy} unavailableReasonId={blocked} onClick={(e) => openCount(e, row, marker, warehouseCode)}>
       {STOCK_COUNT.count}
     </Button>
   );
@@ -478,6 +478,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const moveButton = (row: StockLevel, marker: Marker, warehouseCode: string | null, name: string, blocked: string | undefined) => (
     <Button
       size="sm"
+      className={styles.rowButton}
       aria-label={name}
       loading={rereading || busy}
       unavailableReasonId={blocked ?? (nothingOnRecord(row) ? nothingId : undefined)}
@@ -507,9 +508,11 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       </p>
     ) : null;
   const actions = props.canCount || canMove;
+  const outOfDate = outcome !== null && outcome.unreachable === true && outcome.forRows === props.rows;
   const statusRegions = (
     <>
-      <LiveRegion message={region.message} visuallyHidden />
+      {/* ST3-R7: emptied once the page is read again, as the visible words go; emptied, not shortened, so nothing is spoken again. */}
+      <LiveRegion message={!outOfDate && region.message.includes(STOCK_COUNT.mayBeOutOfDate) ? '' : region.message} visuallyHidden />
       {props.canCount ? <LiveRegion message={waiting} visuallyHidden /> : null}
     </>
   );
@@ -519,7 +522,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         {outcome.before}
         {outcome.figure === null ? null : outcome.unit === null ? outcome.figure : <SpokenQuantity served={outcome.figure} unit={outcome.unit} />}
         {outcome.after}
-        {outcome.unreachable === true && outcome.forRows === props.rows ? (
+        {outOfDate ? (
           <>
             {' '}
             {STOCK_COUNT.mayBeOutOfDate}{' '}

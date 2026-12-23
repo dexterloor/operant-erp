@@ -127,6 +127,11 @@
   gap: var(--space-4);
 }
 
+/* Count and Move beside each other: space after each, so a button that wraps starts at the edge. */
+.rowButton {
+  margin-inline-end: var(--space-3);
+}
+
 /* Why Count can't be used on this row, under its button. */
 .reason {
   display: block;

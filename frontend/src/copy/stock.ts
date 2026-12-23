@@ -576,9 +576,12 @@ export const STOCK_MOVE = {
   checkMoveName: (sku: string, from: string) => `Check this move of ${sku} from ${from}`,
   noticeAnnounce: (n: number) => (n === 1 ? "1 move needs checking. It's listed at the top of the page." : `${n} moves need checking. They're listed at the top of the page.`),
 
-  moved: (q: string, unit: string | null, sku: string, from: string, to: string) => `Moved ${typed(q, unit)} of ${sku} from ${from} to ${to}.`,
-  recordedAfterUnanswered: (q: string, unit: string | null, sku: string, from: string, to: string) =>
-    `A move of ${typed(q, unit)} of ${sku} from ${from} to ${to} is recorded, once. It may be your earlier attempt rather than the last one.`,
+  /** Around the quantity moved, shown and read as the figures after it are (ST3-R7). */
+  moved: (sku: string, from: string, to: string): AroundFigure => ({ before: 'Moved ', after: ` of ${sku} from ${from} to ${to}.` }),
+  recordedAfterUnanswered: (sku: string, from: string, to: string): AroundFigure => ({
+    before: 'A move of ',
+    after: ` of ${sku} from ${from} to ${to} is recorded, once. It may be your earlier attempt rather than the last one.`,
+  }),
   updatingFigures: 'Updating the figures…',
   nowHolds: (code: string): AroundFigure => ({ before: `${code} now holds `, after: '' }),
   and: ', and ',
