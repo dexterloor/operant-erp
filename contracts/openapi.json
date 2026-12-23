@@ -2829,6 +2829,10 @@
                     "total_amount": {
                         "type": "string"
                     },
+                    "version": {
+                        "description": "Changes whenever the order or one of its lines changes. Compare it only for equality. To approve exactly what you read, read the order before its lines and send this number as `expected_version`.",
+                        "type": "integer"
+                    },
                     "warehouse": {
                         "$ref": "#/components/schemas/NamedReference"
                     }
@@ -2844,7 +2848,8 @@
                     "total_amount",
                     "ordered_at",
                     "created_by",
-                    "archived_at"
+                    "archived_at",
+                    "version"
                 ],
                 "type": "object"
             },
@@ -2858,6 +2863,10 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "expected_version": {
+                        "description": "The `version` of the order you read. If the order or its lines have changed since, the approval is refused. Send it whenever the order was read before being approved: without it, the approval is not checked against what was read.",
+                        "type": "integer"
                     }
                 },
                 "type": "object"

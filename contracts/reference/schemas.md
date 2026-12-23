@@ -686,6 +686,7 @@ One field defect.
 | `status` | string: `draft`, `ordered`, `partially_received`, `received`, `cancelled` | yes | no |  |  |
 | `supplier` | [NamedReference](schemas.md#namedreference) | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
+| `version` | integer | yes | no |  | Changes whenever the order or one of its lines changes. Compare it only for equality. To approve exactly what you read, read the order before its lines and send this number as `expected_version`. |
 | `warehouse` | [NamedReference](schemas.md#namedreference) | yes | no |  |  |
 
 ## PurchaseOrder.ApprovePurchaseOrderInput
@@ -693,6 +694,7 @@ One field defect.
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
 | `expected_at` | string (`date-time`) | no | yes |  | An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
+| `expected_version` | integer | no | no |  | The `version` of the order you read. If the order or its lines have changed since, the approval is refused. Send it whenever the order was read before being approved: without it, the approval is not checked against what was read. |
 
 ## PurchaseOrder.CancelPurchaseOrderInput
 

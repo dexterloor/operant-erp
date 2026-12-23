@@ -33,6 +33,9 @@ use Symfony\Component\Uid\Uuid;
  *   3. **DSoD-1** — refuse when `purchase_order.created_by_user_id` equals the
  *      caller's `app_user.id`.
  *   4. **status guard** — refuse unless `status = 'draft'`.
+ *  4a. **version guard** — when the request names the version the approver read,
+ *      refuse unless the order still has it (`purchase_order.changed_since_read`,
+ *      BK-40).
  *   5. **line guard** — refuse when the order has no live line
  *      (`purchase_order.has_a_live_line`; step 6a, product-owner ruling
  *      2026-09-11).
@@ -46,8 +49,8 @@ use Symfony\Component\Uid\Uuid;
  *
  * Steps 4 to 7 are one call: `PurchaseOrder::place()` opens with
  * `refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT])` (added by
- * `6c3ed6e`), which is §8.3's matrix row for this method, then refuses a live-line
- * count below 1, then a warehouse that is not live. **None of the guards is
+ * `6c3ed6e`), which is §8.3's matrix row for this method, then refuses an order that changed
+ * since it was read, then a live-line count below 1, then a warehouse that is not live. **None of the guards is
  * re-added or restated here.** A second copy in
  * this class would be a rule with two homes, and API-15 puts the guard on the
  * entity so that any other caller of `place()` meets it too. **No other caller
@@ -87,9 +90,9 @@ use Symfony\Component\Uid\Uuid;
  * of their transaction, before anything they check is read. A concurrent
  * write either committed before the lock was granted, and every read below
  * sees it, or it waits for this transaction. `PurchaseOrderRowLockTest` races
- * each shape with a second connection. A version column was the other option
- * and was not taken: it turns the loser into a retry the client must make,
- * where the lock makes the loser wait and then give the answer that is true.
+ * each shape with a second connection. The lock orders writes that overlap. The
+ * version, which only the database moves, covers a change made before the
+ * request was sent (BK-40).
  *
  * ===========================================================================
  * Why DSoD-1 runs AFTER the load, and why hoisting it is a named violation
@@ -149,19 +152,37 @@ final readonly class PurchaseOrderApproval
 
     public function approve(string $id, ApprovePurchaseOrderInput $input): PurchaseOrderResource
     {
-        // Shape first, because it needs no database and a malformed timestamp
-        // should not open a transaction.
+        // Shape first, because it needs no database and a malformed field
+        // should not open a transaction. Both fields are answered together.
         $submitted = $input->submitted();
         $expectedAtSubmitted = \array_key_exists('expectedAt', $submitted);
         $expectedAt = null;
+        $errors = [];
 
         if ($expectedAtSubmitted && null !== $submitted['expectedAt']) {
-            $expectedAt = self::parseTimestamp((string) $submitted['expectedAt'])
-                ?? throw ApiProblem::validationFailed([[
+            $expectedAt = self::parseTimestamp((string) $submitted['expectedAt']);
+            if (null === $expectedAt) {
+                $errors[] = [
                     'pointer' => '/expected_at',
                     'code' => 'not_a_timestamp',
                     'message' => 'This field must be an RFC 3339 timestamp.',
-                ]]);
+                ];
+            }
+        }
+
+        // `null` is refused, not read as "no check": see `ApprovePurchaseOrderInput`.
+        $versionSubmitted = \array_key_exists('expectedVersion', $submitted);
+        $expectedVersion = $submitted['expectedVersion'] ?? null;
+        if ($versionSubmitted && (!\is_int($expectedVersion) || $expectedVersion < 1)) {
+            $errors[] = [
+                'pointer' => '/expected_version',
+                'code' => 'not_an_integer',
+                'message' => 'The version must be a whole number of at least 1.',
+            ];
+        }
+
+        if ([] !== $errors) {
+            throw ApiProblem::validationFailed($errors);
         }
 
         if (!Uuid::isValid($id)) {
@@ -174,7 +195,7 @@ final readonly class PurchaseOrderApproval
 
         return $this->tenants->run(
             $this->tenant->tenantId(),
-            function (EntityManagerInterface $em) use ($id, $identity, $expectedAtSubmitted, $expectedAt): PurchaseOrderResource {
+            function (EntityManagerInterface $em) use ($id, $identity, $expectedAtSubmitted, $expectedAt, $versionSubmitted, $expectedVersion): PurchaseOrderResource {
                 // Step 6c: the order's row lock, before anything below is read.
                 // A concurrent write to this order either committed before
                 // this, and every read below sees it, or waits for this
@@ -198,11 +219,12 @@ final readonly class PurchaseOrderApproval
                 // case answered 404 and `PurchaseOrderApprovalTest::
                 // anArchivedOrderCannotBeApproved` was red.
                 //
-                // The same statement carries the creator DSoD-1 compares and the
-                // `expected_at` `place()` would otherwise erase, so the row this
-                // sequence decides on is read exactly once.
+                // The same statement carries the creator DSoD-1 compares, the
+                // `expected_at` `place()` would otherwise erase and the version
+                // step 4a compares, so the row this sequence decides on is read
+                // exactly once, under the lock.
                 $row = $em->getConnection()->fetchAssociative(
-                    'SELECT deleted_at, created_by_user_id, expected_at FROM purchase_order WHERE id = ?::uuid',
+                    'SELECT deleted_at, created_by_user_id, expected_at, version FROM purchase_order WHERE id = ?::uuid',
                     [$id],
                 );
 
@@ -287,7 +309,7 @@ final readonly class PurchaseOrderApproval
                     [$id],
                 );
 
-                // ---- steps 4 to 7: all four guards live inside `place()`
+                // ---- steps 4 to 7: all five guards live inside `place()`
                 // (the status guard is §8.3's matrix row), and their
                 // `IllegalTransition` is turned into §5.2's
                 // `business-rule-violated` by `FrameworkProblemTranslator`.
@@ -300,6 +322,7 @@ final readonly class PurchaseOrderApproval
                     $liveLineCount,
                     $warehouseIsLive,
                     $supplierIsLive,
+                    !$versionSubmitted || (int) $row['version'] === $expectedVersion,
                     $expectedAtSubmitted
                         ? $expectedAt
                         : (null === $row['expected_at'] ? null : new \DateTimeImmutable((string) $row['expected_at'])),

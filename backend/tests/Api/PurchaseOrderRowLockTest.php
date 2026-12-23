@@ -109,6 +109,31 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     }
 
     /**
+     * **BK-40, T-11: the version is read under the lock.** A changes a line and holds the order; the approval names the
+     * version read before that. It must wait, read the number A left, and refuse. Read before the lock, the old number
+     * would match and the order would be placed as nobody read it.
+     */
+    #[Test]
+    public function anApprovalWaitsForALineChangeAndThenRefusesTheOldVersion(): void
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001', $this->seedPrincipal(self::TENANT_A, []));
+        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $this->send('GET', '/purchase-orders/'.$draft['order']);
+        $version = $this->json()['version'];
+
+        $holder = $this->raceAgainstAHolder($draft['order'], before: [
+            ['UPDATE purchase_order_line SET quantity_ordered = 5, updated_at = now() WHERE id = ?::uuid', [$line]],
+        ], request: fn () => $this->send('POST', '/purchase-orders/'.$draft['order'].'/approval', ['expected_version' => $version], [
+            'Idempotency-Key' => Uuid::v4()->toRfc4122(),
+        ]));
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('purchase_order.changed_since_read', $this->json()['rule']);
+        $this->assertOrderStatus($draft['order'], PurchaseOrder::STATUS_DRAFT);
+    }
+
+    /**
      * **Approve vs cancel.** A cancels the draft and holds the order. Without the
      * lock the approval read `draft`, waited only at its own `UPDATE`, and then
      * put the cancelled order back to `ordered`.
@@ -432,34 +457,13 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     #[DataProvider('everyWritePath')]
     public function theOrderRowLockIsTheFirstStatementToTouchTheOrder(string $method, string $path, ?array $body, int $status, string $orderStatus = PurchaseOrder::STATUS_DRAFT): void
     {
-        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001', $this->seedPrincipal(self::TENANT_A, []));
-        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
-        $otherItem = $this->seedItem(self::TENANT_A, 'SKU-OTHER');
-        $this->seedSupplierProduct(self::TENANT_A, $draft['supplier'], $otherItem);
-        $bin = Uuid::v4()->toRfc4122();
-        $this->insertAsOwnerForTenant(self::TENANT_A,
-            "INSERT INTO storage_location (id, tenant_id, warehouse_id, code) VALUES (?::uuid, ?::uuid, ?::uuid, 'A-01')",
-            [$bin, self::TENANT_A, $draft['warehouse']]);
-        $placeholders = ['{order}' => $draft['order'], '{line}' => $line, '{item}' => $otherItem, '{bin}' => $bin,
-            '{archivedLine}' => $this->archivedSecondLine($draft['order'])];
-
-        // Order restores C3: `{archive}` → archive the draft first (the cascade takes its lines), so the restore writes.
-        if (str_contains($path, '{archive}')) {
-            $path = str_replace('{archive}', '', $path);
-            $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE purchase_order SET deleted_at = clock_timestamp() WHERE id = ?::uuid', [$draft['order']]);
-        }
-
-        // A receipt writes only against a placed order (step 8).
-        if (PurchaseOrder::STATUS_DRAFT !== $orderStatus) {
-            $this->insertAsOwnerForTenant(self::TENANT_A,
-                'UPDATE purchase_order SET status = ?, ordered_at = now() WHERE id = ?::uuid', [$orderStatus, $draft['order']]);
-        }
+        [, $path, $body] = $this->arrangeAWritePath($path, $body, $orderStatus);
 
         $this->recorder()->start();
         $this->send(
             $method,
-            strtr($path, $placeholders),
-            null === $body ? null : self::filled($body, $placeholders),
+            $path,
+            $body,
             ['Idempotency-Key' => Uuid::v4()->toRfc4122()],
         );
         $this->recorder()->stop();
@@ -502,6 +506,63 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
             $touching[0],
             "The first statement to touch the order is not its row lock. Statements, in order:\n".implode("\n", $touching),
         );
+    }
+
+    /**
+     * The order a case of `everyWritePath()` is driven at, in the state that case needs.
+     *
+     * @param array<string, mixed>|null $body
+     *
+     * @return array{string, string, array<string, mixed>|null} the order, and the path and body with their placeholders filled
+     */
+    private function arrangeAWritePath(string $path, ?array $body, string $orderStatus): array
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001', $this->seedPrincipal(self::TENANT_A, []));
+        $line = $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $otherItem = $this->seedItem(self::TENANT_A, 'SKU-OTHER');
+        $this->seedSupplierProduct(self::TENANT_A, $draft['supplier'], $otherItem);
+        $bin = Uuid::v4()->toRfc4122();
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            "INSERT INTO storage_location (id, tenant_id, warehouse_id, code) VALUES (?::uuid, ?::uuid, ?::uuid, 'A-01')",
+            [$bin, self::TENANT_A, $draft['warehouse']]);
+        $placeholders = ['{order}' => $draft['order'], '{line}' => $line, '{item}' => $otherItem, '{bin}' => $bin,
+            '{archivedLine}' => $this->archivedSecondLine($draft['order'])];
+
+        // Order restores C3: `{archive}` → archive the draft first (the cascade takes its lines), so the restore writes.
+        if (str_contains($path, '{archive}')) {
+            $path = str_replace('{archive}', '', $path);
+            $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE purchase_order SET deleted_at = clock_timestamp() WHERE id = ?::uuid', [$draft['order']]);
+        }
+
+        // A receipt writes only against a placed order (step 8).
+        if (PurchaseOrder::STATUS_DRAFT !== $orderStatus) {
+            $this->insertAsOwnerForTenant(self::TENANT_A,
+                'UPDATE purchase_order SET status = ?, ordered_at = now() WHERE id = ?::uuid', [$orderStatus, $draft['order']]);
+        }
+
+        return [$draft['order'], strtr($path, $placeholders), null === $body ? null : self::filled($body, $placeholders)];
+    }
+
+    /**
+     * **BK-40, T-4: every write path moves the version an approver would send.** The database moves it, so a new write path
+     * needs no code of its own; this shows it on the wire for each path there is.
+     *
+     * @param array<string, string>|null $body
+     */
+    #[Test]
+    #[DataProvider('everyWritePath')]
+    public function everyWritePathMovesTheServedVersion(string $method, string $path, ?array $body, int $status, string $orderStatus = PurchaseOrder::STATUS_DRAFT): void
+    {
+        [$order, $path, $body] = $this->arrangeAWritePath($path, $body, $orderStatus);
+        $this->send('GET', '/purchase-orders/'.$order);
+        $before = $this->json()['version'];
+        self::assertIsInt($before);
+
+        $this->send($method, $path, $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
+        self::assertSame($status, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->send('GET', '/purchase-orders/'.$order);
+        self::assertGreaterThan($before, $this->json()['version'], 'This write left the version alone, so an approval would not notice it.');
     }
 
     /** @return iterable<string, array{string, string, array<string, string>|null, int}> */

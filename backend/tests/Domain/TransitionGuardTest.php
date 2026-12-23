@@ -349,6 +349,15 @@ final class TransitionGuardTest extends TestCase
                 .'guard\'s precedence over this guard is checked too. The order between this guard and the warehouse guard is '
                 .'`DomainRefusalTest::theWarehouseGuardRunsBeforeTheSupplierGuard`\'s — this register refuses one precondition at a time.',
         ],
+        PurchaseOrder::class.'::place($unchangedSinceRead)' => [
+            'satisfying' => true,
+            'refusing' => false,
+            'rule' => 'changed_since_read',
+            'why' => 'BK-40 (API.md §8.1 step 4a): an order is not placed when it changed since the approver read it. true '
+                .'satisfies it, so no other cell is refused by a rule it is not about; false fails it, so the status guard\'s '
+                .'precedence is checked too: a repeated approval must hear that the order was already approved. The order '
+                .'between this guard and the later ones is `DomainRefusalTest`\'s.',
+        ],
         SalesOrder::class.'::confirm($liveLineCount)' => [
             'satisfying' => 1,
             'refusing' => 0,

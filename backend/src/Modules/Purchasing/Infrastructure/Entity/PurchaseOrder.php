@@ -67,6 +67,8 @@ class PurchaseOrder
     // What `place()` answers when the order is not ready (D-C, step 6a, C5 C1; BK-34's wording, `UX` TO CONFIRM). The
     // person is approving the order, so the sentences say "approved".
 
+    public const CHANGED_SINCE_READ = 'This purchase order has changed since you last checked it, so it hasn\'t been approved. Check it again before you approve it.';
+
     public const NO_LINES = 'This purchase order has no lines, so it can\'t be approved. It can be approved once it has at least one line.';
 
     public const WAREHOUSE_ARCHIVED = 'This order\'s warehouse has been archived, so the order can\'t be approved. It can be approved once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted.';
@@ -360,10 +362,25 @@ class PurchaseOrder
      * on an order reached by owner SQL or a lock regression —
      * `RestorePurchaseOrder` (order restores C3) refuses an archived supplier
      * or warehouse itself, with these two codes and its own sentences.
+     *
+     * **BK-40 (`API.md` §8.1 step 4a): an order is not placed when it has changed since the approver read it.**
+     * `$unchangedSinceRead` is the caller's comparison, made under the order's row lock, and true when the request named no
+     * version. It runs straight after the status guard, so a repeated approval is still told the order was already approved,
+     * and before the others: a line deleted since the read is a change to look at, not an order with no lines.
      */
-    public function place(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $warehouseIsLive, bool $supplierIsLive, ?\DateTimeImmutable $expectedAt = null): void
+    public function place(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $warehouseIsLive, bool $supplierIsLive, bool $unchangedSinceRead, ?\DateTimeImmutable $expectedAt = null): void
     {
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::APPROVE_REFUSALS);
+
+        if (!$unchangedSinceRead) {
+            throw IllegalTransition::unmetPrecondition(
+                self::class,
+                __FUNCTION__,
+                $this->status,
+                'changed_since_read',
+                self::CHANGED_SINCE_READ,
+            );
+        }
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(

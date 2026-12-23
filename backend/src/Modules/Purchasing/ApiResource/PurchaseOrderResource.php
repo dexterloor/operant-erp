@@ -291,6 +291,9 @@ final class PurchaseOrderResource
         #[Instant]
         #[SerializedName('archived_at')]
         public ?string $archivedAt,
+        /** Moved by the database (BK-40, `Version20261223000100`). Kept last: it is the last column of the CSV export too. */
+        #[ApiProperty(description: 'Changes whenever the order or one of its lines changes. Compare it only for equality. To approve exactly what you read, read the order before its lines and send this number as `expected_version`.')]
+        public int $version,
     ) {
     }
 }

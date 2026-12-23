@@ -109,6 +109,7 @@ final class RefusalSentencesTest extends TestCase
         yield 'CreditNoteWriter::INVOICE_IS_PAID' => [CreditNoteWriter::INVOICE_IS_PAID, "This invoice has been paid, so it can't be credited."];
         yield 'CreditNoteWriter::DUPLICATE_LINE' => [CreditNoteWriter::DUPLICATE_LINE, 'Line %d of this request already credits this shipped line. Put the whole quantity on one line instead.'];
 
+        yield 'PurchaseOrder::CHANGED_SINCE_READ' => [PurchaseOrder::CHANGED_SINCE_READ, "This purchase order has changed since you last checked it, so it hasn't been approved. Check it again before you approve it."];
         yield 'PurchaseOrder::NO_LINES' => [PurchaseOrder::NO_LINES, "This purchase order has no lines, so it can't be approved. It can be approved once it has at least one line."];
         yield 'PurchaseOrder::WAREHOUSE_ARCHIVED' => [PurchaseOrder::WAREHOUSE_ARCHIVED, "This order's warehouse has been archived, so the order can't be approved. It can be approved once the warehouse is restored or the order is moved to another warehouse, or the order can be deleted."];
         yield 'PurchaseOrder::SUPPLIER_ARCHIVED' => [PurchaseOrder::SUPPLIER_ARCHIVED, "This order's supplier has been archived, so the order can't be approved. It can be approved once the supplier is restored, or the order can be deleted."];

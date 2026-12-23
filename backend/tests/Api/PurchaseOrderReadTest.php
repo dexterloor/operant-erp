@@ -20,7 +20,7 @@ final class PurchaseOrderReadTest extends PurchaseOrderTestCase
      *
      * Steps 1–3 give `supplier`, `warehouse`, `currency_code`, `expected_at`,
      * `id` and `archived_at`; the additions row gives `order_number`, `status`,
-     * `total_amount`, `ordered_at` and `created_by`. *"And nothing else"* is why
+     * `total_amount`, `ordered_at`, `created_by` and `version`. *"And nothing else"* is why
      * this is `assertSame` on `array_keys` rather than a set of
      * `assertArrayHasKey`s: a field that is neither derivable nor listed is the
      * defect, and only an exact comparison finds it.
@@ -36,6 +36,7 @@ final class PurchaseOrderReadTest extends PurchaseOrderTestCase
         self::assertSame([
             'id', 'supplier', 'warehouse', 'currency_code', 'expected_at',
             'order_number', 'status', 'total_amount', 'ordered_at', 'created_by', 'archived_at',
+            'version',
         ], array_keys($this->json()));
     }
 

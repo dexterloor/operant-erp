@@ -28,7 +28,7 @@ trait SubmittedFields
     /**
      * The fields this request actually carried, keyed by property name.
      *
-     * @return array<string, string|null>
+     * @return array<string, mixed>
      */
     public function submitted(): array
     {
@@ -36,9 +36,7 @@ trait SubmittedFields
 
         foreach ((new \ReflectionClass($this))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
             if ($property->isInitialized($this)) {
-                /** @var string|null $value */
-                $value = $property->getValue($this);
-                $submitted[$property->getName()] = $value;
+                $submitted[$property->getName()] = $property->getValue($this);
             }
         }
 

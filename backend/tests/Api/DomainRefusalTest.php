@@ -138,7 +138,7 @@ final class DomainRefusalTest extends KernelTestCase
         $confirm = static fn (SalesOrder $o) => $o->confirm($at, 1, true);
         $cancelSale = static fn (SalesOrder $o) => $o->cancel();
         $ship = static fn (SalesOrder $o) => $o->recordFulfilment(true);
-        $approve = static fn (PurchaseOrder $o) => $o->place($at, 1, true, true);
+        $approve = static fn (PurchaseOrder $o) => $o->place($at, 1, true, true, true);
         $cancelPurchase = static fn (PurchaseOrder $o) => $o->cancel();
         $receive = static fn (PurchaseOrder $o) => $o->recordReceipt(true);
         $payable = static fn (Invoice $i) => $i->assertPayable();
@@ -243,7 +243,7 @@ final class DomainRefusalTest extends KernelTestCase
         self::assertSame([], $reflection->getAttributes(\Doctrine\ORM\Mapping\Table::class), 'The subclass inherited the attribute, so this test proves nothing.');
 
         try {
-            $subject->place(new \DateTimeImmutable(), 1, true, true);
+            $subject->place(new \DateTimeImmutable(), 1, true, true, true);
             self::fail('The guard did not refuse from "received".');
         } catch (IllegalTransition $e) {
             self::assertSame('purchase_order.'.IllegalTransition::RULE, $e->rule());
@@ -269,7 +269,7 @@ final class DomainRefusalTest extends KernelTestCase
 
         $refusal = null;
         try {
-            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: true, supplierIsLive: true);
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: true, supplierIsLive: true, unchangedSinceRead: true);
         } catch (IllegalTransition $e) {
             $refusal = $e;
         }
@@ -305,11 +305,39 @@ final class DomainRefusalTest extends KernelTestCase
         $subject = self::purchaseOrderIn(PurchaseOrder::STATUS_ORDERED);
 
         try {
-            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: true, supplierIsLive: true);
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: true, supplierIsLive: true, unchangedSinceRead: true);
             self::fail('place() accepted an order that is not a draft.');
         } catch (IllegalTransition $e) {
             self::assertSame('purchase_order.'.IllegalTransition::RULE, $e->rule());
         }
+    }
+
+    /**
+     * **BK-40 (`API.md` §8.1 step 4a): an order that changed since it was read is not placed**, with its own rule code and
+     * sentence, dispatched through the real listener. Every later precondition fails here too, so this also holds the
+     * version guard ahead of the line, warehouse and supplier guards.
+     */
+    #[Test]
+    public function placingAnOrderThatChangedSinceItWasReadIsRefusedBeforeEveryOtherPrecondition(): void
+    {
+        $subject = self::purchaseOrderIn(PurchaseOrder::STATUS_DRAFT);
+
+        $refusal = null;
+        try {
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: false, supplierIsLive: false, unchangedSinceRead: false);
+        } catch (IllegalTransition $e) {
+            $refusal = $e;
+        }
+
+        self::assertInstanceOf(IllegalTransition::class, $refusal, 'place() accepted an order that changed since it was read.');
+        self::assertSame(PurchaseOrder::STATUS_DRAFT, $subject->getStatus(), 'The refusal ran after the status was written.');
+
+        $problem = $this->dispatch($refusal, '/api/v1/purchase-orders/x/approval');
+
+        self::assertInstanceOf(ApiProblem::class, $problem);
+        self::assertSame(409, $problem->getStatusCode());
+        self::assertSame('urn:erp:problem:business-rule-violated', $problem->getType());
+        self::assertSame('purchase_order.changed_since_read', $problem->getRule());
     }
 
     /**
@@ -331,7 +359,7 @@ final class DomainRefusalTest extends KernelTestCase
         $subject = self::purchaseOrderIn(PurchaseOrder::STATUS_DRAFT);
 
         try {
-            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: false, supplierIsLive: true);
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, warehouseIsLive: false, supplierIsLive: true, unchangedSinceRead: true);
             self::fail('place() accepted an empty draft against an archived warehouse.');
         } catch (IllegalTransition $e) {
             self::assertSame('purchase_order.has_a_live_line', $e->rule());
@@ -352,7 +380,7 @@ final class DomainRefusalTest extends KernelTestCase
 
         $refusal = null;
         try {
-            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, warehouseIsLive: true, supplierIsLive: false);
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, warehouseIsLive: true, supplierIsLive: false, unchangedSinceRead: true);
         } catch (IllegalTransition $e) {
             $refusal = $e;
         }
@@ -384,7 +412,7 @@ final class DomainRefusalTest extends KernelTestCase
         $subject = self::purchaseOrderIn(PurchaseOrder::STATUS_DRAFT);
 
         try {
-            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, warehouseIsLive: false, supplierIsLive: false);
+            $subject->place(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, warehouseIsLive: false, supplierIsLive: false, unchangedSinceRead: true);
             self::fail('place() accepted a draft whose warehouse and supplier are both archived.');
         } catch (IllegalTransition $e) {
             self::assertSame('purchase_order.warehouse_is_live', $e->rule());

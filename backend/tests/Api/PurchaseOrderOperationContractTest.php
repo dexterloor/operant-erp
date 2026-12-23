@@ -112,7 +112,7 @@ final class PurchaseOrderOperationContractTest extends PurchaseOrderTestCase
         'CreatePurchaseOrder' => ['supplier_id', 'warehouse_id', 'currency_code', 'expected_at', 'lines'],
         'CancelPurchaseOrder' => ['reason'],
         'UpdatePurchaseOrder' => ['supplier_id', 'warehouse_id', 'expected_at'],
-        'ApprovePurchaseOrder' => ['expected_at'],
+        'ApprovePurchaseOrder' => ['expected_at', 'expected_version'],
         'CreatePurchaseOrderLine' => ['inventory_item_id', 'quantity', 'unit_cost'],
         'UpdatePurchaseOrderLine' => ['quantity', 'unit_cost'],
     ];

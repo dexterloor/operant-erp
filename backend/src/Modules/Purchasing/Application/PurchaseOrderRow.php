@@ -42,7 +42,7 @@ final class PurchaseOrderRow
      */
     public const COLUMNS = <<<'SQL'
         po.id, po.order_number, po.status, po.currency_code, po.total_amount,
-        po.ordered_at, po.expected_at, po.deleted_at,
+        po.ordered_at, po.expected_at, po.deleted_at, po.version,
         s.id AS supplier_id, s.name AS supplier_name,
         w.id AS warehouse_id, w.name AS warehouse_name,
         u.id AS created_by_id, u.display_name AS created_by_display_name
@@ -76,6 +76,7 @@ final class PurchaseOrderRow
                 ? null
                 : new ActorReference((string) $row['created_by_id'], (string) $row['created_by_display_name']),
             archivedAt: self::timestamp($row['deleted_at']),
+            version: (int) $row['version'],
         );
     }
 

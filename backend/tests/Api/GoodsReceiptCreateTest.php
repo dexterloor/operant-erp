@@ -1027,8 +1027,9 @@ final class GoodsReceiptCreateTest extends PurchaseOrderTestCase
      * its lines, then the order lines, then the stock (movements, levels last),
      * then the order's status. `ReceiveStock`'s docblock requires the caller's own
      * rows to be written BEFORE it is called; an ORM-persisted receipt would be
-     * flushed after it. None of these rows is written twice in the transaction,
-     * so no combo command id hides the value after commit.
+     * flushed after it. Only the order's row is written more than once (each line
+     * write moves its version, BK-40), and the row read here is the last one
+     * written, so no combo command id hides the value after commit.
      */
     #[Test]
     public function theReceiptIsWrittenInOneTransactionAndInTheOrderF3Requires(): void
