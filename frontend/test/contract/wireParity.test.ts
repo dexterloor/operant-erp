@@ -13,7 +13,7 @@ import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, Supplie
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
 import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
@@ -205,7 +205,7 @@ const MIRRORED: Record<string, string[]> = {
   'CreditNote.IssueCreditNoteInput': keysOf<IssueCreditNoteInput>()({ reason: true, sales_return_id: true, lines: true }),
   'CreditNote.IssueCreditNoteInput.lines[]': keysOf<IssueCreditNoteLineInput>()({ fulfilment_line_id: true, quantity: true }),
   // Sales S-2 (sales-plan.md §5.2): the order and its line, read by the list and the read-only order page.
-  SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true }),
+  SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true, version: true }),
   // Sales S-3 (sales-plan.md §1.3 R16): Create sales order's body and its optional nested lines.
   'SalesOrder.CreateSalesOrderInput': keysOf<CreateSalesOrderInput>()({ customer_id: true, warehouse_id: true, ship_to_address_id: true, currency_code: true, lines: true }),
   'SalesOrder.CreateSalesOrderInput.lines[]': keysOf<CreateSalesOrderLineInput>()({ inventory_item_id: true, quantity: true, unit_price: true }),
@@ -214,6 +214,8 @@ const MIRRORED: Record<string, string[]> = {
   // Sales S-4b1 (s4b-fe-lead-confirms.md F-2 G-2): Add line's body (the nested create line's type, reused) and Save line's merge patch.
   'SalesOrderLine.CreateSalesOrderLineInput': keysOf<CreateSalesOrderLineInput>()({ inventory_item_id: true, quantity: true, unit_price: true }),
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': keysOf<UpdateSalesOrderLineInput>()({ quantity: true, unit_price: true }),
+  // BK-66: Confirm order's one optional field.
+  'SalesOrder.ConfirmSalesOrderInput': keysOf<ConfirmSalesOrderInput>()({ expected_version: true }),
   // Sales S-5b (s5b-commit-red.md M-3): Cancel order's body, the purchasing CancelPurchaseOrderInput twin.
   'SalesOrder.CancelSalesOrderInput': keysOf<CancelSalesOrderInput>()({ reason: true }),
   // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` or `{ reason }`, with `expected_version` when a version is served, BK-69; F-3e adds the ids).

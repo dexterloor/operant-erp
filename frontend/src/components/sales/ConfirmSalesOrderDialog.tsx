@@ -43,7 +43,7 @@ interface Notice {
  * back** (the dismiss: an irreversible action is never one key away). The description, taken once when the dialog opens: the
  * Add line row's note first (`unaddedLine` for entries not added, `unaddedLineInterrupted` after a lost Add answer, none when
  * the row is empty; it warns, it never blocks), then *Customer*, *Ship to*, *Warehouse* and *Total*, then `body`, `bodyStock`
- * and `bodyRecord`. No field and no body: the request carries nothing.
+ * and `bodyRecord`. No field: the caller's `run` names the version of the order and lines on screen when the dialog opened (BK-66).
  *
  * A refusal renders inside under **Not confirmed**, its heading takes focus (the shared `Dialog`), and the dialog stays open.
  * `refused` carries its sentence (the page's, chosen by rule code) and whether it is final: a final one removes Confirm order

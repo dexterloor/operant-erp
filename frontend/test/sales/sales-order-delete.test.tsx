@@ -9,7 +9,7 @@ import { COULD_NOT_REACH, NOT_DELETED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } fro
 import { ADD_SALES_LINE, CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, DELETE_SALES_ORDER, EDIT_SALES_LINE, RESTORE_SALES_ORDER, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { PAGE_STATES } from '@/copy/shell';
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
-import type { OrderLinesLoad } from '@/lib/sales/orders';
+import type { DeletedOrderLinesLoad, OrderLinesLoad } from '@/lib/sales/orders';
 import { empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, type Recorded, type Reply } from '../wired/harness';
 
 // Sales S-6b — Delete order on a live draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, R1-6, R1-9 T-B3…T-B31,
@@ -53,6 +53,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const LIVE = order();
@@ -73,8 +74,8 @@ const line = (id: string, n: number, over: Partial<SalesOrderLine> = {}): SalesO
 });
 const LINE1 = line(L1, 1);
 const DEL1 = line(D1, 2, { archived_at: '2026-03-01T10:00:00Z' });
-const OK: OrderLinesLoad = { kind: 'ok', lines: [LINE1] };
-const OK_DELETED: OrderLinesLoad = { kind: 'ok', lines: [DEL1] };
+const OK: OrderLinesLoad = { kind: 'ok', lines: [LINE1], orderVersion: 1 };
+const OK_DELETED: DeletedOrderLinesLoad = { kind: 'ok', lines: [DEL1] };
 const linesReply = (ls: SalesOrderLine[]) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 /** A live draft's re-read for the full seat: the order, its lines (unit known), its deleted lines. */
 const liveAgain = (o: SalesOrder = LIVE): Reply[] => [json(200, o), linesReply([LINE1]), linesReply([DEL1])];
@@ -298,7 +299,7 @@ describe('S-6b — Delete order: a 204 (T-B4, T-B7, T-B8, T-B9, T-B26)', () => {
     const u = userEvent.setup();
     for (const [over, body] of [
       [{}, BODY_LINES],
-      [{ lines: { kind: 'ok', lines: [] } as OrderLinesLoad, deletedLines: null }, BODY_EMPTY],
+      [{ lines: { kind: 'ok', lines: [], orderVersion: 1 } as OrderLinesLoad, deletedLines: null }, BODY_EMPTY],
       [{ lines: { kind: 'server-error' } as OrderLinesLoad, deletedLines: null }, BODY_UNKNOWN],
       [LINELESS, BODY_UNKNOWN],
     ] as const) {

@@ -21,7 +21,9 @@ export type SalesOrderLoad = { readonly kind: 'ok'; readonly order: SalesOrder }
  * 1, L-9): the page imports `renderMoney`, and a lib type imported from it would put the money helper on the fulfil
  * folder's path.
  */
-export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+export type DeletedOrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+/** The live lines, with `orderVersion`: the version of the order they were read after (BK-66), set by `loadSalesOrderLines` alone. */
+export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[]; readonly orderVersion: number } | { readonly kind: ReadFailure };
 
 /** One customer's documents only: the filter a customer's sales orders, invoices and credit notes are read with. */
 export interface CustomerFilter {
@@ -127,14 +129,17 @@ export async function loadSalesOrder(read: Read, id: string, signal?: AbortSigna
  * order id and nothing else — no `archived`, no `limit`, no cursor. The read is bounded and whole (both cursors served
  * null, so there is no partial sentence, UX §3): a non-null cursor is a server error, never a silent cut. Each line carries
  * its own unit. The server's first read, every write's re-read, key 45's Retry and the lines section's Retry all read here.
+ *
+ * It takes the ORDER, not its id (BK-66): the answer carries that order's version, and a caller cannot hold an order whose
+ * read has not finished, so the version is always from before these lines were read — never newer than what they show.
  */
-export async function loadSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
-  const a = await read('ListSalesOrderLines', { params: { id: orderId }, signal });
+export async function loadSalesOrderLines(read: Read, order: SalesOrder, signal?: AbortSignal): Promise<OrderLinesLoad> {
+  const a = await read('ListSalesOrderLines', { params: { id: order.id }, signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isSalesOrderLine) || (body?.next_cursor !== undefined && body.next_cursor !== null)) return { kind: 'server-error' };
-  return { kind: 'ok', lines: items };
+  return { kind: 'ok', lines: items, orderVersion: order.version };
 }
 
 /**
@@ -142,7 +147,7 @@ export async function loadSalesOrderLines(read: Read, orderId: string, signal?: 
  * server error), each with its own unit. Read only while the page shows Deleted lines (`canRestoreLine`, a live draft, the
  * live lines readable). A failure is the Deleted lines section's own failed state; it never throws the page.
  */
-export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
+export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<DeletedOrderLinesLoad> {
   const a = await read('ListSalesOrderLines', { params: { id: orderId }, query: new URLSearchParams({ archived: 'true' }), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;

@@ -125,9 +125,10 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
 
   it('every CONFIRM_SALES_ORDER string but bodyStock is clean (walker not vacuous; afterMovedOn walked)', () => {
     const rest = Object.fromEntries(Object.entries(C).filter(([key]) => key !== 'bodyStock'));
-    expect(Object.keys(rest)).toHaveLength(29);
+    // BK-66 added linesFailed and readAgain.
+    expect(Object.keys(rest)).toHaveLength(31);
     const all = strings(rest);
-    expect(all.length).toBeGreaterThanOrEqual(29);
+    expect(all.length).toBeGreaterThanOrEqual(31);
     expect(all).toEqual(expect.arrayContaining([C.after('S1', 'S2'), C.afterMovedOn('S1', 'S2'), C.body, C.bodyRecord]));
     expect(all.filter(banned)).toEqual([]);
   });
@@ -151,7 +152,10 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
     expect(C.totalChanged('120.00 GBP')).toBe('It was confirmed with a total of 120.00 GBP: its lines changed after this page last read them.');
     expect(C.warehouseChanged('North')).toBe('It was confirmed to ship from North: its warehouse changed after this page last read it.');
     expect(C.customerChanged('AC', 'Acme')).toBe('It was confirmed for AC — Acme: its customer changed after this page last read it.');
-    expect(Object.keys(C)).toHaveLength(30);
+    expect(C.linesFailed).toBe("This order's lines couldn't be loaded. Press Retry under Lines and check them before confirming.");
+    expect(C.readAgain(true)).toBe('This order and its lines have been loaded again. Check them before you confirm it.');
+    expect(C.readAgain(false)).toBe('This order has been loaded again. Check it before you confirm it.');
+    expect(Object.keys(C)).toHaveLength(32);
     // Moved at S-6b (s6-ux-copy.md key 41): draftNote names deleting, which ships there.
     expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
     expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");

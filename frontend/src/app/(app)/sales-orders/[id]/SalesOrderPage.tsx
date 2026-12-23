@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,9 +25,9 @@ import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import type { DeleteResult } from '@/lib/results';
-import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type DeletedOrderLinesLoad, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import type { ShipmentsLoad } from '@/lib/sales/shipments';
-import { isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
+import { expectedVersion, isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
 import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesOrderWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
@@ -89,6 +89,13 @@ import styles from './SalesOrder.module.css';
 // the dialog opened. The repeat-press flag (`confirmInterrupted`) is held HERE, like Cancel's: a status refusal whose re-read
 // shows the order confirmed or further on closes as a success (`after` or `afterMovedOn`, notes against the re-read) only
 // when an earlier press lost its answer.
+//
+// BK-66: a confirmation names the version of the order and lines the person read, so the server refuses it when either changed
+// since. The page keeps `linesVersion`, the version of the order the lines it last showed were read after, and sends the lower of
+// that and the order's own (`expectedVersion`), worked out when the dialog opens. A lines read that fails changes nothing: what
+// was read is still what was read, but Confirm order is unavailable, with a reason after the unsaved-change ones, while the lines
+// area shows it. Refused as changed, the dialog shows the server's sentence and Go back, which re-reads both and says so
+// (`readAgain`, beside the button and spoken, until the next commit or the next opening).
 //
 // Sales S-6a (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, D-2, with its "Final-check fixes applied"; s6-ux-copy.md
 // Revision 1 — FINAL F-4): a deleted draft's key-44 banner is the shared `RestoreActions`, with **Restore order** for a viewer
@@ -184,7 +191,7 @@ export interface SalesOrderPageProps {
   /** S-4b2: `LINE_RESTORE_GATES.every(viewerMay)`, decided on the server only: Restore and the Deleted lines section. */
   canRestoreLine?: boolean;
   /** S-4b2: the live draft's deleted lines, read on the server while `canRestoreLine` and the lines are read; else null. */
-  deletedLines?: OrderLinesLoad | null;
+  deletedLines?: DeletedOrderLinesLoad | null;
   /** S-5b: `CANCEL_GATES.every(viewerMay)`, decided on the server only; Cancel order shows while the committed order is cancellable. */
   canCancel?: boolean;
   /** S-5a: `CONFIRM_GATES.every(viewerMay)`, decided on the server only; Confirm order shows while the committed order is a live draft. */
@@ -209,7 +216,7 @@ interface Shown {
   order: SalesOrder;
   lines: { gen: number; value: OrderLinesLoad; asOf: number } | null;
   /** S-4b2: the committed Deleted lines reading, or null (not read, or not a live draft). */
-  deleted: { gen: number; value: OrderLinesLoad } | null;
+  deleted: { gen: number; value: DeletedOrderLinesLoad } | null;
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
@@ -265,6 +272,16 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const editGen = useRef(0);
   // S-6b: Delete order's repeat-press flag, held like the others (the stamp at the lost answer, or null).
   const deleteInterrupted = useRef<number | null>(null);
+  // BK-66: the version of the order that the lines last shown here were read after; null while none were. Set by every OK reading
+  // of the live lines the page shows (the first, each commit's, the section's Retry); never changed or cleared by a failed one or
+  // by a deleted order.
+  const [linesVersion, setLinesVersion] = useState<number | null>(firstLines !== null && firstLines.value.kind === 'ok' ? firstLines.value.orderVersion : null);
+  // BK-66: the lines generation whose failed read the section's own Retry replaced, by the lines or by "not allowed" (the page's
+  // own value stays the failed one): Confirm order asks for no Retry then.
+  const [answeredGen, setAnsweredGen] = useState<number | null>(null);
+  const linesFailedId = useId();
+  // FE-R44: what Go back says once it has read again an order that was refused as changed; the next commit clears it.
+  const [readAgain, setReadAgain] = useState<string | null>(null);
   // S-6b: a 204 seen here whose re-read has not been committed (it failed): every action and the note are hidden until a
   // commit that is not dropped, which is newer than the 204, clears it.
   const [deletedHere, setDeletedHere] = useState(false);
@@ -284,7 +301,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
    * one read without lines keeps what is shown.
    */
   const commit = useCallback(
-    async (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deletedRead?: OrderLinesLoad) => {
+    async (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deletedRead?: DeletedOrderLinesLoad) => {
       if (asOf < committedAsOf.current) return;
       committedAsOf.current = asOf;
       committedStatus.current = order.status;
@@ -298,9 +315,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       setDeletedHere(false);
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       setRereadError(null);
+      setReadAgain(null);
       if (committedEditable.current) setStaleRefusal(null);
       const next = order.archived_at !== null ? null : lines !== null ? { gen: ++linesReads.current, value: lines, asOf } : committedLines.current;
       committedLines.current = next;
+      if (next !== null && lines !== null && lines.kind === 'ok') setLinesVersion(lines.orderVersion);
       // A reading that is not a live draft shows no Deleted lines; a live draft read with them replaces them; else kept.
       const liveDraftRead = order.archived_at === null && order.status === 'draft';
       const nextDeleted = !liveDraftRead ? null : deletedRead !== undefined ? { gen: ++deletedReads.current, value: deletedRead } : committedDeleted.current;
@@ -309,6 +328,12 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     },
     [setShown],
   );
+  // BK-66: the lines section's own Retry. An answer to a press under an older generation is not shown, so it is not kept.
+  const onLinesRead = useCallback((answer: OrderLinesLoad, from: number) => {
+    if (committedLines.current?.gen !== from) return;
+    if (answer.kind === 'ok') setLinesVersion(answer.orderVersion);
+    if (answer.kind === 'ok' || answer.kind === 'forbidden') setAnsweredGen(from);
+  }, []);
 
   // S-5a F-3 (the purchasing PO-8 H-1 twin): a header Save is in flight from its press until its answer has been handled (its
   // re-read included). Confirm order and Cancel order open nothing meanwhile.
@@ -434,7 +459,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), r.order, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     d.cancel();
     if (committedAsOf.current > mine) return;
     if (r.kind !== 'ok') {
@@ -444,17 +469,21 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     await commit(r.order, lines, mine);
     if (!isCancellable(r.order)) h1.current?.focus();
   };
-  // S-5a: Confirm order. The dialog renders on `confirming` alone, never on what the page shows under it.
-  const [confirming, setConfirming] = useState(false);
+  // S-5a: Confirm order. The dialog renders on `confirming` alone, never on what the page shows under it, with the version of what
+  // was on screen when it opened (BK-66: a reading committed under it was not read by the person confirming).
+  const [confirming, setConfirming] = useState<{ version: number | undefined } | null>(null);
+  // Whether the last press was refused because the order or a line had changed since that version (FE-R44).
+  const confirmChanged = useRef(false);
   // The order as the dialog opened (61c compares its identities; set at each open).
   const confirmOpened = useRef<SalesOrder>(initial);
   // What the region says after a 200 or the repeat-press success path (set by `confirmRun`, spoken by `closeConfirm`).
   const confirmSpoken = useRef('');
-  const confirmRun = useCallback(async (): Promise<SalesOrderConfirmDialogResult> => {
+  const confirmRun = useCallback(async (version: number | undefined): Promise<SalesOrderConfirmDialogResult> => {
     const number = initial.order_number;
     // Read before the cut commits its reading (which clears the flag): the press itself came after the lost answer.
     const prior = confirmInterrupted.current !== null;
-    const r = await salesOrderConfirm({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })();
+    const r = await salesOrderConfirm({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })(version);
+    confirmChanged.current = r.kind === 'changed-since-read';
     if (r.kind === 'unreachable' || r.kind === 'server-error') {
       confirmInterrupted.current = stamps.current;
       return r;
@@ -490,6 +519,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       }
       case 'customer-deleted':
         return { kind: 'refused', message: CONFIRM_SALES_ORDER.customerDeleted(number), final: true };
+      case 'changed-since-read':
+        return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: true };
       case 'contention':
         return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
       case 'refused':
@@ -502,13 +533,18 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     // One write at a time: while a line write or a header Save is in flight the press opens nothing (F-3).
     if (lineBusy.current || headerSaving.current) return;
     confirmOpened.current = shown.order;
-    setConfirming(true);
+    confirmChanged.current = false;
+    setReadAgain(null);
+    // The rendered order and lines, never a ref: what the person can see at the press.
+    setConfirming({ version: expectedVersion(shown.order, linesVersion) });
   };
   // After a 200 (or the repeat-press success path): close, focus the h1, speak. After a dismiss that followed any answer, re-read
   // the order (and, live, its lines; a live draft's Deleted lines too, as key 45's Retry), so what is under the dialog is the
-  // server's: an interrupted press may have landed.
+  // server's: an interrupted press may have landed. While it is still a draft the person can act on, what changed on screen is
+  // said: the lines that can't be read (Confirm order turned unavailable under the focus, and a description may not be read
+  // again), else that an order refused as changed has been read again (FE-R44).
   const closeConfirm = async ({ confirmed, reread }: { confirmed: boolean; reread: boolean }) => {
-    flushSync(() => setConfirming(false));
+    flushSync(() => setConfirming(null));
     if (confirmed) {
       h1.current?.focus();
       announce(confirmSpoken.current);
@@ -518,10 +554,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), r.order, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): DeletedOrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     if (committedAsOf.current > mine) return;
@@ -531,6 +567,13 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     }
     await commit(r.order, lines, mine, deletedRead);
     if (r.order.archived_at !== null || r.order.status !== 'draft') h1.current?.focus();
+    else if (lines !== null && lines.kind === 'session-ended') return;
+    else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden') announce(CONFIRM_SALES_ORDER.linesFailed);
+    else if (confirmChanged.current) {
+      const said = CONFIRM_SALES_ORDER.readAgain(lines !== null && lines.kind === 'ok');
+      setReadAgain(said);
+      announce(said);
+    }
   };
   const readItems = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
@@ -576,11 +619,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), r.order, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     // S-4b2 (R3-L-1): key 45's Retry carries the deleted lines too, while they can be shown.
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): DeletedOrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     setRetrying(false);
@@ -696,10 +739,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     const mine = ++stamps.current;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadSalesOrder(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadSalesOrderLines(readOf(caller), r.order, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' })) : null;
     const deletedRead =
       readDeleted && r.kind === 'ok' && r.order.archived_at === null && r.order.status === 'draft' && lines !== null && lines.kind === 'ok'
-        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }))
+        ? await loadDeletedSalesOrderLines(readOf(caller), id, d.signal).catch((): DeletedOrderLinesLoad => ({ kind: 'server-error' }))
         : undefined;
     d.cancel();
     if (committedAsOf.current > mine) return;
@@ -720,6 +763,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const lineEditShown = canEditLine && actionable;
   const addShown = canAddLine && actionable;
   const confirmReason = headerDirty && editorShown ? CONFIRM_SALES_ORDER.unsavedHeader : linesHiddenDirty && lineEditShown ? CONFIRM_SALES_ORDER.unsavedLinesHidden : dirtyLines.size > 0 && lineEditShown ? CONFIRM_SALES_ORDER.unsavedLines : undefined;
+  // BK-66: the lines area shows a failed read, so the person can't check what they would confirm. Not when they may not read the
+  // lines: there is no Retry to press. An unsaved change's reason wins (`unsavedLinesHidden` says the same and more).
+  const linesFailed = confirmReason === undefined && shown.lines !== null && shown.lines.value.kind !== 'ok' && shown.lines.value.kind !== 'forbidden' && answeredGen !== shown.lines.gen;
   // S-6b (R1-6): one write at a time, as Confirm and Cancel; the warning and the body are a snapshot at open. Delete order is
   // never unavailable for unsaved work: what would be lost is said in the dialog instead.
   const openDelete = () => {
@@ -763,7 +809,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         </h1>
         <Chip>{salesStatusLabel(s)}</Chip>
         {canConfirm && actionable ? (
-          <Button variant="primary" unavailableReason={confirmReason} onClick={openConfirm}>
+          <Button variant="primary" unavailableReason={confirmReason} unavailableReasonId={linesFailed ? linesFailedId : undefined} onClick={openConfirm}>
             {CONFIRM_SALES_ORDER.action}
           </Button>
         ) : null}
@@ -787,6 +833,13 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
             {CANCEL_SALES_ORDER.action}
           </Button>
         ) : null}
+        {/* Last, on their own row: they come after Go back, so they never move the buttons. Not around Confirm order: it keeps its node, and the focus. */}
+        {canConfirm && actionable && linesFailed ? (
+          <p id={linesFailedId} className={listStyles.subtitle}>
+            {CONFIRM_SALES_ORDER.linesFailed}
+          </p>
+        ) : null}
+        {canConfirm && actionable && readAgain !== null ? <p className={listStyles.subtitle}>{readAgain}</p> : null}
       </header>
       {/* Mounted from first render, above every branch below, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />
@@ -885,11 +938,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       ) : null}
       {shown.lines !== null ? (
         <LinesSection
-          orderId={order.id}
-          orderNumber={order.order_number}
-          status={s}
-          currency={order.currency_code}
+          order={order}
           lines={shown.lines}
+          onLinesRead={onLinesRead}
           announce={announce}
           add={addShown ? { action: addLine, readItems, addCode: gateCode('CreateSalesOrderLine'), onStateChange: setAddState } : null}
           edit={lineEditShown ? { save: saveLine, editCode: gateCode('UpdateSalesOrderLine'), onDirtyChange: onLineDirty, onHiddenDirtyChange: setLinesHiddenDirty } : null}
@@ -902,7 +953,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       ) : null}
       {/* Shipments F-1b (UX key 71): after Lines; its empty sentence follows the committed status. */}
       {shipments !== null && s !== 'draft' && order.archived_at === null && !deletedHere ? <ShipmentsSection orderId={order.id} orderNumber={order.order_number} initial={shipments} canOpenShipment={canOpenShipment} cancelled={s === 'cancelled'} /> : null}
-      {confirming ? <ConfirmSalesOrderDialog order={order} addState={addShown ? addState : 'empty'} run={confirmRun} confirmCode={gateCode('ConfirmSalesOrder')} onConfirmStarted={clear} onClose={(o) => void closeConfirm(o)} fallbackFocusRef={h1} /> : null}
+      {confirming !== null ? <ConfirmSalesOrderDialog order={order} addState={addShown ? addState : 'empty'} run={() => confirmRun(confirming.version)} confirmCode={gateCode('ConfirmSalesOrder')} onConfirmStarted={clear} onClose={(o) => void closeConfirm(o)} fallbackFocusRef={h1} /> : null}
       {deleting ? (
         <DeleteDialog
           copy={{

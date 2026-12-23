@@ -41,6 +41,7 @@ const so = (n: number, status: string, over: Partial<SalesOrder> = {}): SalesOrd
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const SEARCH_BODY_TEXT = SALES_ORDERS_LIST.searchBody('X9')!;

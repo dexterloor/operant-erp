@@ -742,6 +742,10 @@ export const CONFIRM_SALES_ORDER = {
   unsavedHeader: 'Save or undo your changes to Customer, Ship to or Warehouse before confirming.',
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before confirming.",
   unsavedLines: 'Save or undo your changes to the lines before confirming.',
+  /** UX TO CONFIRM (BK-66): the lines area shows a failed read. After the unsaved-change reasons, which win. */
+  linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before confirming.",
+  /** UX TO CONFIRM (FE-R44): beside Confirm order, and spoken, once Go back has read an order refused as changed again. */
+  readAgain: (withLines: boolean) => (withLines ? 'This order and its lines have been loaded again. Check them before you confirm it.' : 'This order has been loaded again. Check it before you confirm it.'),
   after: (number: string, warehouse: string) => `${number} is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from ${warehouse}.`,
   /** R-7 success path only: the re-read after a lost answer shows partly or fully shipped. `status` is SALES_STATUS[...].spoken. */
   afterMovedOn: (number: string, status: string) => `${number} was confirmed, and it's now ${status}.`,

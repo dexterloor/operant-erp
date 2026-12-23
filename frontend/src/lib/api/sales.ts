@@ -162,6 +162,8 @@ export interface SalesOrder {
   ship_to_country_code: string;
   /** Set on a deleted draft (only a draft can be deleted). */
   archived_at: string | null;
+  /** Moves whenever the order or one of its lines changes (BK-66). Compare for equality with the server's only; never shown. */
+  version: number;
 }
 
 /** `SalesOrderLine` (ListSalesOrderLines): one line, its three quantities as decimal strings, and its unit price. */
@@ -325,16 +327,27 @@ export interface CancelSalesOrderInput {
 }
 
 /**
+ * `ConfirmSalesOrder`'s body (served `SalesOrder.ConfirmSalesOrderInput`; optional, as is its one field). `expected_version` is the
+ * version of the order and lines on screen when the dialog opened (`expectedVersion`, BK-66): a confirmation of anything
+ * newer is refused (`changedSinceRead`). With no body nothing is checked.
+ */
+export interface ConfirmSalesOrderInput {
+  expected_version?: number;
+}
+
+/**
  * The rules the transitions compare, by code, never by text, in `lib/sales/wired.ts` (`salesOrderCancel`,
  * `salesOrderConfirm`) and, for `customerArchived` only, by the order page's Restore wrapper (S-6a, its sentence chosen by operation). `illegalTransition` is the status guard (`SalesOrder::cancel()` / `confirm()`,
  * `guard:sales_order.status`): after it the cut re-reads and commits whatever it read, and the reading decides what is said.
  * Sales S-5a adds Confirm's two preconditions (`SalesOrder::confirm()`): `noLiveLine` (an empty draft) and `customerArchived`
- * (the customer was deleted). The served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
+ * (the customer was deleted). BK-66 adds `changedSinceRead` (the order or a line changed since the version sent), the one rule
+ * here whose served sentence is shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
  */
 export const SALES_ORDER_TRANSITION_REFUSAL = {
   illegalTransition: 'sales_order.status_transition_is_legal',
   noLiveLine: 'sales_order.has_a_live_line',
   customerArchived: 'sales_order.customer_is_live',
+  changedSinceRead: 'sales_order.changed_since_read',
 } as const;
 
 // ---- Sales S-6a: Restore order (s6-fe-lead-design.md Revision 1 — FINAL R1-3) ----

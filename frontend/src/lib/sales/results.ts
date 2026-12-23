@@ -258,8 +258,8 @@ export type AddSalesLineAction = (values: AddSalesLineValues) => Promise<AddSale
 export type SalesLineChange = Partial<Record<LineBox, string>>;
 
 /**
- * The answer to one press of Save line (F-2 item 14's table). `saved`: the 200 body with the stamp of its header re-read
- * (`asOf`), `orderStale` when that re-read failed. `line-changed`: the line was deleted when the PATCH arrived and is live in
+ * The answer to one press of Save line (F-2 item 14's table). `saved`: the 200 body with the stamp of the re-read of the order
+ * and its lines (`asOf`, BK-66), `orderStale` when the order could not be read (lines that could not are the section's own error). `line-changed`: the line was deleted when the PATCH arrived and is live in
  * the re-read. `line-gone`: absent from an ok re-read, a failed re-read after the archived rule, or a 404. `invalid`: by
  * pointer. `refused`: contention's served sentence, `null` otherwise.
  */
@@ -376,6 +376,17 @@ export type AddLineState = 'empty' | 'entries' | 'interrupted';
 export const isConfirmTarget = (order: { archived_at: string | null; status: string }): boolean => order.archived_at === null && (order.status === 'confirmed' || order.status === 'partially_fulfilled' || order.status === 'fulfilled');
 
 /**
+ * BK-66: the version a confirmation says was read. The page shows two things that can each be out of date, the order and its
+ * lines, so it is the LOWER of the order's version and the one its lines were last read after (`linesVersion`): a version only
+ * rises, so the lower is never newer than anything on screen. `linesVersion` is null when no lines were ever read: the order's
+ * version alone. `undefined` = send none: an API that serves no version refuses the field.
+ */
+export function expectedVersion(order: SalesOrder, linesVersion: number | null): number | undefined {
+  if (typeof order.version !== 'number') return undefined;
+  return linesVersion !== null && linesVersion < order.version ? linesVersion : order.version;
+}
+
+/**
  * What `salesOrderConfirm` answers (F-4; A-1's Confirm rows). `confirmed`: a 200, with its body (61c compares the body, never
  * the re-read), after the stamped re-read was committed (or the 200 body with a lines read for it). After the status guard's
  * 409 the cut re-reads and commits whatever it read: `already-confirmed` (a live confirmed, partly or fully shipped reading,
@@ -383,7 +394,8 @@ export const isConfirmTarget = (order: { archived_at: string | null; status: str
  * reading), `deleted-meanwhile` (a deleted reading, after the status guard or the archived rule), `source-status` (a live
  * draft: nothing tells why, the press may be repeated), `changed-since-loaded` (the re-read failed, the archived rule with a
  * live reading, or any reading not named). `no-lines` and `customer-deleted` are Confirm's two preconditions (no re-read in
- * the cut). `contention` carries the served sentence (the only one shown). `refused`: any other refusal or a 422.
+ * the cut). `changed-since-read` (BK-66: the order or a line changed since the version sent) and `contention` carry the served
+ * sentence, the only two shown. `refused`: any other refusal or a 422.
  */
 export type SalesOrderConfirmResult =
   | { kind: 'confirmed'; order: SalesOrder }
@@ -394,6 +406,7 @@ export type SalesOrderConfirmResult =
   | { kind: 'changed-since-loaded' }
   | { kind: 'no-lines' }
   | { kind: 'customer-deleted' }
+  | { kind: 'changed-since-read'; message: string }
   | { kind: 'contention'; message: string }
   | { kind: 'refused' }
   | Forbidden
@@ -402,8 +415,8 @@ export type SalesOrderConfirmResult =
   | Unreachable
   | ServerError;
 
-/** Confirm order (no body). */
-export type SalesOrderConfirmAction = () => Promise<SalesOrderConfirmResult>;
+/** Confirm what was read at this version (`expectedVersion`); `undefined` sends no body. */
+export type SalesOrderConfirmAction = (version: number | undefined) => Promise<SalesOrderConfirmResult>;
 
 /**
  * What `components/sales/ConfirmSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into

@@ -47,6 +47,7 @@ const ACME = { code: 'C-001', name: 'Acme' };
 const VIEW = ['sales_order.view', 'inventory_item.view', 'customer.view'];
 const so = (n: number, status = 'confirmed', customer = { id: A, ...ACME }): SalesOrder => ({
   id: `d1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
+  version: 1,
   order_number: `SO-${String(n).padStart(6, '0')}`,
   status,
   customer,

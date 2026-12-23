@@ -50,6 +50,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const LIVE = order();
@@ -144,7 +145,7 @@ describe('S-6a — Restore order: where it shows (T-A3)', () => {
     expect(noRestoreButton()).toBeNull();
     second.unmount();
     for (const status of ['draft', 'confirmed', 'partially_fulfilled', 'fulfilled', 'cancelled']) {
-      const live = show({ order: order({ status, ordered_at: status === 'draft' ? null : '2026-03-05T09:00:00Z' }), lines: { kind: 'ok', lines: [LINE1] } });
+      const live = show({ order: order({ status, ordered_at: status === 'draft' ? null : '2026-03-05T09:00:00Z' }), lines: { kind: 'ok', lines: [LINE1], orderVersion: 1 } });
       expect(noRestoreButton(), status).toBeNull();
       expect(banner(), status).toBeNull();
       live.unmount();

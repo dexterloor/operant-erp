@@ -65,6 +65,7 @@ const CREATED: SalesOrder = {
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
 };
 
 const CUSTOMERS = () => json(200, page([NW, ACME, NW2]));

@@ -64,8 +64,8 @@ const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderLineRestore: ['RestoreSalesOrderLine'],
   // S-5b (G-12): Cancel order, to its write and its body type.
   salesOrderCancel: ['CancelSalesOrder', 'CancelSalesOrderInput'],
-  // S-5a (G-12): Confirm order, no body, so pinned to its operation alone.
-  salesOrderConfirm: ['ConfirmSalesOrder'],
+  // S-5a (G-12): Confirm order; BK-66 re-pinned it on purpose: its body (the version that was read) is a named type.
+  salesOrderConfirm: ['ConfirmSalesOrder', 'ConfirmSalesOrderInput'],
   // S-6a (R1-3, T-A21): Restore order, no body, so pinned to its operation alone.
   salesOrderRestore: ['RestoreSalesOrder'],
   // S-6b (R1-3, T-B22): Delete order, no body, so pinned to its operation alone.
@@ -108,11 +108,12 @@ const cutsNamedOutside = (source: string): string[] => ORDER_ACTION_CUTS.filter(
 // Credit family F-3b: `CreateSalesReturnInput` (the `salesReturnCreate` cut's body type) joins them.
 // Credit family F-3d: `IssueCreditNoteInput` (the `creditNoteIssue` cut's body type) joins them.
 // Credit family F-3e: `PayInvoiceInput` (the re-pinned `invoicePay` cut's body type) joins them.
+// BK-66: `ConfirmSalesOrderInput` (the re-pinned `salesOrderConfirm` cut's body type) joins them.
 function outsideCreate(source: string): string {
   const cuts = ORDER_ACTION_CUTS.map((name) => functionOf(source, name)).sort((a, b) => b.getFullStart() - a.getFullStart());
   let rest = source;
   for (const fn of cuts) rest = rest.slice(0, fn.getFullStart()) + rest.slice(fn.getEnd());
-  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput|PayInvoiceInput)\b/g, ''));
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|ConfirmSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput|PayInvoiceInput)\b/g, ''));
 }
 /** `source` with every import declaration removed by its syntax span (code sharing a line with an import stays scanned; S-4a SEC C-1). */
 function withoutImports(source: string): string {
@@ -394,19 +395,21 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // Tue 22 Dec 2026, moved on purpose: a sales order's lines carry their own unit, so the units type left and the order
   // actions re-read their lines through `loadSalesOrderLines`. No new reader. FE-R19's four residue items re-checked by
   // hand and named clear.
+  // BK-66 (Wed 23 Dec 2026), moved on purpose: Confirm order's body type, used only inside its cut, and the deleted lines' own
+  // result type (the live lines' now carries the order's version). No new reader.
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
     "import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline'",
-    "import { CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
+    "import { CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
     "import { isRecordId } from '../bff/paths'",
     "import { loadPickList } from './load'",
     "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
     "import { type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad, loadReturnCreditNotes, loadShipmentReturns } from './returns'",
+    "import { type DeletedOrderLinesLoad, type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines } from './orders'",
     "import { type HeldKey, heldKey } from '../bff/heldKey'",
     "import { type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad, isInvoice, loadInvoice, loadShipmentInvoices } from './invoices'",
-    "import { type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines } from './orders'",
     "import { type ReadFailure, readOf } from '../bff/reads'",
   ],
   'components/sales/FulfilForm.tsx': [

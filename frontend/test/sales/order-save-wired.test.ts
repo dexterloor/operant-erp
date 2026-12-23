@@ -34,6 +34,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
@@ -109,13 +110,13 @@ describe('S-4a gate set (D-1)', () => {
 describe('loadSalesOrderLines — one read; each line carries its own unit', () => {
   it('ok: the lines as served, after exactly one read', async () => {
     const s = scripted({ ListSalesOrderLines: [linesBody([line(1, ITEM_A), line(3, ITEM_B)])] });
-    expect(await loadSalesOrderLines(readOf(s.caller), ORDER)).toEqual({ kind: 'ok', lines: [line(1, ITEM_A), line(3, ITEM_B)] });
+    expect(await loadSalesOrderLines(readOf(s.caller), order())).toEqual({ kind: 'ok', lines: [line(1, ITEM_A), line(3, ITEM_B)], orderVersion: 1 });
     expect(s.ops).toEqual(['ListSalesOrderLines']);
   });
   it.each(['unreachable', 'session-ended'] as const)('%s is returned as itself, after exactly one read', async (kind) => {
     // mut: turn a failed read into ok with no lines → red.
     const s = scripted({ ListSalesOrderLines: [{ kind }] });
-    expect(await loadSalesOrderLines(readOf(s.caller), ORDER)).toEqual({ kind });
+    expect(await loadSalesOrderLines(readOf(s.caller), order())).toEqual({ kind });
     expect(s.ops).toEqual(['ListSalesOrderLines']);
   });
 });
@@ -147,7 +148,7 @@ describe('S-4a salesOrderSave — after a 200 (D-2, F-A (a), F-F)', () => {
     const r = await salesOrderSave(p.w)({ warehouse_id: WAREHOUSE_B });
     expect(r).toEqual({ kind: 'saved', order: body });
     expect(s.ops).toEqual(['UpdateSalesOrder', 'GetSalesOrder', 'ListSalesOrderLines']);
-    expect(p.commits).toEqual([{ order: reading, lines: { kind: 'ok', lines: [line(1, ITEM_A), line(2, ITEM_B)] }, asOf: 1 }]);
+    expect(p.commits).toEqual([{ order: reading, lines: { kind: 'ok', lines: [line(1, ITEM_A), line(2, ITEM_B)], orderVersion: 1 }, asOf: 1 }]);
     expect(p.failures).toEqual([]);
   });
   it('a failed re-read commits the 200 body over lines READ AGAIN, then reports the failure (key 45 with `saved`)', async () => {
@@ -157,7 +158,7 @@ describe('S-4a salesOrderSave — after a 200 (D-2, F-A (a), F-F)', () => {
     const p = wiring(s.caller);
     expect(await salesOrderSave(p.w)({ warehouse_id: WAREHOUSE_B })).toEqual({ kind: 'saved', order: body });
     expect(s.ops).toEqual(['UpdateSalesOrder', 'GetSalesOrder', 'ListSalesOrderLines']);
-    expect(p.commits).toEqual([{ order: body, lines: { kind: 'ok', lines: [line(7, ITEM_B)] }, asOf: 1 }]);
+    expect(p.commits).toEqual([{ order: body, lines: { kind: 'ok', lines: [line(7, ITEM_B)], orderVersion: 1 }, asOf: 1 }]);
     expect(p.failures).toEqual([{ failure: 'unreachable', asOf: 1 }]);
   });
   it('a viewer without the lines read: the reading is committed with `null` lines and no lines are read', async () => {
@@ -228,7 +229,7 @@ describe('S-4a salesOrderSave — any 409 re-reads; the reading decides first, t
       const s = scripted({ UpdateSalesOrder: [conflict(rule, rule === CONTENTION_RULE ? CONTENTION : 'x')], GetSalesOrder: [ok(reading)], ListSalesOrderLines: [linesBody([line(1, ITEM_A)])] });
       const p = wiring(s.caller);
       expect(await salesOrderSave(p.w)({ warehouse_id: WAREHOUSE_B }), rule).toEqual({ kind: 'no-longer-draft', order: reading });
-      expect(p.commits, rule).toEqual([{ order: reading, lines: { kind: 'ok', lines: [line(1, ITEM_A)] }, asOf: 1 }]);
+      expect(p.commits, rule).toEqual([{ order: reading, lines: { kind: 'ok', lines: [line(1, ITEM_A)], orderVersion: 1 }, asOf: 1 }]);
     }
   });
   it('row 2 — a deleted reading is committed with NO lines → deleted-elsewhere, whatever the rule (T-22c contention, T-21c unknown)', async () => {

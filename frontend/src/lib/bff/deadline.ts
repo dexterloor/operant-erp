@@ -173,7 +173,7 @@ export const ACTION_DEADLINES_MS = {
   salesOrderSave: 30_000,
   /** Add line on a draft sales order (sales S-4b1): the request + the GetSalesOrder re-read and its lines (also after a 409). */
   salesLineCreate: 30_000,
-  /** Save line on a draft sales order (sales S-4b1): the PATCH + the header-only GetSalesOrder re-read; after a 409 the order and its lines read again. */
+  /** Save line on a draft sales order (sales S-4b1): the PATCH + the GetSalesOrder, lines and (shown) deleted lines re-read (BK-66), also after a 409. */
   salesLineSave: 30_000,
   salesLineDelete: 30_000,
   salesLineRestore: 30_000,

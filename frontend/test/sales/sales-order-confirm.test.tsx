@@ -51,6 +51,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const DRAFT = order();
@@ -73,7 +74,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   ...over,
 });
 const LINES = [line(1), line(2)];
-const OK: OrderLinesLoad = { kind: 'ok', lines: LINES };
+const OK: OrderLinesLoad = { kind: 'ok', lines: LINES, orderVersion: 1 };
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const CHOICE_C = { id: ITEM_C, sku: 'SKU-C', name: 'Crates', unit_of_measure_code: 'BOX', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null };
 const ITEMS = () => json(200, page([CHOICE_C]));
@@ -461,7 +462,8 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
 
 describe('S-5a — what is sent (T-21a)', () => {
   // T-21a. Plant (M8b form): the generated entry says an Idempotency-Key is required → the transport refuses to send → red.
-  it('T-21a — POST /confirmation with no body and no Idempotency-Key', async () => {
+  // BK-66 moved it on purpose: the version that was read is sent (sales-order-confirm-version.test.tsx); nothing else is.
+  it('T-21a — POST /confirmation with the version alone and no Idempotency-Key', async () => {
     const calls = stubFetch([json(200, CONFIRMED), json(200, CONFIRMED), linesReply()]);
     const u = userEvent.setup();
     show();
@@ -469,7 +471,7 @@ describe('S-5a — what is sent (T-21a)', () => {
     await waitFor(() => expect(region()).toHaveTextContent(AFTER));
     expect(calls[0]!.method).toBe('POST');
     expect(pathOf(calls[0]!)).toBe(CONFIRM_URL);
-    expect(calls[0]!.body).toBeNull();
+    expect(calls[0]!.body).toBe('{"expected_version":1}');
     expect(calls[0]!.headers.get('idempotency-key')).toBeNull();
   });
 });
@@ -716,7 +718,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line: "noLines" with the Add row shown, final; no re-read in the cut; Go back re-reads', async () => {
     const calls = stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY), json(200, DRAFT), linesReply([])]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [] } });
+    show({ lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES);
@@ -731,7 +733,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line, no Add row (canAddLine false): "noLinesPassive"', async () => {
     stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY)]);
     const u = userEvent.setup();
-    show({ canAddLine: false, lines: { kind: 'ok', lines: [] } });
+    show({ canAddLine: false, lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES_PASSIVE);

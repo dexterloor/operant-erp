@@ -184,6 +184,8 @@ const MIRRORED = {
   // Sales S-4b1: Add line's body (CreateSalesOrderLine) and Save line's merge-patch body (UpdateSalesOrderLine).
   'SalesOrderLine.CreateSalesOrderLineInput': ['SalesOrderLine.CreateSalesOrderLineInput'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch'],
+  // BK-66: Confirm order's body.
+  'SalesOrder.ConfirmSalesOrderInput': ['SalesOrder.ConfirmSalesOrderInput'],
   // Sales S-5b: Cancel order's body (CancelSalesOrder; the purchasing CancelPurchaseOrderInput twin).
   'SalesOrder.CancelSalesOrderInput': ['SalesOrder.CancelSalesOrderInput'],
   SalesOrderLine: ['SalesOrderLine'],
