@@ -81,6 +81,11 @@ export interface SupplierProduct {
    * and the Edit dialog's suffixes read it from here, never from anywhere else. Never sent: no input carries it.
    */
   unit_of_measure_code: string;
+  /**
+   * The entry's item is archived (BK-38): an order line for it is refused until the item is restored. Always served now;
+   * absent only from an older API, which leaves it unknown. Never sent: no input carries it.
+   */
+  item_archived?: boolean;
 }
 
 /**

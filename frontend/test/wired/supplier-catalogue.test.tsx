@@ -98,6 +98,13 @@ describe('/suppliers/[id] — the catalogue section (S-3 read, S-4 columns)', ()
     expect(cells(rows()[0]!)[1]).toBe('SKU-A-100 — Item A-100');
   });
 
+  // BK-38. Plants (CatalogueSection.tsx): mark every row → red; mark none → red; put the chip inside the link → red.
+  it('an entry whose item is archived says Archived after it, outside the link; one that is live, or from an older API that says neither, does not', () => {
+    show(ok([{ ...E1, item_archived: true }, { ...E2, item_archived: false }, E3]));
+    expect(rows().map((r) => cells(r)[1])).toEqual(['SKU-A-100 — Item A-100 Archived', 'SKU-B-200 — Item B-200', 'SKU-C-300 — Item C-300']);
+    expect(within(section()).getByRole('link', { name: 'SKU-A-100 — Item A-100' })).toBeInTheDocument();
+  });
+
   it('an empty catalogue: "This supplier\'s catalogue is empty." and no table; no Add sentence before S-5', () => {
     show(ok([]));
     expect(within(section()).getByText("This supplier's catalogue is empty.")).toBeInTheDocument();
@@ -319,6 +326,8 @@ describe('loadCatalogue (ListSupplierProducts)', () => {
     // S-4 (FINAL (e) item 2): the unit is read from the entry, so an entry without it is malformed.
     ['a row without unit_of_measure_code', { ...E1, unit_of_measure_code: undefined }],
     ['a unit served as a number', { ...E1, unit_of_measure_code: 1 }],
+    ['an archived mark that is not true or false', { ...E1, item_archived: 'yes' }],
+    ['an archived mark served as null', { ...E1, item_archived: null }],
   ])('%s → server-error, never a row', async (_name, row) => {
     expect((await run([json(200, { items: [row], next_cursor: null, previous_cursor: null, tenant_has_rows: true })])).result).toEqual({ kind: 'server-error' });
   });

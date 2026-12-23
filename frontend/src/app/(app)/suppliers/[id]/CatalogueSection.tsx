@@ -8,6 +8,7 @@ import { AddEntryForm, type ChoicesFocus } from '@/components/suppliers/AddEntry
 import { EntryForm } from '@/components/suppliers/EntryForm';
 import { RegionError, Skeleton } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
+import { Chip } from '@/components/ui/Chip';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, NOT_REMOVED, WENT_WRONG } from '@/copy/headings';
 import { unitLabel } from '@/copy/units';
@@ -408,7 +409,10 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
                   return (
                     <tr key={e.id}>
                       <td>{e.supplier_sku}</td>
-                      <td>{canOpenItem ? <Link href={`/items/${e.inventory_item.id}`}>{item}</Link> : item}</td>
+                      <td>
+                        {canOpenItem ? <Link href={`/items/${e.inventory_item.id}`}>{item}</Link> : item}
+                        {e.item_archived === true ? <> <Chip>{CATALOGUE.itemArchived}</Chip></> : null}
+                      </td>
                       <td>{renderMoney(e.unit_cost, e.currency_code)}</td>
                       <td>{CATALOGUE.days(e.lead_time_days)}</td>
                       <td>{renderQuantity(e.minimum_order_quantity)}</td>

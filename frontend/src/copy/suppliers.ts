@@ -215,6 +215,8 @@ export const CATALOGUE = {
   remove: 'Remove',
   /** Item cell: `{sku} — {name}` (the link text when the viewer may open the item). */
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** The chip after an item that is archived (BK-38): it can't go on a purchase order until it's restored. */
+  itemArchived: 'Archived',
   /** Lead time cell: `{n} days` · `1 day` · `0 days`. */
   days,
   /**

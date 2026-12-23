@@ -8,7 +8,7 @@
 // keys whose final form names a later action (`emptyDraft`'s approving, `draftNote`, `orderedNote`) stay in earlier forms.
 // PO-4a (row 4) adds Save on a draft's header: the editor's keys and `draftNote` / `supplierFixed` in their PO-4a forms.
 // PO-5 (row 5) adds Add line and Delete line: `ADD_LINE.*`, `DELETE_LINE.*` (`after` without the restore clause until PO-9),
-// `ORDER_LINES.actions` / `emptyNote`; `ADD_LINE.archivedNote` is not here until BK-38.
+// `ORDER_LINES.actions` / `emptyNote`; BK-38 added `ADD_LINE.archivedNote` and `everyItemArchived`.
 // PO-9 (row 12) adds Restore line: `ORDER_LINES.deletedLines*`, `RESTORE_LINE.*` and `DELETE_LINE.after` in its final form.
 // PO-6 (row 6) adds Delete purchase order on a live draft: `DELETE_ORDER.*` (B-14), and the three keys that name deleting in
 // their PO-6 forms: `supplierFixed` final, `draftNote` = "…It can be changed or deleted.", `noneArchived` final.
@@ -421,9 +421,9 @@ export const ORDER_LINES = {
 
 /**
  * UX R1-B `ADD_LINE` (PO-5; R1a-1 row 5; IA §4.1: an inline empty row at the bottom of the lines table; heading `NOT_ADDED`).
- * The row's names carry *new line* (M-9; UX marks them I, FE-LEAD's tests make them unique). `archivedNote` is not here: it
- * ships only once BK-38 lets the list omit archived items (until then an archived item's entry is offered and refused after
- * the press with the server's sentence beside Item, notice N-15).
+ * The row's names carry *new line* (M-9; UX marks them I, FE-LEAD's tests make them unique). The list leaves out
+ * the entries whose item is archived (BK-38); one archived after the list was read is still refused after the press, with the
+ * server's sentence beside Item.
  */
 export const ADD_LINE = {
   /** `rowName` (the row's name) · `itemName` · `quantityName` · `unitCostName` (accessible names). */
@@ -435,6 +435,10 @@ export const ADD_LINE = {
   item: 'Item',
   itemPlaceholderOption: 'Choose an item',
   itemOption: (sku: string, name: string) => `${sku} — ${name}`,
+  /** Under Item, only when the list left an entry out: said always, it would be false where an older API marks none. */
+  archivedNote: "Archived items aren't listed.",
+  /** The catalogue has entries, but every one's item is archived (`emptyCatalogue` would say it lists none). */
+  everyItemArchived: (supplier: string) => `Every item in ${supplier}'s catalogue is archived, so no lines can be added yet. An item can be ordered again once it's restored. Other items can be added to the catalogue on the supplier's page.`,
   /** `emptyCatalogue(supplier)` (L-7, passive) and its link (*Open {supplier}*, only for a GetSupplier holder). */
   emptyCatalogue: (supplier: string) => `${supplier}'s catalogue lists no items, so no lines can be added yet. Items can be added to it on the supplier's page.`,
   openSupplier: (supplier: string) => `Open ${supplier}`,

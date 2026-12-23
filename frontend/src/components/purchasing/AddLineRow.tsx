@@ -70,7 +70,7 @@ export interface AddLineRowProps {
   addCode: string | null;
   /** `gateCode('ListSupplierProducts')`, for the lost-permission sentence when the row's catalogue read is answered 403. */
   catalogueViewCode: string | null;
-  /** *Open {supplier}* for a GetSupplier holder (the page builds the link), else null: shown with `emptyCatalogue` only. */
+  /** *Open {supplier}* for a GetSupplier holder (the page builds the link), else null: shown with `emptyCatalogue` and `everyItemArchived` only. */
   supplierLink: ReactNode | null;
   /** The table's column count: the row's single-cell states and its sentence row span it. */
   columns: number;
@@ -105,7 +105,7 @@ type Target = 'banner' | AddLineField;
 /**
  * The lines table's new line row (purchase-orders-plan.md §2.3 "Add", Revision 1 R1-5 PO-5, Revision 1a per-row names;
  * final RED H-2; UX R1-B `ADD_LINE`, R1a-1 row 5; PO D-7), props-only. IA §4.1: an empty row at the bottom of the table,
- * named *New line*: **Item** — a select over the supplier's served catalogue entries in served order, `{sku} — {name}`,
+ * named *New line*: **Item** — a select over the supplier's catalogue entries in served order, less those whose item is archived, `{sku} — {name}`,
  * no preselection; **Quantity** — the chosen entry's unit code beside it (spoken as the unit's plural, the shipped R1-C
  * suffix rule); **Unit** — the chosen entry's code, empty until one is chosen (PO-4b, po-4b-ux-unit.md); **Unit cost ({the
  * order's currency})** — `per {code}` beside it once an entry is chosen (PO-4b, the edit rows' suffix) — prefilled with the entry's served cost, untrimmed, only when the
@@ -122,7 +122,7 @@ type Target = 'banner' | AddLineField;
  * other refusal and failure shows under **Not added**, focused, the row kept (until a newer reading of the lines is shown); the
  * stale ones go to the page. What is typed is held by the lines section (`held`), so a failed lines reading, which removes the
  * row, drops none of it. A press while a Delete is in flight sends nothing (one line write at a time). An empty
- * catalogue shows `emptyCatalogue` (and *Open {supplier}*) instead of the fields; a failed read, the row's region error with
+ * catalogue shows `emptyCatalogue`, or `everyItemArchived` when it has only archived items (and *Open {supplier}*), instead of the fields; a failed read, the row's region error with
  * Retry (an `ok` Retry focuses Item; a 403 says which permission is missing, with no Retry). A 401 renders nothing.
  */
 export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, held, setHeld, lostRef, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
@@ -206,6 +206,9 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     });
   };
 
+  /** What the row says instead of its fields when the list has nothing to choose from. */
+  const nothingToChoose = (r: Extract<CatalogueChoicesLoad, { kind: 'ok' }>) => (r.archivedLeftOut ? ADD_LINE.everyItemArchived(order.supplier.name) : ADD_LINE.emptyCatalogue(order.supplier.name));
+
   const readCatalogue = async (): Promise<CatalogueChoicesLoad> => {
     try {
       return await reloadCatalogue();
@@ -216,12 +219,22 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
 
   /**
    * A good list replaces the one shown and clears a choice it no longer lists (its cost with it) — the choice when the answer
-   * arrives, never the one Add was pressed with (po-5-red.md L-2). It is held only when it has entries (`ownRead`).
+   * arrives, never the one Add was pressed with (po-5-red.md L-2). It is held only when it has entries (`ownRead`). With none
+   * the fields go: the typed quantity goes with them (nothing on screen could show or add it), the sentence that replaces them is
+   * spoken, and a focus that was in them moves to the lines heading.
    */
   const takeCatalogue = (r: Extract<CatalogueChoicesLoad, { kind: 'ok' }>) => {
     const usable = r.entries.length > 0;
     setOwnRead(usable ? null : r);
     setHeld((cur) => ({ ...cur, catalogue: usable ? r : null, ...(r.entries.some((e) => e.inventory_item.id === cur.itemId) ? {} : { itemId: '', unitCost: '' }) }));
+    if (usable) return;
+    flushSync(() => {
+      setHeld((cur) => ({ ...cur, quantity: '' }));
+      setFieldErrors({});
+    });
+    const at = document.activeElement;
+    if (at === null || at === document.body || !at.isConnected) fallbackFocusRef.current?.focus();
+    announce(nothingToChoose(r));
   };
 
   const retryCatalogue = async () => {
@@ -368,13 +381,15 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   };
 
   if (c.kind === 'session-ended') return null;
+  // What stands in for the fields; the banners under them are drawn either way (a refusal or a lost Add stays true without fields).
+  let noFields: ReactNode = null;
   if (c.kind !== 'ok' || c.entries.length === 0) {
-    return (
+    noFields = (
       <tr aria-label={ADD_LINE.rowName}>
         <td colSpan={columns}>
           {c.kind === 'ok' ? (
             <>
-              <p>{ADD_LINE.emptyCatalogue(order.supplier.name)}</p>
+              <p>{nothingToChoose(c)}</p>
               {supplierLink !== null ? <p>{supplierLink}</p> : null}
             </>
           ) : c.kind === 'forbidden' ? (
@@ -396,6 +411,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   const unit = chosen?.unit_of_measure_code ?? null;
   return (
     <>
+      {noFields ?? (
       <tr aria-label={ADD_LINE.rowName}>
         <td />
         <td>
@@ -411,7 +427,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             prompt={ADD_LINE.itemPlaceholderOption}
             value={itemId}
             onChange={choose}
-            hints={[]}
+            hints={c.kind === 'ok' && c.archivedLeftOut ? [ADD_LINE.archivedNote] : []}
             error={fieldErrors.inventory_item_id}
           />
         </td>
@@ -468,6 +484,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
           </form>
         </td>
       </tr>
+      )}
       {held.lost !== null ? (
         <tr>
           <td colSpan={columns}>
