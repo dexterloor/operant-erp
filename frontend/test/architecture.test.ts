@@ -7261,14 +7261,15 @@ describe('architecture — BK-7: the margin side renders one row’s tag, never 
 const INVOICES_ROUTE_DIR = 'src/app/(app)/invoices';
 const INVOICES_LIB_FILE = 'src/lib/sales/invoices.ts';
 /** The served invoice amounts (`Invoice`, `InvoiceLine`): each must reach the screen only as `renderMoney`'s first argument. */
-const INVOICE_AMOUNT_FIELD = /^(?:total_amount|amount_due|amount_credited|unit_price|amount_billed)$/;
+/** `amountCredited` is the payment actions' own copy of `amount_credited` (FE-R32): held to the same rule, so renaming is no way out. */
+const INVOICE_AMOUNT_FIELD = /^(?:total_amount|amount_due|amount_credited|amountCredited|unit_price|amount_billed)$/;
 /** The one non-rendering use admitted: the zero test that decides whether a credit is shown (a condition, never a sum). */
 const AMOUNT_TESTS: readonly string[] = ['isZeroAmount'];
 
 /**
  * Test 8′ (R16-3): in the invoices route files, every property access named like an invoice amount is the first argument of a
  * `renderMoney(…)` call, the argument of an admitted zero test, or `amount_credited` as the first argument of FE-R30's
- * `useCreditedRead`. **Name-shaped**, so a destructured or renamed field (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
+ * `useCreditedRead`, or that same credited total as an argument of FE-R32's `creditMoved`. **Name-shaped**, so a destructured or renamed field (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
  */
 function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
@@ -7281,7 +7282,9 @@ function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
           (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) ||
           (callee !== null && AMOUNT_TESTS.includes(callee)) ||
           // FE-R30: the hook compares the credited total with the one a reading goes with. Only that field, only as the first argument: it returns its second.
-          (callee === 'useCreditedRead' && node.name.text === 'amount_credited' && (call as ts.CallExpression).arguments[0] === node);
+          (callee === 'useCreditedRead' && node.name.text === 'amount_credited' && (call as ts.CallExpression).arguments[0] === node) ||
+          // FE-R32: whether a credit was issued meanwhile. Only the credited total, which it compares as text; it answers a boolean.
+          (callee === 'creditMoved' && /^amount_?credited$/i.test(node.name.text));
         if (!ok) out.push(`${sf.file}: ${node.getText(node.getSourceFile())}`);
       }
       ts.forEachChild(node, visit);
@@ -7332,6 +7335,14 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
     expect(hookCall('i.amount_credited, i.amount_due, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_due']);
     expect(hookCall('a, i.amount_credited, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_credited']);
     expect(hookCall('i.amount_credited, a, b')).toEqual([]);
+    // FE-R32: `creditMoved` takes the credited total only; a bare read of it, under either name, stays red.
+    const compared = (expression: string) => rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/M.tsx', source: `export const m = (i: Invoice, r: Result, x: string) => ${expression};` }]);
+    expect(compared('creditMoved(i.amount_due, x)')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_due']);
+    expect(compared('creditMoved(x, i.total_amount)')).toEqual(['src/app/(app)/invoices/M.tsx: i.total_amount']);
+    expect(compared('i.amount_credited')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_credited']);
+    expect(compared('i.amount_credited !== x')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_credited']);
+    expect(compared('r.amountCredited')).toEqual(['src/app/(app)/invoices/M.tsx: r.amountCredited']);
+    expect(compared('creditMoved(i.amount_credited, r.amountCredited)')).toEqual([]);
   });
 
   it('8b — lib/sales/invoices.ts never reaches lib/format/money; a planted import is red', () => {

@@ -1167,6 +1167,7 @@ export interface InvoiceTransitionWiring {
  *
  * - **200:** re-read `GetInvoice` and commit it; if the re-read fails, commit the 200 body and tell the page (`rereadFailed`).
  *   The lines are not re-read here; the page reads them again if the credited amount moved (FE-R30).
+ *   The result carries the 200's own credited total (FE-R32), so the page can say that a credit was issued meanwhile.
  * - **409 status guard:** re-read and commit whatever it read; `reading` is its served status (null when the re-read failed).
  *   The page decides with its own flag (FA-2).
  * - **409 by rule** (`has_an_amount_due`, `has_no_uncredited_return`): the rule only — never the served text, which for the
@@ -1197,7 +1198,7 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
           const again = await reread();
           w.setInvoice(again.kind === 'ok' ? again.invoice : r.body, s);
           if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
-          return { kind: 'done' };
+          return { kind: 'done', amountCredited: r.body.amount_credited };
         }
         case 'refused': {
           if (r.violations !== undefined) return acknowledged !== null && r.violations.some((v) => v.pointer.startsWith('/acknowledged_return_ids')) ? { kind: 'unknown-return' } : { kind: 'refused' };
@@ -1208,9 +1209,9 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
           if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
           const again = await reread();
-          if (again.kind !== 'ok') return { kind: 'status', reading: null };
+          if (again.kind !== 'ok') return { kind: 'status', reading: null, amountCredited: null };
           w.setInvoice(again.invoice, s);
-          return { kind: 'status', reading: again.invoice.status };
+          return { kind: 'status', reading: again.invoice.status, amountCredited: again.invoice.amount_credited };
         }
         case 'forbidden':
         case 'not-found':
@@ -1254,7 +1255,7 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
           const again = await reread();
           w.setInvoice(again.kind === 'ok' ? again.invoice : r.body, s);
           if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
-          return { kind: 'done' };
+          return { kind: 'done', amountCredited: r.body.amount_credited };
         }
         case 'refused': {
           if (r.violations !== undefined) return r.violations.some((v) => v.pointer === '/reason') ? { kind: 'reason-required' } : { kind: 'refused' };
@@ -1263,9 +1264,9 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
           if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
           const again = await reread();
-          if (again.kind !== 'ok') return { kind: 'status', reading: null };
+          if (again.kind !== 'ok') return { kind: 'status', reading: null, amountCredited: null };
           w.setInvoice(again.invoice, s);
-          return { kind: 'status', reading: again.invoice.status };
+          return { kind: 'status', reading: again.invoice.status, amountCredited: again.invoice.amount_credited };
         }
         case 'forbidden':
         case 'not-found':

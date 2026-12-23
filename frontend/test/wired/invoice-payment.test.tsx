@@ -82,8 +82,14 @@ const bannerHeading = (name: string) => within(dialog()).getByText(name, { selec
 const h1 = () => screen.getByRole('heading', { level: 1 });
 const chip = () => h1().parentElement!.textContent!;
 const button = (name: string) => screen.queryByRole('button', { name });
-const pressRecord = async () => {
+/** FE-R32: Record payment reads the invoice again before its dialog opens; each Record test queues that reading first. */
+const opening = () => json(200, UNPAID);
+const openRecord = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+  await screen.findByRole('dialog', { name: 'Record payment for INV-000001?' });
+};
+const pressRecord = async () => {
+  await openRecord();
   await userEvent.click(within(dialog()).getByRole('button', { name: 'Record payment' }));
 };
 const openReverse = async (reason: string) => {
@@ -129,19 +135,19 @@ describe('F-2c test 42 — where each action shows (D-8; UX key 80 R1-1)', () =>
 describe('F-2c test 43 — what is sent (D-8, D-12)', () => {
   // Plant: send `{ paid_at: null }` (or any member) → red on the exact body.
   it('Record payment: the confirm dialog, focus on Go back, UX\'s body; the press POSTs `{}` exactly, with no key', async () => {
-    const calls = stubFetch([json(200, PAID), json(200, PAID)]);
+    const calls = stubFetch([opening(), json(200, PAID), json(200, PAID)]);
     show(UNPAID);
-    await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    await openRecord();
     expect(within(dialog()).getByRole('heading', { name: 'Record payment for INV-000001?' })).toBeInTheDocument();
     expect(bannerText()).toEqual(PAY_BODY);
     expect(within(dialog()).getByRole('button', { name: 'Go back' })).toHaveFocus();
-    expect(calls).toEqual([]);
+    expect(calls.map(isRead)).toEqual([true]);
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Record payment' }));
-    await waitFor(() => expect(calls.length).toBe(2));
-    expect(calls[0]!.method).toBe('POST');
-    expect(calls[0]!.url).toBe(PAY_URL);
-    expect(calls[0]!.body).toBe('{}');
-    expect(calls[0]!.headers.get('Idempotency-Key')).toBeNull();
+    await waitFor(() => expect(calls.length).toBe(3));
+    expect(calls[1]!.method).toBe('POST');
+    expect(calls[1]!.url).toBe(PAY_URL);
+    expect(calls[1]!.body).toBe('{}');
+    expect(calls[1]!.headers.get('Idempotency-Key')).toBeNull();
   });
 
   // Plant: drop the dialog's blank check → red (a request goes, with `"   "`).
@@ -172,13 +178,13 @@ describe('F-2c test 44 — a 200 (D-8)', () => {
   // Plant: commit the 200 body when the re-read succeeded → red (the page would show "From the 200").
   it('Record payment 200: re-reads GetInvoice and commits that reading; closes; focus on the h1; the region says UX\'s two sentences', async () => {
     const fromPost = { ...PAID, paid_by: { id: RECORDER.id, display_name: 'From the 200' } };
-    const calls = stubFetch([json(200, fromPost), json(200, PAID)]);
+    const calls = stubFetch([opening(), json(200, fromPost), json(200, PAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(region().textContent).toBe(PAY_AFTER));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(h1());
-    expect(calls.filter(isRead).length).toBe(1);
+    expect(calls.filter(isRead).length).toBe(2);
     expect(chip()).toContain('Paid');
     expect(screen.getByText('Fran Finance')).toBeInTheDocument();
     expect(screen.queryByText('From the 200')).toBeNull();
@@ -199,7 +205,7 @@ describe('F-2c test 44 — a 200 (D-8)', () => {
 
   // Plant: drop `onRereadFailed` from the action → red (no region error).
   it('a 200 whose re-read fails: the 200 body is committed and `rereadFailed` shows with Retry; Retry re-reads and clears it, focus to the h1', async () => {
-    const calls = stubFetch([json(200, PAID), json(500, {}), json(200, PAID)]);
+    const calls = stubFetch([opening(), json(200, PAID), json(500, {}), json(200, PAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
@@ -208,14 +214,14 @@ describe('F-2c test 44 — a 200 (D-8)', () => {
     expect(region().textContent).toBe(PAY_AFTER);
     await userEvent.click(screen.getByRole('button', { name: /try again|retry|load/i }));
     await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
-    expect(calls.filter(isRead).length).toBe(2);
+    expect(calls.filter(isRead).length).toBe(3);
     expect(document.activeElement).toBe(h1());
   });
 });
 
 describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX keys 83, 84 refusal tables)', () => {
   it('status guard, no prior interrupted: re-read paid → alreadyPaid, final (Close only), the reading committed; Close re-reads; focus to the h1', async () => {
-    const calls = stubFetch([refused('invoice.status_transition_is_legal', 'SERVED'), json(200, PAID), json(200, PAID)]);
+    const calls = stubFetch([opening(), refused('invoice.status_transition_is_legal', 'SERVED'), json(200, PAID), json(200, PAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(ALREADY_PAID));
@@ -223,7 +229,7 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
     expect(within(dialog()).queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(dialog().textContent).not.toContain('SERVED');
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(calls.filter(isRead).length).toBe(2));
+    await waitFor(() => expect(calls.filter(isRead).length).toBe(3));
     expect(button('Record payment')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(h1()));
   });
@@ -238,7 +244,7 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
       [PAID, [refused('invoice.status_transition_is_legal', 'x'), json(200, PAID)], REFUSED_WITHOUT_MESSAGE, false],
     ];
     for (const [invoice, replies, sentence, final] of cases) {
-      stubFetch(replies);
+      stubFetch(invoice.status === 'paid' ? replies : [opening(), ...replies]);
       const { unmount } = show(invoice);
       if (invoice.status === 'paid') {
         await openReverse('why');
@@ -256,19 +262,19 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
   // re-read on a rule refusal before the dismiss → red (a GET before Close).
   it('45′ Record by rule: an uncredited return and credited in full in UX\'s words, final; nothing of the served detail; a re-read only on dismiss', async () => {
     const detail = `Goods came back. To record the payment anyway, name each of these returns in acknowledged_return_ids: ${RETURN_ID}`;
-    const calls = stubFetch([refused('invoice.has_no_uncredited_return', detail), json(200, UNPAID)]);
+    const calls = stubFetch([opening(), refused('invoice.has_no_uncredited_return', detail), json(200, UNPAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(UNCREDITED));
     expect(document.body.innerHTML).not.toContain(RETURN_ID);
     expect(document.body.innerHTML).not.toContain('acknowledged_return_ids');
     expect(within(dialog()).queryByRole('button', { name: 'Record payment' })).toBeNull();
-    expect(calls.filter(isRead)).toEqual([]);
+    expect(calls.filter(isRead).length).toBe(1);
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(calls.filter(isRead).length).toBe(1));
+    await waitFor(() => expect(calls.filter(isRead).length).toBe(2));
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
-    stubFetch([refused('invoice.has_an_amount_due', 'Nothing is owed on this invoice.')]);
+    stubFetch([opening(), refused('invoice.has_an_amount_due', 'Nothing is owed on this invoice.')]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(CREDITED));
@@ -308,12 +314,12 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
       [refused('invoice.error_return_cannot_be_acknowledged', 'SERVED'), REFUSED_WITHOUT_MESSAGE, false],
     ];
     for (const [reply, sentence, final] of cases) {
-      const calls = stubFetch([reply]);
+      const calls = stubFetch([opening(), reply]);
       const { unmount } = show(UNPAID);
       await pressRecord();
       await waitFor(() => expect(bannerText(), sentence).toContain(sentence));
       expect(within(dialog()).queryByRole('button', { name: 'Record payment' }) === null, sentence).toBe(final);
-      expect(calls.filter(isRead), sentence).toEqual([]);
+      expect(calls.filter(isRead).length, sentence).toBe(1);
       unmount();
       vi.unstubAllGlobals();
     }
@@ -345,13 +351,13 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
   });
 
   it('a lost answer: `interrupted` under COULD_NOT_REACH (Record) / WENT_WRONG on a 5xx (Reverse); the action stays; nothing is re-read', async () => {
-    const calls = stubFetch([lost]);
+    const calls = stubFetch([opening(), lost]);
     const { unmount } = show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(PAY_INTERRUPTED));
     expect(bannerHeading(COULD_NOT_REACH)).toHaveFocus();
     expect(within(dialog()).getByRole('button', { name: 'Record payment' })).toBeInTheDocument();
-    expect(calls.filter(isRead)).toEqual([]);
+    expect(calls.filter(isRead).length).toBe(1);
     unmount();
     vi.unstubAllGlobals();
     stubFetch([json(503, {})]);
@@ -364,13 +370,13 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
   });
 
   it('a signed-out answer changes nothing on the page: no banner, no sentence, no re-read (the caller takes over)', async () => {
-    const calls = stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    const calls = stubFetch([opening(), new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Record payment' })).toBeEnabled());
     expect(bannerText()).toEqual(PAY_BODY);
     expect(region().textContent).toBe('');
-    expect(calls.filter(isRead)).toEqual([]);
+    expect(calls.filter(isRead).length).toBe(1);
   });
 
   // Commit RED L-2. Plant: commit a session-ended answer in the Reverse dialog (show a refusal) → red.
@@ -391,7 +397,7 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
 describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX §4.1 + UX-2)', () => {
   // Plant: ignore the flag (no prior) → red ("already" banner instead of the success).
   it('Record: interrupted, then a status refusal whose re-read is paid → closes as a success, UX\'s two sentences, no banner', async () => {
-    stubFetch([lost, refused('invoice.status_transition_is_legal', 'x'), json(200, PAID)]);
+    stubFetch([opening(), lost, refused('invoice.status_transition_is_legal', 'x'), json(200, PAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(PAY_INTERRUPTED));
@@ -415,7 +421,7 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
   // unpaid, and the second press would say `alreadyPaid`). FA-2's 45d (Record's flag never turns a Void refusal into a success)
   // is in invoice-void.test.tsx (F-2d).
   it('45b with a dismiss between: Record interrupted, Go back re-reads still unpaid (the flag kept), a second press\'s status refusal reading paid is a success; Reverse after it has no flag of its own → `alreadyReversed`', async () => {
-    stubFetch([lost, json(200, UNPAID), refused('invoice.status_transition_is_legal', 'x'), json(200, PAID), refused('invoice.status_transition_is_legal', 'x'), json(200, UNPAID)]);
+    stubFetch([opening(), lost, json(200, UNPAID), opening(), refused('invoice.status_transition_is_legal', 'x'), json(200, PAID), refused('invoice.status_transition_is_legal', 'x'), json(200, UNPAID)]);
     show(UNPAID);
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(PAY_INTERRUPTED));
@@ -483,8 +489,9 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
 describe('F-2c — the copy keys as UX wrote them', () => {
   it('RECORD_PAYMENT, REVERSE_PAYMENT, NOT_REVERSED and the page\'s two members', () => {
     // Credit family F-3e moved it (key 103 Revision 1, D-14's one box): the pay-past members joined; their bytes are pinned in
-    // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out.
-    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'interrupted', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
+    // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out. FE-R32's four (`amountChanged`, `checking`,
+    // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx.
+    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'interrupted', 'nothingToRecord', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
     expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);

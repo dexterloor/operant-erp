@@ -1049,6 +1049,12 @@ export const RECORD_PAYMENT = {
   bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
   after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
   afterUnpaidList: "It's no longer in the Unpaid list.",
+  // FE-R32 (fe-r32-amount-due-ux.md). `checking` is spoken while the invoice is read again before the dialog opens; `amountChanged`
+  // goes directly under `summaryAmount`; `creditedSince` is shown and spoken after a payment; `nothingToRecord` when no dialog opens.
+  checking: 'Checking the amount due…',
+  amountChanged: 'A credit was issued since this page was loaded. This is the amount due now.',
+  creditedSince: (number: string) => `A credit was issued on ${number} after you were shown the amount due, so less was due than that. If the customer paid the amount you were shown, they paid too much. See Credited above.`,
+  nothingToRecord: (number: string) => `${number} has already been marked paid, so there's no payment to record.`,
   alreadyPaid: (number: string) => `${number} had already been marked paid elsewhere, so this press changed nothing.`,
   voidedMeanwhile: (number: string) => `${number} was voided meanwhile, so no payment can be recorded on it.`,
   creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,

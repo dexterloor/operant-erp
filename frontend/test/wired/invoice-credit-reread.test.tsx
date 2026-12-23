@@ -298,12 +298,14 @@ describe('FE-R30 — the lines never show a credited figure older than the total
   // Mutation: focus a heading or announce when the read lands → red.
   it('A-9 Record payment succeeds and its re-read carries a credit: the page keeps its sentences and its focus when the lines land', async () => {
     const lines = held();
-    serve({ pay: [json(200, paid('200.0000'))], invoice: [json(200, paid('200.0000'))], lines: [lines.reply], notes: [notesReply(note(1))] });
+    serve({ pay: [json(200, paid('200.0000'))], invoice: [json(200, inv('0.0000')), json(200, paid('200.0000'))], lines: [lines.reply], notes: [notesReply(note(1))] });
     show();
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Record payment' }));
-    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record payment' }));
-    const said = "Payment recorded for INV-000001: it's now paid. It's no longer in the Unpaid list.";
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Record payment' }));
+    // FE-R32: the credit landed while the dialog was open, so the page says so between its two sentences.
+    const said =
+      "Payment recorded for INV-000001: it's now paid. A credit was issued on INV-000001 after you were shown the amount due, so less was due than that. If the customer paid the amount you were shown, they paid too much. See Credited above. It's no longer in the Unpaid list.";
     await waitFor(() => expect(region().textContent).toBe(said));
     expect(h1()).toHaveFocus();
     expect(headers()).toEqual(PLAIN);
@@ -397,16 +399,16 @@ describe('FE-R30 — the credit notes', () => {
 describe('FE-R30 — every way a new total reaches the page', () => {
   // Mutations: start the reads from `rereadInvoice` → red; from a successful action re-read → red (neither happens here).
   it('A-14 Record payment 200 whose re-read fails: the 200 body carries the credit, and both are read again', async () => {
-    const calls = serve({ pay: [json(200, paid('200.0000'))], invoice: [json(503, {})], lines: [linesReply(TWO)], notes: [notesReply(note(1))] });
+    const calls = serve({ pay: [json(200, paid('200.0000'))], invoice: [json(200, inv('0.0000')), json(503, {})], lines: [linesReply(TWO)], notes: [notesReply(note(1))] });
     show();
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Record payment' }));
-    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record payment' }));
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Record payment' }));
     // A 200, not a lost answer: the page says the payment was recorded.
     await waitFor(() => expect(region()).toHaveTextContent('Payment recorded for INV-000001'));
     await waitFor(() => expect(headers()).toEqual(WITH_CREDIT));
     await waitFor(() => expect(screen.getByRole('link', { name: 'CN-000001' })).toBeInTheDocument());
-    expect([count(calls, 'invoice'), count(calls, 'lines'), count(calls, 'notes')]).toEqual([1, 1, 1]);
+    expect([count(calls, 'invoice'), count(calls, 'lines'), count(calls, 'notes')]).toEqual([2, 1, 1]);
   });
 
   // Mutation: start the reads from `closeAction` → red.

@@ -11,7 +11,7 @@ import type { Invoice } from '@/lib/api/sales';
 import type { Read } from '@/lib/bff/reads';
 import { readsPayPastReturns, type InvoiceLinesLoad } from '@/lib/sales/invoices';
 import { loadPayPastReturns } from '@/lib/sales/returns';
-import { json, problem, refused, renderWired, stubFetch, type Recorded } from './harness';
+import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // Credit family F-3e, paying past a return (f3-fe-lead-design.md §4.14 D-14 as replaced by Revision 1 R-10 and 49′; tests 45,
 // 47–50; f3-ux-copy.md key 103 Revision 1; f3-reconcile.md R-16; f3-po-sec-confirms.md S-10). The page is the real
@@ -100,7 +100,13 @@ const region = () => document.querySelector('[role="status"]')!;
 const block = () => dialog().querySelector<HTMLElement>('[data-pay-past]');
 const box = () => within(dialog()).queryByRole('checkbox');
 const confirm = () => within(dialog()).getAllByRole('button').find((b) => /^Record payment( anyway)?$/.test(b.textContent ?? ''))!;
-const open = () => userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+/** FE-R32: Record payment reads the invoice again before its dialog opens; `stub` answers that reading first. */
+const stub = (replies: Reply[]) => stubFetch([json(200, UNPAID), ...replies]);
+const isRead = (r: Recorded) => r.method === 'GET' && r.url === `/bff/api/invoices/${INVOICE}`;
+const open = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+  await screen.findByRole('dialog');
+};
 const opened = async () => {
   await open();
   await waitFor(() => expect(confirm()).not.toHaveAttribute('aria-busy'));
@@ -120,23 +126,23 @@ describe('F-3e test 45 — when the creditable-returns read happens (D-14 as rep
     expect(readsPayPastReturns(UNPAID, true, false)).toBe(false);
   });
 
-  it('on opening the dialog (never on page load): exactly one ListSalesReturns with fulfilment_id, creditable=true, limit=200', async () => {
-    const calls = stubFetch([listOf([])]);
+  it('on opening the dialog (never on page load): the invoice again (FE-R32), then exactly one ListSalesReturns with fulfilment_id, creditable=true, limit=200', async () => {
+    const calls = stub([listOf([])]);
     show();
     await flush();
     expect(calls).toEqual([]);
     await opened();
-    expect(calls.length).toBe(1);
-    const u = new URL(calls[0]!.url, 'http://x');
+    expect(calls.map((c) => [isRead(c), isList(c)])).toEqual([[true, false], [false, true]]);
+    const u = new URL(calls[1]!.url, 'http://x');
     expect(u.pathname).toBe('/bff/api/sales-returns');
     expect(Object.fromEntries(u.searchParams)).toEqual({ fulfilment_id: SHIPMENT.id, creditable: 'true', limit: '200' });
   });
 
   it('no read without the list permission, and none for a non-payer: F-2c\'s dialog exactly', async () => {
-    const calls = stubFetch([]);
+    const calls = stub([]);
     show(UNPAID, { ...FINANCE, canListReturns: false });
     await open();
-    expect(calls).toEqual([]);
+    expect(calls.map(isRead)).toEqual([true]);
     expect(block()).toBeNull();
     expect(box()).toBeNull();
   });
@@ -162,7 +168,7 @@ describe('F-3e test 45 — when the creditable-returns read happens (D-14 as rep
 describe('F-3e test 47 — the dialog block: the list, exit 1, the one required box (D-14; key 103; RECONCILE R-16)', () => {
   // Plants: send a subset of the listed ids → red; send ids unticked → red; send `[]` with no list → red.
   it('lists every creditable return (link, date, reason), exit 1 per return, the box naming each; confirm aria-disabled until ticked; ticked → every listed id', async () => {
-    const calls = stubFetch([listOf([ret(R4, 'RET-000004'), ret(R7, 'RET-000007', 'recorded_in_error')]), json(200, PAID), json(200, PAID)]);
+    const calls = stub([listOf([ret(R4, 'RET-000004'), ret(R7, 'RET-000007', 'recorded_in_error')]), json(200, PAID), json(200, PAID)]);
     show();
     await opened();
     const b = block()!;
@@ -191,7 +197,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
   });
 
   it('unticking again takes the consent back: the confirm is aria-disabled and nothing is sent', async () => {
-    const calls = stubFetch([listOf([ret(R4, 'RET-000004')])]);
+    const calls = stub([listOf([ret(R4, 'RET-000004')])]);
     show();
     await opened();
     await userEvent.click(box()!);
@@ -202,7 +208,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
   });
 
   it('exit 1 only for an IssueCreditNote holder (the passive route otherwise); the number is a link only with RETURN_GATES', async () => {
-    stubFetch([listOf([ret(R4, 'RET-000004')])]);
+    stub([listOf([ret(R4, 'RET-000004')])]);
     show(UNPAID, { ...FINANCE, canIssueCredit: false, canOpenReturn: false });
     await opened();
     const b = block()!;
@@ -213,7 +219,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
   });
 
   it('a viewer who may open returns but not issue credit notes: the number is a link, exit 1 is not offered, the passive route', async () => {
-    stubFetch([listOf([ret(R4, 'RET-000004')])]);
+    stub([listOf([ret(R4, 'RET-000004')])]);
     show(UNPAID, { ...FINANCE, canIssueCredit: false, canOpenReturn: true });
     await opened();
     const b = block()!;
@@ -224,7 +230,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
   it('a return awaiting an adjustment decision says so under its row (key 103 waitingDecision); the others do not', async () => {
     // Role confirm D-3. Plants: drop the row's waitingDecision line → red; map decisionOwed true for every row → red (row 2);
     // read credit_blocked_by_payment instead → red (row 1).
-    stubFetch([listOf([ret(R4, 'RET-000004', 'damaged_in_transit', true), ret(R7, 'RET-000007')])]);
+    stub([listOf([ret(R4, 'RET-000004', 'damaged_in_transit', true), ret(R7, 'RET-000007')])]);
     show();
     await opened();
     const rows = within(block()!).getAllByRole('listitem');
@@ -233,7 +239,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
   });
 
   it('no list (nothing creditable): no block, no box, and Record payment sends `{}` (F-2c test 43 unchanged)', async () => {
-    const calls = stubFetch([listOf([]), json(200, PAID), json(200, PAID)]);
+    const calls = stub([listOf([]), json(200, PAID), json(200, PAID)]);
     show();
     await opened();
     expect(block()).toBeNull();
@@ -248,7 +254,7 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
 describe('F-3e test 48 — an incomplete list or a failed read fails closed (D-14)', () => {
   // Plant: offer the box on an incomplete list (map too-many to the list) → red.
   it('a next_cursor: tooMany, no box; Record payment still sends `{}` and the server answers', async () => {
-    const calls = stubFetch([listOf([ret(R4, 'RET-000004')], 'next'), refused('invoice.has_no_uncredited_return', 'ids')]);
+    const calls = stub([listOf([ret(R4, 'RET-000004')], 'next'), refused('invoice.has_no_uncredited_return', 'ids')]);
     show();
     await opened();
     expect(box()).toBeNull();
@@ -261,7 +267,7 @@ describe('F-3e test 48 — an incomplete list or a failed read fails closed (D-1
   });
 
   it('a failed read: returnsLoadFailed, no box; Record payment still sends `{}`', async () => {
-    const calls = stubFetch([problem(500, 'internal'), json(200, PAID), json(200, PAID)]);
+    const calls = stub([problem(500, 'internal'), json(200, PAID), json(200, PAID)]);
     show();
     await opened();
     expect(box()).toBeNull();
@@ -277,7 +283,7 @@ describe('F-3e test 48 — an incomplete list or a failed read fails closed (D-1
 describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in error (D-14 race; 49′)', () => {
   // Plants: keep the box ticked after the re-read → red; pre-filter `recorded_in_error` rows → red (test 47 and here).
   it('has_no_uncredited_return after a ticked press: re-reads the list, box cleared, returnsChanged; the next press names the new list', async () => {
-    const calls = stubFetch([
+    const calls = stub([
       listOf([ret(R4, 'RET-000004'), ret(R7, 'RET-000007')]),
       refused('invoice.has_no_uncredited_return', 'Returns f9b2… are not acknowledged in acknowledged_return_ids.'),
       listOf([ret(R4, 'RET-000004'), ret(R7, 'RET-000007'), ret(R9, 'RET-000009')]),
@@ -302,7 +308,7 @@ describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in
 
   it('has_no_uncredited_return after a `{}` press on an empty list: re-reads, and a return found now is offered with the box (commit RED L-2)', async () => {
     // Plant: re-read only when ids were sent (`&& acknowledged !== null`) → red.
-    const calls = stubFetch([listOf([]), refused('invoice.has_no_uncredited_return', 'ids'), listOf([ret(R4, 'RET-000004')])]);
+    const calls = stub([listOf([]), refused('invoice.has_no_uncredited_return', 'ids'), listOf([ret(R4, 'RET-000004')])]);
     show();
     await opened();
     expect(box()).toBeNull();
@@ -318,7 +324,7 @@ describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in
   it('a 422 on /acknowledged_return_ids after a ticked press: changedSinceLoaded, final, no re-read (key 103 Revision 0 row)', async () => {
     // Role confirm D-5. Plants: map the 422 back to the uncredited-return rule → red (a second read, returnsChanged); map it to
     // `refused` → red (not final, no sentence).
-    const calls = stubFetch([listOf([ret(R4, 'RET-000004')]), problem(422, 'validation-failed', { errors: [{ pointer: '/acknowledged_return_ids/0', code: 'unknown_reference', message: 'No return of the shipment this invoice bills has this id.' }] })]);
+    const calls = stub([listOf([ret(R4, 'RET-000004')]), problem(422, 'validation-failed', { errors: [{ pointer: '/acknowledged_return_ids/0', code: 'unknown_reference', message: 'No return of the shipment this invoice bills has this id.' }] })]);
     show();
     await opened();
     await userEvent.click(box()!);
@@ -330,7 +336,7 @@ describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in
   });
 
   it('has_no_uncredited_return whose re-read fails: F-2c\'s final sentence, no box', async () => {
-    stubFetch([listOf([ret(R4, 'RET-000004')]), refused('invoice.has_no_uncredited_return', 'ids'), problem(500, 'internal')]);
+    stub([listOf([ret(R4, 'RET-000004')]), refused('invoice.has_no_uncredited_return', 'ids'), problem(500, 'internal')]);
     show();
     await opened();
     await userEvent.click(box()!);
@@ -341,7 +347,7 @@ describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in
   });
 
   it('error_return_cannot_be_acknowledged: UX\'s sentence naming the one listed return recorded in error; box cleared; list and exit 1 kept', async () => {
-    const calls = stubFetch([listOf([ret(R4, 'RET-000004', 'recorded_in_error'), ret(R7, 'RET-000007')]), refused('invoice.error_return_cannot_be_acknowledged', ERROR_SERVED)]);
+    const calls = stub([listOf([ret(R4, 'RET-000004', 'recorded_in_error'), ret(R7, 'RET-000007')]), refused('invoice.error_return_cannot_be_acknowledged', ERROR_SERVED)]);
     show();
     await opened();
     await userEvent.click(box()!);
@@ -354,7 +360,7 @@ describe('F-3e test 49 — a return recorded meanwhile, and a return recorded in
   });
 
   it('error_return_cannot_be_acknowledged when the client cannot name one return: the served sentence', async () => {
-    stubFetch([listOf([ret(R4, 'RET-000004', 'recorded_in_error'), ret(R7, 'RET-000007', 'recorded_in_error')]), refused('invoice.error_return_cannot_be_acknowledged', ERROR_SERVED)]);
+    stub([listOf([ret(R4, 'RET-000004', 'recorded_in_error'), ret(R7, 'RET-000007', 'recorded_in_error')]), refused('invoice.error_return_cannot_be_acknowledged', ERROR_SERVED)]);
     show();
     await opened();
     await userEvent.click(box()!);

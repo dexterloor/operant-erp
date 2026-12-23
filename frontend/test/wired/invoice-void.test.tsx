@@ -437,21 +437,22 @@ describe('F-2d — a lost answer and the repeat press (test 49b, FA-2, R-5)', ()
 // flag (or one shared flag) as Void's `prior` → red (the press would close as a success).
 describe('45d — Record’s interrupted flag never turns a Void refusal into a success', () => {
   it('45d — Record payment lost, Go back (still unpaid), then Void: a status 409 whose re-read is void says alreadyVoided, final', async () => {
-    const calls = stubFetch([lost, json(200, I), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
+    const calls = stubFetch([json(200, I), lost, json(200, I), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
     const u = userEvent.setup();
     show({ canPay: true });
     await u.click(screen.getByRole('button', { name: 'Record payment' }));
+    await screen.findByRole('dialog');
     await u.click(inDialog('Record payment'));
     await waitFor(() => expect(within(dialog()).getByText(COULD_NOT_REACH)).toHaveFocus());
     await u.click(inDialog('Go back'));
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(calls).toHaveLength(3));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await voidWith(u);
     await refusedWith(NOT_VOIDED);
     expect(dialog()).toHaveTextContent(ALREADY);
     expect(dialogButtons()).toEqual(['Close']);
     expect(document.body.textContent).not.toContain(AFTER);
-    expect(requests(calls)).toEqual([`POST /bff/api/invoices/${ID}/payment`, `GET ${GET_URL}`, `POST ${VOID_URL}`, `GET ${GET_URL}`]);
+    expect(requests(calls)).toEqual([`GET ${GET_URL}`, `POST /bff/api/invoices/${ID}/payment`, `GET ${GET_URL}`, `POST ${VOID_URL}`, `GET ${GET_URL}`]);
   });
 });
 

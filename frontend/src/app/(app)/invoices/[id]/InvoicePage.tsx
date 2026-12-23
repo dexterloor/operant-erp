@@ -10,7 +10,7 @@ import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
-import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
+import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
@@ -22,7 +22,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { creditMoved, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
@@ -114,6 +114,12 @@ const VOID_SOURCES: readonly string[] = ['issued', 'overdue'];
  * creditable returns (`ListSalesReturns?fulfilment_id=&creditable=true&limit=200`, through `lib/sales/returns.ts`) for a viewer
  * passing `canPay` and `canListReturns`, on a pay source status (`readsPayPastReturns`); never on page load. The dialog lists
  * them and offers the one required box; the ids sent are served return ids, never a viewer id (R16-5 unchanged).
+ *
+ * FE-R32 (fe-r32-amount-due-recommendation.md Revision 1 with its final review): the request carries no amount, so the server can't
+ * tell that the person was shown an old one. **Record payment reads the invoice again before its dialog opens** (`openPay`); no
+ * longer payable, or a failed read, opens none. A credit issued while the dialog is open is said after the payment, on the page
+ * and in the region. The page's own lost payment is settled by whichever reading first finds the invoice paid
+ * (`settleLostPayment`). Nothing speaks or moves focus behind another open dialog.
  */
 export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
@@ -128,24 +134,27 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   const payInterrupted = useRef<number | null>(null);
   const reverseInterrupted = useRef<number | null>(null);
   const voidInterrupted = useRef<number | null>(null);
-  const [rereadError, setRereadError] = useState<{ gen: number; cause: 'unreachable' | 'server-error' } | null>(null);
+  const [rereadError, setRereadError] = useState<{ gen: number; cause: 'unreachable' | 'server-error'; focus: boolean } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  // What `commit` last kept, for code that runs across an await (a render's `invoice` may be older).
+  const committed = useRef<Invoice>(initial);
   const stamp = useCallback(() => ++stamps.current, []);
   const commit = useCallback((next: Invoice, asOf: number) => {
     if (asOf < committedAsOf.current) return;
     committedAsOf.current = asOf;
+    committed.current = next;
     if (payInterrupted.current !== null && asOf > payInterrupted.current && !PAY_SOURCES.includes(next.status)) payInterrupted.current = null;
     if (reverseInterrupted.current !== null && asOf > reverseInterrupted.current && !REVERSE_SOURCES.includes(next.status)) reverseInterrupted.current = null;
     if (voidInterrupted.current !== null && asOf > voidInterrupted.current && !VOID_SOURCES.includes(next.status)) voidInterrupted.current = null;
     setRereadError(null);
     flushSync(() => setShown(next));
   }, []);
-  const failed = useCallback((f: ReadFailure, asOf: number) => {
+  const failed = useCallback((f: ReadFailure, asOf: number, focus = false) => {
     if (asOf < committedAsOf.current || f === 'session-ended') return;
-    setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f === 'unreachable' ? 'unreachable' : 'server-error' }));
+    setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f === 'unreachable' ? 'unreachable' : 'server-error', focus }));
   }, []);
   // The wiring is built when the action runs, not during render (the refs it writes).
-  const wiring = useCallback((): InvoiceTransitionWiring => ({ caller, id, stamp, setInvoice: commit, onRereadFailed: failed }), [caller, id, stamp, commit, failed]);
+  const wiring = useCallback((): InvoiceTransitionWiring => ({ caller, id, stamp, setInvoice: commit, onRereadFailed: (f, asOf) => failed(f, asOf) }), [caller, id, stamp, commit, failed]);
   const key = invoiceStatusKey(invoice);
   const credited = !isZeroAmount(invoice.amount_credited);
   const customerText = salesCustomerRef(invoice.customer.code, invoice.customer.name);
@@ -160,8 +169,20 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   const { message, announce } = useLiveRegion();
   useArrivalMessage(`/invoices/${id}`, announce);
   const [acting, setActing] = useState<'pay' | 'reverse' | 'void' | null>(null);
-  // The after-sentences of the press that succeeded, spoken once the dialog has closed.
+  // FE-R32: the same, readable across an await, and how many dialogs have opened (one may open and close during a read).
+  const actingNow = useRef<typeof acting>(null);
+  const openings = useRef(0);
+  // The after-sentences of the press that succeeded, spoken once the dialog has closed, and the one of them that also shows.
   const said = useRef<string[]>([]);
+  const saidNote = useRef<string | null>(null);
+  // FE-R32: the page's one visible sentence about the last action, among its notes. Not a live region; gone at the next action.
+  const [actionNote, setActionNote] = useState<string | null>(null);
+  // FE-R32: Record payment is reading the invoice before its dialog opens. Not said while another action's dialog is open.
+  const [checking, setChecking] = useState(false);
+  const waiting = useWaitStatus(checking && acting === null, RECORD_PAYMENT.checking);
+  // The invoice whose amount due a Record payment dialog last showed, and whether that dialog says a credit moved it.
+  const shownInDialog = useRef<Invoice | null>(null);
+  const [amountChanged, setAmountChanged] = useState(false);
   // Credit family F-3e: the creditable returns read when the Record payment dialog opened, and a generation that drops a read
   // answering after the dialog closed (or after a newer read).
   const [payPast, setPayPast] = useState<PayPastView>({ kind: 'off' });
@@ -176,15 +197,80 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     if (mine === payPastGen.current) setPayPast(view);
     return view;
   };
-  const openPay = () => {
-    if (readsPayPastReturns(invoice, canPay, canListReturns)) {
+  /** Opens one action's dialog, or closes whichever is open. */
+  const act = (next: typeof acting) => {
+    actingNow.current = next;
+    if (next !== null) openings.current += 1;
+    setActing(next);
+  };
+  /** Another action pressed (Reverse payment, Void invoice): what the page said about the last one goes. */
+  const openOther = (next: 'reverse' | 'void') => {
+    setActionNote(null);
+    act(next);
+  };
+  /**
+   * Says how something ended once a reading has landed: `shown` among the notes, `spoken` in the region. While another action's
+   * dialog is open only the note changes, never the region or focus. Focus goes to the h1 only if its control has gone (FE-D1).
+   */
+  const tell = (shown: string | null, spoken: string) => {
+    flushSync(() => setActionNote(shown));
+    if (actingNow.current !== null) return;
+    if (focusWasLost()) h1.current?.focus();
+    announce(spoken);
+  };
+  /**
+   * FE-R32, FE-R37: a Record payment press of this page lost its answer, and a reading now finds the invoice paid. It is this
+   * person's success. `openPay`, `closeAction` and `retryReread` each note the flag before their read (the commit clears it) and
+   * settle here. Which returns the lost press named is no longer known, so none is named.
+   */
+  const settleLostPayment = (now: Invoice) => {
+    const after = RECORD_PAYMENT.after(initial.invoice_number);
+    const credit = shownInDialog.current !== null && creditMoved(shownInDialog.current.amount_credited, now.amount_credited) ? RECORD_PAYMENT.creditedSince(initial.invoice_number) : null;
+    const sentences = credit === null ? [after] : [after, credit];
+    tell(actingNow.current !== null ? sentences.join(' ') : credit, [...sentences, RECORD_PAYMENT.afterUnpaidList].join(' '));
+  };
+  /** FE-R32: why no Record payment dialog opens on this reading. */
+  const notPayable = (now: Invoice): string => {
+    const number = initial.invoice_number;
+    const status = invoiceStatusKey(now);
+    if (status === 'paid') return RECORD_PAYMENT.nothingToRecord(number);
+    if (status === 'void') return RECORD_PAYMENT.voidedMeanwhile(number);
+    if (status === 'credited') return RECORD_PAYMENT.creditedInFull(number);
+    return INVOICE_PAGE.changedSinceLoaded(number);
+  };
+  /**
+   * Record payment pressed (FE-R32): the invoice is read again, committed, and only then does the dialog open, so a screen reader
+   * reads the right amount with it. If another dialog was opened during the read, the person has moved on: this one doesn't open.
+   */
+  const openPay = async () => {
+    const lost = payInterrupted.current !== null;
+    const before = committed.current;
+    const opened = openings.current;
+    announce('');
+    setActionNote(null);
+    setChecking(true);
+    const r = await rereadInvoice(true);
+    setChecking(false);
+    if (r.kind !== 'ok') return;
+    const now = r.invoice;
+    if (!offersRecordPayment(now)) {
+      if (lost && now.status === 'paid') settleLostPayment(now);
+      else tell(notPayable(now), notPayable(now));
+      return;
+    }
+    if (openings.current !== opened) return;
+    // Against the page at the press, and against the last dialog: a reading in between may have moved the page already.
+    const last = shownInDialog.current;
+    setAmountChanged(creditMoved(before.amount_credited, now.amount_credited) || (last !== null && creditMoved(last.amount_credited, now.amount_credited)));
+    shownInDialog.current = now;
+    if (readsPayPastReturns(now, canPay, canListReturns)) {
       setPayPast({ kind: 'loading' });
       void readPayPast();
     } else {
       payPastGen.current += 1;
       setPayPast({ kind: 'off' });
     }
-    setActing('pay');
+    act('pay');
   };
 
   /** What a press's result tells its dialog, for one operation (UX keys 83, 84 refusal tables; D-8; R-5). */
@@ -195,6 +281,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       return { kind: 'lost', cause: r.kind };
     }
     if (r.kind === 'session-ended') return { kind: 'session-ended' };
+    if (r.kind === 'status' && r.reading === null && prior) {
+      // FE-R37: refused by the status after a lost answer, and unread: that press may well have landed, so the flag stays, and
+      // Record payment says it can't tell, as for the lost answer itself ("Not recorded" could be false).
+      return op === 'pay' ? { kind: 'lost', cause: 'server-error' } : { kind: 'refused', message: INVOICE_PAGE.changedSinceLoaded(number), final: true };
+    }
     flag.current = null;
     const success = op === 'pay' ? [RECORD_PAYMENT.after(number), RECORD_PAYMENT.afterUnpaidList] : [REVERSE_PAYMENT.after(number), REVERSE_PAYMENT.afterVoid];
     const changed = { kind: 'refused', message: INVOICE_PAGE.changedSinceLoaded(number), final: true } as const;
@@ -264,7 +355,14 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       return { kind: 'refused', message, final: false, untick: true };
     }
     const outcome = decide('pay', r, prior, payInterrupted);
-    if (outcome.kind === 'done' && acknowledged !== null) {
+    // FE-R32, FE-R36: a credit issued since the dialog opened is said, and then no return is said to stay uncredited: it may be the
+    // one that was just credited.
+    const paid = outcome.kind === 'done' && (r.kind === 'done' || (r.kind === 'status' && r.reading !== null)) ? r : null;
+    if (paid !== null && shownInDialog.current !== null && creditMoved(shownInDialog.current.amount_credited, paid.amountCredited)) {
+      const credit = RECORD_PAYMENT.creditedSince(number);
+      said.current = [RECORD_PAYMENT.after(number), credit, RECORD_PAYMENT.afterUnpaidList];
+      saidNote.current = credit;
+    } else if (outcome.kind === 'done' && acknowledged !== null) {
       said.current = [RECORD_PAYMENT.afterAnyway(number, formatList(listed.map((x) => x.number)), listed.length), RECORD_PAYMENT.afterUnpaidList];
     }
     return outcome;
@@ -315,20 +413,32 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         return r;
     }
   };
-  /** Re-reads the invoice (after a dismiss that followed an answer, or Retry): commits it, or shows the region error. */
-  const rereadInvoice = async () => {
+  /**
+   * Re-reads the invoice (after a dismiss that followed an answer, on Retry, or before Record payment opens): commits it, or shows
+   * the region error, which takes focus only for Record payment's own press (`pressed`) with no other dialog open. Answers what is
+   * now committed: when a newer reading landed first, that one, even if this read failed.
+   */
+  const rereadInvoice = async (pressed = false): Promise<{ kind: 'ok'; invoice: Invoice } | { kind: 'failed' } | { kind: 'session-ended' }> => {
     const mine = stamp();
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     const r = await loadInvoice(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
     d.cancel();
+    if (r.kind === 'session-ended') return { kind: 'session-ended' };
     if (r.kind === 'ok') commit(r.invoice, mine);
-    else failed(r.kind, mine);
+    else if (mine >= committedAsOf.current) {
+      failed(r.kind, mine, pressed && actingNow.current === null);
+      return { kind: 'failed' };
+    }
+    return { kind: 'ok', invoice: committed.current };
   };
   const closeAction = async ({ done, reread }: { done: boolean; reread: boolean }) => {
     payPastGen.current += 1;
+    const note = done ? saidNote.current : null;
+    saidNote.current = null;
     flushSync(() => {
-      setActing(null);
+      act(null);
       setPayPast({ kind: 'off' });
+      if (done) setActionNote(note);
     });
     if (done) {
       h1.current?.focus();
@@ -336,15 +446,19 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       return;
     }
     if (!reread) return;
-    await rereadInvoice();
+    const lost = payInterrupted.current !== null;
+    const r = await rereadInvoice();
+    if (lost && r.kind === 'ok' && r.invoice.status === 'paid') settleLostPayment(r.invoice);
     // FE-D1: the opener may be gone under the new reading (paid, or unpaid again): focus moves to the h1, never to the body.
     if (focusWasLost()) h1.current?.focus();
   };
   const retryReread = async () => {
     if (retrying) return;
     setRetrying(true);
-    await rereadInvoice();
+    const lost = payInterrupted.current !== null;
+    const r = await rereadInvoice();
     setRetrying(false);
+    if (lost && r.kind === 'ok' && r.invoice.status === 'paid') settleLostPayment(r.invoice);
     if (focusWasLost()) h1.current?.focus();
   };
   const showPay = canPay && offersRecordPayment(invoice);
@@ -357,24 +471,31 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           {INVOICE_PAGE.title(invoice.invoice_number)}
         </h1>
         <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
-        {showPay ? <Button onClick={openPay}>{RECORD_PAYMENT.action}</Button> : null}
-        {showReverse ? <Button onClick={() => setActing('reverse')}>{REVERSE_PAYMENT.action}</Button> : null}
+        {showPay ? (
+          <Button loading={checking} onClick={() => void openPay()}>
+            {RECORD_PAYMENT.action}
+          </Button>
+        ) : null}
+        {showReverse ? <Button onClick={() => openOther('reverse')}>{REVERSE_PAYMENT.action}</Button> : null}
         {showVoid ? (
-          <Button variant="destructive" onClick={() => setActing('void')}>
+          <Button variant="destructive" onClick={() => openOther('void')}>
             {VOID_INVOICE.action}
           </Button>
         ) : null}
       </header>
       {/* Mounted from first render, empty, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />
+      {/* FE-R6: the wait-only region, right after the page's own. */}
+      <LiveRegion message={waiting} visuallyHidden />
       {rereadError !== null ? (
-        <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={INVOICE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retryReread()} autoFocus={false} />
+        <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={INVOICE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retryReread()} autoFocus={rereadError.focus} />
       ) : null}
       {acting === 'pay' ? (
         <RecordPaymentDialog
           invoiceNumber={invoice.invoice_number}
           customer={invoice.customer}
           amountDue={renderMoney(invoice.amount_due, invoice.currency_code)}
+          amountChanged={amountChanged}
           run={payRun}
           payCode={gateCode('PayInvoice')}
           onClose={(o) => void closeAction(o)}
@@ -440,6 +561,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         {note.map((sentence) => (
           <p key={sentence}>{sentence}</p>
         ))}
+        {actionNote !== null ? <p data-action-note="">{actionNote}</p> : null}
       </div>
       <InvoiceLinesSection invoice={invoice} initial={initialLines} canOpenItem={canOpenItem} creditedColumns={credited} />
       {notesShown !== undefined ? <CreditNotesSection key={notes.gen} invoiceId={id} invoiceNumber={invoice.invoice_number} initial={notesShown} canOpenCreditNote={canOpenCreditNote} canOpenReturn={canOpenReturn} /> : null}
