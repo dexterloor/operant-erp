@@ -237,6 +237,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     targetRef.current = target;
   });
   const [outcome, setOutcome] = useState<CountOutcome | null>(null);
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
   // The counted figure of one row, only for the rows it was counted on: new rows always win.
   const [patch, setPatch] = useState<{ readonly forRows: unknown; readonly rowId: string; readonly figure: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -433,6 +434,10 @@ export function StockLevelsView(props: StockLevelsViewProps) {
     const opener = openerRef.current;
     (opener !== null && opener.isConnected && !lostAccess ? opener : h1Ref.current)?.focus();
     if (said !== null) region.announce(`${said.before}${said.figure === null ? '' : quantitySpoken(said.figure, said.unit)}${said.after}${unreachable ? ` ${STOCK_COUNT.mayBeOutOfDate}` : ''}`);
+    // The line is above the table, so on a phone it can be off screen. Focus stays where it is. Only a count opened on its row
+    // says its figure there; from a choice, focus is above the table and the row may be anywhere in it.
+    const rowSaysIt = closed.kind === 'recorded' && !closed.afterUnanswered && counted.back === null;
+    if (said !== null && !rowSaysIt) outcomeRef.current?.scrollIntoView({ block: 'nearest' });
     if (!unreachable && (closed.kind !== 'closed' || closed.unsure || closed.reread)) reread();
   };
 
@@ -510,7 +515,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   );
   const outcomeLine =
     outcome !== null ? (
-      <p className={styles.notice} data-count-outcome="">
+      <p ref={outcomeRef} className={`${styles.notice} ${styles.outcome}`} data-count-outcome="">
         {outcome.before}
         {outcome.figure === null ? null : outcome.unit === null ? outcome.figure : <SpokenQuantity served={outcome.figure} unit={outcome.unit} />}
         {outcome.after}
