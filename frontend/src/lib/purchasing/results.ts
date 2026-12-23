@@ -261,7 +261,7 @@ export type ApproveOrderAction = (version: number | undefined) => Promise<Approv
  * What `components/purchasing/PlaceOrderDialog` branches on (kinds only, never a code): the page maps the stale kinds onto
  * `refused` with UX D-2's sentence. `refused` and `not-found` leave Go back only; `contention`, `forbidden` and an interrupted
  * request keep Approve. `approved` with `byThisPress` false (FE-R21): a repeat after a lost answer found the order approved, or approved and since cancelled; the
- * earlier press or someone else did it, and nothing served says which. `earlierUnknown`: an earlier press got no answer, and this
+ * earlier press or someone else did it, and the approval's own answers don't say which. `earlierUnknown`: an earlier press got no answer, and this
  * refusal doesn't say what became of it.
  */
 export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder; byThisPress: boolean } | ((Contention | Forbidden | NotFound) & { earlierUnknown?: boolean }) | Refused | SessionEnded | Unreachable | ServerError;

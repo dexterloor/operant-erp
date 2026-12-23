@@ -541,7 +541,7 @@ describe('The permission boxes — their notice belongs to the codes it was rais
     expect(heading()).toHaveFocus();
   });
 
-  const CHANGED = "We can't tell whether your changes were saved. This role's permissions have changed since. Reload the page to check them.";
+  const CHANGED = "We can't tell whether your changes were saved. This role's permissions have changed since. Reload the page to see them as they are now, then make any of your changes that are missing.";
   /** Save changes is out while a Retry reads the role with `codes`; then the save's answer is lost. */
   const lostAfterReading = async (codes: string[]) => {
     const out = held();

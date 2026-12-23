@@ -42,7 +42,7 @@ export interface ApprovedOutcome {
   openedTotal: string;
   openedWarehouseId: string;
   openedSupplierId: string;
-  /** False when a repeat press found the order approved (FE-R21): nobody can say by whom. */
+  /** False when a repeat press found the order approved (FE-R21): the approval's own answers don't say by whom. */
   byThisPress: boolean;
 }
 

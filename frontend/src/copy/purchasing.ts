@@ -353,7 +353,7 @@ export const APPROVE_ORDER = {
   byEither: 'Your earlier press may have done it, or someone else did.',
   /** After `approvedCancelled`, where "done it" could be read as the cancelling. */
   approvedByEither: 'Your earlier press may have approved it, or someone else did.',
-  /** Straight after either of those two, on a page that has a History. It is said before the new row arrives, so it doesn't promise one. */
+  /** After those two and `changedSinceRead`, on a page that has a History. It is said before the new row arrives, so it doesn't promise one. */
   seeHistory: 'To see who approved it, go to History at the end of this page.',
   /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
   changedSinceRead: 'It was changed after you read it and before it was approved, so check it.',

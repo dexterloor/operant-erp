@@ -146,15 +146,15 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     expect(valueOf(read('src/app/(app)/stock-movements/StockMovements.module.css'), '.fields', 'grid-template-columns', null)).toBe('max-content minmax(0, 1fr)');
   });
 
-  it('FE-R67, FE-R72: a permission box that takes the focus scrolls clear of the Save bar, when the bar has three rows too; so do Name and Description on New role and on a role’s page', () => {
+  it('FE-R67, FE-R72: a permission box that takes the focus scrolls clear of the Save bar, when the bar has three rows too; so do Name and Description on New role, and Name, Description and Save details on a role’s page', () => {
     const css = read('src/components/permissions/PermissionChecklist.module.css');
     expect(valueOf(css, '.dirtyBar', 'position', null)).toBe('sticky');
     expect(valueOf(css, '.dirtyBar', 'bottom', null)).toBe('var(--space-5)');
-    for (const selector of ['.groups input', '.createFields input', '.details input']) expect(valueOf(css, selector, 'scroll-margin-block-end', null), selector).toBe(
+    for (const selector of ['.groups input', '.createFields input', '.details input', '.details button']) expect(valueOf(css, selector, 'scroll-margin-block-end', null), selector).toBe(
       'calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset))',
     );
     // Shift+Tab brings a box in from the top, where the header sticks.
-    for (const selector of ['.groups input', '.createFields input', '.details input']) expect(valueOf(css, selector, 'scroll-margin-block-start', null), selector).toBe('calc(var(--size-topbar) + var(--space-4))');
+    for (const selector of ['.groups input', '.createFields input', '.details input', '.details button']) expect(valueOf(css, selector, 'scroll-margin-block-start', null), selector).toBe('calc(var(--size-topbar) + var(--space-4))');
   });
 
   it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
