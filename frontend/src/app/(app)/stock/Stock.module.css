@@ -72,6 +72,7 @@
    * here, across only, and with room for the focus ring; `clip` makes no scroll box of its own.
    */
   overflow-x: clip;
+  overflow-wrap: break-word;
   margin-inline: calc(-1 * (var(--size-focus-ring) + var(--size-focus-offset)));
   padding-inline: calc(var(--size-focus-ring) + var(--size-focus-offset));
 }

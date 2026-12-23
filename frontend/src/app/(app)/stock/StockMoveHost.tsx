@@ -110,6 +110,23 @@ export function useStockMove(): StockMoveContext | null {
   return useContext(MoveContext);
 }
 
+/** The quantity of a recorded move, wherever it is shown. */
+function MovedQuantity({ last }: { last: LastMove }) {
+  const quantity = renderEnteredQuantity(last.quantity);
+  return last.unit === null ? quantity : <SpokenQuantity served={quantity} unit={last.unit} />;
+}
+
+const recordedNotShown = (last: LastMove): ReactNode => {
+  const { before, after } = STOCK_MOVE.recordedNotShown(last.sourceCode, last.destinationCode);
+  return (
+    <>
+      {before}
+      <MovedQuantity last={last} />
+      {after}
+    </>
+  );
+};
+
 const movedWords = (last: LastMove) => (last.afterUnanswered ? STOCK_MOVE.recordedAfterUnanswered : STOCK_MOVE.moved)(last.sku, last.sourceCode, last.destinationCode);
 
 /** The text of a move outcome line, as spoken: the figures in their unit words. */
@@ -334,7 +351,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
             if (m === null) refusals.delete(pair);
             else refusals.set(pair, m);
           }}
-          recordedNotShown={pendingLast === null ? null : STOCK_MOVE.recordedNotShown(pendingLast.quantity, pendingLast.unit, pendingLast.sourceCode, pendingLast.destinationCode)}
+          recordedNotShown={pendingLast === null ? null : recordedNotShown(pendingLast)}
           permission={movePermission}
           choicePermissions={locationChoicePermissions}
           changesHref={canListMovements ? `/stock-movements?${new URLSearchParams({ inventory_item_id: target.item.id }).toString()}` : null}
@@ -433,14 +450,13 @@ function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refresh
   let line: ReactNode = null;
   if (lineShown && last !== null && last.kind === 'move') {
     const said = movedWords(last);
-    const moved = renderEnteredQuantity(last.quantity);
     const source = figures[figureKey(last.itemId, last.sourceId)];
     const destination = figures[figureKey(last.itemId, last.destinationId)];
     const shown = [source !== undefined ? ([last.sourceCode, source] as const) : null, destination !== undefined ? ([last.destinationCode, destination] as const) : null].filter((x) => x !== null);
     line = (
       <p ref={moveLineRef} className={`${styles.notice} ${styles.outcome}`} data-move-outcome="">
         {said.before}
-        {last.unit === null ? moved : <SpokenQuantity served={moved} unit={last.unit} />}
+        <MovedQuantity last={last} />
         {said.after}{' '}
         {last.phase === 'updating' ? STOCK_MOVE.updatingFigures : null}
         {last.phase === 'stale' ? (

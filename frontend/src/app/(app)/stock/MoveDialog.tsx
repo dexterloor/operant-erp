@@ -73,7 +73,7 @@ export interface MoveDialogProps {
   readonly lastRefusal: string | null;
   readonly rememberRefusal: (message: string | null) => void;
   /** Said in the form when a recorded move of this item isn't yet in the figures (Revision 1 §7 step 6). */
-  readonly recordedNotShown: string | null;
+  readonly recordedNotShown: ReactNode;
   readonly permission: string | null;
   /** UX §14.2: the destination choice's two reads' permission codes. */
   readonly choicePermissions: LocationChoicePermissions;
@@ -134,6 +134,9 @@ export function MoveDialog(props: MoveDialogProps) {
     if (opening.state === 'unanswered') return { kind: 'unknown', cause: null, gen: 0 };
     return { kind: 'answered' };
   };
+  // The last move can be forgotten while the window is open (an earlier attempt was recorded); its figures are still not shown.
+  const [openedNotShown] = useState(props.recordedNotShown);
+  const recordedNotShown = props.recordedNotShown ?? (props.rowsReadId === null || props.rowsReadId === props.openedRowsReadId ? openedNotShown : null);
   const [mode, setMode] = useState<Mode>(startMode);
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
@@ -401,10 +404,13 @@ export function MoveDialog(props: MoveDialogProps) {
     );
   }
 
-  // ST3-R7: From and To in one form: both with their warehouse's code, or neither.
-  const toCode =
-    formDestination === null ? null : formDestination.warehouseId === chosenWarehouse?.id ? chosenWarehouse.code : formDestination.warehouseId === source.warehouseId ? source.warehouseCode : null;
-  const fromCode = formDestination !== null && toCode === null ? null : source.warehouseCode;
+  // ST3-R7: From and To in one form, each with its warehouse's code where it is known. A stored move doesn't hold To's, and only
+  // the code tells two warehouses of one name apart: To then says it is another one.
+  const toPlace = (d: MoveDestination) => {
+    const known = d.warehouseId === chosenWarehouse?.id ? chosenWarehouse.code : d.warehouseId === source.warehouseId ? source.warehouseCode : null;
+    const another = known === null && source.warehouseId !== null && d.warehouseId !== source.warehouseId && d.warehouseName === source.warehouseName;
+    return another ? STOCK_MOVE.placeInAnother(d.code, d.warehouseName) : STOCK_MOVE.place(d.code, known, d.warehouseName);
+  };
   const destMarker = formDestination !== null ? liveLocationMarker(formDestination.kind) : null;
   const sourceBadge = badgeWords(target.marker);
   const facts = (
@@ -413,14 +419,14 @@ export function MoveDialog(props: MoveDialogProps) {
       <dd>{item.name === null ? item.sku : STOCK_MOVE.itemValue(item.sku, item.name)}</dd>
       <dt>{STOCK_MOVE.fromLabel}</dt>
       <dd>
-        {STOCK_MOVE.place(source.code, fromCode, source.warehouseName)}
+        {STOCK_MOVE.place(source.code, source.warehouseCode, source.warehouseName)}
         {sourceBadge}
       </dd>
       {formDestination !== null ? (
         <>
           <dt>{STOCK_MOVE.toLabel}</dt>
           <dd>
-            {STOCK_MOVE.place(formDestination.code, fromCode === null ? null : toCode, formDestination.warehouseName)}
+            {toPlace(formDestination)}
             {destMarker !== null && destMarker.quarantine && !destMarker.unknown ? ` (${STOCK_LOCATION_MARKER.quarantine})` : ''}
             {errors.destination !== null ? (
               <span className={styles.reason} role="alert">
@@ -581,7 +587,7 @@ export function MoveDialog(props: MoveDialogProps) {
       }
     >
       <form method="post" noValidate className={styles.countForm} onSubmit={onSubmit}>
-        {props.recordedNotShown !== null ? <p className={styles.notice}>{props.recordedNotShown}</p> : null}
+        {recordedNotShown !== null ? <p className={styles.notice}>{recordedNotShown}</p> : null}
         {/* F-2(c): the form after a drop (or a refusal) of a run whose answer was lost, in a browser not keeping the move. */}
         {notKeptAfterLost ? <p className={styles.notice}>{STOCK_MOVE.dontReload}</p> : null}
         {holdHint !== null ? <p className={styles.notice}>{holdHint}</p> : null}

@@ -129,6 +129,9 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
   it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
     const css = read('src/app/(app)/stock/Stock.module.css');
     expect(valueOf(css, '.choiceArea', 'overflow-x', null)).toBe('clip');
+    // What is clipped can't be slid into view, so a name with no spaces breaks; a window's title does too.
+    expect(valueOf(css, '.choiceArea', 'overflow-wrap', null)).toBe('break-word');
+    expect(valueOf(read('src/components/ui/Dialog.module.css'), '.title', 'overflow-wrap', null)).toBe('break-word');
     for (const property of ['overflow', 'overflow-y']) expect(valueOf(css, '.choiceArea', property, null)).toBeUndefined();
     expect(valueOf(css, '.choiceArea', 'padding-inline', null)).toBe('calc(var(--size-focus-ring) + var(--size-focus-offset))');
     expect(valueOf(css, '.choiceArea', 'margin-inline', null)).toBe('calc(-1 * (var(--size-focus-ring) + var(--size-focus-offset)))');
