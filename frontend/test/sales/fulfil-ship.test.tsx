@@ -12,6 +12,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { MAXIMUM_FULFILMENT_LINES } from '@/lib/sales/results';
+import { pressLikeWebKit } from '../pressLikeWebKit';
 import { unlabelledCells } from '../stackedLabels';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
 
@@ -551,6 +552,24 @@ describe('after a shipment that leaves the form, the message is brought into vie
     const before = log.slice(0, log.indexOf(scroll!)).filter((c) => c.did === 'focus').at(-1)!;
     expect(before.el).toBe(shipButton());
     expect(before.args).toEqual([{ preventScroll: true }]);
+  });
+
+  it('a, in WebKit, which focuses the area around a clicked button (FE-R40): focus still goes back to Ship', async () => {
+    const undo = pressLikeWebKit();
+    try {
+      stubFetch(partly());
+      const u = userEvent.setup();
+      const { container } = show();
+      container.tabIndex = -1; // as the app's `main`
+      await enter(u, 1, '2');
+      await shipNow(u);
+      await settled(SAID);
+      expect(shipButton()).toHaveFocus();
+      expect(scrolls()).toHaveLength(1);
+      expect(focusAfterScroll()).toEqual([]);
+    } finally {
+      undo();
+    }
   });
 
   it('b: Enter in line 2’s quantity box while shipping line 1 → focus goes back to that box', async () => {
