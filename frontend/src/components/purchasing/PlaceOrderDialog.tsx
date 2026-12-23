@@ -22,7 +22,8 @@ export interface PlaceOrderDialogProps {
   /** `gateCode('ApprovePurchaseOrder')`, for B-12's permission label on a 403 (null when the contract names none). */
   approveCode: string | null;
   /**
-   * Called once: `approved` after a 200 (the caller commits the close, moves focus, speaks, refreshes — FE-D1), with the 200
+   * Called once: `approved` after a 200, or after a repeat press that ended as approved, with the re-read order as the body
+   * (FE-R21) (the caller commits the close, moves focus, speaks, refreshes — FE-D1), with the 200
    * body and the RAW served `total_amount` and `warehouse.id` the dialog opened with (M-2: the caller compares the two, the
    * 200 body only); otherwise after Go back / Escape. `reread` is true when anything was answered: the caller re-reads, so
    * what is under the dialog is the server's (an interrupted press may have committed).
@@ -33,7 +34,7 @@ export interface PlaceOrderDialogProps {
   onApproveStarted?: () => void;
 }
 
-/** M-2: what was approved (the 200 body) beside what the dialog showed (raw served strings, never rendered ones). */
+/** M-2: what was approved (the 200 body, or a repeat press's re-read) beside what the dialog showed (raw served strings, never rendered ones). */
 export interface ApprovedOutcome {
   body: PurchaseOrder;
   openedTotal: string;

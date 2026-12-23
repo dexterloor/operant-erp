@@ -280,7 +280,7 @@ export const CANCEL_ORDER = {
  * `NOT_APPROVED` on a refusal. `body` and `after` are their FINAL forms from GR-2 (R1a-1 row 11), WITH the receive clause
  * (*"…and deliveries can be received against it."* / *"Deliveries can be received against it."*): Receive ships here. `after` and
  * `afterSupplier` (its second sentence, always; strike-able with C-1) are spoken together in the page's region.
- * `alreadyApproved` is UX D-2's, said from the re-read after A2. PO TO CONFIRM `body`'s last sentence (B-6).
+ * `alreadyApproved` is UX D-2's, said from the re-read after A2 (a repeat press after a lost answer: `after` or `afterMovedOn`). PO TO CONFIRM `body`'s last sentence (B-6).
  * `summaryWarehouse`, `unsavedHeader`, `totalChanged` and `warehouseChanged` are PLACEHOLDERS (po-8-m1-m2-recommendation.md
  * Revision 1 — FINAL, M-1 / M-2; UX TO CONFIRM): the dialog shows where the order goes; Approve says why it is unavailable
  * while Deliver to holds an unsaved change; after a 200 whose total or warehouse differs from what the dialog opened with,
@@ -307,6 +307,8 @@ export const APPROVE_ORDER = {
   unaddedLineUnsure: "We can't tell whether your new line was added. Go back and check this order's lines before approving.",
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
+  /** UX TO CONFIRM (FE-R21): a repeat press after a lost answer, when goods have been received since. `status` is `statusSpoken`'s. */
+  afterMovedOn: (number: string, status: string) => `${number} was approved, and it's now ${status}.`,
   afterSupplier: (supplier: string) => `Remember to send the order to ${supplier}: the app doesn't.`,
   totalChanged: (total: string) => `It was approved with a total of ${total}: its lines changed after this page last read them.`,
   warehouseChanged: (name: string) => `It was approved for delivery to ${name}: its delivery warehouse changed after this page last read it.`,

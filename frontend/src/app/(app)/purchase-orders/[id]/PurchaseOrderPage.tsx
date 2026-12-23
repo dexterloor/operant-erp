@@ -17,14 +17,14 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_ADDED, NOT_DELETED, NOT_RESTORED, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
-import { ADD_LINE, APPROVE_ORDER, CANCEL_ORDER, DELETE_ORDER, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RECEIVE, RESTORE_ORDER, statusLabel } from '@/copy/purchasing';
+import { ADD_LINE, APPROVE_ORDER, CANCEL_ORDER, DELETE_ORDER, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RECEIVE, RESTORE_ORDER, statusLabel, statusSpoken } from '@/copy/purchasing';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
+import { canBeOwnApproval, expectedVersion, type AddLineValues, type ApprovalRead, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
 import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -213,6 +213,9 @@ interface Shown {
  * since. The page keeps `linesVersion`, the version of the order the lines it last showed were read after, and sends the lower
  * of that and the order's own (`expectedVersion`), worked out when the dialog opens. A lines read that fails changes nothing: what
  * was read is still what was read, but Approve is unavailable, with a reason, while the lines area shows it. Refused as changed, the dialog shows the server's sentence and Go back, which re-reads both.
+ *
+ * FE-R21: the Approve dialog says first when a new line was typed and not added, or its Add's answer was lost (`newLine`). An
+ * approval whose answer was lost, pressed again, ends as approved when that earlier press can be what approved the order.
  */
 export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
@@ -234,7 +237,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const [cancelling, setCancelling] = useState(false);
   // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it), with the version of what
   // was on screen when it opened (BK-40: a reading committed under it was not read by the person approving).
-  const [approving, setApproving] = useState<{ version: number | undefined } | null>(null);
+  const [approving, setApproving] = useState<ApprovalRead | null>(null);
   // BK-40: the version of the order that the lines last shown here were read after; null while none were. Set by every OK
   // reading of the live lines the page shows (the first, each commit's, the section's Retry); never changed or cleared by a
   // failed one or by a deleted order.
@@ -315,6 +318,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // reading asked for before it is dropped. No Save of the person's own can be in flight at the press (`openApprove`,
   // po-8-red.md H-1), so its Save arm in `beforeOwnOutcome` is defence only.
   const approvedAsOf = useRef(0);
+  // FE-R21, Approve's repeat-press flag (the sales order page's): what the last approval whose answer was lost had read, with the
+  // stamp at that moment, or null. Held here, not by the dialog, so a dialog opened again keeps it.
+  const approveInterrupted = useRef<(ApprovalRead & { asOf: number }) | null>(null);
   // PO-7: the status of the reading last committed (for `afterPartly`: the status the page held BEFORE the request, decided
   // from what was committed, never from the render the dialog was opened in), and the one captured at the press.
   const committedStatus = useRef(initial.status);
@@ -348,6 +354,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       if (asOf < committedAsOf.current) return;
       if (sentAsOf !== undefined && beforeOwnOutcome(sentAsOf)) return;
       committedAsOf.current = asOf;
+      // FE-R21: a reading asked for after the lost answer shows what became of that press.
+      if (approveInterrupted.current !== null && asOf > approveInterrupted.current.asOf) approveInterrupted.current = null;
       committedStatus.current = order.status;
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       committedArchived.current = order.archived_at !== null;
@@ -514,8 +522,23 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // PO-8: Approve. A2's stale kinds become the dialog's own refusal (Go back only) in UX D-2's words, built from the re-read
   // (`alreadyApproved`; `noLongerDraft` for a draft cancelled elsewhere) or, when it failed, `changedSinceLoaded`; the order
   // number never changes.
-  const approveRun = useCallback(async (version: number | undefined): Promise<ApproveDialogResult> => {
-    const r = await orderApprove({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onApproved })(version);
+  // FE-R21: a press after one whose answer was lost, refused because the order is no longer a draft, is a success when that
+  // earlier press can be what approved it. The server checks the status before the version, so "changed since you last checked
+  // it" is only ever said of an order that is still a draft, one the earlier press did not approve.
+  const approveRun = useCallback(async (read: ApprovalRead): Promise<ApproveDialogResult> => {
+    // Taken before the re-read is committed (which clears it).
+    const prior = approveInterrupted.current;
+    const r = await orderApprove({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onApproved })(read.version);
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      approveInterrupted.current = { ...read, asOf: stamps.current };
+      return r;
+    }
+    // These say nothing about the earlier press.
+    if (r.kind === 'contention' || r.kind === 'forbidden' || r.kind === 'not-found' || r.kind === 'session-ended') return r;
+    // No longer a draft, and the order couldn't be read: whether the earlier press approved it is still not known.
+    if (r.kind === 'changed-since-loaded' && prior !== null) return { kind: 'server-error' };
+    approveInterrupted.current = null;
+    if (r.kind === 'already-approved' && r.byStatus && prior !== null && canBeOwnApproval(prior, r.order)) return { kind: 'approved', order: r.order };
     if (r.kind === 'already-approved') return { kind: 'refused', rule: '', message: APPROVE_ORDER.alreadyApproved(r.order.order_number) };
     if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
     if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
@@ -528,7 +551,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const openApprove = () => {
     if (lineWriting.current || headerSaving.current) return;
     // The rendered order and lines, never a ref: what the person can see at the press.
-    setApproving({ version: expectedVersion(shown.order, linesVersion) });
+    setApproving({ version: expectedVersion(shown.order, linesVersion), total: shown.order.total_amount, warehouseId: shown.order.warehouse.id });
   };
   const reloadCatalogue = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
@@ -669,10 +692,12 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       h1.current?.focus();
       // M-2 (po-8-m1-m2-recommendation.md Revision 1 — FINAL): the RAW served strings the dialog opened with against the 200
       // body only; a difference is said between `after` and `afterSupplier`, in one region message.
-      const parts = [APPROVE_ORDER.after(initial.order_number)];
+      // FE-R21: only a repeat press's re-read can be past Ordered; goods have come in, so there is no order left to send.
+      const movedOn = outcome !== undefined && outcome.body.status !== 'ordered';
+      const parts = [movedOn ? APPROVE_ORDER.afterMovedOn(initial.order_number, statusSpoken(outcome.body.status)) : APPROVE_ORDER.after(initial.order_number)];
       if (outcome !== undefined && outcome.body.total_amount !== outcome.openedTotal) parts.push(APPROVE_ORDER.totalChanged(renderMoney(outcome.body.total_amount, outcome.body.currency_code)));
       if (outcome !== undefined && outcome.body.warehouse.id !== outcome.openedWarehouseId) parts.push(APPROVE_ORDER.warehouseChanged(outcome.body.warehouse.name));
-      parts.push(APPROVE_ORDER.afterSupplier(initial.supplier.name));
+      if (!movedOn) parts.push(APPROVE_ORDER.afterSupplier(initial.supplier.name));
       announce(parts.join(' '));
       router.refresh();
       return;
@@ -893,7 +918,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           fallbackFocusRef={h1}
         />
       ) : null}
-      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
+      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine} run={() => approveRun(approving)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
       {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
     </section>
   );

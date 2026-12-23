@@ -235,6 +235,7 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
  * expected date while D-4 is unruled; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
+ * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),
  * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it) or `changed-since-loaded` (the re-read
  * failed). A1's rule (DSoD-1) gets the same re-read and names (po-8-red.md L-1), but a draft reading or a failed re-read
  * leaves A1 as sent. `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a draft, A3 no live line,
@@ -242,7 +243,7 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
  */
 export type ApproveOrderResult =
   | { kind: 'approved'; order: PurchaseOrder }
-  | { kind: 'already-approved'; order: PurchaseOrder }
+  | { kind: 'already-approved'; order: PurchaseOrder; byStatus: boolean }
   | { kind: 'no-longer-draft'; order: PurchaseOrder }
   | { kind: 'changed-since-loaded' }
   | Contention
@@ -252,6 +253,22 @@ export type ApproveOrderResult =
   | SessionEnded
   | Unreachable
   | ServerError;
+
+/** What the person read when the Approve dialog opened: the version sent, and the total and warehouse shown (raw served strings). */
+export interface ApprovalRead {
+  readonly version: number | undefined;
+  readonly total: string;
+  readonly warehouseId: string;
+}
+
+/**
+ * FE-R21: whether an approved order can be the work of an earlier press whose answer was lost. That press named a version, so it
+ * could only have approved the order as it was read, and an approved order's total and warehouse no longer change: a different one
+ * means the order was changed and approved by someone else. The versions themselves are not compared: one request may move an
+ * order's version by more than one. With no version sent, the server approves the order as it is, so any approved order can be.
+ */
+export const canBeOwnApproval = (sent: ApprovalRead, order: PurchaseOrder): boolean =>
+  sent.version === undefined || (order.total_amount === sent.total && order.warehouse.id === sent.warehouseId);
 
 /** Approve what was read at this version (`expectedVersion`); `undefined` sends none. */
 export type ApproveOrderAction = (version: number | undefined) => Promise<ApproveOrderResult>;
