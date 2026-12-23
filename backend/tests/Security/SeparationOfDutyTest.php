@@ -236,6 +236,62 @@ final class SeparationOfDutyTest extends TestCase
     }
 
     // -----------------------------------------------------------------------
+    // Every module can be ticked — the role form's group checkbox relies on it
+    // -----------------------------------------------------------------------
+
+    /**
+     * **Every permission module keeps at least one code that is on no SoD row.**
+     *
+     * The web app's role form groups the codes by module, and a group's checkbox ticks every code the SoD rows do not
+     * refuse. A module whose codes were all on a row could have every code refused at once, and its checkbox would then
+     * do nothing. Placement is read through `SeparationOfDuty::placementsOf()`, which is what the API serves as `sod_rows`.
+     *
+     * *fails if:* a module's last free code enters a row, or a module is added whose every code is on one.
+     */
+    #[Test]
+    public function everyModuleKeepsACodeOnNoSodRow(): void
+    {
+        $byModule = [];
+
+        foreach (PermissionCatalogue::modules() as $module) {
+            $byModule[$module] = PermissionCatalogue::codesInModule($module);
+        }
+
+        self::assertNotSame([], $byModule, 'No module: the clause below would pass vacuously.');
+        self::assertSame(
+            PermissionCatalogue::codes(),
+            array_merge(...array_values($byModule)),
+            'The modules do not hold the whole catalogue, so a code would go unread.',
+        );
+
+        self::assertSame(
+            [],
+            self::modulesWithNoFreeCode($byModule),
+            'Every code of these modules is on a SoD row, so the role form\'s checkbox for the group can do nothing.',
+        );
+
+        // The control: take away the free codes of each module that has a code on a row, and it must be named.
+        $planted = 0;
+
+        foreach ($byModule as $module => $codes) {
+            $onARow = array_values(array_filter($codes, static fn (string $code): bool => [] !== SeparationOfDuty::placementsOf($code)));
+
+            if ([] === $onARow) {
+                continue;
+            }
+
+            ++$planted;
+            self::assertSame(
+                [$module],
+                self::modulesWithNoFreeCode([$module => $onARow] + $byModule),
+                'Control: `'.$module.'` was left with no free code and was not named.',
+            );
+        }
+
+        self::assertGreaterThan(0, $planted, 'Control: no module has a code on a SoD row, so nothing was planted.');
+    }
+
+    // -----------------------------------------------------------------------
     // PC-14 — X(admin) is a derivation, and its two provenances are separate
     // -----------------------------------------------------------------------
 
@@ -613,6 +669,26 @@ final class SeparationOfDutyTest extends TestCase
     // The harness. Generic in the table, so that a mutated table runs the same
     // code the real one does.
     // -----------------------------------------------------------------------
+
+    /**
+     * @param array<string, list<string>> $byModule
+     *
+     * @return list<string> the modules whose every code is on a SoD row
+     */
+    private static function modulesWithNoFreeCode(array $byModule): array
+    {
+        $none = [];
+
+        foreach ($byModule as $module => $codes) {
+            $free = array_filter($codes, static fn (string $code): bool => [] === SeparationOfDuty::placementsOf($code));
+
+            if ([] === $free) {
+                $none[] = $module;
+            }
+        }
+
+        return $none;
+    }
 
     /**
      * The artifact's table, as data this file can mutate a copy of.
