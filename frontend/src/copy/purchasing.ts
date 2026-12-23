@@ -280,7 +280,7 @@ export const CANCEL_ORDER = {
  * `NOT_APPROVED` on a refusal. `body` and `after` are their FINAL forms from GR-2 (R1a-1 row 11), WITH the receive clause
  * (*"…and deliveries can be received against it."* / *"Deliveries can be received against it."*): Receive ships here. `after` and
  * `afterSupplier` (its second sentence, always; strike-able with C-1) are spoken together in the page's region.
- * `alreadyApproved` is UX D-2's, said from the re-read after A2 (a repeat press after a lost answer: `after` or `afterMovedOn`). PO TO CONFIRM `body`'s last sentence (B-6).
+ * `alreadyApproved` is UX D-2's, said from the re-read after A2 (a repeat press after a lost answer: `approvedByEither`). PO TO CONFIRM `body`'s last sentence (B-6).
  * `summaryWarehouse`, `unsavedHeader`, `totalChanged` and `warehouseChanged` are PLACEHOLDERS (po-8-m1-m2-recommendation.md
  * Revision 1 — FINAL, M-1 / M-2; UX TO CONFIRM): the dialog shows where the order goes; Approve says why it is unavailable
  * while Deliver to holds an unsaved change; after a 200 whose total or warehouse differs from what the dialog opened with,
@@ -305,10 +305,33 @@ export const APPROVE_ORDER = {
   unaddedLine: "The new line you started isn't on this order yet. To include it, go back and press Add line first.",
   /** UX TO CONFIRM (FE-R21): the same place, after an Add whose answer was lost. Never "press Add line again": a second press would add a second line. */
   unaddedLineUnsure: "We can't tell whether your new line was added. Go back and check this order's lines before approving.",
+  /** UX TO CONFIRM (FE-R21): instead of `unaddedLineUnsure` when `unaddedLine` follows it: two notes about "your new line" would contradict each other. */
+  earlierLineUnsure: "We can't tell whether a line you tried to add earlier was added. Go back and check this order's lines before approving.",
+  /** UX TO CONFIRM (FE-R21): the same three when the person may no longer read the order's lines, so there is no row to go back to. */
+  unaddedLineHidden: "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
+  unaddedLineUnsureHidden: "We can't tell whether your new line was added, and you can no longer see this order's lines to check.",
+  earlierLineUnsureHidden: "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
-  /** UX TO CONFIRM (FE-R21): a repeat press after a lost answer, when goods have been received since. `status` is `statusSpoken`'s. */
-  afterMovedOn: (number: string, status: string) => `${number} was approved, and it's now ${status}.`,
+  /**
+   * UX TO CONFIRM (FE-R21): a repeat press after a lost answer finds the order approved. The server doesn't say who approved it, so
+   * neither do these. `status` is `statusSpoken`'s, once goods have been received.
+   */
+  approvedNow: (number: string) => `${number} is approved.`,
+  approvedMovedOn: (number: string, status: string) => `${number} is approved, and it's now ${status}.`,
+  approvedCancelled: (number: string) => `${number} was approved, and it's now cancelled.`,
+  /** The next sentence, unless the earlier press named a version and the order is not as it was read: it approved nothing then. */
+  byEither: 'Your earlier press may have done it, or someone else did.',
+  /** After `approvedCancelled`, where "done it" could be read as the cancelling. */
+  approvedByEither: 'Your earlier press may have approved it, or someone else did.',
+  /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
+  changedSinceRead: 'It was changed after you read it and before it was approved, so check it.',
+  /** UX TO CONFIRM (FE-R21): not `NOT_APPROVED`, when an earlier press got no answer and this one was refused without saying what became of it. The reason follows. */
+  earlierUnknown: (number: string) => `We can't tell whether ${number} was approved.`,
+  /** The reason then, when the records were busy: the server's "Nothing was saved" would read as if it covered the earlier press. */
+  busyThisPress: 'This press changed nothing: some of the same records were being changed at the same moment. Try again.',
+  /** Not `afterSupplier`: whoever approved it may have sent it already. */
+  checkSent: (supplier: string) => `Check that it's been sent to ${supplier}: the app doesn't send it.`,
   afterSupplier: (supplier: string) => `Remember to send the order to ${supplier}: the app doesn't.`,
   totalChanged: (total: string) => `It was approved with a total of ${total}: its lines changed after this page last read them.`,
   warehouseChanged: (name: string) => `It was approved for delivery to ${name}: its delivery warehouse changed after this page last read it.`,
@@ -409,6 +432,8 @@ export const ADD_LINE = {
   after: (n: number, sku: string) => `Line ${n} added: ${sku}.`,
   afterListStale: (n: number, sku: string) => `Line ${n} added: ${sku}. We couldn't load the lines again, so they may be out of date.`,
   interrupted: (sku: string) => `We can't tell whether ${sku} was added. Check this order's lines before you try again.`,
+  /** UX TO CONFIRM (FE-R21): the same when the person may no longer read the order's lines. */
+  interruptedHidden: (sku: string) => `We can't tell whether ${sku} was added.`,
 } as const;
 
 /**

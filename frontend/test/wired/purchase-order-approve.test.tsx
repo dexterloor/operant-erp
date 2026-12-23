@@ -38,10 +38,14 @@ const DRAFT: PurchaseOrder = {
   created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000001', display_name: 'Bea Buyer' },
   archived_at: null, version: 1,
 };
-const ORDERED: PurchaseOrder = { ...DRAFT, status: 'ordered', ordered_at: '2026-03-05T09:00:00Z' };
-const PARTLY: PurchaseOrder = { ...ORDERED, status: 'partially_received' };
-const RECEIVED: PurchaseOrder = { ...ORDERED, status: 'received' };
+// Every change moves the version, so an approved order is never served at the draft's; how far it moves is not promised, and
+// nothing here reads it as if it were.
+const ORDERED: PurchaseOrder = { ...DRAFT, status: 'ordered', ordered_at: '2026-03-05T09:00:00Z', version: 2 };
+const PARTLY: PurchaseOrder = { ...ORDERED, status: 'partially_received', version: 4 };
+const RECEIVED: PurchaseOrder = { ...ORDERED, status: 'received', version: 4 };
 const CANCELLED: PurchaseOrder = { ...DRAFT, status: 'cancelled' };
+/** Cancelled after it was approved: `ordered_at` stays. */
+const APPROVED_CANCELLED: PurchaseOrder = { ...ORDERED, status: 'cancelled', version: 3 };
 const DELETED: PurchaseOrder = { ...DRAFT, archived_at: '2026-03-04T11:00:00Z' };
 const line = (n: number): PurchaseOrderLine => ({
   id: `f1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
@@ -730,11 +734,17 @@ describe('/purchase-orders/[id] — Approve and what the approval carries (M-1 /
 });
 
 // FE-R21, the sales order page's repeat press: an approval whose answer was lost may have landed. Pressed again, the server says
-// the order is no longer a draft (it checks that before the version), and the person's own approval must not read as refused.
+// the order is no longer a draft (it checks that before the version), and it may be this person's own doing: they are told it is
+// approved, never that it wasn't done and never by whom.
 describe('Approve — pressed again after an answer was lost', () => {
   const LOST = () => problem(503, 'x');
   const REPEAT = () => refused(A2_RULE, A2);
-  const MOVED_ON = (status: string) => `PO-000001 was approved, and it's now ${status}.`;
+  const BY_EITHER = 'Your earlier press may have done it, or someone else did.';
+  const IS_APPROVED = 'PO-000001 is approved.';
+  const EITHER = `${IS_APPROVED} ${BY_EITHER}`;
+  const MOVED_ON = (status: string) => `PO-000001 is approved, and it's now ${status}.`;
+  const CHANGED_SINCE = 'It was changed after you read it and before it was approved, so check it.';
+  const CHECK_SENT = "Check that it's been sent to Acme Supplies: the app doesn't send it.";
   type U = ReturnType<typeof userEvent.setup>;
   const loseTheAnswer = async (u: U) => {
     await confirmApprove(u);
@@ -754,13 +764,13 @@ describe('Approve — pressed again after an answer was lost', () => {
     expect(region().textContent).toBe('');
   };
 
-  it('the order is approved as it was read: it ends as an approval, and both presses named the same version', async () => {
-    const calls = stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, version: 2 }), LINES_REPLY()]);
+  it('the order is approved as it was read: it says so and not by whom, and both presses named the same version', async () => {
+    const calls = stubFetch([LOST(), REPEAT(), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await expectApproved(AFTER);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
     expect(badge('Ordered')).toBeInTheDocument();
     expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
       ['POST', APPROVE_URL, '{"expected_version":1}'],
@@ -773,16 +783,16 @@ describe('Approve — pressed again after an answer was lost', () => {
   it.each([
     ['partly received', PARTLY],
     ['received in full', RECEIVED],
-  ])('%s since: it says where the order is now, and nothing about sending it to the supplier', async (words, o) => {
+  ])('%s since: it says where the order is now, not by whom, and nothing about sending it to the supplier', async (words, o) => {
     stubFetch([LOST(), REPEAT(), json(200, o), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await expectApproved(MOVED_ON(words));
+    await expectApproved(`${MOVED_ON(words)} ${BY_EITHER}`);
   });
 
-  it('Go back whose re-read fails, then Approve opened again: still ends as an approval', async () => {
+  it('Go back whose re-read fails, then Approve opened again: still says it is approved', async () => {
     stubFetch([LOST(), problem(503, 'x'), REPEAT(), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
@@ -790,7 +800,7 @@ describe('Approve — pressed again after an answer was lost', () => {
     await u.click(inDialog('Go back'));
     await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
     await confirmApprove(u);
-    await expectApproved(AFTER);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
   });
 
   it('Go back whose re-read shows the draft again: that press did not land, so a later approval is someone else’s', async () => {
@@ -808,25 +818,45 @@ describe('Approve — pressed again after an answer was lost', () => {
   it.each([
     ['total', { total_amount: '99.0000' }],
     ['warehouse', { warehouse: { id: W2.id, name: W2.name } }],
-  ])('the approved order has another %s than the one read: that press named the version read, so someone else changed and approved it', async (_, over) => {
+  ])('the approved order has another %s than the one read: it says the order was changed, and not that the earlier press may have approved it', async (_, over) => {
     stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, ...over }), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await expectNotApproved(ALREADY);
-    expect(within(dialog()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Go back']);
+    await expectApproved(`${IS_APPROVED} ${CHANGED_SINCE} ${CHECK_SENT}`);
   });
 
-  it('an API that serves no version approves the order as it is: another total still ends as an approval, and says so', async () => {
-    const unversioned: Partial<PurchaseOrder> = { ...DRAFT };
-    delete unversioned.version;
-    const calls = stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, total_amount: '99.0000' }), LINES_REPLY()]);
+  it('the approved order has another supplier than the one read: that counts as a change, and the supplier named is the one it has now', async () => {
+    stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, supplier: { id: 'c1b2c3d4-0000-4000-8000-0000000000a2', name: 'Birch Foods' } }), LINES_REPLY()]);
     const u = userEvent.setup();
-    show({ order: unversioned as PurchaseOrder });
+    show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await expectApproved(`${AFTER_HEAD} ${TOTAL_CHANGED} ${AFTER_TAIL}`);
+    await expectApproved(`${IS_APPROVED} ${CHANGED_SINCE} Check that it's been sent to Birch Foods: the app doesn't send it.`);
+  });
+
+  it('goods received since, with another total than the one read: both are said', async () => {
+    stubFetch([LOST(), REPEAT(), json(200, { ...PARTLY, total_amount: '99.0000' }), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(`${MOVED_ON('partly received')} ${CHANGED_SINCE}`);
+  });
+
+  it('an API that serves no version: the earlier press may have approved it as it was by then, so both are said', async () => {
+    const unversioned = (o: PurchaseOrder) => {
+      const copy: Partial<PurchaseOrder> = { ...o };
+      delete copy.version;
+      return copy as PurchaseOrder;
+    };
+    const calls = stubFetch([LOST(), REPEAT(), json(200, unversioned({ ...ORDERED, total_amount: '99.0000' })), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show({ order: unversioned(DRAFT) });
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(`${EITHER} ${CHANGED_SINCE} ${CHECK_SENT}`);
     expect(calls[0]!.body).toBe('{}');
   });
 
@@ -854,18 +884,46 @@ describe('Approve — pressed again after an answer was lost', () => {
     await expectNotApproved(ALREADY);
   });
 
+  const CANT_TELL = "We can't tell whether PO-000001 was approved.";
   it.each([
-    ['contention', () => refused('transaction.contention', P1)],
-    ['a 403', () => problem(403, 'permission-denied')],
-  ])('%s in between says nothing about the lost press: the next one still ends as an approval', async (_, answer) => {
+    ['busy', () => refused('transaction.contention', P1), 'This press changed nothing: some of the same records were being changed at the same moment. Try again.'],
+    ['not allowed', () => problem(403, 'permission-denied'), 'Approve and place purchase orders'],
+  ])('%s in between says nothing about the lost press: "can’t tell" with the reason, never "Not approved"; the next one still says it is approved', async (_, answer, reason) => {
     stubFetch([LOST(), answer(), REPEAT(), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await waitFor(() => expect(within(dialog()).getByText('Not approved')).toHaveFocus());
+    await waitFor(() => expect(within(dialog()).getByText(CANT_TELL)).toHaveFocus());
+    expect(dialog()).toHaveTextContent(reason);
+    expect(dialog()).not.toHaveTextContent(/Not approved|Nothing was saved/);
     await pressAgain(u);
-    await expectApproved(AFTER);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
+  });
+
+  it('not found after a lost press: "can’t tell" with the reason, never "Not approved"; Go back only', async () => {
+    stubFetch([LOST(), problem(404, 'not-found')]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText(CANT_TELL)).toHaveFocus());
+    expect(dialog()).toHaveTextContent("We couldn't find that.");
+    expect(dialog()).not.toHaveTextContent('Not approved');
+    expect(within(dialog()).queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+
+  it('a refusal that can’t be read after a lost press: "can’t tell", never "Not approved"; Approve stays and the next press settles it', async () => {
+    stubFetch([LOST(), refused('', ''), REPEAT(), json(200, ORDERED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText('Something went wrong on our side.')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(dialog()).not.toHaveTextContent('Not approved');
+    await pressAgain(u);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
   });
 
   it('no longer a draft, but the order can’t be read: still "can’t tell", never "this wasn’t done"; Approve stays and the next press settles it', async () => {
@@ -879,10 +937,43 @@ describe('Approve — pressed again after an answer was lost', () => {
     expect(dialog()).not.toHaveTextContent(CHANGED);
     await waitFor(() => expect(inDialog('Approve')).not.toHaveAttribute('aria-busy'));
     await pressAgain(u);
-    await expectApproved(AFTER);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
   });
 
-  it('cancelled since: "no longer a draft", as without a lost answer', async () => {
+  it('approved, then cancelled: it says both, and not "Not approved"; nothing about sending it to the supplier', async () => {
+    stubFetch([LOST(), refused(A2_RULE, A2_CANCELLED), json(200, APPROVED_CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved("PO-000001 was approved, and it's now cancelled. Your earlier press may have approved it, or someone else did.");
+    expect(badge('Cancelled')).toBeInTheDocument();
+  });
+
+  it('approved, then cancelled, with another total than the one read: the earlier press isn’t named', async () => {
+    stubFetch([LOST(), refused(A2_RULE, A2_CANCELLED), json(200, { ...APPROVED_CANCELLED, total_amount: '99.0000' }), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(`PO-000001 was approved, and it's now cancelled. ${CHANGED_SINCE}`);
+  });
+
+  it.each([
+    ['no answer was lost', []],
+    ['the person raised it, so they could not have approved it', [LOST()]],
+  ])('approved, then cancelled, but %s: still "no longer a draft"', async (_, lost) => {
+    stubFetch([...lost, lost.length > 0 ? refused(A1_RULE, A1) : refused(A2_RULE, A2_CANCELLED), json(200, APPROVED_CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    if (lost.length > 0) {
+      await loseTheAnswer(u);
+      await pressAgain(u);
+    } else await confirmApprove(u);
+    await expectNotApproved(NO_LONGER_CANCELLED);
+  });
+
+  it('cancelled as a draft since: "no longer a draft", as without a lost answer', async () => {
     stubFetch([LOST(), REPEAT(), json(200, CANCELLED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();

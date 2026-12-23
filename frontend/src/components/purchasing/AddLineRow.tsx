@@ -24,24 +24,30 @@ import styles from './Purchasing.module.css';
  * reading removes the whole table, and the row comes back with the next good one. `catalogue` is the list the item was chosen
  * from, or the last list with entries the row read itself; null = the page's own. `lost`: the last Add's answer was lost, so
  * the line may be on the order already. The warning stays with the text through a failed lines reading and the Retry after it
- * (the section shows it while there is no row), so a second press is never made without it. `unsureOf`: the line that Add sent,
- * kept after the warning goes: while the row still holds it, nobody can say it isn't on the order.
+ * (the section shows it while there is no row), so a second press is never made without it. Every unanswered
+ * line is named, not the last alone. `unsureOf`: every line such an Add sent, kept after the warning goes: while the row holds one
+ * of them, nobody can say it isn't on the order.
  */
 export interface NewLineHeld {
   readonly itemId: string;
   readonly quantity: string;
   readonly unitCost: string;
   readonly catalogue: CatalogueChoicesLoad | null;
-  readonly lost: { readonly gen: number; readonly heading: string; readonly message: string } | null;
-  readonly unsureOf: TypedLine | null;
+  readonly lost: { readonly gen: number; readonly heading: string; readonly lines: readonly (TypedLine & { readonly sku: string })[] } | null;
+  readonly unsureOf: readonly TypedLine[];
 }
 type TypedLine = Pick<NewLineHeld, 'itemId' | 'quantity' | 'unitCost'>;
-export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null, unsureOf: null };
+export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null, unsureOf: [] };
 const sameLine = (a: TypedLine, b: TypedLine) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
+const without = <T extends TypedLine>(lines: readonly T[], sent: TypedLine): readonly T[] => lines.filter((l) => !sameLine(l, sent));
+/** The lost-answer warning's sentences: one for each item, however many of its Adds went unanswered. */
+export const lostSentences = (lost: NonNullable<NewLineHeld['lost']>, linesHidden = false): string[] => [...new Set(lost.lines.map((l) => (linesHidden ? ADD_LINE.interruptedHidden(l.sku) : ADD_LINE.interrupted(l.sku))))];
+/** Nothing is typed or chosen in the row. */
+export const isEmptied = (held: NewLineHeld): boolean => sameLine(held, NOTHING_HELD);
 /** What the Approve dialog says about the row (`NewLineState`). */
 export function newLineState(held: NewLineHeld): NewLineState {
-  const typed = !sameLine(held, NOTHING_HELD);
-  const sentAlready = held.unsureOf !== null && sameLine(held, held.unsureOf);
+  const typed = !isEmptied(held);
+  const sentAlready = held.unsureOf.some((l) => sameLine(held, l));
   const unsure = held.lost !== null || (typed && sentAlready);
   const unadded = typed && !sentAlready;
   return unsure ? (unadded ? 'unsure-and-unadded' : 'unsure') : unadded ? 'unadded' : 'empty';
@@ -169,13 +175,15 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
   // The answer to an Add was lost. The row it was pressed in may be gone, or back again: the warning is held with the text, and
-  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning. It goes when
-  // that text is added, or by the section's rule for a newer good reading of the lines; another line's Add says nothing about it.
+  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning. It goes by
+  // the section's rule for a newer good reading of the lines, never because of another answer: the same line added again may be on
+  // the order twice.
   const showLost = (heading: string, sku: string, sent: TypedLine) => {
     flushSync(() => {
       setFieldErrors({});
       setNotice(null);
-      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, message: ADD_LINE.interrupted(sku) }, unsureOf: { itemId: sent.itemId, quantity: sent.quantity, unitCost: sent.unitCost } }));
+      const line: TypedLine = { itemId: sent.itemId, quantity: sent.quantity, unitCost: sent.unitCost };
+      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, lines: [...without(cur.lost?.lines ?? [], line), { ...line, sku }] }, unsureOf: [...without(cur.unsureOf, line), line] }));
     });
     lostRef.current?.focus();
   };
@@ -242,11 +250,12 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
       case 'added': {
         // FE-D1: commit the emptied row, put focus on its Item (else, when the row is gone because the lines could not be
         // read again, on the section's heading), then speak — once, the sentence the re-read decided. Another line typed since
-        // the press is kept, and the focus stays where the person is working.
+        // the press is kept, and the focus stays where the person is working. The lost Adds' warning stays, also this
+        // line's own: this answer says nothing about an earlier press.
         const here = itemRef.current !== null;
         const typedOver = here && !sameLine(heldNow.current, sent);
         flushSync(() => {
-          setHeld((cur) => (sameLine(cur, sent) ? { ...NOTHING_HELD, catalogue: cur.catalogue } : cur));
+          setHeld((cur) => (sameLine(cur, sent) ? { ...cur, itemId: '', quantity: '', unitCost: '', unsureOf: without(cur.unsureOf, sent) } : cur));
           setFieldErrors({});
           setNotice(null);
         });
@@ -463,7 +472,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         <tr>
           <td colSpan={columns}>
             <Banner key={`lost-${held.lost.gen}`} tone="danger" heading={held.lost.heading} ref={lostRef}>
-              <p>{held.lost.message}</p>
+              {lostSentences(held.lost).map((m) => <p key={m}>{m}</p>)}
             </Banner>
           </td>
         </tr>

@@ -538,7 +538,7 @@ export function orderApprove(w: OrderWiring): ApproveOrderAction {
           await w.setOrder(again.order, await linesFor(w, again.order, deadline.signal), s, undefined, await deletedFor(w, again.order, deadline.signal));
           const st = again.order.status;
           if (again.order.archived_at === null && (st === 'ordered' || st === 'partially_received' || st === 'received')) return { kind: 'already-approved', order: again.order, byStatus: stale };
-          if (again.order.archived_at === null && st === 'cancelled') return { kind: 'no-longer-draft', order: again.order };
+          if (again.order.archived_at === null && st === 'cancelled') return { kind: 'no-longer-draft', order: again.order, byStatus: stale };
           return r;
         }
         case 'not-found':

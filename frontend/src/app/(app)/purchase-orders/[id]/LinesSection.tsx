@@ -19,7 +19,7 @@ import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
 import { loadDeletedLines, loadLines, type DeletedLinesLoad, type LinesLoad } from '@/lib/purchasing/load';
 import type { DeleteLineAction, DeleteLineResult, LineChange, NewLineState, RestoreLineAction, RestoreLineResult, SaveLineAction } from '@/lib/purchasing/results';
-import { newLineState, NOTHING_HELD, type NewLineHeld } from '@/components/purchasing/AddLineRow';
+import { isEmptied, lostSentences, newLineState, NOTHING_HELD, type NewLineHeld } from '@/components/purchasing/AddLineRow';
 import { EditLineRow } from '@/components/purchasing/EditLineRow';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
@@ -54,9 +54,10 @@ export interface LinesSectionProps {
    * PO-5 Add line, or null: the new line row (the page builds `components/purchasing/AddLineRow`, given the table's column
    * count and the typed line this section holds for it) and `emptyNote`, shown under `empty` — so the note renders exactly when Add renders (final RED L-5). Given only on
    * a live draft: the page owns that rule, the section does not re-check it. `onStateChange` (FE-R21): what the typed line is, for
-   * the Approve dialog, also while a failed reading or a lost permission leaves no row.
+   * the Approve dialog, also while a failed reading or a lost permission leaves no row; `linesHidden` when it is the
+   * permission, so the line can be neither added nor looked for.
    */
-  add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string; onStateChange: (state: NewLineState) => void } | null;
+  add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string; onStateChange: (state: NewLineState, linesHidden: boolean) => void } | null;
   /** The heading of the new line row's lost-answer warning (`NewLineHeld.lost`), drawn here while a failed reading leaves no row. */
   addLostRef?: RefObject<HTMLHeadingElement | null>;
   /** PO-5 Delete line (X-4: a direct row action), or null. Given only on a live draft (the page's rule, not re-checked here). */
@@ -441,8 +442,8 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
     setPrunedFor(v);
     if (v.kind === 'ok') {
       // A lost Add's warning goes with a newer good reading (po-5-red.md L-1), but not with the first one after a failure: the
-      // text comes back then, and the warning with it.
-      if (newLine.lost !== null && prunedFor?.kind === 'ok') setNewLine((cur) => ({ ...cur, lost: null }));
+      // text comes back then, and the warning with it. An emptied row has no text to come back.
+      if (newLine.lost !== null && (prunedFor?.kind === 'ok' || isEmptied(newLine))) setNewLine((cur) => ({ ...cur, lost: null }));
       const ids = new Set(v.lines.map((l) => l.id));
       if (![...typedById.keys()].every((k) => ids.has(k))) {
         const next = new Map(typedById);
@@ -470,10 +471,11 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
   useLayoutEffect(() => () => onHidden?.(false), [onHidden]);
   // FE-R21: what the typed new line is, reported after the commit that shows it.
   const newLineIs = newLineState(newLine);
+  const linesHidden = v.kind === 'forbidden';
   const onNewLine = add?.onStateChange ?? null;
   useLayoutEffect(() => {
-    onNewLine?.(newLineIs);
-  }, [newLineIs, onNewLine]);
+    onNewLine?.(newLineIs, linesHidden);
+  }, [newLineIs, linesHidden, onNewLine]);
   // PO-9 (UX R1-B `ORDER_LINES.deletedLines*`, Rev 0 B-4 "h3, draft"): the served deleted lines in served order, each row
   // struck, with its own **Restore** (accessible name *Restore line {n}*). A failed read → its own region error with Retry.
   const deletedGen = deleted?.lines.gen ?? null;
@@ -496,7 +498,7 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
       ) : null}
       {ok === null && add !== null && newLine.lost !== null ? (
         <Banner key={`lost-${newLine.lost.gen}`} tone="danger" heading={newLine.lost.heading} ref={addLostRef}>
-          <p>{newLine.lost.message}</p>
+          {lostSentences(newLine.lost, linesHidden).map((m) => <p key={m}>{m}</p>)}
         </Banner>
       ) : null}
       {v.kind === 'forbidden' ? (

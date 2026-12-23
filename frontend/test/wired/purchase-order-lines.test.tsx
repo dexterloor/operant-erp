@@ -895,20 +895,23 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(lost().parentElement!.querySelector('p')).toHaveFocus();
   });
 
-  it('a lost answer, then a second Add that is answered: the warning goes with the emptied row', async () => {
+  it('a lost answer, then the same line added again, with its lines read failing: there may be two, so the warning stays until the lines can be read', async () => {
     stubFetch([json(500, {}), json(201, NEW_LINE), DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE]))]);
     const u = userEvent.setup();
-    show();
+    show({ canApprove: true });
     await chooseAndType(u, E8, '2.5');
     await u.click(addLine());
     await waitFor(() => expect(lost()).toBeInTheDocument());
     await u.click(addLine());
     await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: FLOUR-8\./));
-    expect(screen.queryByText(LOST)).toBeNull();
+    expect(lost()).toBeInTheDocument();
     await u.click(lineRetry());
     await waitFor(() => expect(newRow()).toBeInTheDocument());
     expect(quantity()).toHaveValue('');
     expect(screen.queryByText(LOST)).toBeNull();
+    // Typed once more, it is a line of its own that nobody has sent.
+    await chooseAndType(u, E8, '2.5');
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
   });
 
   it('a lost answer, then a press with no quantity and one the server refuses: the warning about the first Add stays beside each sentence', async () => {
@@ -1051,6 +1054,7 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
   // Approving with a new line typed and not added drops that line: the Approve dialog says so first, and never blocks.
   const UNADDED = "The new line you started isn't on this order yet. To include it, go back and press Add line first.";
   const UNSURE = "We can't tell whether your new line was added. Go back and check this order's lines before approving.";
+  const EARLIER_UNSURE = "We can't tell whether a line you tried to add earlier was added. Go back and check this order's lines before approving.";
   const openApprove = async (u: U) => {
     await u.click(screen.getByRole('button', { name: 'Approve' }));
     return screen.getByRole('dialog');
@@ -1127,20 +1131,108 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     await waitFor(() => expect(lost()).toBeInTheDocument());
     await u.clear(quantity());
     await u.type(quantity(), '7');
-    expect(notes(await openApprove(u))).toEqual([UNSURE, UNADDED]);
+    expect(notes(await openApprove(u))).toEqual([EARLIER_UNSURE, UNADDED]);
     await close(u);
     await u.clear(quantity());
     await u.type(quantity(), '2.5');
     expect(notes(await openApprove(u))).toEqual([UNSURE]);
   });
 
-  it('the row has gone because the lines may no longer be read, and Approve is still offered: the dialog still says the typed line is not on the order', async () => {
+  it('the row has gone because the lines may no longer be read, and Approve is still offered: the dialog says the typed line is not on the order, and never to go back and add it', async () => {
     stubFetch([SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
     const u = userEvent.setup();
     show({ canApprove: true, canEditLine: true });
     await chooseAndType(u, E8, '2.5');
     await saveLine1(u);
     await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
-    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+    expect(notes(await openApprove(u))).toEqual(["The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now."]);
+  });
+
+  it('the same after a lost answer: the dialog can’t tell either, and never sends the person to lines they can’t see', async () => {
+    stubFetch([json(500, {}), SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    // The page's own warning doesn't either.
+    expect(screen.getByText("We can't tell whether FLOUR-8 was added.")).toBeInTheDocument();
+    expect(screen.queryByText(/Check this order's lines/)).toBeNull();
+    expect(notes(await openApprove(u))).toEqual(["We can't tell whether your new line was added, and you can no longer see this order's lines to check."]);
+  });
+
+  it('the same with another line typed after the lost one: both notes, and neither sends the person to the lines', async () => {
+    stubFetch([json(500, {}), SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.clear(quantity());
+    await u.type(quantity(), '7');
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    expect(notes(await openApprove(u))).toEqual([
+      "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
+      "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
+    ]);
+  });
+
+  const BOLTED = line(3, { inventory_item: E7.inventory_item });
+  const LOST_BOLT = "We can't tell whether BOLT-7 was added. Check this order's lines before you try again.";
+
+  it('a lost answer, then another item is added and the lines can’t be read after it: the warning about the first stays, and the dialog can’t tell', async () => {
+    stubFetch([json(500, {}), json(201, BOLTED), DOWN()]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\. We couldn't load the lines again/));
+    // The row is emptied of the line that was added, and of nothing else.
+    expect(item()).toHaveValue('');
+    expect(lost()).toBeInTheDocument();
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  it('two lost answers: the warning names both items, and either one typed again is one the dialog can’t tell about, also after the lines are read again', async () => {
+    stubFetch([json(500, {}), json(500, {}), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(screen.getByText(LOST_BOLT)).toBeInTheDocument());
+    expect(lost()).toBeInTheDocument();
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(screen.queryByText(LOST_BOLT)).toBeNull();
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await u.selectOptions(item(), E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  it('two lost answers, then the second item is added after all and the order can’t be read: both are still named, as the second may be there twice', async () => {
+    stubFetch([json(500, {}), json(500, {}), json(201, BOLTED), DOWN()]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(screen.getByText(LOST_BOLT)).toBeInTheDocument());
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\./));
+    expect(screen.getByText(LOST_BOLT)).toBeInTheDocument();
+    expect(lost()).toBeInTheDocument();
   });
 });

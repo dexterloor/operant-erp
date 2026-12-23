@@ -236,7 +236,7 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
  * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),
- * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it) or `changed-since-loaded` (the re-read
+ * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it; the same `byStatus`) or `changed-since-loaded` (the re-read
  * failed). A1's rule (DSoD-1) gets the same re-read and names (po-8-red.md L-1), but a draft reading or a failed re-read
  * leaves A1 as sent. `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a draft, A3 no live line,
  * A4 / A5, A6 archived, changed since it was read), final.
@@ -244,7 +244,7 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
 export type ApproveOrderResult =
   | { kind: 'approved'; order: PurchaseOrder }
   | { kind: 'already-approved'; order: PurchaseOrder; byStatus: boolean }
-  | { kind: 'no-longer-draft'; order: PurchaseOrder }
+  | { kind: 'no-longer-draft'; order: PurchaseOrder; byStatus: boolean }
   | { kind: 'changed-since-loaded' }
   | Contention
   | Refused
@@ -254,31 +254,17 @@ export type ApproveOrderResult =
   | Unreachable
   | ServerError;
 
-/** What the person read when the Approve dialog opened: the version sent, and the total and warehouse shown (raw served strings). */
-export interface ApprovalRead {
-  readonly version: number | undefined;
-  readonly total: string;
-  readonly warehouseId: string;
-}
-
-/**
- * FE-R21: whether an approved order can be the work of an earlier press whose answer was lost. That press named a version, so it
- * could only have approved the order as it was read, and an approved order's total and warehouse no longer change: a different one
- * means the order was changed and approved by someone else. The versions themselves are not compared: one request may move an
- * order's version by more than one. With no version sent, the server approves the order as it is, so any approved order can be.
- */
-export const canBeOwnApproval = (sent: ApprovalRead, order: PurchaseOrder): boolean =>
-  sent.version === undefined || (order.total_amount === sent.total && order.warehouse.id === sent.warehouseId);
-
 /** Approve what was read at this version (`expectedVersion`); `undefined` sends none. */
 export type ApproveOrderAction = (version: number | undefined) => Promise<ApproveOrderResult>;
 
 /**
  * What `components/purchasing/PlaceOrderDialog` branches on (kinds only, never a code): the page maps the stale kinds onto
  * `refused` with UX D-2's sentence. `refused` and `not-found` leave Go back only; `contention`, `forbidden` and an interrupted
- * request keep Approve.
+ * request keep Approve. `approved` with `byThisPress` false (FE-R21): a repeat after a lost answer found the order approved, or approved and since cancelled; the
+ * earlier press or someone else did it, and nothing served says which. `earlierUnknown`: an earlier press got no answer, and this
+ * refusal doesn't say what became of it.
  */
-export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder; byThisPress: boolean } | ((Contention | Forbidden | NotFound) & { earlierUnknown?: boolean }) | Refused | SessionEnded | Unreachable | ServerError;
 
 /**
  * GR-2 (final RED M-7 with L-9): the one zero rule. A Receiving-now box whose text, with leading and trailing spaces
