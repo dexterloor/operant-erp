@@ -305,6 +305,8 @@ describe('/purchase-orders/[id] — an approval names the version of the order a
     show();
     await pressApprove(u);
     await waitFor(() => expect(within(dialog()).getByText('Not approved')).toHaveFocus());
+    // The focused heading is described by the server's sentence, so moving focus there says why.
+    expect(within(dialog()).getByText('Not approved')).toHaveAccessibleDescription(CHANGED);
     expect(dialog()).toHaveTextContent(CHANGED);
     expect(within(dialog()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Go back']);
     expect(calls).toHaveLength(1);

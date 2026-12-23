@@ -2,6 +2,7 @@
 
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { DescribeBannerBody } from './Banner';
 import styles from './Dialog.module.css';
 
 export interface DialogRefusal {
@@ -30,6 +31,7 @@ export interface DialogProps {
   fallbackFocusRef: RefObject<HTMLElement | null>;
   /**
    * 4b-4: a refusal renders INSIDE the dialog, its heading takes focus, the focus trap holds, and the dialog stays open.
+   * The heading is described by the banner's body, so moving focus there says the reason too (`DescribeBannerBody`).
    * The dialog closes only when the caller sets `open` to false (on success or Cancel/Esc; never while `busy`).
    */
   refusal?: DialogRefusal | null;
@@ -106,7 +108,11 @@ export function Dialog({ open, onOpenChange, title, description, children, initi
           <RadixDialog.Description asChild>
             <div className={styles.body}>{description}</div>
           </RadixDialog.Description>
-          {refusal ? <div className={styles.refusal}>{refusal.content}</div> : null}
+          {refusal ? (
+            <DescribeBannerBody.Provider value={true}>
+              <div className={styles.refusal}>{refusal.content}</div>
+            </DescribeBannerBody.Provider>
+          ) : null}
           <div className={styles.actions}>{children}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>

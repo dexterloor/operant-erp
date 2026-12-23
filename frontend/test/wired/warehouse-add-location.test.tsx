@@ -679,7 +679,7 @@ describe('Add location — the banner on a later refusal (AddLocationForm)', () 
 // I-2 follow-up (items-i3-ux.md Revision 1 FINAL F-5 #1): a 422 with an out-of-form sentence AND a field sentence ends
 // its banner with this line; no other banner carries it.
 const MIXED_LINE = 'Check the marked fields below too.';
-const bannerBody = (heading: HTMLElement) => [...heading.parentElement!.children].filter((e) => e !== heading).map((e) => e.textContent);
+const bannerBody = (heading: HTMLElement) => [...heading.parentElement!.querySelectorAll('p')].filter((e) => e !== heading).map((e) => e.textContent);
 
 describe('Add location (AddLocationForm) — the mixed-422 line (I-2 follow-up)', () => {
   it('a 422 with an out-of-form sentence and a field sentence: the banner ends with "Check the marked fields below too."', async () => {
