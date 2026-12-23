@@ -697,7 +697,12 @@ describe('Move — ST3-R7: one form for the units and for From and To; the hidde
 });
 
 describe('Move — review M-1, L-1: a recorded move the figures don’t show yet', () => {
-  it('stays said through "an earlier attempt was recorded" and Start a new move, until the page is read again', async () => {
+  // Which read the page shows when the window opens, and when the answer comes (null: that read failed).
+  it.each([
+    ['the read had failed before the window opened', null, null],
+    ['the page still shows the read from before the move', R1, R1],
+    ['the read fails while the window is open', R1, null],
+  ])('stays said through "an earlier attempt was recorded" and Start a new move, until the page is read again: %s', async (_name, atOpen, atAnswer) => {
     server(['lost', outLeg('-2.000000', { storage_location: { id: L2, code: 'B-02' } }), problem(409, 'idempotency-key-conflict')]);
     const r = show();
     const u = userEvent.setup();
@@ -707,7 +712,7 @@ describe('Move — review M-1, L-1: a recorded move the figures don’t show yet
     await gone();
     await chooseAndMove(u, '02.0', 'Q-01 — Quarantine', 'Move from B-02, WH-1 — Main');
     await gone();
-    r.again(host({ rowsReadId: null }), view(itemView()));
+    r.again(host({ rowsReadId: atOpen }), view(itemView()));
     const NOT_SHOWN = "Your move of 2 BOXboxes from B-02 to Q-01 is recorded, but the figures here don't show it yet.";
     await u.click(screen.getByRole('button', { name: STOCK_MOVE.checkMoveName('WIDGET-1', 'A-01') }));
     await u.click(await within(dialog()).findByRole('button', { name: STOCK_MOVE.changeMove }));
@@ -722,6 +727,7 @@ describe('Move — review M-1, L-1: a recorded move the figures don’t show yet
     };
     await toForm();
     expect(dialog().textContent).toContain(NOT_SHOWN);
+    r.again(host({ rowsReadId: atAnswer }), view(itemView()));
     await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
     await within(dialog()).findByText(STOCK_MOVE.earlierRecorded('WIDGET-1', 'A-01'));
     expect(dialog().textContent).toContain(NOT_SHOWN);
