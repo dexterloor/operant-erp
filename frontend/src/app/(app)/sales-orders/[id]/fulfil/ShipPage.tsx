@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { FulfilForm, shipFieldId, type ShipEntry, type ShipRowErrors } from '@/components/sales/FulfilForm';
 import { Banner } from '@/components/ui/Banner';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
@@ -29,6 +30,7 @@ import { binOption, LineCells, nothingHere, OnHandNote, PickListHeader, ReadOnly
 // re-read removes the form, or to the h1 when the status couldn't be loaded (M-3).
 
 const EMPTY: ShipEntry = { quantity: '', location: '' };
+const OUTCOME_ID = 'ship-outcome';
 
 /** A line the form shows inputs for: something still to ship, and at least one candidate location (R1-1). */
 const hasRow = (l: PickListLine) => !isZeroQuantity(l.quantity_outstanding) && l.candidate_bins.length > 0;
@@ -64,6 +66,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
   const h1Ref = useRef<HTMLHeadingElement>(null);
   const lineRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const backRef = useRef<HTMLButtonElement>(null);
 
   // Focus moves in the commit that renders its target; a success sentence is written after the move (s1b R1-2, M-3).
@@ -138,6 +141,8 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
       show(NOT_SHIPPED, FULFIL.tooManyLines(included.length, MAXIMUM_FULFILMENT_LINES));
       return;
     }
+    const active = document.activeElement;
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     setConfirming(included.map((l) => ({ sales_order_line_id: l.sales_order_line.id, quantity: entryOf(l.sales_order_line.id).quantity.trim(), storage_location_id: entryOf(l.sales_order_line.id).location })));
   };
 
@@ -172,11 +177,26 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
         const head = FULFIL.after(r.fulfilmentNumber, sent.length, warehouse);
         const fresh = usable(r.reread);
         if (fresh !== null && SAID_AFTER.includes(fresh.status)) {
-          setList(fresh);
           const say = `${head} ${FULFIL.afterStatus(spoken(fresh.status))}`;
-          // R1-2: focus stays where it is while the form survives; a re-read that removes it moves focus to key 20's line.
-          if (formRenders(fresh)) announce(say);
-          else focusTo({ to: 'status-line' }, say);
+          if (formRenders(fresh)) {
+            // R1-2: focus stays where it was while the form survives. The window's close is committed first and focus put
+            // back here without scrolling; otherwise the window does it later, and scrolls the message away again.
+            flushSync(() => {
+              setConfirming(null);
+              setEntries(new Map());
+              setErrors(new Map());
+              setNotice(null);
+              setList(fresh);
+            });
+            const back = openerRef.current?.isConnected ? openerRef.current : submitRef.current;
+            back?.focus({ preventScroll: true });
+            flushSync(() => announce(say));
+            document.getElementById(OUTCOME_ID)?.scrollIntoView({ block: 'nearest' });
+          } else {
+            // A re-read that removes the form moves focus to key 20's line.
+            setList(fresh);
+            focusTo({ to: 'status-line' }, say);
+          }
           return;
         }
         // M-1 (key 25): the status couldn't be loaded — never the old status; the form hidden until a reload.
@@ -346,12 +366,12 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
     <section className={listStyles.page}>
       {back}
       <header className={listStyles.header}>
-        <h1 ref={h1Ref} tabIndex={-1}>
+        <h1 id="pick-list-heading" ref={h1Ref} tabIndex={-1}>
           {FULFIL.heading(list.order_number)}
         </h1>
       </header>
       <PickListHeader list={list} statusText={statusUnknown ? FULFIL.statusUnknown : undefined} />
-      <LiveRegion message={announced} />
+      <LiveRegion id={OUTCOME_ID} message={announced} />
       {notice ? (
         <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
           <p>{notice.body}</p>
@@ -360,6 +380,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
       {statusUnknown ? null : <StatusLine list={list} lineRef={lineRef} />}
       {showForm ? (
         <FulfilForm
+          headingId="pick-list-heading"
           lines={list.lines}
           shippable={hasRow}
           cells={(l) => <LineCells line={l} unit={l.unit_of_measure_code} />}
@@ -378,7 +399,7 @@ export function ShipPage({ initial, back }: { initial: PickList; back: ReactNode
           backRef={backRef}
         />
       ) : (
-        <ReadOnlyLines list={list} />
+        <ReadOnlyLines list={list} headingId="pick-list-heading" />
       )}
       {/* Key 16 guards itself: shown whenever a line lists a location, the stale table after a failed re-read included. */}
       <OnHandNote list={list} />

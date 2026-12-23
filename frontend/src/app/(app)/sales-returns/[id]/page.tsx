@@ -8,20 +8,19 @@ import { viewerMay } from '@/lib/bff/surface';
 import { INVOICE_GATES } from '@/lib/sales/invoices';
 import { SHIPMENT_GATES } from '@/lib/sales/results';
 import { CREDIT_NOTE_GATES } from '@/lib/sales/creditNotes';
-import { loadReturnCreditNotes, loadReturnUnits, loadSalesReturn, RETURN_GATES, type ReturnCreditNotesLoad } from '@/lib/sales/returns';
+import { loadReturnCreditNotes, loadSalesReturn, RETURN_GATES } from '@/lib/sales/returns';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { ReturnsDenied } from '../ReturnStates';
 import { ReturnPage } from './ReturnPage';
 
 // `/sales-returns/[id]`: one return, read-only (Credit family F-3a, f3-fe-lead-design.md D-5 as revised; UX keys 89, 91, 93).
-// The gate, before `isRecordId` and before any read: RETURN_GATES (GetSalesReturn). GetItem is NOT a gate: a viewer without it
-// opens the page and sees no quantity (finance), with UX's note. Then GetSalesReturn over the server transport, once per
-// request (shared with the title): 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5; any other
-// failure throws to the error page. Then — only for a GetItem holder — each DISTINCT item's unit: 401 → the session-ended
-// notice; any other failure stays inside the lines part. Only the return, the units reading and booleans reach the client
-// (`canOpenShipment`, `canOpenInvoice`, `canReadUnits`); no role name. Money-free (R17-3).
+// The gate, before `isRecordId` and before any read: RETURN_GATES (GetSalesReturn). GetItem is NOT a gate: it
+// decides only whether an item is a link, and each line's unit is served on the line (R27-1). Then GetSalesReturn over the
+// server transport, once per request (shared with the title): 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5; any other
+// failure throws to the error page. Only the return and booleans reach the client (`canOpenItem`, `canOpenShipment`,
+// `canOpenInvoice`); no role name. Money-free (R17-3).
 // Credit family F-3c (R-7, §5.2): for a viewer who may use ListCreditNotes, the Credit notes section's first page — ListCreditNotes
-// with this return's id as its one fixed filter, read in parallel with the units and cut to `{id, number, reason, issuedAt}` in
+// with this return's id as its one fixed filter, read after the return and cut to `{id, number, reason, issuedAt}` in
 // `loadReturnCreditNotes` — and `canOpenCreditNote` (CREDIT_NOTE_GATES). 401 → the session-ended notice; any other failure
 // crosses as the section's own state. Not read, and not shown, for anyone else.
 // Credit family F-3d (FP-12): `canIssueCredit` = IssueCreditNote AND ListInvoices (the invoice.view proxy: Issue's body needs the
@@ -58,19 +57,12 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'forbidden') return <ReturnsDenied operation="GetSalesReturn" />;
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The return could not be read.');
-  const canReadUnits = viewerMay('GetItem', codes);
-  const canListCreditNotes = viewerMay('ListCreditNotes', codes);
-  const [units, creditNotes] = await Promise.all([
-    loadReturnUnits(serverRead(session), first.salesReturn, canReadUnits),
-    canListCreditNotes ? loadReturnCreditNotes(serverRead(session), first.salesReturn.id, { q: '', cursor: null }) : Promise.resolve<ReturnCreditNotesLoad | null>(null),
-  ]);
-  if (units.kind === 'session-ended') redirect(back);
+  const creditNotes = viewerMay('ListCreditNotes', codes) ? await loadReturnCreditNotes(serverRead(session), first.salesReturn.id, { q: '', cursor: null }) : null;
   if (creditNotes?.kind === 'session-ended') redirect(back);
   return (
     <ReturnPage
       salesReturn={first.salesReturn}
-      units={units}
-      canReadUnits={canReadUnits}
+      canOpenItem={viewerMay('GetItem', codes)}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
       creditNotes={creditNotes}

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => '/stock' }));
 import { BffProvider } from '@/app/(app)/BffProvider';
@@ -569,5 +569,62 @@ describe('ST-3b — copy', () => {
   it('noneYet names a count; onRecordNoneHint tells a person when to receive instead', () => {
     expect(STOCK_LEVELS.noneYet).toBe("No stock has been recorded yet. In this app, stock is recorded in a location when a delivery is received against a purchase order, or when it's counted there.");
     expect(STOCK_COUNT.onRecordNoneHint).toBe("Nothing of this item has been recorded here before. If it's from a delivery that hasn't been received yet, receive the purchase order instead.");
+  });
+});
+
+// After a choice, focus goes back to the button above the table, and the counted row may be anywhere in it or not there yet.
+describe('ST-3b — a recorded count that came from a choice brings its outcome into view (stock-outcome-offscreen-design.md)', () => {
+  const route = (p: string) =>
+    p === '/warehouses'
+      ? json(200, { items: [warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', 'North')], next_cursor: null, tenant_has_rows: true })
+      : p === `/warehouses/${W2}/locations`
+        ? json(200, { items: [location(L2, 'B-02'), location(L3, 'Q-09', 'quarantine')], next_cursor: null })
+        : p === `/warehouses/${W1}/locations`
+          ? json(200, { items: [location(L1, 'A-01')], next_cursor: null })
+          : json(404, {});
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockReset();
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled(this);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const onlyTheLine = async () => {
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const line = document.querySelector('[data-count-outcome]');
+    expect(line).not.toBeNull();
+    expect(scrolled.mock.calls).toEqual([[line]]);
+  };
+
+  it.each([
+    ['that already has a row', 'WIDGET-1', '6'],
+    ['with no row yet', 'NUT-5', '3'],
+  ])('Count another item, an item %s', async (_name, sku, quantity) => {
+    server(() => items([item(I1, 'WIDGET-1', 'Widget', 'BOX'), item(I2, 'NUT-5', 'Nut')]));
+    const u = userEvent.setup();
+    render(page(locationView()));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countAnother }));
+    await u.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: STOCK_COUNT_ITEM_CHOICES.chooseItem(sku) }));
+    await record(u, quantity);
+    await onlyTheLine();
+    expect(screen.getByRole('button', { name: STOCK_COUNT.countAnother })).toHaveFocus();
+  });
+
+  it('Count in another location, a location that already has a row', async () => {
+    server(route);
+    const u = userEvent.setup();
+    render(page(itemView()));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    const w = within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse });
+    await within(w).findByRole('option', { name: 'WH-1 — Main' });
+    await u.selectOptions(w, W1);
+    const l = within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location });
+    await within(l).findByRole('option', { name: 'A-01 — Bin' });
+    await u.selectOptions(l, L1);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next }));
+    await record(u, '6');
+    await onlyTheLine();
+    expect(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere })).toHaveFocus();
   });
 });

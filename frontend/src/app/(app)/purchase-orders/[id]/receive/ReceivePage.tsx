@@ -97,6 +97,7 @@ export function ReceivePage({ order: initial, lines, locations }: { order: Purch
         <>
           <p>{RECEIVE.intro(order.supplier.name, order.warehouse.name)}</p>
           <ReceiveForm
+            headingId="receive-heading"
             order={order}
             lines={lines}
             locations={locations}

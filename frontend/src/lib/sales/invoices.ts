@@ -1,11 +1,11 @@
 import type { Invoice, InvoiceLine, SalesActorReference } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
-import { loadItemUnits, type ItemUnits } from './load';
 
 // Invoices F-2a (f2-fe-lead-design.md D-3, D-4, D-5, D-13; §5.1): the invoices register's and the invoice page's gate sets,
 // reads and the one status decision, pure, over the transport they are given (b4-architecture.md Revision 14 R14-1:
 // lib/sales imports nothing under lib/bff/server). Money-free (R16-3): amounts pass through as served strings and are
-// rendered only by the invoice pages; this file never reaches the money helper. Nothing is computed from an amount.
+// rendered only by the invoice pages; this file never reaches the money helper. Nothing is computed from an amount: two are read as
+// text, for a zero test (`isZeroAmount`) and to see whether the credited total moved (`creditMoved`).
 
 /** The register's gate (`invoice.view`), checked in its page file before any read; the nav item's operation already. */
 export const INVOICES_LIST_GATE = 'ListInvoices';
@@ -13,7 +13,7 @@ export const INVOICES_LIST_GATE = 'ListInvoices';
 /**
  * The invoice page's gate set (D-4), checked in this order before `isRecordId` and before any read: the invoice read, then its
  * lines read (both `invoice.view`; listing both lets ST-4b name the right operation if a composed role ever splits them).
- * `GetItem` is NOT in it (D-5): a viewer without it still opens the page, without quantities. Every link to an invoice page
+ * `GetItem` is NOT in it (D-5): a viewer without it still opens the page, and sees the item as text. Every link to an invoice page
  * is computed on the server as `INVOICE_GATES.every(viewerMay)`.
  */
 export const INVOICE_GATES = ['GetInvoice', 'ListInvoiceLines'] as const;
@@ -54,6 +54,13 @@ export const showsAmountDue = (invoice: { status: string; credited_in_full: bool
 
 /** A served decimal that is zero (`0`, `0.0000`): the credited amount's zero test. A string test only. */
 export const isZeroAmount = (served: string): boolean => /^-?0+(\.0+)?$/.test(served.trim());
+
+/**
+ * FE-R32: whether a credit was issued between two readings of one invoice, from its `amount_credited` in each. The served strings
+ * are compared, never subtracted: every reading serves them at the same scale, and a credit is never worth nothing. Never used on
+ * `amount_due`, which is served as zero once the invoice is paid.
+ */
+export const creditMoved = (shown: string, now: string): boolean => shown !== now;
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -143,22 +150,6 @@ export async function loadInvoiceLines(read: Read, invoiceId: string, signal?: A
   const bounded = (c: unknown) => c === undefined || c === null;
   if (!Array.isArray(items) || !items.every(isInvoiceLine) || !bounded(body?.next_cursor) || !bounded(body?.previous_cursor)) return { kind: 'server-error' };
   return { kind: 'ok', lines: items };
-}
-
-/**
- * The invoice page's lines section (D-4, D-5): the lines, then — only when `withUnits` (a `GetItem` holder) — each DISTINCT
- * item's unit (`loadItemUnits`, R14-1's bounded join). `units` is null when the viewer may not read items: the section then
- * shows no quantity at all. `session-ended` from either read is returned as itself; any other failure of either read is the
- * section's own failure (shown with Retry; it never hides the facts). Used by the server page and by the section's Retry.
- */
-export type InvoiceLinesWithUnits = { readonly kind: 'ok'; readonly lines: InvoiceLine[]; readonly units: ItemUnits | null } | { readonly kind: ReadFailure };
-export async function loadInvoiceLinesWithUnits(read: Read, invoiceId: string, withUnits: boolean, signal?: AbortSignal): Promise<InvoiceLinesWithUnits> {
-  const lines = await loadInvoiceLines(read, invoiceId, signal);
-  if (lines.kind !== 'ok') return lines;
-  if (!withUnits) return { kind: 'ok', lines: lines.lines, units: null };
-  const units = await loadItemUnits(read, lines.lines.map((l) => l.inventory_item.id), signal);
-  if (units.kind !== 'ok') return units;
-  return { kind: 'ok', lines: lines.lines, units: units.units };
 }
 
 // ---- Invoices F-2b: the shipment page's Invoices section and Issue invoice (f2-fe-lead-design.md D-6, D-7 as revised in
@@ -272,12 +263,15 @@ export const readsPayPastReturns = (invoice: { status: string }, canPay: boolean
  * What Record payment and Reverse payment answer (D-8 as replaced by R-3). `done`: a 200 — the action has re-read
  * `GetInvoice` and committed it, or committed the 200 body and told the page its re-read failed. `status`: the status guard;
  * the action re-read and committed the reading, and `reading` is its served status (`null` when the re-read failed, so the
- * page says `changedSinceLoaded`). `rule`: one of the rules said in UX's words (the served text never leaves the action).
+ * page says `changedSinceLoaded`, or `interrupted` after a lost answer). `amountCredited` (FE-R32) is the credited total that goes
+ * with the payment: the 200's own, never the re-read's, which may include a credit issued after a later reversal; or, after the
+ * status guard, the re-read's. Reverse payment fills it and its page ignores it. `rule`: one of the rules said in UX's words (the served text never leaves the action).
  * `reason-required`: a served 422 on `/reason` (Reverse only). `contention`: its served sentence, the only one passed on.
  */
 export type InvoiceTransitionResult =
-  | { readonly kind: 'done' }
-  | { readonly kind: 'status'; readonly reading: string | null }
+  | { readonly kind: 'done'; readonly amountCredited: string }
+  | { readonly kind: 'status'; readonly reading: string; readonly amountCredited: string }
+  | { readonly kind: 'status'; readonly reading: null; readonly amountCredited: null }
   | { readonly kind: 'rule'; readonly rule: 'has-an-amount-due' | 'uncredited-return' | 'not-the-recorder' }
   | { readonly kind: 'reason-required' }
   | { readonly kind: 'contention'; readonly message: string }
@@ -314,7 +308,7 @@ export type InvoiceTransitionDialogResult =
   | { readonly kind: 'session-ended' };
 // ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; R-5's Void
 // row; FA-2 one flag per operation; b4-architecture.md Revision 16 R16-5). Money-free like the rest of this file: the action
-// commits the served invoice through the page's callback, and nothing here reads an amount.
+// commits the served invoice through the page's callback, and nothing in this section reads an amount.
 
 /**
  * Where Void invoice shows (D-8, UX R1-1's action table): served status `issued` or `overdue` and not credited in full. Two

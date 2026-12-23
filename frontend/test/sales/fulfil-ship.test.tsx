@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { takeArrivalTarget } from '@/app/(app)/arrivalTarget';
 import { FulfilPage } from '@/app/(app)/sales-orders/[id]/fulfil/FulfilPage';
@@ -9,6 +12,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { MAXIMUM_FULFILMENT_LINES } from '@/lib/sales/results';
+import { unlabelledCells } from '../stackedLabels';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from '../wired/harness';
 
 // Sales S-1b, Ship from the pick list, driven through the real browser transport (`fetch` stubbed; s1b-ux-copy.md
@@ -160,6 +164,30 @@ describe('S-1b — when the form exists (R1-1; SEC F-2 (a); plan tests 10, 11)',
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.getByText(FULFIL.nothingToPick)).toBeInTheDocument();
     expect(screen.getByText(FULFIL.nothingLeftToShip)).toBeInTheDocument();
+  });
+});
+
+describe('the Ship form on a phone or tablet: every cell says its column when the rows stack (Revision 24, T-4)', () => {
+  const labels = (row: number) => [...document.querySelectorAll(`tbody tr:nth-child(${row}) > td`)].map((c) => c.getAttribute('data-label'));
+  const PLAIN = ['Line', 'Item', 'Ordered', 'Shipped so far', 'Still to ship'];
+
+  it('a line to ship: five labelled cells, then the two fields under their own labels', () => {
+    show();
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
+    expect(labels(1)).toEqual([...PLAIN, null, null]);
+    for (const field of [qty(1), loc(1)]) expect((field as HTMLInputElement).labels![0]).not.toHaveClass('visually-hidden');
+  });
+
+  it('a line that can’t ship, beside one that can: its empty cell has no label, its Pick from sentence does', () => {
+    show({ list: list({ lines: [L1, line(2, ITEM_B, { candidate_bins: [] }), line(3, ITEM_B, { quantity_fulfilled: '5.000000', quantity_outstanding: '0.000000' })] }) });
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
+    for (const row of [2, 3]) expect(labels(row)).toEqual([...PLAIN, null, 'Pick from']);
+  });
+
+  it('T-5: axe finds nothing on the form', async () => {
+    const { container } = show();
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(result.violations.map((v) => v.id)).toEqual([]);
   });
 });
 
@@ -464,5 +492,112 @@ describe('S-1b — a key conflict (key 27, final RED M-2, L-1)', () => {
     expect(document.querySelector('form')).toBeNull();
     expect(document.body.textContent).not.toContain('Confirmed');
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+});
+
+// On a phone the message is above a long form and Ship is at its end. The page is scrolled to the message, and focus stays
+// where it was. jsdom scrolls nothing, so these tests read the calls and their order; the browser check reads the page.
+describe('after a shipment that leaves the form, the message is brought into view (ship-recorded-offscreen-red.md, item 4)', () => {
+  type Call = { did: 'focus' | 'scroll'; el: Element; args: unknown[]; said: string };
+  let log: Call[] = [];
+  beforeEach(() => {
+    log = [];
+    const realFocus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...args: [FocusOptions?]) {
+      log.push({ did: 'focus', el: this, args, said: status().textContent! });
+      realFocus.apply(this, args);
+    });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, ...args: unknown[]) {
+      log.push({ did: 'scroll', el: this, args, said: status().textContent! });
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const scrolls = () => log.filter((c) => c.did === 'scroll');
+  /** Focus moved after the last scroll would scroll the message away again. */
+  const focusAfterScroll = () => log.slice(log.map((c) => c.did).lastIndexOf('scroll') + 1).filter((c) => c.did === 'focus').map((c) => c.el);
+  /** The closed window gives focus back on a timer of its own, so what follows it is read one timer later. */
+  const afterClose = () => new Promise((done) => setTimeout(done, 0));
+  const SAID = `${FULFIL.after('FUL-000007', 1, 'Main')} ${FULFIL.afterStatus('partly shipped')}`;
+  const settled = async (text: string) => {
+    await waitFor(() => expect(status().textContent).toBe(text));
+    await afterClose();
+  };
+  const partly = () => [json(201, FULFILMENT), json(200, shipped('partially_fulfilled'))];
+  /** Opens the window with Enter in a line's quantity box, then confirms. */
+  const shipWithEnter = async (u: ReturnType<typeof userEvent.setup>, n: number) => {
+    await u.click(qty(n));
+    await u.keyboard('{Enter}');
+    await u.click(within(dialog()).getByRole('button', { name: 'Ship' }));
+  };
+
+  it('a: one scroll, to the message once it is written; focus is put back on Ship first, without scrolling, and nothing takes it after', async () => {
+    await shipOne(partly());
+    await settled(SAID);
+    expect(scrolls()).toHaveLength(1);
+    const [scroll] = scrolls();
+    expect(scroll!.el).toBe(status());
+    expect(scroll!.args).toEqual([{ block: 'nearest' }]);
+    expect(scroll!.said).toBe(SAID);
+    expect(focusAfterScroll()).toEqual([]);
+    expect(shipButton()).toHaveFocus();
+    const before = log.slice(0, log.indexOf(scroll!)).filter((c) => c.did === 'focus').at(-1)!;
+    expect(before.el).toBe(shipButton());
+    expect(before.args).toEqual([{ preventScroll: true }]);
+  });
+
+  it('b: Enter in line 2’s quantity box while shipping line 1 → focus goes back to that box', async () => {
+    stubFetch(partly());
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '2');
+    await shipWithEnter(u, 2);
+    await settled(SAID);
+    expect(qty(2)).toHaveFocus();
+    expect(scrolls()).toHaveLength(1);
+    expect(focusAfterScroll()).toEqual([]);
+  });
+
+  it('c: Enter in line 1’s box, and the re-read finishes line 1 → its box is gone, so focus goes to Ship', async () => {
+    stubFetch([json(201, FULFILMENT), json(200, shipped('partially_fulfilled', [line(1, ITEM_A, { quantity_fulfilled: '5.000000', quantity_outstanding: '0.000000' }), L2]))]);
+    const u = userEvent.setup();
+    show();
+    await enter(u, 1, '5');
+    await shipWithEnter(u, 1);
+    await settled(SAID);
+    expect(screen.queryByRole('textbox', { name: 'Shipping now, line 1' })).toBeNull();
+    expect(shipButton()).toHaveFocus();
+    expect(scrolls()).toHaveLength(1);
+    expect(focusAfterScroll()).toEqual([]);
+  });
+
+  it('d: fully shipped, a failed re-read and a refusal move focus instead, and scroll nothing', async () => {
+    const done = [1, 2].map((n) => line(n, n === 1 ? ITEM_A : ITEM_B, { quantity_fulfilled: '5.000000', quantity_outstanding: '0.000000' }));
+    const full = await shipOne([json(201, FULFILMENT), json(200, shipped('fulfilled', done))]);
+    await settled(`${FULFIL.after('FUL-000007', 1, 'Main')} ${FULFIL.afterStatus('fully shipped')}`);
+    full.unmount();
+    const failed = await shipOne([json(201, FULFILMENT), json(500, {})]);
+    await settled(`${FULFIL.after('FUL-000007', 1, 'Main')} ${FULFIL.afterStatusUnknown}`);
+    failed.unmount();
+    await shipOne([problem(403, 'permission-denied')]);
+    await screen.findByText(NOT_SHIPPED);
+    await afterClose();
+    expect(scrolls()).toEqual([]);
+  });
+
+  it('e: two shipments with the same sentence scroll twice', async () => {
+    const { u } = await shipOne([...partly(), ...partly()]);
+    await settled(SAID);
+    await enter(u, 1, '2');
+    await shipNow(u);
+    await waitFor(() => expect(scrolls()).toHaveLength(2));
+    await settled(SAID);
+    expect(scrolls().map((c) => c.said)).toEqual([SAID, SAID]);
+  });
+
+  it('f: scrolled to, the message stops below the top bar', () => {
+    const css = readFileSync(path.resolve(__dirname, '../../src/components/ui/LiveRegion.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const region = /\.region\s*\{([^}]*)\}/.exec(css)![1]!;
+    expect(region).toContain('scroll-margin-block-start: calc(var(--size-topbar) + var(--space-4));');
   });
 });

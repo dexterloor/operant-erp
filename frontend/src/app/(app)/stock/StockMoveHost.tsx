@@ -179,6 +179,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState<Open | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const moveLineRef = useRef<HTMLParagraphElement>(null);
   const gen = useRef(0);
   // Notes typed in this document and the last served refusal, by item and source: never stored (Revision 1 §2.2, M-1).
   const [notes] = useState(() => new Map<string, string>());
@@ -249,6 +250,8 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
     (opener !== null && opener.isConnected && !lostAccess ? opener : pageHeading.current)?.focus();
     if (closed.kind === 'dropped') region.announce(STOCK_MOVE.dropped(item.sku, source.code));
     if (closed.kind === 'closed' && closed.unreachable && !noticeWillSpeak) region.announce(STOCK_MOVE.mayBeOutOfDate);
+    // The line is above the page's heading and focus is on a row, so on a phone it can be off screen. Focus stays where it is.
+    if (closed.kind === 'moved') moveLineRef.current?.scrollIntoView({ block: 'nearest' });
     if (closed.kind === 'moved' || (closed.kind === 'closed' && closed.refresh)) refresh();
   };
 
@@ -287,6 +290,7 @@ export function StockMoveHost({ viewerId, canMove, movePermission, canListMoveme
           countHere={ownCount === null || attached !== ownCount.view}
           announce={region.announce}
           onCheck={check}
+          moveLineRef={moveLineRef}
         />
       ) : null}
       {outOfDate !== null && outOfDate.at === rowsReadId ? (
@@ -347,6 +351,8 @@ interface MoveNotesProps {
   readonly countHere: boolean;
   readonly announce: (message: string) => void;
   readonly onCheck: (entry: PendingMove, opener: HTMLElement) => void;
+  /** The move's outcome line, for the host to bring into view when a move is recorded. */
+  readonly moveLineRef: RefObject<HTMLParagraphElement | null>;
 }
 
 /**
@@ -354,7 +360,7 @@ interface MoveNotesProps {
  * while rendering). `firstSeen`: whether the record found when it mounted was still owed (an earlier instance left it unsaid in
  * full); a record this instance wrote (`written` > 0) always shows.
  */
-function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refreshing, refresh, dialogOpen, outOfDate, ownCount, countHere, announce, onCheck }: MoveNotesProps) {
+function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refreshing, refresh, dialogOpen, outOfDate, ownCount, countHere, announce, onCheck, moveLineRef }: MoveNotesProps) {
   const [firstSeen] = useState<boolean>(() => {
     const l = store.readLast();
     return l !== null && (l.kind === 'move' ? !(l.phase === 'refreshed' && l.spokeFigures) : !l.resaid);
@@ -419,7 +425,7 @@ function MoveNotes({ store, tick, written, rowsReadId, figures, canMove, refresh
     const destination = figures[figureKey(last.itemId, last.destinationId)];
     const shown = [source !== undefined ? ([last.sourceCode, source] as const) : null, destination !== undefined ? ([last.destinationCode, destination] as const) : null].filter((x) => x !== null);
     line = (
-      <p className={styles.notice} data-move-outcome="">
+      <p ref={moveLineRef} className={`${styles.notice} ${styles.outcome}`} data-move-outcome="">
         {first}{' '}
         {last.phase === 'updating' ? STOCK_MOVE.updatingFigures : null}
         {last.phase === 'stale' ? (

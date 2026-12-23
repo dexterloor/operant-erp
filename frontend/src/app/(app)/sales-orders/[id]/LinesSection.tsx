@@ -12,6 +12,7 @@ import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { DELETE_SALES_LINE, EDIT_SALES_LINE, RESTORE_SALES_LINE, SALES_FORBIDDEN, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { Button } from '@/components/ui/Button';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
@@ -348,99 +349,101 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
           {v.lines.length === 0 ? <p>{draft ? SALES_ORDER_LINES.empty : SALES_ORDER_LINES.emptyNotDraft}</p> : null}
           {v.lines.length === 0 && addRow !== null ? <p>{SALES_ORDER_LINES.emptyNote}</p> : null}
           {v.lines.length > 0 || addRow !== null ? (
-            <table className={listStyles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">{SALES_ORDER_LINES.line}</th>
-                  <th scope="col">{SALES_ORDER_LINES.item}</th>
-                  {draft ? (
-                    <th scope="col">{SALES_ORDER_LINES.quantity}</th>
-                  ) : (
-                    <>
-                      <th scope="col">{SALES_ORDER_LINES.ordered}</th>
-                      <th scope="col">{SALES_ORDER_LINES.shippedSoFar}</th>
-                      <th scope="col">{SALES_ORDER_LINES.stillToShip}</th>
-                    </>
-                  )}
-                  <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
-                  {actions ? <th scope="col">{SALES_ORDER_LINES.actions}</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {v.lines.map((l) => {
-                  const item = itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id);
-                  if (draft && editRows !== null) {
+            <TableScroll labelledBy={headingId}>
+              <table className={listStyles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">{SALES_ORDER_LINES.line}</th>
+                    <th scope="col">{SALES_ORDER_LINES.item}</th>
+                    {draft ? (
+                      <th scope="col">{SALES_ORDER_LINES.quantity}</th>
+                    ) : (
+                      <>
+                        <th scope="col">{SALES_ORDER_LINES.ordered}</th>
+                        <th scope="col">{SALES_ORDER_LINES.shippedSoFar}</th>
+                        <th scope="col">{SALES_ORDER_LINES.stillToShip}</th>
+                      </>
+                    )}
+                    <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
+                    {actions ? <th scope="col">{SALES_ORDER_LINES.actions}</th> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {v.lines.map((l) => {
+                    const item = itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id);
+                    if (draft && editRows !== null) {
+                      return (
+                        <EditSalesLineRow
+                          key={l.id}
+                          line={l}
+                          unit={l.unit_of_measure_code}
+                          linesAsOf={linesAsOf}
+                          linesGen={lines.gen}
+                          orderNumber={orderNumber}
+                          currency={currency}
+                          item={item}
+                          save={editRows.save}
+                          editCode={editRows.editCode}
+                          columns={columns}
+                          announce={announce}
+                          fallbackFocusRef={heading}
+                          onRefusedStale={stale(NOT_SAVED)}
+                          onGone={onGone}
+                          lineWrites={lineWrites}
+                          typed={typedById.get(l.id) ?? NOTHING_TYPED}
+                          setTyped={setTypedFor(l.id)}
+                          remove={removeRows !== null ? { onPress: () => void deleteLine(l.line_number, l.inventory_item.sku, l.id), busy: busyLine === l.id } : null}
+                          onDirtyChange={editRows.onDirtyChange}
+                        />
+                      );
+                    }
                     return (
-                      <EditSalesLineRow
-                        key={l.id}
-                        line={l}
-                        unit={l.unit_of_measure_code}
-                        linesAsOf={linesAsOf}
-                        linesGen={lines.gen}
-                        orderNumber={orderNumber}
-                        currency={currency}
-                        item={item}
-                        save={editRows.save}
-                        editCode={editRows.editCode}
-                        columns={columns}
-                        announce={announce}
-                        fallbackFocusRef={heading}
-                        onRefusedStale={stale(NOT_SAVED)}
-                        onGone={onGone}
-                        lineWrites={lineWrites}
-                        typed={typedById.get(l.id) ?? NOTHING_TYPED}
-                        setTyped={setTypedFor(l.id)}
-                        remove={removeRows !== null ? { onPress: () => void deleteLine(l.line_number, l.inventory_item.sku, l.id), busy: busyLine === l.id } : null}
-                        onDirtyChange={editRows.onDirtyChange}
-                      />
-                    );
-                  }
-                  return (
-                    <tr key={l.id}>
-                      <td>{l.line_number}</td>
-                      <td>{item}</td>
-                      {draft ? (
-                        <td>
-                          <Qty served={l.quantity} unit={l.unit_of_measure_code} />
-                        </td>
-                      ) : (
-                        <>
+                      <tr key={l.id}>
+                        <td>{l.line_number}</td>
+                        <td>{item}</td>
+                        {draft ? (
                           <td>
                             <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                           </td>
-                          <td>
-                            <Qty served={l.quantity_fulfilled} unit={l.unit_of_measure_code} />
-                          </td>
-                          <td>
-                            <Qty served={l.quantity_outstanding} unit={l.unit_of_measure_code} />
-                          </td>
-                        </>
-                      )}
-                      <td>{renderMoney(l.unit_price, currency)}</td>
-                      {actions ? <td /> : null}
-                    </tr>
-                  );
-                })}
-                {draft && addRow !== null ? (
-                  <AddSalesLineRow
-                    key="new-line"
-                    orderNumber={orderNumber}
-                    currency={currency}
-                    add={addRow.action}
-                    readItems={addRow.readItems}
-                    itemList={(load, onChoose) => <ItemChoiceList initial={load} onChoose={onChoose} headingId={choicesHeadingId} />}
-                    addCode={addRow.addCode}
-                    columns={columns}
-                    announce={announce}
-                    fallbackFocusRef={heading}
-                    onRefusedStale={stale(NOT_ADDED)}
-                    linesGen={lines.gen}
-                    lineWrites={lineWrites}
-                    onStateChange={addRow.onStateChange}
-                  />
-                ) : null}
-              </tbody>
-            </table>
+                        ) : (
+                          <>
+                            <td>
+                              <Qty served={l.quantity} unit={l.unit_of_measure_code} />
+                            </td>
+                            <td>
+                              <Qty served={l.quantity_fulfilled} unit={l.unit_of_measure_code} />
+                            </td>
+                            <td>
+                              <Qty served={l.quantity_outstanding} unit={l.unit_of_measure_code} />
+                            </td>
+                          </>
+                        )}
+                        <td>{renderMoney(l.unit_price, currency)}</td>
+                        {actions ? <td /> : null}
+                      </tr>
+                    );
+                  })}
+                  {draft && addRow !== null ? (
+                    <AddSalesLineRow
+                      key="new-line"
+                      orderNumber={orderNumber}
+                      currency={currency}
+                      add={addRow.action}
+                      readItems={addRow.readItems}
+                      itemList={(load, onChoose) => <ItemChoiceList initial={load} onChoose={onChoose} headingId={choicesHeadingId} />}
+                      addCode={addRow.addCode}
+                      columns={columns}
+                      announce={announce}
+                      fallbackFocusRef={heading}
+                      onRefusedStale={stale(NOT_ADDED)}
+                      linesGen={lines.gen}
+                      lineWrites={lineWrites}
+                      onStateChange={addRow.onStateChange}
+                    />
+                  ) : null}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : null}
           {addRow !== null && editRows !== null && removeRows !== null && v.lines.length > 0 ? <p>{EDIT_SALES_LINE.itemNote}</p> : null}
           {draft && v.lines.length > 0 ? <p>{SALES_ORDER_LINES.totalNote}</p> : null}
@@ -454,34 +457,36 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
               ) : (
                 <>
                   <p>{SALES_ORDER_LINES.deletedLinesNote}</p>
-                  <table className={listStyles.table}>
-                    <thead>
-                      <tr>
-                        <th scope="col">{SALES_ORDER_LINES.line}</th>
-                        <th scope="col">{SALES_ORDER_LINES.item}</th>
-                        <th scope="col">{SALES_ORDER_LINES.quantity}</th>
-                        <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
-                        <th scope="col">{RESTORE_SALES_LINE.action}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {deletedShown.lines.map((l) => (
-                        <tr key={l.id}>
-                          <td>{l.line_number}</td>
-                          <td>{itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id)}</td>
-                          <td>
-                            <Qty served={l.quantity} unit={l.unit_of_measure_code} />
-                          </td>
-                          <td>{renderMoney(l.unit_price, currency)}</td>
-                          <td>
-                            <Button type="button" size="sm" aria-label={RESTORE_SALES_LINE.name(l.line_number, l.inventory_item.sku)} loading={busyLine === l.id} onClick={() => void restoreLine(l.line_number, l.inventory_item.sku, l.id)}>
-                              {RESTORE_SALES_LINE.action}
-                            </Button>
-                          </td>
+                  <TableScroll labelledBy={deletedHeadingId}>
+                    <table className={listStyles.table}>
+                      <thead>
+                        <tr>
+                          <th scope="col">{SALES_ORDER_LINES.line}</th>
+                          <th scope="col">{SALES_ORDER_LINES.item}</th>
+                          <th scope="col">{SALES_ORDER_LINES.quantity}</th>
+                          <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
+                          <th scope="col">{RESTORE_SALES_LINE.action}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {deletedShown.lines.map((l) => (
+                          <tr key={l.id}>
+                            <td>{l.line_number}</td>
+                            <td>{itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id)}</td>
+                            <td>
+                              <Qty served={l.quantity} unit={l.unit_of_measure_code} />
+                            </td>
+                            <td>{renderMoney(l.unit_price, currency)}</td>
+                            <td>
+                              <Button type="button" size="sm" aria-label={RESTORE_SALES_LINE.name(l.line_number, l.inventory_item.sku)} loading={busyLine === l.id} onClick={() => void restoreLine(l.line_number, l.inventory_item.sku, l.id)}>
+                                {RESTORE_SALES_LINE.action}
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableScroll>
                 </>
               )}
             </section>

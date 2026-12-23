@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => '/stock' }));
 import { BffProvider } from '@/app/(app)/BffProvider';
@@ -784,5 +784,99 @@ describe('Move — the host reads the tab only after hydration (no mismatch; rol
     expect(container.querySelector('[data-move-outcome]')).not.toBeNull();
     act(() => root!.unmount());
     container.remove();
+  });
+});
+
+// The move's line is above the page's heading, and focus is on a row (stock-count-dialog.test.tsx has the count's half).
+describe('Move — the outcome is brought into view (stock-outcome-offscreen-design.md)', () => {
+  type Call = { did: 'focus' | 'scroll' | 'read'; el: Element | null; args: unknown[]; shown: string | null };
+  let log: Call[] = [];
+  beforeEach(() => {
+    log = [];
+    const realFocus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...args: [FocusOptions?]) {
+      log.push({ did: 'focus', el: this, args, shown: moveLine()?.textContent ?? null });
+      realFocus.apply(this, args);
+    });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, ...args: unknown[]) {
+      log.push({ did: 'scroll', el: this, args, shown: moveLine()?.textContent ?? null });
+    });
+    nav.refresh.mockImplementation(() => void log.push({ did: 'read', el: null, args: [], shown: null }));
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const scrolls = () => log.filter((c) => c.did === 'scroll');
+  /** The closed window gives focus back on a timer of its own, so what follows it is read one timer later. */
+  const closed = async () => {
+    await gone();
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  };
+
+  it('recorded: one scroll, to the line once it is shown, after focus is back on the row and before the page is read; the new figures scroll nothing', async () => {
+    server([outLeg()]);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await closed();
+    expect(scrolls()).toHaveLength(1);
+    const [scroll] = scrolls();
+    expect(scroll!.el).toBe(moveLine());
+    expect(moveLine()!.className).toMatch(/\b_outcome_/); // it stops below the top bar
+    expect(scroll!.args).toEqual([{ block: 'nearest' }]);
+    expect(scroll!.shown).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. Updating the figures…');
+    const at = log.indexOf(scroll!);
+    expect(log.slice(0, at).filter((c) => c.did === 'focus').at(-1)!.el).toBe(screen.getByRole('button', { name: MOVE_A }));
+    expect(log.slice(at + 1).map((c) => c.did)).toEqual(['read']);
+    r.again(host({ rowsReadId: R2 }), view(itemView()));
+    await waitFor(() => expect(moveLine()!.textContent).toContain('now holds'));
+    expect(scrolls()).toHaveLength(1);
+  });
+
+  it('Check this move, then Send again: its button goes with the notice, so focus goes to the heading, then one scroll to the line', async () => {
+    server(['lost', outLeg()]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await closed();
+    expect(scrolls()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: STOCK_MOVE.checkMoveName('WIDGET-1', 'A-01') }));
+    await u.click(within(dialog()).getByRole('button', { name: 'Send again' }));
+    await closed();
+    expect(document.querySelector('[data-move-notice]')).toBeNull();
+    expect(scrolls().map((c) => c.el)).toEqual([moveLine()]);
+    const at = log.indexOf(scrolls()[0]!);
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(log.slice(0, at).filter((c) => c.did === 'focus').at(-1)!.el).toBe(heading);
+    expect(log.slice(at + 1).map((c) => c.did)).toEqual(['read']);
+    expect(heading).toHaveFocus();
+  });
+
+  it('closed with no move recorded while an earlier move’s line shows: no scroll', async () => {
+    server([outLeg()]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await closed();
+    log = [];
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(moveLine()).not.toBeNull();
+    expect(scrolls()).toEqual([]);
+  });
+
+  it('said again on a page opened later: no scroll', async () => {
+    server([outLeg()]);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await closed();
+    r.unmount();
+    log = [];
+    show(host({ rowsReadId: R2 }));
+    await waitFor(() => expect(moveLine()!.textContent).toContain('now holds'));
+    expect(scrolls()).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
+import { renderWired, shownText } from '../wired/harness';
 
 // Credit family F-3c, the server halves of `/credit-notes`, `/credit-notes/[id]`, and the Credit notes sections' reads on the
 // return page and the invoice page (f3-fe-lead-design.md D-11, D-12, D-13, R-7; §9 tests 6, 32, 33, 35′, 36). `serverRead()` is
@@ -64,6 +65,7 @@ const cnLine = (id: string, item: string, n: number) => ({
   inventory_item: { id: item, sku: `SKU-${n}`, name: 'Thing' },
   quantity: '2.000000',
   amount: '20.0000',
+  unit_of_measure_code: item === ITEM_B ? 'KG' : 'EA',
 });
 const creditNote = (over: Record<string, unknown> = {}) => ({
   id: CN,
@@ -85,6 +87,7 @@ const retLine = (id: string, item: string, n: number) => ({
   quantity: '2.000000',
   storage_location: { id: 'b1', code: 'A-01' },
   quantity_credited: '2.000000',
+  unit_of_measure_code: 'EA',
 });
 const salesReturn = () => ({
   id: RETURN,
@@ -213,22 +216,27 @@ describe('/credit-notes/[id] — the credit-note page’s server half (test 33)'
     v.answer = (op) => (op === 'GetCreditNote' ? { kind: 'server-error' } : defaultAnswer(op));
     expect(await caught(creditNotePage(roleCodes('finance')))).toBeInstanceOf(Error);
   });
-  it('a GetItem holder: GetCreditNote, then GetItem once per DISTINCT item; units reach the page (plant: a read per line → red)', async () => {
-    const el = await creditNotePage(roleCodes('viewer'));
+  // R27-1. Plants (page.tsx): read the item again, for a GetItem holder or for anyone → red; pass a unit map → red.
+  it.each([
+    ['viewer', true],
+    ['finance', false],
+  ])('%s: GetCreditNote alone, no item read: the unit is on the line; GetItem decides only the item link (%s)', async (seat, canOpenItem) => {
+    const el = await creditNotePage(roleCodes(seat));
     expect(el.type).toBe(CreditNotePage);
-    expect(ops()).toEqual(['GetCreditNote', 'GetItem', 'GetItem']);
-    expect(props(el)).toMatchObject({ canReadUnits: true, units: { kind: 'ok', units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } } });
-  });
-  it('finance (no GetItem): no GetItem read at all, null units (plant: read GetItem anyway → red)', async () => {
-    const el = await creditNotePage(roleCodes('finance'));
     expect(ops()).toEqual(['GetCreditNote']);
-    expect(props(el)).toMatchObject({ canReadUnits: false, units: { kind: 'ok', units: null } });
+    expect(Object.keys(props(el)).sort()).toEqual(['canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
+    expect(props(el).canOpenItem).toBe(canOpenItem);
   });
-  it('a units failure does not throw: the page renders with the lines part’s own failure; a 401 on it redirects', async () => {
-    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'unreachable' } : defaultAnswer(op, params));
-    expect(props(await creditNotePage(roleCodes('viewer'))).units).toEqual({ kind: 'unreachable' });
-    v.answer = (op, params) => (op === 'GetItem' ? { kind: 'session-ended' } : defaultAnswer(op, params));
-    expect(await caught(creditNotePage(roleCodes('viewer')))).toBeInstanceOf(Redirected);
+  // The server cannot send such a line. Plant (lib/sales/creditNotes.ts): drop the unit check → red.
+  it('one line without its unit: the page throws to the error page, not a redirect and not "not found"', async () => {
+    const bare: Record<string, unknown> = { ...cnLine('d1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1) };
+    delete bare.unit_of_measure_code;
+    v.answer = (op, params) => (op === 'GetCreditNote' ? { kind: 'ok', body: creditNote({ lines: [bare, cnLine('d1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)] }) } : defaultAnswer(op, params));
+    const err = await caught(creditNotePage(roleCodes('viewer')));
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(Redirected);
+    expect(err).not.toBeInstanceOf(NotFoundThrown);
+    expect((err as Error).message).toBe('The credit note could not be read.');
   });
   it('the title is the credit note number; without the gate it is the register’s heading and nothing is read', async () => {
     v.codes = roleCodes('finance');
@@ -240,18 +248,30 @@ describe('/credit-notes/[id] — the credit-note page’s server half (test 33)'
   });
 });
 
-// Test 6's F-3c columns (D-15): per default seat, from the real code sets, written out, never derived. Plants: give finance an
-// item link (canReadUnits) → red; open the return link to the warehouse operator → red (it never reaches the page anyway).
+/** Whether the page draws the first line's credited quantity with its unit, and any item as a link: read from the rendered page. */
+function linesShown(page: ReactElement): { quantities: boolean; itemLink: boolean } {
+  const { container, unmount } = renderWired(page);
+  const table = container.querySelector('table')!;
+  const at = [...table.querySelectorAll('th')].findIndex((h) => h.textContent === 'Credited');
+  const cell = at < 0 ? undefined : table.querySelector('tbody tr')?.querySelectorAll('td')[at];
+  const shown = { quantities: cell !== undefined && shownText(cell) === '2 EA', itemLink: container.querySelector('a[href^="/items/"]') !== null };
+  unmount();
+  return shown;
+}
+
+// Test 6's F-3c columns (D-15): per default seat, from the real code sets, written out, never derived. Everyone who can open the
+// page sees the quantities (R27-1); finance gets no item link. Plants: show Credited only when canOpenItem → red; always draw the
+// item link → red; open the return link to the warehouse operator → red (it never reaches the page anyway).
 describe('test 6 — the per-seat matrix (F-3c columns)', () => {
-  const SEATS: Readonly<Record<string, { register: boolean; page: boolean; quantities: boolean; returnLink: boolean; invoiceLink: boolean }>> = {
-    owner: { register: true, page: true, quantities: true, returnLink: true, invoiceLink: true },
-    admin: { register: true, page: true, quantities: true, returnLink: true, invoiceLink: true },
-    sales_rep: { register: true, page: true, quantities: true, returnLink: true, invoiceLink: true },
-    viewer: { register: true, page: true, quantities: true, returnLink: true, invoiceLink: true },
-    finance: { register: true, page: true, quantities: false, returnLink: true, invoiceLink: true },
-    warehouse_operator: { register: false, page: false, quantities: false, returnLink: false, invoiceLink: false },
-    buyer: { register: false, page: false, quantities: false, returnLink: false, invoiceLink: false },
-    purchasing_manager: { register: false, page: false, quantities: false, returnLink: false, invoiceLink: false },
+  const SEATS: Readonly<Record<string, { register: boolean; page: boolean; quantities: boolean; itemLink: boolean; returnLink: boolean; invoiceLink: boolean }>> = {
+    owner: { register: true, page: true, quantities: true, itemLink: true, returnLink: true, invoiceLink: true },
+    admin: { register: true, page: true, quantities: true, itemLink: true, returnLink: true, invoiceLink: true },
+    sales_rep: { register: true, page: true, quantities: true, itemLink: true, returnLink: true, invoiceLink: true },
+    viewer: { register: true, page: true, quantities: true, itemLink: true, returnLink: true, invoiceLink: true },
+    finance: { register: true, page: true, quantities: true, itemLink: false, returnLink: true, invoiceLink: true },
+    warehouse_operator: { register: false, page: false, quantities: false, itemLink: false, returnLink: false, invoiceLink: false },
+    buyer: { register: false, page: false, quantities: false, itemLink: false, returnLink: false, invoiceLink: false },
+    purchasing_manager: { register: false, page: false, quantities: false, itemLink: false, returnLink: false, invoiceLink: false },
   };
   it('the eight default seats are the ones written here', () => {
     expect(ROLES.filter((r) => r.is_system).map((r) => r.name).sort()).toEqual(Object.keys(SEATS).sort());
@@ -263,7 +283,7 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
     const got = {
       register: reg.type === CreditNotesList,
       page: cn.type === CreditNotePage,
-      quantities: cn.type === CreditNotePage && props(cn).canReadUnits === true,
+      ...(cn.type === CreditNotePage ? linesShown(cn) : { quantities: false, itemLink: false }),
       returnLink: cn.type === CreditNotePage && props(cn).canOpenReturn === true,
       invoiceLink: cn.type === CreditNotePage && props(cn).canOpenInvoice === true,
     };
@@ -274,7 +294,7 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
       expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial']);
       expect(props(reg).canListReturns).toBe(want.returnLink);
     }
-    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenInvoice', 'canOpenReturn', 'canReadUnits', 'creditNote', 'units']);
+    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
   });
 });
 

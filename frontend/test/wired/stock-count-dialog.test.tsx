@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { ReactElement } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => '/stock' }));
 import { BffProvider } from '@/app/(app)/BffProvider';
@@ -801,5 +803,121 @@ describe('Count — the form on its own', () => {
     expect(await within(dialog()).findByText("We couldn't reach the server.")).toHaveFocus();
     await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledWith({ kind: 'closed', unsure: true, reread: true, lostAccess: false, unreachable: true });
+  });
+});
+
+// On a phone the line is above a long table and focus is on a row. The page is scrolled to the line and focus stays on the
+// row. jsdom scrolls nothing, so these tests read the calls and their order.
+describe('Count — the outcome is brought into view (stock-outcome-offscreen-design.md)', () => {
+  type Call = { did: 'focus' | 'scroll' | 'read'; el: Element | null; args: unknown[]; shown: string | null };
+  let log: Call[] = [];
+  beforeEach(() => {
+    log = [];
+    const realFocus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...args: [FocusOptions?]) {
+      log.push({ did: 'focus', el: this, args, shown: outcome()?.textContent ?? null });
+      realFocus.apply(this, args);
+    });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, ...args: unknown[]) {
+      log.push({ did: 'scroll', el: this, args, shown: outcome()?.textContent ?? null });
+    });
+    nav.refresh.mockImplementation(() => void log.push({ did: 'read', el: null, args: [], shown: null }));
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const scrolls = () => log.filter((c) => c.did === 'scroll');
+  /** The closed window gives focus back on a timer of its own, so what follows it is read one timer later. */
+  const closed = async () => {
+    await gone();
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  };
+
+  it('matches the record: one scroll, to the line once it is shown, after focus is back on the row and before the page is read', async () => {
+    server([refused(STOCK_COUNT_REFUSAL.matches, 'The served sentence.')]);
+    show();
+    const u = userEvent.setup();
+    await open(u, COUNT_B);
+    await record(u, '2', '');
+    await closed();
+    expect(scrolls()).toHaveLength(1);
+    const [scroll] = scrolls();
+    expect(scroll!.el).toBe(outcome());
+    expect(outcome()!.className).toMatch(/\b_outcome_/); // it stops below the top bar
+    expect(scroll!.args).toEqual([{ block: 'nearest' }]);
+    expect(scroll!.shown).toBe(outcome()!.textContent);
+    const at = log.indexOf(scroll!);
+    expect(log.slice(0, at).filter((c) => c.did === 'focus').at(-1)!.el).toBe(button(COUNT_B));
+    expect(log.slice(at + 1).map((c) => c.did)).toEqual(['read']);
+    expect(button(COUNT_B)).toHaveFocus();
+  });
+
+  it('closed when it can’t be told whether the count was recorded: scrolled to, and the page isn’t read', async () => {
+    server(['lost']);
+    show();
+    const u = userEvent.setup();
+    await open(u);
+    await record(u, '8');
+    await screen.findByText("We couldn't reach the server.");
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(scrolls().map((c) => c.el)).toEqual([outcome()]);
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it('recorded, and its row still there after the read: the row shows the new figure, so nothing scrolls', async () => {
+    server([movement()]);
+    const { again } = show();
+    const u = userEvent.setup();
+    await open(u, COUNT_B);
+    await record(u, '8');
+    await closed();
+    expect(outcome()).not.toBeNull();
+    expect(onHand(2)).toBe('8');
+    again(itemView({ rows: rowsOf(A1, level(2, { ...B2, qty_on_hand: '8.000000', version: 10 })) }));
+    expect(onHand(2)).toBe('8');
+    expect(scrolls()).toEqual([]);
+    expect(button(COUNT_B)).toHaveFocus();
+  });
+
+  it('recorded after a press that got no answer: the row still shows the old figure, so it is scrolled to', async () => {
+    server(['lost', movement()]);
+    show();
+    const u = userEvent.setup();
+    await open(u);
+    await record(u, '8');
+    await screen.findByText("We couldn't reach the server.");
+    await u.click(submit());
+    await closed();
+    expect(onHand(1)).toBe('5');
+    expect(scrolls().map((c) => c.el)).toEqual([outcome()]);
+  });
+
+  it('in the one-location view too: a match scrolls, a recorded count of a row on the page doesn’t', async () => {
+    server([movement(), refused(STOCK_COUNT_REFUSAL.matches, 'The served sentence.')], () => itemAnswer());
+    show(locationView());
+    const u = userEvent.setup();
+    await open(u, COUNT_ZED);
+    await record(u, '8');
+    await closed();
+    expect(scrolls()).toEqual([]);
+    await open(u, COUNT_WIDGET);
+    await record(u, '5', '');
+    await closed();
+    expect(scrolls().map((c) => c.el)).toEqual([outcome()]);
+  });
+
+  it('cancelled with nothing sent: nothing to say, no scroll', async () => {
+    server([]);
+    show();
+    const u = userEvent.setup();
+    await open(u);
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(outcome()).toBeNull();
+    expect(scrolls()).toEqual([]);
+  });
+
+  it('scrolled to, the line stops below the top bar', () => {
+    const css = readFileSync(path.resolve(__dirname, '../../src/app/(app)/stock/Stock.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(/\.outcome\s*\{([^}]*)\}/.exec(css)?.[1]).toContain('scroll-margin-block-start: calc(var(--size-topbar) + var(--space-4));');
   });
 });

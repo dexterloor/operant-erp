@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditLogActor, AuditLogEntry } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
-import type { ReorderSummary } from '@/lib/api/overview';
+import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
@@ -118,7 +118,7 @@ const MIRRORED: Record<string, string[]> = {
   'CustomerAddress.UpdateCustomerAddressInput.jsonMergePatch': keysOf<UpdateCustomerAddressInput>()({ kind: true, line: true, city: true, postal_code: true, country_code: true }),
   // Purchase orders PO-1 (purchase-orders-plan.md §3; Revision 10 R10-2): the order, its line, the line's inline item
   // reference and the two references the order carries; each later commit adds the input it first sends.
-  PurchaseOrder: keysOf<PurchaseOrder>()({ id: true, order_number: true, status: true, supplier: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, expected_at: true, created_by: true, archived_at: true }),
+  PurchaseOrder: keysOf<PurchaseOrder>()({ id: true, order_number: true, status: true, supplier: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, expected_at: true, created_by: true, archived_at: true, version: true }),
   PurchaseOrderLine: keysOf<PurchaseOrderLine>()({ id: true, line_number: true, inventory_item: true, quantity: true, quantity_received: true, quantity_outstanding: true, unit_cost: true, archived_at: true, unit_of_measure_code: true }),
   'PurchaseOrderLine.inventory_item': keysOf<PurchaseOrderItemReference>()({ id: true, sku: true, name: true }),
   // Purchase orders PO-5: Add line's body (the new line row sends the chosen item and the two fields as typed).
@@ -134,7 +134,7 @@ const MIRRORED: Record<string, string[]> = {
   // Purchase orders PO-7: Cancel order's body (the dialog sends the reason as typed, or nothing).
   'PurchaseOrder.CancelPurchaseOrderInput': keysOf<CancelPurchaseOrderInput>()({ reason: true }),
   // Purchase orders PO-8: Approve's body (the dialog always sends `{}`: no expected date while D-4 is unruled).
-  'PurchaseOrder.ApprovePurchaseOrderInput': keysOf<ApprovePurchaseOrderInput>()({ expected_at: true }),
+  'PurchaseOrder.ApprovePurchaseOrderInput': keysOf<ApprovePurchaseOrderInput>()({ expected_at: true, expected_version: true }),
   // Goods receipts GR-1: the receipt (register, receipt page, the order page's section) and its inline references.
   'GoodsReceipt.CreateGoodsReceiptInput': keysOf<CreateGoodsReceiptInput>()({ lines: true, received_at: true }),
   'GoodsReceipt.CreateGoodsReceiptInput.lines[]': keysOf<CreateGoodsReceiptLineInput>()({ purchase_order_line_id: true, quantity: true, storage_location_id: true }),
@@ -231,6 +231,11 @@ const MIRRORED: Record<string, string[]> = {
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),
   // Overview O-1: the page's one number.
   ReorderSummary: keysOf<ReorderSummary>()({ items_below_reorder_point: true }),
+  // Overview O-2: the list behind the number, its row (served inline) and the row's two references.
+  ReorderSuggestionCollection: keysOf<ReorderSuggestionCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
+  ReorderSuggestion: keysOf<ReorderSuggestion>()({ id: true, inventory_item: true, unit_of_measure_code: true, qty_on_hand_total: true, qty_on_order: true, reorder_point: true, reorder_quantity: true, suggested_quantity: true, preferred_supplier: true, lead_time_days: true, unit_cost: true, currency_code: true }),
+  'ReorderSuggestion.inventory_item': keysOf<ReorderSuggestionItem>()({ id: true, sku: true, name: true }),
+  'ReorderSuggestion.preferred_supplier': keysOf<ReorderSuggestionSupplier>()({ id: true, name: true }),
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: keysOf<Settings>()({ display_name: true, workspace: true, default_currency_code: true }),
   'Settings.UpdateSettingsInput.jsonMergePatch': keysOf<UpdateSettingsInput>()({ display_name: true }),

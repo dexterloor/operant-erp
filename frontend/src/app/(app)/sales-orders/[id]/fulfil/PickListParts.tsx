@@ -2,6 +2,7 @@
 
 import type { Ref } from 'react';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { FULFIL, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import type { PickList, PickListLine } from '@/lib/api/sales';
 import { renderQuantity } from '@/lib/format/quantity';
@@ -59,19 +60,19 @@ export function StatusLine({ list, lineRef }: { list: PickList; lineRef?: Ref<HT
   );
 }
 
-/** The first five cells of a line's row: Line · Item · Ordered · Shipped so far · Still to ship. */
+/** The first five cells of a line's row: Line · Item · Ordered · Shipped so far · Still to ship, each naming its column for the stacked layout. */
 export function LineCells({ line, unit }: { line: PickListLine; unit: string }) {
   return (
     <>
-      <td>{line.sales_order_line.line_number}</td>
-      <td>{FULFIL.itemCell(line.inventory_item.sku, line.inventory_item.name)}</td>
-      <td>
+      <td data-label={FULFIL.line}>{line.sales_order_line.line_number}</td>
+      <td data-label={FULFIL.item}>{FULFIL.itemCell(line.inventory_item.sku, line.inventory_item.name)}</td>
+      <td data-label={FULFIL.ordered}>
         <Qty served={line.quantity} unit={unit} />
       </td>
-      <td>
+      <td data-label={FULFIL.shippedSoFar}>
         <Qty served={line.quantity_fulfilled} unit={unit} />
       </td>
-      <td>
+      <td data-label={FULFIL.stillToShip}>
         <Qty served={line.quantity_outstanding} unit={unit} />
       </td>
     </>
@@ -101,33 +102,35 @@ function PickFrom({ line, unit, closed }: { line: PickListLine; unit: string; cl
   );
 }
 
-/** The read-only lines table (S-1a): no inputs, every candidate location with its on-hand figure. */
-export function ReadOnlyLines({ list }: { list: PickList }) {
+/** The read-only lines table (S-1a): no inputs, every candidate location with its on-hand figure. `headingId` is the page's `<h1>`. */
+export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: string }) {
   const state = pickListState(list);
   const closed = state === 'fulfilled' || state === 'cancelled';
   return (
-    <table className={listStyles.table}>
-      <thead>
-        <tr>
-          <th scope="col">{FULFIL.line}</th>
-          <th scope="col">{FULFIL.item}</th>
-          <th scope="col">{FULFIL.ordered}</th>
-          <th scope="col">{FULFIL.shippedSoFar}</th>
-          <th scope="col">{FULFIL.stillToShip}</th>
-          <th scope="col">{FULFIL.pickFrom}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.lines.map((l) => (
-          <tr key={l.sales_order_line.id}>
-            <LineCells line={l} unit={l.unit_of_measure_code} />
-            <td>
-              <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
-            </td>
+    <TableScroll labelledBy={headingId} stack="tablet">
+      <table className={listStyles.table}>
+        <thead>
+          <tr>
+            <th scope="col">{FULFIL.line}</th>
+            <th scope="col">{FULFIL.item}</th>
+            <th scope="col">{FULFIL.ordered}</th>
+            <th scope="col">{FULFIL.shippedSoFar}</th>
+            <th scope="col">{FULFIL.stillToShip}</th>
+            <th scope="col">{FULFIL.pickFrom}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {list.lines.map((l) => (
+            <tr key={l.sales_order_line.id}>
+              <LineCells line={l} unit={l.unit_of_measure_code} />
+              <td data-label={FULFIL.pickFrom}>
+                <PickFrom line={l} unit={l.unit_of_measure_code} closed={closed} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }
 

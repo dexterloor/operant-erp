@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
+import { renderWired, shownText } from '../wired/harness';
 
 // Credit family F-3a, the server halves of `/sales-returns` and `/sales-returns/[id]` (f3-fe-lead-design.md D-4, D-5, D-15;
 // §9 tests 6, 9, 11, 12, 14, 15, 17, 18, 19, 20). `@/lib/bff/server/reads` is mocked so `serverRead()` returns a RECORDING
@@ -59,6 +60,7 @@ const line = (id: string, item: string, n: number) => ({
   quantity: '2.000000',
   storage_location: { id: 'b1', code: 'A-01' },
   quantity_credited: '0.000000',
+  unit_of_measure_code: item === ITEM_B ? 'KG' : 'EA',
 });
 const salesReturn = (over: Record<string, unknown> = {}) => ({
   id: RETURN,
@@ -194,27 +196,29 @@ describe('/sales-returns/[id] — the return page’s server half (tests 17–20
     expect(props(await returnPage(roleCodes('finance')))).toMatchObject({ canOpenInvoice: true, canOpenShipment: false });
   });
 
-  it('19 a GetItem holder reads one GetItem per DISTINCT item after the return (plant: read per line → red); finance reads none and gets null units', async () => {
+  // R27-1. Plant (page.tsx): read the item again, for a GetItem holder or for anyone → red.
+  it('19 the return, then its credit notes, and no item: the unit is on the line; GetItem decides only the item link', async () => {
     const el = await returnPage(roleCodes('viewer'));
     expect(el.type).toBe(ReturnPage);
-    // Credit family F-3c moved this pin: a ListCreditNotes holder (both seats here) also reads the Credit notes section's first
-    // page (R-7), in parallel with the units. It is issued after the first UNIT_READS_IN_FLIGHT GetItem requests are issued (not
-    // after they finish); this order holds because the fixture has 2 distinct items, within the in-flight bound.
-    expect(ops()).toEqual(['GetSalesReturn', 'GetItem', 'GetItem', 'ListCreditNotes']);
-    expect(props(el).units).toEqual({ kind: 'ok', units: { [ITEM_A]: 'EA', [ITEM_B]: 'KG' } });
+    expect(ops()).toEqual(['GetSalesReturn', 'ListCreditNotes']);
+    expect(props(el).canOpenItem).toBe(true);
     v.recorded = [];
     const fin = await returnPage(roleCodes('finance'));
+    expect(fin.type).toBe(ReturnPage);
     expect(ops()).toEqual(['GetSalesReturn', 'ListCreditNotes']);
-    expect(props(fin)).toMatchObject({ canReadUnits: false, units: { kind: 'ok', units: null } });
+    expect(props(fin).canOpenItem).toBe(false);
   });
 
-  it('20 a units read failure stays in the lines part (the facts still render); a 401 there → the session-ended notice (plant: throw → red)', async () => {
-    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'server-error' } : defaultAnswer(op, p));
-    const el = await returnPage(roleCodes('viewer'));
-    expect(el.type).toBe(ReturnPage);
-    expect(props(el).units).toEqual({ kind: 'server-error' });
-    v.answer = (op, p) => (op === 'GetItem' ? { kind: 'session-ended' } : defaultAnswer(op, p));
-    expect(await caught(returnPage(roleCodes('viewer')))).toBeInstanceOf(Redirected);
+  // The server cannot send such a line. Plant (lib/sales/returns.ts): let a line without its unit through → red.
+  it('20 one line without its unit: the page throws to the error page, not a redirect and not "not found"', async () => {
+    const bare: Record<string, unknown> = { ...line('a1b2c3d4-0000-4000-8000-000000000001', ITEM_A, 1) };
+    delete bare.unit_of_measure_code;
+    v.answer = (op, p) => (op === 'GetSalesReturn' ? { kind: 'ok', body: salesReturn({ lines: [bare, line('a1b2c3d4-0000-4000-8000-000000000003', ITEM_B, 3)] }) } : defaultAnswer(op, p));
+    const err = await caught(returnPage(roleCodes('viewer')));
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(Redirected);
+    expect(err).not.toBeInstanceOf(NotFoundThrown);
+    expect((err as Error).message).toBe('The return could not be read.');
   });
 
   it('the title is the return number for a gate holder, the register heading otherwise', async () => {
@@ -225,10 +229,25 @@ describe('/sales-returns/[id] — the return page’s server half (tests 17–20
   });
 });
 
+/** What the page draws for its first line, read from the rendered cells under their headings, and whether any item is a link. */
+function linesShown(page: ReactElement): { cameBack: string | null; credited: string | null; itemLink: boolean } {
+  const { container, unmount } = renderWired(page);
+  const table = container.querySelector('table')!;
+  const under = (heading: string) => {
+    const at = [...table.querySelectorAll('th')].findIndex((h) => h.textContent === heading);
+    const cell = at < 0 ? undefined : table.querySelector('tbody tr')?.querySelectorAll('td')[at];
+    return cell === undefined ? null : shownText(cell);
+  };
+  const shown = { cameBack: under('Came back'), credited: under('Credited'), itemLink: container.querySelector('a[href^="/items/"]') !== null };
+  unmount();
+  return shown;
+}
+
 describe('test 6 — the per-seat matrix (D-15, F-3a columns), from the roles fixture', () => {
-  // Nav Returns and the return page for every default seat that holds sales_return.view; finance gets no shipment link and no
-  // quantities; the warehouse operator gets no invoice link and no payment view. (Plant: give finance a shipment link on the
-  // return page → red; show the Invoice paid first view to warehouse_operator → red.)
+  // Nav Returns and the return page for every default seat that holds sales_return.view. Every one of them sees both quantities
+  // with their unit (R27-1); finance gets no shipment link and no item link; the warehouse operator gets no invoice link and no
+  // payment view. (Plants: give finance a shipment link on the return page → red; show the Invoice paid first view to
+  // warehouse_operator → red; show a quantity column only when canOpenItem → red; always draw the item link → red.)
   const SEATS = ['owner', 'admin', 'warehouse_operator', 'sales_rep', 'finance', 'viewer'] as const;
   it.each(SEATS)('%s', async (name) => {
     const codes = roleCodes(name);
@@ -236,9 +255,10 @@ describe('test 6 — the per-seat matrix (D-15, F-3a columns), from the roles fi
     const reg = props(await register(codes));
     expect(reg.canOpenReturn).toBe(true);
     expect(reg.canSeePaymentBlock).toBe(name !== 'warehouse_operator');
-    const page = props(await returnPage(codes));
+    const el = await returnPage(codes);
+    const page = props(el);
     expect(page.canOpenShipment).toBe(name !== 'finance');
-    expect(page.canReadUnits).toBe(name !== 'finance');
+    expect(linesShown(el)).toEqual({ cameBack: '2 EA', credited: '0 EA', itemLink: name !== 'finance' });
     expect(page.canOpenInvoice).toBe(name !== 'warehouse_operator');
   });
 });

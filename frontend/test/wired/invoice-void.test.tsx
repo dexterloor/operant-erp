@@ -6,8 +6,8 @@ import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import { COULD_NOT_REACH, NOT_VOIDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { INVOICE_PAGE, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
-import type { InvoiceLinesWithUnits } from '@/lib/sales/invoices';
-import { json, problem, refused, renderWired, stubFetch, textsOf, type Recorded, type Reply } from './harness';
+import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
+import { json, page, problem, refused, renderWired, stubFetch, textsOf, type Recorded, type Reply } from './harness';
 
 // Invoices F-2d — Void invoice on `/invoices/[id]` (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; R-5's Void row and
 // Focus; FA-2 one flag per operation; §9 tests 47, 48, 49′, 49b, 50 and R-7's 45c; f2-ux-copy.md key 85 as changed by R1-1,
@@ -40,9 +40,9 @@ const I: Invoice = {
   credited_in_full: false,
 };
 const inv = (over: Partial<Invoice> = {}): Invoice => ({ ...I, ...over });
-const VOIDED = inv({ status: 'void' });
+const VOIDED = inv({ status: 'void', amount_due: '0.0000' });
 const PAID = inv({ status: 'paid', paid_at: '2026-03-20T09:00:00Z', paid_by: { id: 'u', display_name: 'Fiona Finance' }, amount_due: '0.0000' });
-const NO_LINES: InvoiceLinesWithUnits = { kind: 'ok', lines: [], units: {} };
+const NO_LINES: InvoiceLinesLoad = { kind: 'ok', lines: [] };
 
 // Key 85 (R1-1), byte for byte.
 const TITLE = 'Void INV-000001?';
@@ -63,7 +63,7 @@ const STATUS_RULE = 'invoice.status_transition_is_legal';
 const DECOY = 'SERVED-DECOY sentence never shown';
 
 const show = (over: { invoice?: Partial<Invoice>; canVoid?: boolean; canPay?: boolean } = {}) =>
-  renderWired(<InvoicePage invoice={inv(over.invoice)} lines={NO_LINES} canReadUnits canOpenCustomer canOpenShipment canVoid={over.canVoid ?? true} canPay={over.canPay ?? false} />);
+  renderWired(<InvoicePage invoice={inv(over.invoice)} lines={NO_LINES} canOpenItem canOpenCustomer canOpenShipment canVoid={over.canVoid ?? true} canPay={over.canPay ?? false} />);
 const h1 = () => screen.getByRole('heading', { level: 1 });
 const region = () => h1().closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!;
 const voidButton = () => screen.queryByRole('button', { name: VOID_INVOICE.action });
@@ -98,7 +98,7 @@ describe('F-2d — where Void invoice is offered (test 47)', () => {
       [{ status: 'overdue' }, true, true],
       [{ amount_credited: '200.0000', amount_due: '1034.5000' }, true, true],
       [{ status: 'paid', paid_at: '2026-03-20T09:00:00Z', paid_by: { id: 'u', display_name: 'F' } }, true, false],
-      [{ status: 'void' }, true, false],
+      [{ status: 'void', amount_due: '0.0000' }, true, false],
       [{ credited_in_full: true, amount_credited: '1234.5000', amount_due: '0.0000' }, true, false],
       [{ status: 'overdue', credited_in_full: true }, true, false],
       [{ status: 'something-new' }, true, false],
@@ -179,7 +179,7 @@ describe('F-2d — a 200 (test 50, R-5 Focus)', () => {
     expect(chip('Void')).toBeInTheDocument();
     expect(screen.getByText(NOTE_VOID)).toBeInTheDocument();
     expect(voidButton()).toBeNull();
-    // A void invoice shows no Amount due (FA-3), whatever amount_due says.
+    // A void invoice shows no Amount due (FA-3); 14b covers a non-zero one.
     expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).not.toContain('Amount due');
     expect(spoken.texts.filter((t) => t !== '')).toEqual([AFTER]);
   });
@@ -204,7 +204,7 @@ describe('F-2d — refusals by rule code, never the served words (test 49′)', 
 
   // Plant: render `is_not_credited`'s served "Issue a further credit note instead" → red.
   it('49′ — invoice.is_not_credited → credited, final (Close only); the served sentence is never shown; Close re-reads', async () => {
-    const calls = stubFetch([decoyed('invoice.is_not_credited', 'Credit notes have been issued against this invoice, so it can no longer be voided. Issue a further credit note instead.'), json(200, inv({ amount_credited: '5.0000' }))]);
+    const calls = stubFetch([decoyed('invoice.is_not_credited', 'Credit notes have been issued against this invoice, so it can no longer be voided. Issue a further credit note instead.'), json(200, inv({ amount_credited: '5.0000' })), json(200, page([]))]);
     const u = userEvent.setup();
     show();
     await voidWith(u);
@@ -214,7 +214,8 @@ describe('F-2d — refusals by rule code, never the served words (test 49′)', 
     expect(document.body.textContent).not.toContain(DECOY);
     expect(dialogButtons()).toEqual(['Close']);
     await u.click(inDialog('Close'));
-    await waitFor(() => expect(requests(calls)).toEqual([`POST ${VOID_URL}`, `GET ${GET_URL}`]));
+    // FE-R30: the re-read carries a new credited total, so the lines are read again.
+    await waitFor(() => expect(requests(calls)).toEqual([`POST ${VOID_URL}`, `GET ${GET_URL}`, `GET ${GET_URL}/lines`]));
   });
 
   // Plant: render the served B′ sentence → red (the page's sentence carries the number).
@@ -436,21 +437,22 @@ describe('F-2d — a lost answer and the repeat press (test 49b, FA-2, R-5)', ()
 // flag (or one shared flag) as Void's `prior` → red (the press would close as a success).
 describe('45d — Record’s interrupted flag never turns a Void refusal into a success', () => {
   it('45d — Record payment lost, Go back (still unpaid), then Void: a status 409 whose re-read is void says alreadyVoided, final', async () => {
-    const calls = stubFetch([lost, json(200, I), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
+    const calls = stubFetch([json(200, I), lost, json(200, I), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
     const u = userEvent.setup();
     show({ canPay: true });
     await u.click(screen.getByRole('button', { name: 'Record payment' }));
+    await screen.findByRole('dialog');
     await u.click(inDialog('Record payment'));
     await waitFor(() => expect(within(dialog()).getByText(COULD_NOT_REACH)).toHaveFocus());
     await u.click(inDialog('Go back'));
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(calls).toHaveLength(3));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await voidWith(u);
     await refusedWith(NOT_VOIDED);
     expect(dialog()).toHaveTextContent(ALREADY);
     expect(dialogButtons()).toEqual(['Close']);
     expect(document.body.textContent).not.toContain(AFTER);
-    expect(requests(calls)).toEqual([`POST /bff/api/invoices/${ID}/payment`, `GET ${GET_URL}`, `POST ${VOID_URL}`, `GET ${GET_URL}`]);
+    expect(requests(calls)).toEqual([`GET ${GET_URL}`, `POST /bff/api/invoices/${ID}/payment`, `GET ${GET_URL}`, `POST ${VOID_URL}`, `GET ${GET_URL}`]);
   });
 });
 

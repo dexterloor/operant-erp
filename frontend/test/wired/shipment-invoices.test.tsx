@@ -49,7 +49,7 @@ const served = (over: Record<string, unknown> = {}) => ({
   credited_in_full: false,
   ...over,
 });
-const VOIDED = served({ id: VOID_INVOICE, invoice_number: 'INV-000100', status: 'void', issued_at: '2026-03-04T12:00:00Z' });
+const VOIDED = served({ id: VOID_INVOICE, invoice_number: 'INV-000100', status: 'void', amount_due: '0.0000', issued_at: '2026-03-04T12:00:00Z' });
 const body = (items: unknown[], over: Record<string, unknown> = {}) => ({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
 const loadOf = (items: ReturnType<typeof served>[], over: { nextCursor?: string | null } = {}): ShipmentInvoicesLoad => ({ kind: 'ok', items: items.map(toShipmentInvoiceRow), nextCursor: over.nextCursor ?? null, previousCursor: null, tenantHasRows: true });
 const listReply = (items: unknown[]) => json(200, body(items));
@@ -152,7 +152,7 @@ describe('F-2b — the Invoices section (D-7; UX key 81)', () => {
   // F-2b commit RED L-1: "first page" is the served answer's (`previous_cursor` null), not the request's — Newer goes back to
   // the first page with a cursor. Plant: decide it from the request again (`page.cursor === null`) → red after Newer.
   it('allVoid comes back on the first page reached by Newer (decided by the served previous_cursor, not the request)', async () => {
-    const OLDER_VOID = served({ id: 'c1c2c3c4-0000-4000-8000-000000000101', invoice_number: 'INV-000090', status: 'void', issued_at: '2026-03-01T12:00:00Z' });
+    const OLDER_VOID = served({ id: 'c1c2c3c4-0000-4000-8000-000000000101', invoice_number: 'INV-000090', status: 'void', amount_due: '0.0000', issued_at: '2026-03-01T12:00:00Z' });
     const calls = stubFetch([
       json(200, body([OLDER_VOID], { previous_cursor: 'p1' })),
       json(200, body([VOIDED], { next_cursor: 'c1' })),

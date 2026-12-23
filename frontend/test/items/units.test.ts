@@ -65,8 +65,8 @@ describe('T-1 — UNIT_LABELS against the served units', () => {
     expect(wireEnum('SupplierProduct', 'unit_of_measure_code')).toEqual(SERVED_UNITS);
   });
 
-  it.each(['SalesOrderLine', 'PickList.lines[]', 'Fulfilment.lines[]', 'StockMovement', 'StockLevel', 'InvoiceLine'])(
-    '(j) BK-49/41/42/54: %s serves the same units, in the same order, as the item (the Unit cells read UNIT_LABELS by its code)',
+  it.each(['SalesOrderLine', 'PickList.lines[]', 'Fulfilment.lines[]', 'StockMovement', 'StockLevel', 'InvoiceLine', 'ReorderSuggestion'])(
+    '(j) BK-49/41/42/54/64: %s serves the same units, in the same order, as the item',
     (schema) => {
       expect(wireEnum(schema, 'unit_of_measure_code')).toEqual(SERVED_UNITS);
     },

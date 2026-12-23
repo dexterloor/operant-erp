@@ -378,7 +378,7 @@ export function MoveDialog(props: MoveDialogProps) {
         initialFocusRef={choiceFocus}
         fallbackFocusRef={props.fallbackFocusRef}
       >
-        <div ref={choiceRef}>
+        <div ref={choiceRef} className={styles.choiceArea}>
           <CountLocationChoices
             onRecordHere={onRecordHere}
             onChoose={choose}

@@ -227,7 +227,7 @@ const LITERAL_SCAN_DIRS = [
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9; Revision 14 R14-1): the sales family's logic. Sales S-1b: the
   // family's components (FulfilForm, the Ship form), enrolled with the folder's first file.
   'src/lib/sales',
-  // Overview O-1: the page's one read.
+  // Overview O-1: the page's reads.
   'src/lib/overview',
   // Workspace settings: the family's logic.
   'src/lib/settings',
@@ -506,7 +506,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.
   // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
-  'src/components': 99,
+  // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
+  'src/components': 100,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -610,8 +611,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Suppliers S-3 added: lib/format/money.ts (renderMoney, the QR-6 interim's one home; Revision 9 R9-2).
   'src/lib/format': 5,
   // Revision 7 step 3 (A-19 item 1) added: TextField.tsx. Items I-2 (Revision 8 R8-5) added: SelectField.tsx.
-  // Shipments F-0 (R15-4) added: SpokenQuantity.tsx.
-  'src/components/ui': 14,
+  // Shipments F-0 (R15-4) added: SpokenQuantity.tsx. Wide lists (Revision 24) added: TableScroll.tsx.
+  'src/components/ui': 15,
   [FIXTURE_DIR]: 4,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,
@@ -694,7 +695,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // (Settings.module.css is not counted).
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
   // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
-  'src/app': 180, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Overview O-2 added: app/(app)/overview/SuggestionsTable.tsx (the list behind the number).
+  'src/app': 181, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1526,7 +1528,7 @@ const BULK_LITERAL_DIRS = [
   'src/lib/stock',
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 9, G-3): the sales family's logic, scanned like every family's.
   'src/lib/sales',
-  // Overview O-1: the page's one read.
+  // Overview O-1: the page's reads.
   'src/lib/overview',
   // Workspace settings: the family's logic.
   'src/lib/settings',
@@ -2586,11 +2588,13 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // Shipments F-1a (test 9): the shipments route dir (a shipment line's quantity is a served decimal).
 // Invoices F-2a: the invoices route dir (an invoice line's quantities, prices and amounts are served decimals).
 // Credit family F-3c (AC-6): the credit-notes route dir (a credit line's quantity and amount are served decimals).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes'] as const;
+// Overview O-2: the two overview dirs (a suggestion's five quantities and its unit cost are served decimals).
+const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes', 'src/lib/overview', 'src/app/(app)/overview'] as const;
 // Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
-const QUANTITY_NAME = /quantity|reorder_point|safety_stock|reorderPoint|safetyStock|served|amount|unit_cost|unitCost/i;
+// Overview O-2: + `qty` (`qty_on_hand_total`, `qty_on_order`).
+const QUANTITY_NAME = /quantity|qty|reorder_point|safety_stock|reorderPoint|safetyStock|served|amount|unit_cost|unitCost/i;
 
 function quantityNumberViolations(files: readonly SourceFile[]): Violation[] {
   const out: Violation[] = [];
@@ -2714,9 +2718,12 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // sales-returns/ gains ReturnCreditNotesSection.tsx (+1 each); lib/sales gains creditNotes.ts (counted by
     // EXPECTED_COUNTS['src/lib/sales']). The credit-note page, the register and both sections are in the control.
     expect(files).toEqual(expect.arrayContaining(['src/app/(app)/credit-notes/CreditNotesList.tsx', 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/invoices/[id]/CreditNotesSection.tsx', 'src/app/(app)/sales-returns/[id]/ReturnCreditNotesSection.tsx', 'src/lib/sales/creditNotes.ts'].map((file) => expect.objectContaining({ file }))));
+    // Overview O-2: lib/overview (counted by EXPECTED_COUNTS) and the overview route dir with its 4 files; the loader, the view
+    // and the table are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/lib/overview/load.ts', 'src/app/(app)/overview/OverviewView.tsx', 'src/app/(app)/overview/SuggestionsTable.tsx'].map((file) => expect.objectContaining({ file }))));
     // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
     // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (8 → 10; the move's preview is string arithmetic only).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3);
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2733,6 +2740,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
       { file: 'src/components/items/I.tsx', source: 'export const i = (q: number) => Math.round(q);' },
       { file: 'src/components/items/J.tsx', source: 'export const j = (item: { reorder_point: string }) => +item.reorder_point;' },
       { file: 'src/components/items/K.tsx', source: 'export const k = (safetyStock: string) => -safetyStock;' },
+      // Overview O-2: the widened name.
+      { file: 'src/app/(app)/overview/Q.tsx', source: 'export const q = (r: { qty_on_order: string }) => +r.qty_on_order;' },
       // items-i1-red.md L-5: the widened tokens.
       { file: 'src/lib/format/quantity.ts', source: 'export const t = (served: string) => String(Math.trunc(served as never));' },
       { file: 'src/components/items/L.tsx', source: 'export const l = (q: string) => globalThis.Number(q);' },
@@ -2759,6 +2768,7 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
       'src/components/items/I.tsx — Math.round',
       'src/components/items/J.tsx — unary + on reorder_point',
       'src/components/items/K.tsx — unary - on safetyStock',
+      'src/app/(app)/overview/Q.tsx — unary + on qty_on_order',
       'src/lib/format/quantity.ts — Math.trunc(',
       'src/components/items/L.tsx — .Number(',
       'src/components/items/M.tsx — .parseFloat(',
@@ -7251,14 +7261,15 @@ describe('architecture — BK-7: the margin side renders one row’s tag, never 
 const INVOICES_ROUTE_DIR = 'src/app/(app)/invoices';
 const INVOICES_LIB_FILE = 'src/lib/sales/invoices.ts';
 /** The served invoice amounts (`Invoice`, `InvoiceLine`): each must reach the screen only as `renderMoney`'s first argument. */
-const INVOICE_AMOUNT_FIELD = /^(?:total_amount|amount_due|amount_credited|unit_price|amount_billed)$/;
+/** `amountCredited` is the payment actions' own copy of `amount_credited` (FE-R32): held to the same rule, so renaming is no way out. */
+const INVOICE_AMOUNT_FIELD = /^(?:total_amount|amount_due|amount_credited|amountCredited|unit_price|amount_billed)$/;
 /** The one non-rendering use admitted: the zero test that decides whether a credit is shown (a condition, never a sum). */
 const AMOUNT_TESTS: readonly string[] = ['isZeroAmount'];
 
 /**
  * Test 8′ (R16-3): in the invoices route files, every property access named like an invoice amount is the first argument of a
- * `renderMoney(…)` call, or the argument of an admitted zero test. **Name-shaped**, so a destructured or renamed field
- * (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
+ * `renderMoney(…)` call, the argument of an admitted zero test, or `amount_credited` as the first argument of FE-R30's
+ * `useCreditedRead`, or that same credited total as an argument of FE-R32's `creditMoved`. **Name-shaped**, so a destructured or renamed field (`const { total_amount: t } = invoice`) evades it; the wired tests that pin each rendered amount's text are the evidence.
  */
 function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
@@ -7267,7 +7278,13 @@ function rawInvoiceAmounts(files: readonly SourceFile[]): string[] {
       if (ts.isPropertyAccessExpression(node) && INVOICE_AMOUNT_FIELD.test(node.name.text)) {
         const call = node.parent;
         const callee = call !== undefined && ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? call.expression.text : null;
-        const ok = (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) || (callee !== null && AMOUNT_TESTS.includes(callee));
+        const ok =
+          (callee === 'renderMoney' && (call as ts.CallExpression).arguments[0] === node) ||
+          (callee !== null && AMOUNT_TESTS.includes(callee)) ||
+          // FE-R30: the hook compares the credited total with the one a reading goes with. Only that field, only as the first argument: it returns its second.
+          (callee === 'useCreditedRead' && node.name.text === 'amount_credited' && (call as ts.CallExpression).arguments[0] === node) ||
+          // FE-R32: whether a credit was issued meanwhile. Only the credited total, which it compares as text; it answers a boolean.
+          (callee === 'creditMoved' && /^amount_?credited$/i.test(node.name.text));
         if (!ok) out.push(`${sf.file}: ${node.getText(node.getSourceFile())}`);
       }
       ts.forEachChild(node, visit);
@@ -7312,6 +7329,20 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
     expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/X.tsx', source: 'export const cell = (i: { amount_due: string }) => i.amount_due;' }])).toEqual(['src/app/(app)/invoices/X.tsx: i.amount_due']);
     // Green: renderMoney's first argument, and the admitted zero test.
     expect(rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/Ok.tsx', source: "import { renderMoney } from '@/lib/format/money';\nexport const a = (i: { unit_price: string; amount_credited: string }) => [renderMoney(i.unit_price, 'GBP'), isZeroAmount(i.amount_credited)];" }])).toEqual([]);
+    // FE-R30: `useCreditedRead` takes the credited total first, and no other amount anywhere (it hands its second argument back).
+    const hookCall = (args: string) => rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/H.tsx', source: `export const h = (i: Invoice) => useCreditedRead(${args});` }]);
+    expect(hookCall('i.total_amount, a, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.total_amount']);
+    expect(hookCall('i.amount_credited, i.amount_due, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_due']);
+    expect(hookCall('a, i.amount_credited, b')).toEqual(['src/app/(app)/invoices/H.tsx: i.amount_credited']);
+    expect(hookCall('i.amount_credited, a, b')).toEqual([]);
+    // FE-R32: `creditMoved` takes the credited total only; a bare read of it, under either name, stays red.
+    const compared = (expression: string) => rawInvoiceAmounts([{ file: 'src/app/(app)/invoices/M.tsx', source: `export const m = (i: Invoice, r: Result, x: string) => ${expression};` }]);
+    expect(compared('creditMoved(i.amount_due, x)')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_due']);
+    expect(compared('creditMoved(x, i.total_amount)')).toEqual(['src/app/(app)/invoices/M.tsx: i.total_amount']);
+    expect(compared('i.amount_credited')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_credited']);
+    expect(compared('i.amount_credited !== x')).toEqual(['src/app/(app)/invoices/M.tsx: i.amount_credited']);
+    expect(compared('r.amountCredited')).toEqual(['src/app/(app)/invoices/M.tsx: r.amountCredited']);
+    expect(compared('creditMoved(i.amount_credited, r.amountCredited)')).toEqual([]);
   });
 
   it('8b — lib/sales/invoices.ts never reaches lib/format/money; a planted import is red', () => {
@@ -7503,7 +7534,7 @@ describe('architecture — credit family F-3c: the family, the credit-note money
 // R17-3 (c)). ARCH's draft also admitted lib/sales/wired.ts for R17-4's re-read; as built, Issue credit note's re-read goes
 // through returns.ts `loadReturnCreditNotes` (money-free), so wired.ts is NOT admitted: stricter than the draft (TO CONFIRM ARCH).
 // The reader list is literal; it is re-derived when creditNotes.ts gains an export (the export list is pinned beside it).
-// `loadCreditNoteUnits` carries no money (`ItemUnits | null`) and is outside the pin. Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
+// Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
 const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
 const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
 function creditNoteReaderImports(file: string, source: string): string[] {
@@ -7529,7 +7560,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     const lib = walk('src/lib/sales').find((f) => f.file === 'src/lib/sales/creditNotes.ts')!;
     const exported = [...lib.source.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
     // Re-derive CREDIT_NOTE_FULL_ROW_READERS when this list moves.
-    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadCreditNoteUnits', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
+    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
     expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
     // The homes really import them (no vacuous pass).
     expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f.file, f.source).length > 0).length).toBeGreaterThanOrEqual(3);
@@ -7542,7 +7573,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     ];
     expect(creditNoteReaderOffenders(plants)).toEqual([`${plants[0]!.file}: loadCreditNotes`, `${plants[1]!.file}: loadCreditNote`, `${plants[2]!.file}: * as namespace`]);
     // Money-free names stay outside the pin.
-    expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, loadCreditNoteUnits } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
+    expect(creditNoteReaderOffenders([{ ...plants[0]!, source: "import { CREDIT_NOTE_GATES, creditReasonKey } from '@/lib/sales/creditNotes';\n" }])).toEqual([]);
   });
 });
 
@@ -7718,7 +7749,8 @@ const OVERVIEW_API_FILE = 'src/lib/api/overview.ts';
 /** What an overview file may import under `src/components/` and `src/lib/` (R20-1). A new one is a deliberate edit. */
 const OVERVIEW_MAY_IMPORT = {
   components: ['ui', 'states'],
-  lib: ['overview', 'bff'],
+  // Overview O-2: + format (the two renderers: a served quantity, a served cost).
+  lib: ['overview', 'bff', 'format'],
   libApi: ['overview'],
 } as const;
 const isOverviewFile = (f: string) => under(f, OVERVIEW_ROUTE_DIR) || under(f, OVERVIEW_LIB_DIR) || f === OVERVIEW_API_FILE;
@@ -7750,6 +7782,7 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
     expect(files.map((f) => f.file)).toEqual([
       'src/app/(app)/overview/OverviewStates.tsx',
       'src/app/(app)/overview/OverviewView.tsx',
+      'src/app/(app)/overview/SuggestionsTable.tsx',
       'src/app/(app)/overview/page.tsx',
       'src/lib/api/overview.ts',
       'src/lib/overview/load.ts',
@@ -8006,5 +8039,116 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(threePartCodeViolations([{ file: `${AUDIT_ROUTE_DIR}/AuditLogList.tsx`, source: "const x = row.event_type === 'auth.login.success';" }])).toHaveLength(1);
     // A home may not type another's.
     expect(threePartCodeViolations([{ file: 'src/lib/audit/subject.ts', source: "const x = 'auth.login.success';" }])).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Wide lists (Revision 24, R24-1; wide-lists-design.md T-1): a table never widens the page
+// ---------------------------------------------------------------------------------------------------------------------
+
+const TABLE_BOX = 'src/components/ui/TableScroll.tsx';
+/** Every file with a table, except the component preview (a dev page). */
+const tableFiles = (): SourceFile[] => [...walk('src/app'), ...walk('src/components')].filter((f) => f.file.endsWith('.tsx') && !under(f.file, 'src/components/preview'));
+
+/** Each stacked table's file, its `stack` value and how many there are. A new one is a deliberate edit here. */
+const STACKED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  // Overview O-2: ten columns, which don't fit below 1024 px.
+  'src/app/(app)/overview/SuggestionsTable.tsx': ['tablet'],
+  // The pick page (owner decision D5), its read-only list and its Ship form: `tablet`, because with `phone` the fields would
+  // be out of sight on small tablets, and on larger ones when a location code is long.
+  'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['tablet'],
+  'src/app/(app)/stock/StockLevelsView.tsx': ['phone', 'phone'],
+  'src/components/sales/FulfilForm.tsx': ['tablet'],
+};
+
+const tagOf = (node: ts.Node, tree: ts.SourceFile): string | null => (ts.isJsxElement(node) ? node.openingElement.tagName.getText(tree) : ts.isJsxSelfClosingElement(node) ? node.tagName.getText(tree) : null);
+
+/** How each box is named, in the order written. Nothing overflows in jsdom, so no rendered test sees a wrong name. */
+const BOX_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'src/app/(app)/ArchivableList.tsx': ['{...(headingText !== null ? { label: headingText } : { labelledBy: headingId! })}'],
+  'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/customers/[id]/AddressesSection.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/customers/[id]/ContactsSection.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx': ['labelledBy={linesHeading}'],
+  'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx': ['labelledBy={linesHeading}'],
+  'src/app/(app)/invoices/[id]/InvoicePage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/overview/SuggestionsTable.tsx': ['labelledBy={listHeadingId}'],
+  'src/app/(app)/purchase-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
+  'src/app/(app)/sales-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
+  'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/sales-returns/[id]/ReturnPage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/stock/StockLevelsView.tsx': ['labelledBy={titleId}', 'labelledBy={titleId}'],
+  'src/app/(app)/suppliers/[id]/CatalogueSection.tsx': ['labelledBy={headingId}'],
+  'src/components/purchasing/ReceiveForm.tsx': ['labelledBy={headingId}'],
+  'src/components/sales/FulfilForm.tsx': ['labelledBy={headingId}'],
+  'src/components/sales/RecordReturnForm.tsx': ['labelledBy={headingId}'],
+};
+
+/** The tables of a file, those outside a box, each box's `stack` and name, and the table parts that carry a class of their own. */
+function tablesOf(sf: SourceFile): { tables: number; bare: string[]; stacks: string[]; names: string[]; classedParts: string[] } {
+  const tree = parse(sf);
+  const out = { tables: 0, bare: [] as string[], stacks: [] as string[], names: [] as string[], classedParts: [] as string[] };
+  const visit = (node: ts.Node) => {
+    const tag = tagOf(node, tree);
+    if (tag === 'table') {
+      out.tables += 1;
+      if (tagOf(node.parent, tree) !== 'TableScroll') out.bare.push(`${sf.file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+    }
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const name = node.tagName.getText(tree);
+      for (const a of node.attributes.properties) {
+        if (!ts.isJsxAttribute(a)) {
+          if (name === 'TableScroll') out.names.push(a.getText(tree));
+          continue;
+        }
+        const attribute = a.name.getText(tree);
+        if (name === 'TableScroll' && /^label(ledBy)?$/.test(attribute)) out.names.push(a.getText(tree));
+        const value = a.initializer === undefined ? 'true' : ts.isStringLiteral(a.initializer) ? a.initializer.text : a.initializer.getText(tree);
+        if (name === 'TableScroll' && attribute === 'stack') out.stacks.push(value);
+        if (/^(caption|thead|tbody|tr|td)$/.test(name) && attribute === 'className' && !(name === 'tr' && /^\{(\w+\.)?struck\}$/.test(value))) out.classedParts.push(`<${name} className=${value}>`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return out;
+}
+
+const bareTables = (files: readonly SourceFile[]) => files.flatMap((f) => tablesOf(f).bare);
+const stackedTables = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).stacks.sort()] as const).filter(([, s]) => s.length > 0));
+const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).names] as const).filter(([, n]) => n.length > 0));
+/** In a file that stacks a table: a class on a table part, whose rules the stylesheet check could not tie to a table. */
+const classedParts = (files: readonly SourceFile[]) => files.flatMap((f) => (tablesOf(f).stacks.length > 0 ? tablesOf(f).classedParts.map((p) => `${f.file}: ${p}`) : []));
+
+describe('architecture — R24-1: every table sits in TableScroll, and the stacked ones are listed', () => {
+  it('all 20 tables are direct children of the box', () => {
+    const files = tableFiles();
+    expect(files.some((f) => f.file === TABLE_BOX)).toBe(true);
+    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(20);
+    expect(bareTables(files)).toEqual([]);
+  });
+
+  it('the stacked tables are exactly the list, with their widths', () => {
+    expect(stackedTables(tableFiles())).toEqual(STACKED_TABLES);
+  });
+
+  it('each box is named as listed', () => {
+    expect(boxNames(tableFiles())).toEqual(BOX_NAMES);
+  });
+
+  it('in a file that stacks, no table part has a class of its own but a struck row', () => {
+    expect(classedParts(tableFiles())).toEqual([]);
+  });
+
+  it('planted: a bare table, one inside another element of the box, a new stacked one and a classed cell are each named', () => {
+    const plant = (source: string): SourceFile => ({ file: 'src/app/(app)/x/X.tsx', source });
+    expect(bareTables([plant('const a = <section><table><tbody /></table></section>;')])).toEqual(['src/app/(app)/x/X.tsx:1']);
+    expect(bareTables([plant('const a = <TableScroll label="x"><div><table /></div></TableScroll>;')])).toEqual(['src/app/(app)/x/X.tsx:1']);
+    expect(bareTables([plant('const a = <TableScroll label="x">\n<table><tbody /></table>\n</TableScroll>;')])).toEqual([]);
+    expect(stackedTables([plant('const a = <TableScroll label="x" stack="tablet"><table /></TableScroll>;')])).toEqual({ 'src/app/(app)/x/X.tsx': ['tablet'] });
+    expect(boxNames([plant('const a = <><TableScroll labelledBy={b}><table /></TableScroll><TableScroll {...c}><table /></TableScroll></>;')])).toEqual({ 'src/app/(app)/x/X.tsx': ['labelledBy={b}', '{...c}'] });
+    const cells = '<table><tbody><tr className={styles.struck}><td className={styles.wide} /></tr></tbody></table>';
+    expect(classedParts([plant(`const a = <TableScroll label="x" stack="phone">${cells}</TableScroll>;`)])).toEqual(['src/app/(app)/x/X.tsx: <td className={styles.wide}>']);
+    expect(classedParts([plant(`const a = <TableScroll label="x">${cells}</TableScroll>;`)])).toEqual([]);
   });
 });

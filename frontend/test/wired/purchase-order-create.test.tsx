@@ -54,7 +54,7 @@ const CREATED: PurchaseOrder = {
   ordered_at: null,
   expected_at: null,
   created_by: { id: 'u1', display_name: 'Ada Lovelace' },
-  archived_at: null,
+  archived_at: null, version: 1,
 };
 
 const SUPPLIERS = () => json(200, page([ACME, BOLT]));

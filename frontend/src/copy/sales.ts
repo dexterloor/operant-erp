@@ -964,8 +964,9 @@ export const INVOICE_PAGE = {
   creditedQuantity: 'Credited',
   creditedAmount: 'Credited amount',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
   linesLoadFailed: "This invoice's lines couldn't be loaded.",
+  /** FE-R30 (UX 2026-12-22): under the lines table, when the read that follows a new credited total failed. `linesLoadFailed` is for no table. */
+  creditedLoadFailed: "The credited figures for these lines couldn't be loaded.",
   /** Invoices F-2c: the page's region error, with Retry, after a re-read following Record or Reverse payment failed (the key-45 shape). */
   rereadFailed: "We couldn't load this invoice again, so what's shown may be out of date.",
   /** Invoices F-2c: a status refusal whose re-read failed, or a 404 (reused wording of SALES_ORDER_PAGE.changedSinceLoaded). */
@@ -1048,6 +1049,12 @@ export const RECORD_PAYMENT = {
   bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
   after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
   afterUnpaidList: "It's no longer in the Unpaid list.",
+  // FE-R32 (fe-r32-amount-due-ux.md). `checking` is spoken while the invoice is read again before the dialog opens; `amountChanged`
+  // goes directly under `summaryAmount`; `creditedSince` is shown and spoken after a payment; `nothingToRecord` when no dialog opens.
+  checking: 'Checking the amount due…',
+  amountChanged: 'A credit was issued since this page was loaded. This is the amount due now.',
+  creditedSince: (number: string) => `A credit was issued on ${number} after you were shown the amount due, so less was due than that. If the customer paid the amount you were shown, they paid too much. See Credited above.`,
+  nothingToRecord: (number: string) => `${number} has already been marked paid, so there's no payment to record.`,
   alreadyPaid: (number: string) => `${number} had already been marked paid elsewhere, so this press changed nothing.`,
   voidedMeanwhile: (number: string) => `${number} was voided meanwhile, so no payment can be recorded on it.`,
   creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
@@ -1207,9 +1214,6 @@ export const CREDIT_NOTE_PAGE = {
   /** The Amount column's header (named so AC-7's money scan, which reads `.amount`, sees only served amounts). */
   lineAmount: 'Amount',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
-  /** FE-LEAD's, the F-2 `INVOICE_PAGE.linesLoadFailed` shape (BN-4): the units read failed, the facts rendered. */
-  linesLoadFailed: "This credit note's lines couldn't be loaded.",
 } as const;
 
 /** Key 99 (+ R1-1: `empty` whenever the list is empty; `mismatch` withdrawn): the invoice page's Credit notes section. */
@@ -1337,13 +1341,10 @@ export const SALES_RETURN_PAGE = {
   putBackInto: 'Put back into',
   credited: 'Credited',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
-  noUnitsNote: "Quantities aren't shown, because showing their units needs the View items permission.",
-  /** BN-4 (UX `f3b-ux-confirm.md`): the Lines section's region error replaces the whole lines table, so it names the lines. */
-  unitsLoadFailed: "This return's lines couldn't be loaded.",
 } as const;
 
 /**
- * Key 100 (+ R1-1, RF-3, FC-2): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
+ * Key 100 (+ R1-1, RF-3; FC-2's unitMissing was removed by R27-1): Issue credit note on `/sales-returns/[id]`, beside `noteOwed`; its confirm dialog; refusals under
  * NOT_ISSUED. No amount anywhere (the server works it out; the credit note page shows it). Quantities render through
  * `SpokenQuantity` after `linePrefix` (lineWithQty's words before `{qty}`; R15-4: never a hand-built quantity + unit string).
  */
@@ -1365,12 +1366,10 @@ export const ISSUE_CREDIT_NOTE = {
   /** On the return page, for a viewer who can't open credit notes. */
   issuedStayed: (cn: string) => `Credited as ${cn}.`,
   issuedMeanwhile: (cn: string) => `${cn} now shows for this return, so it has been credited. Nothing more needs pressing.`,
-  noneYetAfterLoss: "No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
+  noneYetAfterLoss: "No new credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.",
   unknownAfterLoss: "We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.",
   /** RF-3: the defensive arm (no line with a non-zero remainder). */
   nothingToCredit: (ret: string) => `Nothing is left to credit on ${ret}. Reload the page to see where it stands.`,
-  /** FC-2: the defensive arm (a credited line with no served unit). */
-  unitMissing: (ret: string) => `The quantities on ${ret} can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.`,
   /** `invoice.is_not_paid` (race): never the served remedy (§4.2, BP-11). */
   paidNoCredit: (invoice: string) => `${invoice} has been paid, so it can't be credited.`,
   goToInvoice: (invoice: string) => `Go to ${invoice}`,

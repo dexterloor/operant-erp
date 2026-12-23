@@ -1,6 +1,5 @@
 import type { CreditNote, CreditNoteLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
-import { loadItemUnits, type ItemUnits } from './load';
 
 // Credit family F-3c (f3-fe-lead-design.md D-11, D-12, D-13, D-16; §5.1): the credit-note register's and the credit-note page's
 // gate sets, reads and the reason key, and the invoice page's Credit notes section read, pure, over the transport they are
@@ -11,9 +10,9 @@ import { loadItemUnits, type ItemUnits } from './load';
 export const CREDIT_NOTES_LIST_GATE = 'ListCreditNotes';
 
 /**
- * The credit-note page's gate set (D-12), checked before `isRecordId` and before any read. `GetItem` is NOT in it: a viewer
- * without it opens the page without quantities. Every link to a credit-note page is computed on the server as
- * `CREDIT_NOTE_GATES.every(viewerMay)`.
+ * The credit-note page's gate set (D-12), checked before `isRecordId` and before any read. `GetItem` is NOT in it: it
+ * decides only whether an item is a link; the units come with the lines (R27-1). Every link to a credit-note page is computed on
+ * the server as `CREDIT_NOTE_GATES.every(viewerMay)`.
  */
 export const CREDIT_NOTE_GATES = ['GetCreditNote'] as const;
 
@@ -43,6 +42,8 @@ const isCreditNoteLine = (x: unknown): x is CreditNoteLine =>
   Number.isInteger(x.fulfilment_line.sales_order_line.line_number) &&
   isItemRef(x.inventory_item) &&
   typeof x.quantity === 'string' &&
+  // The line's own unit (BK-57; R27-1): a line without it fails the read.
+  typeof x.unit_of_measure_code === 'string' &&
   typeof x.amount === 'string';
 
 /** The served credit note, every member the pages read checked (amounts and quantities as strings, QR-1). */
@@ -91,21 +92,6 @@ export async function loadCreditNote(read: Read, id: string, signal?: AbortSigna
   const a = await read('GetCreditNote', { params: { id }, signal });
   if (a.kind !== 'ok') return a;
   return isCreditNote(a.body) ? { kind: 'ok', creditNote: a.body } : { kind: 'server-error' };
-}
-
-// ---- The credit-note page's units (D-12): one `GetItem` per DISTINCT item, only for a `GetItem` holder (R14-1's bounded join).
-
-export type CreditNoteUnitsLoad = { readonly kind: 'ok'; readonly units: ItemUnits | null } | { readonly kind: ReadFailure };
-
-/**
- * The credit-note page's quantity units: null without `GetItem` (no read; the page shows no quantity at all, only UX's note),
- * else each distinct item's unit. A failure is the lines part's own (the facts still render); `session-ended` is returned as
- * itself.
- */
-export async function loadCreditNoteUnits(read: Read, creditNote: CreditNote, withUnits: boolean, signal?: AbortSignal): Promise<CreditNoteUnitsLoad> {
-  if (!withUnits) return { kind: 'ok', units: null };
-  const units = await loadItemUnits(read, creditNote.lines.map((l) => l.inventory_item.id), signal);
-  return units.kind === 'ok' ? { kind: 'ok', units: units.units } : units;
 }
 
 // ---- The invoice page's Credit notes section (D-13): the invoice page is a money surface (R16-3), so a row keeps the served

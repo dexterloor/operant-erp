@@ -36,7 +36,7 @@ const DRAFT: PurchaseOrder = {
   ordered_at: null,
   expected_at: '2026-04-01T00:00:00Z',
   created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000001', display_name: 'Bea Buyer' },
-  archived_at: null,
+  archived_at: null, version: 1,
 };
 const ORDERED: PurchaseOrder = { ...DRAFT, status: 'ordered', ordered_at: '2026-03-05T09:00:00Z' };
 const PARTLY: PurchaseOrder = { ...ORDERED, status: 'partially_received' };

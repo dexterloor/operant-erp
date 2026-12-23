@@ -412,6 +412,8 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { Dialog } from '@/components/ui/Dialog'",
     "import { FULFIL } from '@/copy/sales'",
     "import { SelectField } from '@/components/ui/SelectField'",
+    // Tue 22 Dec 2026, moved on purpose (Revision 24): the box the table scrolls in. It reads nothing.
+    "import { TableScroll } from '@/components/ui/TableScroll'",
     "import { TextField } from '@/components/ui/TextField'",
     "import { unitSuffixSpoken } from '@/copy/units'",
   ],
@@ -428,6 +430,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion'",
     "import { PAGE_STATES } from '@/copy/shell'",
     "import { PERMISSION_LABELS } from '@/copy/permissionLabels'",
+    // Wed 23 Dec 2026, moved on purpose: after a shipment the window's close is committed before focus and the message. It
+    // reads nothing.
+    "import { flushSync } from 'react-dom'",
     "import { formatList } from '@/lib/format/lists'",
     "import { fulfilmentCreate } from '@/lib/sales/wired'",
     "import { gateCode } from '@/lib/bff/surface'",
@@ -445,6 +450,8 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     // F-0 (R15-4, moved on purpose): the spoken unit comes from the shared component, so `unitSpoken` is no longer imported
     // here; `renderQuantity` stays for the bin text.
     "import { SpokenQuantity } from '@/components/ui/SpokenQuantity'",
+    // Tue 22 Dec 2026, moved on purpose (Revision 24): the box the table scrolls in. It reads nothing.
+    "import { TableScroll } from '@/components/ui/TableScroll'",
     "import { isZeroQuantity, pickListState } from '@/lib/sales/results'",
     "import { renderQuantity } from '@/lib/format/quantity'",
   ],
@@ -480,10 +487,10 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     expect(readerValueImports(wired)).toEqual(expect.arrayContaining(['loadPickList', 'readOf', 'loadSalesOrder', 'loadSalesOrderLines']));
     expect(readerNamesOutside(wired)).toEqual([]);
     // M-15: a reader imported and called by the Ship action is named.
-    const imported = `import { loadItemUnits } from './load';\n${wired}`;
-    expect(readerNamesOutside(plantInto(imported, 'fulfilmentCreate', 'void loadItemUnits;'))).toEqual(['loadItemUnits']);
+    const imported = `import { loadPickQueue } from './load';\n${wired}`;
+    expect(readerNamesOutside(plantInto(imported, 'fulfilmentCreate', 'void loadPickQueue;'))).toEqual(['loadPickQueue']);
     // Control (not over-broad): the same name used only inside an order action is not.
-    expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadItemUnits;'))).toEqual([]);
+    expect(readerNamesOutside(plantInto(imported, 'salesOrderSave', 'void loadPickQueue;'))).toEqual([]);
     // S-4b0 review L-3: another reader imported under the Ship action's own local name is not exempt.
     const aliased = wired.replace("import { loadPickList } from './load';", "import { loadPickQueue as loadPickList } from './load';");
     expect(aliased).not.toBe(wired);

@@ -287,7 +287,7 @@ describe('/fulfilments/[id] — the Invoices section and Issue invoice, server h
 
   // Plant P41 (page.tsx): read GetInvoice once per listed row → red (the set grows).
   it('41 no per-row invoice read: two listed invoices still read only {GetFulfilment, ListInvoices}', async () => {
-    v.answer = withInvoices([servedInvoice(), servedInvoice({ id: 'a7b2c3d4-0000-4000-8000-000000000002', invoice_number: 'INV-000002', status: 'void' })]);
+    v.answer = withInvoices([servedInvoice(), servedInvoice({ id: 'a7b2c3d4-0000-4000-8000-000000000002', invoice_number: 'INV-000002', status: 'void', amount_due: '0.0000' })]);
     await shipment(roleCodes('sales_rep'));
     expect(ops()).toEqual(new Set(['GetFulfilment', 'ListInvoices', 'ListSalesReturns']));
     expect(v.recorded.filter((r) => r.op === 'ListInvoices')).toHaveLength(1);
@@ -370,6 +370,7 @@ const servedReturn = (over: Record<string, unknown> = {}) => ({
       quantity: '2.000000',
       storage_location: { id: 'b1', code: 'BIN-SENTINEL' },
       quantity_credited: '0.000000',
+      unit_of_measure_code: 'EA',
     },
   ],
   ...over,

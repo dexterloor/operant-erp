@@ -443,7 +443,15 @@ describe('FE-R3 H-2 — the headingId element must be a focus target (r7-step2-r
 
   it('a headingId that names no element is refused', () => {
     const spy = quiet();
-    expect(() => renderWired(section(<h2 id="other">Locations</h2>))).toThrow(/tabIndex=\{-1\}/);
+    // The table's box refuses the same id (Revision 24), and React throws the two together: the list's own refusal is still one.
+    let thrown: unknown;
+    try {
+      renderWired(section(<h2 id="other">Locations</h2>));
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors.map(String)).toEqual(expect.arrayContaining([expect.stringMatching(/tabIndex=\{-1\}/)]));
     spy.mockRestore();
   });
 

@@ -189,6 +189,11 @@ const MIRRORED = {
   'PickQueueEntry.customer': ['PickQueueEntryCollection', 'properties', 'items', 'items', 'properties', 'customer'],
   // Overview O-1: the page's one number.
   ReorderSummary: ['ReorderSummary'],
+  // Overview O-2: the list behind the number (ListReorderSuggestions), its row, served inline, and the row's two references.
+  ReorderSuggestionCollection: ['ReorderSuggestionCollection'],
+  ReorderSuggestion: ['ReorderSuggestionCollection', 'properties', 'items', 'items'],
+  'ReorderSuggestion.inventory_item': ['ReorderSuggestionCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
+  'ReorderSuggestion.preferred_supplier': ['ReorderSuggestionCollection', 'properties', 'items', 'items', 'properties', 'preferred_supplier'],
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: ['Settings'],
   'Settings.UpdateSettingsInput.jsonMergePatch': ['Settings.UpdateSettingsInput.jsonMergePatch'],

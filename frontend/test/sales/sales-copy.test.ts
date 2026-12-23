@@ -312,10 +312,9 @@ describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => 
     // Commit RED L-2: the remaining shipped members, literal from f3-ux-copy.md key 100 (R1, RF-3, FC-2).
     expect(I.linesHeading).toBe('What it credits');
     expect(I.bodyRecord).toBe("The app doesn't tell the customer: let them know yourself.");
-    expect(I.noneYetAfterLoss).toBe("No credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.");
+    expect(I.noneYetAfterLoss).toBe("No new credit note shows for this return yet. Pressing Issue credit note again is safe: it won't be issued twice.");
     expect(I.unknownAfterLoss).toBe("We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.");
     expect(I.nothingToCredit('RET-000004')).toBe('Nothing is left to credit on RET-000004. Reload the page to see where it stands.');
-    expect(I.unitMissing('RET-000004')).toBe("The quantities on RET-000004 can't be shown right now, so it can't be credited here. Reload the page; if it keeps happening, ask your administrator.");
     expect(I.goToInvoice('INV-000002')).toBe('Go to INV-000002');
     expect(I.decisionOwed('RET-000004')).toBe("Some goods on RET-000004 may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.");
     for (const s of [I.issuedArrival('CN-1', 'INV-1'), I.issuedStayed('CN-1'), I.issuedMeanwhile('CN-1')]) expect(s).not.toMatch(/\d+\.\d|GBP|XTS|£|\$/);

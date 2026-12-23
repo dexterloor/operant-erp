@@ -33,7 +33,7 @@ const LIVE: PurchaseOrder = {
   ordered_at: null,
   expected_at: null,
   created_by: { id: 'e1b2c3d4-0000-4000-8000-000000000001', display_name: 'Bea Buyer' },
-  archived_at: null,
+  archived_at: null, version: 1,
 };
 const DELETED: PurchaseOrder = { ...LIVE, archived_at: AT };
 const line = (n: number): PurchaseOrderLine => ({

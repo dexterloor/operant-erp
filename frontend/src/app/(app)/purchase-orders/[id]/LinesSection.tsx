@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, NOT_DELETED, NOT_RESTORED, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { DELETE_LINE, EDIT_LINE, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RESTORE_LINE } from '@/copy/purchasing';
@@ -486,76 +487,78 @@ export function LinesSection({ orderId, orderNumber, lines, status, currency, ca
           {ok.lines.length === 0 && add !== null ? <p>{add.emptyNote}</p> : null}
           {ok.lines.length > 0 && ok.nextCursor !== null ? <p>{ORDER_LINES.partial(ok.lines.length)}</p> : null}
           {ok.lines.length > 0 || add !== null ? (
-            <table className={listStyles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">{ORDER_LINES.line}</th>
-                  <th scope="col">{ORDER_LINES.item}</th>
-                  {quantities.map((q) => (
-                    <th key={q.key} scope="col">
-                      {q.header}
-                    </th>
-                  ))}
-                  <th scope="col">{ORDER_LINES.unit}</th>
-                  <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
-                  {actions ? <th scope="col">{ORDER_LINES.actions}</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {ok.lines.map((l) => {
-                  const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
-                  const itemNode = canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item;
-                  const deleteButton =
-                    remove !== null ? (
-                      <Button size="sm" variant="destructive" aria-label={DELETE_LINE.deleteName(l.line_number)} loading={deleting === l.id} onClick={() => void onDelete(l)}>
-                        {DELETE_LINE.action}
-                      </Button>
-                    ) : null;
-                  if (edit !== null) {
+            <TableScroll labelledBy={headingId}>
+              <table className={listStyles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">{ORDER_LINES.line}</th>
+                    <th scope="col">{ORDER_LINES.item}</th>
+                    {quantities.map((q) => (
+                      <th key={q.key} scope="col">
+                        {q.header}
+                      </th>
+                    ))}
+                    <th scope="col">{ORDER_LINES.unit}</th>
+                    <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
+                    {actions ? <th scope="col">{ORDER_LINES.actions}</th> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {ok.lines.map((l) => {
+                    const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
+                    const itemNode = canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item;
+                    const deleteButton =
+                      remove !== null ? (
+                        <Button size="sm" variant="destructive" aria-label={DELETE_LINE.deleteName(l.line_number)} loading={deleting === l.id} onClick={() => void onDelete(l)}>
+                          {DELETE_LINE.action}
+                        </Button>
+                      ) : null;
+                    if (edit !== null) {
+                      return (
+                        <EditLineRow
+                          key={l.id}
+                          line={l}
+                          // po-4b-red.md H-2: a section Retry is pressable only while the lines are a failure, when no row is
+                          // drawn; so every row drawn from its answer mounted after that Retry was asked for, and any Save answer
+                          // it holds is newer by construction (0, never MAX: MAX would hide a successful Save's values).
+                          linesAsOf={ownRetry !== null ? 0 : lines.asOf}
+                          linesGen={lines.gen}
+                          orderNumber={orderNumber}
+                          currency={currency}
+                          item={itemNode}
+                          save={edit.save}
+                          editCode={edit.editCode}
+                          deleteButton={deleteButton}
+                          columns={columns}
+                          announce={announce}
+                          fallbackFocusRef={heading}
+                          onRefusedStale={edit.onRefusedStale}
+                          onGone={onLineGone}
+                          ownOutcomeAfter={edit.ownOutcomeAfter}
+                          lineWrites={lineWrites}
+                          typed={typedById.get(l.id) ?? NOTHING_TYPED}
+                          setTyped={setTypedFor(l.id)}
+                          onDirtyChange={edit.onDirtyChange}
+                        />
+                      );
+                    }
                     return (
-                      <EditLineRow
-                        key={l.id}
-                        line={l}
-                        // po-4b-red.md H-2: a section Retry is pressable only while the lines are a failure, when no row is
-                        // drawn; so every row drawn from its answer mounted after that Retry was asked for, and any Save answer
-                        // it holds is newer by construction (0, never MAX: MAX would hide a successful Save's values).
-                        linesAsOf={ownRetry !== null ? 0 : lines.asOf}
-                        linesGen={lines.gen}
-                        orderNumber={orderNumber}
-                        currency={currency}
-                        item={itemNode}
-                        save={edit.save}
-                        editCode={edit.editCode}
-                        deleteButton={deleteButton}
-                        columns={columns}
-                        announce={announce}
-                        fallbackFocusRef={heading}
-                        onRefusedStale={edit.onRefusedStale}
-                        onGone={onLineGone}
-                        ownOutcomeAfter={edit.ownOutcomeAfter}
-                        lineWrites={lineWrites}
-                        typed={typedById.get(l.id) ?? NOTHING_TYPED}
-                        setTyped={setTypedFor(l.id)}
-                        onDirtyChange={edit.onDirtyChange}
-                      />
+                      <tr key={l.id}>
+                        <td>{l.line_number}</td>
+                        <td>{itemNode}</td>
+                        {quantities.map((q) => (
+                          <td key={q.key}>{quantityOf(l, q.key)}</td>
+                        ))}
+                        <td>{l.unit_of_measure_code}</td>
+                        <td>{renderMoney(l.unit_cost, currency)}</td>
+                        {actions ? <td>{deleteButton}</td> : null}
+                      </tr>
                     );
-                  }
-                  return (
-                    <tr key={l.id}>
-                      <td>{l.line_number}</td>
-                      <td>{itemNode}</td>
-                      {quantities.map((q) => (
-                        <td key={q.key}>{quantityOf(l, q.key)}</td>
-                      ))}
-                      <td>{l.unit_of_measure_code}</td>
-                      <td>{renderMoney(l.unit_cost, currency)}</td>
-                      {actions ? <td>{deleteButton}</td> : null}
-                    </tr>
-                  );
-                })}
-                {add !== null ? add.row(columns) : null}
-              </tbody>
-            </table>
+                  })}
+                  {add !== null ? add.row(columns) : null}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : null}
           {draft && ok.lines.length > 0 ? <p className={listStyles.muted}>{ORDER_LINES.totalNote}</p> : null}
           {/* R1-2 / final RED L-5: names Delete line and Add line, so only where Edit, Delete and Add are all offered. */}
@@ -573,37 +576,39 @@ export function LinesSection({ orderId, orderNumber, lines, status, currency, ca
           ) : deletedRows.length === 0 ? (
             <p>{ORDER_LINES.deletedLinesEmpty}</p>
           ) : (
-            <table className={listStyles.table} aria-labelledby={deletedHeadingId}>
-              <thead>
-                <tr>
-                  <th scope="col">{ORDER_LINES.line}</th>
-                  <th scope="col">{ORDER_LINES.item}</th>
-                  <th scope="col">{ORDER_LINES.quantity}</th>
-                  <th scope="col">{ORDER_LINES.unit}</th>
-                  <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
-                  <th scope="col">{ORDER_LINES.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deletedRows.map((l) => {
-                  const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
-                  return (
-                    <tr key={l.id} className={listStyles.struck}>
-                      <td>{l.line_number}</td>
-                      <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                      <td>{renderQuantity(l.quantity)}</td>
-                      <td>{l.unit_of_measure_code}</td>
-                      <td>{renderMoney(l.unit_cost, currency)}</td>
-                      <td>
-                        <Button size="sm" aria-label={RESTORE_LINE.name(l.line_number, l.inventory_item.sku)} loading={restoring === l.id} onClick={() => void onRestore(l)}>
-                          {RESTORE_LINE.action}
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <TableScroll labelledBy={deletedHeadingId}>
+              <table className={listStyles.table} aria-labelledby={deletedHeadingId}>
+                <thead>
+                  <tr>
+                    <th scope="col">{ORDER_LINES.line}</th>
+                    <th scope="col">{ORDER_LINES.item}</th>
+                    <th scope="col">{ORDER_LINES.quantity}</th>
+                    <th scope="col">{ORDER_LINES.unit}</th>
+                    <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
+                    <th scope="col">{ORDER_LINES.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deletedRows.map((l) => {
+                    const item = ORDER_LINES.itemCell(l.inventory_item.sku, l.inventory_item.name);
+                    return (
+                      <tr key={l.id} className={listStyles.struck}>
+                        <td>{l.line_number}</td>
+                        <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
+                        <td>{renderQuantity(l.quantity)}</td>
+                        <td>{l.unit_of_measure_code}</td>
+                        <td>{renderMoney(l.unit_cost, currency)}</td>
+                        <td>
+                          <Button size="sm" aria-label={RESTORE_LINE.name(l.line_number, l.inventory_item.sku)} loading={restoring === l.id} onClick={() => void onRestore(l)}>
+                            {RESTORE_LINE.action}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
           )}
         </div>
       ) : null}

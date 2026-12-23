@@ -7,6 +7,7 @@ import { ContactForm } from '@/components/customers/ContactForm';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
+import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, NOT_REMOVED, WENT_WRONG } from '@/copy/headings';
 import { ADD_CONTACT, CONTACTS_SECTION, CUSTOMER_FORBIDDEN, EDIT_CONTACT, REMOVE_CONTACT } from '@/copy/customers';
 import type { CustomerContact } from '@/lib/api/customers';
@@ -294,58 +295,60 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
           {mayAdd ? addButton('sm') : null}
         </>
       ) : (
-        <table className={listStyles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{CONTACTS_SECTION.name}</th>
-              <th scope="col">{CONTACTS_SECTION.email}</th>
-              <th scope="col">{CONTACTS_SECTION.phone}</th>
-              <th scope="col">{CONTACTS_SECTION.primary}</th>
-              {mayEdit || mayRemove ? <th scope="col">{CONTACTS_SECTION.actions}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {v.contacts.map((c) => (
-              <tr key={c.id}>
-                <td>{c.name}</td>
-                <td>{c.email ?? CONTACTS_SECTION.none}</td>
-                <td>{c.phone ?? CONTACTS_SECTION.none}</td>
-                <td>{c.is_primary ? CONTACTS_SECTION.primaryYes : CONTACTS_SECTION.primaryNo}</td>
-                {mayEdit || mayRemove ? (
-                  <td>
-                    {mayEdit ? (
-                      <Button
-                        size="sm"
-                        aria-label={CONTACTS_SECTION.editFor(c.name)}
-                        onClick={(ev) => {
-                          if (adding || editing !== null || removing !== null) return;
-                          opener.current = ev.currentTarget;
-                          setEditing(c);
-                        }}
-                      >
-                        {CONTACTS_SECTION.edit}
-                      </Button>
-                    ) : null}
-                    {mayRemove ? (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        aria-label={CONTACTS_SECTION.removeFor(c.name)}
-                        onClick={(ev) => {
-                          if (adding || editing !== null || removing !== null) return;
-                          opener.current = ev.currentTarget;
-                          setRemoving(c);
-                        }}
-                      >
-                        {CONTACTS_SECTION.remove}
-                      </Button>
-                    ) : null}
-                  </td>
-                ) : null}
+        <TableScroll labelledBy={headingId}>
+          <table className={listStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{CONTACTS_SECTION.name}</th>
+                <th scope="col">{CONTACTS_SECTION.email}</th>
+                <th scope="col">{CONTACTS_SECTION.phone}</th>
+                <th scope="col">{CONTACTS_SECTION.primary}</th>
+                {mayEdit || mayRemove ? <th scope="col">{CONTACTS_SECTION.actions}</th> : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {v.contacts.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.name}</td>
+                  <td>{c.email ?? CONTACTS_SECTION.none}</td>
+                  <td>{c.phone ?? CONTACTS_SECTION.none}</td>
+                  <td>{c.is_primary ? CONTACTS_SECTION.primaryYes : CONTACTS_SECTION.primaryNo}</td>
+                  {mayEdit || mayRemove ? (
+                    <td>
+                      {mayEdit ? (
+                        <Button
+                          size="sm"
+                          aria-label={CONTACTS_SECTION.editFor(c.name)}
+                          onClick={(ev) => {
+                            if (adding || editing !== null || removing !== null) return;
+                            opener.current = ev.currentTarget;
+                            setEditing(c);
+                          }}
+                        >
+                          {CONTACTS_SECTION.edit}
+                        </Button>
+                      ) : null}
+                      {mayRemove ? (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          aria-label={CONTACTS_SECTION.removeFor(c.name)}
+                          onClick={(ev) => {
+                            if (adding || editing !== null || removing !== null) return;
+                            opener.current = ev.currentTarget;
+                            setRemoving(c);
+                          }}
+                        >
+                          {CONTACTS_SECTION.remove}
+                        </Button>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       {/* Rendered on its open state alone (never `&& mayAdd`): it stays open when the page turns archived (M-4). */}
       {editing !== null ? <ContactForm key={editing.id} contact={editing} save={save} editCode={gateCode('UpdateCustomerContact')} onClose={(o) => void closeEdit(editing, o)} fallbackFocusRef={heading} onSaveStarted={() => announce('')} /> : null}

@@ -7,7 +7,7 @@ import { ReturnsSection } from '@/app/(app)/fulfilments/[id]/ReturnsSection';
 import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
 import { SalesReturnsList } from '@/app/(app)/sales-returns/SalesReturnsList';
 import type { SalesReturn } from '@/lib/api/sales';
-import { json, page as wirePage, renderWired, stubFetch } from './harness';
+import { json, page as wirePage, renderWired, shownText, stubFetch } from './harness';
 
 // Credit family F-3a, the client halves (f3-fe-lead-design.md D-4, D-5, R-3, FP-10, RA-1, D-9; §9 tests 12, 13′, 16, 18, 19, 21,
 // 22; UX keys 89, 91–94). Every fixture is a shape the server can serve (R-9). Each test names its plant.
@@ -45,8 +45,8 @@ const R: SalesReturn = {
 const page = (items: SalesReturn[]) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true });
 const list = (over: Partial<Parameters<typeof SalesReturnsList>[0]> = {}) =>
   renderWired(<SalesReturnsList initial={page([R])} canSeePaymentBlock={false} canOpenReturn canOpenShipment canListShipments {...over} />);
-const returnPage = (r: SalesReturn, canReadUnits = true, over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
-  renderWired(<ReturnPage salesReturn={r} units={{ kind: 'ok', units: canReadUnits ? { [ITEM_A]: 'EA' } : null }} canReadUnits={canReadUnits} canOpenShipment canOpenInvoice {...over} />);
+const returnPage = (r: SalesReturn, canOpenItem = true, over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
+  renderWired(<ReturnPage salesReturn={r} canOpenItem={canOpenItem} canOpenShipment canOpenInvoice {...over} />);
 
 describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16)', () => {
   it('9 three views without invoice.view, four with; All is the default (plant: offer the payment view to everyone → red)', () => {
@@ -116,16 +116,37 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
     expect(screen.getByText('Not invoiced when this was recorded')).toBeTruthy();
   });
 
-  it('19 quantities with their unit for a GetItem holder; none for finance, with the note (plant: render quantity bare for finance → red)', () => {
+  const OLD_NOTE = "Quantities aren't shown, because showing their units needs the View items permission.";
+  const itemLinks = () => [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '').filter((h) => h.startsWith('/items/'));
+  const lineCells = () => [...document.querySelectorAll('table')[0]!.querySelectorAll('tbody tr')].map((r) => within(r as HTMLElement).getAllByRole('cell'));
+
+  // R27-1. Plants: show Came back or Credited only when canOpenItem → red; always draw the item link → red.
+  it('19 the same columns and quantities, each with its unit, with and without GetItem; the item is a link only with it; no note', () => {
     const { unmount } = returnPage(R);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Put back into']);
-    expect(document.body.textContent).toMatch(/2\.5\s*EA/);
+    expect(lineCells()[0]!.map(shownText)).toEqual(['4', 'SKU-1 — Bolt', '2.5 EA', '0 EA', 'A-01']);
+    expect(itemLinks()).toEqual([`/items/${ITEM_A}`]);
+    expect(screen.queryByText(OLD_NOTE)).toBeNull();
     unmount();
+    // Finance: no GetItem, no shipment link.
     returnPage(R, false, { canOpenShipment: false });
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Put back into']);
-    expect(document.body.textContent).not.toContain('2.5');
-    expect(screen.getByText("Quantities aren't shown, because showing their units needs the View items permission.")).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Put back into']);
+    expect(lineCells()[0]!.map(shownText)).toEqual(['4', 'SKU-1 — Bolt', '2.5 EA', '0 EA', 'A-01']);
+    // The unit is spoken too.
+    expect(lineCells()[0]![2]!.querySelector('.visually-hidden')?.textContent).toBeTruthy();
+    expect(itemLinks()).toEqual([]);
+    expect(screen.queryByText(OLD_NOTE)).toBeNull();
     expect(screen.queryByRole('link', { name: 'FUL-000003' })).toBeNull();
+  });
+
+  // The server can't send two codes for one item: this only tells "read from the line" from "looked up by item".
+  // Plant: take the unit from the first line with the same item → red.
+  it('19b two lines of the same item with different codes: each shows its own, in Came back and in Credited', () => {
+    returnPage({ ...R, lines: [{ ...R.lines[0]!, quantity_credited: '1.000000' }, { ...R.lines[0]!, id: 'l2', quantity: '3.000000', quantity_credited: '2.000000', unit_of_measure_code: 'BOX' }] }, false);
+    expect(lineCells().map((c) => [shownText(c[2]!), shownText(c[3]!)])).toEqual([
+      ['2.5 EA', '1 EA'],
+      ['3 BOX', '2 BOX'],
+    ]);
   });
 
   it('21 quantity_covered_by_adjustment and adjustment_decisions are never rendered, even when served (plant: render them → red)', () => {
@@ -134,32 +155,6 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
     expect(text).not.toContain('7.75');
     expect(text).not.toContain('CN-DECISION');
     expect(text).not.toContain('Decider');
-  });
-
-  it('20 a units failure shows the lines part’s error with Retry; the facts still render', () => {
-    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'server-error' }} canReadUnits canOpenShipment canOpenInvoice />);
-    expect(screen.getByText("This return's lines couldn't be loaded.")).toBeTruthy();
-    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'RET-000001' })).toBeTruthy();
-  });
-
-  it('20b Retry after a units failure re-reads the units, shows the lines, and moves focus to the Lines heading (FE-D1; plant: drop the focusWasLost line → red)', async () => {
-    const calls = stubFetch([json(200, { id: ITEM_A, unit_of_measure_code: 'EA' })]);
-    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'server-error' }} canReadUnits canOpenShipment canOpenInvoice />);
-    await userEvent.setup().click(screen.getByRole('button', { name: /Retry/ }));
-    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Credited' })).toBeInTheDocument());
-    // FE-D1: the Retry button is gone from under focus; focus lands on the section's heading, never the page body.
-    expect(screen.getByRole('heading', { level: 2, name: 'Lines' })).toHaveFocus();
-    expect(calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url, 'http://localhost').pathname)).toEqual([`/bff/api/items/${ITEM_A}`]);
-  });
-
-  it('20c a 401 on Retry commits nothing: the lines part keeps its could-not-reach error while the caller navigates (plant: commit the session-ended answer → red)', async () => {
-    stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
-    renderWired(<ReturnPage salesReturn={R} units={{ kind: 'unreachable' }} canReadUnits canOpenShipment canOpenInvoice />);
-    await userEvent.setup().click(screen.getByRole('button', { name: /Retry/ }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Retry/ })).not.toHaveAttribute('aria-busy'));
-    expect(screen.getByRole('heading', { name: "We couldn't reach the server." })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Something went wrong on our side.' })).toBeNull();
   });
 
   it('13′ / RA-1 / RA-2: a payment-blocked return shows noteBlocked naming no invoice and linking none, inside the note (FP-13: the facts still show the stamp)', () => {
