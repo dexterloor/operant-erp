@@ -17,7 +17,9 @@ use Symfony\Component\Uid\Uuid;
  *
  * **Joins.** All inner but the return: `invoice_id`, `issued_by_user_id` are NOT NULL under composite keys, and the
  * issuer is read with NO `deleted_at` predicate, so a user deleted since is still named (the document keeps naming
- * what it named, `paid_by`'s M-16). The return is a LEFT join: an adjustment credits no return (C1b).
+ * what it named, `paid_by`'s M-16). The return is a LEFT join: an adjustment credits no return (C1b). The customer (BK-68)
+ * is the invoice's own `customer_id`, NOT NULL and equally unfiltered, so an archived customer is still named
+ * (`SECURITY_MODEL.md` PC-9's thirteenth exception).
  */
 final readonly class CreditNoteReader
 {
@@ -174,9 +176,11 @@ final readonly class CreditNoteReader
         SELECT cn.id, cn.credit_note_number, cn.reason, cn.currency_code, cn.total_amount, cn.issued_at,
                inv.id AS invoice_id, inv.invoice_number,
                sr.id AS sales_return_id, sr.sales_return_number,
-               u.id AS issued_by_id, u.display_name AS issued_by_display_name
+               u.id AS issued_by_id, u.display_name AS issued_by_display_name,
+               c.id AS customer_id, c.code AS customer_code, c.name AS customer_name
           FROM credit_note cn
           JOIN invoice inv ON inv.tenant_id = cn.tenant_id AND inv.id = cn.invoice_id
+          JOIN customer c ON c.tenant_id = inv.tenant_id AND c.id = inv.customer_id
           JOIN app_user u ON u.tenant_id = cn.tenant_id AND u.id = cn.issued_by_user_id
           LEFT JOIN sales_return sr ON sr.tenant_id = cn.tenant_id AND sr.id = cn.sales_return_id
         SQL;
@@ -229,6 +233,7 @@ final readonly class CreditNoteReader
                     returnDecisions: null === $decisions ? null : ($decisions[(string) $line['id']] ?? []),
                 );
             }, $lines),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
         );
     }
 }

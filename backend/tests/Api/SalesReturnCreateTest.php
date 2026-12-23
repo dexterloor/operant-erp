@@ -41,10 +41,11 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
 
     /**
      * `SEC` L5-1 §1.3 — the literal key lists, from design :218-229 and §14 item 25; NEVER derived from a response.
-     * If the built body differs, that is a design change for `SEC`, not an edit here.
+     * If the built body differs, that is a design change for `SEC`, not an edit here. `customer` is `SEC`'s ruling of
+     * 2026-12-23 (BK-68; PC-9's thirteenth exception): served to every reader, with or without `invoice.view`.
      */
     private const RETURN_KEYS_WITHOUT_INVOICE_VIEW = [
-        'created_at', 'credit_target', 'deducts', 'fulfilment', 'id', 'invoice', 'lines',
+        'created_at', 'credit_target', 'customer', 'deducts', 'fulfilment', 'id', 'invoice', 'lines',
         'reason', 'recorded_by', 'returned_at', 'sales_return_number',
     ];
 
@@ -681,6 +682,56 @@ final class SalesReturnCreateTest extends PurchaseOrderTestCase
     }
 
     // -----------------------------------------------------------------------
+
+    /**
+     * **BK-68: `finance` reads whose return it is before the shipment is invoiced.** The seat holds neither `customer.view`
+     * nor `fulfilment.view`, and there is no invoice to read the customer through, so a customer served from one would be
+     * missing here (PC-9's thirteenth exception: its presence says nothing about whether an invoice exists).
+     */
+    #[Test]
+    public function aFinanceSeatReadsTheCustomerOfAReturnWithNoInvoice(): void
+    {
+        $s = $this->shipment('RET-CUS', [['5', '10.0000', '4']]);
+        $expected = ['id' => $s['customer'], 'code' => $this->customerCodeOf($s['customer']), 'name' => 'Customer RET-CUS'];
+        $return = $this->returnedOne($s);
+        self::assertSame($expected, $this->json()['customer'], 'CreateSalesReturn\'s 201.');
+        self::assertSame([], $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT id FROM invoice'), 'Fixture: an invoice exists, so the case is not the one named.');
+
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->send('GET', '/sales-returns/'.$return);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertNull($this->json()['invoice']);
+        self::assertSame($expected, $this->json()['customer'], 'GetSalesReturn.');
+
+        $this->send('GET', '/sales-returns');
+        self::assertSame(200, $this->httpStatus());
+        self::assertSame([$return => $expected], array_column($this->json()['items'], 'customer', 'id'), 'ListSalesReturns.');
+    }
+
+    /**
+     * **BK-68: once the shipment is invoiced the same customer is served, to a reader with `invoice.view` and to one
+     * without**, and an archived customer is still named and its return still listed.
+     */
+    #[Test]
+    public function aReturnRecordedAfterIssueNamesTheSameCustomerForEveryReader(): void
+    {
+        $s = $this->shipment('RET-CUS-INV', [['5', '10.0000', '4']]);
+        $expected = ['id' => $s['customer'], 'code' => $this->customerCodeOf($s['customer']), 'name' => 'Customer RET-CUS-INV'];
+        $invoice = $this->issuedOn($s)['invoice'];
+        $return = $this->returnedOne($s);
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid', [$s['customer']]);
+
+        foreach ([DefaultRoles::FINANCE, DefaultRoles::WAREHOUSE_OPERATOR] as $role) {
+            $this->actAsRole($role);
+            $this->send('GET', '/sales-returns/'.$return);
+            self::assertSame(200, $this->httpStatus(), $role);
+            self::assertSame($invoice, $this->json()['invoice']['id'], $role.': the return is not the invoiced one.');
+            self::assertSame($expected, $this->json()['customer'], $role.': GetSalesReturn.');
+            $this->send('GET', '/sales-returns');
+            self::assertSame(200, $this->httpStatus(), $role);
+            self::assertSame([$return => $expected], array_column($this->json()['items'], 'customer', 'id'), $role.': ListSalesReturns.');
+        }
+    }
 
     /**
      * `InvoiceFixtures::shipped()`, by a principal of `$shipperRole` (the shipper matters to Q-L (a′)), plus what a

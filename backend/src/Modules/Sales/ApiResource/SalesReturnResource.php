@@ -17,6 +17,7 @@ use App\Modules\Sales\ApiResource\State\SalesReturnProvider;
 use App\Modules\Sales\Application\FulfilmentRef;
 use App\Modules\Sales\Application\InvoiceNumberRef;
 use App\Modules\Sales\Application\SalesActorRef;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesReturnLineView;
 use App\Modules\Sales\Application\SalesReturnView;
 use App\Modules\Sales\Application\SalesReturnWriter;
@@ -38,6 +39,7 @@ use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
  * the return is creditable — L5-1 decided (b)), `deducts` (Q-L (a′)), `recorded_by {id, display_name}` (PC-11 (4a),
  * SoD-5's evidence), `created_at`; lines carry the shipped line (Q-H, with the bin it left from), the item,
  * `quantity`, the bin it came back into and `quantity_credited` (PC-9's third exception: quantities only). **No money.**
+ * `customer = {id, code, name}` is the shipment's order's, for every reader and never null (BK-68; PC-9's thirteenth exception).
  * `credit_blocked_by_payment` is served ONLY to an `invoice.view` holder and is ABSENT otherwise (`RED-4` M4-1).
  *
  * `GetSalesReturn` is declared FIRST: API Platform's `Location` names a resource's first item operation (API-21
@@ -205,6 +207,9 @@ final class SalesReturnResource
         public string $createdAt,
         #[ApiProperty(schema: ['type' => 'array', 'items' => self::LINE_SCHEMA])]
         public array $lines,
+        /** The shipment's order's customer, by its current name and code; says nothing about an invoice (BK-68). */
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
         /**
          * `true` when the return would be creditable but its invoice is paid (Q-E, G-23's queue). **Absent** — not null —
          * for a caller without `invoice.view`: it names payment as the cause, which is invoice status (`RED-4` M4-1,
@@ -232,6 +237,6 @@ final class SalesReturnResource
     {
         return new self($view->id, $view->salesReturnNumber, $view->reason, $view->returnedAt, $view->fulfilment,
             $view->invoice, $view->creditTarget, $view->deducts, $view->recordedBy, $view->createdAt, $view->lines,
-            $view->creditBlockedByPayment, $view->adjustmentDecisionOwed);
+            $view->customer, $view->creditBlockedByPayment, $view->adjustmentDecisionOwed);
     }
 }

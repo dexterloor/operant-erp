@@ -64,7 +64,7 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
         $body = $this->json();
         self::assertSame('/api/v1/credit-notes/'.$body['id'], $this->client()->getResponse()->headers->get('Location'));
         self::assertSame(['id', 'credit_note_number', 'reason', 'invoice', 'sales_return', 'currency_code', 'total_amount',
-            'issued_at', 'issued_by', 'lines'], array_keys($body));
+            'issued_at', 'issued_by', 'lines', 'customer'], array_keys($body));
         self::assertSame('CN-000001', $body['credit_note_number']);
         self::assertSame('goods_returned', $body['reason']);
         self::assertSame(['id' => $i['invoice'], 'invoice_number' => $i['number']], $body['invoice']);
@@ -610,5 +610,39 @@ final class CreditNoteIssueTest extends PurchaseOrderTestCase
 
         self::assertSame([], $mismatch, 'The credit queue and what IssueCreditNote accepts disagree.');
         self::assertCount(3, array_intersect(array_column($kinds, 1), $queue), 'Control: the creditable kinds (NULL non-deducting, live, void-reissued) are not all in the queue.');
+    }
+
+    /**
+     * **BK-68: a credit note names its invoice's customer**, `{id, code, name}`, on the 201, `GetCreditNote` and the list
+     * row (PC-9's thirteenth exception). The code and the name are set apart, so one passed as the other is visible; an
+     * archived customer is still named and its credit note still listed (the join is unfiltered).
+     */
+    #[Test]
+    public function aCreditNoteNamesItsInvoicesCustomer(): void
+    {
+        $i = $this->invoicedShipment('CN-CUS', [['4', '12.5000', '2']]);
+        $customer = (string) $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT customer_id::text AS c FROM invoice WHERE id = ?::uuid', [$i['invoice']])[0]['c'];
+        $this->executeAsOwnerForTenant(self::TENANT_A, "UPDATE customer SET code = 'CUS-CREDIT', name = 'Credited Retail' WHERE id = ?::uuid", [$customer]);
+        $expected = ['id' => $customer, 'code' => 'CUS-CREDIT', 'name' => 'Credited Retail'];
+        $this->actAsRole(DefaultRoles::OWNER);
+        $return = $this->returnOf($i, [[0, '1']]);
+        $this->actAsRole(DefaultRoles::FINANCE);
+
+        $this->credit($i, $return, [[0, '1']]);
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $id = (string) $this->json()['id'];
+        self::assertSame($expected, $this->json()['customer'], 'The 201 does not name the invoice\'s customer.');
+
+        foreach (['live' => null, 'archived' => 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid'] as $state => $sql) {
+            if (null !== $sql) {
+                $this->executeAsOwnerForTenant(self::TENANT_A, $sql, [$customer]);
+            }
+            $this->send('GET', '/credit-notes/'.$id);
+            self::assertSame(200, $this->httpStatus(), $state);
+            self::assertSame($expected, $this->json()['customer'], $state.': GetCreditNote.');
+            $this->send('GET', '/credit-notes');
+            self::assertSame(200, $this->httpStatus(), $state);
+            self::assertSame([$id => $expected], array_column($this->json()['items'], 'customer', 'id'), $state.': ListCreditNotes.');
+        }
     }
 }

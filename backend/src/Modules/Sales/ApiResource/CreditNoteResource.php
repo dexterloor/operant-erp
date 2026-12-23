@@ -18,6 +18,7 @@ use App\Modules\Sales\Application\CreditNoteView;
 use App\Modules\Sales\Application\CreditNoteWriter;
 use App\Modules\Sales\Application\InvoiceNumberRef;
 use App\Modules\Sales\Application\SalesActorRef;
+use App\Modules\Sales\Application\SalesCustomerRef;
 use App\Modules\Sales\Application\SalesReturnNumberRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
@@ -31,7 +32,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * The shape is §4.4.3's CreditNote row (`Issue / CreditNote`, no `Create*` row, so the row is the whole shape beyond
  * `id`): `credit_note_number`, `reason`, `invoice = {id, invoice_number}`, `sales_return = {id, sales_return_number}|null`
  * (PC-15, `SEC` S-4), `currency_code`, `total_amount` (numeric(19,4), a string), `issued_at`, `issued_by = {id,
- * display_name}` (PC-11 (4a), `SEC` S-8) and `lines`. Read under `invoice.view` (Q-B: same money, same audience);
+ * display_name}` (PC-11 (4a), `SEC` S-8), `lines`, and `customer = {id, code, name}`, the invoice's, never null (BK-68;
+ * PC-9's thirteenth exception). Read under `invoice.view` (Q-B: same money, same audience);
  * `IssueCreditNote`'s 201 carries the same shape under `credit_note.issue` (PC-17).
  *
  * `GetCreditNote` is declared FIRST: API Platform's `Location` names a resource's first item operation, and that is the
@@ -183,12 +185,16 @@ final class CreditNoteResource
         public SalesActorRef $issuedBy,
         #[ApiProperty(schema: ['type' => 'array', 'items' => self::LINE_SCHEMA])]
         public array $lines,
+        /** The invoice's customer, by its current name and code, archived ones included (BK-68). */
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
     ) {
     }
 
     public static function fromView(CreditNoteView $view): self
     {
         return new self($view->id, $view->creditNoteNumber, $view->reason, $view->invoice, $view->salesReturn,
-            $view->currencyCode, $view->totalAmount, $view->issuedAt, $view->issuedBy, $view->lines);
+            $view->currencyCode, $view->totalAmount, $view->issuedAt, $view->issuedBy, $view->lines,
+            $view->customer);
     }
 }

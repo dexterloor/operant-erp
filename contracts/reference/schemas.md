@@ -76,6 +76,10 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | --- | --- | --- | --- | --- | --- |
 | `credit_note_number` | string | yes | no |  |  |
 | `currency_code` | string | yes | no |  |  |
+| `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
+| `customer.id` | string (`uuid`) | yes | no |  |  |
+| `customer.name` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `invoice` | object | yes | no |  |  |
 | `invoice.id` | string (`uuid`) | yes | no |  |  |
@@ -292,6 +296,10 @@ Every body the API reads or sends. A field is required when the schema says so; 
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
+| `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
+| `customer.id` | string (`uuid`) | yes | no |  |  |
+| `customer.name` | string | yes | no |  |  |
 | `fulfilment_number` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `lines` | array of object | yes | no |  |  |
@@ -315,6 +323,9 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `shipped_by` | object | yes | no |  |  |
 | `shipped_by.display_name` | string | yes | no |  |  |
 | `shipped_by.id` | string (`uuid`) | yes | no |  |  |
+| `warehouse` | object | yes | no |  |  |
+| `warehouse.id` | string (`uuid`) | yes | no |  |  |
+| `warehouse.name` | string | yes | no |  |  |
 
 ## Fulfilment.CreateFulfilmentInput
 
@@ -1023,6 +1034,10 @@ One field defect.
 | `credit_target` | object | yes | yes |  |  |
 | `credit_target.id` | string (`uuid`) | yes | no |  |  |
 | `credit_target.invoice_number` | string | yes | no |  |  |
+| `customer` | object | yes | no |  |  |
+| `customer.code` | string | yes | no |  |  |
+| `customer.id` | string (`uuid`) | yes | no |  |  |
+| `customer.name` | string | yes | no |  |  |
 | `deducts` | boolean | yes | no |  |  |
 | `fulfilment` | object | yes | no |  |  |
 | `fulfilment.fulfilment_number` | string | yes | no |  |  |

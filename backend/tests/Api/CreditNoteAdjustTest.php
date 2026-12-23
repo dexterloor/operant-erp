@@ -49,7 +49,7 @@ final class CreditNoteAdjustTest extends PurchaseOrderTestCase
         $body = $this->json();
         self::assertSame('/api/v1/credit-notes/'.$body['id'], $this->client()->getResponse()->headers->get('Location'));
         self::assertSame(['id', 'credit_note_number', 'reason', 'invoice', 'sales_return', 'currency_code', 'total_amount',
-            'issued_at', 'issued_by', 'lines'], array_keys($body), 'The AdjustmentCreditNote row is the CreditNote shape.');
+            'issued_at', 'issued_by', 'lines', 'customer'], array_keys($body), 'The AdjustmentCreditNote row is the CreditNote shape.');
         self::assertSame('damaged_goods_kept', $body['reason']);
         self::assertNull($body['sales_return'], 'An adjustment has no return.');
         self::assertSame(['id' => $i['invoice'], 'invoice_number' => $i['number']], $body['invoice']);

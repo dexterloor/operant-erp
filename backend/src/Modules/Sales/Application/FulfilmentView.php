@@ -17,6 +17,10 @@ final readonly class FulfilmentView
         public SalesOrderRef $salesOrder,
         public SalesActorRef $shippedBy,
         public array $lines,
+        /** The order's customer (BK-53). */
+        public SalesCustomerRef $customer,
+        /** The shipment's own warehouse, never the order's (BK-53). */
+        public SalesNamedRef $warehouse,
     ) {
     }
 }

@@ -292,6 +292,26 @@
                     "currency_code": {
                         "type": "string"
                     },
+                    "customer": {
+                        "properties": {
+                            "code": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "code",
+                            "name"
+                        ],
+                        "type": "object"
+                    },
                     "id": {
                         "format": "uuid",
                         "type": "string"
@@ -556,7 +576,8 @@
                     "total_amount",
                     "issued_at",
                     "issued_by",
-                    "lines"
+                    "lines",
+                    "customer"
                 ],
                 "type": "object"
             },
@@ -1147,6 +1168,26 @@
             },
             "Fulfilment": {
                 "properties": {
+                    "customer": {
+                        "properties": {
+                            "code": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "code",
+                            "name"
+                        ],
+                        "type": "object"
+                    },
                     "fulfilment_number": {
                         "type": "string"
                     },
@@ -1274,6 +1315,22 @@
                             "display_name"
                         ],
                         "type": "object"
+                    },
+                    "warehouse": {
+                        "properties": {
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ],
+                        "type": "object"
                     }
                 },
                 "required": [
@@ -1282,7 +1339,9 @@
                     "shipped_at",
                     "sales_order",
                     "lines",
-                    "shipped_by"
+                    "shipped_by",
+                    "customer",
+                    "warehouse"
                 ],
                 "type": "object"
             },
@@ -4024,6 +4083,26 @@
                             "null"
                         ]
                     },
+                    "customer": {
+                        "properties": {
+                            "code": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "format": "uuid",
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "code",
+                            "name"
+                        ],
+                        "type": "object"
+                    },
                     "deducts": {
                         "type": "boolean"
                     },
@@ -4331,7 +4410,8 @@
                     "deducts",
                     "recorded_by",
                     "created_at",
-                    "lines"
+                    "lines",
+                    "customer"
                 ],
                 "type": "object"
             },

@@ -27,6 +27,8 @@ final readonly class SalesReturnView
         public SalesActorRef $recordedBy,
         public string $createdAt,
         public array $lines,
+        /** The shipment's order's customer, never read through an invoice (BK-68). */
+        public SalesCustomerRef $customer,
         public ?bool $creditBlockedByPayment,
         /** G-29 / G-30 part 3 (design §5): a decision is owed on some line; `null` (absent) without `invoice.view`. */
         public ?bool $adjustmentDecisionOwed = null,

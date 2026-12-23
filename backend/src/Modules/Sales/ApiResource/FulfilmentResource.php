@@ -15,6 +15,8 @@ use App\Modules\Sales\ApiResource\State\FulfilmentProvider;
 use App\Modules\Sales\Application\FulfilmentLineView;
 use App\Modules\Sales\Application\FulfilmentView;
 use App\Modules\Sales\Application\SalesActorRef;
+use App\Modules\Sales\Application\SalesCustomerRef;
+use App\Modules\Sales\Application\SalesNamedRef;
 use App\Modules\Sales\Application\SalesOrderRef;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
@@ -30,7 +32,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * accepted cell, `id`, and §4.4.3's additions — `fulfilment_number`, the parent order's `{id, order_number}`,
  * `shipped_by = {id, display_name}` (owner ruling R6, PC-11 (4a): evidence for SoD-4, not enforcement; never
  * null — the column is NOT NULL), `lines[].inventory_item = {id, sku, name}` and, beside it, the item's current
- * `lines[].unit_of_measure_code` (BK-49). No `archived_at`: class `none`.
+ * `lines[].unit_of_measure_code` (BK-49); and `customer = {id, code, name}` (the order's; PC-9's thirteenth exception)
+ * and `warehouse = {id, name}` (the shipment's own), both never null (BK-53). No `archived_at`: class `none`.
  * **No money field.**
  *
  * `GetFulfilment` is declared FIRST on purpose: API Platform's own `Location` names a resource's first item
@@ -120,11 +123,18 @@ final class FulfilmentResource
         #[ApiProperty(schema: SalesReferenceSchema::ACTOR)]
         #[SerializedName('shipped_by')]
         public SalesActorRef $shippedBy,
+        /** The order's customer, by its current name and code, archived ones included (BK-53). */
+        #[ApiProperty(schema: SalesReferenceSchema::CUSTOMER)]
+        public SalesCustomerRef $customer,
+        /** The warehouse the goods left: the shipment's own, never the order's (BK-53). */
+        #[ApiProperty(schema: SalesReferenceSchema::NAMED)]
+        public SalesNamedRef $warehouse,
     ) {
     }
 
     public static function fromView(FulfilmentView $view): self
     {
-        return new self($view->id, $view->fulfilmentNumber, $view->shippedAt, $view->salesOrder, $view->lines, $view->shippedBy);
+        return new self($view->id, $view->fulfilmentNumber, $view->shippedAt, $view->salesOrder, $view->lines, $view->shippedBy,
+            $view->customer, $view->warehouse);
     }
 }

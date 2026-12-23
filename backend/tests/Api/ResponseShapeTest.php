@@ -693,6 +693,10 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
             'Invoice' => ['GetInvoice', 'IssueInvoice', 'PayInvoice', 'ReverseInvoicePayment', 'VoidInvoice', 'ListInvoices'],
             'PickList' => ['GetPickList'],
             'PickQueueEntry' => ['ListPickQueueEntries'],
+            // BK-53 and BK-68.
+            'Fulfilment' => ['GetFulfilment', 'CreateFulfilment', 'ListFulfilments'],
+            'SalesReturn' => ['GetSalesReturn', 'CreateSalesReturn', 'CreateAdjustmentDecision', 'ListSalesReturns'],
+            'CreditNote' => ['GetCreditNote', 'IssueCreditNote', 'IssueAdjustmentCreditNote', 'ListCreditNotes'],
         ] as $resource => $operations) {
             self::assertNotSame([], array_intersect($operations, array_keys($clauseThreeExaminedBy)),
                 \sprintf('No %s operation examined a clause (iii) customer expansion, so the clause had no subject there.', $resource));

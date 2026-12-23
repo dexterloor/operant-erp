@@ -274,6 +274,73 @@ final class FulfilmentListTest extends PurchaseOrderTestCase
         self::assertContains('mutually_exclusive', array_column($this->json()['errors'], 'code'));
     }
 
+    /**
+     * **BK-53: each shipment names its order's customer and its own warehouse**, on the list and on `GetFulfilment`. The two
+     * customers share a name and differ by code, so the code is what tells them apart, and a code served as the name (or
+     * the reverse) is visible. An archived customer is still named and its shipment still listed (PC-9's thirteenth
+     * exception: the join is unfiltered).
+     */
+    #[Test]
+    public function eachShipmentNamesItsOrdersCustomerAndItsWarehouse(): void
+    {
+        $expected = [];
+        $customers = [];
+        $ids = [];
+        foreach ([['SO-231000', 'FUL-000001', 'CUS-TWIN-A', 'WH North'], ['SO-232000', 'FUL-000002', 'CUS-TWIN-B', 'WH South']] as [$orderNumber, $number, $code, $warehouseName]) {
+            $customer = $this->seedCustomer(self::TENANT_A, 'Twin Retail', code: $code);
+            $warehouse = $this->seedWarehouse(self::TENANT_A, $warehouseName);
+            $order = $this->seedSalesOrder(self::TENANT_A, $orderNumber, $customer, $warehouse, SalesOrder::STATUS_CONFIRMED, '2026-09-20T10:00:00Z');
+            $ids[$number] = $this->seedFulfilment(['order' => $order, 'warehouse' => $warehouse], $number, '2026-09-21T00:00:00Z');
+            $customers[] = $customer;
+            $expected[$number] = [
+                'customer' => ['id' => $customer, 'code' => $code, 'name' => 'Twin Retail'],
+                'warehouse' => ['id' => $warehouse, 'name' => $warehouseName],
+            ];
+        }
+        krsort($expected);
+
+        foreach (['live' => null, 'archived' => $customers[0]] as $state => $archive) {
+            if (null !== $archive) {
+                $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid', [$archive]);
+            }
+            $this->send('GET', '/fulfilments');
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $served = [];
+            foreach ($this->json()['items'] as $item) {
+                $served[$item['fulfilment_number']] = ['customer' => $item['customer'], 'warehouse' => $item['warehouse']];
+            }
+            self::assertSame($expected, $served, $state.': ListFulfilments.');
+
+            foreach ($ids as $number => $id) {
+                $this->send('GET', '/fulfilments/'.$id);
+                self::assertSame(200, $this->httpStatus(), $state);
+                self::assertSame($expected[$number], ['customer' => $this->json()['customer'], 'warehouse' => $this->json()['warehouse']], $state.': GetFulfilment.');
+            }
+        }
+    }
+
+    /**
+     * **BK-53: the warehouse is the shipment's own `warehouse_id`, never its order's.** The product ships only from the
+     * order's warehouse, so the two are set apart by seeding as the owner.
+     */
+    #[Test]
+    public function aShipmentNamesItsOwnWarehouseNotItsOrders(): void
+    {
+        $o = $this->order('SO-233000');
+        $other = $this->seedWarehouse(self::TENANT_A, 'WH Elsewhere');
+        $id = $this->seedFulfilment(['order' => $o['order'], 'warehouse' => $other], 'FUL-000001', '2026-09-21T00:00:00Z');
+        // Archived since: the join is unfiltered, so the shipment stays listed and its warehouse named.
+        $this->executeAsOwnerForTenant(self::TENANT_A, 'UPDATE warehouse SET deleted_at = now() WHERE id = ?::uuid', [$other]);
+
+        $this->send('GET', '/fulfilments');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([['id' => $other, 'name' => 'WH Elsewhere']], array_column($this->json()['items'], 'warehouse'), 'ListFulfilments.');
+
+        $this->send('GET', '/fulfilments/'.$id);
+        self::assertSame(200, $this->httpStatus());
+        self::assertSame(['id' => $other, 'name' => 'WH Elsewhere'], $this->json()['warehouse'], 'GetFulfilment.');
+    }
+
     // -----------------------------------------------------------------------
 
     /** @return array{order: string, warehouse: string} */

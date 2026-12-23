@@ -59,6 +59,11 @@ use Symfony\Component\Uid\Uuid;
  * committed between them can split one read in either direction; the next read agrees (RED L-1). Served only to an
  * `invoice.view` holder, and absent otherwise (`SEC` S-6): the lines statement carries the column only for such a caller,
  * and ONE boolean, computed once per read, gates it with the decision members (`SEC` C-1).
+ *
+ * **`customer` (BK-68)** is the shipment's order's, read through `fulfilment` and `sales_order` and **never through an
+ * invoice**: served from `live` or `stamp` it would appear only once an invoice exists, and so tell a caller without
+ * `invoice.view` that one does. Both joins are inner on `NOT NULL` keys and unfiltered, so it is never null and an archived
+ * customer is still named (`SECURITY_MODEL.md` PC-9's thirteenth exception).
  */
 final readonly class SalesReturnReader
 {
@@ -273,11 +278,14 @@ final readonly class SalesReturnReader
                    stamp.id AS invoice_id, stamp.invoice_number,
                    u.id AS recorded_by_id, u.display_name AS recorded_by_display_name,
                    live.id AS live_invoice_id, live.invoice_number AS live_invoice_number,
+                   c.id AS customer_id, c.code AS customer_code, c.name AS customer_name,
                    %1$s AS creditable,
                    %2$s AS credit_blocked_by_payment,
                    %4$s AS adjustment_decision_owed
               FROM sales_return r
               JOIN fulfilment f ON f.tenant_id = r.tenant_id AND f.id = r.fulfilment_id
+              JOIN sales_order rso ON rso.tenant_id = f.tenant_id AND rso.id = f.sales_order_id
+              JOIN customer c ON c.tenant_id = rso.tenant_id AND c.id = rso.customer_id
               JOIN app_user u ON u.tenant_id = r.tenant_id AND u.id = r.recorded_by_user_id
               LEFT JOIN invoice stamp ON stamp.tenant_id = r.tenant_id AND stamp.id = r.invoice_id
               LEFT JOIN invoice live ON live.tenant_id = r.tenant_id AND live.fulfilment_id = r.fulfilment_id AND live.status <> '%3$s'
@@ -796,6 +804,7 @@ final readonly class SalesReturnReader
                 // BK-58 (`SEC` S-6): the creditable quantity is an `invoice.view` holder's alone, absent otherwise.
                 quantityCreditable: $invoiceReader ? (string) $line['quantity_creditable'] : null,
             ), $lines),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
             // M4-1: the field that names payment as the cause is an `invoice.view` holder's alone.
             creditBlockedByPayment: $invoiceReader ? (bool) $row['credit_blocked_by_payment'] : null,
             adjustmentDecisionOwed: $invoiceReader ? (bool) $row['adjustment_decision_owed'] : null,

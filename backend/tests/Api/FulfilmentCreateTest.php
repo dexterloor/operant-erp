@@ -88,7 +88,7 @@ final class FulfilmentCreateTest extends PurchaseOrderTestCase
             'unit_of_measure_code' => 'EA',
             'storage_location' => ['id' => $bin, 'code' => 'A-01'],
         ]], $body['lines']);
-        self::assertSame(['id', 'fulfilment_number', 'shipped_at', 'sales_order', 'lines', 'shipped_by'], array_keys($body));
+        self::assertSame(['id', 'fulfilment_number', 'shipped_at', 'sales_order', 'lines', 'shipped_by', 'customer', 'warehouse'], array_keys($body));
 
         self::assertSame(SalesOrder::STATUS_PARTIALLY_FULFILLED, $this->orderStatus($f['order']));
         self::assertSame('3.000000', $this->quantityFulfilled($f['lines'][0]));

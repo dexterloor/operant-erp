@@ -19,7 +19,10 @@ use Symfony\Component\Uid\Uuid;
  * under a composite key) and unfiltered — a fulfilment of an order archived later is still that order's (an
  * archived order is always a draft, so this cannot happen today, but the read does not lean on that). The
  * shipper join is **inner** — `shipped_by_user_id` is `NOT NULL` (owner ruling R6) — and has no `deleted_at`
- * predicate: archiving a person does not un-ship what they shipped. The line joins are `GoodsReceiptReader`'s:
+ * predicate: archiving a person does not un-ship what they shipped. The customer (BK-53) is the order's, since the
+ * table has no customer column, and the warehouse is the shipment's **own** `warehouse_id`, never the order's; both joins
+ * are inner on `NOT NULL` composite keys and unfiltered, so an archived customer or warehouse is still named and no
+ * shipment leaves the list with it (`SECURITY_MODEL.md` PC-9's thirteenth exception; PC-15). The line joins are `GoodsReceiptReader`'s:
  * the order line (for `line_number`), the item through it (`fulfilment_line` has no item column) with its current
  * unit (BK-49), and the bin,
  * all unfiltered, because a retired bin or an archived item still names where the goods left from and what
@@ -82,39 +85,7 @@ final readonly class FulfilmentReader
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): FulfilmentPage {
             $connection = $em->getConnection();
-            $sort = $criteria->sort();
-            $column = 'f.'.$sort;
-
-            $where = [];
-            $parameters = [];
-
-            if (null !== $criteria->salesOrderId) {
-                $where[] = 'f.sales_order_id = ?::uuid';
-                $parameters[] = $criteria->salesOrderId;
-            }
-
-            if (null !== $criteria->search) {
-                // API-19d / TB-5: one column, the document number, by prefix -- the only form
-                // `fulfilment_number_unique` can serve. Wildcards escaped, so `%` and `_` are characters.
-                $where[] = 'f.fulfilment_number LIKE ?';
-                $parameters[] = addcslashes($criteria->search, '%_\\').'%';
-            }
-
-            $cursor = $criteria->after ?? $criteria->before;
-            if (null !== $cursor) {
-                // API-18: (sort key, id) as ONE row comparison. The list reads newest first, so a forward page
-                // continues BELOW the cursor and a backward page above it.
-                $where[] = \sprintf('(%s, f.id) %s (?%s, ?::uuid)', $column, $criteria->isBackwards() ? '>' : '<',
-                    FulfilmentListCriteria::SORT_SHIPPED_AT === $sort ? '::timestamptz' : '');
-                $parameters[] = $cursor->sortKey;
-                $parameters[] = $cursor->id;
-            }
-
-            $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
-            $sql = self::HEADER_SQL
-                .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
-                .\sprintf(' ORDER BY %s %s, f.id %s LIMIT ?', $column, $direction, $direction);
-            $parameters[] = $criteria->limit + 1;
+            [$sql, $parameters] = self::listStatement($criteria);
 
             // One row more than the page answers "is there another page" without a COUNT (TB-2b).
             $rows = $connection->fetchAllAssociative($sql, $parameters);
@@ -137,7 +108,7 @@ final readonly class FulfilmentReader
                 }
             }
 
-            [$next, $previous] = self::cursors($criteria, $sort, $rows, $hasMore);
+            [$next, $previous] = self::cursors($criteria, $criteria->sort(), $rows, $hasMore);
 
             return new FulfilmentPage(
                 items: array_map(static fn (array $row): FulfilmentView => self::view($row, $linesByFulfilment[(string) $row['id']] ?? []), $rows),
@@ -149,13 +120,76 @@ final readonly class FulfilmentReader
         });
     }
 
-    private const HEADER_SQL = <<<'SQL'
+    /**
+     * **The page statement `list()` issues, exposed so `SchemaQueryPlanTest` explains THIS statement** and not a copy that
+     * could drift from it (`GoodsReceiptReader::listStatement()`'s rule).
+     *
+     * @return array{string, list<int|string>}
+     */
+    public static function listStatement(FulfilmentListCriteria $criteria): array
+    {
+        $sort = $criteria->sort();
+        // Never interpolated from the request: the column is one of the criteria's two constants.
+        $column = 'f.'.$sort;
+
+        $where = [];
+        $parameters = [];
+
+        if (null !== $criteria->salesOrderId) {
+            $where[] = 'f.sales_order_id = ?::uuid';
+            $parameters[] = $criteria->salesOrderId;
+        }
+
+        if (null !== $criteria->search) {
+            // API-19d / TB-5: one column, the document number, by prefix -- the only form
+            // `fulfilment_number_unique` can serve. Wildcards escaped, so `%` and `_` are characters.
+            $where[] = 'f.fulfilment_number LIKE ?';
+            $parameters[] = addcslashes($criteria->search, '%_\\').'%';
+        }
+
+        $cursor = $criteria->after ?? $criteria->before;
+        if (null !== $cursor) {
+            // API-18: (sort key, id) as ONE row comparison. The list reads newest first, so a forward page
+            // continues BELOW the cursor and a backward page above it.
+            $where[] = \sprintf('(%s, f.id) %s (?%s, ?::uuid)', $column, $criteria->isBackwards() ? '>' : '<',
+                FulfilmentListCriteria::SORT_SHIPPED_AT === $sort ? '::timestamptz' : '');
+            $parameters[] = $cursor->sortKey;
+            $parameters[] = $cursor->id;
+        }
+
+        $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
+        $order = \sprintf(' ORDER BY %s %s, f.id %s', $column, $direction, $direction);
+        // The page first, from `fulfilment` alone, so `LIMIT` stops the index scan whatever join follows; then the four
+        // display joins, and the order again over at most `limit + 1` rows (`GoodsReceiptReader`'s shape, BK-53).
+        $sql = self::HEADER_SELECT
+            .' FROM (SELECT '.self::FULFILMENT_COLUMNS.' FROM fulfilment f'
+            .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
+            .$order.' LIMIT ?) f '
+            .self::HEADER_JOINS
+            .$order;
+        $parameters[] = $criteria->limit + 1;
+
+        return [$sql, $parameters];
+    }
+
+    private const HEADER_SELECT = <<<'SQL'
         SELECT f.id, f.fulfilment_number, f.shipped_at, so.id AS sales_order_id, so.order_number,
-               u.id AS shipped_by_id, u.display_name AS shipped_by_display_name
-          FROM fulfilment f
-          JOIN sales_order so ON so.tenant_id = f.tenant_id AND so.id = f.sales_order_id
-          JOIN app_user u ON u.tenant_id = f.tenant_id AND u.id = f.shipped_by_user_id
+               u.id AS shipped_by_id, u.display_name AS shipped_by_display_name,
+               c.id AS customer_id, c.code AS customer_code, c.name AS customer_name,
+               w.id AS warehouse_id, w.name AS warehouse_name
         SQL;
+
+    /** What the derived page carries: everything {@see self::HEADER_SELECT} and {@see self::HEADER_JOINS} read from `f`. */
+    private const FULFILMENT_COLUMNS = 'f.id, f.tenant_id, f.sales_order_id, f.warehouse_id, f.shipped_by_user_id, f.fulfilment_number, f.shipped_at';
+
+    private const HEADER_JOINS = <<<'SQL'
+        JOIN sales_order so ON so.tenant_id = f.tenant_id AND so.id = f.sales_order_id
+          JOIN app_user u ON u.tenant_id = f.tenant_id AND u.id = f.shipped_by_user_id
+          JOIN customer c ON c.tenant_id = so.tenant_id AND c.id = so.customer_id
+          JOIN warehouse w ON w.tenant_id = f.tenant_id AND w.id = f.warehouse_id
+        SQL;
+
+    private const HEADER_SQL = self::HEADER_SELECT.' FROM fulfilment f '.self::HEADER_JOINS;
 
     private const LINES_SQL = <<<'SQL'
         SELECT fl.id, fl.fulfilment_id, fl.quantity, sol.id AS sales_order_line_id, sol.line_number,
@@ -214,6 +248,8 @@ final readonly class FulfilmentReader
                 unitOfMeasureCode: (string) $line['inventory_item_unit_of_measure_code'],
                 storageLocation: new SalesLocationRef((string) $line['storage_location_id'], (string) $line['storage_location_code']),
             ), $lines),
+            customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
+            warehouse: new SalesNamedRef((string) $row['warehouse_id'], (string) $row['warehouse_name']),
         );
     }
 }

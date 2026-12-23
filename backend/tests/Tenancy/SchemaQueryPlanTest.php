@@ -26,6 +26,8 @@ use App\Modules\Purchasing\Application\PurchaseOrderReader;
 use App\Modules\Purchasing\Application\PurchaseOrderViews;
 use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Application\WarehouseOpenPurchaseOrdersCount;
+use App\Modules\Sales\Application\FulfilmentListCriteria;
+use App\Modules\Sales\Application\FulfilmentReader;
 use App\Modules\Sales\Application\ItemOpenSalesOrdersAnswer;
 use App\Modules\Sales\Application\ItemSalesLinesAnswer;
 use App\Modules\Sales\Application\PickQueueCriteria;
@@ -376,7 +378,7 @@ final class SchemaQueryPlanTest extends TenancyTestCase
         // defaults and every assertion below would be about a guess.
         $this->owner()->executeStatement(
             'ANALYZE warehouse, storage_location, inventory_item, supplier, customer, purchase_order, '
-            .'sales_order, invoice, stock_level, stock_movement, audit_log, goods_receipt');
+            .'sales_order, fulfilment, invoice, stock_level, stock_movement, audit_log, goods_receipt');
 
         $this->seeded = true;
     }
@@ -1443,6 +1445,27 @@ final class SchemaQueryPlanTest extends TenancyTestCase
     }
 
     /**
+     * Sales, `/fulfilments` (BK-53) — **the shipment register, read backward along `fulfilment_number_unique`** on its second
+     * page: {@see self::theReceiptRegisterIsReadBackwardAlongTheNumberIndex()}'s twin, one module over, over
+     * {@see FulfilmentReader::listStatement()}. The page is cut from `fulfilment` alone, so its four display joins (order,
+     * shipper, customer, warehouse) cannot decide whether the scan stops at `LIMIT`, whichever join strategy is forced.
+     */
+    #[Test]
+    public function theShipmentRegisterIsReadBackwardAlongTheNumberIndex(): void
+    {
+        $criteria = new FulfilmentListCriteria(
+            limit: 50,
+            after: new Cursor('FUL-000500', '00000000-0000-4000-8000-000000000000'),
+        );
+        [$sql, $parameters] = FulfilmentReader::listStatement($criteria);
+        self::assertStringContainsString('(f.fulfilment_number, f.id) < (?, ?::uuid)', $sql, 'The statement explained is not the register keyset page.');
+        self::assertSame(2, substr_count($sql, 'ORDER BY f.fulfilment_number DESC, f.id DESC'),
+            'The order must be applied inside the page AND after the joins, or the page order rests on the join strategy.');
+
+        $this->assertReceiptPage($sql, $parameters, 'fulfilment_number_unique', 'fulfilment_number', 'Sales — the shipment register, second page', $criteria->limit, 'fulfilment');
+    }
+
+    /**
      * **BK-21 — the pick queue, unfiltered, uses `sales_order_tenant_open_idx`** (`docs/design/bk21-final-red.md` M-1): the
      * statement `ListPickQueueEntries` issues, from {@see PickQueueReader::listStatement()}, on a SECOND page, without and
      * with `q` (where `order_number` is a Filter, not an Index Cond), under three join strategies. The page is cut from
@@ -1601,8 +1624,12 @@ final class SchemaQueryPlanTest extends TenancyTestCase
         }
     }
 
-    /** @param list<int|string> $parameters */
-    private function assertReceiptPage(string $sql, array $parameters, string $index, string $key, string $label, ?int $limit): void
+    /**
+     * One page of a document register: `goods_receipt`'s, or another table's by name (`fulfilment`, BK-53).
+     *
+     * @param list<int|string> $parameters
+     */
+    private function assertReceiptPage(string $sql, array $parameters, string $index, string $key, string $label, ?int $limit, string $table = 'goods_receipt'): void
     {
         foreach ([
             'as planned' => [],
@@ -1610,7 +1637,7 @@ final class SchemaQueryPlanTest extends TenancyTestCase
             'hash join forced' => ['enable_nestloop' => 'off', 'enable_mergejoin' => 'off'],
         ] as $strategy => $settings) {
             $plan = $this->planWith($settings, $sql, $parameters);
-            $this->assertPlanOn('goods_receipt', $label.' ('.$strategy.')', $plan, $index);
+            $this->assertPlanOn($table, $label.' ('.$strategy.')', $plan, $index);
 
             self::assertStringContainsString('Index Scan Backward using '.$index, $plan, "(a) [$strategy] Not an ordered backward scan of $index:\n$plan");
             self::assertMatchesRegularExpression('/Index Scan Backward using '.$index.'[^\n]*\n(\s+[A-Z][^\n]*\n)*?\s+Index Cond:[^\n]*\b'.$key.' <=? /', $plan,
