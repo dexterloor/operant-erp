@@ -112,6 +112,35 @@ describe('T-2 — the scroll box and the stacked rows, as written', () => {
   });
 });
 
+// jsdom has no layout: these hold the rules, and that nothing slides is a browser check.
+describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page or a window', () => {
+  it('FE-R35: a page’s words break when too long, its heading may shrink, and its tables’ columns keep whole words', () => {
+    const css = read(LISTS);
+    expect(valueOf(css, '.page', 'overflow-wrap', null)).toBe('break-word');
+    expect(valueOf(css, '.header > h1', 'min-width', null)).toBe('0');
+    for (const cell of ['.table', '.table td', '.table th']) expect(valueOf(css, cell, 'overflow-wrap', null)).toBeUndefined();
+  });
+
+  it('FE-R35: the lines above the stock page, and a movement’s facts, break too', () => {
+    expect(valueOf(read('src/app/(app)/stock/Stock.module.css'), '.notice', 'overflow-wrap', null)).toBe('break-word');
+    expect(valueOf(read('src/app/(app)/stock-movements/StockMovements.module.css'), '.fields', 'grid-template-columns', null)).toBe('max-content minmax(0, 1fr)');
+  });
+
+  it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
+    const css = read('src/app/(app)/stock/Stock.module.css');
+    expect(valueOf(css, '.choiceArea', 'overflow-x', null)).toBe('clip');
+    // What is clipped can't be slid into view, so a name with no spaces breaks; the rest of a window's words do too.
+    expect(valueOf(css, '.choiceArea', 'overflow-wrap', null)).toBe('break-word');
+    // The whole window has the rule (it's drawn outside the page); its title and body inherit it.
+    const dialog = read('src/components/ui/Dialog.module.css');
+    expect(valueOf(dialog, '.content', 'overflow-wrap', null)).toBe('break-word');
+    for (const inside of ['.title', '.body', '.refusal']) expect(valueOf(dialog, inside, 'overflow-wrap', null)).toBeUndefined();
+    for (const property of ['overflow', 'overflow-y']) expect(valueOf(css, '.choiceArea', property, null)).toBeUndefined();
+    expect(valueOf(css, '.choiceArea', 'padding-inline', null)).toBe('calc(var(--size-focus-ring) + var(--size-focus-offset))');
+    expect(valueOf(css, '.choiceArea', 'margin-inline', null)).toBe('calc(-1 * (var(--size-focus-ring) + var(--size-focus-offset)))');
+  });
+});
+
 describe('T-2 — nothing in the source outranks a stacked rule', () => {
   it('the real stylesheets: no problem, and real rules were compared', () => {
     const { problems, compared } = stackReport(SOURCE);

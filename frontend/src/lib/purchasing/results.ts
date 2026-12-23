@@ -213,6 +213,13 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
 export type CancelDialogResult = { kind: 'cancelled' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
 /**
+ * What the new line row holds that is not on the order for certain, for the Approve dialog's first notes (FE-R21): `'unadded'`,
+ * text typed and never sent; `'unsure'`, an Add whose answer was lost, until that text is added or changed; both when another
+ * line was typed after a lost one. It never makes Approve unavailable.
+ */
+export type NewLineState = 'empty' | 'unadded' | 'unsure' | 'unsure-and-unadded';
+
+/**
  * BK-40: the version an approval says was read. The page shows two things that can each be out of date, the order and its
  * lines, so it is the LOWER of the order's version and the one its lines were last read after (`linesVersion`): a version only
  * rises, so the lower is never newer than anything on screen. `linesVersion` is null when no lines were ever read: the order's
@@ -228,15 +235,16 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
  * expected date while D-4 is unruled; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
- * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it) or `changed-since-loaded` (the re-read
+ * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),
+ * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it; the same `byStatus`) or `changed-since-loaded` (the re-read
  * failed). A1's rule (DSoD-1) gets the same re-read and names (po-8-red.md L-1), but a draft reading or a failed re-read
  * leaves A1 as sent. `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a draft, A3 no live line,
  * A4 / A5, A6 archived, changed since it was read), final.
  */
 export type ApproveOrderResult =
   | { kind: 'approved'; order: PurchaseOrder }
-  | { kind: 'already-approved'; order: PurchaseOrder }
-  | { kind: 'no-longer-draft'; order: PurchaseOrder }
+  | { kind: 'already-approved'; order: PurchaseOrder; byStatus: boolean }
+  | { kind: 'no-longer-draft'; order: PurchaseOrder; byStatus: boolean }
   | { kind: 'changed-since-loaded' }
   | Contention
   | Refused
@@ -252,9 +260,11 @@ export type ApproveOrderAction = (version: number | undefined) => Promise<Approv
 /**
  * What `components/purchasing/PlaceOrderDialog` branches on (kinds only, never a code): the page maps the stale kinds onto
  * `refused` with UX D-2's sentence. `refused` and `not-found` leave Go back only; `contention`, `forbidden` and an interrupted
- * request keep Approve.
+ * request keep Approve. `approved` with `byThisPress` false (FE-R21): a repeat after a lost answer found the order approved, or approved and since cancelled; the
+ * earlier press or someone else did it, and nothing served says which. `earlierUnknown`: an earlier press got no answer, and this
+ * refusal doesn't say what became of it.
  */
-export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder; byThisPress: boolean } | ((Contention | Forbidden | NotFound) & { earlierUnknown?: boolean }) | Refused | SessionEnded | Unreachable | ServerError;
 
 /**
  * GR-2 (final RED M-7 with L-9): the one zero rule. A Receiving-now box whose text, with leading and trailing spaces

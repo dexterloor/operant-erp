@@ -419,7 +419,7 @@ describe('a request in flight keeps the dialog open (b4-final-red M-1, spar R-2)
     expect(dialog.querySelector('[disabled]')).toBeNull();
   });
 
-  it('a click that does not focus the button (macOS Safari/Firefox): Cancel goes from under focus, which stays inside the dialog (L-D1)', async () => {
+  it('a click that does not focus the button (made by assistive technology or a script): Cancel goes from under focus, which stays inside the dialog (L-D1)', async () => {
     const d = deferred<DeletePersonResult>();
     render(<Harness initial={PERSON_ACTIVE} deleteAnswer={() => d.promise} />);
     const { dialog } = await openDelete();
@@ -838,5 +838,93 @@ describe('§2.2 Delete — the page takes over (FE-R1 FE-D1b / R-14b)', () => {
     expect(target).toHaveFocus();
     expect(status()).toHaveTextContent(MESSAGE);
     target.remove();
+  });
+});
+
+// FE-R25 and FE-R9 (v): the message goes once what it asks for is done, and a repeated sentence is written again.
+describe('the after-message, once the page shows something newer', () => {
+  const SALES = { id: '10000000-0000-4000-8000-000000000006', name: 'sales_rep' };
+  const VIEWER = { id: '10000000-0000-4000-8000-000000000009', name: 'viewer' };
+  const LIVE: User = { ...PERSON_DELETED_ACTIVE, archived_at: null };
+  const RESTORED = 'Sample Deleted was restored. Give them a role so they can work.';
+
+  /** The person is the page's to change here, as after a role save's re-read. */
+  function Page({ person, answer }: { person: User; answer: RestorePersonResult }) {
+    const h1 = useRef<HTMLHeadingElement>(null);
+    return (
+      <TooltipProvider delayDuration={0}>
+        <h1 ref={h1} tabIndex={-1}>{person.display_name}</h1>
+        <PersonLifecycleActions person={person} viewerId={VIEWER_ID} canDelete canAssign onGiveRole={() => undefined} onPageTookOver={() => undefined} fallbackFocusRef={h1} timeZone="UTC" deletePerson={async () => ({ kind: 'unreachable' })} restorePerson={async () => answer} />
+      </TooltipProvider>
+    );
+  }
+  const restoreTo = async (after: User) => {
+    const answer: RestorePersonResult = { kind: 'restored', person: after };
+    const v = render(<Page person={PERSON_DELETED_ACTIVE} answer={answer} />);
+    const { user, dialog } = await openRestore('Sample Deleted');
+    await user.click(within(dialog).getByRole('button', { name: 'Restore person' }));
+    await settled();
+    v.rerender(<Page person={after} answer={answer} />);
+    expect(status().textContent).toBe(RESTORED);
+    return { user, now: (person: User) => v.rerender(<Page person={person} answer={answer} />) };
+  };
+  const giveRole = () => screen.queryByRole('button', { name: 'Give a role' });
+
+  it('a role given: the message, Give a role and Dismiss go; the region stays, and focus elsewhere is left alone', async () => {
+    const { now } = await restoreTo(LIVE);
+    const region = status();
+    const elsewhere = screen.getByRole('button', { name: 'Delete person' });
+    elsewhere.focus();
+    now({ ...LIVE, roles: [SALES] });
+    expect(status()).toBe(region);
+    expect(region.textContent).toBe('');
+    expect(giveRole()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss message' })).toBeNull();
+    expect(elsewhere).toHaveFocus();
+    // Done is done: the role taken away again does not bring an old message back.
+    now(LIVE);
+    expect(region.textContent).toBe('');
+  });
+
+  it('focus on the message\'s own button when it goes: moved to the <h1>, never lost', async () => {
+    const { now } = await restoreTo(LIVE);
+    giveRole()!.focus();
+    now({ ...LIVE, roles: [SALES] });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('restored, then deleted: the delete\'s message offers no Give a role', async () => {
+    render(<Harness initial={PERSON_DELETED_ACTIVE} />);
+    const { user, dialog } = await openRestore('Sample Deleted');
+    await user.click(within(dialog).getByRole('button', { name: 'Restore person' }));
+    await settled();
+    expect(giveRole()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete person' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete person' }));
+    await settled();
+    expect(status().textContent).toBe("Sample Deleted was deleted. They're now in the archived people.");
+    expect(giveRole()).toBeNull();
+  });
+
+  it('any other change of the person (a rename, a role they already held) leaves it', async () => {
+    const { now } = await restoreTo({ ...LIVE, roles: [SALES] });
+    now({ ...LIVE, roles: [SALES], email: 'other@example.com' });
+    expect(status().textContent).toBe(RESTORED);
+    now({ ...LIVE, roles: [SALES, VIEWER] });
+    expect(status().textContent).toBe('');
+  });
+
+  it('restored, archived elsewhere, restored again: the region is emptied at the press, so the same sentence is spoken twice', async () => {
+    const { user, now } = await restoreTo(LIVE);
+    now(PERSON_DELETED_ACTIVE);
+    const texts: string[] = [];
+    const seen = new MutationObserver(() => texts.push(status().textContent ?? ''));
+    seen.observe(status(), { childList: true, characterData: true, subtree: true });
+    await user.click(screen.getByRole('button', { name: 'Restore person' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore person' }));
+    await settled();
+    await waitFor(() => expect(status().textContent).toBe(RESTORED));
+    seen.disconnect();
+    expect(texts).toEqual(['', RESTORED]);
   });
 });

@@ -41,6 +41,10 @@ const MIRRORED = {
   RoleReference: ['RoleReference'],
   'User.roles[]': ['User', 'properties', 'roles', 'items'],
   Role: ['Role'],
+  // New role: the create's body.
+  'Role.CreateRoleInput': ['Role.CreateRoleInput'],
+  // Roles: Save details' body (and the permission boxes', which sends its one member alone).
+  'Role.UpdateRoleInput.jsonMergePatch': ['Role.UpdateRoleInput.jsonMergePatch'],
   RoleGrantProposal: ['RoleGrantProposal'],
   UserDisplayReference: ['UserDisplayReference'],
   Permission: ['PermissionCollection', 'properties', 'items', 'items'],
@@ -126,6 +130,9 @@ const MIRRORED = {
   'Fulfilment.lines[].sales_order_line': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'sales_order_line'],
   'Fulfilment.lines[].inventory_item': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'inventory_item'],
   'Fulfilment.lines[].storage_location': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  // BK-53: whom the shipment went to and where it left from.
+  'Fulfilment.customer': ['Fulfilment', 'properties', 'customer'],
+  'Fulfilment.warehouse': ['Fulfilment', 'properties', 'warehouse'],
   FulfilmentCollection: ['FulfilmentCollection'],
   // Invoices F-2a (f2-fe-lead-design.md D-14): the invoice (GetInvoice; ListInvoices' item) and its nested members, the
   // register's collection, and the invoice page's lines (ListInvoiceLines' collection, its item and the item's members).
@@ -153,6 +160,8 @@ const MIRRORED = {
   'SalesReturn.lines[]': ['SalesReturn', 'properties', 'lines', 'items'],
   'SalesReturn.lines[].fulfilment_line': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
   'SalesReturn.lines[].storage_location': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  // BK-68: the customer on a return, and on a credit note below.
+  'SalesReturn.customer': ['SalesReturn', 'properties', 'customer'],
   SalesReturnCollection: ['SalesReturnCollection'],
   'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
   'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
@@ -169,6 +178,7 @@ const MIRRORED = {
   'CreditNote.issued_by': ['CreditNote', 'properties', 'issued_by'],
   'CreditNote.lines[]': ['CreditNote', 'properties', 'lines', 'items'],
   'CreditNote.lines[].fulfilment_line': ['CreditNote', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  'CreditNote.customer': ['CreditNote', 'properties', 'customer'],
   CreditNoteCollection: ['CreditNoteCollection'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],
@@ -180,6 +190,8 @@ const MIRRORED = {
   // Sales S-4b1: Add line's body (CreateSalesOrderLine) and Save line's merge-patch body (UpdateSalesOrderLine).
   'SalesOrderLine.CreateSalesOrderLineInput': ['SalesOrderLine.CreateSalesOrderLineInput'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch'],
+  // BK-66: Confirm order's body.
+  'SalesOrder.ConfirmSalesOrderInput': ['SalesOrder.ConfirmSalesOrderInput'],
   // Sales S-5b: Cancel order's body (CancelSalesOrder; the purchasing CancelPurchaseOrderInput twin).
   'SalesOrder.CancelSalesOrderInput': ['SalesOrder.CancelSalesOrderInput'],
   SalesOrderLine: ['SalesOrderLine'],

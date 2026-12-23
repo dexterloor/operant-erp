@@ -7,8 +7,9 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // `ListSalesOrders` is PAGED (Revision 8 R8-1) with named live segments (Revision 10 R10-1): its query is built only by
 // `pageQuery(archived, page, segment)` — `status=<segment>` on a live read, `archived=true` and no `status` on an Archived
 // one, never `limit`, at most one cursor, `q` only when not empty (sent as R14-2's `salesSearchSent` by the list) — and it
-// never sends `sort` (each view's served default is the order; plan D-5) or `customer_id` (no S-2 screen sends it). Nothing
-// here writes, keeps state between calls, or imports a server module: the page passes its transport in.
+// never sends `sort` (each view's served default is the order; plan D-5). `customer_id` is sent only by the register opened for
+// one customer, as `pageQuery`'s one fixed filter (`customerFilter`), and then with every read of it. Nothing here writes, keeps
+// state between calls, or imports a server module: the page passes its transport in.
 
 export type SalesOrdersLoad =
   | { readonly kind: 'ok'; readonly items: SalesOrder[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
@@ -20,7 +21,29 @@ export type SalesOrderLoad = { readonly kind: 'ok'; readonly order: SalesOrder }
  * 1, L-9): the page imports `renderMoney`, and a lib type imported from it would put the money helper on the fulfil
  * folder's path.
  */
-export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+export type DeletedOrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+/** The live lines, with `orderVersion`: the version of the order they were read after (BK-66), set by `loadSalesOrderLines` alone. */
+export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[]; readonly orderVersion: number } | { readonly kind: ReadFailure };
+
+/** One customer's documents only: the filter a customer's sales orders, invoices and credit notes are read with. */
+export interface CustomerFilter {
+  readonly name: 'customer_id';
+  readonly value: string;
+}
+export const customerFilter = (id: string): CustomerFilter => ({ name: 'customer_id', value: id });
+
+/** The customer a filtered register is for, by what its heading shows; or why it couldn't be read. */
+export interface SalesCustomerName {
+  readonly code: string;
+  readonly name: string;
+  readonly archived: boolean;
+}
+/** The one customer a register is for (`?customer_id=`); `customer` is null when the name can't be shown. */
+export interface CustomerParty {
+  readonly id: string;
+  readonly customer: SalesCustomerName | null;
+}
+export type SalesCustomerNameLoad = { readonly kind: 'ok'; readonly customer: SalesCustomerName } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -69,10 +92,11 @@ export const isSalesOrderLine = (x: unknown): x is SalesOrderLine =>
 /**
  * `ListSalesOrders`: one page of a live segment (`status=<segment>`), or of the Archived view (`archived=true`), for a
  * search and a cursor. Every live read is given its segment by the list core (and the first one by the page), so the
- * unlisted "every live status" view is never read; the loader adds no default of its own. `tenant_has_rows` is required.
+ * unlisted "every live status" view is never read; the loader adds no default of its own. `tenant_has_rows` is required. `fixed` is
+ * one customer's filter: a register opened for one customer passes it to every read, or it would show everyone's orders.
  */
-export async function loadSalesOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: SalesOrderSegment): Promise<SalesOrdersLoad> {
-  const a = await read('ListSalesOrders', { query: pageQuery(archived, page, segment), signal });
+export async function loadSalesOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: SalesOrderSegment, fixed?: CustomerFilter): Promise<SalesOrdersLoad> {
+  const a = await read('ListSalesOrders', { query: pageQuery(archived, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;
@@ -80,6 +104,17 @@ export async function loadSalesOrders(read: Read, archived: boolean, page: PageR
     return { kind: 'server-error' };
   }
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/**
+ * `GetCustomer` for a filtered register's heading: the code, the name and whether they are archived, and nothing else of the customer. The rows can't supply them
+ * (an empty list has none, and an older API's credit note names no customer).
+ */
+export async function loadSalesCustomerName(read: Read, id: string, signal?: AbortSignal): Promise<SalesCustomerNameLoad> {
+  const a = await read('GetCustomer', { params: { id }, signal });
+  if (a.kind !== 'ok') return a;
+  const c = a.body;
+  return isCustomer(c) && c.id === id && 'archived_at' in c && isNullableString(c.archived_at) ? { kind: 'ok', customer: { code: c.code, name: c.name, archived: c.archived_at !== null } } : { kind: 'server-error' };
 }
 
 /** `GetSalesOrder`: the order page's first read. */
@@ -94,14 +129,17 @@ export async function loadSalesOrder(read: Read, id: string, signal?: AbortSigna
  * order id and nothing else — no `archived`, no `limit`, no cursor. The read is bounded and whole (both cursors served
  * null, so there is no partial sentence, UX §3): a non-null cursor is a server error, never a silent cut. Each line carries
  * its own unit. The server's first read, every write's re-read, key 45's Retry and the lines section's Retry all read here.
+ *
+ * It takes the ORDER, not its id (BK-66): the answer carries that order's version, and a caller cannot hold an order whose
+ * read has not finished, so the version is always from before these lines were read — never newer than what they show.
  */
-export async function loadSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
-  const a = await read('ListSalesOrderLines', { params: { id: orderId }, signal });
+export async function loadSalesOrderLines(read: Read, order: SalesOrder, signal?: AbortSignal): Promise<OrderLinesLoad> {
+  const a = await read('ListSalesOrderLines', { params: { id: order.id }, signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;
   const items = body?.items;
   if (!Array.isArray(items) || !items.every(isSalesOrderLine) || (body?.next_cursor !== undefined && body.next_cursor !== null)) return { kind: 'server-error' };
-  return { kind: 'ok', lines: items };
+  return { kind: 'ok', lines: items, orderVersion: order.version };
 }
 
 /**
@@ -109,7 +147,7 @@ export async function loadSalesOrderLines(read: Read, orderId: string, signal?: 
  * server error), each with its own unit. Read only while the page shows Deleted lines (`canRestoreLine`, a live draft, the
  * live lines readable). A failure is the Deleted lines section's own failed state; it never throws the page.
  */
-export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<OrderLinesLoad> {
+export async function loadDeletedSalesOrderLines(read: Read, orderId: string, signal?: AbortSignal): Promise<DeletedOrderLinesLoad> {
   const a = await read('ListSalesOrderLines', { params: { id: orderId }, query: new URLSearchParams({ archived: 'true' }), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown } | null;

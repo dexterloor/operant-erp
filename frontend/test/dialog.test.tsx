@@ -111,6 +111,8 @@ describe('Dialog (R4-4 L-6, 4b-4, RED M-7)', () => {
     const heading = screen.getByText('Not deleted');
     expect(dialog).toContainElement(heading);
     await waitFor(() => expect(heading).toHaveFocus());
+    // Focus lands on the heading alone, so the sentence under it is the heading's description: nothing else says it.
+    expect(heading).toHaveAccessibleDescription('Server sentence.');
     for (let i = 0; i < 4; i += 1) {
       await user.tab();
       expect(dialog).toContainElement(document.activeElement as HTMLElement);
@@ -197,5 +199,20 @@ describe('Dialog — close focus never takes focus back from the page', () => {
     await user.click(screen.getByRole('button', { name: 'Delete person' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete person' })).toHaveFocus());
+  });
+
+  it('a refusal that is an alert of its own is not described as well, or it would be read twice; a banner outside a dialog is unchanged', () => {
+    const none = { current: null };
+    const alert: DialogRefusal = { id: 'a', headingRef: none, content: <Banner tone="warning" live="alert" heading="Can’t tell"><p>Alert body.</p></Banner> };
+    render(
+      <>
+        <Banner tone="danger" heading="On the page"><p>Page body.</p></Banner>
+        <Dialog open onOpenChange={() => {}} title="T" description={<p>D</p>} initialFocusRef={none} fallbackFocusRef={none} refusal={alert}>
+          <Button>Cancel</Button>
+        </Dialog>
+      </>,
+    );
+    expect(screen.getByText('Can’t tell')).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByText('On the page')).not.toHaveAttribute('aria-describedby');
   });
 });

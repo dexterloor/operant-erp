@@ -15,7 +15,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
 import type { CatalogueChoicesLoad } from '@/lib/purchasing/load';
-import { ADD_LINE_FIELDS, type AddLineAction, type AddLineField, type AddLineResult } from '@/lib/purchasing/results';
+import { ADD_LINE_FIELDS, type AddLineAction, type AddLineField, type AddLineResult, type NewLineState } from '@/lib/purchasing/results';
 import type { FieldErrors } from '@/lib/results';
 import styles from './Purchasing.module.css';
 
@@ -24,17 +24,34 @@ import styles from './Purchasing.module.css';
  * reading removes the whole table, and the row comes back with the next good one. `catalogue` is the list the item was chosen
  * from, or the last list with entries the row read itself; null = the page's own. `lost`: the last Add's answer was lost, so
  * the line may be on the order already. The warning stays with the text through a failed lines reading and the Retry after it
- * (the section shows it while there is no row), so a second press is never made without it.
+ * (the section shows it while there is no row), so a second press is never made without it. Every unanswered
+ * line is named, not the last alone. `unsureOf`: every line such an Add sent, kept after the warning goes: while the row holds one
+ * of them, nobody can say it isn't on the order.
  */
 export interface NewLineHeld {
   readonly itemId: string;
   readonly quantity: string;
   readonly unitCost: string;
   readonly catalogue: CatalogueChoicesLoad | null;
-  readonly lost: { readonly gen: number; readonly heading: string; readonly message: string } | null;
+  readonly lost: { readonly gen: number; readonly heading: string; readonly lines: readonly (TypedLine & { readonly sku: string })[] } | null;
+  readonly unsureOf: readonly TypedLine[];
 }
-export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null };
-const sameLine = (a: NewLineHeld, b: NewLineHeld) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
+type TypedLine = Pick<NewLineHeld, 'itemId' | 'quantity' | 'unitCost'>;
+export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null, unsureOf: [] };
+const sameLine = (a: TypedLine, b: TypedLine) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
+const without = <T extends TypedLine>(lines: readonly T[], sent: TypedLine): readonly T[] => lines.filter((l) => !sameLine(l, sent));
+/** The lost-answer warning's sentences: one for each item, however many of its Adds went unanswered. */
+export const lostSentences = (lost: NonNullable<NewLineHeld['lost']>, linesHidden = false): string[] => [...new Set(lost.lines.map((l) => (linesHidden ? ADD_LINE.interruptedHidden(l.sku) : ADD_LINE.interrupted(l.sku))))];
+/** Nothing is typed or chosen in the row. */
+export const isEmptied = (held: NewLineHeld): boolean => sameLine(held, NOTHING_HELD);
+/** What the Approve dialog says about the row (`NewLineState`). */
+export function newLineState(held: NewLineHeld): NewLineState {
+  const typed = !isEmptied(held);
+  const sentAlready = held.unsureOf.some((l) => sameLine(held, l));
+  const unsure = held.lost !== null || (typed && sentAlready);
+  const unadded = typed && !sentAlready;
+  return unsure ? (unadded ? 'unsure-and-unadded' : 'unsure') : unadded ? 'unadded' : 'empty';
+}
 
 export interface AddLineRowProps {
   /** The served order (a live draft): its supplier's name, its currency (the cost's) and its number (D-2's sentence). */
@@ -53,7 +70,7 @@ export interface AddLineRowProps {
   addCode: string | null;
   /** `gateCode('ListSupplierProducts')`, for the lost-permission sentence when the row's catalogue read is answered 403. */
   catalogueViewCode: string | null;
-  /** *Open {supplier}* for a GetSupplier holder (the page builds the link), else null: shown with `emptyCatalogue` only. */
+  /** *Open {supplier}* for a GetSupplier holder (the page builds the link), else null: shown with `emptyCatalogue` and `everyItemArchived` only. */
   supplierLink: ReactNode | null;
   /** The table's column count: the row's single-cell states and its sentence row span it. */
   columns: number;
@@ -88,7 +105,7 @@ type Target = 'banner' | AddLineField;
 /**
  * The lines table's new line row (purchase-orders-plan.md §2.3 "Add", Revision 1 R1-5 PO-5, Revision 1a per-row names;
  * final RED H-2; UX R1-B `ADD_LINE`, R1a-1 row 5; PO D-7), props-only. IA §4.1: an empty row at the bottom of the table,
- * named *New line*: **Item** — a select over the supplier's served catalogue entries in served order, `{sku} — {name}`,
+ * named *New line*: **Item** — a select over the supplier's catalogue entries in served order, less those whose item is archived, `{sku} — {name}`,
  * no preselection; **Quantity** — the chosen entry's unit code beside it (spoken as the unit's plural, the shipped R1-C
  * suffix rule); **Unit** — the chosen entry's code, empty until one is chosen (PO-4b, po-4b-ux-unit.md); **Unit cost ({the
  * order's currency})** — `per {code}` beside it once an entry is chosen (PO-4b, the edit rows' suffix) — prefilled with the entry's served cost, untrimmed, only when the
@@ -105,7 +122,7 @@ type Target = 'banner' | AddLineField;
  * other refusal and failure shows under **Not added**, focused, the row kept (until a newer reading of the lines is shown); the
  * stale ones go to the page. What is typed is held by the lines section (`held`), so a failed lines reading, which removes the
  * row, drops none of it. A press while a Delete is in flight sends nothing (one line write at a time). An empty
- * catalogue shows `emptyCatalogue` (and *Open {supplier}*) instead of the fields; a failed read, the row's region error with
+ * catalogue shows `emptyCatalogue`, or `everyItemArchived` when it has only archived items (and *Open {supplier}*), instead of the fields; a failed read, the row's region error with
  * Retry (an `ok` Retry focuses Item; a 403 says which permission is missing, with no Retry). A 401 renders nothing.
  */
 export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, held, setHeld, lostRef, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
@@ -158,13 +175,15 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
   // The answer to an Add was lost. The row it was pressed in may be gone, or back again: the warning is held with the text, and
-  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning; only an Add
-  // that is answered, or a newer good reading of the lines (the section's rule), takes it away.
-  const showLost = (heading: string, sku: string) => {
+  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning. It goes by
+  // the section's rule for a newer good reading of the lines, never because of another answer: the same line added again may be on
+  // the order twice.
+  const showLost = (heading: string, sku: string, sent: TypedLine) => {
     flushSync(() => {
       setFieldErrors({});
       setNotice(null);
-      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, message: ADD_LINE.interrupted(sku) } }));
+      const line: TypedLine = { itemId: sent.itemId, quantity: sent.quantity, unitCost: sent.unitCost };
+      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, lines: [...without(cur.lost?.lines ?? [], line), { ...line, sku }] }, unsureOf: [...without(cur.unsureOf, line), line] }));
     });
     lostRef.current?.focus();
   };
@@ -187,6 +206,9 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     });
   };
 
+  /** What the row says instead of its fields when the list has nothing to choose from. */
+  const nothingToChoose = (r: Extract<CatalogueChoicesLoad, { kind: 'ok' }>) => (r.archivedLeftOut ? ADD_LINE.everyItemArchived(order.supplier.name) : ADD_LINE.emptyCatalogue(order.supplier.name));
+
   const readCatalogue = async (): Promise<CatalogueChoicesLoad> => {
     try {
       return await reloadCatalogue();
@@ -197,12 +219,22 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
 
   /**
    * A good list replaces the one shown and clears a choice it no longer lists (its cost with it) — the choice when the answer
-   * arrives, never the one Add was pressed with (po-5-red.md L-2). It is held only when it has entries (`ownRead`).
+   * arrives, never the one Add was pressed with (po-5-red.md L-2). It is held only when it has entries (`ownRead`). With none
+   * the fields go: the typed quantity goes with them (nothing on screen could show or add it), the sentence that replaces them is
+   * spoken, and a focus that was in them moves to the lines heading.
    */
   const takeCatalogue = (r: Extract<CatalogueChoicesLoad, { kind: 'ok' }>) => {
     const usable = r.entries.length > 0;
     setOwnRead(usable ? null : r);
     setHeld((cur) => ({ ...cur, catalogue: usable ? r : null, ...(r.entries.some((e) => e.inventory_item.id === cur.itemId) ? {} : { itemId: '', unitCost: '' }) }));
+    if (usable) return;
+    flushSync(() => {
+      setHeld((cur) => ({ ...cur, quantity: '' }));
+      setFieldErrors({});
+    });
+    const at = document.activeElement;
+    if (at === null || at === document.body || !at.isConnected) fallbackFocusRef.current?.focus();
+    announce(nothingToChoose(r));
   };
 
   const retryCatalogue = async () => {
@@ -231,11 +263,12 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
       case 'added': {
         // FE-D1: commit the emptied row, put focus on its Item (else, when the row is gone because the lines could not be
         // read again, on the section's heading), then speak — once, the sentence the re-read decided. Another line typed since
-        // the press is kept, and the focus stays where the person is working.
+        // the press is kept, and the focus stays where the person is working. The lost Adds' warning stays, also this
+        // line's own: this answer says nothing about an earlier press.
         const here = itemRef.current !== null;
         const typedOver = here && !sameLine(heldNow.current, sent);
         flushSync(() => {
-          setHeld((cur) => (sameLine(cur, sent) ? { ...NOTHING_HELD, catalogue: cur.catalogue } : { ...cur, lost: null }));
+          setHeld((cur) => (sameLine(cur, sent) ? { ...cur, itemId: '', quantity: '', unitCost: '', unsureOf: without(cur.unsureOf, sent) } : cur));
           setFieldErrors({});
           setNotice(null);
         });
@@ -298,10 +331,10 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         show(NOT_ADDED, PAGE_STATES.notFoundInline);
         return;
       case 'unreachable':
-        showLost(COULD_NOT_REACH, sku);
+        showLost(COULD_NOT_REACH, sku, sent);
         return;
       case 'server-error':
-        showLost(WENT_WRONG, sku);
+        showLost(WENT_WRONG, sku, sent);
         return;
       case 'session-ended':
         return;
@@ -348,13 +381,15 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   };
 
   if (c.kind === 'session-ended') return null;
+  // What stands in for the fields; the banners under them are drawn either way (a refusal or a lost Add stays true without fields).
+  let noFields: ReactNode = null;
   if (c.kind !== 'ok' || c.entries.length === 0) {
-    return (
+    noFields = (
       <tr aria-label={ADD_LINE.rowName}>
         <td colSpan={columns}>
           {c.kind === 'ok' ? (
             <>
-              <p>{ADD_LINE.emptyCatalogue(order.supplier.name)}</p>
+              <p>{nothingToChoose(c)}</p>
               {supplierLink !== null ? <p>{supplierLink}</p> : null}
             </>
           ) : c.kind === 'forbidden' ? (
@@ -376,6 +411,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   const unit = chosen?.unit_of_measure_code ?? null;
   return (
     <>
+      {noFields ?? (
       <tr aria-label={ADD_LINE.rowName}>
         <td />
         <td>
@@ -391,7 +427,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             prompt={ADD_LINE.itemPlaceholderOption}
             value={itemId}
             onChange={choose}
-            hints={[]}
+            hints={c.kind === 'ok' && c.archivedLeftOut ? [ADD_LINE.archivedNote] : []}
             error={fieldErrors.inventory_item_id}
           />
         </td>
@@ -448,11 +484,12 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
           </form>
         </td>
       </tr>
+      )}
       {held.lost !== null ? (
         <tr>
           <td colSpan={columns}>
             <Banner key={`lost-${held.lost.gen}`} tone="danger" heading={held.lost.heading} ref={lostRef}>
-              <p>{held.lost.message}</p>
+              {lostSentences(held.lost).map((m) => <p key={m}>{m}</p>)}
             </Banner>
           </td>
         </tr>

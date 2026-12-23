@@ -9,6 +9,7 @@ import type { Role } from '@/lib/api/roles';
 import { MARGIN_TAGS, MODULE_HEADINGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { wireEnum } from '@/lib/bff/surface';
 import { CUSTOM_ROLE, MARGIN_ROLE, OWNER_ROLE, PERMISSIONS, PURCHASING_MANAGER_ROLE, SAVE_REFUSALS, UNLABELLED_PERMISSION } from '@/components/preview/fixtures/permissions';
+import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
 import { ChecklistHarness } from './harness';
 
 // Behaviour of the permission checklist (§5.15): design round 6 brief §2b, permission-labels.md Rev 2, ux-copy-frontend.md
@@ -26,7 +27,7 @@ const savedRegion = () => {
   expect(outside).toHaveLength(1);
   return outside[0]!;
 };
-const SAVED = 'Your changes to this role are saved.';
+const SAVED = "This role's permissions are saved.";
 const MARGIN = 'People with this role can see both what goods cost and what they sell for, so they can work out your margins.';
 
 async function save(user: ReturnType<typeof userEvent.setup>) {
@@ -614,5 +615,35 @@ describe('PermissionChecklist — the margin tag (BK-7)', () => {
     render(<ChecklistHarness role={OWNER_ROLE} />);
     expect(box('View purchase orders')).toHaveAccessibleDescription(`${COST} Built-in role. It can't be changed or deleted.`);
     expect(box('Issue invoices')).toHaveAccessibleDescription(`${SALE} SoD-3 SoD-4 Built-in role. It can't be changed or deleted.`);
+  });
+});
+
+describe('PermissionChecklist — what it hands to the boxes (create-role review L-2)', () => {
+  it('while Save is being sent, a tick and a group tick change nothing', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const user = userEvent.setup();
+    render(<ChecklistHarness role={CUSTOM_ROLE} answer={async (codes) => (await held, { kind: 'saved', role: role([...codes]) })} />);
+    await user.click(box('View customers'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).not.toBeNull());
+    await user.click(box('View items'));
+    await user.click(box('All Customers permissions'));
+    expect(box('View items')).toBeChecked();
+    expect(box('All Customers permissions')).toBePartiallyChecked();
+    expect(screen.getByText('1 change')).toBeInTheDocument();
+    release();
+    await settled();
+  });
+
+  it("a \"Left out\" line goes when the role's codes change", async () => {
+    const checklist = (r: Role) => <PermissionChecklist role={r} permissions={PERMISSIONS} canEdit fallbackFocusRef={{ current: null }} save={async () => ({ kind: 'unreachable' })} />;
+    const { rerender } = render(checklist(role([])));
+    await userEvent.setup().click(box('All Purchasing permissions'));
+    const line = within(groupOf('Purchasing')).getByRole('status');
+    expect(line).toHaveTextContent(/^Left out: /);
+    rerender(checklist(role(['customer.view'])));
+    expect(box('View customers')).toBeChecked();
+    expect(line).toBeEmptyDOMElement();
   });
 });

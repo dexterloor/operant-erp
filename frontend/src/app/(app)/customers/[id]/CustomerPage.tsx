@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
@@ -12,7 +13,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER } from '@/copy/customers';
+import { CUSTOMER_DOCUMENTS, CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER } from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
@@ -54,6 +55,8 @@ export interface CustomerPageProps {
   contacts?: ContactsLoad | null;
   /** `ListCustomerAddresses` on first render, or null when the viewer does not hold its codes: then absent, not fetched (A-20). */
   addresses?: AddressesLoad | null;
+  /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this customer. None: no block. */
+  documents?: { readonly salesOrders: boolean; readonly invoices: boolean; readonly creditNotes: boolean };
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -73,7 +76,8 @@ type Cause = 'unreachable' | 'server-error';
  * for a holder of its read's codes. The page owns the one status region, in the DOM from first render and empty; every
  * write to it goes through `announce`, which counts it (the page write counter, R1-5; ARCH K-9: one counter for the whole
  * page, both sections included), and a late correction is written through `replaceIfCurrent` only while the write it
- * corrects is still the region's last. After a save's message is on screen the router cache is refreshed once. A contact
+ * corrects is still the region's last. A section Retry's count goes through `announceCount`: it is not spoken once the page
+ * has said a sentence since the press (FE-R17). After a save's message is on screen the router cache is refreshed once. A contact
  * or address write whose answer says the customer may be stale has the page re-read it (`onParentStale`, stamped, through `commit` /
  * `failed`; it moves no focus); a re-read that commits an archived customer refreshes the router cache (ARCH K9-2).
  *
@@ -90,18 +94,22 @@ type Cause = 'unreachable' | 'server-error';
  * region error over the delete (a 403 / 404 swap is still shown); a refusal banner already showing is cleared by the 204.
  * Known limit (the supplier page's): an own delete whose answer was lost (interrupted) raises no 204 floor.
  */
-export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null }: CustomerPageProps) {
+export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null, documents }: CustomerPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
+  const documentsHeading = useId();
   const timeZone = useViewerTimeZone();
   // The page write counter (customers-plan.md Revision 1 — FINAL R1-5; the `SupplierPage` shape): every write to this page's
   // region — Save's sentence and its press's clear, the sections' Retry count and clear — goes through `announce`, which
   // counts it. Decided by the count, never by the text: the same sentence can be written twice.
   const regionWrites = useRef(0);
   const { message: regionMessage, announce: writeRegion } = useLiveRegion();
+  // The number of the last write that said something and was not a section's count.
+  const lastSentence = useRef(0);
   const announce = useCallback(
     (text: string) => {
       regionWrites.current += 1;
+      if (text !== '') lastSentence.current = regionWrites.current;
       writeRegion(text);
       return regionWrites.current;
     },
@@ -114,6 +122,16 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
       if (regionWrites.current === gen) announce(text);
     },
     [announce],
+  );
+  // A section Retry's count (FE-R17): never after a sentence said since the press. Decided by sentences, not by any write as
+  // `replaceIfCurrent` is: the other section's Retry, its clear or its count, takes nothing from this one.
+  const announceCount = useCallback(
+    (gen: number, text: string) => {
+      if (lastSentence.current > gen) return;
+      regionWrites.current += 1;
+      writeRegion(text);
+    },
+    [writeRegion],
   );
   const [customer, setCustomer] = useCommittedState(initial);
   // After a create (C-3 D-7, RED M-1): the create page left *"{code} was created."* for this address. Written through the
@@ -357,6 +375,29 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           <dd>{CUSTOMER_PAGE.days(customer.payment_terms_days)}</dd>
         </dl>
       )}
+      {documents !== undefined && (documents.salesOrders || documents.invoices || documents.creditNotes) ? (
+        <section aria-labelledby={documentsHeading}>
+          <h2 id={documentsHeading}>{CUSTOMER_DOCUMENTS.heading}</h2>
+          <ul className={listStyles.links}>
+            {/* The server refuses to delete a customer with an open order or an unpaid invoice, so both lists' default statuses were empty when they were archived: the links open the shipped orders and the paid invoices. A payment reversed since makes an invoice unpaid again; Unpaid is one press away. */}
+            {documents.salesOrders ? (
+              <li>
+                <Link href={`/sales-orders?customer_id=${id}${actionsArchived ? '&status=fulfilled' : ''}`}>{CUSTOMER_DOCUMENTS.salesOrders}</Link>
+              </li>
+            ) : null}
+            {documents.invoices ? (
+              <li>
+                <Link href={`/invoices?customer_id=${id}${actionsArchived ? '&status=paid' : ''}`}>{CUSTOMER_DOCUMENTS.invoices}</Link>
+              </li>
+            ) : null}
+            {documents.creditNotes ? (
+              <li>
+                <Link href={`/credit-notes?customer_id=${id}`}>{CUSTOMER_DOCUMENTS.creditNotes}</Link>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
       {contacts !== null ? (
         <ContactsSection
           customerId={id}
@@ -368,6 +409,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           canRemove={canRemoveContact}
           announce={announce}
           replaceIfCurrent={replaceIfCurrent}
+          announceCount={announceCount}
           onParentStale={() => void onParentStale()}
         />
       ) : null}
@@ -382,6 +424,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           canRemove={canRemoveAddress}
           announce={announce}
           replaceIfCurrent={replaceIfCurrent}
+          announceCount={announceCount}
           onParentStale={() => void onParentStale()}
         />
       ) : null}

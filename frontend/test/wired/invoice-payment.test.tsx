@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +6,10 @@ import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import { COULD_NOT_REACH, NOT_RECORDED, NOT_REVERSED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { INVOICE_PAGE, RECORD_PAYMENT, REVERSE_PAYMENT, SALES_FORBIDDEN } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
+import { formatDate } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
+import { readSourceTree } from '../sourceTree';
 import { json, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // Invoices F-2c, Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1
@@ -394,6 +394,9 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
   });
 });
 
+/** FE-R42: after a lost answer, who recorded the payment found is spoken too. */
+const PAY_MARKED = `Marked paid on ${formatDate('2026-03-10T09:00:00Z', 'Pacific/Kiritimati')} by Fran Finance.`;
+
 describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX §4.1 + UX-2)', () => {
   // Plant: ignore the flag (no prior) → red ("already" banner instead of the success).
   it('Record: interrupted, then a status refusal whose re-read is paid → closes as a success, UX\'s two sentences, no banner', async () => {
@@ -402,13 +405,14 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
     await pressRecord();
     await waitFor(() => expect(bannerText()).toContain(PAY_INTERRUPTED));
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Record payment' }));
-    await waitFor(() => expect(region().textContent).toBe(PAY_AFTER));
+    await waitFor(() => expect(region().textContent).toBe(`${PAY_AFTER} ${PAY_MARKED}`));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(h1());
   });
 
+  // FE-R42: the second press reads the invoice first, and sends because the same payment still stands.
   it('Reverse: interrupted, then a status refusal whose re-read is unpaid → closes as a success', async () => {
-    stubFetch([lost, refused('invoice.status_transition_is_legal', 'x'), json(200, UNPAID)]);
+    stubFetch([lost, json(200, PAID), refused('invoice.status_transition_is_legal', 'x'), json(200, UNPAID)]);
     show(PAID);
     await openReverse('why');
     await pressReverse();
@@ -429,7 +433,7 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // A second Record press: the status refusal's re-read reads paid; Record's flag was set, so it closes as a success.
     await pressRecord();
-    await waitFor(() => expect(region().textContent).toBe(PAY_AFTER));
+    await waitFor(() => expect(region().textContent).toBe(`${PAY_AFTER} ${PAY_MARKED}`));
     // Now paid: Reverse is offered; its status refusal (re-read unpaid) has no flag of its own.
     await openReverse('why');
     await pressReverse();
@@ -442,8 +446,8 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
 // under another name is not seen (the server-side test 6 pins the page's exact prop list, which is the stronger half).
 // The roles home exports the marker as `OWNER_MARKER`, so the alias is scanned too (commit RED L-1): no invoice file names it
 // or imports from api/roles.
-const SRC = join(__dirname, '../../src');
-const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
+/** Every file under src/, read once while this file loads (FE-R41). */
+const ALL_SOURCES = readSourceTree();
 const VIEWER_ID = /\bviewerId\b|\bviewer\.id\b|\bpaid_by\??\.id\b|\bVIEWER_ID\b/;
 const viewerIdFiles = (files: { file: string; source: string }[]) => files.filter((f) => VIEWER_ID.test(f.source)).map((f) => f.file);
 const OWNER_MARKER = 'tenant_settings' + '.edit';
@@ -457,7 +461,11 @@ const aliasFiles = (files: { file: string; source: string }[]) => files.filter((
 const markerFiles = (files: { file: string; source: string }[]) =>
   files.filter((f) => !f.file.startsWith('generated/') && !MARKER_HOMES.includes(f.file) && f.source.includes(OWNER_MARKER)).map((f) => f.file);
 const invoiceSurface = () =>
-  [...walk(join(SRC, 'app/(app)/invoices')), join(SRC, 'lib/sales/invoices.ts'), join(SRC, 'components/sales/RecordPaymentDialog.tsx'), join(SRC, 'components/sales/ReversePaymentDialog.tsx'), join(SRC, 'components/sales/VoidInvoiceDialog.tsx')].map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
+  ALL_SOURCES.filter(
+    (f) =>
+      f.file.startsWith('app/(app)/invoices/') ||
+      ['lib/sales/invoices.ts', 'components/sales/RecordPaymentDialog.tsx', 'components/sales/ReversePaymentDialog.tsx', 'components/sales/VoidInvoiceDialog.tsx'].includes(f.file),
+  );
 
 describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
   // Plant: a `viewerId` prop on the invoice page → red.
@@ -469,10 +477,9 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     expect(files.length).toBe(12);
     expect(viewerIdFiles(files)).toEqual([]);
     expect(aliasFiles(files)).toEqual([]);
-    const all = walk(SRC).map((p) => ({ file: p.slice(SRC.length + 1), source: readFileSync(p, 'utf8') }));
-    expect(markerFiles(all)).toEqual([]);
+    expect(markerFiles([...ALL_SOURCES])).toEqual([]);
     // Not vacuous, and the homes exact: every listed home still names the marker (a stale entry is red).
-    for (const home of MARKER_HOMES) expect(all.some((f) => f.file === home && f.source.includes(OWNER_MARKER)), home).toBe(true);
+    for (const home of MARKER_HOMES) expect(ALL_SOURCES.some((f) => f.file === home && f.source.includes(OWNER_MARKER)), home).toBe(true);
   });
   it('planted controls: a viewerId prop, a paid_by.id comparison, the marker and an OWNER_MARKER import in a page are each caught', () => {
     const page = invoiceSurface().find((f) => f.file === 'app/(app)/invoices/[id]/InvoicePage.tsx')!;
@@ -491,8 +498,8 @@ describe('F-2c — the copy keys as UX wrote them', () => {
     // Credit family F-3e moved it (key 103 Revision 1, D-14's one box): the pay-past members joined; their bytes are pinned in
     // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out. FE-R32's four (`amountChanged`, `checking`,
     // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx.
-    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'interrupted', 'nothingToRecord', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
-    expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
+    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'interrupted', 'nothingToRecord', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
+    expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'cantTell', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'paidAgain', 'paidAgainNotSent', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);
     expect([RECORD_PAYMENT.alreadyPaid('INV-000001'), RECORD_PAYMENT.voidedMeanwhile('INV-000001'), RECORD_PAYMENT.creditedInFull('INV-000001'), RECORD_PAYMENT.uncreditedReturn('INV-000001', 'FUL-000003'), RECORD_PAYMENT.interrupted('INV-000001')]).toEqual([ALREADY_PAID, PAY_VOIDED, CREDITED, UNCREDITED, PAY_INTERRUPTED]);

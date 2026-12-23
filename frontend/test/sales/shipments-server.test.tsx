@@ -118,16 +118,19 @@ describe('/fulfilments — the register’s server half (tests 15–17)', () => 
     expect(v.recorded.map((r) => r.query ?? '')).toEqual(['']);
     const props = el.props as { initial: { kind: string; items: Record<string, unknown>[] } };
     expect(props.initial.kind).toBe('ok');
-    expect(Object.keys(props.initial.items[0]!).sort()).toEqual(['fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by']);
+    expect(Object.keys(props.initial.items[0]!).sort()).toEqual(['customer', 'fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by', 'warehouse']);
     expect(props.initial.items[0]!.line_count).toBe(3);
   });
 
-  it('17 the booleans, and nothing else, decide the links: canOpenShipment, canOpenOrder, canPickQueue, canListOrders', async () => {
+  it('17 the booleans, and nothing else, decide the links: canOpenShipment, canOpenOrder, canOpenCustomer, canOpenWarehouse, canPickQueue, canListOrders', async () => {
     const props = (await register(VIEWER)).props as Record<string, unknown>;
-    expect(Object.keys(props).sort()).toEqual(['canListOrders', 'canOpenOrder', 'canOpenShipment', 'canPickQueue', 'initial']);
-    expect(props).toMatchObject({ canOpenShipment: true, canOpenOrder: false, canPickQueue: false, canListOrders: false });
+    expect(Object.keys(props).sort()).toEqual(['canListOrders', 'canOpenCustomer', 'canOpenOrder', 'canOpenShipment', 'canOpenWarehouse', 'canPickQueue', 'initial']);
+    expect(props).toMatchObject({ canOpenShipment: true, canOpenOrder: false, canOpenCustomer: false, canOpenWarehouse: false, canPickQueue: false, canListOrders: false });
     const all = (await register([...VIEWER, 'sales_order.view', 'fulfilment.create'])).props as Record<string, unknown>;
     expect(all).toMatchObject({ canOpenShipment: true, canOpenOrder: true, canPickQueue: true, canListOrders: true });
+    // Each link follows its own page's permission. Plants (page.tsx): swap the two operations, or pass true → red.
+    expect((await register([...VIEWER, 'customer.view'])).props).toMatchObject({ canOpenCustomer: true, canOpenWarehouse: false });
+    expect((await register([...VIEWER, 'warehouse.view'])).props).toMatchObject({ canOpenCustomer: false, canOpenWarehouse: true });
     const noItem = (await register(['fulfilment.view'])).props as Record<string, unknown>;
     expect(noItem).toMatchObject({ canOpenShipment: false });
   });
@@ -210,8 +213,11 @@ describe('/fulfilments/[id] — the recorded transport and the line’s own unit
     // Credit family F-3a moved this pin: `returns` (the Returns section's first page, null without ListSalesReturns) and
     // `canOpenReturn` (RETURN_GATES) join the props. Credit family F-3b moved it again: `canRecordReturn` (RECORD_RETURN_GATES,
     // the Record return link) joins. The unit now comes with the line, so `units` left.
-    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenInvoice', 'canOpenOrder', 'canOpenReturn', 'canRecordReturn', 'fulfilment', 'invoices', 'returns', 'showPickListLink']);
-    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false, returns: null, canOpenReturn: false, canRecordReturn: false });
+    expect(Object.keys(props).sort()).toEqual(['canIssue', 'canOpenCustomer', 'canOpenInvoice', 'canOpenOrder', 'canOpenReturn', 'canOpenWarehouse', 'canRecordReturn', 'fulfilment', 'invoices', 'returns', 'showPickListLink']);
+    expect(props).toMatchObject({ invoices: null, canIssue: false, canOpenInvoice: false, returns: null, canOpenReturn: false, canRecordReturn: false, canOpenCustomer: false, canOpenWarehouse: false });
+    // Plants (page.tsx): swap the two operations, or pass true → red.
+    expect((await shipment([...VIEWER, 'customer.view'])).props).toMatchObject({ canOpenCustomer: true, canOpenWarehouse: false });
+    expect((await shipment([...VIEWER, 'warehouse.view'])).props).toMatchObject({ canOpenCustomer: false, canOpenWarehouse: true });
   });
 
   // Plant (lib/sales/shipments.ts): drop the unit check in the line guard → red.

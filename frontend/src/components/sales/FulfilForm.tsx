@@ -73,7 +73,7 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
         <p className={styles.muted}>{FULFIL.prefillNote}</p>
         <p className={styles.muted}>{FULFIL.splitNote}</p>
         <TableScroll labelledBy={headingId} stack="tablet">
-          <table className={styles.table}>
+          <table className={styles.table} aria-labelledby={headingId}>
             <thead>
               <tr>
                 <th scope="col">{FULFIL.line}</th>

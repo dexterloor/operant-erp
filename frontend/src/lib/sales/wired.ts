@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -9,7 +9,7 @@ import type { Refused, Violation } from '../results';
 import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList } from './load';
 import { loadReturnCreditNotes, loadShipmentReturns, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad } from './returns';
-import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, type OrderLinesLoad } from './orders';
+import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, type DeletedOrderLinesLoad, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
 // Sales S-1b: Ship from the pick list (b4-architecture.md Revision 14 R14-6; s1b-ux-copy.md Revision 1 — FINAL §R1-3,
@@ -208,7 +208,7 @@ export interface SalesOrderWiring {
    * shows none and a viewer without the lines read keeps what is shown) under the stamp of its re-read, and resolves after
    * the commit that shows it.
    */
-  readonly setOrder: (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deleted?: OrderLinesLoad) => Promise<void>;
+  readonly setOrder: (order: SalesOrder, lines: OrderLinesLoad | null, asOf: number, deleted?: DeletedOrderLinesLoad) => Promise<void>;
   /**
    * S-4b2: the page shows Deleted lines (`canRestoreLine`, the lines readable): only then is a live draft's deleted-lines
    * reading read with every commit that carries live lines (`deletedFor`; R3-L-1), and handed to `setOrder` as `deleted`.
@@ -222,13 +222,13 @@ export interface SalesOrderWiring {
  * S-4b2: a live draft's deleted lines, read after its live lines, for a page that shows Deleted lines;
  * `undefined` (not read: the page keeps what it shows) for a deleted or non-draft reading, or live lines not read ok.
  */
-type DeletedLoader = (read: ReturnType<typeof readOf>, orderId: string, signal: AbortSignal) => Promise<OrderLinesLoad>;
-function deletedFor(w: SalesOrderWiring, order: SalesOrder, lines: OrderLinesLoad | null, signal: AbortSignal, load: DeletedLoader): Promise<OrderLinesLoad | undefined> {
+type DeletedLoader = (read: ReturnType<typeof readOf>, orderId: string, signal: AbortSignal) => Promise<DeletedOrderLinesLoad>;
+function deletedFor(w: SalesOrderWiring, order: SalesOrder, lines: OrderLinesLoad | null, signal: AbortSignal, load: DeletedLoader): Promise<DeletedOrderLinesLoad | undefined> {
   if (w.readDeleted !== true || order.archived_at !== null || order.status !== 'draft' || lines === null || lines.kind !== 'ok') return Promise.resolve(undefined);
-  return load(readOf(w.caller), order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+  return load(readOf(w.caller), order.id, signal).catch((): DeletedOrderLinesLoad => ({ kind: 'server-error' }));
 }
 /** Whether a committed Deleted lines reading holds the line (`restorable`, F-3 item 2). */
-const holds = (deleted: OrderLinesLoad | undefined, lineId: string): boolean => deleted !== undefined && deleted.kind === 'ok' && deleted.lines.some((l) => l.id === lineId);
+const holds = (deleted: DeletedOrderLinesLoad | undefined, lineId: string): boolean => deleted !== undefined && deleted.kind === 'ok' && deleted.lines.some((l) => l.id === lineId);
 
 /**
  * Save (S-4a). `UpdateSalesOrder`, no Idempotency-Key (a merge patch, `Idem` no). The body holds only the changed members,
@@ -255,7 +255,7 @@ export function salesOrderSave(w: SalesOrderWiring): SalesOrderSaveAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
   const linesFor = async (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> => {
     if (order.archived_at !== null || !w.readLines) return null;
-    return loadSalesOrderLines(readOf(w.caller), order.id, signal).catch(() => ({ kind: 'server-error' as const }));
+    return loadSalesOrderLines(readOf(w.caller), order, signal).catch(() => ({ kind: 'server-error' as const }));
   };
   const contentionOrGeneric = (r: Refused): SalesOrderSaveResult => ({ kind: 'refused', message: r.rule === PLATFORM_REFUSAL.contention && r.message !== '' ? r.message : null });
   const fromViolations = (violations: readonly Violation[], sent: UpdateSalesOrderInput): SalesOrderSaveResult => {
@@ -370,7 +370,7 @@ export function salesOrderLineCreate(w: SalesOrderWiring, addKey: HeldKey): AddS
       w.onRereadFailed(again.kind, s);
       return null;
     }
-    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order.id, signal).catch(() => ({ kind: 'server-error' as const }));
+    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order, signal).catch(() => ({ kind: 'server-error' as const }));
     await w.setOrder(again.order, lines, s, await deletedFor(w, again.order, lines, signal, loadDeletedSalesOrderLines));
     return { order: again.order, lines };
   };
@@ -439,10 +439,11 @@ export function salesOrderLineCreate(w: SalesOrderWiring, addKey: HeldKey): AddS
 
 /**
  * Save line (S-4b1). `UpdateSalesOrderLine`, no Idempotency-Key (a merge patch). The body (`UpdateSalesOrderLineInput`) holds
- * only the changed boxes, copied by name, as typed. One deadline (`salesLineSave`). A 200 is followed by the header-only
- * re-read (the order alone, for the Total), stamped before it is sent and committed with the lines kept as shown (read again
- * only when that reading is no longer a live draft); `saved` carries the 200 body and that stamp, so the row shows its own
- * body until a lines reading requested after it is on screen. A 422 is mapped by pointer and never re-reads; contention is
+ * only the changed boxes, copied by name, as typed. One deadline (`salesLineSave`). A 200 is followed by the stamped re-read of
+ * the order, then its live lines and (shown) its deleted lines, one commit (BK-66: a new order over lines read before it would
+ * show a total, and a version, that those lines do not match). Other rows keep their typed text (the section holds it by line
+ * id). `saved` carries the 200 body and that stamp, so the row shows its own body until a lines reading requested then or
+ * later is on screen. A failed lines read is committed as the section's own state. A 422 is mapped by pointer and never re-reads; contention is
  * served. `SALES_ORDER_LINE_REFUSAL.lineArchived` re-reads the order and its lines: live in it → `line-changed`, absent (or
  * the lines not read) → `line-gone`, a failed re-read → `line-gone` with nothing committed (the server's code is the fact).
  * A 404 re-reads too → `line-gone`. The order rules re-read → the S-4a kinds. Any other refusal says nothing of its own.
@@ -451,10 +452,10 @@ export function salesOrderLineSave(w: SalesOrderWiring): SaveSalesLineAction {
   const liveDraft = (o: SalesOrder) => o.archived_at === null && o.status === 'draft';
   const stale = (o: SalesOrder): SaveSalesLineResult => (o.archived_at !== null ? { kind: 'deleted-elsewhere', order: o } : { kind: 'no-longer-draft', order: o });
   const linesFor = (o: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
-    o.archived_at !== null ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), o.id, signal).catch(() => ({ kind: 'server-error' as const }));
+    o.archived_at !== null ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), o, signal).catch(() => ({ kind: 'server-error' as const }));
   const rereadOrder = (signal: AbortSignal) => loadSalesOrder(readOf(w.caller), w.id, signal).catch(() => ({ kind: 'server-error' as const }));
   /** Re-read the order and its lines, stamped before it is sent, and commit it; `null` when the order did not answer. */
-  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null; deleted: OrderLinesLoad | undefined } | null> => {
+  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null; deleted: DeletedOrderLinesLoad | undefined } | null> => {
     const s = w.stamp();
     const again = await rereadOrder(signal);
     if (again.kind !== 'ok') {
@@ -499,7 +500,8 @@ export function salesOrderLineSave(w: SalesOrderWiring): SaveSalesLineAction {
             w.onRereadFailed(again.kind, s);
             return { kind: 'saved', line: r.body, asOf: s, orderStale: true };
           }
-          await w.setOrder(again.order, liveDraft(again.order) ? null : await linesFor(again.order, deadline.signal), s);
+          const lines = await linesFor(again.order, deadline.signal);
+          await w.setOrder(again.order, lines, s, await deletedFor(w, again.order, lines, deadline.signal, loadDeletedSalesOrderLines));
           return { kind: 'saved', line: r.body, asOf: s, orderStale: false };
         }
         case 'refused': {
@@ -549,14 +551,14 @@ export function salesOrderLineSave(w: SalesOrderWiring): SaveSalesLineAction {
 export function salesOrderLineDelete(w: SalesOrderWiring): SalesLineDeleteAction {
   const liveDraft = (o: SalesOrder) => o.archived_at === null && o.status === 'draft';
   const stale = (o: SalesOrder): SalesLineDeleteResult => (o.archived_at !== null ? { kind: 'deleted-elsewhere', order: o } : { kind: 'no-longer-draft', order: o });
-  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null; deleted: OrderLinesLoad | undefined } | null> => {
+  const rereadAndCommit = async (signal: AbortSignal): Promise<{ order: SalesOrder; lines: OrderLinesLoad | null; deleted: DeletedOrderLinesLoad | undefined } | null> => {
     const s = w.stamp();
     const again = await loadSalesOrder(readOf(w.caller), w.id, signal).catch(() => ({ kind: 'server-error' as const }));
     if (again.kind !== 'ok') {
       w.onRereadFailed(again.kind, s);
       return null;
     }
-    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     const deleted = await deletedFor(w, again.order, lines, signal, loadDeletedSalesOrderLines);
     await w.setOrder(again.order, lines, s, deleted);
     return { order: again.order, lines, deleted };
@@ -627,7 +629,7 @@ export function salesOrderLineRestore(w: SalesOrderWiring): SalesLineRestoreActi
       w.onRereadFailed(again.kind, s);
       return null;
     }
-    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const lines = again.order.archived_at !== null ? null : await loadSalesOrderLines(readOf(w.caller), again.order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     await w.setOrder(again.order, lines, s, await deletedFor(w, again.order, lines, signal, loadDeletedSalesOrderLines));
     return { order: again.order, lines };
   };
@@ -712,7 +714,7 @@ const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (lines !== n
 export function salesOrderCancel(w: SalesOrderWiring): SalesOrderCancelAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
   const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
-    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
 
   return async (reason): Promise<SalesOrderCancelResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderCancel);
@@ -775,7 +777,9 @@ export function salesOrderCancel(w: SalesOrderWiring): SalesOrderCancelAction {
 // s5-ux-copy.md Revision 1 — FINAL F-4; the purchasing `orderApprove` shape) ----
 
 /**
- * Confirm order (S-5a). `ConfirmSalesOrder`, with no body, no Idempotency-Key and off the stock-or-money list
+ * Confirm order (S-5a). `ConfirmSalesOrder`, with `expected_version`, the version of the order and lines the person read (BK-66;
+ * the page works it out when the dialog opens), or no body when there is none to send (an API that serves no version refuses
+ * the field); no Idempotency-Key and off the stock-or-money list
  * (`guard:sales_order.status`: a repeat is refused by the status guard). One deadline (`salesOrderConfirm`) covers the request
  * and its re-read. Each re-read is stamped immediately before it is sent; the lines are read only when `readLines`; the
  * deleted lines are never read by this cut (a reading after a transition is not a draft; a refusal's live-draft reading keeps
@@ -791,21 +795,24 @@ export function salesOrderCancel(w: SalesOrderWiring): SalesOrderCancelAction {
  *   live cancelled one → `cancelled-meanwhile`, a live draft → `source-status`, anything else → `changed-since-loaded`.
  * - **409, Confirm's preconditions** (`noLiveLine`, `customerArchived`): `no-lines` / `customer-deleted`, no re-read here (the
  *   page re-reads on dismiss).
- * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence, the only one passed on. Any other refusal, and a
+ * - **409, the order or a line changed since the version sent** (`changedSinceRead`): its served sentence, no re-read here (the
+ *   page re-reads the order, then its lines, on dismiss, so the next confirmation names the new version).
+ * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence. Any other refusal, and a
  *   422, say nothing of their own (`refused`). 403, 404 and a lost answer come back as answered, with no re-read.
  */
 export function salesOrderConfirm(w: SalesOrderWiring): SalesOrderConfirmAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
   const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
-    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
 
-  return async (): Promise<SalesOrderConfirmResult> => {
+  return async (version): Promise<SalesOrderConfirmResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.salesOrderConfirm);
     const reread = () => loadSalesOrder(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
       let r;
       try {
-        r = await w.caller.call('ConfirmSalesOrder', { id: w.id }, undefined, { signal: deadline.signal });
+        const body: ConfirmSalesOrderInput | undefined = version === undefined ? undefined : { expected_version: version };
+        r = await w.caller.call('ConfirmSalesOrder', { id: w.id }, body, { signal: deadline.signal });
       } catch {
         return { kind: 'unreachable' };
       }
@@ -824,6 +831,7 @@ export function salesOrderConfirm(w: SalesOrderWiring): SalesOrderConfirmAction 
         case 'refused': {
           if (r.violations !== undefined) return { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.noLiveLine) return { kind: 'no-lines' };
           if (r.rule === SALES_ORDER_TRANSITION_REFUSAL.customerArchived) return { kind: 'customer-deleted' };
           const statusGuard = r.rule === SALES_ORDER_TRANSITION_REFUSAL.illegalTransition;
@@ -839,7 +847,7 @@ export function salesOrderConfirm(w: SalesOrderWiring): SalesOrderConfirmAction 
           if (again.order.archived_at !== null) return { kind: 'deleted-meanwhile' };
           if (!statusGuard) return { kind: 'changed-since-loaded' };
           if (isConfirmTarget(again.order)) return { kind: 'already-confirmed', order: again.order };
-          if (again.order.status === 'cancelled') return { kind: 'cancelled-meanwhile' };
+          if (again.order.status === 'cancelled') return { kind: 'cancelled-meanwhile', order: again.order };
           if (again.order.status === 'draft') return { kind: 'source-status' };
           return { kind: 'changed-since-loaded' };
         }
@@ -885,7 +893,7 @@ export interface SalesOrderRestoreWiring extends SalesOrderWiring {
 export function salesOrderRestore(w: SalesOrderRestoreWiring): SalesOrderRestoreAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
   const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
-    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
   /** Commits a reading with its lines (and a live draft's deleted lines); answers the Deleted lines count, or `null`. */
   const commitReading = async (order: SalesOrder, s: number, signal: AbortSignal): Promise<number | null> => {
     const lines = await linesFor(order, signal);
@@ -982,7 +990,7 @@ export interface SalesOrderDeleteWiring extends SalesOrderWiring {
 export function salesOrderDelete(w: SalesOrderDeleteWiring): SalesOrderDeleteAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
   const linesFor = (order: SalesOrder, signal: AbortSignal): Promise<OrderLinesLoad | null> =>
-    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order.id, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    order.archived_at !== null || !w.readLines ? Promise.resolve(null) : loadSalesOrderLines(readOf(w.caller), order, signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
   /** Commits a reading with its lines (and a live draft's deleted lines). */
   const commitReading = async (order: SalesOrder, s: number, signal: AbortSignal): Promise<void> => {
     const lines = await linesFor(order, signal);
@@ -1176,15 +1184,17 @@ export interface InvoiceTransitionWiring {
  * - **422 on `/acknowledged_return_ids`** (F-3e; an id that is not a return of this shipment, `unknown_reference`, or not a
  *   uuid): `unknown-return`. The list the page read is wrong, so the page says it changed since loading (final, no re-read).
  * - **409 `error_return_cannot_be_acknowledged`** (F-3e): `error-return` with its served sentence (key 103's fallback).
+ * - **409 `changed_since_read`** (BK-69; only when `expected_version` was sent): `changed-since-read` with its served sentence,
+ *   no re-read here (the page reads it: at once for a reversal, and on dismiss).
  * - **Contention:** its served sentence. Any other refusal and any other 422: `refused`.
  *   403, 404, 401 and a lost answer come back as answered, with no re-read.
  */
 export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
-  return async (acknowledged): Promise<InvoiceTransitionResult> => {
+  return async (acknowledged, version): Promise<InvoiceTransitionResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.invoicePay);
     const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
-      const body: PayInvoiceInput = acknowledged === null ? {} : { acknowledged_return_ids: [...acknowledged] };
+      const body: PayInvoiceInput = { ...(acknowledged === null ? {} : { acknowledged_return_ids: [...acknowledged] }), ...(version === undefined ? {} : { expected_version: version }) };
       let r;
       try {
         r = await w.caller.call('PayInvoice', { id: w.id }, body, { signal: deadline.signal });
@@ -1203,6 +1213,7 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
         case 'refused': {
           if (r.violations !== undefined) return acknowledged !== null && r.violations.some((v) => v.pointer.startsWith('/acknowledged_return_ids')) ? { kind: 'unknown-return' } : { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.hasAnAmountDue) return { kind: 'rule', rule: 'has-an-amount-due' };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.uncreditedReturn) return { kind: 'rule', rule: 'uncredited-return' };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.errorReturn) return { kind: 'error-return', message: r.message };
@@ -1230,18 +1241,19 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
 
 /**
  * Reverse payment (Invoices F-2c). `ReverseInvoicePayment`, no Idempotency-Key (`guard:invoice.status`). The body is
- * `{ reason }` exactly as typed (spaces kept: the server trims; the dialog has refused a blank one before calling); no client
+ * `{ reason }` exactly as typed (spaces kept: the server trims; the dialog has refused a blank one before calling), with
+ * `expected_version` when a version is served (BK-69); no client
  * cap until SEC sets one. One deadline (`invoiceReverse`) covers the request and its one re-read. As Record payment, plus:
  *
  * - **409 `reverser_is_not_the_recorder`:** the rule only (UX's `notTheRecorder`); the page never compares who recorded it.
  * - **422 at `/reason`:** `reason-required` (the dialog shows UX's `reasonRequired`); any other 422 is `refused`.
  */
 export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction {
-  return async (reason): Promise<InvoiceTransitionResult> => {
+  return async (reason, version): Promise<InvoiceTransitionResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.invoiceReverse);
     const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
-      const body: { reason: string } = { reason };
+      const body: { reason: string; expected_version?: number } = version === undefined ? { reason } : { reason, expected_version: version };
       let r;
       try {
         r = await w.caller.call('ReverseInvoicePayment', { id: w.id }, body, { signal: deadline.signal });
@@ -1260,6 +1272,7 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
         case 'refused': {
           if (r.violations !== undefined) return r.violations.some((v) => v.pointer === '/reason') ? { kind: 'reason-required' } : { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.notTheRecorder) return { kind: 'rule', rule: 'not-the-recorder' };
           if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
@@ -1295,7 +1308,7 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
  * - **200:** re-read the invoice and commit it. If the re-read fails, commit the 200 body, then `onRereadFailed`
  *   (`rereadFailed`). A malformed 200 is `server-error` (a lost answer).
  * - **409, the status guard:** re-read, commit, then name it: void → `already-void`, paid → `paid-meanwhile`, issued /
- *   overdue → `source-status`, anything else → `changed-since-loaded`; a failed re-read → `changed-since-loaded` (no
+ *   overdue → `source-status`, anything else → `changed-since-loaded`; a failed re-read → `status-unread` (no
  *   region error here: the page re-reads on Close, F-2c's rule).
  * - **409 by rule:** `credited` (V2-R-17), `payment-reversed` (B′), no re-read here (the page re-reads on dismiss);
  *   contention → its served sentence. **422** with a violation at `/reason` → `reason-required`; any other 409 or 422 →
@@ -1330,7 +1343,7 @@ export function invoiceVoid(w: InvoiceTransitionWiring): InvoiceVoidAction {
           if (r.rule !== INVOICE_VOID_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
           const again = await reread();
-          if (again.kind !== 'ok') return { kind: 'changed-since-loaded' };
+          if (again.kind !== 'ok') return { kind: 'status-unread' };
           w.setInvoice(again.invoice, s);
           const status = again.invoice.status;
           if (status === 'void') return { kind: 'already-void' };

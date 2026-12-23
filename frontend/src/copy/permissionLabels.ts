@@ -136,7 +136,7 @@ export const CHECKLIST = {
   /** SEC F-6 / round-6 §2b: a warning banner, never a refusal — only from the served `margin_exposure` (L-10). */
   margin: 'People with this role can see both what goods cost and what they sell for, so they can work out your margins.',
   /** ux-confirm-b4.md §2.6 (L-8; RED L-3: count-free, because the server stores the whole set this page sends). */
-  saved: 'Your changes to this role are saved.',
+  saved: "This role's permissions are saved.",
   /**
    * ux-confirm-b4.md §2.6 (RED L-2: the component never joins copy): `saved`, then the RULED `margin` only when this
    * save made the warning appear. Nothing is appended when it went away.

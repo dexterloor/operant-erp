@@ -60,7 +60,7 @@ const COUNTRY_REQUIRED = 'Enter a country code.';
 const COUNTRY_HINT = 'Two letters, for example GB.';
 const EDIT_HINT = 'Changing this address changes no order that already uses it, drafts included.';
 const KIND_SWITCH_HINT = "Billing addresses can't be chosen as a delivery address on new orders. Orders already using it are not affected.";
-const EMPTY_LIVE = 'No addresses yet.';
+const EMPTY_LIVE = 'No addresses yet. A sales order can be made out to this customer once it has a shipping address.';
 const EMPTY_ARCHIVED = 'This customer has no addresses.';
 const ARCHIVED_PARENT = "Addresses can't be added, changed or removed while the customer is archived.";
 const LIST_STALE = "We couldn't load the list again, so it may be out of date.";
@@ -474,7 +474,7 @@ describe('/customers/[id] — who sees Add address, and the empty states (C-5a c
     expect(within(addressesSection()).queryAllByRole('button', { name: 'Add address' })).toEqual([]);
   });
 
-  it('A6 / A14 — archived with canAdd: no action; archivedParent above the table, and above emptyArchived on an empty section; on a live empty section, "No addresses yet." alone', () => {
+  it('A6 / A14 — archived with canAdd: no action; archivedParent above the table, and above emptyArchived on an empty section; on a live empty section, "No addresses yet. …" alone', () => {
     const { unmount } = show({ customer: ARCHIVED });
     expect(within(addressesSection()).queryAllByRole('button')).toEqual([]);
     expect([...addressesSection().querySelectorAll('p')].map((p) => p.textContent)).toEqual([ARCHIVED_PARENT]);
@@ -486,7 +486,7 @@ describe('/customers/[id] — who sees Add address, and the empty states (C-5a c
     expect([...addressesSection().querySelectorAll('p')].map((p) => p.textContent)).toEqual([EMPTY_LIVE]);
   });
 
-  it('A6 — F-11: a Retry that brings none on an archived page speaks emptyArchived; on a live page, "No addresses yet."', async () => {
+  it('A6 — F-11: a Retry that brings none on an archived page speaks emptyArchived; on a live page, "No addresses yet. …"', async () => {
     routes({ list: [json(200, page([])), json(200, page([]))] });
     const u = userEvent.setup();
     const r = show({ customer: ARCHIVED, addresses: { kind: 'server-error' } });

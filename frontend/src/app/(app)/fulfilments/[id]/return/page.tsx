@@ -17,7 +17,8 @@ import { RecordReturnPage, type ReturnLocations } from './RecordReturnPage';
 // naming the first one the viewer fails). Then GetFulfilment over the server transport, once per request (shared with the
 // title): 401 → the session-ended notice back to this page; 403 → ST-4b; 404 or a non-record id → ST-5; any other failure
 // throws, a line without its unit among them (every quantity shows the unit its line carries). Then, only for a viewer who
-// may use BOTH ListWarehouses and ListStorageLocations, the bin walk (`loadReturnBins`): a 401 → the session-ended notice;
+// may use BOTH ListWarehouses and ListStorageLocations, the shipment's warehouse's locations (`loadReturnBins`; a walk over the
+// warehouses when an older API serves the shipment without its warehouse): a 401 → the session-ended notice;
 // no match → the fallback said with `locationsNoWarehouse`; any other failure → the fallback said with
 // `locationsLoadFailed`; without either permission no read is made and the fallback is said with `locationsNotPermitted`
 // (UX D-2). No stock read, no money. Only the shipment, the locations and two booleans cross: `canOpenReturn`
@@ -57,7 +58,7 @@ export default async function Page({ params }: Params) {
   const lines = first.fulfilment.lines;
   let bins: ReturnBinsLoad | null = null;
   if (viewerMay('ListWarehouses', codes) && viewerMay('ListStorageLocations', codes)) {
-    bins = await loadReturnBins(serverRead(session), lines.map((l) => l.storage_location.id));
+    bins = await loadReturnBins(serverRead(session), lines.map((l) => l.storage_location.id), first.fulfilment.warehouse?.id);
     if (bins.kind === 'session-ended') redirect(back);
   }
   const locations: ReturnLocations =

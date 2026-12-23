@@ -79,6 +79,7 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isRef = (x: unknown, key: string): boolean => isObject(x) && typeof x.id === 'string' && typeof x[key] === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
+const isCustomer = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 const isOptionalBool = (x: unknown): boolean => x === undefined || typeof x === 'boolean';
 
 const isReturnLine = (x: unknown): x is SalesReturnLine =>
@@ -114,7 +115,9 @@ export const isSalesReturn = (x: unknown): x is SalesReturn =>
   isRef(x.recorded_by, 'display_name') &&
   typeof x.created_at === 'string' &&
   Array.isArray(x.lines) &&
-  x.lines.every(isReturnLine);
+  x.lines.every(isReturnLine) &&
+  // An older API serves no customer, and the return is still readable without one. Served, it must be whole.
+  (x.customer === undefined || isCustomer(x.customer));
 
 export type ReturnsLoad =
   | { readonly kind: 'ok'; readonly items: SalesReturn[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
@@ -205,7 +208,10 @@ const itemsOf = async (read: Read, operation: string, request: { params?: Record
 };
 
 /**
- * AC-8 / AC-9 / AC-13: the shipping warehouse, found without a stock read. `ListWarehouses` (live, `archived` not sent),
+ * The shipping warehouse's live locations. The shipment names its warehouse (`warehouseId`, BK-53): `ListWarehouses` once,
+ * to tell whether it is still active (absent from it, `no-match`, as before), then that one warehouse's locations.
+ *
+ * Without it (an older API), AC-8 / AC-9 / AC-13: the warehouse is found without a stock read. `ListWarehouses` (live, `archived` not sent),
  * then `ListStorageLocations` for each warehouse in served order, ONE AFTER ANOTHER, stopping at the first whose live
  * locations include any line's origin location. If none does, a second walk in the same order reads the archived
  * locations (`archived=true`) and stops at the first warehouse holding any line's origin there; its live locations (read
@@ -213,12 +219,13 @@ const itemsOf = async (read: Read, operation: string, request: { params?: Record
  * `session-ended` to its 401 path, anything else to the fallback). A warehouse crosses as `{id, name}`, a location as
  * `{id, code, kind}`; nothing else is kept, and no stock figure is read.
  */
-export async function loadReturnBins(read: Read, originIds: readonly string[], signal?: AbortSignal): Promise<ReturnBinsLoad> {
+export async function loadReturnBins(read: Read, originIds: readonly string[], warehouseId?: string, signal?: AbortSignal): Promise<ReturnBinsLoad> {
   const origins = new Set(originIds);
   const w = await itemsOf(read, 'ListWarehouses', { query: new URLSearchParams(), signal });
   if (w.kind !== 'ok') return w;
   if (!w.items.every(isNamed)) return { kind: 'server-error' };
-  const warehouses = w.items.map(({ id, name }) => ({ id, name }));
+  const all = w.items.map(({ id, name }) => ({ id, name }));
+  const warehouses = warehouseId === undefined ? all : all.filter((warehouse) => warehouse.id === warehouseId);
   const live = new Map<string, ReturnBin[]>();
   for (const warehouse of warehouses) {
     const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams(), signal });
@@ -226,7 +233,7 @@ export async function loadReturnBins(read: Read, originIds: readonly string[], s
     if (!b.items.every(isBin)) return { kind: 'server-error' };
     const bins = b.items.map(({ id, code, kind }) => ({ id, code, kind }));
     live.set(warehouse.id, bins);
-    if (bins.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins };
+    if (warehouseId !== undefined || bins.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins };
   }
   for (const warehouse of warehouses) {
     const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams({ archived: 'true' }), signal });

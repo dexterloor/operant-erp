@@ -44,6 +44,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const describedBy = [rest['aria-describedby'], wrapped ? reasonId : null, external ? unavailableReasonId : null].filter(Boolean).join(' ') || undefined;
 
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
+    // FE-R40: WebKit (Safari) doesn't focus a button that is clicked, so a window opened by the click remembered the page's
+    // `main` as the place to return focus to. Do what Chromium does; where the browser has already focused the button this does nothing.
+    // Only for a real click (`detail` counts presses): Enter in a text box also clicks the submit button, with 0, and
+    // focus must stay in the box. The button is already in view, so nothing scrolls.
+    if (e.detail > 0 && document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
     if (blocked) {
       e.preventDefault();
       return;

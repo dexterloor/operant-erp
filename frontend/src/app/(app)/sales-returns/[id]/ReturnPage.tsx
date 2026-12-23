@@ -12,7 +12,7 @@ import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
-import { ISSUE_CREDIT_NOTE, returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE } from '@/copy/sales';
+import { ISSUE_CREDIT_NOTE, returnCreditLabel, returnReasonLabel, SALES_RETURN_PAGE, salesCustomerRef } from '@/copy/sales';
 import type { IssueCreditNoteInput, SalesReturn } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
@@ -31,6 +31,8 @@ export interface ReturnPageProps {
   salesReturn: SalesReturn;
   /** May use GetItem (computed on the server): the item is a link only then. Quantities show to everyone (R27-1). */
   canOpenItem: boolean;
+  /** May use GetCustomer (computed on the server): the customer is a link only then. */
+  canOpenCustomer?: boolean;
   /** Passes SHIPMENT_GATES: the shipment number is a link only then (plain for finance). */
   canOpenShipment: boolean;
   /** Passes INVOICE_GATES: the stamp invoice number is a link only then (plain for the warehouse operator). */
@@ -55,12 +57,12 @@ type Closing = { readonly kind: 'issued' | 'meanwhile'; readonly id: string; rea
 
 /**
  * The return page (UX key 93; read-only: a return is never changed or deleted, which `readOnlyNote` says). The h1 is the return
- * number, its credit label beside it (key 91, text, never colour alone). Facts: Shipment · Invoice (the stamp, or `noInvoice`)
+ * number, its credit label beside it (key 91, text, never colour alone). Facts: Customer (left out when an older API didn't serve it) · Shipment · Invoice (the stamp, or `noInvoice`)
  * · Reason · Came back · Recorded · Recorded by · Credit. Then the credit note (FP-10), the lines, and (Credit family F-3c,
  * for a ListCreditNotes holder) the Credit notes section, number · reason · issued, never a total. No money anywhere (R17-3);
  * `quantity_covered_by_adjustment` and `adjustment_decisions` are never rendered (F3-R1), even when served.
  */
-export function ReturnPage({ salesReturn: served, canOpenItem, canOpenShipment, canOpenInvoice, creditNotes = null, canOpenCreditNote = false, canIssueCredit = false }: ReturnPageProps) {
+export function ReturnPage({ salesReturn: served, canOpenItem, canOpenCustomer = false, canOpenShipment, canOpenInvoice, creditNotes = null, canOpenCreditNote = false, canIssueCredit = false }: ReturnPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
@@ -91,6 +93,12 @@ export function ReturnPage({ salesReturn: served, canOpenItem, canOpenShipment, 
       <LiveRegion message={message} visuallyHidden />
       {issue.after !== null ? <p key={issue.after.gen}>{issue.after.body}</p> : null}
       <dl className={styles.fields}>
+        {r.customer !== undefined ? (
+          <>
+            <dt>{SALES_RETURN_PAGE.customer}</dt>
+            <dd>{canOpenCustomer ? <Link href={`/customers/${r.customer.id}`}>{salesCustomerRef(r.customer.code, r.customer.name)}</Link> : salesCustomerRef(r.customer.code, r.customer.name)}</dd>
+          </>
+        ) : null}
         <dt>{SALES_RETURN_PAGE.shipment}</dt>
         <dd>{canOpenShipment ? <Link href={`/fulfilments/${shipment.id}`}>{shipment.fulfilment_number}</Link> : shipment.fulfilment_number}</dd>
         <dt>{SALES_RETURN_PAGE.invoice}</dt>

@@ -229,6 +229,12 @@ export const SALES_FORBIDDEN = {
   after: ' permission, which you no longer have. Your workspace administrator can grant it.',
 } as const;
 
+/** FE-R42: a 403 after an earlier press lost its answer. After the action's own `cantTell`; the label goes between. UX TO CONFIRM. */
+export const SALES_FORBIDDEN_AGAIN = {
+  before: ' Trying again needs the ',
+  after: SALES_FORBIDDEN.after,
+} as const;
+
 // ---- S-2: the sales orders list and the read-only order page (s2-ux-copy.md Revision 1 — FINAL) ----
 
 /** S-2 key 34: the segment tabs, keyed by the served `?status=` value. `fulfilled` is the status's own label (key 11, L-6). */
@@ -302,6 +308,36 @@ export const SALES_ORDERS_LIST = {
   searchBody: (q: string) => (q.startsWith('SO-') ? null : SEARCH_BODY),
   clearSearch: 'Clear search',
   footer: (n: number) => `${n} shown`,
+} as const;
+
+/** The customer a register is filtered to: the code first, as everywhere; null when the name can't be shown (no permission, or the read failed). */
+type FilteredCustomer = { readonly code: string; readonly name: string; readonly archived: boolean } | null;
+/** In a register's heading. An archived customer's code can be used again, so the heading says which one this is. */
+const oneCustomer = (c: FilteredCustomer) => (c === null ? 'one customer' : `${salesCustomerRef(c.code, c.name)}${c.archived ? ' (archived)' : ''}`);
+/** Inside a sentence. */
+const thisCustomer = (c: FilteredCustomer) => (c === null ? 'this customer' : salesCustomerRef(c.code, c.name));
+/** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
+const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
+
+/** A register's address asks for a customer the page can't look up; nothing was read. */
+export const UNKNOWN_CUSTOMER_FILTER = "This link asks for a filter we don't recognise.";
+
+/**
+ * `/sales-orders?customer_id=…`: the register for one customer, opened from the customer's page. Every sentence names the customer, or
+ * it would be false: another customer's order may match. Its order lines differ from the whole register's because the server sorts a
+ * customer's confirmed and shipped orders by date.
+ */
+export const CUSTOMER_SALES_ORDERS = {
+  heading: (c: FilteredCustomer) => `Sales orders for ${oneCustomer(c)}`,
+  showAll: 'Show all sales orders',
+  caption: (segment: string) => (segment === 'open' || segment === 'fulfilled' ? 'Ordered longest ago first' : 'Lowest order number first'),
+  shown: (n: number, q: string, segment: string, c: FilteredCustomer) => {
+    const head = `${n} ${segmentWord(segment)} ${n === 1 ? 'sales order' : 'sales orders'} for ${thisCustomer(c)} shown.`;
+    return q !== '' ? `${head} Order number starts with “${q}”.` : head;
+  },
+  empty: (segment: string, c: FilteredCustomer) => stopped(`No ${segmentWord(segment)} sales orders for ${thisCustomer(c)}`),
+  noMatch: (q: string, segment: string, c: FilteredCustomer) => `No ${segmentWord(segment)} order for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 sales order for ${thisCustomer(c)} shown, ${first}.` : `${n} sales orders for ${thisCustomer(c)} shown, ${first} to ${last}.`),
 } as const;
 
 /** `SALES_ORDERS_PAGING`: S-2 key 37. Live views Previous · Next (served by date or number, oldest or lowest first); Archived Newer · Older. */
@@ -706,9 +742,32 @@ export const CONFIRM_SALES_ORDER = {
   unsavedHeader: 'Save or undo your changes to Customer, Ship to or Warehouse before confirming.',
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before confirming.",
   unsavedLines: 'Save or undo your changes to the lines before confirming.',
+  /** UX TO CONFIRM (BK-66): the lines area shows a failed read. After the unsaved-change reasons, which win. */
+  linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before confirming.",
+  /** UX TO CONFIRM (FE-R44): beside Confirm order, and spoken, once Go back has read an order refused as changed again. */
+  readAgain: (withLines: boolean) => (withLines ? 'This order and its lines have been loaded again. Check them before you confirm it.' : 'This order has been loaded again. Check it before you confirm it.'),
   after: (number: string, warehouse: string) => `${number} is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from ${warehouse}.`,
-  /** R-7 success path only: the re-read after a lost answer shows partly or fully shipped. `status` is SALES_STATUS[...].spoken. */
-  afterMovedOn: (number: string, status: string) => `${number} was confirmed, and it's now ${status}.`,
+  /**
+   * UX TO CONFIRM: a repeat press after a lost answer finds the order confirmed. The server doesn't say who confirmed it, so neither
+   * do these. `status` is SALES_STATUS[...].spoken, once it is partly or fully shipped.
+   */
+  confirmedNow: (number: string) => `${number} is confirmed.`,
+  confirmedMovedOn: (number: string, status: string) => `${number} is confirmed, and it's now ${status}.`,
+  confirmedCancelled: (number: string) => `${number} was confirmed, and it's now cancelled.`,
+  /** The next sentence, unless the earlier press named a version and the order is not as it was read: it confirmed nothing then. */
+  byEither: 'Your earlier press may have done it, or someone else did.',
+  /** After `confirmedCancelled`, where "done it" could be read as the cancelling. */
+  confirmedByEither: 'Your earlier press may have confirmed it, or someone else did.',
+  /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
+  changedSinceRead: 'It was changed after you read it and before it was confirmed, so check it.',
+  /** Instead of the "earlier press" sentence when the lines were read before and can't be now: they may have been changed. */
+  linesUnread: "Its lines couldn't be loaded again, so check them.",
+  /** UX TO CONFIRM: the heading, instead of NOT_CONFIRMED, when an earlier press's answer was lost and this one's says nothing about it. */
+  stillUnknown: (number: string) => `We can't tell whether ${number} was confirmed.`,
+  /** Under `stillUnknown`, instead of REFUSED_WITHOUT_MESSAGE ("This change wasn't made"), for the same reason. */
+  refusedUnknown: 'This press was refused. Reload the page to see where the order stands.',
+  /** Under `stillUnknown`, instead of contention's served sentence ("Nothing was saved" would be read as being about both presses). */
+  busyUnknown: 'This press changed nothing: some of the same records were being changed at the same moment. Try again.',
   /** Key 61c: after `after`, each whose condition holds: customer (or the combined note), ship-to, total, warehouse. */
   customerChanged: (code: string, name: string) => `It was confirmed for ${salesCustomerRef(code, name)}: its customer changed after this page last read it.`,
   shipToChanged: (line: string, city: string, postalCode: string, countryCode: string) => `It was confirmed to ship to ${line}, ${city} ${postalCode}, ${countryCode}: its address changed after this page last read it.`,
@@ -722,7 +781,7 @@ export const CONFIRM_SALES_ORDER = {
   noLinesPassive: (number: string) => `${number} has no lines, so it can't be confirmed until a line is added.`,
   customerDeleted: (number: string) => `${number} can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.`,
   /** M-2: only when no earlier press of Confirm order lost its answer (the page holds that); otherwise the dialog closes as on a 200. */
-  alreadyConfirmed: (number: string) => `${number} had already been confirmed elsewhere, so this press changed nothing.`,
+  alreadyConfirmed: (number: string) => `${number} had already been confirmed, so this press changed nothing.`,
   cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be confirmed.`,
   deletedMeanwhile: (number: string) => `${number} has been deleted, so it can't be confirmed.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open. */
@@ -803,7 +862,9 @@ export const SHIPMENTS_LIST = {
   heading: 'Shipments',
   resourcePlural: 'shipments',
   shipment: 'Shipment',
+  customer: 'Customer',
   salesOrder: 'Sales order',
+  warehouse: 'Warehouse',
   shipped: 'Shipped',
   shippedBy: 'Shipped by',
   /** The shipment's row count: one per order line and location (L-9). */
@@ -835,7 +896,9 @@ export const SHIPMENTS_PAGING = {
 /** Key 70: the shipment page (`/fulfilments/[id]`), read-only. */
 export const SHIPMENT_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   salesOrder: 'Sales order',
+  warehouse: 'Warehouse',
   shipped: 'Shipped',
   shippedBy: 'Shipped by',
   readOnlyNote: "A shipment can't be changed or deleted.",
@@ -883,6 +946,8 @@ export const invoiceStatusLabel = (key: string, served: string) => (key !== 'unk
 /** Key 78 `shown`'s `{word}`, keyed by the served `?status=` segment. */
 const INVOICE_SEGMENT_WORDS: Readonly<Record<string, string>> = { unpaid: 'unpaid', paid: 'paid', credited: 'credited in full', void: 'void' };
 
+const invoiceWord = (segment: string) => (Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment]! : segment);
+
 /** Key 78: `/invoices`. Money through renderMoney(amount, currency_code); dates DT-1 in cells. */
 export const INVOICES_LIST = {
   heading: 'Invoices',
@@ -906,8 +971,9 @@ export const INVOICES_LIST = {
   searched: (q: string) => (q !== '' ? ` Invoice number starts with “${q}”.` : ''),
   /** `segment` is one of unpaid · paid · credited · void (R1-1: its word is unpaid · paid · credited in full · void); never called with 0. */
   shown: (n: number, q: string, segment: string) =>
-    `${n} ${Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment] : segment} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
-  noMatch: (q: string) => `No invoice number starts with “${q}”.`,
+    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  /** Names the status: the search looks inside one status only, so the number may be another status's. */
+  noMatch: (q: string, segment: string) => `No invoice that is ${invoiceWord(segment)} has a number starting with “${q}”.`,
   searchBody: 'Invoice numbers start with INV-.',
   clearSearch: 'Clear search',
   noneYet: "No invoices issued yet. An invoice appears here when one is issued from a shipment's page.",
@@ -918,6 +984,21 @@ export const INVOICES_LIST = {
   emptyCredited: 'No invoices have been credited in full.',
   emptyVoid: 'No invoices have been voided.',
   loadFailed: "The list of invoices couldn't be loaded.",
+} as const;
+
+/**
+ * `/invoices?customer_id=…`: the register for one customer. The server sorts a customer's invoices by the day they were issued, in
+ * every status, so one order line serves all four.
+ */
+export const CUSTOMER_INVOICES = {
+  heading: (c: FilteredCustomer) => `Invoices for ${oneCustomer(c)}`,
+  showAll: 'Show all invoices',
+  caption: 'Issued longest ago first',
+  shown: (n: number, q: string, segment: string, c: FilteredCustomer) =>
+    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} for ${thisCustomer(c)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  empty: (segment: string, c: FilteredCustomer) => stopped(`No ${invoiceWord(segment)} invoices for ${thisCustomer(c)}`),
+  noMatch: (q: string, segment: string, c: FilteredCustomer) => `No ${invoiceWord(segment)} invoice for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 invoice for ${thisCustomer(c)} shown, ${first}.` : `${n} invoices for ${thisCustomer(c)} shown, ${first} to ${last}.`),
 } as const;
 
 /** Key 79: the register's pager. Ordered by a date or a number, so Previous · Next. */
@@ -1060,6 +1141,7 @@ export const RECORD_PAYMENT = {
   creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
   uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
   interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
+  cantTell: (number: string) => `We can't tell whether the payment for ${number} was recorded.`,
   // Credit family F-3e (f3-ux-copy.md key 103 Revision 1, D-14's single required box; RECONCILE R-16): the block the dialog
   // shows when the shipment has returns still to credit. `rets` arrives already joined ("a, b and c"); no member names a role.
   waitingHeading: 'Returns not yet credited',
@@ -1106,6 +1188,10 @@ export const REVERSE_PAYMENT = {
   notTheRecorder: 'You recorded this payment, so someone else needs to reverse it.',
   voidedMeanwhile: (number: string) => `${number} has been voided, so there's no payment to reverse.`,
   interrupted: (number: string) => `We can't tell whether the payment on ${number} was reversed. Press Reverse payment to try again: it won't be reversed twice.`,
+  cantTell: (number: string) => `We can't tell whether the payment on ${number} was reversed.`,
+  // FE-R42: the payment the person meant to reverse is gone and another stands in its place. The second only in the window. UX TO CONFIRM.
+  paidAgain: (number: string, when: string, name: string) => `The payment on ${number} that you meant to reverse has already been reversed. Another payment was recorded on ${when} by ${name}.`,
+  paidAgainNotSent: "This press didn't reverse that one. If it should be reversed too, close this window and press Reverse payment again.",
 } as const;
 
 // ---- Invoices F-2d: Void invoice on the invoice page (f2-ux-copy.md key 85 as changed by Revision 1 R1-1; §4.1, UX-2) ----
@@ -1138,6 +1224,7 @@ export const VOID_INVOICE = {
   onlyOwner: (number: string) => `A payment on ${number} was reversed, so only an owner can void it.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
   interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
+  cantTell: (number: string) => `We can't tell whether ${number} was voided.`,
 } as const;
 
 // ---- Credit family F-3c: the credit-note register, the credit-note page, and the credit-note sections on the return and
@@ -1154,12 +1241,13 @@ export const CREDIT_NOTE_REASON: Readonly<Record<'goods_returned' | 'damaged_goo
 /** A credit reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
 export const creditReasonLabel = (served: string) => (Object.hasOwn(CREDIT_NOTE_REASON, served) ? CREDIT_NOTE_REASON[served as keyof typeof CREDIT_NOTE_REASON].label : served);
 
-/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. No customer column (not served). */
+/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. */
 export const CREDIT_NOTES_LIST = {
   heading: 'Credit notes',
   resourcePlural: 'credit notes',
   caption: 'Newest credit note first',
   creditNote: 'Credit note',
+  customer: 'Customer',
   invoice: 'Invoice',
   returnCol: 'Return',
   reason: 'Reason',
@@ -1183,6 +1271,16 @@ export const CREDIT_NOTES_LIST = {
   loadFailed: "The list of credit notes couldn't be loaded.",
 } as const;
 
+/** `/credit-notes?customer_id=…`: the register for one customer, in the register's own order. The heading names the customer: an empty list has no row to do it. */
+export const CUSTOMER_CREDIT_NOTES = {
+  heading: (c: FilteredCustomer) => `Credit notes for ${oneCustomer(c)}`,
+  showAll: 'Show all credit notes',
+  shown: (n: number, q: string, c: FilteredCustomer) => `${n} ${n === 1 ? 'credit note' : 'credit notes'} for ${thisCustomer(c)} shown.${q !== '' ? ` Credit note number starts with “${q}”.` : ''}`,
+  empty: (c: FilteredCustomer) => stopped(`No credit notes for ${thisCustomer(c)}`),
+  noMatch: (q: string, c: FilteredCustomer) => `No credit note for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 credit note for ${thisCustomer(c)} shown, ${first}.` : `${n} credit notes for ${thisCustomer(c)} shown, newest ${first}, oldest ${last}.`),
+} as const;
+
 /** Key 97's pager (R1-1): newest first, so Newer · Older. */
 export const CREDIT_NOTES_PAGING = {
   previous: 'Newer',
@@ -1196,6 +1294,7 @@ export const CREDIT_NOTES_PAGING = {
 /** Key 98: `/credit-notes/[id]`, read-only from the moment it exists (`matches*` parked: F3-R1). */
 export const CREDIT_NOTE_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   invoice: 'Invoice',
   returnFact: 'Return',
   reason: 'Reason',
@@ -1273,7 +1372,7 @@ export const SALES_RETURN_CREDIT: Readonly<Record<'decisionOwed' | 'blockedByPay
 };
 export const returnCreditLabel = (key: keyof typeof SALES_RETURN_CREDIT) => SALES_RETURN_CREDIT[key].label;
 
-/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No customer, no quantity, no money. */
+/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No quantity, no money. */
 export const SALES_RETURNS_LIST = {
   heading: 'Returns',
   resourcePlural: 'returns',
@@ -1281,6 +1380,7 @@ export const SALES_RETURNS_LIST = {
   viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid' } as Readonly<Record<string, string>>,
   caption: 'Newest return first',
   returnCol: 'Return',
+  customer: 'Customer',
   shipment: 'Shipment',
   reason: 'Reason',
   cameBack: 'Came back',
@@ -1291,7 +1391,8 @@ export const SALES_RETURNS_LIST = {
   searched: (q: string) => (q !== '' ? ` Return number starts with “${q}”.` : ''),
   /** `view` is the view's label as shown; never called with 0. */
   shown: (n: number, q: string, view: string) => `${n} ${n === 1 ? 'return' : 'returns'} shown in ${view}.${q !== '' ? ` Return number starts with “${q}”.` : ''}`,
-  noMatch: (q: string) => `No return number starts with “${q}”.`,
+  /** Names the view, by its label as shown: the search looks inside one view only. `view` is null in All returns, where nothing is left out. */
+  noMatch: (q: string, view: string | null) => (view === null ? `No return number starts with “${q}”.` : `No return in ${view} has a number starting with “${q}”.`),
   searchBody: 'Return numbers start with RET-.',
   clearSearch: 'Clear search',
   noneYet: "No returns recorded yet. A return appears here when one is recorded from a shipment's page.",
@@ -1316,6 +1417,7 @@ export const SALES_RETURNS_PAGING = {
 /** Key 93 (+ R1-1): `/sales-returns/[id]`, read-only (F-3a: facts, credit note, lines; Issue and credit notes come later). */
 export const SALES_RETURN_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   shipment: 'Shipment',
   invoice: 'Invoice',
   reason: 'Reason',
@@ -1438,7 +1540,7 @@ export const RECORD_RETURN = {
   lineLocationHintInError: "Because this shipment didn't happen, leave each line on the location it was picked from.",
   goesBackTo: (code: string) => `Goes back to ${code}, where it was picked from.`,
   locationsLoadFailed: "Other locations couldn't be loaded, so each line goes back to the location it was picked from.",
-  /** FS-2: both walks completed and neither found the shipping warehouse. */
+  /** FS-2: the shipment's warehouse isn't active; or, from an API that doesn't serve it, both walks completed and neither found it. */
   locationsNoWarehouse: "The warehouse these goods were shipped from isn't among the active warehouses, so no other location can be offered. Each line is set to the location it was picked from.",
   /** UX D-2: the fallback for a viewer without `warehouse.view` or `storage_location.view` (no read is made). */
   locationsNotPermitted: "Other locations aren't offered, because choosing one needs the View warehouses and View locations permissions. Each line goes back to the location it was picked from.",

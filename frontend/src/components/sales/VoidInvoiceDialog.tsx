@@ -5,9 +5,9 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
-import { COULD_NOT_REACH, NOT_VOIDED, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, NOT_VOIDED, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { SALES_FORBIDDEN, VOID_INVOICE } from '@/copy/sales';
+import { SALES_FORBIDDEN, SALES_FORBIDDEN_AGAIN, VOID_INVOICE } from '@/copy/sales';
 import type { VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import styles from './Sales.module.css';
 
@@ -112,12 +112,14 @@ export function VoidInvoiceDialog({ subject, run, voidCode, onClose, fallbackFoc
         return;
       case 'forbidden': {
         const label = (voidCode !== null ? PERMISSION_LABELS[voidCode]?.label : undefined) ?? '';
+        const words = r.unknown ? SALES_FORBIDDEN_AGAIN : SALES_FORBIDDEN;
         show(
-          NOT_VOIDED,
+          r.unknown ? PERMISSION_NEEDED : NOT_VOIDED,
           <>
-            {SALES_FORBIDDEN.before}
+            {r.unknown ? VOID_INVOICE.cantTell(opened.invoiceNumber) : null}
+            {words.before}
             <em>{label}</em>
-            {SALES_FORBIDDEN.after}
+            {words.after}
           </>,
         );
         return;

@@ -17,6 +17,7 @@ afterEach(() => {
 });
 
 const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
+const CUSTOMER = { id: 'c5b2c3d4-0000-4000-8000-000000000001', code: 'NW-01', name: 'Northwind' };
 const R: SalesReturn = {
   id: 'b7b2c3d4-0000-4000-8000-000000000001',
   sales_return_number: 'RET-000001',
@@ -28,6 +29,7 @@ const R: SalesReturn = {
   deducts: false,
   recorded_by: { id: 'u1', display_name: 'Wanda' },
   created_at: '2026-03-05T11:00:00Z',
+  customer: CUSTOMER,
   lines: [
     {
       id: 'l1',
@@ -44,7 +46,7 @@ const R: SalesReturn = {
 };
 const page = (items: SalesReturn[]) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true });
 const list = (over: Partial<Parameters<typeof SalesReturnsList>[0]> = {}) =>
-  renderWired(<SalesReturnsList initial={page([R])} canSeePaymentBlock={false} canOpenReturn canOpenShipment canListShipments {...over} />);
+  renderWired(<SalesReturnsList initial={page([R])} canSeePaymentBlock={false} canOpenReturn canOpenCustomer canOpenShipment canListShipments {...over} />);
 const returnPage = (r: SalesReturn, canOpenItem = true, over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
   renderWired(<ReturnPage salesReturn={r} canOpenItem={canOpenItem} canOpenShipment canOpenInvoice {...over} />);
 
@@ -91,17 +93,62 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
     expect(reqs.map((r) => [r.pathname, Object.fromEntries(r.searchParams)])).toEqual([['/bff/api/sales-returns', { q: 'RET-0001' }]]);
   });
 
-  it('16 no money, no customer, no quantity on the register; no "available" or "in stock"', () => {
+  // The search looks inside the view, so "No return number starts with …" was false when the return was in another view.
+  it.each([
+    ['all', 'No return number starts with “RET-9”.'],
+    ['creditable', 'No return in Credit owed has a number starting with “RET-9”.'],
+    ['deducts', 'No return in Set against the bill has a number starting with “RET-9”.'],
+    ['blocked', 'No return in Invoice already paid has a number starting with “RET-9”.'],
+  ] as const)('a search with no match in the view %s names the view, except in All returns', async (initialView, sentence) => {
+    const calls = stubFetch([json(200, wirePage([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    list({ initialView, canSeePaymentBlock: true });
+    await u.type(screen.getByRole('searchbox', { name: 'Search by return number' }), 'RET-9');
+    expect(await screen.findByText(sentence, { selector: 'p' }, { timeout: 2000 })).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+  });
+
+  // Plants: show the name alone → red; always link the customer → red; read an absent customer → red.
+  it('each row names its customer by code and name, so two with one name differ; a link only with canOpenCustomer; an empty cell when an older API served none', () => {
+    const TWIN = { id: 'c5b2c3d4-0000-4000-8000-000000000002', code: 'NW-02', name: 'Northwind' };
+    const at = (n: number) => within(screen.getAllByRole('row')[n]!).getAllByRole('cell')[1]!.textContent;
+    const rows = page([R, { ...R, ...{ id: 'b7b2c3d4-0000-4000-8000-000000000002', sales_return_number: 'RET-000002' }, customer: TWIN }, { ...R, id: 'older', customer: undefined }]);
+    const { unmount } = list({ initial: rows });
+    expect([at(1), at(2), at(3)]).toEqual(['NW-01 — Northwind', 'NW-02 — Northwind', '']);
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' }).getAttribute('href')).toBe(`/customers/${CUSTOMER.id}`);
+    expect(screen.getByRole('link', { name: 'NW-02 — Northwind' }).getAttribute('href')).toBe(`/customers/${TWIN.id}`);
+    unmount();
+    list({ initial: rows, canOpenCustomer: false });
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    expect(at(1)).toBe('NW-01 — Northwind');
+  });
+
+  it('16 Return · Customer · Shipment · Reason · Came back · Credit; no money, no quantity on the register; no "available" or "in stock"', () => {
     list();
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/\bavailable\b|in stock/i);
     expect(text).not.toContain('2.5');
-    expect(text).not.toMatch(/£|GBP|\bCustomer\b/);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Return', 'Shipment', 'Reason', 'Came back', 'Credit']);
+    expect(text).not.toMatch(/£|GBP/);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Return', 'Customer', 'Shipment', 'Reason', 'Came back', 'Credit']);
   });
 });
 
 describe('/sales-returns/[id] — the return page in the browser (tests 13′, 18, 19, 21, FP-10, RA-1)', () => {
+  // Plants: show the name alone → red; always link it → red; draw the fact when it isn't served → red.
+  it('the customer by code and name is the first fact; a link only with canOpenCustomer; no such fact when an older API served none', () => {
+    const facts = () => [...document.querySelectorAll('dt')].map((d) => d.textContent);
+    const a = returnPage(R, true, { canOpenCustomer: true });
+    expect(facts().slice(0, 2)).toEqual(['Customer', 'Shipment']);
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' }).getAttribute('href')).toBe(`/customers/${CUSTOMER.id}`);
+    a.unmount();
+    const b = returnPage(R);
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    expect(screen.getByText('NW-01 — Northwind')).toBeTruthy();
+    b.unmount();
+    returnPage({ ...R, customer: undefined });
+    expect(facts()[0]).toBe('Shipment');
+  });
+
   it('18 the stamp invoice is a link for INVOICE_GATES holders, plain text otherwise (plant: link for the operator → red)', () => {
     const { unmount } = returnPage(R);
     expect(screen.getByRole('link', { name: 'INV-STAMP' }).getAttribute('href')).toBe('/invoices/a7b2c3d4-0000-4000-8000-000000000001');

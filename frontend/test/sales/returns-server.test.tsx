@@ -162,7 +162,16 @@ describe('/sales-returns — the register’s server half (tests 9, 11, 12, 14, 
 
   it('the props carry no role name and exactly the register’s booleans', async () => {
     const el = await register(roleCodes('owner'));
-    expect(Object.keys(props(el)).sort()).toEqual(['canListShipments', 'canOpenReturn', 'canOpenShipment', 'canSeePaymentBlock', 'initial', 'initialView']);
+    expect(Object.keys(props(el)).sort()).toEqual(['canListShipments', 'canOpenCustomer', 'canOpenReturn', 'canOpenShipment', 'canSeePaymentBlock', 'initial', 'initialView']);
+  });
+
+  // BK-68. Plants (either page.tsx): pass true, or another operation → red.
+  it('the customer is a link only for a customer.view holder, on the register and on the page', async () => {
+    const without = roleCodes('viewer').filter((c) => c !== 'customer.view');
+    expect(props(await register(without)).canOpenCustomer).toBe(false);
+    expect(props(await register([...without, 'customer.view'])).canOpenCustomer).toBe(true);
+    expect(props(await returnPage(without)).canOpenCustomer).toBe(false);
+    expect(props(await returnPage([...without, 'customer.view'])).canOpenCustomer).toBe(true);
   });
 });
 

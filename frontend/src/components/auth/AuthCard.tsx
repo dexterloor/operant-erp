@@ -71,19 +71,20 @@ export const SIGN_IN_WAIT_MS = 1100;
  * offer sign-in too soon.
  */
 export function useElapsedSince(since: number | null, delayMs: number = SIGN_IN_WAIT_MS): boolean {
-  const [elapsed, setElapsed] = useState(false);
+  // The start that has been waited out, not a flag: a later start waits again.
+  const [elapsedSince, setElapsedSince] = useState<number | null>(null);
   useEffect(() => {
     if (since === null) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       const remaining = since + delayMs - performance.now();
-      if (remaining <= 0) setElapsed(true);
+      if (remaining <= 0) setElapsedSince(since);
       else timer = setTimeout(check, Math.ceil(remaining));
     };
     timer = setTimeout(check, Math.max(0, Math.ceil(since + delayMs - performance.now())));
     return () => clearTimeout(timer);
   }, [since, delayMs]);
-  return since !== null && elapsed;
+  return since !== null && elapsedSince === since;
 }
 
 export { styles as authStyles };

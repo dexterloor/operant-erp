@@ -173,8 +173,12 @@ describe('/stock-movements — the list page (M-1’s order)', () => {
   });
 
   it('the gates are server-computed booleans (RED L-2): source links by GetGoodsReceipt and GetStockMovement, items by GetItem, noneYetLink by ListPurchaseOrders', async () => {
-    expect((await list(VIEW)).props).toMatchObject({ gates: { goodsReceipt: false, movement: true }, canOpenItem: false, canListOrders: false });
-    expect((await list([...VIEW, 'goods_receipt.view', 'inventory_item.view', 'purchase_order.view'])).props).toMatchObject({ gates: { goodsReceipt: true, movement: true }, canOpenItem: true, canListOrders: true });
+    expect((await list(VIEW)).props).toMatchObject({ gates: { goodsReceipt: false, movement: true, shipment: false, customerReturn: false }, canOpenItem: false, canListOrders: false });
+    expect((await list([...VIEW, 'goods_receipt.view', 'inventory_item.view', 'purchase_order.view'])).props).toMatchObject({ gates: { goodsReceipt: true, movement: true, shipment: false, customerReturn: false }, canOpenItem: true, canListOrders: true });
+    // F1-R5, F3-R13: the shipment page needs GetFulfilment and GetItem, the return page GetSalesReturn.
+    expect((await list([...VIEW, 'fulfilment.view'])).props).toMatchObject({ gates: { shipment: false, customerReturn: false } });
+    expect((await list([...VIEW, 'fulfilment.view', 'inventory_item.view'])).props).toMatchObject({ gates: { shipment: true, customerReturn: false } });
+    expect((await list([...VIEW, 'sales_return.view'])).props).toMatchObject({ gates: { shipment: false, customerReturn: true } });
   });
 
   it('the title is "Stock movements"', () => {
@@ -239,9 +243,18 @@ describe('/stock-movements/[id] — the movement page', () => {
     for (const [source_type, reason, source_id] of [['fulfilment', 'fulfilment', RECEIPT_ID], ['sales_return', 'return', RECEIPT_ID], [null, 'adjustment', null], ['zzz', 'receipt', RECEIPT_ID], ['goods_receipt', 'receipt', 'not-a-uuid']] as const) {
       v.calls = [];
       v.movementBody = { ...ROW, source_type, reason, source_id };
-      await movementPage([...VIEW, 'goods_receipt.view']);
+      await movementPage([...VIEW, 'goods_receipt.view', 'fulfilment.view', 'inventory_item.view', 'sales_return.view']);
       expect(v.calls.map((c) => c[0])).toEqual(['loadMovement']);
     }
+  });
+
+  it('F1-R5, F3-R13: a shipment’s and a customer return’s movement link their page only for a viewer who may open it', async () => {
+    v.movementBody = { ...ROW, source_type: 'fulfilment', reason: 'fulfilment' };
+    expect((await movementPage([...VIEW, 'fulfilment.view'])).props).toMatchObject({ source: { kind: 'text', word: 'fulfilment' } });
+    expect((await movementPage([...VIEW, 'fulfilment.view', 'inventory_item.view'])).props).toMatchObject({ source: { kind: 'link', href: `/fulfilments/${RECEIPT_ID}` }, receiptNumber: null, partnerLocation: null });
+    v.movementBody = { ...ROW, source_type: 'sales_return', reason: 'return' };
+    expect((await movementPage(VIEW)).props).toMatchObject({ source: { kind: 'text', word: 'customerReturn' } });
+    expect((await movementPage([...VIEW, 'sales_return.view'])).props).toMatchObject({ source: { kind: 'link', href: `/sales-returns/${RECEIPT_ID}` }, receiptNumber: null, partnerLocation: null });
   });
 
   it('the item link by GetItem; the item’s movements link by ListStockMovements (RED L-11)', async () => {

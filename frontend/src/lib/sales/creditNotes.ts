@@ -1,5 +1,6 @@
 import type { CreditNote, CreditNoteLine } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
+import type { CustomerFilter } from './orders';
 
 // Credit family F-3c (f3-fe-lead-design.md D-11, D-12, D-13, D-16; §5.1): the credit-note register's and the credit-note page's
 // gate sets, reads and the reason key, and the invoice page's Credit notes section read, pure, over the transport they are
@@ -31,6 +32,7 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isRef = (x: unknown, key: string): boolean => isObject(x) && typeof x.id === 'string' && typeof x[key] === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
+const isCustomer = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 
 const isCreditNoteLine = (x: unknown): x is CreditNoteLine =>
   isObject(x) &&
@@ -59,7 +61,9 @@ export const isCreditNote = (x: unknown): x is CreditNote =>
   typeof x.issued_at === 'string' &&
   isRef(x.issued_by, 'display_name') &&
   Array.isArray(x.lines) &&
-  x.lines.every(isCreditNoteLine);
+  x.lines.every(isCreditNoteLine) &&
+  // An older API serves no customer, and the credit note is still readable without one. Served, it must be whole.
+  (x.customer === undefined || isCustomer(x.customer));
 
 export type CreditNotesLoad =
   | { readonly kind: 'ok'; readonly items: CreditNote[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
@@ -79,12 +83,12 @@ export async function readCreditNotesPage(read: Read, query: URLSearchParams, si
 }
 
 /**
- * `ListCreditNotes`: one page of the register for a search and a cursor, its query built only by `pageQuery(false, page)`. No
- * filter (one view, D-11), never `sort` (the server's one order: newest number first), never `limit`, at most one cursor, `q`
+ * `ListCreditNotes`: one page of the register for a search and a cursor, its query built only by `pageQuery(false, page)`. One
+ * view (D-11); its only filter is `fixed`, the one customer a filtered register is for. Never `sort` (the server's one order: newest number first), never `limit`, at most one cursor, `q`
  * only when not empty.
  */
-export async function loadCreditNotes(read: Read, page: PageRequest, signal: AbortSignal | undefined): Promise<CreditNotesLoad> {
-  return readCreditNotesPage(read, pageQuery(false, page), signal);
+export async function loadCreditNotes(read: Read, page: PageRequest, signal: AbortSignal | undefined, fixed?: CustomerFilter): Promise<CreditNotesLoad> {
+  return readCreditNotesPage(read, pageQuery(false, page, undefined, fixed), signal);
 }
 
 /** `GetCreditNote`: the credit-note page's one document read. */

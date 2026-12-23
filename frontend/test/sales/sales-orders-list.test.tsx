@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { StrictMode } from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,7 @@ import { SALES_ORDERS_LIST } from '@/copy/sales';
 import { SALES_ORDER_SEGMENTS, type SalesOrder } from '@/lib/api/sales';
 import { addressedSalesView, type SalesOrdersLoad } from '@/lib/sales/orders';
 import styles from '@/app/(app)/Lists.module.css';
-import { json, page, renderWired, stubFetch, type Recorded } from '../wired/harness';
+import { held, json, page, renderWired, stubFetch, type Recorded } from '../wired/harness';
 
 // Sales S-2, the list (sales-plan.md §7 S-2 tests 1, 2, 3, 8; §1c-1 N-12; s2-ux-copy.md Revision 1 — FINAL §2 keys 33–39;
 // b4-architecture.md Revision 10 R10-1, Revision 14 R14-2, R14-5). The real `SalesOrdersList` over the REAL
@@ -40,6 +41,7 @@ const so = (n: number, status: string, over: Partial<SalesOrder> = {}): SalesOrd
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const SEARCH_BODY_TEXT = SALES_ORDERS_LIST.searchBody('X9')!;
@@ -165,6 +167,31 @@ describe('/sales-orders — segment switches (test 1, R10-1)', () => {
     expect(nav.replace).toHaveBeenLastCalledWith('/sales-orders?archived=true', { scroll: false });
     expect(screen.queryByRole('button', { name: 'Draft' })).toBeNull();
     expect(listRequests(calls)).toEqual([{ status: 'open', after: 'n1' }, { status: 'draft' }, { archived: 'true' }]);
+  });
+});
+
+// The list's read isn't stopped when the list goes away, so its answer can arrive on another page.
+describe('/sales-orders — an answer that arrives after the person has left', () => {
+  it('writes no address once the list has gone (mut: drop the guard in useSegmentAddress → red); while it is on screen, it does', async () => {
+    const late = held();
+    const calls = stubFetch([json(200, page([F1])), late.reply]);
+    const u = userEvent.setup();
+    // StrictMode runs effects twice on mount: the guard must still allow the first write.
+    const { unmount } = renderWired(
+      <StrictMode>
+        <SalesOrdersList initial={ok([O1])} rowLinks />
+      </StrictMode>,
+    );
+    await u.click(segmentButton('Fully shipped'));
+    await waitFor(() => expect(nav.replace.mock.calls).toEqual([['/sales-orders?status=fulfilled', { scroll: false }]]));
+    await u.click(segmentButton('Draft'));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    unmount();
+    await act(async () => {
+      late.release(json(200, page([D1])));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(nav.replace).toHaveBeenCalledTimes(1);
   });
 });
 

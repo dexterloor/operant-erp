@@ -503,6 +503,8 @@ export const STOCK_MOVE = {
   itemValue: (sku: string, name: string) => `${sku} — ${name}`,
   fromLabel: 'From',
   place: (code: string, wcode: string | null, wh: string) => (wcode === null ? `${code}, ${wh}` : `${code}, ${wcode} — ${wh}`),
+  /** To, when its warehouse's code isn't known and the stock leaves another warehouse of the same name. */
+  placeInAnother: (code: string, wh: string) => `${code}, another warehouse named ${wh}`,
   toLabel: 'To',
   onRecordFrom: (from: string) => `On record in ${from}`,
   onRecordHint: 'Includes stock already promised on confirmed sales orders.',
@@ -576,9 +578,12 @@ export const STOCK_MOVE = {
   checkMoveName: (sku: string, from: string) => `Check this move of ${sku} from ${from}`,
   noticeAnnounce: (n: number) => (n === 1 ? "1 move needs checking. It's listed at the top of the page." : `${n} moves need checking. They're listed at the top of the page.`),
 
-  moved: (q: string, unit: string | null, sku: string, from: string, to: string) => `Moved ${typed(q, unit)} of ${sku} from ${from} to ${to}.`,
-  recordedAfterUnanswered: (q: string, unit: string | null, sku: string, from: string, to: string) =>
-    `A move of ${typed(q, unit)} of ${sku} from ${from} to ${to} is recorded, once. It may be your earlier attempt rather than the last one.`,
+  /** Around the quantity moved, shown and read as the figures after it are (ST3-R7). */
+  moved: (sku: string, from: string, to: string): AroundFigure => ({ before: 'Moved ', after: ` of ${sku} from ${from} to ${to}.` }),
+  recordedAfterUnanswered: (sku: string, from: string, to: string): AroundFigure => ({
+    before: 'A move of ',
+    after: ` of ${sku} from ${from} to ${to} is recorded, once. It may be your earlier attempt rather than the last one.`,
+  }),
   updatingFigures: 'Updating the figures…',
   nowHolds: (code: string): AroundFigure => ({ before: `${code} now holds `, after: '' }),
   and: ', and ',
@@ -587,7 +592,7 @@ export const STOCK_MOVE = {
   notRefreshed: "The figures on this page couldn't be updated, so they're from before this move.",
   mayBeOutOfDate: "We couldn't reach the server, so the figures on this page may be out of date.",
   refreshFigures: 'Refresh figures',
-  recordedNotShown: (q: string, unit: string | null, from: string, to: string) => `Your move of ${typed(q, unit)} from ${from} to ${to} is recorded, but the figures here don't show it yet.`,
+  recordedNotShown: (from: string, to: string): AroundFigure => ({ before: 'Your move of ', after: ` from ${from} to ${to} is recorded, but the figures here don't show it yet.` }),
 } as const;
 
 /** Stock ST-3c-2, UX §3: choosing where the stock is going. Every key of `STOCK_COUNT_LOCATION_CHOICES`, redefined (house rule A-3). */

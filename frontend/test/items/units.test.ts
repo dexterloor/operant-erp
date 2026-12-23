@@ -111,6 +111,8 @@ function walk(dir: string): SourceFile[] {
     return /\.(ts|tsx|mjs|js)$/.test(n) ? [{ file: rel, source: readFileSync(path.join(FRONTEND, rel), 'utf8') }] : [];
   });
 }
+/** Read once while this file loads, outside the time limit of any one test (FE-R41). */
+const SCANNED_FILES: readonly SourceFile[] = SCANNED.flatMap((d) => walk(d));
 
 const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Both arms, built from a value list (so a planted list runs the same matcher), each value regex-escaped. */
@@ -128,7 +130,7 @@ function unitLiteralViolations(files: readonly SourceFile[], values: readonly st
 
 describe('T-1 (d) — the unit-literal scan', () => {
   it('the real tree holds no unit literal in the scanned dirs, and the scan reads the create form, its page and SelectField', () => {
-    const files = SCANNED.flatMap((d) => walk(d));
+    const files = SCANNED_FILES;
     expect(files.length).toBeGreaterThan(100);
     for (const f of ['src/components/items/ItemCreateForm.tsx', 'src/app/(app)/items/new/NewItemPage.tsx', 'src/components/ui/SelectField.tsx', 'src/lib/items/wired.ts']) {
       expect(files.some((sf) => sf.file === f), f).toBe(true);

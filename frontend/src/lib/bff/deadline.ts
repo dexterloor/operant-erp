@@ -14,8 +14,14 @@ export const ACTION_DEADLINES_MS = {
   proposalAction: 30_000,
   /** Checklist save, request + re-read. */
   checklistSave: 30_000,
+  /** Create role: the request alone (the page goes to the new role, which reads it). */
+  roleCreate: 30_000,
   /** Restore role: the request + the re-read after an already-restored answer. */
   roleRestore: 30_000,
+  /** Delete role: the request + the GetRole re-read (the page turns deleted). */
+  roleDelete: 30_000,
+  /** Save a role's name and description: the request + the GetRole re-read. */
+  roleDetailsSave: 30_000,
   /** Save roles: every request + the re-read. */
   saveRoles: 60_000,
   /** Save a warehouse: the request + the GetWarehouse re-read. */
@@ -167,7 +173,7 @@ export const ACTION_DEADLINES_MS = {
   salesOrderSave: 30_000,
   /** Add line on a draft sales order (sales S-4b1): the request + the GetSalesOrder re-read and its lines (also after a 409). */
   salesLineCreate: 30_000,
-  /** Save line on a draft sales order (sales S-4b1): the PATCH + the header-only GetSalesOrder re-read; after a 409 the order and its lines read again. */
+  /** Save line on a draft sales order (sales S-4b1): the PATCH + the GetSalesOrder, lines and (shown) deleted lines re-read (BK-66), also after a 409. */
   salesLineSave: 30_000,
   salesLineDelete: 30_000,
   salesLineRestore: 30_000,

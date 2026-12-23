@@ -111,6 +111,10 @@ export interface Fulfilment {
   /** Who recorded the shipment; never null (unlike a goods receipt's `received_by`). */
   shipped_by: SalesActorReference;
   lines: FulfilmentLine[];
+  /** Whom the shipment went to: the order's customer (BK-53). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
+  /** Where the goods left from: the shipment's own warehouse (BK-53). Always served now; absent only from an older API. */
+  warehouse?: SalesNamedReference;
 }
 
 /** `ListFulfilments`' answer: one page of shipments. */
@@ -162,6 +166,8 @@ export interface SalesOrder {
   ship_to_country_code: string;
   /** Set on a deleted draft (only a draft can be deleted). */
   archived_at: string | null;
+  /** Moves whenever the order or one of its lines changes (BK-66). Compare for equality with the server's only; never shown. */
+  version: number;
 }
 
 /** `SalesOrderLine` (ListSalesOrderLines): one line, its three quantities as decimal strings, and its unit price. */
@@ -325,16 +331,27 @@ export interface CancelSalesOrderInput {
 }
 
 /**
+ * `ConfirmSalesOrder`'s body (served `SalesOrder.ConfirmSalesOrderInput`; optional, as is its one field). `expected_version` is the
+ * version of the order and lines on screen when the dialog opened (`expectedVersion`, BK-66): a confirmation of anything
+ * newer is refused (`changedSinceRead`). With no body nothing is checked.
+ */
+export interface ConfirmSalesOrderInput {
+  expected_version?: number;
+}
+
+/**
  * The rules the transitions compare, by code, never by text, in `lib/sales/wired.ts` (`salesOrderCancel`,
  * `salesOrderConfirm`) and, for `customerArchived` only, by the order page's Restore wrapper (S-6a, its sentence chosen by operation). `illegalTransition` is the status guard (`SalesOrder::cancel()` / `confirm()`,
  * `guard:sales_order.status`): after it the cut re-reads and commits whatever it read, and the reading decides what is said.
  * Sales S-5a adds Confirm's two preconditions (`SalesOrder::confirm()`): `noLiveLine` (an empty draft) and `customerArchived`
- * (the customer was deleted). The served sentence is never shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
+ * (the customer was deleted). BK-66 adds `changedSinceRead` (the order or a line changed since the version sent), the one rule
+ * here whose served sentence is shown. `SALES_ORDER_REFUSAL.archived` is reused, not repeated.
  */
 export const SALES_ORDER_TRANSITION_REFUSAL = {
   illegalTransition: 'sales_order.status_transition_is_legal',
   noLiveLine: 'sales_order.has_a_live_line',
   customerArchived: 'sales_order.customer_is_live',
+  changedSinceRead: 'sales_order.changed_since_read',
 } as const;
 
 // ---- Sales S-6a: Restore order (s6-fe-lead-design.md Revision 1 — FINAL R1-3) ----
@@ -386,6 +403,8 @@ export interface Invoice {
   amount_credited: string;
   amount_due: string;
   credited_in_full: boolean;
+  /** BK-69: rises whenever the invoice changes. A payment or a reversal sends the version that was read (`expectedInvoiceVersion`). `isInvoice` doesn't check it: an older API serves none. */
+  version?: number;
 }
 
 /** `ListInvoices`' answer: one page of invoices. */
@@ -452,28 +471,34 @@ export const INVOICE_ISSUE_REFUSAL = {
 // Revision 1 R-3, D-11, D-12, FA-2) ----
 
 /**
- * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Both members are served and optional. Record payment never sends `paid_at`
+ * `PayInvoice`'s body (`Invoice.PayInvoiceInput`). Every member is served and optional. Record payment never sends `paid_at`
  * (D-12: the server records the payment at its own time, so no date field and no zone). It sends `{}` exactly unless the payer
- * ticked the pay-past box (Credit family F-3e, D-14): then exactly `{acknowledged_return_ids: [...every listed id]}`.
+ * ticked the pay-past box (Credit family F-3e, D-14): then exactly `{acknowledged_return_ids: [...every listed id]}`. Either way
+ * `expected_version` is added when the API serves a version (BK-69): the invoice's when the window opened, so a payment on
+ * anything newer is refused. Left out, the server doesn't check, and an older API refuses the field.
  */
 export interface PayInvoiceInput {
   paid_at?: string | null;
   acknowledged_return_ids?: string[] | null;
+  expected_version?: number;
 }
 
-/** `ReverseInvoicePayment`'s body (`Invoice.ReverseInvoicePaymentInput`): the reason, required, sent exactly as typed. */
+/** `ReverseInvoicePayment`'s body (`Invoice.ReverseInvoicePaymentInput`): the reason, required, sent exactly as typed; `expected_version` as in `PayInvoiceInput`. */
 export interface ReverseInvoicePaymentInput {
   reason: string;
+  expected_version?: number;
 }
 
 /**
  * The rules Record payment and Reverse payment compare, by code, never by text, in `lib/sales/wired.ts` (`invoicePay`,
  * `invoiceReverse`; backend `InvoicePayment.php`, `InvoicePaymentReversal.php`, `Invoice::assertPayable()` /
  * `reversePayment()`). `illegalTransition` is the status guard (`IllegalTransition::RULE` under the `invoice` prefix): after it
- * the action re-reads `GetInvoice` and the reading decides what is said. The other four are said in UX's words, never the
+ * the action re-reads `GetInvoice` and the reading decides what is said. The next four are said in UX's words, never the
  * served text (Revision 1 H-3; the uncredited-return detail carries return ids and an API field name). `errorReturn` is
  * reachable from F-3e (a ticked list holding a return recorded in error): UX's `waitingError` naming the one such listed
  * return, else its served sentence. `paidAfterIssue` (and a 422 `in_the_future`) stay unreachable: no date is ever sent.
+ * `changedSinceRead` (BK-69) answers an `expected_version` that is no longer the invoice's, straight after the status guard; its
+ * served sentence is shown.
  */
 export const INVOICE_PAYMENT_REFUSAL = {
   illegalTransition: 'invoice.status_transition_is_legal',
@@ -482,6 +507,7 @@ export const INVOICE_PAYMENT_REFUSAL = {
   errorReturn: 'invoice.error_return_cannot_be_acknowledged',
   paidAfterIssue: 'invoice.paid_after_issue',
   notTheRecorder: 'invoice.reverser_is_not_the_recorder',
+  changedSinceRead: 'invoice.changed_since_read',
 } as const;
 
 // ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; FA-2) ----
@@ -550,6 +576,8 @@ export interface CreditNote {
   issued_at: string;
   issued_by: SalesActorReference;
   lines: CreditNoteLine[];
+  /** Whose credit note it is: the shipment's order's customer (BK-68). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
 }
 
 /** One line of `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput.lines[]`): a shipped line and the quantity credited on it. */
@@ -651,6 +679,8 @@ export interface SalesReturn {
   recorded_by: SalesActorReference;
   created_at: string;
   lines: SalesReturnLine[];
+  /** Whose return it is: the shipment's order's customer (BK-68). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
 }
 
 /** `ListSalesReturns`' answer: one page of returns. */

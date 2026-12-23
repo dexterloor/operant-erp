@@ -135,6 +135,13 @@ describe('the loaders', () => {
   it('a malformed page is a server error', async () => {
     expect((await loadReturns(recorder({ items: [{ id: 1 }] }).read, { q: '', cursor: null }, undefined, 'all')).kind).toBe('server-error');
   });
+  // BK-68. Plants (isSalesReturn): require the customer → red; accept any value there → red.
+  it('the customer may be absent (an older API); served, it needs its id, code and name', () => {
+    const customer = { id: 'c1', code: 'NW-01', name: 'Northwind' };
+    expect(isSalesReturn(aReturn())).toBe(true);
+    expect(isSalesReturn(aReturn({ customer }))).toBe(true);
+    for (const bad of [null, 'Northwind', { ...customer, id: undefined }, { ...customer, code: undefined }, { ...customer, name: undefined }]) expect(isSalesReturn(aReturn({ customer: bad })), JSON.stringify(bad)).toBe(false);
+  });
   // R27-1. Plants (isReturnLine): allow undefined → red; accept any present value → red.
   it('a line must carry its unit as a string: without it, or with a number, the return is refused', () => {
     expect(isSalesReturn(aReturn())).toBe(true);

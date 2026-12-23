@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -91,7 +92,7 @@ const outLeg = (quantity = '-5.000000', over: Record<string, unknown> = {}) =>
 
 type Answer = Response | 'lost';
 /** Reads answered from the two lists; moves answered in order. */
-function server(moves: Answer[]) {
+function server(moves: Answer[], secondWarehouse = 'North') {
   const queue = [...moves];
   const sent: { readonly body: CreateStockTransferInput; readonly key: string | null }[] = [];
   vi.stubGlobal(
@@ -108,7 +109,7 @@ function server(moves: Answer[]) {
         if (url.includes(W2)) return list([location(LQ, 'Q-01', 'quarantine')]);
         return list([location(L1, 'A-01'), location(L2, 'B-02'), location(LQ, 'Q-01', 'quarantine')]);
       }
-      if (url.includes('/warehouses')) return list([warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', 'North')]);
+      if (url.includes('/warehouses')) return list([warehouse(W1, 'WH-1', 'Main'), warehouse(W2, 'WH-2', secondWarehouse)]);
       return json(404, {});
     }),
   );
@@ -234,13 +235,13 @@ describe('Move — recorded, then the figures (M-T20, M-T20b, M-T21, L-3, L-5)',
     await chooseAndMove(u, '5');
     await gone();
     expect(sent[0]!.body).toEqual({ inventory_item_id: I1, source_storage_location_id: L1, destination_storage_location_id: L2, quantity: '5', note: null });
-    expect(moveLine()!.textContent).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. Updating the figures…');
-    expect(region.textContent).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. Updating the figures…');
+    expect(moveLine()!.textContent).toBe('Moved 5 BOXboxes of WIDGET-1 from A-01 to B-02. Updating the figures…');
+    expect(region.textContent).toBe('Moved 5 boxes of WIDGET-1 from A-01 to B-02. Updating the figures…');
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     expect(Object.keys(sessionStorage).filter((k) => k.includes('.move.'))).toEqual([]);
     const after = [level(1, { qty_on_hand: '7.000000' }), level(2, { storage_location: { id: L2, code: 'B-02' }, qty_on_hand: '8.000000' })];
     r.again(host({ rowsReadId: R2, figures: figuresOf(after) }), view(itemView({ rows: rowsOf(...after) })));
-    await waitFor(() => expect(region.textContent).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. A-01 now holds 7 boxes, and B-02 now holds 8 boxes.'));
+    await waitFor(() => expect(region.textContent).toBe('Moved 5 boxes of WIDGET-1 from A-01 to B-02. A-01 now holds 7 boxes, and B-02 now holds 8 boxes.'));
     expect(moveLine()!.textContent).toContain('A-01 now holds 7');
     region.textContent = '';
     r.again(host({ rowsReadId: R2, figures: figuresOf(after) }), view(itemView({ rows: rowsOf(...after) })));
@@ -272,7 +273,7 @@ describe('Move — recorded, then the figures (M-T20, M-T20b, M-T21, L-3, L-5)',
     await chooseAndMove(u, '5');
     await gone();
     r.again(host({ rowsReadId: null, figures: {} }), <StockFailed heading={STOCK_LEVELS.heading} body={STOCK_LEVELS.loadFailed} unreachable={false} />);
-    await waitFor(() => expect(region.textContent).toBe(`Moved 5 BOX of WIDGET-1 from A-01 to B-02. ${STOCK_MOVE.notRefreshed}`));
+    await waitFor(() => expect(region.textContent).toBe(`Moved 5 boxes of WIDGET-1 from A-01 to B-02. ${STOCK_MOVE.notRefreshed}`));
     expect(moveLine()!.textContent).toContain(STOCK_MOVE.notRefreshed);
     await u.click(within(moveLine()!).getByRole('button', { name: STOCK_MOVE.refreshFigures }));
     expect(nav.refresh).toHaveBeenCalledTimes(2);
@@ -292,7 +293,7 @@ describe('Move — recorded, then the figures (M-T20, M-T20b, M-T21, L-3, L-5)',
     await gone();
     r.unmount();
     const again = show(host({ rowsReadId: R2 }));
-    await waitFor(() => expect(moveRegion().textContent).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. A-01 now holds 12 boxes, and B-02 now holds 3 boxes.'));
+    await waitFor(() => expect(moveRegion().textContent).toBe('Moved 5 boxes of WIDGET-1 from A-01 to B-02. A-01 now holds 12 boxes, and B-02 now holds 3 boxes.'));
     expect(moveLine()!.textContent).toContain('A-01 now holds 12');
     again.unmount();
     show(host({ rowsReadId: 'f3000000-0000-4000-8000-000000000003' }));
@@ -310,7 +311,8 @@ describe('Move — recorded, then the figures (M-T20, M-T20b, M-T21, L-3, L-5)',
     await waitFor(() => expect(within(loc).getAllByRole('option').length).toBe(3));
     await u.selectOptions(loc, 'A-01 — Bin');
     await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
-    expect(await within(dialog()).findByText(STOCK_MOVE.recordedNotShown('5', 'BOX', 'A-01', 'B-02'))).toBeInTheDocument();
+    await within(dialog()).findByRole('textbox', { name: 'Quantity to move' });
+    expect(dialog().textContent).toContain("Your move of 5 BOXboxes from A-01 to B-02 is recorded, but the figures here don't show it yet.");
   });
 });
 
@@ -404,6 +406,36 @@ describe('Move — no answer, refusals and the notice (M-T14, M-T15, M-T28, M-T2
     expect(screen.getByRole('button', { name: 'Count in A-01, WH-1 — Main' })).toHaveAttribute('aria-busy', 'true');
     await act(async () => finish());
     await waitFor(() => expect(screen.getByRole('button', { name: MOVE_A })).not.toHaveAttribute('aria-busy', 'true'));
+  });
+});
+
+describe('Move — ST3-R5: an earlier attempt was recorded, so an older move’s line goes', () => {
+  it('a move of 2 is said; a move of 1 loses its answer, is changed, and the server says it was recorded: after Close no line names the move of 2', async () => {
+    server([outLeg('-2.000000'), 'lost', problem(409, 'idempotency-key-conflict')]);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '2');
+    await gone();
+    r.again(host({ rowsReadId: R2 }), view(itemView()));
+    await waitFor(() => expect(moveLine()!.textContent).toContain('now holds'));
+    await waitFor(() => expect(screen.getByRole('button', { name: MOVE_A })).not.toHaveAttribute('aria-busy', 'true'));
+    await chooseAndMove(u, '1');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.changeMove }));
+    const loc = await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(loc).toHaveValue(L2));
+    await u.selectOptions(loc, 'Q-01 — Quarantine');
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await u.click(await within(dialog()).findByRole('button', { name: 'Move stock' }));
+    expect(await within(dialog()).findByText(STOCK_MOVE.earlierRecorded('WIDGET-1', 'A-01'))).toBeInTheDocument();
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    expect(moveLine()).toBeNull();
+    // The page is read again, and the older move doesn't come back with the new figures.
+    expect(nav.refresh).toHaveBeenCalledTimes(2);
+    r.again(host({ rowsReadId: 'f3000000-0000-4000-8000-000000000003' }), view(itemView()));
+    await act(async () => {});
+    expect(moveLine()).toBeNull();
   });
 });
 
@@ -598,6 +630,115 @@ describe('Move — every press with no answer is said (ST-3c-2 commit RED M-2)',
   });
 });
 
+describe('Move — ST3-R7: one form for the units and for From and To; the hidden words go with the shown ones; the row buttons stand apart', () => {
+  const fact = (label: string) => within(dialog()).getByText(label, { selector: 'dt' }).nextElementSibling!.textContent;
+  async function chooseIn(u: ReturnType<typeof userEvent.setup>, wh: string, to: string) {
+    await u.selectOptions(await within(dialog()).findByRole('combobox', { name: 'Warehouse' }), wh);
+    const at = () => within(dialog()).getByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(within(at()).getByRole('option', { name: to })).toBeInTheDocument());
+    await u.selectOptions(at(), to);
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+  }
+
+  it('From and To both give their warehouse’s code, in the same warehouse and in another', async () => {
+    server([]);
+    show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    await waitFor(() => expect(within(dialog()).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+    await chooseIn(u, W1, 'B-02 — Bin');
+    expect([fact('From'), fact('To')]).toEqual(['A-01, WH-1 — Main', 'B-02, WH-1 — Main']);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.back }));
+    await waitFor(() => expect(within(dialog()).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+    await chooseIn(u, W2, 'Q-01 — Quarantine');
+    expect([fact('From'), fact('To')]).toEqual(['A-01, WH-1 — Main', 'Q-01, WH-2 — North (Quarantine)']);
+  });
+
+  it.each([
+    ['North', 'Q-01, North (Quarantine)'],
+    ['Main', 'Q-01, another warehouse named Main (Quarantine)'],
+  ])('a reload leaves the other warehouse’s code (%s) unknown: From keeps its own, and a second warehouse of the same name is said to be another', async (name, to) => {
+    server(['lost', SHORTAGE()], name);
+    const r = show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    await waitFor(() => expect(within(dialog()).getByRole('option', { name: `WH-2 — ${name}` })).toBeInTheDocument());
+    await chooseIn(u, W2, 'Q-01 — Quarantine');
+    await u.type(await within(dialog()).findByRole('textbox', { name: 'Quantity to move' }), '5');
+    await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    r.unmount();
+    show();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    await u.click(await within(dialog()).findByRole('button', { name: 'Send again' }));
+    await within(dialog()).findByText('To', { selector: 'dt' });
+    expect([fact('From'), fact('To')]).toEqual(['A-01, WH-1 — Main', to]);
+  });
+
+  it('after a new read the hidden region no longer says the figures may be out of date', async () => {
+    server(['lost']);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    await waitFor(() => expect(moveRegion().textContent).toContain(STOCK_MOVE.mayBeOutOfDate));
+    r.again(host({ rowsReadId: R2 }), view(itemView()));
+    expect(moveRegion().textContent).toBe('');
+    expect(document.body.textContent).not.toContain(STOCK_MOVE.mayBeOutOfDate);
+  });
+
+  it('Count and Move each keep a space after them', () => {
+    show();
+    for (const name of ['Count in A-01, WH-1 — Main', MOVE_A]) expect(screen.getByRole('button', { name }).className).toContain('rowButton');
+    expect(readFileSync('src/app/(app)/stock/Stock.module.css', 'utf8')).toMatch(/\.rowButton \{\s*margin-inline-end: var\(--space-3\);\s*\}/);
+  });
+});
+
+describe('Move — review M-1, L-1: a recorded move the figures don’t show yet', () => {
+  // Which read the page shows when the window opens, and when the answer comes (null: that read failed).
+  it.each([
+    ['the read had failed before the window opened', null, null],
+    ['the page still shows the read from before the move', R1, R1],
+    ['the read fails while the window is open', R1, null],
+  ])('stays said through "an earlier attempt was recorded" and Start a new move, until the page is read again: %s', async (_name, atOpen, atAnswer) => {
+    server(['lost', outLeg('-2.000000', { storage_location: { id: L2, code: 'B-02' } }), problem(409, 'idempotency-key-conflict')]);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '1');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    await chooseAndMove(u, '02.0', 'Q-01 — Quarantine', 'Move from B-02, WH-1 — Main');
+    await gone();
+    r.again(host({ rowsReadId: atOpen }), view(itemView()));
+    const NOT_SHOWN = "Your move of 2 BOXboxes from B-02 to Q-01 is recorded, but the figures here don't show it yet.";
+    await u.click(screen.getByRole('button', { name: STOCK_MOVE.checkMoveName('WIDGET-1', 'A-01') }));
+    await u.click(await within(dialog()).findByRole('button', { name: STOCK_MOVE.changeMove }));
+    const toForm = async () => {
+      const w = await within(dialog()).findByRole('combobox', { name: 'Warehouse' });
+      await waitFor(() => expect(within(w).getByRole('option', { name: 'WH-1 — Main' })).toBeInTheDocument());
+      await u.selectOptions(w, W1);
+      const l = within(dialog()).getByRole('combobox', { name: 'Location' });
+      await waitFor(() => expect(within(l).getByRole('option', { name: 'B-02 — Bin' })).toBeInTheDocument());
+      await u.selectOptions(l, L2);
+      await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    };
+    await toForm();
+    expect(dialog().textContent).toContain(NOT_SHOWN);
+    r.again(host({ rowsReadId: atAnswer }), view(itemView()));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move stock' }));
+    await within(dialog()).findByText(STOCK_MOVE.earlierRecorded('WIDGET-1', 'A-01'));
+    expect(dialog().textContent).toContain(NOT_SHOWN);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.startNewMove }));
+    await toForm();
+    expect(dialog().textContent).toContain(NOT_SHOWN);
+    r.again(host({ rowsReadId: R2 }), view(itemView()));
+    expect(dialog().textContent).not.toContain('is recorded, but');
+  });
+});
+
 const invalid = (...errors: [string, string][]) => problem(422, 'validation-failed', { errors: errors.map(([pointer, code]) => ({ pointer, code, message: 'The served text.' })) });
 
 describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
@@ -704,6 +845,46 @@ describe('Move — ST3-R3: Go back keeps the destination; the opening default ne
     expect(w).toHaveValue('');
     expect(dialog().textContent).not.toContain(STOCK_MOVE_DESTINATION.noLongerListed('Main'));
     expect(dialog().textContent).not.toContain("isn't listed any more");
+  });
+});
+
+describe('Move — ST3-R6: back at the choice, focus is on Warehouse', () => {
+  const warehouseSelect = () => within(dialog()).getByRole('combobox', { name: 'Warehouse' });
+  /** On Warehouse at once, and still there after the window's own focus handling and the two reads. */
+  async function onWarehouse() {
+    expect(warehouseSelect()).toHaveFocus();
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: 'Location' })).not.toHaveAttribute('aria-disabled', 'true'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(warehouseSelect()).toHaveFocus();
+  }
+
+  it('Go back from the form', async () => {
+    server([]);
+    show();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: MOVE_A }));
+    const location = await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(within(location).getAllByRole('option').length).toBeGreaterThan(1));
+    await u.selectOptions(location, within(location).getByRole('option', { name: 'B-02 — Bin' }));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await waitFor(() => expect(within(dialog()).getByRole('textbox', { name: 'Quantity to move' })).toHaveFocus());
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.back }));
+    await onWarehouse();
+  });
+
+  it('Change the move after a lost answer, then Start a new move once the earlier one turns out to be recorded', async () => {
+    server(['lost', problem(409, 'idempotency-key-conflict')]);
+    show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '5');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.changeMove }));
+    await onWarehouse();
+    await waitFor(() => expect(within(dialog()).getByRole('combobox', { name: 'Location' })).toHaveValue(L2));
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await u.click(await within(dialog()).findByRole('button', { name: 'Move stock' }));
+    await u.click(await within(dialog()).findByRole('button', { name: STOCK_MOVE.startNewMove }));
+    await onWarehouse();
   });
 });
 
@@ -822,7 +1003,7 @@ describe('Move — the outcome is brought into view (stock-outcome-offscreen-des
     expect(scroll!.el).toBe(moveLine());
     expect(moveLine()!.className).toMatch(/\b_outcome_/); // it stops below the top bar
     expect(scroll!.args).toEqual([{ block: 'nearest' }]);
-    expect(scroll!.shown).toBe('Moved 5 BOX of WIDGET-1 from A-01 to B-02. Updating the figures…');
+    expect(scroll!.shown).toBe('Moved 5 BOXboxes of WIDGET-1 from A-01 to B-02. Updating the figures…');
     const at = log.indexOf(scroll!);
     expect(log.slice(0, at).filter((c) => c.did === 'focus').at(-1)!.el).toBe(screen.getByRole('button', { name: MOVE_A }));
     expect(log.slice(at + 1).map((c) => c.did)).toEqual(['read']);

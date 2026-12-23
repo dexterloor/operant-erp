@@ -417,15 +417,16 @@ describe('F-2d — a lost answer and the repeat press (test 49b, FA-2, R-5)', ()
     expect(screen.queryByText(ALREADY)).toBeNull();
   });
 
+  // FE-R42: a definite answer is one the server gives after its status check, such as a refused reason; an unknown refusal isn't one.
   // Plant: keep the flag after a definite answer → red (the second refusal would close as a success).
-  it('a definite answer clears the flag: interrupted, then a not-final refusal, then a void re-read says alreadyVoided', async () => {
-    stubFetch([lost, refused('invoice.something_new', DECOY), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
+  it('a definite answer clears the flag: interrupted, then a refused reason, then a void re-read says alreadyVoided', async () => {
+    stubFetch([lost, problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code: 'required', message: DECOY }] }), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
     const u = userEvent.setup();
     show();
     await voidWith(u);
     await refusedWith(COULD_NOT_REACH);
     await u.click(inDialog(VOID_INVOICE.confirm));
-    await waitFor(() => expect(dialog()).toHaveTextContent(REFUSED_WITHOUT_MESSAGE));
+    await waitFor(() => expect(within(dialog()).getByText(REASON_REQUIRED)).toBeInTheDocument());
     await u.click(inDialog(VOID_INVOICE.confirm));
     await waitFor(() => expect(dialog()).toHaveTextContent(ALREADY));
     expect(dialogButtons()).toEqual(['Close']);
@@ -461,7 +462,7 @@ describe('45d — Record’s interrupted flag never turns a Void refusal into a 
 // Key 85 and 86's Void members, the member list exact: a withdrawn key (`creditedReason`, R1-1) coming back is red.
 describe('F-2d — the copy keys as UX wrote them', () => {
   it('VOID_INVOICE and NOT_VOIDED', () => {
-    expect(Object.keys(VOID_INVOICE).sort()).toEqual(['action', 'after', 'alreadyVoided', 'body', 'bodyFinal', 'bodyRecord', 'cancel', 'close', 'confirm', 'credited', 'interrupted', 'onlyOwner', 'paidMeanwhile', 'reason', 'reasonHint', 'reasonRequired', 'title']);
+    expect(Object.keys(VOID_INVOICE).sort()).toEqual(['action', 'after', 'alreadyVoided', 'body', 'bodyFinal', 'bodyRecord', 'cancel', 'cantTell', 'close', 'confirm', 'credited', 'interrupted', 'onlyOwner', 'paidMeanwhile', 'reason', 'reasonHint', 'reasonRequired', 'title']);
     expect([VOID_INVOICE.action, VOID_INVOICE.confirm, VOID_INVOICE.cancel, VOID_INVOICE.close, VOID_INVOICE.reason, VOID_INVOICE.reasonHint, VOID_INVOICE.reasonRequired]).toEqual(['Void invoice', 'Void invoice', 'Keep invoice', 'Close', 'Reason', HINT, REASON_REQUIRED]);
     expect([VOID_INVOICE.title('INV-000001'), VOID_INVOICE.body('INV-000001', 'C-001', 'Acme Ltd', 'FUL-000003'), VOID_INVOICE.bodyFinal('INV-000001'), VOID_INVOICE.bodyRecord]).toEqual([TITLE, BODY, BODY_FINAL, BODY_RECORD]);
     expect([VOID_INVOICE.after('INV-000001', 'FUL-000003'), VOID_INVOICE.alreadyVoided('INV-000001'), VOID_INVOICE.paidMeanwhile('INV-000001'), VOID_INVOICE.credited('INV-000001'), VOID_INVOICE.onlyOwner('INV-000001'), VOID_INVOICE.interrupted('INV-000001')]).toEqual([AFTER, ALREADY, PAID_MEANWHILE, CREDITED, ONLY_OWNER, INTERRUPTED]);

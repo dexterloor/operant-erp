@@ -20,6 +20,8 @@ afterEach(() => {
 });
 
 const ORDER = { id: 'd1b2c3d4-0000-4000-8000-000000000001', order_number: 'SO-000001' };
+const CUSTOMER = { id: 'c5b2c3d4-0000-4000-8000-000000000001', code: 'NW-01', name: 'Northwind' };
+const WAREHOUSE = { id: 'c6b2c3d4-0000-4000-8000-000000000001', name: 'Main warehouse' };
 const line = (n: number, qty: string) => ({
   id: `a1b2c3d4-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
   sales_order_line: { id: `b1b2c3d4-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, line_number: n },
@@ -35,6 +37,8 @@ const shipment = (n: number, over: Partial<Fulfilment> = {}): Fulfilment => ({
   sales_order: ORDER,
   shipped_by: { id: 'f1b2c3d4-0000-4000-8000-000000000001', display_name: 'Wanda Warehouse' },
   lines: [line(1, '10.500000'), line(2, '3.000000')],
+  customer: CUSTOMER,
+  warehouse: WAREHOUSE,
   ...over,
 });
 const F3 = shipment(3);
@@ -45,7 +49,7 @@ const region = () => screen.getByRole('heading', { level: 1 }).closest('section'
 const settle = () => act(() => new Promise((r) => setTimeout(r, SEARCH_SETTLE_MS + 100)));
 const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
 const cells = (text: string) => within(screen.getByText(text).closest('tr')!).getAllByRole('cell').map((c) => c.textContent);
-const ALL = { canOpenShipment: true, canOpenOrder: true, canPickQueue: false, canListOrders: false };
+const ALL = { canOpenShipment: true, canOpenOrder: true, canOpenCustomer: true, canOpenWarehouse: true, canPickQueue: false, canListOrders: false };
 
 /** Every ListFulfilments request the register sent, as its query, after asserting the rules on EACH one (R10-3, R10-4). */
 function registerRequests(calls: readonly Recorded[]) {
@@ -79,32 +83,44 @@ describe('lib/sales/shipments.ts — the register read', () => {
     expect(queries.slice(0, 2)).toEqual(['', `?sales_order_id=${ORDER.id}`]);
     // Test 18b: the browser read maps every row with toShipmentRow; no row carries its lines.
     expect(first.kind === 'ok' ? first.items : null).toEqual([toShipmentRow(F3)]);
-    expect(first.kind === 'ok' ? Object.keys(first.items[0]!).sort() : null).toEqual(['fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by']);
+    expect(first.kind === 'ok' ? Object.keys(first.items[0]!).sort() : null).toEqual(['customer', 'fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by', 'warehouse']);
   });
 
-  it('18b toShipmentRow: the header and line_count = lines.length, nothing else', () => {
-    expect(toShipmentRow(F2)).toEqual({ id: F2.id, fulfilment_number: 'FUL-000002', sales_order: ORDER, shipped_at: F2.shipped_at, shipped_by: F2.shipped_by, line_count: 3 });
+  // Plants (lib/sales/shipments.ts): require customer or warehouse → red; accept any value there → red.
+  it('an older API that serves no customer and no warehouse still loads, both null on the row; one served malformed fails the read', async () => {
+    const older = shipment(3, { customer: undefined, warehouse: undefined });
+    stubFetch([json(200, page([older])), ...[{ customer: { code: 'NW-01', name: 'Northwind' } }, { customer: { id: CUSTOMER.id, name: 'Northwind' } }, { customer: null }, { warehouse: { id: WAREHOUSE.id } }, { warehouse: null }].map((bad) => json(200, page([{ ...F3, ...bad }])))]);
+    const { readOf } = await import('@/lib/bff/reads');
+    const { testCaller } = await import('./harness');
+    const read = readOf(testCaller());
+    const got = await loadShipments(read, { q: '', cursor: null });
+    expect(got.kind === 'ok' ? got.items[0] : null).toMatchObject({ customer: null, warehouse: null });
+    for (let i = 0; i < 5; i++) expect((await loadShipments(read, { q: '', cursor: null })).kind).toBe('server-error');
+  });
+
+  it('18b toShipmentRow: the header, the customer, the warehouse and line_count = lines.length, nothing else', () => {
+    expect(toShipmentRow(F2)).toEqual({ id: F2.id, fulfilment_number: 'FUL-000002', sales_order: ORDER, shipped_at: F2.shipped_at, shipped_by: F2.shipped_by, line_count: 3, customer: CUSTOMER, warehouse: WAREHOUSE });
     expect(Object.hasOwn(toShipmentRow(F2), 'lines')).toBe(false);
   });
 });
 
 describe('/fulfilments — the register (UX key 68)', () => {
-  it('18 Shipment · Sales order · Shipped · Shipped by · Lines; the caption; Lines is the row count, never a quantity or a sum', () => {
+  it('18 Shipment · Customer · Sales order · Warehouse · Shipped · Shipped by · Lines; the caption; Lines is the row count, never a quantity or a sum', () => {
     renderWired(<ShipmentsList initial={ok([F3, F2, F1])} {...ALL} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Shipments' })).toBeInTheDocument();
-    expect(headers()).toEqual(['Shipment', 'Sales order', 'Shipped', 'Shipped by', 'Lines']);
+    expect(headers()).toEqual(['Shipment', 'Customer', 'Sales order', 'Warehouse', 'Shipped', 'Shipped by', 'Lines']);
     expect(screen.getByText('Highest shipment number first', { selector: 'p' })).toBeInTheDocument();
-    expect(cells('FUL-000003')[3]).toBe('Wanda Warehouse');
-    expect(cells('FUL-000003')[4]).toBe('2');
-    expect(cells('FUL-000002')[4]).toBe('3');
-    expect(cells('FUL-000001')[4]).toBe('1');
+    expect(cells('FUL-000003')[5]).toBe('Wanda Warehouse');
+    expect(cells('FUL-000003')[6]).toBe('2');
+    expect(cells('FUL-000002')[6]).toBe('3');
+    expect(cells('FUL-000001')[6]).toBe('1');
     // Never the summed quantity (10.5 + 3 = 13.5, 7 + 1 + 2 = 10) nor a served quantity.
     for (const n of ['13.5', '10', '10.5', '4']) expect(screen.queryByRole('cell', { name: n })).toBeNull();
   });
 
   it('25 Shipped is DateTime date-time in the viewer’s zone, never the raw served value', () => {
     renderWired(<ShipmentsList initial={ok([F3])} {...ALL} />);
-    expect(cells('FUL-000003')[2]).toBe(formatDateTime(F3.shipped_at, TZ));
+    expect(cells('FUL-000003')[4]).toBe(formatDateTime(F3.shipped_at, TZ));
     expect(document.body.textContent).not.toContain('2026-03-04T11:00:00Z');
   });
 
@@ -114,9 +130,35 @@ describe('/fulfilments — the register (UX key 68)', () => {
     expect(within(row()).getByRole('link', { name: 'FUL-000003' })).toHaveAttribute('href', `/fulfilments/${F3.id}`);
     expect(within(row()).getByRole('link', { name: 'SO-000001' })).toHaveAttribute('href', `/sales-orders/${ORDER.id}`);
     unmount();
-    renderWired(<ShipmentsList initial={ok([F3])} {...ALL} canOpenShipment={false} canOpenOrder={false} />);
+    renderWired(<ShipmentsList initial={ok([F3])} {...ALL} canOpenShipment={false} canOpenOrder={false} canOpenCustomer={false} canOpenWarehouse={false} />);
     expect(within(row()).queryAllByRole('link')).toEqual([]);
-    expect(cells('FUL-000003')[1]).toBe('SO-000001');
+    expect(cells('FUL-000003')[2]).toBe('SO-000001');
+  });
+
+  // Plants (ShipmentsList.tsx): show the name alone → red; always link the customer, or the warehouse → red.
+  it('each row names its customer by code and name, so two with one name differ, and its warehouse; each is a link only for a viewer who may open it', () => {
+    const TWIN = { id: 'c5b2c3d4-0000-4000-8000-000000000002', code: 'NW-02', name: 'Northwind' };
+    const rows = ok([F3, shipment(2, { customer: TWIN })]);
+    const { unmount } = renderWired(<ShipmentsList initial={rows} {...ALL} />);
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' })).toHaveAttribute('href', `/customers/${CUSTOMER.id}`);
+    expect(screen.getByRole('link', { name: 'NW-02 — Northwind' })).toHaveAttribute('href', `/customers/${TWIN.id}`);
+    for (const a of screen.getAllByRole('link', { name: 'Main warehouse' })) expect(a).toHaveAttribute('href', `/warehouses/${WAREHOUSE.id}`);
+    unmount();
+    const second = renderWired(<ShipmentsList initial={rows} {...ALL} canOpenCustomer={false} />);
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    expect(cells('FUL-000003')[1]).toBe('NW-01 — Northwind');
+    expect(screen.getAllByRole('link', { name: 'Main warehouse' })).toHaveLength(2);
+    second.unmount();
+    renderWired(<ShipmentsList initial={rows} {...ALL} canOpenWarehouse={false} />);
+    expect(screen.queryByRole('link', { name: 'Main warehouse' })).toBeNull();
+    expect(cells('FUL-000003')[3]).toBe('Main warehouse');
+    expect(screen.getAllByRole('link', { name: /Northwind/ })).toHaveLength(2);
+  });
+
+  it('a row an older API served without them has those two cells empty and the rest as before', () => {
+    const older = shipment(3, { customer: undefined, warehouse: undefined });
+    renderWired(<ShipmentsList initial={ok([older])} {...ALL} />);
+    expect(cells('FUL-000003')).toEqual(['FUL-000003', '', 'SO-000001', '', formatDateTime(F3.shipped_at, TZ), 'Wanda Warehouse', '2']);
   });
 
   it('21 no Archived control, no view toggle of any kind', () => {

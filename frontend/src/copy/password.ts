@@ -68,6 +68,11 @@ export const SET_PASSWORD = {
   /** 200. */
   doneHeading: 'Password set',
   doneBody: "You're signed out everywhere, including other tabs and devices. Sign in with your new password.",
+  /**
+   * Under `doneBody` when another link was opened while this one was being used, and so was let go. For the same person that
+   * link has ended with this success; for a different account it still works. UX TO CONFIRM.
+   */
+  otherLinkUnused: "The other link you opened wasn't used. If it's for a different account, open it again.",
   signIn: 'Sign in',
   /** Announced politely when Sign in appears (§1.4 "The wait"). */
   signInNow: 'You can sign in now.',

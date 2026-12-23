@@ -21,9 +21,9 @@ export function StockDenied() {
 /**
  * S-7 / S-15 (UX §B-6): the viewer may read stock on hand but lacks a marker read's code, so no row is shown and nothing
  * is read. `missing` is computed by the page, never empty: the codes the viewer lacks (S-7), or the gates of the reads
- * that answered 403 (S-15).
+ * that answered 403 (S-15). `canGoToStart` is false when `/` would send this person straight back here: then there is no link.
  */
-export function StockWithheld({ missing }: { missing: readonly string[] }) {
+export function StockWithheld({ missing, canGoToStart = true }: { missing: readonly string[]; canGoToStart?: boolean }) {
   const labels = missing.map((code) => PERMISSION_LABELS[code]?.label ?? code);
   return (
     <section className={listStyles.page}>
@@ -33,9 +33,11 @@ export function StockWithheld({ missing }: { missing: readonly string[] }) {
       <p>{STOCK_WITHHELD.body(labels)}</p>
       <p>{STOCK_WITHHELD.why}</p>
       <p className={styles.hint}>{STOCK_LEVELS.onHandHint}</p>
-      <p>
-        <Link href="/">{PAGE_STATES.deniedBack}</Link>
-      </p>
+      {canGoToStart ? (
+        <p>
+          <Link href="/">{PAGE_STATES.deniedBack}</Link>
+        </p>
+      ) : null}
     </section>
   );
 }

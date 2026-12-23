@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { SupplierForm } from '@/components/suppliers/SupplierForm';
@@ -12,7 +13,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
-import { DELETE_SUPPLIER, RESTORE_SUPPLIER, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
+import { DELETE_SUPPLIER, RESTORE_SUPPLIER, SUPPLIER_DOCUMENTS, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import type { CatalogueLoad } from '@/lib/suppliers/load';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
@@ -43,6 +44,8 @@ export interface SupplierPageProps {
    * CreateSupplierProduct's and ListItems' together (S-5); `canRemove` = DeleteSupplierProduct's (S-6).
    */
   catalogue?: { initial: CatalogueLoad; canOpenItem: boolean; canEdit: boolean; canAdd?: boolean; canRemove?: boolean } | null;
+  /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this supplier. None: no block. */
+  documents?: { readonly purchaseOrders: boolean };
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -76,7 +79,8 @@ type Cause = 'unreachable' | 'server-error';
  * still shown); a refusal banner already showing is cleared by the 204. Known limit: an own delete whose answer was lost
  * (interrupted) raises no 204 floor, so a Save sent before it still speaks or shows as before.
  */
-export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, catalogue = null }: SupplierPageProps) {
+export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, catalogue = null, documents }: SupplierPageProps) {
+  const documentsHeading = useId();
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -357,6 +361,17 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
           <dd>{SUPPLIER_PAGE.days(supplier.payment_terms_days)}</dd>
         </dl>
       )}
+      {documents?.purchaseOrders ? (
+        <section aria-labelledby={documentsHeading}>
+          <h2 id={documentsHeading}>{SUPPLIER_DOCUMENTS.heading}</h2>
+          <ul className={listStyles.links}>
+            <li>
+              {/* The server refuses to delete a supplier with an open order, so the default status was empty when they were archived: the link opens the received orders. */}
+              <Link href={`/purchase-orders?supplier_id=${id}${actionsArchived ? '&status=received' : ''}`}>{SUPPLIER_DOCUMENTS.purchaseOrders}</Link>
+            </li>
+          </ul>
+        </section>
+      ) : null}
       {catalogue ? (
         <CatalogueSection
           supplierId={id}

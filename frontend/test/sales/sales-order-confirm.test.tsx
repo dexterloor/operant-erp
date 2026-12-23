@@ -51,6 +51,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const DRAFT = order();
@@ -73,7 +74,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   ...over,
 });
 const LINES = [line(1), line(2)];
-const OK: OrderLinesLoad = { kind: 'ok', lines: LINES };
+const OK: OrderLinesLoad = { kind: 'ok', lines: LINES, orderVersion: 1 };
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const CHOICE_C = { id: ITEM_C, sku: 'SKU-C', name: 'Crates', unit_of_measure_code: 'BOX', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null };
 const ITEMS = () => json(200, page([CHOICE_C]));
@@ -115,8 +116,14 @@ const UNSAVED_HIDDEN = "Your changes to the lines aren't saved, and the lines co
 const UNSAVED_LINES = 'Save or undo your changes to the lines before confirming.';
 const AFTER = "SO-000123 is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from Main warehouse.";
 const AFTER_NORTH = "SO-000123 is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from North.";
-const MOVED_ON_PARTLY = "SO-000123 was confirmed, and it's now partly shipped.";
-const ALREADY = 'SO-000123 had already been confirmed elsewhere, so this press changed nothing.';
+// Moved on purpose (Wed 23 Dec 2026): a repeat press after a lost answer no longer claims the confirmation as this person's own.
+const BY_EITHER = 'Your earlier press may have done it, or someone else did.';
+const FOUND = `SO-000123 is confirmed. ${BY_EITHER}`;
+const FOUND_PARTLY = `SO-000123 is confirmed, and it's now partly shipped. ${BY_EITHER}`;
+const FOUND_CANCELLED = "SO-000123 was confirmed, and it's now cancelled. Your earlier press may have confirmed it, or someone else did.";
+const STILL_UNKNOWN = "We can't tell whether SO-000123 was confirmed.";
+const FOUND_CHANGED = 'SO-000123 is confirmed. It was changed after you read it and before it was confirmed, so check it.';
+const ALREADY = 'SO-000123 had already been confirmed, so this press changed nothing.';
 const CANCELLED_MEANWHILE = "SO-000123 was cancelled meanwhile, so it can't be confirmed.";
 const DELETED_MEANWHILE = "SO-000123 has been deleted, so it can't be confirmed.";
 const NO_LINES = "SO-000123 has no lines, so it can't be confirmed. Add at least one line under Lines, then confirm it.";
@@ -461,7 +468,8 @@ describe('S-5a — the dialog (keys 61, 61b, 61c; F-6)', () => {
 
 describe('S-5a — what is sent (T-21a)', () => {
   // T-21a. Plant (M8b form): the generated entry says an Idempotency-Key is required → the transport refuses to send → red.
-  it('T-21a — POST /confirmation with no body and no Idempotency-Key', async () => {
+  // BK-66 moved it on purpose: the version that was read is sent (sales-order-confirm-version.test.tsx); nothing else is.
+  it('T-21a — POST /confirmation with the version alone and no Idempotency-Key', async () => {
     const calls = stubFetch([json(200, CONFIRMED), json(200, CONFIRMED), linesReply()]);
     const u = userEvent.setup();
     show();
@@ -469,7 +477,7 @@ describe('S-5a — what is sent (T-21a)', () => {
     await waitFor(() => expect(region()).toHaveTextContent(AFTER));
     expect(calls[0]!.method).toBe('POST');
     expect(pathOf(calls[0]!)).toBe(CONFIRM_URL);
-    expect(calls[0]!.body).toBeNull();
+    expect(calls[0]!.body).toBe('{"expected_version":1}');
     expect(calls[0]!.headers.get('idempotency-key')).toBeNull();
   });
 });
@@ -716,7 +724,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line: "noLines" with the Add row shown, final; no re-read in the cut; Go back re-reads', async () => {
     const calls = stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY), json(200, DRAFT), linesReply([])]);
     const u = userEvent.setup();
-    show({ lines: { kind: 'ok', lines: [] } });
+    show({ lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES);
@@ -731,7 +739,7 @@ describe('S-5a — the status guard, the archived rule and the two preconditions
   it('T-17 — no live line, no Add row (canAddLine false): "noLinesPassive"', async () => {
     stubFetch([refused(NO_LINE_RULE, NO_LINE_DECOY)]);
     const u = userEvent.setup();
-    show({ canAddLine: false, lines: { kind: 'ok', lines: [] } });
+    show({ canAddLine: false, lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     await confirmIt(u);
     await refusedWith(NOT_CONFIRMED);
     expect(dialog()).toHaveTextContent(NO_LINES_PASSIVE);
@@ -810,15 +818,15 @@ describe('S-5a — a lost answer and the repeat press (T-18a, T-34a, A-2, A-3)',
   });
 
   // T-34a. Plant: drop the repeat-press flag (treat every target re-read as success) → red on T-16's no-prior case.
-  it('T-34a — a press after "interrupted", status 409 with re-read confirmed: closes as a success, "after", focus h1, no banner', async () => {
+  it('T-34a — a press after "interrupted", status 409 with re-read confirmed: closes, says it is confirmed and not by whom, focus h1, no banner', async () => {
     const calls = stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), linesReply()]);
     const u = userEvent.setup();
     show();
     await confirmIt(u);
     await refusedWith(COULD_NOT_REACH);
     await u.click(inDialog('Confirm order'));
-    await waitFor(() => expect(region()).toHaveTextContent(AFTER));
-    expect(region().textContent).toBe(AFTER);
+    await waitFor(() => expect(region()).toHaveTextContent(FOUND));
+    expect(region().textContent).toBe(FOUND);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(h1()).toHaveFocus();
     expect(screen.queryByText(ALREADY)).toBeNull();
@@ -826,32 +834,128 @@ describe('S-5a — a lost answer and the repeat press (T-18a, T-34a, A-2, A-3)',
     expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`]);
   });
 
-  // T-34a (A-2). Plant: speak `after` for every target reading → red.
-  it('T-34a (A-2) — the success path with a partly shipped re-read: "afterMovedOn"', async () => {
-    stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, PARTLY), linesReply()]);
+  // T-34a (A-2). Plant: say `confirmedNow` for every target reading → red. The lines are really shipped, and served in another
+  // order: plants that compare what is still to ship, or by position → red.
+  it('T-34a (A-2) — the success path with a partly shipped re-read: "confirmedMovedOn"', async () => {
+    stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, PARTLY), linesReply([line(2, { quantity_fulfilled: '5.000000', quantity_outstanding: '0.000000' }), line(1, { quantity_fulfilled: '2.000000', quantity_outstanding: '3.000000' })])]);
     const u = userEvent.setup();
     show();
     await confirmIt(u);
     await refusedWith(COULD_NOT_REACH);
     await u.click(inDialog('Confirm order'));
-    await waitFor(() => expect(region()).toHaveTextContent(MOVED_ON_PARTLY));
-    expect(region().textContent).toBe(MOVED_ON_PARTLY);
+    await waitFor(() => expect(region()).toHaveTextContent(FOUND_PARTLY));
+    expect(region().textContent).toBe(FOUND_PARTLY);
+  });
+
+  // Plant: always answer a cancelled re-read with `cancelledMeanwhile` → red.
+  it('T-34a — confirmed and then cancelled: says both, and not by whom; cancelled before it was ever confirmed: refused as before', async () => {
+    stubFetch([lost, refused(STATUS_RULE, CANCELLED_DECOY), json(200, CANCELLED), linesReply()]);
+    const u = userEvent.setup();
+    const first = show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Confirm order'));
+    await waitFor(() => expect(region().textContent).toBe(FOUND_CANCELLED));
+    first.unmount();
+    vi.unstubAllGlobals();
+    stubFetch([lost, refused(STATUS_RULE, CANCELLED_DECOY), json(200, order({ status: 'cancelled' })), linesReply()]);
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Confirm order'));
+    await refusedWith(NOT_CONFIRMED);
+    expect(dialog()).toHaveTextContent(CANCELLED_MEANWHILE);
+  });
+
+  // Plant: clear the flag on every answer → red.
+  it('T-34a — a busy or unreadable answer in between leaves the earlier press unknown, so the next one still says "is confirmed" and not by whom', async () => {
+    const calls = stubFetch([lost, refused('transaction.contention', CONTENTION), refused(STATUS_RULE, STATUS_DECOY), problem(503, 'x'), refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), linesReply()]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Confirm order'));
+    await refusedWith(STILL_UNKNOWN);
+    expect(dialog()).toHaveTextContent('This press changed nothing: some of the same records were being changed at the same moment. Try again.');
+    expect(dialog()).not.toHaveTextContent(NOT_CONFIRMED);
+    expect(dialog()).not.toHaveTextContent('Nothing was saved');
+    await u.click(inDialog('Confirm order'));
+    // No longer a draft, and the order can't be read: nobody can say yet.
+    await refusedWith(WENT_WRONG);
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    await u.click(inDialog('Confirm order'));
+    await waitFor(() => expect(region().textContent).toBe(FOUND));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(4);
   });
 
   // T-34a (A-2). Plant: suppress the notes on the success path → red.
-  it('T-34a (A-2) — the success path compares the re-read with the order as opened: a different warehouse → "warehouseChanged" after the after-sentence', async () => {
+  it('T-34a (A-2) — the success path compares the re-read with the order as opened: a different warehouse → changed after it was read, and the earlier press is not offered as the reason', async () => {
     stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, order({ status: 'confirmed', ordered_at: '2026-03-05T09:00:00Z', warehouse: { id: NORTH_ID, name: 'North' } })), linesReply()]);
     const u = userEvent.setup();
     show();
     await confirmIt(u);
     await refusedWith(COULD_NOT_REACH);
     await u.click(inDialog('Confirm order'));
-    await waitFor(() => expect(region()).toHaveTextContent(AFTER_NORTH));
-    expect(region().textContent).toBe(`${AFTER_NORTH} It was confirmed to ship from North: its warehouse changed after this page last read it.`);
+    await waitFor(() => expect(region()).toHaveTextContent(FOUND_CHANGED));
+    expect(region().textContent).toBe(FOUND_CHANGED);
+  });
+
+  // Plant: keep NOT_CONFIRMED as the heading, or clear the flag on a 403 → red.
+  it('T-34a — "not allowed", or a refusal that tells nothing, after a lost answer: says it can’t tell, never "Not confirmed"; the next press still knows', async () => {
+    for (const [answer, reason] of [
+      [problem(403, 'permission-denied'), 'This needs the Confirm sales orders permission'],
+      [refused('sales_order.something_else', 'x'), 'This press was refused. Reload the page to see where the order stands.'],
+    ] as const) {
+      stubFetch([lost, answer, refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), linesReply()]);
+      const u = userEvent.setup();
+      const { unmount } = show();
+      await confirmIt(u);
+      await refusedWith(COULD_NOT_REACH);
+      await u.click(inDialog('Confirm order'));
+      await refusedWith(STILL_UNKNOWN);
+      expect(dialog()).toHaveTextContent(reason);
+      expect(dialog()).not.toHaveTextContent(NOT_CONFIRMED);
+      await u.click(inDialog('Confirm order'));
+      await waitFor(() => expect(region().textContent).toBe(FOUND));
+      unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Plant: count lines that can't be read as unchanged → red.
+  it('T-34a — the lines can’t be read again: says so, and does not offer the earlier press', async () => {
+    stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), problem(503, 'x')]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Confirm order'));
+    await waitFor(() => expect(region().textContent).toBe("SO-000123 is confirmed. Its lines couldn't be loaded again, so check them."));
+  });
+
+  // Plant: compare the order alone, not its lines → red.
+  it('T-34a — someone else changed a line, at the same total, and confirmed it: says it was changed; with no version sent, both sentences', async () => {
+    const swapped = linesReply([line(1, { quantity: '10.000000', quantity_outstanding: '10.000000', unit_price: '10.0000' }), line(2)]);
+    const old: Partial<SalesOrder> = { ...DRAFT };
+    delete old.version;
+    for (const [opened, words] of [
+      [DRAFT, FOUND_CHANGED],
+      [old as SalesOrder, `SO-000123 is confirmed. ${BY_EITHER} It was changed after you read it and before it was confirmed, so check it.`],
+    ] as const) {
+      stubFetch([lost, refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), swapped.clone()]);
+      const u = userEvent.setup();
+      const { unmount } = show({ order: opened });
+      await confirmIt(u);
+      await refusedWith(COULD_NOT_REACH);
+      await u.click(inDialog('Confirm order'));
+      await waitFor(() => expect(region().textContent).toBe(words));
+      unmount();
+      vi.unstubAllGlobals();
+    }
   });
 
   // A-3 / §D. Plant: hold the flag in the dialog (lost with its unmount) → red.
-  it('T-34a (A-3) — interrupted, then Go back whose re-read fails, then a reopened dialog: the repeat press still closes as a success', async () => {
+  it('T-34a (A-3) — interrupted, then Go back whose re-read fails, then a reopened dialog: the repeat press still says it is confirmed', async () => {
     const calls = stubFetch([lost, problem(503, 'x'), refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), linesReply()]);
     const u = userEvent.setup();
     show();
@@ -861,7 +965,7 @@ describe('S-5a — a lost answer and the repeat press (T-18a, T-34a, A-2, A-3)',
     await waitFor(() => expect(screen.getByText(SALES_ORDER_PAGE.rereadFailed)).toBeInTheDocument());
     expect(screen.queryByRole('dialog')).toBeNull();
     await confirmIt(u);
-    await waitFor(() => expect(region()).toHaveTextContent(AFTER));
+    await waitFor(() => expect(region()).toHaveTextContent(FOUND));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`]);
   });

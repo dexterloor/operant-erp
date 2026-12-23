@@ -67,6 +67,7 @@ vi.mock('@/lib/purchasing/load', async (actual) => {
 const { default: Page, generateMetadata } = await import('@/app/(app)/purchase-orders/[id]/page');
 const { default: ListPage, metadata } = await import('@/app/(app)/purchase-orders/page');
 const { PurchaseOrdersDenied } = await import('@/app/(app)/purchase-orders/PurchaseOrderStates');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 const { PurchaseOrdersList } = await import('@/app/(app)/purchase-orders/PurchaseOrdersList');
 const { PurchaseOrderPage } = await import('@/app/(app)/purchase-orders/[id]/PurchaseOrderPage');
 
@@ -103,9 +104,11 @@ describe('/purchase-orders — the list page', () => {
     [{ archived: 'true', status: 'draft' }, true, undefined],
   ])('address %o → first read archived=%s segment=%s, page 1, no search', async (query, archived, segment) => {
     const el = await list(['purchase_order.view'], query);
-    expect(el.type).toBe(PurchaseOrdersList);
-    expect(v.listCalls).toEqual([['read', archived, { q: '', cursor: null }, undefined, segment]]);
-    expect(el.props).toMatchObject({ initialArchived: archived, initialSegment: segment ?? 'open' });
+    expect(el.type).toBe(FilteredView);
+    const shown = (el.props as { children: ReactElement }).children;
+    expect(shown.type).toBe(PurchaseOrdersList);
+    expect(v.listCalls).toEqual([['read', archived, { q: '', cursor: null }, undefined, segment, undefined]]);
+    expect(shown.props).toMatchObject({ initialArchived: archived, initialSegment: segment ?? 'open' });
   });
 
   it('401 → the session-ended notice for this address (the query kept); 403 → ST-4b; the title is "Purchase orders"', async () => {

@@ -234,10 +234,14 @@ export const ROLES_LIST = {
   shown: (n: number, q: string, archived: boolean) =>
     [n === 1 ? '1 role shown.' : `${n} roles shown.`, q !== '' ? `Name starts with “${q}”.` : null, archived ? 'Archived.' : null].filter(Boolean).join(' '),
   loadFailed: "The list of roles couldn't be loaded.",
+  /** The live view's link to `/admin/roles/new`, shown only with the create's codes. */
+  newRole: 'New role',
 } as const;
 
 /** NEW (ux-copy-b3b.md C7-2, RED M-4): the role page's read failed after first paint, incl. after a save. */
 export const ROLE_PAGE = {
+  /** Under "Not saved", for Save changes or Save details pressed while the other is out. Still true once that one ends. */
+  otherSaveOut: 'Your other changes to this role were still being saved. Press the button again.',
   rereadFailed: "We couldn't load this role again, so what's shown may be out of date.",
   /**
    * CONFIRMED (ux-confirm-followup.md §4). "This role was deleted on {date}." split around the date (DT-1, rendered by
@@ -263,4 +267,78 @@ export const RESTORE_ROLE = {
     label: 'Delete and restore roles',
     after: ' permission, which you no longer have. Your workspace administrator can grant it.',
   },
+} as const;
+
+/**
+ * `/admin/roles/new` (roles-create-red.md, builder's apply list; UX TO CONFIRM except the name hint, which
+ * roles-s4-ux-copy.md §5 ruled). `{names}` arrive already joined with "or". A refusal's body is the server's sentence,
+ * never stored here (ST-3).
+ */
+export const NEW_ROLE = {
+  /** h1 and `<title>`. */
+  heading: ROLES_LIST.newRole,
+  /** ST-4b's noun without the create's codes: "You don't have access to creating roles." */
+  deniedResource: 'creating roles',
+  nameLabel: ROLES_LIST.name,
+  nameHint: 'Names count as the same if they differ only in capitals, or in whether spaces, dashes or underscores separate the same words.',
+  descriptionLabel: 'Description (optional)',
+  /** A rule, not a prediction: no box is marked or refused for it (the server refuses after the press). */
+  ceiling: 'You can only include permissions you have yourself.',
+  submit: 'Create role',
+  cancel: 'Cancel',
+  nameEmpty: 'Enter a name.',
+  /** After a lost answer (RED H-4): "taken" may mean the first press worked, so look before choosing another name. */
+  interrupted: (names: string) =>
+    `We can't tell whether ${names} was created. Press Create role to try again. If you're told the name is taken, open Roles in another tab before you choose a different name: this role may already be there, with the permissions you'd ticked then.`,
+  /** On the new role's page, with the served name. */
+  after: (name: string) => `${name} was created.`,
+  /** With `after`, when an earlier press for another name had no answer. */
+  alsoUnsure: (names: string) => `We couldn't tell whether ${names} was created too, so check the list of roles.`,
+  forbidden: {
+    before: 'This needs the ',
+    after: ' permission, which you no longer have. Your workspace administrator can grant it.',
+  },
+} as const;
+
+/**
+ * Delete role on a live custom role's page (roles-create-design.md §4; the body is roles-create-red.md M-3; UX TO
+ * CONFIRM). The body names where open requests are, because the server's refusal speaks of a list of open proposals the
+ * web app doesn't have. No number of holders: the served count is for display and may be old by the press (M-4).
+ */
+export const DELETE_ROLE = {
+  action: 'Delete role',
+  title: (name: string) => `Delete ${name}?`,
+  body: "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner. A request for you isn't shown on your own page: ask someone else who manages roles.",
+  confirm: 'Delete role',
+  cancel: 'Cancel',
+  /** After a refusal the Delete button is removed and only this remains (ST-9b). */
+  close: 'Close',
+  after: (name: string) => `${name} was deleted. It's now in the archived roles.`,
+  /** After a 204 whose re-read finds the role live: someone restored it in between. */
+  afterRestored: (name: string) => `${name} was deleted, and has since been restored.`,
+  interrupted: (name: string) => `We can't tell whether ${name} was deleted. Press Delete role to try again.`,
+  /** The delete and the restore are gated by one permission, so its sentence is one. */
+  forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
+} as const;
+
+/**
+ * A custom role's name and description, on its page (roles-create-design.md §5; `savedBoth` is roles-create-red.md M-6;
+ * `nameHint` is roles-s4-ux-copy.md §5; UX TO CONFIRM). The saved sentences are built from the 200's role.
+ */
+export const ROLE_DETAILS = {
+  name: 'Name',
+  nameHint: NEW_ROLE.nameHint,
+  description: NEW_ROLE.descriptionLabel,
+  nameEmpty: NEW_ROLE.nameEmpty,
+  /** Not "Save changes": that is the permission boxes' button, on the same page. */
+  save: 'Save details',
+  renamed: (before: string, after: string) => `${before} is now called ${after}.`,
+  descriptionSaved: (name: string) => `${name}'s description was saved.`,
+  savedBoth: (before: string, after: string) => `${before} is now called ${after}, and its description was saved.`,
+  /** A 200 whose name is the one shown before, when only the name was sent. */
+  unchanged: (name: string) => `The name is still ${name}. Nothing was changed.`,
+  /** The same after a lost answer: the earlier request may have changed the name, so "Nothing was changed" could be false. */
+  nameIs: (name: string) => `The name is ${name}.`,
+  interrupted: (name: string) => `We can't tell whether your changes to ${name} were saved. Press Save details to try again.`,
+  forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
 } as const;

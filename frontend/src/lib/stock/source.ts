@@ -12,22 +12,37 @@ import { isRecordId } from '../bff/paths';
 /** The source words, as `STOCK_MOVEMENT_SOURCE` keys. */
 export type SourceWord = 'goodsReceipt' | 'fulfilment' | 'customerReturn' | 'matchingMoveIn' | 'matchingMoveOut' | 'none' | 'other';
 
-/** The viewer's gates for the linked sources' pages: GetGoodsReceipt's and GetStockMovement's, read on the server. */
-export interface SourceGates {
-  readonly goodsReceipt: boolean;
-  readonly movement: boolean;
+/**
+ * What each linked source's page asks for before it opens. The shipment's and the return's are those pages' own gate sets,
+ * which this family may not import (R11-1); a test holds them equal, so a link never leads to a refusal.
+ */
+export const SOURCE_GATE_OPERATIONS = {
+  goodsReceipt: ['GetGoodsReceipt'],
+  movement: ['GetStockMovement'],
+  shipment: ['GetFulfilment', 'GetItem'],
+  customerReturn: ['GetSalesReturn'],
+} as const satisfies Record<string, readonly string[]>;
+
+/** The viewer's gates for the linked sources' pages, read on the server. */
+export type SourceGates = { readonly [K in keyof typeof SOURCE_GATE_OPERATIONS]: boolean };
+
+/** The gates, from whether the viewer may call an operation. Called by the server pages only (R11-4). */
+export function sourceGates(may: (operation: string) => boolean): SourceGates {
+  const all = (gate: keyof SourceGates) => SOURCE_GATE_OPERATIONS[gate].every(may);
+  return { goodsReceipt: all('goodsReceipt'), movement: all('movement'), shipment: all('shipment'), customerReturn: all('customerReturn') };
 }
 
 export type Source = { readonly kind: 'link'; readonly href: string; readonly word: SourceWord } | { readonly kind: 'text'; readonly word: SourceWord };
 
 /**
  * The linked kinds: each served `source_type` whose record has a page in the web app, that page's first path segment, and
- * the gate that opens it. A test holds every entry to an `[id]/page.tsx` on disk, so a link to an unbuilt page (a
- * shipment's, a customer return's) is red until that page exists; adding one is a deliberate edit in that page's commit.
+ * the gate that opens it. A test holds every entry to an `[id]/page.tsx` on disk, so a link to an unbuilt page is red.
  */
 export const LINKED_SOURCES: Readonly<Record<string, { readonly segment: string; readonly gate: keyof SourceGates }>> = {
   goods_receipt: { segment: 'goods-receipts', gate: 'goodsReceipt' },
   stock_movement: { segment: 'stock-movements', gate: 'movement' },
+  fulfilment: { segment: 'fulfilments', gate: 'shipment' },
+  sales_return: { segment: 'sales-returns', gate: 'customerReturn' },
 };
 
 /** The word for a movement's source. A transfer leg names its partner; any value outside the table is `other`, never the raw value. */

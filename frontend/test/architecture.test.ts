@@ -362,7 +362,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3): Void invoice's three 409 rules, `INVOICE_VOID_REFUSAL` (the status guard,
   // V2-R-17, B′), in source order; compared in lib/sales/wired.ts `invoiceVoid` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'sales_order.item_is_live', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.changed_since_read', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'sales_order.item_is_live', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.changed_since_read', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -460,7 +460,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
   // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
-  'src/lib': 112,
+  // New role added: lib/permissions/roleName.ts.
+  'src/lib': 113,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -507,14 +508,17 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit C added: components/people/PersonCreateForm.tsx.
   // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
   // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
-  'src/components': 100,
+  // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
+  // Roles: components/permissions/RoleDetailsForm.tsx added.
+  'src/components': 103,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
   'src/lib/api': 16,
   'src/lib/roles': 11,
-  'src/lib/permissions': 5,
+  // New role added: lib/permissions/roleName.ts.
+  'src/lib/permissions': 6,
   'src/lib/bulk': 3,
   'src/lib/people': 4,
   // Revision 7 step 3 (A-19 item 4): the forms helpers. Revision 9 R9-2 (suppliers S-1) added: wholeNumberOrText.ts.
@@ -586,7 +590,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/purchasing': 7,
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
-  'src/components/permissions': 3,
+  // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
+  // Roles: RoleDetailsForm.tsx (a role's name and description) added.
+  'src/components/permissions': 6,
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
@@ -694,9 +700,11 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
   // (Settings.module.css is not counted).
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
-  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
+  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading), since moved to app/(app)/FilteredView.tsx for the
+  // registers filtered to one customer or supplier.
   // Overview O-2 added: app/(app)/overview/SuggestionsTable.tsx (the list behind the number).
-  'src/app': 181, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // New role added: app/(app)/admin/roles/new/{page,NewRolePage}.tsx.
+  'src/app': 183, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2073,6 +2081,10 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       // Add person commit C (G-F2 row): the create page's form posts to its own page.
       'src/components/people/PersonCreateForm.tsx',
       'src/components/people/PersonNameForm.tsx',
+      // New role (G-F2 row): the create page's form posts to its own page.
+      'src/components/permissions/RoleCreateForm.tsx',
+      // Roles (G-F2 row): the role page's Name and Description form posts to its own page.
+      'src/components/permissions/RoleDetailsForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
       'src/components/purchasing/AddLineRow.tsx',
@@ -6872,8 +6884,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
 //     offsets. A page missing either bound fails with the (d) message; it is never skipped;
 // (6) anti-vacuity: the derived set holds `ItemPage.tsx`, and the describe regex and the import test each match a file.
 // Limits (docblock, R1-3 item 5): the pin checks that the describe exists, not what it asserts. It is name- and
-// literal-shaped: a page that swaps through another setter name, or renders its own delete dialog (e.g. a `RolePage` Delete
-// through an admin dialog, R8-3), is invisible to it. A Delete that navigates away without a swap is outside the derived
+// literal-shaped: a page that swaps through another setter name, or renders its own delete dialog, is invisible to it. A Delete that navigates away without a swap is outside the derived
 // set; its commit RED applies (d) by hand. Line-delete sites are not covered (S-4 carries its own R10-8 line describe).
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -6884,6 +6895,7 @@ const R10_8_RECORD_PAGES = {
   'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx': 'test/wired/purchase-order-delete.test.tsx',
   'src/app/(app)/customers/[id]/CustomerPage.tsx': 'test/wired/customer-delete.test.tsx',
   'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx': 'test/sales/sales-order-delete.test.tsx',
+  'src/app/(app)/admin/roles/[id]/RolePage.tsx': 'test/wired/role-delete.test.tsx',
 } as const;
 const R10_8_DESCRIBE = /\bdescribe\(\s*(['"`])[^'"`]*its own re-read hides the record/;
 const R10_8_IMPORT = /from\s+['"]@\/components\/records\/DeleteDialog['"]/;
@@ -7537,10 +7549,10 @@ describe('architecture — credit family F-3c: the family, the credit-note money
 // Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
 const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
 const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
-function creditNoteReaderImports(file: string, source: string): string[] {
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+function creditNoteReaderImports(sf: SourceFile): string[] {
+  const { file } = sf;
   const out: string[] = [];
-  for (const st of sf.statements) {
+  for (const st of parse(sf).statements) {
     if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
     const spec = st.moduleSpecifier.text;
     const resolved = spec.startsWith('@/') ? `src/${spec.slice(2)}` : spec.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(file), spec)) : spec;
@@ -7553,7 +7565,7 @@ function creditNoteReaderImports(file: string, source: string): string[] {
   return out;
 }
 const creditNoteReaderOffenders = (files: readonly SourceFile[]): string[] =>
-  files.filter((f) => !CREDIT_NOTE_READER_HOMES(f.file)).flatMap((f) => creditNoteReaderImports(f.file, f.source).map((name) => `${f.file}: ${name}`));
+  files.filter((f) => !CREDIT_NOTE_READER_HOMES(f.file)).flatMap((f) => creditNoteReaderImports(f).map((name) => `${f.file}: ${name}`));
 
 describe('architecture — credit family F-3d: R17-2 importer pin (the full-row credit-note readers stay on the two money surfaces)', () => {
   it('the readers are the pinned list, and no file outside their homes imports one', () => {
@@ -7563,7 +7575,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
     expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
     // The homes really import them (no vacuous pass).
-    expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f.file, f.source).length > 0).length).toBeGreaterThanOrEqual(3);
+    expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f).length > 0).length).toBeGreaterThanOrEqual(3);
   });
   it('planted: loadCreditNotes imported into a sales-orders or customers file, or into wired.ts, is named (plant → red)', () => {
     const plants: SourceFile[] = [
@@ -7981,7 +7993,6 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
       'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
-      'src/app/(app)/admin/audit-log/AuditLogView.tsx',
       'src/app/(app)/admin/audit-log/page.tsx',
       'src/lib/api/audit.ts',
       'src/lib/audit/filter.ts',

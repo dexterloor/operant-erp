@@ -40,6 +40,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const line = (id: string, n: number, unit: string, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
@@ -67,7 +68,7 @@ const show = (over: Partial<SalesOrderPageProps> = {}) =>
   renderWired(
     <SalesOrderPage
       order={order()}
-      lines={{ kind: 'ok', lines: SAME_ITEM }}
+      lines={{ kind: 'ok', lines: SAME_ITEM, orderVersion: 1 }}
       deletedLines={{ kind: 'ok', lines: SAME_ITEM_DELETED }}
       fulfilAccess={null}
       viewerId="e1b2c3d4-0000-4000-8000-000000000001"
@@ -216,14 +217,24 @@ describe('no re-read on the page reads an item (N-11; plant: read each line’s 
       },
     },
     {
-      // A Save line that is refused "archived" is the one that reads the lines again.
-      name: 'Save line',
+      name: 'Save line refused as archived',
       routes: { ...LIVE, [`PATCH ${O}/lines/${L1}`]: refused('sales_order_line.is_archived', 'x') },
       run: async (u) => {
         await u.clear(qty(1));
         await u.type(qty(1), '7');
         await u.click(button(EDIT_SALES_LINE.saveName(1)));
         await said(EDIT_SALES_LINE.lineChanged(1));
+      },
+    },
+    {
+      // BK-66: a saved line reads the lines again too.
+      name: 'Save line',
+      routes: { ...LIVE, [`PATCH ${O}/lines/${L1}`]: json(200, line(L1, 1, 'KG', { quantity: '7.000000' })) },
+      run: async (u) => {
+        await u.clear(qty(1));
+        await u.type(qty(1), '7');
+        await u.click(button(EDIT_SALES_LINE.saveName(1)));
+        await said(EDIT_SALES_LINE.saved(1));
       },
     },
     {

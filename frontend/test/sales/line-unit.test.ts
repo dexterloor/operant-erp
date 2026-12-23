@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SalesOrder } from '@/lib/api/sales';
 import type { Read } from '@/lib/bff/reads';
 import { loadPickList } from '@/lib/sales/load';
 import { loadDeletedSalesOrderLines, loadSalesOrderLines } from '@/lib/sales/orders';
@@ -91,12 +92,12 @@ describe('a sales order line without its unit fails the read (plant: drop the ch
   };
   const lines = (unit: object) => answering(page([{ ...ORDER_LINE, unit_of_measure_code: 'EA' }, { ...ORDER_LINE, ...unit }]));
   it('with a unit on every line the live and the deleted lines load', async () => {
-    expect((await loadSalesOrderLines(lines({ unit_of_measure_code: 'KG' }), ID)).kind).toBe('ok');
+    expect((await loadSalesOrderLines(lines({ unit_of_measure_code: 'KG' }), { id: ID, version: 1 } as SalesOrder)).kind).toBe('ok');
     expect((await loadDeletedSalesOrderLines(lines({ unit_of_measure_code: 'KG' }), ID)).kind).toBe('ok');
   });
   for (const [name, unit] of BROKEN)
     it(`${name} → server-error, for the live and for the deleted lines`, async () => {
-      expect(await loadSalesOrderLines(lines(unit), ID)).toEqual({ kind: 'server-error' });
+      expect(await loadSalesOrderLines(lines(unit), { id: ID, version: 1 } as SalesOrder)).toEqual({ kind: 'server-error' });
       expect(await loadDeletedSalesOrderLines(lines(unit), ID)).toEqual({ kind: 'server-error' });
     });
 });

@@ -69,7 +69,9 @@ export const isSupplierProduct = (x: unknown): x is SupplierProduct =>
   typeof x.minimum_order_quantity === 'string' &&
   // S-4 (bk31-placement-confirm.md Revision 1 — FINAL (e) item 2): the Unit column and the Edit dialog's suffixes read
   // the unit from the entry, so an entry without it is malformed, on the list and on the update's 200 alike.
-  typeof x.unit_of_measure_code === 'string';
+  typeof x.unit_of_measure_code === 'string' &&
+  // An older API doesn't serve it, and the catalogue is still readable without it.
+  (x.item_archived === undefined || typeof x.item_archived === 'boolean');
 
 /**
  * `ListSupplierProducts` (suppliers-plan.md Revision 1 — FINAL §R1-4 S-3; G-42): the whole catalogue in one answer, in

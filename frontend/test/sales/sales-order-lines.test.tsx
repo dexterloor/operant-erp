@@ -50,6 +50,7 @@ const draft = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
@@ -65,7 +66,7 @@ const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => 
   ...over,
 });
 const LINES = [line(1), line(2)];
-const OK_LINES: OrderLinesLoad = { kind: 'ok', lines: LINES };
+const OK_LINES: OrderLinesLoad = { kind: 'ok', lines: LINES, orderVersion: 1 };
 const linesReply = (ls: SalesOrderLine[] = LINES) => json(200, { items: ls, next_cursor: null, previous_cursor: null });
 const CHOICE_C = { id: ITEM_C, sku: 'SKU-C', name: 'Crates', unit_of_measure_code: 'BOX', supplier: null, holds_stock: true, reorder_point: null, reorder_quantity: null, archived_at: null };
 const ITEMS = () => json(200, page([CHOICE_C]));
@@ -269,7 +270,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-6c — from a draft with no lines: a conflict after a lost answer re-reads once, commits, keeps the entries, consumes the key, says `earlierAdded` in the status region, focus on Add line (mut: keep the key → red; focus the banner → red; draw the table only with lines → red)', async () => {
     const calls = stubFetch([ITEMS(), lost, conflict(), json(200, draft({ total_amount: '18.7500' })), linesReply([line(1, { inventory_item: { id: ITEM_C, sku: 'SKU-C', name: 'Crates' }, unit_of_measure_code: 'BOX' })]), lost]);
-    show({ lines: { kind: 'ok', lines: [] } });
+    show({ lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     expect(newRow()).not.toBeNull();
     expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();
     expect(screen.getByText(SALES_ORDER_LINES.emptyNote)).toBeInTheDocument();
@@ -291,7 +292,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
   it('T-6c — the conflict’s lines re-read fails: `earlierAddedReload`, focus on the Lines heading (mut: no focus fallback → red)', async () => {
     stubFetch([ITEMS(), conflict(), json(200, draft()), json(500, {})]);
-    show({ lines: { kind: 'ok', lines: [] } });
+    show({ lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     const u = userEvent.setup();
     await fillNewLine(u);
     await u.click(addButton());
@@ -303,7 +304,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
   it('T-6c — the conflict’s re-read shows a confirmed order: the order kind, not `earlierAdded` (mut: show earlierAdded on a non-draft re-read → red)', async () => {
     const confirmed = draft({ status: 'confirmed', ordered_at: '2026-03-04T11:00:00Z' });
     stubFetch([ITEMS(), conflict(), json(200, confirmed), linesReply([line(1)])]);
-    show({ lines: { kind: 'ok', lines: [] } });
+    show({ lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     const u = userEvent.setup();
     await fillNewLine(u);
     await u.click(addButton());
@@ -426,7 +427,7 @@ describe('S-4b1 — Add line (T-3…T-7, T-14, T-15, T-19, T-35)', () => {
 
 describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
   it('T-8 — sends only the changed box; aria-disabled with saveNothing while nothing differs; an emptied box shows its sentence and sends nothing (mut: send both boxes → red; send the empty box → red)', async () => {
-    const calls = stubFetch([json(200, line(2, { unit_price: '25.0000' })), json(200, draft())]);
+    const calls = stubFetch([json(200, line(2, { unit_price: '25.0000' })), json(200, draft()), linesReply([line(1), line(2, { unit_price: '25.0000' })])]);
     show();
     expect(saveLine(2)).toHaveAttribute('aria-disabled', 'true');
     expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saveNothing);
@@ -445,15 +446,16 @@ describe('S-4b1 — Save line (T-8, T-11, T-12…T-12d, T-36)', () => {
     expect(pathOf(patches(calls)[0]!)).toBe(`/bff/api/sales-orders/${ORDER}/lines/${L2}`);
   });
 
-  it('T-11 — Save line 200 re-reads only GetSalesOrder; the row shows its own body (mut: re-read the lines after a Save → red)', async () => {
-    const calls = stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' }))]);
+  // BK-66 moved this on purpose: a new order over lines read before it would show a total, and a version, they don't match.
+  it('T-11 — Save line 200 re-reads the order, then its lines (mut: re-read the order alone → red)', async () => {
+    const calls = stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' })), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
     show();
     const u = userEvent.setup();
     await u.clear(qty(1));
     await u.type(qty(1), '7');
     await u.click(saveLine(1));
     await waitFor(() => expect(document.body.textContent).toContain(EDIT_SALES_LINE.saved(1)));
-    expect(gets(calls)).toEqual([`/bff/api/sales-orders/${ORDER}`]);
+    expect(gets(calls)).toEqual([`/bff/api/sales-orders/${ORDER}`, `/bff/api/sales-orders/${ORDER}/lines`]);
     expect((qty(1) as HTMLInputElement).value).toBe('7');
     expect(screen.getByText('140.00 GBP')).toBeInTheDocument();
     expect(saveLine(1)).toHaveAttribute('aria-disabled', 'true');
@@ -541,6 +543,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
     stubFetch([
       json(200, line(1, { quantity: '7.000000' })),
       json(200, draft()),
+      linesReply([line(1, { quantity: '7.000000' }), line(2)]),
       refused('sales_order.is_editable_only_while_draft', 'x'),
       json(200, draft()),
       json(500, {}),
@@ -577,7 +580,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
   });
 
   it('T-21 — a line write whose reading carries another customer sets the tab title; no refresh (mut: write the title without pageTitle → red)', async () => {
-    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft({ customer: { id: 'c1b2c3d4-0000-4000-8000-0000000000c9', code: 'ACME', name: 'Acme Corp' } }))]);
+    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft({ customer: { id: 'c1b2c3d4-0000-4000-8000-0000000000c9', code: 'ACME', name: 'Acme Corp' } })), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
     document.title = 'sentinel';
     show();
     const u = userEvent.setup();
@@ -591,7 +594,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
   it('T-30 — a lines reading requested between a line PATCH and its 200 does not hide the row’s 200 body (mut: stamp the row body at send → red)', async () => {
     const patch = held();
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    stubFetch([patch.reply, json(200, north), json(200, north), linesReply(), json(200, north)]);
+    stubFetch([patch.reply, json(200, north), json(200, north), linesReply(), problem(503, 'x')]);
     showEditor();
     const u = userEvent.setup();
     await u.clear(qty(1));
@@ -601,15 +604,16 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
     await u.selectOptions(warehouseSelect(), NORTH_ID);
     await u.click(headerSave());
     await waitFor(() => expect(document.body.textContent).toContain(SALES_ORDER_PAGE.saved('SO-000123')));
+    // The order can't be read after the Save, so the older reading stays under the row (BK-66: a good one would hold 7 itself).
     await act(async () => patch.release(json(200, line(1, { quantity: '7.000000' }))));
-    await waitFor(() => expect(document.body.textContent).toContain(EDIT_SALES_LINE.saved(1)));
+    await waitFor(() => expect(document.body.textContent).toContain(EDIT_SALES_LINE.savedListStale(1)));
     expect((qty(1) as HTMLInputElement).value).toBe('7');
   });
 
   it('T-30 — a header Save started first and answered last does not lose to a line write’s older commit (mut: stamp the header Save at write start → red)', async () => {
     const header = held();
     const later = draft({ warehouse: { id: NORTH_ID, name: 'North' }, total_amount: '300.0000' });
-    stubFetch([header.reply, json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' })), json(200, later), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
+    stubFetch([header.reply, json(200, line(1, { quantity: '7.000000' })), json(200, draft({ total_amount: '140.0000' })), linesReply([line(1, { quantity: '7.000000' }), line(2)]), json(200, later), linesReply([line(1, { quantity: '7.000000' }), line(2)])]);
     showEditor();
     const u = userEvent.setup();
     await u.selectOptions(warehouseSelect(), NORTH_ID);
@@ -624,7 +628,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
 
   it('T-9 / T-10 — a header choice survives a line Save 200; a typed line value survives a header Save 200 (mut: reset header choices on every new order → red; prune typed text on a header Save → red)', async () => {
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft()), json(200, north), json(200, north), linesReply()]);
+    stubFetch([json(200, line(1, { quantity: '7.000000' })), json(200, draft()), linesReply([line(1, { quantity: '7.000000' }), line(2)]), json(200, north), json(200, north), linesReply()]);
     showEditor();
     const u = userEvent.setup();
     await u.selectOptions(warehouseSelect(), NORTH_ID);
@@ -643,7 +647,7 @@ describe('S-4b1 — page state (T-10, T-13, T-21, T-30)', () => {
 
 describe('S-4b1 — R10-6 rows (T-20)', () => {
   it('T-20 — the Add row and each Edit row is a form-attribute form (fields join the form in the last cell, no form ancestor); Enter in row 2 sends row 2 only (mut: a nested <form> → red)', async () => {
-    const calls = stubFetch([json(200, line(2, { unit_price: '4.0000' })), json(200, draft())]);
+    const calls = stubFetch([json(200, line(2, { unit_price: '4.0000' })), json(200, draft()), linesReply([line(1), line(2, { unit_price: '4.0000' })])]);
     show();
     const rowOf = (el: HTMLElement) => el.closest('tr')!;
     const forms = [saveLine(1), saveLine(2), addButton()].map((b) => b.closest('form')!);
@@ -682,9 +686,9 @@ describe('S-4b1 — R10-6 rows (T-20)', () => {
 });
 
 describe('S-4b1 — the held key outlives the Add row (T-4b)', () => {
-  it('T-4b — after a lost answer, a header Save whose lines read fails, then the lines Retry: the same entries typed again send the SAME key (mut: hold the key in the Add row → red)', async () => {
+  it('T-4b — after a lost answer, a header Save whose lines read fails, then the lines Retry: the entries are still in the row, and Add line sends them with the SAME key (mut: hold the key, or the entries, in the Add row → red)', async () => {
     const north = draft({ warehouse: { id: NORTH_ID, name: 'North' } });
-    const calls = stubFetch([ITEMS(), lost, json(200, north), json(200, north), json(500, {}), linesReply(), ITEMS(), lost]);
+    const calls = stubFetch([ITEMS(), lost, json(200, north), json(200, north), json(500, {}), linesReply(), lost]);
     showEditor();
     const u = userEvent.setup();
     await fillNewLine(u);
@@ -695,9 +699,12 @@ describe('S-4b1 — the held key outlives the Add row (T-4b)', () => {
     await waitFor(() => expect(newRow()).toBeNull());
     await u.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(newRow()).not.toBeNull());
-    await fillNewLine(u);
+    expect(changeButton()).toBeInTheDocument();
+    expect((addQty() as HTMLInputElement).value).toBe('1.50');
+    expect((addPrice() as HTMLInputElement).value).toBe('12.50');
     await u.click(addButton());
     await waitFor(() => expect(posts(calls)).toHaveLength(2));
+    expect(posts(calls)[1]!.body).toBe(posts(calls)[0]!.body);
     expect(keys(calls)[1]).toBe(keys(calls)[0]);
   });
 });
@@ -942,7 +949,7 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}/lines`]: linesReply([line(1), { ...A, archived_at: null }]),
       [`GET ${O}/lines?archived=true`]: deletedReply([Bb]),
     });
-    showAll({ lines: { kind: 'ok', lines: [line(1)] }, deletedLines: { kind: 'ok', lines: [A, Bb] } });
+    showAll({ lines: { kind: 'ok', lines: [line(1)], orderVersion: 1 }, deletedLines: { kind: 'ok', lines: [A, Bb] } });
     const u = userEvent.setup();
     expect(screen.getAllByRole('button', { name: /^Restore line 2 / })).toHaveLength(2);
     await u.click(restoreButton(2, 'SKU-B'));
@@ -1012,7 +1019,7 @@ describe('S-4b2 — Restore line (T-24…T-24c) and Save line’s restorable gon
       [`GET ${O}`]: json(200, confirmed),
       [`GET ${O}/lines`]: linesReply(),
     });
-    showAll({ lines: { kind: 'ok', lines: [line(2)] }, deletedLines: { kind: 'ok', lines: [DELETED_1] } });
+    showAll({ lines: { kind: 'ok', lines: [line(2)], orderVersion: 1 }, deletedLines: { kind: 'ok', lines: [DELETED_1] } });
     const u = userEvent.setup();
     await u.click(restoreButton(1, 'SKU-A'));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain(RESTORE_SALES_LINE.after(1, 'SKU-A')));

@@ -43,9 +43,10 @@ interface Notice {
  * back** (the dismiss: an irreversible action is never one key away). The description, taken once when the dialog opens: the
  * Add line row's note first (`unaddedLine` for entries not added, `unaddedLineInterrupted` after a lost Add answer, none when
  * the row is empty; it warns, it never blocks), then *Customer*, *Ship to*, *Warehouse* and *Total*, then `body`, `bodyStock`
- * and `bodyRecord`. No field and no body: the request carries nothing.
+ * and `bodyRecord`. No field: the caller's `run` names the version of the order and lines on screen when the dialog opened (BK-66).
  *
- * A refusal renders inside under **Not confirmed**, its heading takes focus (the shared `Dialog`), and the dialog stays open.
+ * A refusal renders inside under **Not confirmed** (`stillUnknown` when an earlier press's answer was lost and this one's says
+ * nothing about it), its heading takes focus (the shared `Dialog`), and the dialog stays open.
  * `refused` carries its sentence (the page's, chosen by rule code) and whether it is final: a final one removes Confirm order
  * and leaves **Go back**; a not-final one (contention, a refusal that tells nothing, the order still a draft) keeps it. A 403
  * keeps it too; an interrupted request keeps it under its own heading with `interrupted`. Props only; branches on `kind`,
@@ -91,12 +92,12 @@ export function ConfirmSalesOrderDialog({ order, addState, run, confirmCode, onC
         return;
       case 'refused':
         if (r.final) setFinal(true);
-        show(NOT_CONFIRMED, r.message);
+        show(r.unknown === true ? CONFIRM_SALES_ORDER.stillUnknown(opened.number) : NOT_CONFIRMED, r.message);
         return;
       case 'forbidden': {
         const label = (confirmCode !== null ? PERMISSION_LABELS[confirmCode]?.label : undefined) ?? '';
         show(
-          NOT_CONFIRMED,
+          r.unknown === true ? CONFIRM_SALES_ORDER.stillUnknown(opened.number) : NOT_CONFIRMED,
           <>
             {SALES_FORBIDDEN.before}
             <em>{label}</em>

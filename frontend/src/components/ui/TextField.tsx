@@ -28,6 +28,11 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   suffix?: { shown: string; spoken: string };
 }
 
+/** True while a text field has the focus: a page that moves focus when an answer arrives must not take it from typing. */
+export function typingInTextField(): boolean {
+  return document.activeElement?.matches('input[type="text"], textarea') ?? false;
+}
+
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, hint, error, suffix, type = 'text', ...input }, ref) {
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;

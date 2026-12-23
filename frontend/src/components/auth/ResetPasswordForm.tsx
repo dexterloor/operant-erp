@@ -1,7 +1,8 @@
 'use client';
 
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { PlainLink, type LinkComponent } from '@/components/shell/types';
@@ -39,6 +40,11 @@ export function syncRouterUrl(): void {
   window.history.replaceState({}, '', pathname + search);
 }
 
+/** Whether the address bar holds a password link's fragment (an empty `token` included), not some other fragment. */
+function fragmentIsLink(): boolean {
+  return new URLSearchParams(window.location.hash.slice(1)).has('token');
+}
+
 export interface ResetPasswordFormProps {
   /** Injected; B-3b wires it to `POST /bff/password-resets/redemption`. */
   redeem: RedeemResetAction;
@@ -55,17 +61,30 @@ export interface ResetPasswordFormProps {
  * never state that renders, storage, a cookie, the URL, a log line or an error report); a 422 keeps the link usable; a
  * 401 is the one link-refusal state (never the shell's "session ended"); success offers sign-in no sooner than 1.1 s
  * after the response arrived (performance.now()) and leaves by a full document load.
+ *
+ * A second link opened in the same tab changes only the fragment, so the browser loads nothing and this page takes the link
+ * itself (FE-R26): it leaves the address bar and its history entry at once, and the page starts again on an empty form. What
+ * was typed for the earlier link is always emptied, so it is never sent with the later one. A link cut off before its token
+ * gets the refusal a fresh tab gives it. While a request is running the new link waits, in memory. A success is shown and the
+ * waiting link is let go: setting a password ends that person's other links. The page can't tell whose link it was, so a line
+ * says it wasn't used, for someone with a second account. Any other answer is applied as usual, over the empty form for the
+ * new link, except a refused password: that sentence is about a password no longer there.
  */
 export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', signInHref = '/login', navigate = assignLocation, linkComponent: Link = PlainLink, manageFocus = true }: ResetPasswordFormProps) {
   const fieldId = `${useId()}-password`;
   const tokenRef = useRef<string | null>(null);
+  // The last link opened while a request runs, until its answer; its token is null when it was cut off. Memory only, like
+  // the token in use.
+  const waitingRef = useRef<{ token: string | null } | null>(null);
+  const inFlight = useRef(false);
   const [phase, setPhase] = useState<Phase>('reading');
   const [password, setPassword] = useState('');
   const [shown, setShown] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<Notice>(null);
   // Set once this page has shown an interrupted result (unreachable, server error): that redeem may have committed even
-  // though its answer was lost. Never cleared while the form is on screen — not by a later not-sent or 429, which say
+  // though its answer was lost. Kept when another link is opened here, since the earlier request may have set the password;
+  // cleared by a success, which settles it. Otherwise never cleared — not by a later not-sent or 429, which say
   // nothing about the earlier request, and not by a 422: it proves the link was unused when it was checked, but the
   // interrupted request may still be running on the server and commit after it. It picks the 429's second line
   // (confirm-pass-2026-10-30-final-red.md "Spar round 2", amendment 1), and adds the same sentence as the not-sent
@@ -74,6 +93,8 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
   // for: the same link used in another tab — this page cannot know.
   const [interrupted, setInterrupted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // A success let a different, whole link go.
+  const [otherLinkUnused, setOtherLinkUnused] = useState(false);
   const [receivedAt, setReceivedAt] = useState<number | null>(null);
   const [settled, setSettled] = useState(0);
   const canSignIn = useElapsedSince(receivedAt);
@@ -90,6 +111,39 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
     // A one-time transition driven by an external source (the URL), not derived render state.
     setPhase(tokenRef.current === null ? 'refused' : 'ready');
   }, [phase]);
+
+  /** Uses `token` from now on, over an empty form (null: the refusal): nothing typed for another link, or said of it, is kept. */
+  const startOver = useCallback((token: string | null) => {
+    tokenRef.current = token;
+    setPassword('');
+    setShown(false);
+    setError(undefined);
+    setPhase(token === null ? 'refused' : 'ready');
+  }, []);
+
+  // A link opened in this tab while the page is on screen. The browser's new history entry has no router state, so the App
+  // Router ignores its `popstate` and takes the address only from the strip below, without the fragment.
+  useLayoutEffect(() => {
+    const onHashChange = () => {
+      if (!fragmentIsLink()) return;
+      const token = takeTokenFromFragment();
+      if (inFlight.current) {
+        waitingRef.current = { token };
+        return;
+      }
+      if (token !== null && token === tokenRef.current) return;
+      // Committed in this call, so no press can pair the new link with the password still on screen.
+      flushSync(() => {
+        startOver(token);
+        setNotice(null);
+        setOtherLinkUnused(false);
+        setReceivedAt(null);
+        setSettled((n) => n + 1);
+      });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [startOver]);
 
   // The App Router patches `history` in a passive effect of an ancestor, which runs after this component's effects in
   // the same commit; a zero timer runs after all of them. Then bring the router's own URL in line with the strip.
@@ -111,6 +165,7 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
       case 'changed':
         tokenRef.current = null;
         setPassword('');
+        setInterrupted(false);
         setReceivedAt(result.receivedAt ?? arrivedAt);
         setPhase('done');
         return;
@@ -136,6 +191,7 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
     const token = tokenRef.current;
     if (submitting || token === null) return;
     setSubmitting(true);
+    inFlight.current = true;
     let result: RedeemResetResult;
     try {
       result = await redeem({ token, password });
@@ -143,8 +199,15 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
       result = { kind: 'unreachable' };
     }
     const arrivedAt = performance.now();
+    inFlight.current = false;
     setSubmitting(false);
+    const waiting = waitingRef.current;
+    waitingRef.current = null;
     apply(result, arrivedAt);
+    if (waiting !== null && waiting.token !== token) {
+      if (result.kind === 'changed') setOtherLinkUnused(waiting.token !== null);
+      else startOver(waiting.token);
+    }
     setSettled((n) => n + 1);
   };
 
@@ -189,6 +252,7 @@ export function ResetPasswordForm({ redeem, forgotHref = '/forgot-password', sig
             {SET_PASSWORD.doneHeading}
           </h1>
           <p>{SET_PASSWORD.doneBody}</p>
+          {otherLinkUnused ? <p>{SET_PASSWORD.otherLinkUnused}</p> : null}
           {canSignIn ? (
             <div className={styles.actions}>
               <Button variant="primary" size="lg" onClick={() => navigate(signInHref)}>

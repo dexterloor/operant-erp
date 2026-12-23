@@ -5,6 +5,7 @@ import type { StockMovementItemReference } from '@/lib/api/stock';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { addressedItem, loadItemName, loadMovements } from '@/lib/stock/load';
+import { sourceGates } from '@/lib/stock/source';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
 import { StockMovementsDenied, StockMovementsUnknownItem } from './StockMovementStates';
 import { StockMovementsList } from './StockMovementsList';
@@ -54,7 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       initial={first}
       itemId={itemId}
       itemName={itemName}
-      gates={{ goodsReceipt: viewerMay('GetGoodsReceipt', codes), movement: viewerMay('GetStockMovement', codes) }}
+      gates={sourceGates((operation) => viewerMay(operation, codes))}
       canOpenItem={viewerMay('GetItem', codes)}
       canListOrders={viewerMay('ListPurchaseOrders', codes)}
     />

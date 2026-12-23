@@ -32,6 +32,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
 const { default: ListRoute } = await import('@/app/(app)/sales-orders/page');
 const { SalesOrdersList } = await import('@/app/(app)/sales-orders/SalesOrdersList');
 const { SalesOrdersDenied } = await import('@/app/(app)/sales-orders/SalesOrderStates');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 
 beforeEach(() => {
   v.recorded = [];
@@ -43,6 +44,11 @@ async function list(codes: string[], query: Record<string, string> = {}): Promis
   if (!isValidElement(el)) throw new Error('not an element');
   return el as ReactElement;
 }
+/** What the filter wrapper holds: the list, or the unknown-filter page. */
+function inside(el: ReactElement): ReactElement {
+  expect(el.type).toBe(FilteredView);
+  return (el.props as { children: ReactElement }).children;
+}
 
 describe('/sales-orders — the page decides the gate and the row link (N-12)', () => {
   it('no sales_order.view → ST-4b; nothing read', async () => {
@@ -52,12 +58,12 @@ describe('/sales-orders — the page decides the gate and the row link (N-12)', 
   });
 
   it('N-12 — a sales_order.view seat without inventory_item.view gets plain-text rows (rowLinks false); with it, links', async () => {
-    const plain = await list(['sales_order.view']);
+    const plain = inside(await list(['sales_order.view']));
     expect(plain.type).toBe(SalesOrdersList);
     expect((plain.props as { rowLinks: boolean }).rowLinks).toBe(false);
-    const linked = await list(['sales_order.view', 'inventory_item.view']);
+    const linked = inside(await list(['sales_order.view', 'inventory_item.view']));
     expect((linked.props as { rowLinks: boolean }).rowLinks).toBe(true);
-    const owner = await list([...ROLES.find((r) => r.name === 'owner')!.permission_codes]);
+    const owner = inside(await list([...ROLES.find((r) => r.name === 'owner')!.permission_codes]));
     expect((owner.props as { rowLinks: boolean }).rowLinks).toBe(true);
   });
 

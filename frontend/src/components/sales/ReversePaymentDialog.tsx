@@ -5,9 +5,9 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
-import { COULD_NOT_REACH, NOT_REVERSED, WENT_WRONG } from '@/copy/headings';
+import { ANOTHER_PAYMENT, COULD_NOT_REACH, INVOICE_CHANGED, NOT_REVERSED, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { REVERSE_PAYMENT, SALES_FORBIDDEN } from '@/copy/sales';
+import { REVERSE_PAYMENT, SALES_FORBIDDEN, SALES_FORBIDDEN_AGAIN } from '@/copy/sales';
 import type { InvoiceTransitionDialogResult } from '@/lib/sales/invoices';
 import styles from './Sales.module.css';
 
@@ -94,6 +94,14 @@ export function ReversePaymentDialog({ invoiceNumber, run, reverseCode, onClose,
         if (r.final) setFinal(true);
         show(NOT_REVERSED, r.message);
         return;
+      case 'changed-since-read':
+        setFinal(true);
+        show(r.unknown ? INVOICE_CHANGED : NOT_REVERSED, r.message);
+        return;
+      case 'another-payment':
+        setFinal(true);
+        show(ANOTHER_PAYMENT, r.message);
+        return;
       case 'reason-required':
         setNotice(null);
         setReasonError(REVERSE_PAYMENT.reasonRequired);
@@ -101,12 +109,14 @@ export function ReversePaymentDialog({ invoiceNumber, run, reverseCode, onClose,
         return;
       case 'forbidden': {
         const label = (reverseCode !== null ? PERMISSION_LABELS[reverseCode]?.label : undefined) ?? '';
+        const words = r.unknown ? SALES_FORBIDDEN_AGAIN : SALES_FORBIDDEN;
         show(
-          NOT_REVERSED,
+          r.unknown ? PERMISSION_NEEDED : NOT_REVERSED,
           <>
-            {SALES_FORBIDDEN.before}
+            {r.unknown ? REVERSE_PAYMENT.cantTell(opened) : null}
+            {words.before}
             <em>{label}</em>
-            {SALES_FORBIDDEN.after}
+            {words.after}
           </>,
         );
         return;

@@ -73,6 +73,7 @@ const order = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const line = (n: number, itemId: string, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
@@ -169,7 +170,7 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
     // Shipments F-1b (test 40′) moved this pin: a live, non-draft order read by a ListFulfilments holder adds the Shipments
     // section's first page.
     expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'ListFulfilments']));
-    expect((el.props as { lines: unknown }).lines).toEqual({ kind: 'ok', lines: LINES });
+    expect((el.props as { lines: unknown }).lines).toEqual({ kind: 'ok', lines: LINES, orderVersion: 1 });
     renderWired(el);
     expect(shownText(within(row(3)).getAllByRole('cell')[2]!)).toBe('5 KG');
   });
@@ -227,7 +228,7 @@ describe('M-6 / M-2 — the header link is decided on the server: Ship, Pick lis
 });
 
 const page = (o: SalesOrder, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, orderVersion: 1 }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer canOpenWarehouse {...over} />);
 const row = (n: number) => screen.getAllByRole('row').find((r) => within(r).queryAllByRole('cell')[0]?.textContent === String(n))!;
 
 describe('the order page renders (keys 40–44)', () => {
@@ -281,16 +282,16 @@ describe('the order page renders (keys 40–44)', () => {
 
   it('test 4 — a cancelled order’s line shows still-to-ship 0 as served, never ordered − shipped', () => {
     const cancelled = [line(1, ITEM_A, { quantity: '5.000000', quantity_fulfilled: '2.000000', quantity_outstanding: '0.000000' })];
-    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: cancelled } });
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: cancelled, orderVersion: 1 } });
     expect(shownText(within(row(1)).getAllByRole('cell')[4]!)).toBe('0 EA');
     expect(screen.getByText(SALES_ORDER_PAGE.closedCancelled)).toBeInTheDocument();
   });
 
   it('no lines: the draft sentence on a draft, the other sentence otherwise', () => {
-    const { unmount } = page(order({ status: 'draft', ordered_at: null }), { lines: { kind: 'ok', lines: [] } });
+    const { unmount } = page(order({ status: 'draft', ordered_at: null }), { lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     expect(screen.getByText(SALES_ORDER_LINES.empty)).toBeInTheDocument();
     unmount();
-    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: [] } });
+    page(order({ status: 'cancelled' }), { lines: { kind: 'ok', lines: [], orderVersion: 1 } });
     expect(screen.getByText(SALES_ORDER_LINES.emptyNotDraft)).toBeInTheDocument();
   });
 
@@ -505,7 +506,7 @@ describe('Shipments F-1b — the Shipments section’s first read (test 40′)',
     const p = props(el);
     expect(p.shipments!.kind).toBe('ok');
     // 42′: the section's props hold no `lines` key (plant: pass raw rows → red).
-    expect(Object.keys(p.shipments!.items![0]!).sort()).toEqual(['fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by']);
+    expect(Object.keys(p.shipments!.items![0]!).sort()).toEqual(['customer', 'fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by', 'warehouse']);
     expect(p.shipments!.items![0]!.line_count).toBe(2);
     expect(p.canOpenShipment).toBe(true);
   });

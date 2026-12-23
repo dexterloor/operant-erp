@@ -744,18 +744,12 @@ describe('/customers/[id] — section actions still answering when Delete custom
     expect(h1()).toHaveFocus();
   });
 
-  // The `:725` twin, its "speaks no count" half STRUCK by FE-LEAD (final RED L-3 allows it, with a reason): unlike the
-  // supplier's CatalogueSection (S-7 D-3: the count goes through `replaceIfCurrent` with the Retry press's own clear), the
-  // shipped customer sections (C-1 / C-4a / C-5a) write a successful Retry's count with the counted `announce`, so a Retry
-  // answered after the 204 still speaks its count after "After". The count is true (contacts and addresses are kept), but it
-  // is the one sentence a Delete press does not supersede. Changing it changes shipped section code outside the C-6 apply
-  // list, so it is pinned here as a KNOWN LIMIT: `docs/design/frontend-residuals.md` FE-R17 (Low, OPEN; its closing work, the
-  // CatalogueSection shape in its own commit, moves this pin deliberately). The "moves no focus" half and the section's lost
-  // actions are asserted as in the twin.
+  // The supplier page's twin (`supplier-delete.test.tsx`, D-3 probe). Until FE-R17 was closed the customer sections spoke the
+  // count after "After"; the count now waits on `announceCount`, which says nothing once the page has said a sentence.
   it.each([
     ['Contacts', CONTACTS, () => contactsSection(), () => json(200, page([C1])), '1 contact for this customer.'],
     ['Addresses', ADDRESSES, () => addressesSection(), () => json(200, page([A1])), '1 address for this customer.'],
-  ] as const)("%s — the section's Retry held, then Delete customer 204: the Retry's late answer moves no focus; KNOWN LIMIT: it still speaks its count after \"After\"", async (which, list, sectionOf, answer, count) => {
+  ] as const)("%s — the section's Retry held, then Delete customer 204: the Retry's late answer speaks no count and moves no focus", async (which, list, sectionOf, answer, count) => {
     const retryRead = held();
     const calls = stubFetch([retryRead.reply, empty(204), json(200, ARCHIVED)]);
     const u = userEvent.setup();
@@ -768,7 +762,11 @@ describe('/customers/[id] — section actions still answering when Delete custom
     await tick();
     spoken.stop();
     expect(what(calls)).toEqual([`GET ${list}`, `DELETE ${CUSTOMER}`, `GET ${CUSTOMER}`]);
-    expect(spoken.texts.filter((t) => t !== '')).toEqual([AFTER, count]);
+    expect(spoken.texts.filter((t) => t !== '')).toEqual([AFTER]);
+    // Answered and shown: the silence is not a lost answer.
+    expect(within(sectionOf()).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(sectionOf()).getByRole('table')).toBeInTheDocument();
+    expect(region().textContent).not.toContain(count);
     expect(h1()).toHaveFocus();
     expect(within(sectionOf()).queryAllByRole('button')).toEqual([]);
   });

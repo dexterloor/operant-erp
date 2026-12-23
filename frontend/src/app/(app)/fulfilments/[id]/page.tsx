@@ -30,7 +30,8 @@ import { ShipmentPage } from './ShipmentPage';
 // and not fetched otherwise. A 401 → the session-ended notice; any other failure crosses as the section's own state (a 403
 // is its `denied`, anything else its region error with Retry), never a page throw. Two more booleans cross: `canIssue`
 // (IssueInvoice: the button, enabled whatever the section lists, ST-4f), `canOpenInvoice` (INVOICE_GATES: the invoice
-// number is a link, and Issue's 201 goes to the invoice page) — nothing else of the viewer.
+// number is a link, and Issue's 201 goes to the invoice page) — and two for the facts' links, `canOpenCustomer` (GetCustomer)
+// and `canOpenWarehouse` (GetWarehouse). Nothing else of the viewer.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -75,5 +76,5 @@ export default async function Page({ params }: Params) {
   const showPickListLink = !canOpenOrder && FULFIL_GATES.every((operation) => viewerMay(operation, codes));
   const canIssue = viewerMay('IssueInvoice', codes);
   const canOpenInvoice = INVOICE_GATES.every((operation) => viewerMay(operation, codes));
-  return <ShipmentPage fulfilment={first.fulfilment} canOpenOrder={canOpenOrder} showPickListLink={showPickListLink} invoices={invoices} canIssue={canIssue} canOpenInvoice={canOpenInvoice} returns={returns} canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))} canRecordReturn={RECORD_RETURN_GATES.every((operation) => viewerMay(operation, codes))} />;
+  return <ShipmentPage fulfilment={first.fulfilment} canOpenOrder={canOpenOrder} canOpenCustomer={viewerMay('GetCustomer', codes)} canOpenWarehouse={viewerMay('GetWarehouse', codes)} showPickListLink={showPickListLink} invoices={invoices} canIssue={canIssue} canOpenInvoice={canOpenInvoice} returns={returns} canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))} canRecordReturn={RECORD_RETURN_GATES.every((operation) => viewerMay(operation, codes))} />;
 }

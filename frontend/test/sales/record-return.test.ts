@@ -68,6 +68,18 @@ describe('F-3b test 25b′ — the bin walk (AC-8, AC-9, AC-13): its read set, i
     expect(got).toEqual({ kind: 'ok', warehouse: { id: W2, name: 'South' }, bins: [{ id: Q, code: 'S-Q', kind: 'quarantine' }] });
   });
 
+  // BK-53. Plants (lib/sales/returns.ts): walk every warehouse anyway → red; skip the active-warehouse check → red.
+  it('the shipment names its warehouse: only that warehouse’s live locations are read, whether or not a line’s origin is among them', async () => {
+    const r = reads({ warehouses: page([wh(W1, 'North'), wh(W2, 'South'), wh(W3, 'East')]), live: { [W2]: page([bin(Q, 'S-Q', 'quarantine')]) } });
+    expect(await loadReturnBins(r.read, [ORIGIN], W2)).toEqual({ kind: 'ok', warehouse: { id: W2, name: 'South' }, bins: [{ id: Q, code: 'S-Q', kind: 'quarantine' }] });
+    expect(r.log).toEqual(['ListWarehouses', `ListStorageLocations ${W2}`]);
+  });
+  it('the shipment’s warehouse isn’t among the active ones: no-match, and no location is read', async () => {
+    const r = reads({ warehouses: page([wh(W1, 'North')]), live: { [W1]: page([bin(ORIGIN, 'N-1')]) } });
+    expect(await loadReturnBins(r.read, [ORIGIN], W2)).toEqual({ kind: 'no-match' });
+    expect(r.log).toEqual(['ListWarehouses']);
+  });
+
   it('neither walk matches → no-match (FS-2), after both walks completed', async () => {
     const r = reads({ warehouses: page([wh(W1, 'North')]), live: { [W1]: page([bin(OTHER, 'N-1')]) } });
     expect(await loadReturnBins(r.read, [ORIGIN])).toEqual({ kind: 'no-match' });

@@ -22,7 +22,7 @@ export interface AuditLogListProps {
   initial: AuditLogLoad;
   /** Which record pages the viewer may open, worked out on the server. */
   openable: Openable;
-  /** What the address asks for. The page starts a new list for each (`AuditLogView`), so it never changes while one is shown. */
+  /** What the address asks for. The page starts a new list for each (`FilteredView`), so it never changes while one is shown. */
   filter: ListFilter;
 }
 

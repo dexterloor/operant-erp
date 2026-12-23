@@ -248,6 +248,15 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
         if (before === null) store.write({ ...now, sends: [], state: 'idle', unansweredEver: false });
         else store.write({ ...before, key: now.key });
       };
+      /**
+       * An earlier press was recorded, and the answer doesn't say which. The last move said of this item is an older one, so
+       * the page would name it beside figures that already count the new one (ST3-R5): it is forgotten. Another item's stays.
+       */
+      const earlierRecorded = () => {
+        const said = store.readLast();
+        if (said !== null && said.kind === 'move' && said.itemId === itemId) store.writeLast(null);
+        held.consumed();
+      };
       const lost = (kind: 'unreachable' | 'server-error'): StockMoveResult => ({ kind });
       const deadline = startDeadline(ACTION_DEADLINES_MS.stockMove);
       try {
@@ -293,7 +302,7 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
             return { kind: 'moved', afterUnanswered: earlierUnanswered };
           }
           case 'refused':
-            return moveRefusal(r, { answered, unchanged, consumed: () => held.consumed() }, earlierUnanswered);
+            return moveRefusal(r, { answered, unchanged, earlierRecorded }, earlierUnanswered);
           case 'forbidden':
             unchanged();
             return { kind: 'forbidden', afterUnanswered: earlierUnanswered };
@@ -313,9 +322,9 @@ function moveAction(caller: ApiCaller, store: PendingMoves, itemId: string, sour
 }
 
 /** A refused move, by problem, pointer, code and rule; never by the served text. */
-function moveRefusal(r: Refused, then: { answered(): void; unchanged(): void; consumed(): void }, afterUnanswered: boolean): StockMoveResult {
+function moveRefusal(r: Refused, then: { answered(): void; unchanged(): void; earlierRecorded(): void }, afterUnanswered: boolean): StockMoveResult {
   if (r.problem === 'idempotency-key-conflict') {
-    then.consumed();
+    then.earlierRecorded();
     return { kind: 'earlier-recorded' };
   }
   if (r.violations !== undefined) {

@@ -320,6 +320,99 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
     expect(within(newRow()).getByRole('link', { name: 'Open Acme Supplies' })).toHaveAttribute('href', `/suppliers/${SUPPLIER}`);
   });
 
+  // BK-38: the server refuses a line for an archived item, so the list leaves its entry out. The first read is the server's, over the
+  // same loader as the row's Retry, which is what these drive.
+  const loadedByRetry = async (items: unknown[]) => {
+    stubFetch([json(200, { items, next_cursor: null })]);
+    const u = userEvent.setup();
+    show({ add: { catalogue: { kind: 'server-error' } } });
+    await u.click(within(newRow()).getByRole('button', { name: 'Retry' }));
+  };
+  const options = () => within(item()).getAllByRole('option').map((o) => o.textContent);
+
+  // Plants (lib/purchasing/load.ts): keep every entry → red; leave out one that isn't marked → red. (AddLineRow.tsx): drop the note → red.
+  it('an archived item is not offered, and the note under Item says so', async () => {
+    await loadedByRetry([{ ...E7, item_archived: true }, { ...E8, item_archived: false }]);
+    await waitFor(() => expect(item()).toHaveFocus());
+    expect(options()).toEqual(['Choose an item', 'FLOUR-8 — Flour']);
+    expect(item()).toHaveAccessibleDescription("Archived items aren't listed.");
+  });
+
+  // Plant (AddLineRow.tsx): show the note always → red.
+  it.each([
+    ['nothing in the catalogue is archived', [{ ...E7, item_archived: false }, { ...E8, item_archived: false }]],
+    ['an older API marks no entry', [E7, E8]],
+  ])('%s: every entry is offered, with no note', async (_name, items) => {
+    await loadedByRetry(items);
+    await waitFor(() => expect(item()).toHaveFocus());
+    expect(options()).toEqual(['Choose an item', 'BOLT-7 — Bolt', 'FLOUR-8 — Flour']);
+    expect(document.body.textContent).not.toContain("Archived items aren't listed.");
+  });
+
+  // Plant (AddLineRow.tsx): say emptyCatalogue here → red (the catalogue does list items).
+  it('every item in the catalogue is archived: no fields, and the sentence says that, not that the catalogue is empty', async () => {
+    await loadedByRetry([{ ...E7, item_archived: true }]);
+    await waitFor(() => expect(within(newRow()).getByText("Every item in Acme Supplies's catalogue is archived, so no lines can be added yet. An item can be ordered again once it's restored. Other items can be added to the catalogue on the supplier's page.")).toBeInTheDocument());
+    expect(linesHeading()).toHaveFocus();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.body.textContent).not.toContain('lists no items');
+  });
+
+  it('archived after the list was read: the refusal stays beside Item, and the re-read leaves the item out and clears the choice', async () => {
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }), json(200, { items: [{ ...E7, item_archived: true }, E8], next_cursor: null })]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E7, '1');
+    await u.click(addLine());
+    await waitFor(() => expect(options()).toEqual(['Choose an item', 'FLOUR-8 — Flour']));
+    expect(item()).toHaveValue('');
+    expect(item()).toHaveAccessibleDescription(`Archived items aren't listed. ${L2}`);
+    expect(item()).toHaveFocus();
+    expect(quantity()).toHaveValue('1');
+  });
+
+  const ALL_ARCHIVED = "Every item in Acme Supplies's catalogue is archived, so no lines can be added yet. An item can be ordered again once it's restored. Other items can be added to the catalogue on the supplier's page.";
+  const oneItem = { catalogue: { kind: 'ok' as const, entries: [E7] } };
+  const allArchived = () => json(200, { items: [{ ...E7, item_archived: true }], next_cursor: null });
+
+  // Plants (AddLineRow.tsx): don't move the focus → red; don't announce → red.
+  it('the only live item is archived mid-way (422): the sentence replaces the fields and is spoken, and the focus goes to the lines heading, not the page body', async () => {
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }), allArchived()]);
+    const u = userEvent.setup();
+    show({ add: oneItem });
+    await chooseAndType(u, E7, '5');
+    await u.click(addLine());
+    await waitFor(() => expect(within(newRow()).getByText(ALL_ARCHIVED)).toBeInTheDocument());
+    expect(linesHeading()).toHaveFocus();
+    await waitFor(() => expect(region()).toHaveTextContent(ALL_ARCHIVED));
+  });
+
+  // Plant (AddLineRow.tsx): return the replacing row alone, without the banners → red.
+  it('a refusal under "Not added" stays, with its focus, when the re-read leaves nothing to choose', async () => {
+    stubFetch([refused(NOT_LISTED_RULE, L1), allArchived()]);
+    const u = userEvent.setup();
+    show({ add: oneItem });
+    await chooseAndType(u, E7, '5');
+    await u.click(addLine());
+    await waitFor(() => expect(within(newRow()).getByText(ALL_ARCHIVED)).toBeInTheDocument());
+    expect(screen.getByText(L1)).toBeInTheDocument();
+    expect(screen.getByText('Not added')).toHaveFocus();
+  });
+
+  it('a lost Add’s warning stays when a later refusal’s re-read leaves nothing to choose', async () => {
+    const replies = [() => Promise.reject(new TypeError('offline')), async () => problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }) as Response, async () => allArchived() as Response];
+    vi.stubGlobal('fetch', vi.fn(() => replies.shift()!()));
+    const u = userEvent.setup();
+    show({ add: oneItem });
+    await chooseAndType(u, E7, '5');
+    await u.click(addLine());
+    const lost = "We can't tell whether BOLT-7 was added. Check this order's lines before you try again.";
+    await waitFor(() => expect(screen.getByText(lost)).toBeInTheDocument());
+    await u.click(addLine());
+    await waitFor(() => expect(within(newRow()).getByText(ALL_ARCHIVED)).toBeInTheDocument());
+    expect(screen.getByText(lost)).toBeInTheDocument();
+  });
+
   it('a failed catalogue read: the row’s own region error; Retry → the Item select, focused; a Retry answered 403 names the catalogue permission', async () => {
     stubFetch([json(200, { items: [E7], next_cursor: null })]);
     const u = userEvent.setup();
@@ -789,6 +882,22 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(unitCost()).toHaveValue('');
   });
 
+  // Plant (AddLineRow.tsx): keep the typed quantity → red.
+  it('the typed line went with the fields: a row that comes back after another reading of the lines is empty', async () => {
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }), json(200, page([{ ...E7, item_archived: true }])), empty(204), DRAFTED(), DOWN(), json(200, page([line(2)]))]);
+    const u = userEvent.setup();
+    show({ add: { catalogue: { kind: 'ok', entries: [E7] } } });
+    await chooseAndType(u, E7, '5');
+    await u.click(addLine());
+    await waitFor(() => expect(within(newRow()).getByText(/^Every item in Acme Supplies's catalogue is archived/)).toBeInTheDocument());
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue('');
+    expect(quantity()).toHaveValue('');
+  });
+
   it('an item chosen from a catalogue the row read again itself is still chosen, from that same list', async () => {
     stubFetch([json(200, page([E7, E8])), empty(204), DRAFTED(), DOWN(), json(200, page([line(2)]))]);
     const u = userEvent.setup();
@@ -895,20 +1004,23 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(lost().parentElement!.querySelector('p')).toHaveFocus();
   });
 
-  it('a lost answer, then a second Add that is answered: the warning goes with the emptied row', async () => {
+  it('a lost answer, then the same line added again, with its lines read failing: there may be two, so the warning stays until the lines can be read', async () => {
     stubFetch([json(500, {}), json(201, NEW_LINE), DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE]))]);
     const u = userEvent.setup();
-    show();
+    show({ canApprove: true });
     await chooseAndType(u, E8, '2.5');
     await u.click(addLine());
     await waitFor(() => expect(lost()).toBeInTheDocument());
     await u.click(addLine());
     await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: FLOUR-8\./));
-    expect(screen.queryByText(LOST)).toBeNull();
+    expect(lost()).toBeInTheDocument();
     await u.click(lineRetry());
     await waitFor(() => expect(newRow()).toBeInTheDocument());
     expect(quantity()).toHaveValue('');
     expect(screen.queryByText(LOST)).toBeNull();
+    // Typed once more, it is a line of its own that nobody has sent.
+    await chooseAndType(u, E8, '2.5');
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
   });
 
   it('a lost answer, then a press with no quantity and one the server refuses: the warning about the first Add stays beside each sentence', async () => {
@@ -962,6 +1074,53 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(quantity()).toHaveFocus();
   });
 
+  it('a lost answer, then another item’s Add answered while the first item is typed again, and its lines read fails: the warning about the first stays with its text, through the Retry', async () => {
+    const second = held();
+    const BOLTED = line(3, { inventory_item: E7.inventory_item });
+    stubFetch([json(500, {}), second.reply, DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE, BOLTED])), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE, BOLTED]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await u.selectOptions(item(), E8.inventory_item.id);
+    second.release(json(201, BOLTED));
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\./));
+    expect(screen.queryByRole('row', { name: 'New line' })).toBeNull();
+    expect(lost()).toBeInTheDocument();
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(lost()).toBeInTheDocument();
+    // The next good reading takes it away, as after any lost answer.
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+  });
+
+  it('the same, but the row had already gone and the other Add’s own lines read brings it back: the warning comes back with its text', async () => {
+    const second = held();
+    const BOLTED = line(3, { inventory_item: E7.inventory_item });
+    stubFetch([json(500, {}), second.reply, EASTERN(), EASTERN(), DOWN(), EASTERN(), json(200, page([line(1), line(2), NEW_LINE, BOLTED]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await u.selectOptions(item(), E8.inventory_item.id);
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    second.release(json(201, BOLTED));
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+    expect(within(newRow().parentElement!).getByText(LOST)).toBeInTheDocument();
+  });
+
   it('the row’s own catalogue Retry fails, then the next one works: the items are offered, Item focused', async () => {
     const calls = stubFetch([DOWN(), json(200, page([E7, E8]))]);
     const u = userEvent.setup();
@@ -999,5 +1158,201 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     await u.click(lineRetry());
     await waitFor(() => expect(newRow()).toBeInTheDocument());
     expect(within(item()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an item', 'BOLT-7 — Bolt', 'FLOUR-8 — Flour', 'GADGET-9 — Gadget']);
+  });
+
+  // Approving with a new line typed and not added drops that line: the Approve dialog says so first, and never blocks.
+  const UNADDED = "The new line you started isn't on this order yet. To include it, go back and press Add line first.";
+  const UNSURE = "We can't tell whether your new line was added. Go back and check this order's lines before approving.";
+  const EARLIER_UNSURE = "We can't tell whether a line you tried to add earlier was added. Go back and check this order's lines before approving.";
+  const openApprove = async (u: U) => {
+    await u.click(screen.getByRole('button', { name: 'Approve' }));
+    return screen.getByRole('dialog');
+  };
+  /** The dialog's paragraphs before the supplier line, which comes first when there is nothing to say. */
+  const notes = (d: HTMLElement) => {
+    const all = [...d.querySelectorAll('p')].map((p) => p.textContent);
+    expect(all).toContain('Supplier: Acme Supplies');
+    return all.slice(0, all.indexOf('Supplier: Acme Supplies'));
+  };
+  const close = (u: U) => u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }));
+
+  it('a new line typed but not added: the Approve dialog says so first; Approve still sends; an empty row says nothing', async () => {
+    const calls = stubFetch([json(200, { ...DRAFT, status: 'ordered' }), json(200, { ...DRAFT, status: 'ordered' }), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    expect(notes(await openApprove(u))).toEqual([]);
+    await close(u);
+    await chooseAndType(u, E8, '2.5');
+    const d = await openApprove(u);
+    expect(notes(d)).toEqual([UNADDED]);
+    expect(d).toHaveAccessibleDescription(expect.stringMatching(/^The new line you started isn't on this order yet\./));
+    await u.click(within(d).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(region()).toHaveTextContent(/^PO-000001 is approved/));
+    expect(calls[0]!.url).toBe(`${URL}/approval`);
+  });
+
+  it.each([
+    ['an item', (u: U) => u.selectOptions(item(), E9.inventory_item.id)],
+    ['a quantity', (u: U) => u.type(quantity(), '4')],
+    ['a cost', (u: U) => u.type(unitCost(), '4')],
+  ])('%s alone is enough for the note', async (_, act_) => {
+    stubFetch([]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await act_(u);
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+  });
+
+  it('after the line is added the row is empty again, so the dialog says nothing', async () => {
+    stubFetch([json(201, NEW_LINE), DRAFTED(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent('Line 3 added: FLOUR-8.'));
+    expect(notes(await openApprove(u))).toEqual([]);
+  });
+
+  it('an Add whose answer was lost: the dialog says we can’t tell, never that the line is not on the order; also after the lines are read again, until the text is changed', async () => {
+    stubFetch([json(500, {}), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(quantity()).toHaveValue('2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await u.type(quantity(), '5');
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+  });
+
+  it('a lost answer, then another line typed: the dialog says both, the lost one first; typed back as it was sent: only the lost one', async () => {
+    stubFetch([json(500, {})]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.clear(quantity());
+    await u.type(quantity(), '7');
+    expect(notes(await openApprove(u))).toEqual([EARLIER_UNSURE, UNADDED]);
+    await close(u);
+    await u.clear(quantity());
+    await u.type(quantity(), '2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  // Plant (AddLineRow.tsx): keep the typed quantity when nothing is left to choose → red.
+  it('the only live item is archived while its line is added: the fields go and the typed line with them, so the dialog says nothing about one', async () => {
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/inventory_item_id', code: 'unknown_reference', message: L2 }] }), json(200, page([{ ...E7, item_archived: true }]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true, add: { catalogue: { kind: 'ok', entries: [E7] } } });
+    await chooseAndType(u, E7, '5');
+    await u.click(addLine());
+    await waitFor(() => expect(within(newRow()).getByText(/^Every item in Acme Supplies's catalogue is archived/)).toBeInTheDocument());
+    expect(notes(await openApprove(u))).toEqual([]);
+  });
+
+  it('the row has gone because the lines may no longer be read, and Approve is still offered: the dialog says the typed line is not on the order, and never to go back and add it', async () => {
+    stubFetch([SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    expect(notes(await openApprove(u))).toEqual(["The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now."]);
+  });
+
+  it('the same after a lost answer: the dialog can’t tell either, and never sends the person to lines they can’t see', async () => {
+    stubFetch([json(500, {}), SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    // The page's own warning doesn't either.
+    expect(screen.getByText("We can't tell whether FLOUR-8 was added.")).toBeInTheDocument();
+    expect(screen.queryByText(/Check this order's lines/)).toBeNull();
+    expect(notes(await openApprove(u))).toEqual(["We can't tell whether your new line was added, and you can no longer see this order's lines to check."]);
+  });
+
+  it('the same with another line typed after the lost one: both notes, and neither sends the person to the lines', async () => {
+    stubFetch([json(500, {}), SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.clear(quantity());
+    await u.type(quantity(), '7');
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    expect(notes(await openApprove(u))).toEqual([
+      "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
+      "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
+    ]);
+  });
+
+  const BOLTED = line(3, { inventory_item: E7.inventory_item });
+  const LOST_BOLT = "We can't tell whether BOLT-7 was added. Check this order's lines before you try again.";
+
+  it('a lost answer, then another item is added and the lines can’t be read after it: the warning about the first stays, and the dialog can’t tell', async () => {
+    stubFetch([json(500, {}), json(201, BOLTED), DOWN()]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\. We couldn't load the lines again/));
+    // The row is emptied of the line that was added, and of nothing else.
+    expect(item()).toHaveValue('');
+    expect(lost()).toBeInTheDocument();
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  it('two lost answers: the warning names both items, and either one typed again is one the dialog can’t tell about, also after the lines are read again', async () => {
+    stubFetch([json(500, {}), json(500, {}), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(screen.getByText(LOST_BOLT)).toBeInTheDocument());
+    expect(lost()).toBeInTheDocument();
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(screen.queryByText(LOST_BOLT)).toBeNull();
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await u.selectOptions(item(), E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  it('two lost answers, then the second item is added after all and the order can’t be read: both are still named, as the second may be there twice', async () => {
+    stubFetch([json(500, {}), json(500, {}), json(201, BOLTED), DOWN()]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await waitFor(() => expect(screen.getByText(LOST_BOLT)).toBeInTheDocument());
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\./));
+    expect(screen.getByText(LOST_BOLT)).toBeInTheDocument();
+    expect(lost()).toBeInTheDocument();
   });
 });

@@ -88,6 +88,13 @@ describe('test 32 — the register’s read', () => {
     const { read } = recording(() => page([aCreditNote({ total_amount: 987.65 })]));
     expect((await loadCreditNotes(read, { q: '', cursor: null }, undefined)).kind).toBe('server-error');
   });
+  // BK-68. Plants (isCreditNote): require the customer → red; accept any value there → red.
+  it('the customer may be absent (an older API); served, it needs its id, code and name', () => {
+    const customer = { id: 'c1', code: 'NW-01', name: 'Northwind' };
+    expect(isCreditNote(aCreditNote())).toBe(true);
+    expect(isCreditNote(aCreditNote({ customer }))).toBe(true);
+    for (const bad of [null, 'Northwind', { ...customer, id: undefined }, { ...customer, code: undefined }, { ...customer, name: undefined }]) expect(isCreditNote(aCreditNote({ customer: bad })), JSON.stringify(bad)).toBe(false);
+  });
   // R27-1. Plants (isCreditNoteLine): drop the unit check → red; accept any present value → red.
   it('a line must carry its unit as a string: without it, or with a number, the credit note is refused', () => {
     expect(isCreditNote(aCreditNote())).toBe(true);

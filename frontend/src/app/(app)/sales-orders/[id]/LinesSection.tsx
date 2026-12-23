@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { AddSalesLineRow } from '@/components/sales/AddSalesLineRow';
+import { addLineStateOf, AddSalesLineRow, NOTHING_HELD, type NewSalesLineHeld } from '@/components/sales/AddSalesLineRow';
 import { EditSalesLineRow } from '@/components/sales/EditSalesLineRow';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
@@ -13,11 +13,12 @@ import { DELETE_SALES_LINE, EDIT_SALES_LINE, RESTORE_SALES_LINE, SALES_FORBIDDEN
 import { Button } from '@/components/ui/Button';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
+import type { SalesOrder } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
-import { loadDeletedSalesOrderLines, loadSalesOrderLines, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesOrderLines, type DeletedOrderLinesLoad, type OrderLinesLoad, type SalesItemChoicesLoad } from '@/lib/sales/orders';
 import type { AddLineState, AddSalesLineAction, SalesLineDeleteAction, SalesLineDeleteResult, SalesLineRestoreAction, SalesLineRestoreResult, SalesLineChange, SaveSalesLineAction } from '@/lib/sales/results';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
@@ -49,20 +50,26 @@ import { ItemChoiceList } from '../ItemChoiceList';
 // Not deleted. The section ends with Deleted lines (the page's committed deleted reading, with its own Retry: the deleted
 // lines), Line · Item · Quantity · Unit price · Restore; Restore's outcome is spoken or said above the table under Not
 // restored. `itemNote` shows only while Add, Edit and Delete are all shown.
+// BK-66: a line Save now reads the lines again too, so a failed reading, which removes the table, is more common. The new line
+// row's entries are therefore held here as the edit rows' typed text is, and its state for the page's Confirm order and Delete
+// order is reported from here while they are kept, row or no row (not under "not allowed": no Retry brings the row back).
 
 /** A quantity with its spoken unit (R15-4). */
 const Qty = SpokenQuantity;
 
 export interface LinesSectionProps {
-  orderId: string;
-  orderNumber: string;
-  status: string;
-  currency: string;
+  /** The order on the page: its lines are read after it (`loadSalesOrderLines`); its number, served status and currency are shown. */
+  order: SalesOrder;
   lines: { gen: number; value: OrderLinesLoad; asOf: number };
+  /**
+   * BK-66: the section's own Retry was answered: the answer, and the lines generation it was pressed under. The page uses it only
+   * while that generation is the committed one (only then is the answer shown).
+   */
+  onLinesRead: (answer: OrderLinesLoad, from: number) => void;
   announce: (text: string) => void;
   /**
    * Add line, while LINE_ADD_GATES held on the server and the committed order is a live draft; else null. S-5a: `onStateChange`
-   * is the row's state for the page's Confirm order (passed through).
+   * is the new line's state for the page's Confirm order (`addLineStateOf`), reported after the commit that shows it.
    */
   add?: { action: AddSalesLineAction; readItems: () => Promise<SalesItemChoicesLoad>; addCode: string | null; onStateChange?: (state: AddLineState) => void } | null;
   /**
@@ -80,13 +87,14 @@ export interface LinesSectionProps {
   /** S-4b2 Restore line, while LINE_RESTORE_GATES held and the committed order is a live draft; else null. */
   restore?: { action: SalesLineRestoreAction; restoreCode: string | null } | null;
   /** S-4b2 the committed Deleted lines reading (null: the section is not shown). */
-  deleted?: { gen: number; value: OrderLinesLoad } | null;
+  deleted?: { gen: number; value: DeletedOrderLinesLoad } | null;
 }
 
 const NO_WRITES = { begin: () => false, end: () => undefined };
 const NOTHING_TYPED: SalesLineChange = {};
 
-export function LinesSection({ orderId, orderNumber, status, currency, lines, announce, add = null, edit = null, lineWrites = NO_WRITES, onRefusedStale, remove = null, restore = null, deleted = null }: LinesSectionProps) {
+export function LinesSection({ order, lines, onLinesRead, announce, add = null, edit = null, lineWrites = NO_WRITES, onRefusedStale, remove = null, restore = null, deleted = null }: LinesSectionProps) {
+  const { id: orderId, order_number: orderNumber, status, currency_code: currency } = order;
   const caller = useApiCaller();
   const headingId = useId();
   const choicesHeadingId = useId();
@@ -97,12 +105,15 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
   const [retried, setRetried] = useState<{ from: number; gen: number; value: OrderLinesLoad } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [typedById, setTypedById] = useState<ReadonlyMap<string, SalesLineChange>>(() => new Map());
+  // The new line row's entries, held here for the same reason; the row empties them once the line is added.
+  const [newLine, setNewLine] = useState<NewSalesLineHeld>(NOTHING_HELD);
   const [prunedFor, setPrunedFor] = useState<OrderLinesLoad | null>(null);
   const [gone, setGone] = useState<{ gen: number; from: number; heading: string; body: ReactNode } | null>(null);
   const [busyLine, setBusyLine] = useState<string | null>(null);
-  const [deletedRetried, setDeletedRetried] = useState<{ from: number; gen: number; value: OrderLinesLoad } | null>(null);
+  const [deletedRetried, setDeletedRetried] = useState<{ from: number; gen: number; value: DeletedOrderLinesLoad } | null>(null);
   const [deletedRetrying, setDeletedRetrying] = useState(false);
   const goneRef = useRef<HTMLHeadingElement>(null);
+  const newLineWarningRef = useRef<HTMLHeadingElement>(null);
   // The page generation on screen, read after the awaited Retry (a Save's re-read may have committed a newer one meanwhile).
   const pageGen = useRef(lines.gen);
   useLayoutEffect(() => {
@@ -124,6 +135,9 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
   if (prunedFor !== v) {
     setPrunedFor(v);
     if (v.kind === 'ok') {
+      // The new line's warning goes with a newer good reading, but not with the first one after a failure: the entries come
+      // back then, and the warning with them.
+      if (newLine.warning !== null) setNewLine((cur) => ({ ...cur, warning: prunedFor?.kind === 'ok' || cur.warning === null ? null : { ...cur.warning, message: cur.warning.onceRead } }));
       const ids = new Set(v.lines.map((l) => l.id));
       if (![...typedById.keys()].every((k) => ids.has(k))) {
         const next = new Map(typedById);
@@ -147,13 +161,16 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
     setRetrying(true);
     const from = lines.gen;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const next = await loadSalesOrderLines(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const next = await loadSalesOrderLines(readOf(caller), order, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
     d.cancel();
     setRetrying(false);
     if (next.kind === 'session-ended') return;
     // M-2: a page commit made while the Retry was out wins; this answer is not shown, focused or announced.
     if (pageGen.current !== from) return;
-    flushSync(() => setRetried((cur) => ({ from, gen: (cur?.gen ?? 0) + 1, value: next })));
+    flushSync(() => {
+      setRetried((cur) => ({ from, gen: (cur?.gen ?? 0) + 1, value: next }));
+      onLinesRead(next, from);
+    });
     // FE-D1: focus first (the Retry button is gone from under it, whatever the answer), then speak. A failure's own region
     // error takes focus itself (autoFocus); a 403 announces nothing new.
     if (focusWasLost()) heading.current?.focus();
@@ -296,7 +313,7 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
     setDeletedRetrying(true);
     const from = deleted.gen;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    const next = await loadDeletedSalesOrderLines(readOf(caller), orderId, d.signal).catch((): OrderLinesLoad => ({ kind: 'server-error' }));
+    const next = await loadDeletedSalesOrderLines(readOf(caller), orderId, d.signal).catch((): DeletedOrderLinesLoad => ({ kind: 'server-error' }));
     d.cancel();
     setDeletedRetrying(false);
     if (next.kind === 'session-ended' || deletedGen.current !== from) return;
@@ -314,6 +331,13 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
     onHidden?.(hiddenTyped);
   }, [hiddenTyped, onHidden]);
   useLayoutEffect(() => () => onHidden?.(false), [onHidden]);
+  // S-5a: what the new line holds, for the page's Confirm order and Delete order; 'empty' on unmount.
+  const newLineState: AddLineState = add === null || v.kind === 'forbidden' ? 'empty' : addLineStateOf(newLine);
+  const onNewLineState = add?.onStateChange ?? null;
+  useLayoutEffect(() => {
+    onNewLineState?.(newLineState);
+  }, [newLineState, onNewLineState]);
+  useLayoutEffect(() => () => onNewLineState?.('empty'), [onNewLineState]);
   // F-2 item 1: each control shows only while the lines shown are `ok` (the page already required the flag and a live draft).
   const addRow = ok !== null ? add : null;
   const editRows = ok !== null ? edit : null;
@@ -334,6 +358,11 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
       {gone !== null && gone.from === lines.gen ? (
         <Banner key={`gone-${gone.gen}`} tone="danger" live="none" heading={gone.heading} ref={goneRef}>
           {typeof gone.body === 'string' ? <p>{gone.body}</p> : gone.body}
+        </Banner>
+      ) : null}
+      {ok === null && v.kind !== 'forbidden' && add !== null && newLine.warning !== null ? (
+        <Banner key={`warning-${newLine.warning.gen}`} tone="danger" heading={newLine.warning.heading} ref={newLineWarningRef}>
+          <p>{newLine.warning.message}</p>
         </Banner>
       ) : null}
       {v.kind === 'forbidden' ? (
@@ -428,6 +457,9 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                       key="new-line"
                       orderNumber={orderNumber}
                       currency={currency}
+                      held={newLine}
+                      setHeld={setNewLine}
+                      warningRef={newLineWarningRef}
                       add={addRow.action}
                       readItems={addRow.readItems}
                       itemList={(load, onChoose) => <ItemChoiceList initial={load} onChoose={onChoose} headingId={choicesHeadingId} />}
@@ -438,7 +470,6 @@ export function LinesSection({ orderId, orderNumber, status, currency, lines, an
                       onRefusedStale={stale(NOT_ADDED)}
                       linesGen={lines.gen}
                       lineWrites={lineWrites}
-                      onStateChange={addRow.onStateChange}
                     />
                   ) : null}
                 </tbody>

@@ -55,6 +55,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
 const { default: RegisterRoute } = await import('@/app/(app)/invoices/page');
 const { default: InvoiceRoute, generateMetadata } = await import('@/app/(app)/invoices/[id]/page');
 const { InvoicesList } = await import('@/app/(app)/invoices/InvoicesList');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 const { InvoicePage } = await import('@/app/(app)/invoices/[id]/InvoicePage');
 const { InvoicesDenied } = await import('@/app/(app)/invoices/InvoiceStates');
 
@@ -113,11 +114,13 @@ const caught = (p: Promise<unknown>) =>
     () => null,
     (e: unknown) => e,
   );
+/** What the page shows inside `FilteredView`; ST-4b is not wrapped. */
+const unwrapped = (el: ReactElement) => (el.type === FilteredView ? (el.props as { children: ReactElement }).children : el);
 async function register(codes: string[], query: Record<string, string> = {}): Promise<ReactElement> {
   v.codes = codes;
   const el = await RegisterRoute({ searchParams: Promise.resolve(query) });
   expect(isValidElement(el)).toBe(true);
-  return el as ReactElement;
+  return unwrapped(el as ReactElement);
 }
 async function invoicePage(codes: string[], id = INVOICE): Promise<ReactElement> {
   v.codes = codes;

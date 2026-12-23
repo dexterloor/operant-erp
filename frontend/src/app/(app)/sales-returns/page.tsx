@@ -36,6 +36,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       initialView={view}
       canSeePaymentBlock={canSeePaymentBlock}
       canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canListShipments={BUILT_PAGE_HREFS.includes('/fulfilments') && viewerMay('ListFulfilments', codes)}
     />

@@ -6,7 +6,7 @@ import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadMovement, loadReceiptNumber } from '@/lib/stock/load';
-import { sourceOf } from '@/lib/stock/source';
+import { sourceGates, sourceOf } from '@/lib/stock/source';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { StockMovementsDenied } from '../StockMovementStates';
 import { StockMovementPage } from './StockMovementPage';
@@ -17,7 +17,8 @@ import { StockMovementPage } from './StockMovementPage';
 // failure throws to the error page (a record page whose one read failed has nothing to show). At most ONE secondary read,
 // fail-soft, and only where the source is a link the viewer may follow (R11-4): a goods receipt's number (GetGoodsReceipt),
 // or a transfer leg's partner, for its location (GetStockMovement). A secondary 401 ends the session; any other failure
-// leaves the plain words (UX S-13), never an error. Nothing else is read.
+// leaves the plain words (UX S-13), never an error. A shipment or a customer return is a link with its plain word: nothing
+// is read for it. Nothing else is read.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -47,7 +48,7 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The stock movement could not be read.');
   const movement = first.movement;
-  const gates = { goodsReceipt: viewerMay('GetGoodsReceipt', codes), movement: viewerMay('GetStockMovement', codes) };
+  const gates = sourceGates((operation) => viewerMay(operation, codes));
   const source = sourceOf(movement, gates);
   let receiptNumber: string | null = null;
   let partnerLocation: string | null = null;
@@ -58,7 +59,7 @@ export default async function Page({ params }: Params) {
       const r = await loadReceiptNumber(read, movement.source_id);
       if (r.kind === 'session-ended') redirect(sessionEndedPath(`/stock-movements/${encodeURIComponent(id)}`));
       if (r.kind === 'ok') receiptNumber = r.receiptNumber;
-    } else {
+    } else if (source.word === 'matchingMoveIn' || source.word === 'matchingMoveOut') {
       const p = await loadMovement(read, movement.source_id);
       if (p.kind === 'session-ended') redirect(sessionEndedPath(`/stock-movements/${encodeURIComponent(id)}`));
       if (p.kind === 'ok') partnerLocation = p.movement.storage_location.code;

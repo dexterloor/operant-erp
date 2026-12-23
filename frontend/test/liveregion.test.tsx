@@ -1,11 +1,10 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { StrictMode, useState } from 'react';
 import ts from 'typescript';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveRegion, useLiveRegion, useWaitStatus, WAIT_STATUS_DELAY_MS } from '@/components/ui/LiveRegion';
+import { mayHold, parsed, readSourceTree } from './sourceTree';
 
 // A surface that swaps its branch on success (the people page shape, RED M-6): the region sits ABOVE the branch.
 function Surface() {
@@ -217,18 +216,14 @@ describe('useWaitStatus (FE-R6)', () => {
 // (a comma inside a string cannot fool it); the same check runs over planted sources, and the textual count of calls must
 // equal the parsed count, so an aliased or unparsed call cannot slip past.
 describe('useWaitStatus call sites (FE-R6, commit RED F-1)', () => {
-  const ROOT = path.resolve(__dirname, '..');
-  const sources = (dir: string): { file: string; source: string }[] =>
-    readdirSync(path.join(ROOT, dir))
-      .sort()
-      .flatMap((name) => {
-        const rel = `${dir}/${name}`;
-        if (statSync(path.join(ROOT, rel)).isDirectory()) return sources(rel);
-        return /\.(ts|tsx)$/.test(name) && !name.endsWith('.d.ts') ? [{ file: rel, source: readFileSync(path.join(ROOT, rel), 'utf8') }] : [];
-      });
+  // Read once while this file loads (FE-R41).
+  const sources = readSourceTree()
+    .filter((f) => /\.(ts|tsx)$/.test(f.file) && !f.file.endsWith('.d.ts'))
+    .map((f) => ({ file: `src/${f.file}`, source: f.source }));
   /** Each `useWaitStatus(…)` call with its argument count. */
   const calls = (file: string, source: string) => {
-    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    if (!mayHold(source, 'useWaitStatus')) return [];
+    const tree = parsed(file, source);
     const out: { file: string; args: number }[] = [];
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useWaitStatus') out.push({ file, args: n.arguments.length });
@@ -240,7 +235,7 @@ describe('useWaitStatus call sites (FE-R6, commit RED F-1)', () => {
   const textual = (source: string) => (source.match(/\buseWaitStatus\s*\(/g) ?? []).length - (source.match(/\bfunction\s+useWaitStatus\s*\(/g) ?? []).length;
 
   it('every call in src/ takes exactly two arguments, so the delay is always WAIT_STATUS_DELAY_MS', () => {
-    const found = sources('src').flatMap(({ file, source }) => {
+    const found = sources.flatMap(({ file, source }) => {
       const c = calls(file, source);
       expect(c.length, `${file}: every useWaitStatus( is a parsed call`).toBe(textual(source));
       return c;
@@ -254,6 +249,8 @@ describe('useWaitStatus call sites (FE-R6, commit RED F-1)', () => {
     const planted = "const w = useWaitStatus(saving, 'a, b', 1100);";
     expect(calls('planted.tsx', planted)).toEqual([{ file: 'planted.tsx', args: 3 }]);
     expect(calls('ok.tsx', "const w = useWaitStatus(saving, 'a, b');")).toEqual([{ file: 'ok.tsx', args: 2 }]);
+    // A name spelled with an escape is still parsed, so a file is skipped only when it can't hold the call (FE-R41).
+    expect(calls('escaped.tsx', 'const w = useWait\\u0053tatus(saving, "a", 1100);')).toEqual([{ file: 'escaped.tsx', args: 3 }]);
     expect(textual('export function useWaitStatus(busy) {}\nuseWaitStatus(a, b);')).toBe(1);
   });
 });

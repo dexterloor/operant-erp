@@ -1,8 +1,9 @@
 import { NotFound, PermissionDenied } from '@/components/states/PageStates';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { NEW_SALES_ORDER, SALES_ORDERS_LIST } from '@/copy/sales';
+import { CUSTOMER_SALES_ORDERS, NEW_SALES_ORDER, SALES_ORDERS_LIST, UNKNOWN_CUSTOMER_FILTER } from '@/copy/sales';
 import { gateCode } from '@/lib/bff/surface';
 import type { CREATE_ORDER_GATES, ORDER_GATES } from '@/lib/sales/results';
+import { UnknownFilter } from '../FilteredView';
 
 // The sales-order pages' ST-4b and ST-5 (s2-ux-copy.md §2 key 33, §3; the purchase-order states' shape). ST-4b's resource
 // is `SALES_ORDERS_LIST.resourcePlural` on both pages; the permission named is read from the contract: the list's gate
@@ -17,6 +18,11 @@ const labelOf = (operation: string) => {
 
 export function SalesOrdersDenied() {
   return <PermissionDenied resourcePlural={SALES_ORDERS_LIST.resourcePlural} permissionName={labelOf('ListSalesOrders')} />;
+}
+
+/** `?customer_id=` isn't one record id: nothing was read. */
+export function SalesOrdersUnknownFilter() {
+  return <UnknownFilter heading={SALES_ORDERS_LIST.heading(false)} message={UNKNOWN_CUSTOMER_FILTER} showAll={CUSTOMER_SALES_ORDERS.showAll} href="/sales-orders" />;
 }
 
 export function SalesOrderDenied({ operation }: { operation: (typeof ORDER_GATES)[number] }) {

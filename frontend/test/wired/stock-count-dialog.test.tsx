@@ -557,6 +557,8 @@ describe('Count — no answer', () => {
       // M-T32's count twin (final RED item 13): no read on close after no connection; Refresh figures reads the page.
       expect(nav.refresh).not.toHaveBeenCalled();
       await u.click(screen.getByRole('button', { name: STOCK_COUNT.refreshFigures }));
+      // ST3-R7: the hidden region's copy goes with the shown words.
+      expect(document.body.textContent).not.toContain(STOCK_COUNT.mayBeOutOfDate);
     }
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     await open(u);

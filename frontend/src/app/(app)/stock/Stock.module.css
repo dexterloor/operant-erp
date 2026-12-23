@@ -28,6 +28,8 @@
 .notice {
   margin: 0;
   font-weight: 600;
+  /* The host's lines stand outside the page's box, so they break a long SKU themselves. */
+  overflow-wrap: break-word;
 }
 
 /* The line that says a count's or a move's outcome. Scrolled into view, it stops below the sticky top bar. */
@@ -65,6 +67,14 @@
 .choiceArea {
   flex: 1 1 100%;
   min-width: 0;
+  /*
+   * FE-R39: WebKit counts a select's hidden text as content, so a long warehouse name let the window slide sideways. Clipped
+   * here, across only, and with room for the focus ring; `clip` makes no scroll box of its own.
+   */
+  overflow-x: clip;
+  overflow-wrap: break-word;
+  margin-inline: calc(-1 * (var(--size-focus-ring) + var(--size-focus-offset)));
+  padding-inline: calc(var(--size-focus-ring) + var(--size-focus-offset));
 }
 
 /* Full-width rows with at least a 44 px target (gloved hands on the warehouse floor; UX §B-10). */
@@ -116,6 +126,11 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-4);
+}
+
+/* Count and Move beside each other: space after each, so a button that wraps starts at the edge. */
+.rowButton {
+  margin-inline-end: var(--space-3);
 }
 
 /* Why Count can't be used on this row, under its button. */

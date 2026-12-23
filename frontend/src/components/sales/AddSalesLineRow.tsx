@@ -16,6 +16,31 @@ import type { SalesItemChoicesLoad } from '@/lib/sales/orders';
 import type { AddLineState, AddSalesLineAction, AddSalesLineResult, LineBox, RefusedLineBox } from '@/lib/sales/results';
 import styles from './Sales.module.css';
 
+/**
+ * What the new line row holds that must outlive it, kept by the lines section (as the edit rows' typed text is): a failed lines
+ * reading removes the whole table, and the row comes back with the next good one. `interrupted` (S-5a A-5): the last Add's
+ * answer was lost, until the row's next answer or an entry change (never the banner's visibility). `earlierAdded` (S-5a A-4): an
+ * earlier-added answer: the entries stay but are on the order, until one changes. `warning`: what must be read before Add line is
+ * pressed again, after a lost answer or an earlier-added one whose lines can't be read. It stays with the entries through a
+ * failed lines reading and the Retry after it (the section shows it while there is no row); `onceRead` is what it says from then.
+ */
+export interface NewSalesLineHeld {
+  readonly chosen: SalesItemChoice | null;
+  readonly quantity: string;
+  readonly unitPrice: string;
+  readonly interrupted: boolean;
+  readonly earlierAdded: boolean;
+  readonly warning: { readonly gen: number; readonly heading: string; readonly message: string; readonly onceRead: string } | null;
+}
+export const NOTHING_HELD: NewSalesLineHeld = { chosen: null, quantity: '', unitPrice: '', interrupted: false, earlierAdded: false, warning: null };
+const sameLine = (a: NewSalesLineHeld, b: NewSalesLineHeld) => a.chosen?.id === b.chosen?.id && a.quantity === b.quantity && a.unitPrice === b.unitPrice;
+/**
+ * What the new line says to the page's Confirm order (S-5a F-3 with A-4, A-5): `'interrupted'` from a lost Add answer until the
+ * row's next answer or an entry change; `'entries'` while an item is chosen or a box holds text, except after an earlier-added
+ * answer until an entry changes; `'empty'` otherwise.
+ */
+export const addLineStateOf = (h: NewSalesLineHeld): AddLineState => (h.interrupted ? 'interrupted' : h.earlierAdded ? 'empty' : h.chosen !== null || h.quantity !== '' || h.unitPrice !== '' ? 'entries' : 'empty');
+
 type AddField = 'item' | LineBox;
 const BOXES: readonly LineBox[] = ['quantity', 'unit_price'];
 
@@ -23,6 +48,11 @@ export interface AddSalesLineRowProps {
   /** The order's number (key 53's changed-since sentence) and currency (the Unit price label's). */
   orderNumber: string;
   currency: string;
+  /** The entries, held by the lines section, and their updater. */
+  held: NewSalesLineHeld;
+  setHeld: (update: (cur: NewSalesLineHeld) => NewSalesLineHeld) => void;
+  /** The held warning's heading, wherever it is drawn: here, or in the section while there is no row. */
+  warningRef: RefObject<HTMLHeadingElement | null>;
   add: AddSalesLineAction;
   /** Reads the first page of live items for the choice dialog (the page supplies it, under `reread`). */
   readItems: () => Promise<SalesItemChoicesLoad>;
@@ -42,13 +72,6 @@ export interface AddSalesLineRowProps {
   linesGen: number;
   /** One line write at a time in the lines section (F-2 item 5). */
   lineWrites: { begin: () => boolean; end: () => void };
-  /**
-   * Sales S-5a (s5-fe-lead-design.md F-3 with A-4, A-5): what the row holds, for the Confirm dialog's first note, reported
-   * after the commit that shows it: `'interrupted'` from a lost Add answer until the row's next answer or an entry change
-   * (whatever the banner shows); `'entries'` while an item is chosen or a box holds text, except after an earlier-added
-   * answer until an entry changes; `'empty'` otherwise, and on unmount.
-   */
-  onStateChange?: (state: AddLineState) => void;
 }
 
 interface Notice {
@@ -77,29 +100,24 @@ const boxErrors = (fields: readonly RefusedLineBox[]): FieldErrors<AddField> => 
  * The dialog is rendered in the Item cell, never inside the form (a submit inside its list must not reach Add line).
  *
  * Nothing is sent without an item or with an empty box (their sentences, the first focused); the boxes are sent as typed.
- * The held key is the page's (`add` closes over it): edited entries keep it. After `added` the row empties, its *Choose an
- * item* takes focus (the Lines heading when the row is gone), then the region speaks. After `earlier-added` the entries stay,
+ * The held key is the page's (`add` closes over it): edited entries keep it. After `added` the row empties and its *Choose
+ * an item* takes focus (the Lines heading when the row is gone and the focus with it), then the region speaks; entries changed
+ * since the press are another line, so they stay, and so does the focus. After `earlier-added` the entries stay,
  * focus stays on Add line (the heading when the row is gone), and the region speaks key 59b. `item-gone` keeps the choice,
  * `itemGone` beside Item, focus on Change. Every other refusal and failure shows under **Not added** in a row below, focused,
- * the entries kept; the order kinds go to the page. The unit the dialog showed is the suffixes' only (never the page's units).
+ * the entries kept; the order kinds go to the page. A lost answer's warning is held with the entries (`NewSalesLineHeld.warning`). The unit the dialog showed is the suffixes' only (never the page's units).
  */
-export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemList, addCode, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites, onStateChange }: AddSalesLineRowProps) {
+export function AddSalesLineRow({ orderNumber, currency, held, setHeld, warningRef, add, readItems, itemList, addCode, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddSalesLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
   const itemErrorId = `${base}-item-error`;
-  const [chosen, setChosen] = useState<SalesItemChoice | null>(null);
-  const [quantity, setQuantity] = useState('');
-  const [unitPrice, setUnitPrice] = useState('');
+  const { chosen, quantity, unitPrice } = held;
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AddField>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [dialog, setDialog] = useState<{ gen: number; load: SalesItemChoicesLoad } | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ gen: number; to: Target } | null>(null);
-  // S-5a A-5: a lost Add answer, held until the row's next answer or an entry change (never the banner's visibility).
-  const [interrupted, setInterrupted] = useState(false);
-  // S-5a A-4: an earlier-added answer: the entries stay but are on the order, so the row reports 'empty' until one changes.
-  const [earlierAdded, setEarlierAdded] = useState(false);
   const gen = useRef(0);
   // The dialog's generation guard (F-2 item 13): an open whose read answers after a newer open, a close or a cleared row is dropped.
   const reads = useRef(0);
@@ -127,6 +145,11 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
   useLayoutEffect(() => {
     shownGen.current = linesGen;
   }, [linesGen]);
+  // The entries held now, read after an awaited Add (the person may have changed them since).
+  const heldNow = useRef(held);
+  useLayoutEffect(() => {
+    heldNow.current = held;
+  }, [held]);
 
   useLayoutEffect(() => {
     if (focusTarget === null) return;
@@ -144,6 +167,17 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
     gen.current += 1;
     setNotice({ gen: gen.current, from: shownGen.current, heading, body });
     setFocusTarget({ gen: gen.current, to: 'banner' });
+  };
+
+  // A lost answer. The row it was pressed in may be gone, or back again: the warning is held with the entries, and takes the
+  // focus wherever it is drawn.
+  const warn = (heading: string, message: string) => {
+    flushSync(() => {
+      setFieldErrors({});
+      setNotice(null);
+      setHeld((cur) => ({ ...cur, warning: { gen: (cur.warning?.gen ?? 0) + 1, heading, message, onceRead: message } }));
+    });
+    (warningRef.current ?? fallbackFocusRef.current)?.focus();
   };
 
   /** Choose an item / Change: read the first page of live items, then open the dialog over whatever answered. */
@@ -178,9 +212,7 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
   // Functional updates only: handed to the list during render, it reads no ref.
   const choose = (item: SalesItemChoice) => {
     setDialog(null);
-    setChosen(item);
-    setInterrupted(false);
-    setEarlierAdded(false);
+    setHeld((cur) => ({ ...cur, chosen: item, interrupted: false, earlierAdded: false, warning: null }));
     setNotice(null);
     setFieldErrors((cur) => {
       const next = { ...cur };
@@ -190,25 +222,28 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
     setFocusTarget((cur) => ({ gen: (cur?.gen ?? 0) + 1, to: 'quantity' }));
   };
 
-  const settle = (r: AddSalesLineResult, sku: string) => {
+  const settle = (r: AddSalesLineResult, sku: string, sent: NewSalesLineHeld) => {
     // S-5a: every answer ends the interrupted state; only a lost one starts it again, only earlier-added sets its own flag.
-    setInterrupted(r.kind === 'unreachable' || r.kind === 'server-error');
-    setEarlierAdded(r.kind === 'earlier-added');
+    setHeld((cur) => ({ ...cur, interrupted: r.kind === 'unreachable' || r.kind === 'server-error', earlierAdded: r.kind === 'earlier-added', warning: null }));
     switch (r.kind) {
       case 'added': {
-        // FE-D1: commit the emptied row, focus its Choose an item (else the Lines heading), then speak once.
-        reads.current += 1;
+        // FE-D1: commit the emptied row, focus its Choose an item (else, when the focus went with the row, the Lines heading),
+        // then speak once. Entries changed since the press are kept, and the focus stays where the person is working.
+        const here = submitRef.current !== null;
+        const changed = here && !sameLine(heldNow.current, sent);
+        if (!changed) reads.current += 1;
         flushSync(() => {
-          setChosen(null);
-          setQuantity('');
-          setUnitPrice('');
+          setHeld((cur) => (sameLine(cur, sent) ? NOTHING_HELD : cur));
           setFieldErrors({});
           setNotice(null);
+          if (changed) return;
           setOpening(false);
           setDialog(null);
         });
-        const target = chooseRef.current;
-        (target !== null && target.isConnected ? target : fallbackFocusRef.current)?.focus();
+        const at = document.activeElement;
+        if (here) {
+          if (!changed) chooseRef.current?.focus();
+        } else if (at === null || at === document.body || !at.isConnected) fallbackFocusRef.current?.focus();
         announce(r.listStale ? ADD_SALES_LINE.afterListStale(r.lineNumber, r.sku) : ADD_SALES_LINE.after(r.lineNumber, r.sku));
         return;
       }
@@ -218,6 +253,8 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
         setFieldErrors({});
         const target = submitRef.current;
         (target !== null && target.isConnected ? target : fallbackFocusRef.current)?.focus();
+        // The next press would add a second line, so with lines that can't be read the sentence is shown as well as spoken.
+        if (r.listStale) setHeld((cur) => ({ ...cur, warning: { gen: (cur.warning?.gen ?? 0) + 1, heading: NOT_ADDED, message: ADD_SALES_LINE.earlierAddedReload, onceRead: ADD_SALES_LINE.earlierAdded } }));
         announce(r.listStale ? ADD_SALES_LINE.earlierAddedReload : ADD_SALES_LINE.earlierAdded);
         return;
       }
@@ -270,10 +307,10 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
         return;
       }
       case 'unreachable':
-        show(COULD_NOT_REACH, ADD_SALES_LINE.interrupted(sku));
+        warn(COULD_NOT_REACH, ADD_SALES_LINE.interrupted(sku));
         return;
       case 'server-error':
-        show(WENT_WRONG, ADD_SALES_LINE.interrupted(sku));
+        warn(WENT_WRONG, ADD_SALES_LINE.interrupted(sku));
         return;
       case 'session-ended':
         return;
@@ -285,6 +322,7 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
     // Client refusals (no request): with nothing chosen only the item's sentence; else the empty boxes'.
     if (chosen === null) {
       setNotice(null);
+      setHeld((cur) => ({ ...cur, warning: null }));
       setFieldErrors({ item: ADD_SALES_LINE.itemRequired });
       focusTo('choose');
       return;
@@ -295,12 +333,14 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
     const first = BOXES.find((f) => missing[f] !== undefined);
     if (first !== undefined) {
       setNotice(null);
+      setHeld((cur) => ({ ...cur, warning: null }));
       setFieldErrors(missing);
       focusTo(first);
       return;
     }
     if (!lineWrites.begin()) return;
     const item = chosen;
+    const sent = held;
     let r: AddSalesLineResult;
     try {
       announce('');
@@ -314,17 +354,11 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
       lineWrites.end();
     }
     setBusy(false);
-    settle(r, item.sku);
+    settle(r, item.sku, sent);
   };
 
   const unit = chosen?.unit_of_measure_code ?? null;
   const itemError = fieldErrors.item;
-  // S-5a: the row's state for the page's Confirm order (after the commit that shows it; 'empty' on unmount).
-  const state: AddLineState = interrupted ? 'interrupted' : earlierAdded ? 'empty' : chosen !== null || quantity !== '' || unitPrice !== '' ? 'entries' : 'empty';
-  useLayoutEffect(() => {
-    onStateChange?.(state);
-  }, [state, onStateChange]);
-  useLayoutEffect(() => () => onStateChange?.('empty'), [onStateChange]);
   return (
     <>
       <tr aria-label={ADD_SALES_LINE.rowName}>
@@ -379,9 +413,8 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
             error={fieldErrors.quantity}
             value={quantity}
             onChange={(e) => {
-              setQuantity(e.target.value);
-              setInterrupted(false);
-              setEarlierAdded(false);
+              const typed = e.target.value;
+              setHeld((cur) => ({ ...cur, quantity: typed, interrupted: false, earlierAdded: false }));
             }}
             inputMode="decimal"
             autoComplete="off"
@@ -401,9 +434,8 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
             error={fieldErrors.unit_price}
             value={unitPrice}
             onChange={(e) => {
-              setUnitPrice(e.target.value);
-              setInterrupted(false);
-              setEarlierAdded(false);
+              const typed = e.target.value;
+              setHeld((cur) => ({ ...cur, unitPrice: typed, interrupted: false, earlierAdded: false }));
             }}
             inputMode="decimal"
             autoComplete="off"
@@ -419,6 +451,15 @@ export function AddSalesLineRow({ orderNumber, currency, add, readItems, itemLis
           </form>
         </td>
       </tr>
+      {held.warning !== null ? (
+        <tr>
+          <td colSpan={columns}>
+            <Banner key={`warning-${held.warning.gen}`} tone="danger" heading={held.warning.heading} ref={warningRef}>
+              <p>{held.warning.message}</p>
+            </Banner>
+          </td>
+        </tr>
+      ) : null}
       {notice !== null && notice.from === linesGen ? (
         <tr>
           <td colSpan={columns}>

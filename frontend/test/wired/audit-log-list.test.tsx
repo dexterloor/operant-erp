@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, pu
 import styles from '@/app/(app)/admin/audit-log/AuditLog.module.css';
 import { AuditLogList } from '@/app/(app)/admin/audit-log/AuditLogList';
 import { AuditLogUnknownFilter } from '@/app/(app)/admin/audit-log/AuditLogStates';
-import { AuditLogView } from '@/app/(app)/admin/audit-log/AuditLogView';
+import { FilteredView } from '@/app/(app)/FilteredView';
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { AUDIT_EVENT_CODES } from '@/copy/audit';
@@ -538,9 +538,9 @@ describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)',
   describe('focus (T-16)', () => {
     const heading = () => screen.getByRole('heading', { level: 1 });
     const view = async (key: string, filter: ListFilter, items: AuditLogEntry[] = [entry(1)]) => (
-      <AuditLogView filterKey={key}>
+      <FilteredView filterKey={key}>
         <AuditLogList initial={await loaded(items)} openable={ALL} filter={filter} />
-      </AuditLogView>
+      </FilteredView>
     );
     const wrap = (el: React.ReactNode) => (
       <TooltipProvider>
@@ -567,9 +567,9 @@ describe('/admin/audit-log — one kind of event, or one person (T-14 to T-17)',
     it('from an address it can’t use back to everything, too', async () => {
       const { rerender } = render(
         wrap(
-          <AuditLogView filterKey="invalid">
+          <FilteredView filterKey="invalid">
             <AuditLogUnknownFilter />
-          </AuditLogView>,
+          </FilteredView>,
         ),
       );
       expect(document.body).toHaveFocus();

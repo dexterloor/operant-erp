@@ -47,6 +47,11 @@ export interface AddressesSectionProps {
   /** Writes `text` only while write number `gen` is still the region's last (a late correction never overwrites a later sentence). */
   replaceIfCurrent: (gen: number, text: string) => void;
   /**
+   * Writes a Retry's count, unless the page has said a sentence since write number `gen` (the Retry press's own clear): a
+   * count answered late never follows and replaces what the page has just said.
+   */
+  announceCount: (gen: number, text: string) => void;
+  /**
    * The page re-reads the customer, stamped (copy R1a-1): after a write whose customer re-read was archived, after any
    * `customer.is_archived` answer whatever the re-read said, and after a 404 on Add.
    */
@@ -102,7 +107,7 @@ const isStale = (k: Reread['kind']) => k === 'unreachable' || k === 'server-erro
  * The stamp rule (the catalogue's): every read of this section takes a number when it is sent; an answer older than the
  * reading on screen is dropped, so an earlier read answered late (a Retry in flight under a write) never undoes a later one.
  */
-export function AddressesSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, onParentStale }: AddressesSectionProps) {
+export function AddressesSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, announceCount, onParentStale }: AddressesSectionProps) {
   const caller = useApiCaller();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -123,7 +128,7 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
   const mayEdit = canEdit && !customerArchived;
   const mayRemove = canRemove && !customerArchived;
   const everLoaded = useRef(initial.kind === 'ok');
-  const pendingCount = useRef<string | null>(null);
+  const pendingCount = useRef<{ gen: number; text: string } | null>(null);
   const stamps = useRef(0);
   const committedAsOf = useRef(0);
 
@@ -131,10 +136,10 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
     if (focusGen === 0) return;
     if (focusWasLost()) heading.current?.focus();
     if (pendingCount.current !== null) {
-      announce(pendingCount.current);
+      announceCount(pendingCount.current.gen, pendingCount.current.text);
       pendingCount.current = null;
     }
-  }, [focusGen, announce]);
+  }, [focusGen, announceCount]);
 
   /**
    * One stamped read of the addresses (the `ContactsSection` shape). An answer older than the reading on screen is
@@ -160,15 +165,15 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
 
   const retry = async () => {
     if (retrying) return;
-    if (!everLoaded.current) announce('');
+    const cleared = everLoaded.current ? null : announce('');
     setRetrying(true);
     const r = await reread(true);
     setRetrying(false);
     if (r.kind !== 'ok') return;
-    if (!everLoaded.current) {
+    if (!everLoaded.current && cleared !== null) {
       everLoaded.current = true;
       // F-11: the spoken empty sentence follows the shown one (live `empty`, archived `emptyArchived`).
-      pendingCount.current = r.addresses.length === 0 ? (customerArchived ? ADDRESSES_SECTION.emptyArchived : ADDRESSES_SECTION.empty) : ADDRESSES_SECTION.count(r.addresses.length);
+      pendingCount.current = { gen: cleared, text: r.addresses.length === 0 ? (customerArchived ? ADDRESSES_SECTION.emptyArchived : ADDRESSES_SECTION.empty) : ADDRESSES_SECTION.count(r.addresses.length) };
     }
     setFocusGen((g) => g + 1);
   };

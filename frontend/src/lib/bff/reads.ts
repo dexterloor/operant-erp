@@ -53,7 +53,8 @@ export interface PageRequest {
  *
  * Revision 10 R10-4: a list may carry ONE fixed filter its caller supplies (`{ name, value }`; first use: the order page's
  * Receipts section, `purchase_order_id`). It is sent with every request of that list, whatever the view, search or cursor;
- * it never enters the address (no address writer reads it) and a list without it sends none.
+ * a list without it sends none. When the filter came from the address (one customer or supplier), `useSegmentAddress` writes it back
+ * unchanged beside the status; nothing else writes it.
  */
 export function pageQuery(archived: boolean, page: PageRequest, segment?: string, fixed?: { readonly name: string; readonly value: string }): URLSearchParams {
   const query = new URLSearchParams();

@@ -12,6 +12,12 @@
 /** `{n} days` / `1 day` / `0 days` (UX S-1 "payment terms cell" and "read-only terms"). */
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
+/** The supplier page's Documents block: a link to the register, filtered to this supplier. The words differ from the sidebar's, which opens every supplier's. */
+export const SUPPLIER_DOCUMENTS = {
+  heading: 'Documents',
+  purchaseOrders: "This supplier's purchase orders",
+} as const;
+
 /** UX S-1 `SUPPLIERS_LIST`: the live list and the Archived view. */
 export const SUPPLIERS_LIST = {
   /** `heading(archived)`: **Suppliers** · **Archived suppliers** (IA nav label; ST-9a). */
@@ -209,6 +215,8 @@ export const CATALOGUE = {
   remove: 'Remove',
   /** Item cell: `{sku} — {name}` (the link text when the viewer may open the item). */
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** The chip after an item that is archived (BK-38): it can't go on a purchase order until it's restored. */
+  itemArchived: 'Archived',
   /** Lead time cell: `{n} days` · `1 day` · `0 days`. */
   days,
   /**

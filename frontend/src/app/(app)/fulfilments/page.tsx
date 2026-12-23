@@ -16,7 +16,8 @@ import { ShipmentsList } from './ShipmentsList';
 // only the order page's section carries one) — run by the pure loader over the server transport, its rows mapped to
 // `ShipmentRow` before they cross. Nothing here is in the address. 401 → the session-ended notice; 403 → ST-4b; any other
 // failure renders the list's region error with Retry. The links are computed here: the shipment number for a viewer
-// passing SHIPMENT_GATES, the order number for one passing ORDER_GATES (a warehouse operator sees it as text), and the
+// passing SHIPMENT_GATES, the order number for one passing ORDER_GATES (a warehouse operator sees it as text), the
+// customer and the warehouse for one who may open that page (GetCustomer, GetWarehouse), and the
 // empty workspace's way on (Orders to pick, else Sales orders) by each page's own gate.
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,8 @@ export default async function Page() {
       initial={first}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenOrder={ORDER_GATES.every((operation) => viewerMay(operation, codes))}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
+      canOpenWarehouse={viewerMay('GetWarehouse', codes)}
       canPickQueue={BUILT_PAGE_HREFS.includes('/pick-queue') && viewerMay('ListPickQueueEntries', codes)}
       canListOrders={BUILT_PAGE_HREFS.includes('/sales-orders') && viewerMay('ListSalesOrders', codes)}
     />

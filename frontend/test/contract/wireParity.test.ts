@@ -4,7 +4,7 @@ import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
-import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
+import type { CreateRoleInput, OfferedRole, Role, RoleConflict, UpdateRoleInput } from '@/lib/api/roles';
 import type { Settings, UpdateSettingsInput } from '@/lib/api/settings';
 import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
@@ -13,7 +13,7 @@ import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, Supplie
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput, SalesNamedReference } from '@/lib/api/sales';
 import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
@@ -39,6 +39,8 @@ const MIRRORED: Record<string, string[]> = {
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
   // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
   'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),
+  // New role: the create's body.
+  'Role.CreateRoleInput': keysOf<CreateRoleInput>()({ name: true, description: true, permission_codes: true }),
   Role: keysOf<Role>()({
     id: true,
     name: true,
@@ -49,6 +51,7 @@ const MIRRORED: Record<string, string[]> = {
     margin_exposure: true,
     archived_at: true,
   }),
+  'Role.UpdateRoleInput.jsonMergePatch': keysOf<UpdateRoleInput>()({ name: true, description: true, permission_codes: true }),
   RoleGrantProposal: keysOf<RoleGrantProposal>()({
     id: true,
     user: true,
@@ -96,7 +99,7 @@ const MIRRORED: Record<string, string[]> = {
   // S-2: the create input.
   'Supplier.CreateSupplierInput': keysOf<CreateSupplierInput>()({ code: true, name: true, country_code: true, currency_code: true, payment_terms_days: true }),
   // Suppliers S-3: the catalogue's two read shapes (suppliers-plan.md §R1-3).
-  SupplierProduct: keysOf<SupplierProduct>()({ id: true, supplier_sku: true, inventory_item: true, unit_cost: true, currency_code: true, lead_time_days: true, minimum_order_quantity: true, unit_of_measure_code: true }),
+  SupplierProduct: keysOf<SupplierProduct>()({ id: true, supplier_sku: true, inventory_item: true, unit_cost: true, currency_code: true, lead_time_days: true, minimum_order_quantity: true, unit_of_measure_code: true, item_archived: true }),
   SupplierItemReference: keysOf<SupplierItemReference>()({ id: true, sku: true, name: true }),
   // Suppliers S-4: Edit a catalogue entry's merge-patch body (suppliers-plan.md §R1-3).
   'SupplierProduct.UpdateSupplierProductInput.jsonMergePatch': keysOf<UpdateSupplierProductInput>()({ supplier_sku: true, unit_cost: true, lead_time_days: true, minimum_order_quantity: true }),
@@ -163,7 +166,7 @@ const MIRRORED: Record<string, string[]> = {
   'PickList.lines[]': keysOf<PickListLine>()({ sales_order_line: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_of_measure_code: true, candidate_bins: true }),
   'PickList.lines[].candidate_bins[]': keysOf<PickListBin>()({ storage_location: true, qty_on_hand: true }),
   // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body, its row, and its 201 (top level).
-  Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
+  Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true, customer: true, warehouse: true }),
   'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
   'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
   // Shipments F-1a (f1-fe-lead-design.md D-8, test 10): the shipment's typed members and the register's collection. No money
@@ -174,9 +177,12 @@ const MIRRORED: Record<string, string[]> = {
   'Fulfilment.lines[].sales_order_line': keysOf<FulfilmentLine['sales_order_line']>()({ id: true, line_number: true }),
   'Fulfilment.lines[].inventory_item': keysOf<FulfilmentLine['inventory_item']>()({ id: true, sku: true, name: true }),
   'Fulfilment.lines[].storage_location': keysOf<FulfilmentLine['storage_location']>()({ id: true, code: true }),
+  // BK-53: whom the shipment went to and where it left from.
+  'Fulfilment.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
+  'Fulfilment.warehouse': keysOf<SalesNamedReference>()({ id: true, name: true }),
   FulfilmentCollection: keysOf<FulfilmentCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Invoices F-2a test 3 (f2-fe-lead-design.md §9): the invoice, its nested members, the register's collection and the lines.
-  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true }),
+  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true, version: true }),
   'Invoice.paid_by': keysOf<NonNullable<Invoice['paid_by']>>()({ id: true, display_name: true }),
   'Invoice.fulfilment': keysOf<InvoiceShipmentReference>()({ id: true, fulfilment_number: true }),
   'Invoice.customer': keysOf<Invoice['customer']>()({ id: true, code: true, name: true }),
@@ -191,18 +197,20 @@ const MIRRORED: Record<string, string[]> = {
   'Invoice.VoidInvoiceInput': keysOf<VoidInvoiceInput>()({ reason: true }),
   // Credit family F-3c test 31a (f3-fe-lead-design.md §9, D-16): the credit note, its nested members and the register's
   // collection. `return_decisions` (an adjustment line's, never rendered: F3-R1) is optional in the type.
-  CreditNote: keysOf<CreditNote>()({ id: true, credit_note_number: true, reason: true, invoice: true, sales_return: true, currency_code: true, total_amount: true, issued_at: true, issued_by: true, lines: true }),
+  CreditNote: keysOf<CreditNote>()({ id: true, credit_note_number: true, reason: true, invoice: true, sales_return: true, currency_code: true, total_amount: true, issued_at: true, issued_by: true, lines: true, customer: true }),
   'CreditNote.invoice': keysOf<CreditNote['invoice']>()({ id: true, invoice_number: true }),
   'CreditNote.sales_return': keysOf<NonNullable<CreditNote['sales_return']>>()({ id: true, sales_return_number: true }),
   'CreditNote.issued_by': keysOf<CreditNote['issued_by']>()({ id: true, display_name: true }),
   'CreditNote.lines[]': keysOf<CreditNoteLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, amount: true, unit_of_measure_code: true, return_decisions: true }),
   'CreditNote.lines[].fulfilment_line': keysOf<CreditNoteShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true }),
+  // BK-68: the customer on a credit note, and on a return below.
+  'CreditNote.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   CreditNoteCollection: keysOf<CreditNoteCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Credit family F-3d test 38 (f3-fe-lead-design.md R-6, FP-2): Issue credit note's body, every member required.
   'CreditNote.IssueCreditNoteInput': keysOf<IssueCreditNoteInput>()({ reason: true, sales_return_id: true, lines: true }),
   'CreditNote.IssueCreditNoteInput.lines[]': keysOf<IssueCreditNoteLineInput>()({ fulfilment_line_id: true, quantity: true }),
   // Sales S-2 (sales-plan.md §5.2): the order and its line, read by the list and the read-only order page.
-  SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true }),
+  SalesOrder: keysOf<SalesOrder>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, currency_code: true, total_amount: true, ordered_at: true, created_by: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, archived_at: true, version: true }),
   // Sales S-3 (sales-plan.md §1.3 R16): Create sales order's body and its optional nested lines.
   'SalesOrder.CreateSalesOrderInput': keysOf<CreateSalesOrderInput>()({ customer_id: true, warehouse_id: true, ship_to_address_id: true, currency_code: true, lines: true }),
   'SalesOrder.CreateSalesOrderInput.lines[]': keysOf<CreateSalesOrderLineInput>()({ inventory_item_id: true, quantity: true, unit_price: true }),
@@ -211,14 +219,16 @@ const MIRRORED: Record<string, string[]> = {
   // Sales S-4b1 (s4b-fe-lead-confirms.md F-2 G-2): Add line's body (the nested create line's type, reused) and Save line's merge patch.
   'SalesOrderLine.CreateSalesOrderLineInput': keysOf<CreateSalesOrderLineInput>()({ inventory_item_id: true, quantity: true, unit_price: true }),
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': keysOf<UpdateSalesOrderLineInput>()({ quantity: true, unit_price: true }),
+  // BK-66: Confirm order's one optional field.
+  'SalesOrder.ConfirmSalesOrderInput': keysOf<ConfirmSalesOrderInput>()({ expected_version: true }),
   // Sales S-5b (s5b-commit-red.md M-3): Cancel order's body, the purchasing CancelPurchaseOrderInput twin.
   'SalesOrder.CancelSalesOrderInput': keysOf<CancelSalesOrderInput>()({ reason: true }),
-  // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` and `{ reason }` only).
-  'Invoice.PayInvoiceInput': keysOf<PayInvoiceInput>()({ paid_at: true, acknowledged_return_ids: true }),
-  'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true }),
+  // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` or `{ reason }`, with `expected_version` when a version is served, BK-69; F-3e adds the ids).
+  'Invoice.PayInvoiceInput': keysOf<PayInvoiceInput>()({ paid_at: true, acknowledged_return_ids: true, expected_version: true }),
+  'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true, expected_version: true }),
   // Credit family F-3a test 3 (f3-fe-lead-design.md §9, D-16): the return, its nested members, the register's collection and
   // the record write's body (typed now, sent from F-3b). The `invoice.view`-only members are optional in the type.
-  SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true }),
+  SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true, customer: true }),
   'SalesReturn.fulfilment': keysOf<SalesReturn['fulfilment']>()({ id: true, fulfilment_number: true }),
   'SalesReturn.invoice': keysOf<NonNullable<SalesReturn['invoice']>>()({ id: true, invoice_number: true }),
   'SalesReturn.credit_target': keysOf<NonNullable<SalesReturn['credit_target']>>()({ id: true, invoice_number: true }),
@@ -226,6 +236,7 @@ const MIRRORED: Record<string, string[]> = {
   'SalesReturn.lines[]': keysOf<SalesReturnLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, storage_location: true, quantity_credited: true, unit_of_measure_code: true, quantity_creditable: true, quantity_covered_by_adjustment: true, adjustment_decisions: true }),
   'SalesReturn.lines[].fulfilment_line': keysOf<SalesReturnShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, storage_location: true }),
   'SalesReturn.lines[].storage_location': keysOf<SalesReturnLine['storage_location']>()({ id: true, code: true }),
+  'SalesReturn.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   SalesReturnCollection: keysOf<SalesReturnCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   'SalesReturn.CreateSalesReturnInput': keysOf<CreateSalesReturnInput>()({ reason: true, returned_at: true, lines: true }),
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),

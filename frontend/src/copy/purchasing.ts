@@ -8,7 +8,7 @@
 // keys whose final form names a later action (`emptyDraft`'s approving, `draftNote`, `orderedNote`) stay in earlier forms.
 // PO-4a (row 4) adds Save on a draft's header: the editor's keys and `draftNote` / `supplierFixed` in their PO-4a forms.
 // PO-5 (row 5) adds Add line and Delete line: `ADD_LINE.*`, `DELETE_LINE.*` (`after` without the restore clause until PO-9),
-// `ORDER_LINES.actions` / `emptyNote`; `ADD_LINE.archivedNote` is not here until BK-38.
+// `ORDER_LINES.actions` / `emptyNote`; BK-38 added `ADD_LINE.archivedNote` and `everyItemArchived`.
 // PO-9 (row 12) adds Restore line: `ORDER_LINES.deletedLines*`, `RESTORE_LINE.*` and `DELETE_LINE.after` in its final form.
 // PO-6 (row 6) adds Delete purchase order on a live draft: `DELETE_ORDER.*` (B-14), and the three keys that name deleting in
 // their PO-6 forms: `supplierFixed` final, `draftNote` = "…It can be changed or deleted.", `noneArchived` final.
@@ -134,6 +134,35 @@ export const PURCHASE_ORDERS_LIST = {
   noArchivedMatch: (q: string) => `No archived order's number starts with “${q}”.`,
   clearSearch: 'Clear search',
   footer: (n: number) => `${n} shown`,
+} as const;
+
+/** The one supplier a filtered register is for; null when the name can't be shown (no permission to open suppliers, or the read failed). */
+type FilteredSupplier = { readonly code: string; readonly name: string; readonly archived: boolean } | null;
+/** In the register's heading. An archived supplier's code can be used again, so the heading says which one this is. */
+const oneSupplier = (s: FilteredSupplier) => (s === null ? 'one supplier' : `${s.code} — ${s.name}${s.archived ? ' (archived)' : ''}`);
+/** Inside a sentence. */
+const thisSupplier = (s: FilteredSupplier) => (s === null ? 'this supplier' : `${s.code} — ${s.name}`);
+/** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
+const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
+
+/**
+ * `/purchase-orders?supplier_id=…`: the register for one supplier, opened from the supplier's page. Every sentence names the supplier,
+ * or it would be false: another supplier's order may match. Received has its own order line because the server sorts a supplier's
+ * received orders by date.
+ */
+export const SUPPLIER_PURCHASE_ORDERS = {
+  heading: (s: FilteredSupplier) => `Purchase orders for ${oneSupplier(s)}`,
+  showAll: 'Show all purchase orders',
+  /** The address asks for a supplier the page can't look up; nothing was read. */
+  unknown: "This link asks for a filter we don't recognise.",
+  caption: (segment: PurchaseOrderSegment) => (segment === 'open' || segment === 'received' ? 'Ordered longest ago first' : 'Lowest order number first'),
+  shown: (n: number, q: string, segment: PurchaseOrderSegment, s: FilteredSupplier) => {
+    const head = `${n} ${SEGMENT_WORDS[segment]} ${n === 1 ? 'purchase order' : 'purchase orders'} for ${thisSupplier(s)} shown.`;
+    return q !== '' ? `${head} Order number starts with “${q}”.` : head;
+  },
+  empty: (segment: PurchaseOrderSegment, s: FilteredSupplier) => stopped(`No ${SEGMENT_WORDS[segment]} purchase orders for ${thisSupplier(s)}`),
+  noMatch: (q: string, segment: PurchaseOrderSegment, s: FilteredSupplier) => `No ${SEGMENT_WORDS[segment]} order for ${thisSupplier(s)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, s: FilteredSupplier) => (n === 1 ? `1 purchase order for ${thisSupplier(s)} shown, ${first}.` : `${n} purchase orders for ${thisSupplier(s)} shown, ${first} to ${last}.`),
 } as const;
 
 /** UX B-1 `PURCHASE_ORDERS_PAGING` (R1-3 pager, F-2 page sentences with the order number, R1-7 / F-3; R1-B "deleted"). */
@@ -280,7 +309,7 @@ export const CANCEL_ORDER = {
  * `NOT_APPROVED` on a refusal. `body` and `after` are their FINAL forms from GR-2 (R1a-1 row 11), WITH the receive clause
  * (*"…and deliveries can be received against it."* / *"Deliveries can be received against it."*): Receive ships here. `after` and
  * `afterSupplier` (its second sentence, always; strike-able with C-1) are spoken together in the page's region.
- * `alreadyApproved` is UX D-2's, said from the re-read after A2. PO TO CONFIRM `body`'s last sentence (B-6).
+ * `alreadyApproved` is UX D-2's, said from the re-read after A2 (a repeat press after a lost answer: `approvedByEither`). PO TO CONFIRM `body`'s last sentence (B-6).
  * `summaryWarehouse`, `unsavedHeader`, `totalChanged` and `warehouseChanged` are PLACEHOLDERS (po-8-m1-m2-recommendation.md
  * Revision 1 — FINAL, M-1 / M-2; UX TO CONFIRM): the dialog shows where the order goes; Approve says why it is unavailable
  * while Deliver to holds an unsaved change; after a 200 whose total or warehouse differs from what the dialog opened with,
@@ -301,8 +330,37 @@ export const APPROVE_ORDER = {
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before approving.",
   /** UX TO CONFIRM (BK-40): the lines area shows a failed read. After the unsaved-change reasons, which win. */
   linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before approving.",
+  /** UX TO CONFIRM (FE-R21): first in the dialog's description, for text typed in the new line row and not added. Approve stays pressable. */
+  unaddedLine: "The new line you started isn't on this order yet. To include it, go back and press Add line first.",
+  /** UX TO CONFIRM (FE-R21): the same place, after an Add whose answer was lost. Never "press Add line again": a second press would add a second line. */
+  unaddedLineUnsure: "We can't tell whether your new line was added. Go back and check this order's lines before approving.",
+  /** UX TO CONFIRM (FE-R21): instead of `unaddedLineUnsure` when `unaddedLine` follows it: two notes about "your new line" would contradict each other. */
+  earlierLineUnsure: "We can't tell whether a line you tried to add earlier was added. Go back and check this order's lines before approving.",
+  /** UX TO CONFIRM (FE-R21): the same three when the person may no longer read the order's lines, so there is no row to go back to. */
+  unaddedLineHidden: "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
+  unaddedLineUnsureHidden: "We can't tell whether your new line was added, and you can no longer see this order's lines to check.",
+  earlierLineUnsureHidden: "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
+  /**
+   * UX TO CONFIRM (FE-R21): a repeat press after a lost answer finds the order approved. The server doesn't say who approved it, so
+   * neither do these. `status` is `statusSpoken`'s, once goods have been received.
+   */
+  approvedNow: (number: string) => `${number} is approved.`,
+  approvedMovedOn: (number: string, status: string) => `${number} is approved, and it's now ${status}.`,
+  approvedCancelled: (number: string) => `${number} was approved, and it's now cancelled.`,
+  /** The next sentence, unless the earlier press named a version and the order is not as it was read: it approved nothing then. */
+  byEither: 'Your earlier press may have done it, or someone else did.',
+  /** After `approvedCancelled`, where "done it" could be read as the cancelling. */
+  approvedByEither: 'Your earlier press may have approved it, or someone else did.',
+  /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
+  changedSinceRead: 'It was changed after you read it and before it was approved, so check it.',
+  /** UX TO CONFIRM (FE-R21): not `NOT_APPROVED`, when an earlier press got no answer and this one was refused without saying what became of it. The reason follows. */
+  earlierUnknown: (number: string) => `We can't tell whether ${number} was approved.`,
+  /** The reason then, when the records were busy: the server's "Nothing was saved" would read as if it covered the earlier press. */
+  busyThisPress: 'This press changed nothing: some of the same records were being changed at the same moment. Try again.',
+  /** Not `afterSupplier`: whoever approved it may have sent it already. */
+  checkSent: (supplier: string) => `Check that it's been sent to ${supplier}: the app doesn't send it.`,
   afterSupplier: (supplier: string) => `Remember to send the order to ${supplier}: the app doesn't.`,
   totalChanged: (total: string) => `It was approved with a total of ${total}: its lines changed after this page last read them.`,
   warehouseChanged: (name: string) => `It was approved for delivery to ${name}: its delivery warehouse changed after this page last read it.`,
@@ -363,9 +421,9 @@ export const ORDER_LINES = {
 
 /**
  * UX R1-B `ADD_LINE` (PO-5; R1a-1 row 5; IA §4.1: an inline empty row at the bottom of the lines table; heading `NOT_ADDED`).
- * The row's names carry *new line* (M-9; UX marks them I, FE-LEAD's tests make them unique). `archivedNote` is not here: it
- * ships only once BK-38 lets the list omit archived items (until then an archived item's entry is offered and refused after
- * the press with the server's sentence beside Item, notice N-15).
+ * The row's names carry *new line* (M-9; UX marks them I, FE-LEAD's tests make them unique). The list leaves out
+ * the entries whose item is archived (BK-38); one archived after the list was read is still refused after the press, with the
+ * server's sentence beside Item.
  */
 export const ADD_LINE = {
   /** `rowName` (the row's name) · `itemName` · `quantityName` · `unitCostName` (accessible names). */
@@ -377,6 +435,10 @@ export const ADD_LINE = {
   item: 'Item',
   itemPlaceholderOption: 'Choose an item',
   itemOption: (sku: string, name: string) => `${sku} — ${name}`,
+  /** Under Item, only when the list left an entry out: said always, it would be false where an older API marks none. */
+  archivedNote: "Archived items aren't listed.",
+  /** The catalogue has entries, but every one's item is archived (`emptyCatalogue` would say it lists none). */
+  everyItemArchived: (supplier: string) => `Every item in ${supplier}'s catalogue is archived, so no lines can be added yet. An item can be ordered again once it's restored. Other items can be added to the catalogue on the supplier's page.`,
   /** `emptyCatalogue(supplier)` (L-7, passive) and its link (*Open {supplier}*, only for a GetSupplier holder). */
   emptyCatalogue: (supplier: string) => `${supplier}'s catalogue lists no items, so no lines can be added yet. Items can be added to it on the supplier's page.`,
   openSupplier: (supplier: string) => `Open ${supplier}`,
@@ -403,6 +465,8 @@ export const ADD_LINE = {
   after: (n: number, sku: string) => `Line ${n} added: ${sku}.`,
   afterListStale: (n: number, sku: string) => `Line ${n} added: ${sku}. We couldn't load the lines again, so they may be out of date.`,
   interrupted: (sku: string) => `We can't tell whether ${sku} was added. Check this order's lines before you try again.`,
+  /** UX TO CONFIRM (FE-R21): the same when the person may no longer read the order's lines. */
+  interruptedHidden: (sku: string) => `We can't tell whether ${sku} was added.`,
 } as const;
 
 /**

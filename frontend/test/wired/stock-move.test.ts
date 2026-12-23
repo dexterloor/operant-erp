@@ -7,7 +7,7 @@ import type { ApiCaller, ApiResult, CallOptions } from '@/lib/bff/apiCall';
 import { heldKey } from '@/lib/bff/heldKey';
 import type { TabStore } from '@/lib/bff/tabStore';
 import { parseLastCount, parseLastMove, parsePendingMove, pendingMoves, STORED_SHAPES } from '@/lib/stock/pendingMoves';
-import type { LastCount, MoveEntry, StockMoveResult } from '@/lib/stock/results';
+import type { LastCount, LastMove, MoveEntry, StockMoveResult } from '@/lib/stock/results';
 import { stockCounts, stockMoves } from '@/lib/stock/wired';
 
 // Stock ST-3c-1 (stock-st3c-design.md Revision 1 §2, §6, §7 step 1, as fixed by stock-st3c-final-red.md H-A and M-B): Move's
@@ -313,6 +313,29 @@ describe('stock ST-3c-1: the answers (M-T11, M-T15b, M-T16, M-T17)', () => {
       expect(await action.send(ENTRY)).toMatchObject({ afterUnanswered: true });
       expect(action.pending()).toMatchObject({ state: 'unanswered', unansweredEver: true });
     }
+  });
+
+  it('ST3-R5: an earlier press was recorded: the last move said of this item is forgotten; another item’s, and a count, stay', async () => {
+    const last = (itemId: string): LastMove => ({
+      v: 1, kind: 'move', itemId, sku: 'WIDGET-1', sourceId: SOURCE, sourceCode: 'A-01', destinationId: DEST.id, destinationCode: 'B-02',
+      quantity: '2', unit: 'box', afterUnanswered: false, rowsReadIdAtRecord: ROWS_READ, phase: 'refreshed', spokeRecorded: true, spokeFigures: true,
+    });
+    const count: LastCount = {
+      v: 1, kind: 'count', outcome: 'recorded', sku: 'WIDGET-1', locationCode: 'A-01', counted: '15', was: '12.000000', change: '3.000000',
+      unit: 'box', unreachable: false, rowsReadIdAtRecord: ROWS_READ, resaid: true,
+    };
+    for (const [before, after] of [[last(ITEM), null], [last(OTHER_SOURCE), last(OTHER_SOURCE)], [count, count]] as const) {
+      const s = setup(CONFLICT);
+      s.store.writeLast(before);
+      expect(await s.moves(ITEM, SOURCE).send(ENTRY)).toEqual({ kind: 'earlier-recorded' });
+      expect(s.store.readLast()).toEqual(after);
+      expect(s.store.read(ITEM, SOURCE)).toBeNull();
+    }
+    // Any other refusal leaves the line alone.
+    const s = setup(SHORT);
+    s.store.writeLast(last(ITEM));
+    await s.moves(ITEM, SOURCE).send(ENTRY);
+    expect(s.store.readLast()).toEqual(last(ITEM));
   });
 
   it('M-T16, M-T17: the refusals by rule, never by the served text', async () => {

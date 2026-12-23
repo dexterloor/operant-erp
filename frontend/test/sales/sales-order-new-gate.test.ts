@@ -49,6 +49,7 @@ const { NewSalesOrderPage } = await import('@/app/(app)/sales-orders/new/NewSale
 const { NewSalesOrderDenied } = await import('@/app/(app)/sales-orders/SalesOrderStates');
 const { default: ListPage } = await import('@/app/(app)/sales-orders/page');
 const { SalesOrdersList } = await import('@/app/(app)/sales-orders/SalesOrdersList');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 
 const ALL = ['GetSalesOrder', 'CreateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses'];
 const at = async (ops: string[]) => {
@@ -136,7 +137,9 @@ describe('/sales-orders — canCreate is the create page’s own gate set (a lin
   ])('operations %j → canCreate %s', async (ops, expected) => {
     v.byOperation = (op) => op === 'ListSalesOrders' || ops.includes(op);
     try {
-      const el = (await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement;
+      const view = (await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement;
+      expect(view.type).toBe(FilteredView);
+      const el = (view.props as { children: ReactElement }).children;
       expect(el.type).toBe(SalesOrdersList);
       expect((el.props as { canCreate: boolean }).canCreate).toBe(expected);
     } finally {

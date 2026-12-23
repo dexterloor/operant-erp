@@ -10,7 +10,7 @@ import type { Role } from '@/lib/api/roles';
 import type { Read } from '@/lib/bff/reads';
 import { loadRoles, type RolesLoad } from '@/lib/permissions/load';
 import { useViewerTimeZone } from '../../BffProvider';
-import { ArchivableList, searchEmptyStates, type Column, type ListLoad } from '../../ArchivableList';
+import { ArchivableList, ArchivedToggle, searchEmptyStates, type Column, type HeaderView, type ListLoad } from '../../ArchivableList';
 import { useArchivedAddress } from '../../useArchivedAddress';
 import { RolesDenied } from './RoleStates';
 import styles from '../../Lists.module.css';
@@ -22,12 +22,20 @@ const load = async (read: Read, archived: boolean, signal: AbortSignal) => asLis
 export const EMPTY = searchEmptyStates(ROLES_LIST);
 const ARCHIVED_VIEW = { order: 'newest-deleted-first', caption: ROLES_LIST.archivedOrder, rows: 'plain' } as const;
 
+/** With the create's codes, the live view's header shows **New role** before **Archived** (as `UsersList` does Add person). */
+const createHeader = ({ archived, busy, switchTo, viewControlRef }: HeaderView) => (
+  <>
+    {archived ? null : <Link href="/admin/roles/new">{ROLES_LIST.newRole}</Link>}
+    <ArchivedToggle ref={viewControlRef} archived={archived} busy={busy} onClick={() => switchTo(!archived)} label={ROLES_LIST.archived} />
+  </>
+);
+
 /**
  * `/admin/roles` (ux-copy-b3b.md C7-1): Name · People · Permissions live (a count of holders, never names; the count of
  * the served codes — the list loads no catalogue); Name · Deleted on archived. `Built-in` comes from the served
  * `is_system`, never from a name.
  */
-export function RolesList({ initial, initialArchived = false }: { initial: RolesLoad; initialArchived?: boolean }) {
+export function RolesList({ initial, initialArchived = false, canCreate = false }: { initial: RolesLoad; initialArchived?: boolean; canCreate?: boolean }) {
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useArchivedAddress();
   const name: Column<Role> = {
@@ -58,6 +66,7 @@ export function RolesList({ initial, initialArchived = false }: { initial: Roles
       matches={matches}
       columns={columns}
       copy={ROLES_LIST}
+      header={canCreate ? createHeader : undefined}
       empty={EMPTY}
       archivedView={ARCHIVED_VIEW}
       denied={<RolesDenied />}

@@ -1,7 +1,8 @@
 import { NotFound, PermissionDenied } from '@/components/states/PageStates';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { GOODS_RECEIPTS_LIST, NEW_PURCHASE_ORDER, PURCHASE_ORDERS_LIST } from '@/copy/purchasing';
+import { GOODS_RECEIPTS_LIST, NEW_PURCHASE_ORDER, PURCHASE_ORDERS_LIST, SUPPLIER_PURCHASE_ORDERS } from '@/copy/purchasing';
 import { gateCode } from '@/lib/bff/surface';
+import { UnknownFilter } from '../FilteredView';
 
 // The purchase-order pages' ST-4b and ST-5 (purchase-orders-ux-copy.md B-0 `resourcePlural`): REUSE the RULED
 // page-state templates. The permission named is the list's gate, read from the contract (`ListPurchaseOrders`,
@@ -10,6 +11,11 @@ import { gateCode } from '@/lib/bff/surface';
 export function PurchaseOrdersDenied() {
   const code = gateCode('ListPurchaseOrders');
   return <PermissionDenied resourcePlural={PURCHASE_ORDERS_LIST.resourcePlural} permissionName={(code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? ''} />;
+}
+
+/** `?supplier_id=` isn't one record id: nothing was read. */
+export function PurchaseOrdersUnknownFilter() {
+  return <UnknownFilter heading={PURCHASE_ORDERS_LIST.heading(false)} message={SUPPLIER_PURCHASE_ORDERS.unknown} showAll={SUPPLIER_PURCHASE_ORDERS.showAll} href="/purchase-orders" />;
 }
 
 /**

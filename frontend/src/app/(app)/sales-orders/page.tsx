@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SALES_ORDERS_LIST } from '@/copy/sales';
+import { addressedParty, partyKey } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
-import { addressedSalesView, loadSalesOrders } from '@/lib/sales/orders';
+import { addressedSalesView, customerFilter, loadSalesCustomerName, loadSalesOrders } from '@/lib/sales/orders';
 import { CREATE_ORDER_GATES, ORDER_GATES } from '@/lib/sales/results';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
-import { SalesOrdersDenied } from './SalesOrderStates';
+import { FilteredView } from '../FilteredView';
+import { SalesOrdersDenied, SalesOrdersUnknownFilter } from './SalesOrderStates';
 import { SalesOrdersList } from './SalesOrdersList';
 
 // `/sales-orders` (sales S-2; sales-plan.md §2.3; s2-ux-copy.md Revision 1 — FINAL §2; b4-architecture.md Revision 8 R8-1,
@@ -17,7 +19,9 @@ import { SalesOrdersList } from './SalesOrdersList';
 // the order page only for a viewer passing ORDER_GATES (GetSalesOrder and GetItem), computed here (§1c-1 M-2, N-12), so a
 // link never leads to ST-4b. No sort control (D-5). Sales S-3: the create action (header link, `noneYet` / `emptyDraft`
 // action) shows only for a viewer passing CREATE_ORDER_GATES — the create page's own gate set, GetSalesOrder first — computed
-// here and passed as `canCreate` (§1c-1 M-2: a link never leads to ST-4b).
+// here and passed as `canCreate` (§1c-1 M-2: a link never leads to ST-4b). `?customer_id=` opens the register for one customer:
+// the first read and every later one carry the filter, the heading names the customer (read beside the list, only for a viewer who
+// may open customers; without the name it still says "one customer"), and a value that isn't one record id reads nothing.
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: SALES_ORDERS_LIST.heading(false) };
@@ -27,11 +31,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const { session, viewer } = await currentViewer(sessionEndedPath('/sales-orders', query));
   const codes = viewer.permissionCodes;
   if (!viewerMay('ListSalesOrders', codes)) return <SalesOrdersDenied />;
+  const party = addressedParty(query, 'customer_id');
+  if (party.kind === 'invalid') {
+    return (
+      <FilteredView filterKey={partyKey(party)}>
+        <SalesOrdersUnknownFilter />
+      </FilteredView>
+    );
+  }
   const { archived, segment } = addressedSalesView(query);
-  const first = await loadSalesOrders(serverRead(session), archived, { q: '', cursor: null }, undefined, archived ? undefined : segment);
-  if (first.kind === 'session-ended') redirect(sessionEndedPath('/sales-orders', query));
+  const read = serverRead(session);
+  const [first, name] = await Promise.all([
+    loadSalesOrders(read, archived, { q: '', cursor: null }, undefined, archived ? undefined : segment, party.kind === 'party' ? customerFilter(party.id) : undefined),
+    party.kind === 'party' && viewerMay('GetCustomer', codes) ? loadSalesCustomerName(read, party.id) : null,
+  ]);
+  if (first.kind === 'session-ended' || name?.kind === 'session-ended') redirect(sessionEndedPath('/sales-orders', query));
   if (first.kind === 'forbidden') return <SalesOrdersDenied />;
   const rowLinks = ORDER_GATES.every((operation) => viewerMay(operation, codes));
   const canCreate = CREATE_ORDER_GATES.every((operation) => viewerMay(operation, codes));
-  return <SalesOrdersList initial={first} initialArchived={archived} initialSegment={segment} rowLinks={rowLinks} canCreate={canCreate} />;
+  return (
+    <FilteredView filterKey={partyKey(party)}>
+      <SalesOrdersList initial={first} initialArchived={archived} initialSegment={segment} rowLinks={rowLinks} canCreate={canCreate} party={party.kind === 'party' ? { id: party.id, customer: name?.kind === 'ok' ? name.customer : null } : undefined} />
+    </FilteredView>
+  );
 }

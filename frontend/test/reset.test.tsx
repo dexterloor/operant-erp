@@ -591,3 +591,317 @@ describe('ResetPasswordForm — success and the 1.1 s wait (DT-6)', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 });
+
+// FE-R26: a second link opened in a tab already on this page changes only the fragment, so nothing is loaded again and the
+// page has to take the new link itself.
+describe('ResetPasswordForm — a second link opened in the same tab', () => {
+  const SECOND = 'tok_second_1a2b3c4d5e6f70819293a4b5c6d7e8f9YYY';
+  const OTHER_LINK = "The other link you opened wasn't used. If it's for a different account, open it again.";
+  const refusedHeading = () => screen.queryByRole('heading', { level: 1, name: "This link can't be used" });
+  const field = () => screen.getByLabelText<HTMLInputElement>('New password');
+
+  /** What the browser does for a pasted link that differs only in its fragment: a new history entry, then `hashchange`. */
+  async function openInSameTab(fragment = `#token=${SECOND}`) {
+    await act(async () => {
+      const heard = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
+      window.location.hash = fragment;
+      await heard;
+    });
+  }
+  function expectSecondNowhere() {
+    expect(window.location.href).not.toContain(SECOND);
+    expect(document.documentElement.outerHTML).not.toContain(SECOND);
+    expect(document.cookie + JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage })).not.toContain(SECOND);
+    expect(JSON.stringify(window.history.state ?? null)).not.toContain(SECOND);
+    for (const spy of consoleSpies) expect(JSON.stringify(spy.mock.calls)).not.toContain(SECOND);
+  }
+  /** A redeem whose answer is held until `answer` is called. */
+  function heldRedeem() {
+    let answer: (r: RedeemResetResult) => void = () => undefined;
+    const redeem = vi.fn<RedeemResetAction>();
+    redeem.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    return { redeem, answer: (r: RedeemResetResult) => act(async () => answer(r)) };
+  }
+
+  it('after "can\'t be used": the form for the new link, empty and focused; the link leaves the address bar and its history entry at once', async () => {
+    openLink();
+    const redeem = vi.fn<RedeemResetAction>().mockResolvedValue({ kind: 'link-refused' });
+    renderPage(redeem);
+    await submit('typed for the first link');
+    expect(refusedHeading()).toBeInTheDocument();
+    const entries = window.history.length;
+    await openInSameTab();
+    expect(refusedHeading()).toBeNull();
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/reset-password?utm=x');
+    // The browser's own entry for the opened link, and none of ours.
+    expect(window.history.length).toBe(entries + 1);
+    expectSecondNowhere();
+    // Opening a link sends nothing; the reset itself is the one request that carries it.
+    expect(redeem).toHaveBeenCalledTimes(1);
+    await submit('typed for the second link');
+    expect(redeem).toHaveBeenCalledTimes(2);
+    expect(redeem).toHaveBeenLastCalledWith({ token: SECOND, password: 'typed for the second link' });
+    expectSecondNowhere();
+  });
+
+  it('a page opened with no link takes one', async () => {
+    openLink('/reset-password');
+    renderPage(vi.fn());
+    expect(refusedHeading()).toBeInTheDocument();
+    await openInSameTab();
+    expect(field()).toHaveFocus();
+  });
+
+  it('a password typed for the first link is emptied and hidden, with its error, so it can never go out with the second', async () => {
+    openLink();
+    const redeem = vi.fn<RedeemResetAction>().mockResolvedValueOnce({ kind: 'invalid', fieldErrors: { password: 'The new password must be at least 12 characters.' } }).mockResolvedValueOnce({ kind: 'link-refused' });
+    renderPage(redeem);
+    await submit('short');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    fireEvent.change(field(), { target: { value: 'typed for the first link' } });
+    screen.getByRole('button', { name: 'Hide password' }).focus();
+    await openInSameTab();
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveAttribute('type', 'password');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(field()).toHaveFocus();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
+    });
+    expect(redeem).toHaveBeenLastCalledWith({ token: SECOND, password: '' });
+  });
+
+  it('after "Password set" and Sign in: the form for the new link, and Sign in waits again after the next success', async () => {
+    openLink();
+    const age = [2000, 0];
+    renderPage(async () => ({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00', receivedAt: performance.now() - (age.shift() ?? 0) }));
+    await submit();
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toBeInTheDocument();
+    await openInSameTab();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Password set' })).toBeNull();
+    expect(field()).toHaveValue('');
+    await submit();
+    expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('a lost answer on the first link: its notice goes, but a later 429 still says the earlier try may have set the password', async () => {
+    openLink();
+    const redeem = vi.fn<RedeemResetAction>().mockResolvedValueOnce({ kind: 'unreachable' }).mockResolvedValueOnce({ kind: 'rate-limited' });
+    renderPage(redeem);
+    await submit();
+    await openInSameTab();
+    expect(screen.queryByRole('status')).toBeNull();
+    await submit();
+    expect(screen.getByRole('status').textContent).toBe(RATE_LIMITED_EARLIER_TRY);
+  });
+
+  it('a lost answer settled by a success on the same link is not carried over to the next link', async () => {
+    openLink();
+    const redeem = vi.fn<RedeemResetAction>().mockResolvedValueOnce({ kind: 'unreachable' }).mockResolvedValueOnce({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' }).mockResolvedValueOnce({ kind: 'rate-limited' });
+    renderPage(redeem);
+    await submit();
+    await submit();
+    await openInSameTab();
+    await submit();
+    expect(screen.getByRole('status').textContent).toBe(RATE_LIMITED_NOTHING_CHANGED);
+  });
+
+  it('the same link opened again, or a fragment that is not a link, leaves the form and what was typed', async () => {
+    openLink();
+    renderPage(vi.fn());
+    fireEvent.change(field(), { target: { value: 'half typed' } });
+    await openInSameTab(`#token=${TOKEN}`);
+    expect(field()).toHaveValue('half typed');
+    expectTokenNowhere();
+    await openInSameTab('#elsewhere');
+    expect(field()).toHaveValue('half typed');
+  });
+
+  it('a press in the same instant as the new link never sends the first password with it', async () => {
+    openLink();
+    const redeem = vi.fn<RedeemResetAction>().mockResolvedValue({ kind: 'link-refused' });
+    renderPage(redeem);
+    fireEvent.change(field(), { target: { value: 'typed for the first link' } });
+    const button = screen.getByRole('button', { name: 'Set password' });
+    // Outside `act`, and added after the page's own listener: the press comes before React would render by itself.
+    await new Promise<void>((done) => {
+      window.addEventListener('hashchange', () => { button.click(); done(); }, { once: true });
+      window.location.hash = `#token=${SECOND}`;
+    });
+    await act(async () => undefined);
+    expect(redeem.mock.calls).toEqual([[{ token: SECOND, password: '' }]]);
+  });
+
+  describe('a second link that is cut off, with no token in it', () => {
+    it("says the link can't be used, as a fresh tab does, and the first link's form and password are gone", async () => {
+      openLink();
+      const redeem = vi.fn<RedeemResetAction>().mockResolvedValueOnce({ kind: 'rate-limited' }).mockResolvedValueOnce({ kind: 'link-refused' });
+      renderPage(redeem);
+      await submit();
+      fireEvent.change(field(), { target: { value: 'half typed' } });
+      await openInSameTab('#token=');
+      expect(refusedHeading()).toHaveFocus();
+      expect(screen.queryByLabelText('New password')).toBeNull();
+      expect(window.location.hash).toBe('');
+      // A whole link opened after it starts on an empty form, with nothing left of the first one.
+      await openInSameTab();
+      expect(field()).toHaveValue('');
+      expect(screen.queryByRole('status')).toBeNull();
+      await submit('typed for the second link');
+      expect(redeem).toHaveBeenLastCalledWith({ token: SECOND, password: 'typed for the second link' });
+    });
+
+    it('after "Password set": the same', async () => {
+      openLink();
+      renderPage(async () => ({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' }));
+      await submit();
+      await openInSameTab('#token=');
+      expect(refusedHeading()).toHaveFocus();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Password set' })).toBeNull();
+    });
+
+    it.each([
+      ['a refused password', { kind: 'invalid', fieldErrors: { password: 'The new password must be at least 12 characters.' } }, false],
+      ['a lost answer', { kind: 'unreachable' }, true],
+    ] as const)("while the first link's request runs: said once %s is back, with the earlier-try line only after a lost answer", async (_, reply, earlier) => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit();
+      await openInSameTab('#token=');
+      expect(refusedHeading()).toBeNull();
+      await answer(reply);
+      expect(refusedHeading()).toHaveFocus();
+      expect(screen.queryByText(EARLIER_TRY) !== null).toBe(earlier);
+    });
+
+    it("while the first link's request runs and it succeeds: the success, with no word about a link that could not work", async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit();
+      await openInSameTab('#token=');
+      await answer({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' });
+      expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toHaveFocus();
+      expect(screen.queryByText(OTHER_LINK)).toBeNull();
+    });
+  });
+
+  describe('while the first link\'s request is running', () => {
+    it('the new link leaves the address bar at once and waits for the answer; a refusal then gives the empty form for it', async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit('typed for the first link');
+      await openInSameTab();
+      expectSecondNowhere();
+      expect(window.location.hash).toBe('');
+      expect(redeem).toHaveBeenCalledTimes(1);
+      await answer({ kind: 'link-refused' });
+      expect(refusedHeading()).toBeNull();
+      expect(field()).toHaveValue('');
+      expect(field()).toHaveFocus();
+      redeem.mockResolvedValueOnce({ kind: 'link-refused' });
+      await submit('typed for the second link');
+      expect(redeem).toHaveBeenLastCalledWith({ token: SECOND, password: 'typed for the second link' });
+      expect(refusedHeading()).toBeInTheDocument();
+    });
+
+    it('a success is shown, and the waiting link is let go', async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit();
+      await openInSameTab();
+      await answer({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' });
+      expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toHaveFocus();
+      expect(screen.queryByLabelText('New password')).toBeNull();
+      expect(screen.getByText(OTHER_LINK)).toBeInTheDocument();
+      // Opened again, it starts afresh, and the line does not follow it to its own success.
+      await openInSameTab();
+      expect(field()).toHaveValue('');
+      redeem.mockResolvedValueOnce({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' });
+      await submit();
+      expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toHaveFocus();
+      expect(screen.queryByText(OTHER_LINK)).toBeNull();
+    });
+
+    it('the same link opened again while it runs, then a success: no word about another link', async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit();
+      await openInSameTab(`#token=${TOKEN}`);
+      await answer({ kind: 'changed', changedAt: '2026-10-27T10:00:00+00:00' });
+      expect(screen.getByRole('heading', { level: 1, name: 'Password set' })).toHaveFocus();
+      expect(screen.queryByText(OTHER_LINK)).toBeNull();
+    });
+
+    it("a refused password is not said on the empty field of the new link", async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit('short');
+      await openInSameTab();
+      await answer({ kind: 'invalid', fieldErrors: { password: 'The new password must be at least 12 characters.' } });
+      expect(field()).toHaveValue('');
+      expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+      expect(field()).toHaveAccessibleDescription('At least 12 characters.');
+      expect(field()).toHaveFocus();
+    });
+
+    it('a lost answer is still said, above the empty form for the new link', async () => {
+      openLink();
+      const { redeem, answer } = heldRedeem();
+      renderPage(redeem);
+      await submit('typed for the first link');
+      await openInSameTab();
+      await answer({ kind: 'unreachable' });
+      expect(screen.getByRole('status')).toHaveTextContent(INTERRUPTED_BODY);
+      expect(field()).toHaveValue('');
+      redeem.mockResolvedValueOnce({ kind: 'link-refused' });
+      await submit('typed for the second link');
+      expect(redeem).toHaveBeenLastCalledWith({ token: SECOND, password: 'typed for the second link' });
+    });
+  });
+
+  it('the same link opened again while its request runs changes nothing: its refusal is shown', async () => {
+    openLink();
+    const { redeem, answer } = heldRedeem();
+    renderPage(redeem);
+    await submit();
+    await openInSameTab(`#token=${TOKEN}`);
+    expectTokenNowhere();
+    await answer({ kind: 'link-refused' });
+    expect(refusedHeading()).toHaveFocus();
+  });
+
+  it("the App Router is only ever given the address without the new link", async () => {
+    openLink();
+    renderPage(vi.fn());
+    const urls: string[] = [];
+    window.history.replaceState = function patched(this: History, data: unknown, unused: string, url?: string | URL | null) {
+      urls.push(String(url));
+      return History.prototype.replaceState.call(window.history, data ?? {}, unused, url);
+    };
+    try {
+      await openInSameTab();
+    } finally {
+      delete (window.history as { replaceState?: unknown }).replaceState;
+    }
+    expect(urls).toEqual(['/reset-password?utm=x']);
+    expectSecondNowhere();
+  });
+
+  it('a page that has gone stops listening', async () => {
+    openLink();
+    const { unmount } = renderPage(vi.fn());
+    unmount();
+    await openInSameTab('#token=left-alone');
+    expect(window.location.hash).toBe('#token=left-alone');
+  });
+});

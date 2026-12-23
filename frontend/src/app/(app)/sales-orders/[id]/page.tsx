@@ -5,7 +5,7 @@ import { SALES_ORDER_PAGE, SALES_ORDERS_LIST } from '@/copy/sales';
 import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
-import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type OrderLinesLoad } from '@/lib/sales/orders';
+import { loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type DeletedOrderLinesLoad, type OrderLinesLoad } from '@/lib/sales/orders';
 import { CANCEL_GATES, CONFIRM_GATES, FULFIL_GATES, LINE_ADD_GATES, LINE_DELETE_GATES, LINE_EDIT_GATES, LINE_RESTORE_GATES, DELETE_GATES, ORDER_EDIT_GATES, ORDER_GATES, RESTORE_GATES, SHIPMENT_GATES } from '@/lib/sales/results';
 import { loadShipments, type ShipmentsLoad } from '@/lib/sales/shipments';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
@@ -81,7 +81,7 @@ export default async function Page({ params }: Params) {
   const order = first.order;
   let lines: OrderLinesLoad | null = null;
   if (order.archived_at === null && viewerMay('ListSalesOrderLines', codes)) {
-    lines = await loadSalesOrderLines(serverRead(session), id);
+    lines = await loadSalesOrderLines(serverRead(session), order);
     if (lines.kind === 'session-ended') redirect(back);
   }
   const fulfilAccess = !FULFIL_GATES.every((operation) => viewerMay(operation, codes)) ? null : viewerMay('CreateFulfilment', codes) ? 'ship' : 'pick-list';
@@ -97,7 +97,7 @@ export default async function Page({ params }: Params) {
   // draft whose live lines were read ok; any failure is that section's own (never a throw).
   const canDeleteLine = LINE_DELETE_GATES.every((operation) => viewerMay(operation, codes));
   const canRestoreLine = LINE_RESTORE_GATES.every((operation) => viewerMay(operation, codes));
-  let deletedLines: OrderLinesLoad | null = null;
+  let deletedLines: DeletedOrderLinesLoad | null = null;
   if (canRestoreLine && order.archived_at === null && order.status === 'draft' && lines !== null && lines.kind === 'ok') {
     deletedLines = await loadDeletedSalesOrderLines(serverRead(session), id);
     if (deletedLines.kind === 'session-ended') redirect(back);

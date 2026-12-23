@@ -735,3 +735,30 @@ describe('/suppliers/[id] — Currency editable (S-6, plan test 5, D-4)', () => 
     expect(Object.keys(JSON.parse(calls[0]!.body!))).toEqual(['name']);
   });
 });
+
+describe('/suppliers/[id] — Documents', () => {
+  const orders = () => screen.queryByRole('link', { name: "This supplier's purchase orders" });
+
+  it('for a viewer who may open purchase orders: the block, before Catalogue, with the filtered address', () => {
+    renderWired(<SupplierPage initial={ACME} canEdit={false} canRestore={false} documents={{ purchaseOrders: true }} catalogue={{ initial: { kind: 'ok', entries: [], nextCursor: null }, canOpenItem: false, canEdit: false }} />);
+    const h = screen.getByRole('heading', { level: 2, name: 'Documents' });
+    expect(orders()).toHaveAttribute('href', `/purchase-orders?supplier_id=${SID_}`);
+    expect(h.compareDocumentPosition(screen.getByRole('heading', { level: 2, name: 'Catalogue' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('for a viewer who may not: no link and no heading', () => {
+    renderWired(<SupplierPage initial={ACME} canEdit={false} canRestore={false} documents={{ purchaseOrders: false }} />);
+    expect(orders()).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Documents' })).toBeNull();
+  });
+
+  // The server refuses to delete a supplier with an open order, so the default status was empty when they were archived.
+  it('an archived supplier: the link opens the received orders; after Restore, the plain address (mut: ignore the archived state → red)', async () => {
+    stubFetch([json(200, ACME)]);
+    const u = userEvent.setup();
+    renderWired(<SupplierPage initial={ARCHIVED} canEdit={false} canRestore documents={{ purchaseOrders: true }} />);
+    expect(orders()).toHaveAttribute('href', `/purchase-orders?supplier_id=${SID_}&status=received`);
+    await u.click(screen.getByRole('button', { name: 'Restore supplier' }));
+    await waitFor(() => expect(orders()).toHaveAttribute('href', `/purchase-orders?supplier_id=${SID_}`));
+  });
+});

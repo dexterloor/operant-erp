@@ -25,6 +25,14 @@
 /** `{n} days` / `1 day` / `0 days` (the supplier list's "payment terms cell", UX S-1). */
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
+/** The customer page's Documents block: links to the registers, filtered to this customer. The words differ from the sidebar's, which open every customer's. */
+export const CUSTOMER_DOCUMENTS = {
+  heading: 'Documents',
+  salesOrders: "This customer's sales orders",
+  invoices: "This customer's invoices",
+  creditNotes: "This customer's credit notes",
+} as const;
+
 /** The live list and the Archived view (`SUPPLIERS_LIST`'s shape; ST-9a). */
 export const CUSTOMERS_LIST = {
   /** `heading(archived)`: **Customers** (IA nav label) · **Archived customers** (ST-9a). */
@@ -55,11 +63,10 @@ export const CUSTOMERS_LIST = {
   /** `loadFailed`. */
   loadFailed: "The list of customers couldn't be loaded.",
   /**
-   * `noneYet`: the supplier list's shape, with **Create customer** as its action (C-3 D-14). `customers-s1-ux.md` §2.5's
-   * second sentence (*"Add the first one to start taking orders."*) still names an action the web app cannot take (no
-   * sales-order screens, `STATES.md:161`); it returns with the first sales-order screen.
+   * `noneYet`: the supplier list's shape, with **Create customer** as its action (C-3 D-14). The second sentence says
+   * nothing the reader may not be allowed to do: everyone sees it, Create customer only its holders.
    */
-  noneYet: 'No customers yet.',
+  noneYet: 'No customers yet. Sales orders can be taken once a customer is added.',
   /** `allArchived` · `viewArchived` (ST-9a). */
   allArchived: "No customers to show. Every customer here has been deleted, and they're in the archived customers.",
   viewArchived: 'View archived customers',
@@ -466,10 +473,10 @@ export const ADDRESSES_SECTION = {
   /** Spoken only on the section's first successful load after a failed one (the `CATALOGUE.count` rule). */
   count: (n: number) => (n === 1 ? '1 address for this customer.' : `${n} addresses for this customer.`),
   /**
-   * The empty table on a LIVE customer (copy row 58); Add address follows it for those who may add. Not
-   * `customers-s1-ux.md` §2.5's second sentence (copy D-4).
+   * The empty table on a LIVE customer (copy row 58); Add address follows it for those who may add. The
+   * second sentence is true for every reader, whether or not they may add.
    */
-  empty: 'No addresses yet.',
+  empty: 'No addresses yet. A sales order can be made out to this customer once it has a shipping address.',
   /** The empty table on an ARCHIVED customer, under `archivedParent` (copy R1-2 row 102: C-1's text, kept). */
   emptyArchived: 'This customer has no addresses.',
   loadFailed: "The addresses couldn't be loaded.",

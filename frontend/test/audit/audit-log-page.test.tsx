@@ -29,7 +29,7 @@ vi.mock('@/lib/bff/server/reads', () => ({
 const { default: Page, metadata } = await import('@/app/(app)/admin/audit-log/page');
 const { AuditLogDenied, AuditLogUnknownFilter } = await import('@/app/(app)/admin/audit-log/AuditLogStates');
 const { AuditLogList } = await import('@/app/(app)/admin/audit-log/AuditLogList');
-const { AuditLogView } = await import('@/app/(app)/admin/audit-log/AuditLogView');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 const { sessionEndedPath } = await import('@/app/(app)/currentViewer');
 
 const EMPTY = { items: [], next_cursor: null, previous_cursor: null, tenant_has_rows: false };
@@ -48,7 +48,7 @@ const open = async (query: Query = {}) => {
 };
 /** What the filter wrapper holds. */
 const inside = (el: El) => {
-  expect(el.type).toBe(AuditLogView);
+  expect(el.type).toBe(FilteredView);
   return el.props.children as ReactNode as El;
 };
 const ADA = '0b7c1f9e-3f4a-4c8e-9d2b-5a6e7f8091a2';

@@ -62,6 +62,7 @@ const draft = (over: Partial<SalesOrder> = {}): SalesOrder => ({
   ship_to_postal_code: 'LS1 1AA',
   ship_to_country_code: 'GB',
   archived_at: null,
+  version: 1,
   ...over,
 });
 const line = (n: number, over: Partial<SalesOrderLine> = {}): SalesOrderLine => ({
@@ -104,7 +105,7 @@ const addressReads = (calls: Recorded[]) => gets(calls).filter((c) => /\/bff\/ap
 const describedBy = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
 
 const show = (o: SalesOrder = draft(), edit: Partial<SalesOrderEdit> = {}, over: Record<string, unknown> = {}) =>
-  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, ...edit }} {...over} />);
+  renderWired(<SalesOrderPage order={o} lines={{ kind: 'ok', lines: LINES, orderVersion: 1 }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN, ...edit }} {...over} />);
 
 /** Opens the dialog (its first read answered by the queue) and chooses `code`. */
 async function choose(u: ReturnType<typeof userEvent.setup>, code: string) {
@@ -861,7 +862,7 @@ describe('S-4a — committed state (D-10)', () => {
     rerender(
       <TooltipProvider>
         <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN }} />
+          <SalesOrderPage order={draft()} lines={{ kind: 'ok', lines: LINES, orderVersion: 1 }} fulfilAccess={null} viewerId={VIEWER} canOpenCustomer={false} canOpenWarehouse={false} canReadLines canEdit edit={{ warehouses: WAREHOUSES, addresses: OWN }} />
         </BffProvider>
       </TooltipProvider>,
     );

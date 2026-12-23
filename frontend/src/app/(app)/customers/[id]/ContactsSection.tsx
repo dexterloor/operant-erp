@@ -43,6 +43,11 @@ export interface ContactsSectionProps {
   /** Writes `text` only while write number `gen` is still the region's last (a late correction never overwrites a later sentence). */
   replaceIfCurrent: (gen: number, text: string) => void;
   /**
+   * Writes a Retry's count, unless the page has said a sentence since write number `gen` (the Retry press's own clear): a
+   * count answered late never follows and replaces what the page has just said.
+   */
+  announceCount: (gen: number, text: string) => void;
+  /**
    * The page re-reads the customer, stamped (copy R1a-1): after a write whose customer re-read was archived, after any
    * `customer.is_archived` answer whatever the re-read said, and after a 404 on Add. What it shows follows from what it reads.
    */
@@ -70,7 +75,7 @@ const isStale = (k: Reread['kind']) => k === 'unreachable' || k === 'server-erro
  * successful load happens in the browser (a Retry after a failed first load); never on first paint, never on a write's
  * re-read. It is written after the focus move (FE-D1): the section's heading takes focus only when focus was lost, then the
  * count (or the empty sentence that applies, F-11) is written. A Retry press that may write the count first empties the
- * page's region (FE-R9).
+ * page's region (FE-R9). A count answered after the page has said something else is not spoken (FE-R17).
  *
  * Add contact (C-4a): **Add contact** in the header — whenever the viewer may add on a live customer and the section is not
  * denied, the region-error state included — and after the empty sentence. It opens `AddContactForm`, which renders on its
@@ -106,7 +111,7 @@ const isStale = (k: Reread['kind']) => k === 'unreachable' || k === 'server-erro
  * The stamp rule (the catalogue's): every read of this section takes a number when it is sent; an answer older than the
  * reading on screen is dropped, so an earlier read answered late (a Retry in flight under a write) never undoes a later one.
  */
-export function ContactsSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, onParentStale }: ContactsSectionProps) {
+export function ContactsSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, announceCount, onParentStale }: ContactsSectionProps) {
   const caller = useApiCaller();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -128,8 +133,9 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
   const mayRemove = canRemove && !customerArchived;
   // Whether a successful load has been on screen: the server's first read counts (first paint is not announced).
   const everLoaded = useRef(initial.kind === 'ok');
-  // The sentence a successful Retry speaks, written by the layout effect after the focus move (FE-D1), never before it.
-  const pendingCount = useRef<string | null>(null);
+  // The sentence a successful Retry speaks and the number of its press's clear, written by the layout effect after the
+  // focus move (FE-D1), never before it.
+  const pendingCount = useRef<{ gen: number; text: string } | null>(null);
   // The stamp rule: every read takes a number when it is sent; `committedAsOf` is the number of the reading on screen.
   const stamps = useRef(0);
   const committedAsOf = useRef(0);
@@ -138,10 +144,10 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
     if (focusGen === 0) return;
     if (focusWasLost()) heading.current?.focus();
     if (pendingCount.current !== null) {
-      announce(pendingCount.current);
+      announceCount(pendingCount.current.gen, pendingCount.current.text);
       pendingCount.current = null;
     }
-  }, [focusGen, announce]);
+  }, [focusGen, announceCount]);
 
   /**
    * One stamped read of the contacts. An answer older than the reading on screen is `superseded` and commits nothing. A
@@ -168,15 +174,15 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
 
   const retry = async () => {
     if (retrying) return;
-    if (!everLoaded.current) announce('');
+    const cleared = everLoaded.current ? null : announce('');
     setRetrying(true);
     const r = await reread(true);
     setRetrying(false);
     if (r.kind !== 'ok') return;
-    if (!everLoaded.current) {
+    if (!everLoaded.current && cleared !== null) {
       everLoaded.current = true;
       // F-11: the spoken empty sentence follows the shown one (live `empty`, archived `emptyArchived`).
-      pendingCount.current = r.contacts.length === 0 ? (customerArchived ? CONTACTS_SECTION.emptyArchived : CONTACTS_SECTION.empty) : CONTACTS_SECTION.count(r.contacts.length);
+      pendingCount.current = { gen: cleared, text: r.contacts.length === 0 ? (customerArchived ? CONTACTS_SECTION.emptyArchived : CONTACTS_SECTION.empty) : CONTACTS_SECTION.count(r.contacts.length) };
     }
     setFocusGen((g) => g + 1);
   };

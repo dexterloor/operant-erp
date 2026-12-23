@@ -114,7 +114,7 @@ describe('sales S-5b T-20b — Cancel order says nothing about reserved or avail
   });
 });
 
-// Sales S-5a T-20a (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 40, with A-16: `afterMovedOn` included; G-7: confirming
+// Sales S-5a T-20a (s5-fe-lead-design.md Revision 1 — FINAL F-7 test 40, with A-16: `confirmedMovedOn` included; G-7: confirming
 // sets nothing aside): no string a `CONFIRM_SALES_ORDER` value produces speaks of stock set aside, nor says "available" (the
 // S-1a ban, whole word), except `bodyStock`, which says confirming sets nothing aside and is pinned byte for byte instead
 // (UX F-5 item 1).
@@ -123,12 +123,13 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
   const banned = (s: string) => BANNED.test(s) || /\bavailable\b/i.test(s);
   const C = SALES.CONFIRM_SALES_ORDER;
 
-  it('every CONFIRM_SALES_ORDER string but bodyStock is clean (walker not vacuous; afterMovedOn walked)', () => {
+  it('every CONFIRM_SALES_ORDER string but bodyStock is clean (walker not vacuous; confirmedMovedOn walked)', () => {
     const rest = Object.fromEntries(Object.entries(C).filter(([key]) => key !== 'bodyStock'));
-    expect(Object.keys(rest)).toHaveLength(29);
+    // BK-66 added linesFailed and readAgain; the repeat press's sentences replaced afterMovedOn.
+    expect(Object.keys(rest)).toHaveLength(40);
     const all = strings(rest);
-    expect(all.length).toBeGreaterThanOrEqual(29);
-    expect(all).toEqual(expect.arrayContaining([C.after('S1', 'S2'), C.afterMovedOn('S1', 'S2'), C.body, C.bodyRecord]));
+    expect(all.length).toBeGreaterThanOrEqual(40);
+    expect(all).toEqual(expect.arrayContaining([C.after('S1', 'S2'), C.confirmedMovedOn('S1', 'S2'), C.body, C.bodyRecord]));
     expect(all.filter(banned)).toEqual([]);
   });
 
@@ -144,14 +145,26 @@ describe('sales S-5a T-20a — Confirm order says nothing about reserved or avai
     expect(C.body).toBe("Once it's confirmed it can't be changed or deleted; until it's fully shipped it can still be cancelled. Its customer, address, warehouse, lines and prices can no longer be changed on it.");
     expect(C.bodyRecord).toBe("You're recorded as the person who confirmed it. The app doesn't tell the customer: let them know yourself.");
     expect(C.after('SO-000123', 'Main')).toBe("SO-000123 is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from Main.");
-    expect(C.afterMovedOn('SO-000123', 'fully shipped')).toBe("SO-000123 was confirmed, and it's now fully shipped.");
+    expect(C.confirmedNow('SO-000123')).toBe('SO-000123 is confirmed.');
+    expect(C.confirmedMovedOn('SO-000123', 'fully shipped')).toBe("SO-000123 is confirmed, and it's now fully shipped.");
+    expect(C.confirmedCancelled('SO-000123')).toBe("SO-000123 was confirmed, and it's now cancelled.");
+    expect(C.byEither).toBe('Your earlier press may have done it, or someone else did.');
+    expect(C.confirmedByEither).toBe('Your earlier press may have confirmed it, or someone else did.');
+    expect(C.changedSinceRead).toBe('It was changed after you read it and before it was confirmed, so check it.');
+    expect(C.linesUnread).toBe("Its lines couldn't be loaded again, so check them.");
+    expect(C.stillUnknown('SO-000123')).toBe("We can't tell whether SO-000123 was confirmed.");
+    expect(C.refusedUnknown).toBe('This press was refused. Reload the page to see where the order stands.');
+    expect(C.busyUnknown).toBe('This press changed nothing: some of the same records were being changed at the same moment. Try again.');
     expect(C.unsavedHeader).toBe('Save or undo your changes to Customer, Ship to or Warehouse before confirming.');
     expect(C.unsavedLines).toBe('Save or undo your changes to the lines before confirming.');
     expect(C.unaddedLine).toBe("The new line you started isn't on this order yet. To include it, go back and press Add line first.");
     expect(C.totalChanged('120.00 GBP')).toBe('It was confirmed with a total of 120.00 GBP: its lines changed after this page last read them.');
     expect(C.warehouseChanged('North')).toBe('It was confirmed to ship from North: its warehouse changed after this page last read it.');
     expect(C.customerChanged('AC', 'Acme')).toBe('It was confirmed for AC — Acme: its customer changed after this page last read it.');
-    expect(Object.keys(C)).toHaveLength(30);
+    expect(C.linesFailed).toBe("This order's lines couldn't be loaded. Press Retry under Lines and check them before confirming.");
+    expect(C.readAgain(true)).toBe('This order and its lines have been loaded again. Check them before you confirm it.');
+    expect(C.readAgain(false)).toBe('This order has been loaded again. Check it before you confirm it.');
+    expect(Object.keys(C)).toHaveLength(41);
     // Moved at S-6b (s6-ux-copy.md key 41): draftNote names deleting, which ships there.
     expect(SALES.SALES_ORDER_PAGE.draftNote).toBe("This is a draft. It can be changed or deleted until it's confirmed.");
     expect(SALES.SALES_ORDERS_LIST.emptyDraft).toBe("No drafts. A new sales order stays a draft until it's confirmed.");
