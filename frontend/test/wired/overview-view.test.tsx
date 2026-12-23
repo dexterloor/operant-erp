@@ -8,12 +8,17 @@ import { BffProvider } from '@/app/(app)/BffProvider';
 import { OverviewDenied } from '@/app/(app)/overview/OverviewStates';
 import { OverviewView } from '@/app/(app)/overview/OverviewView';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import type { SummaryLoad } from '@/lib/overview/load';
+import type { OverviewLoad } from '@/lib/overview/load';
 import { held, json, problem, renderWired, SID, stubFetch, textsOf, TZ } from './harness';
 
 // Overview O-1 tests 8 to 14 (overview-design.md Revision 1 §3.3, §3.5, §5; overview-o1-final-red.md §4): the real client view over
 // the REAL loader and the browser transport. Every sentence is typed here, independently of src/copy, so a drift in either is
 // caught.
+//
+// Overview O-2: these are the page of a viewer who may not have the list, unchanged (`NUMBER_ONLY`). The list is in
+// overview-list.test.tsx.
+
+const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,17 +32,17 @@ const FAILED = "The number of items to reorder couldn't be loaded.";
 const OURS = 'Something went wrong on our side.';
 const LOST = "We couldn't reach the server.";
 
-const ok = (count: number): SummaryLoad => ({ kind: 'ok', count });
-const FAIL: SummaryLoad = { kind: 'server-error' };
+const ok = (count: number): OverviewLoad => ({ kind: 'count', count, list: 'none' });
+const FAIL: OverviewLoad = { kind: 'server-error' };
 const summary = (n: number) => json(200, { items_below_reorder_point: n });
 const region = () => document.querySelector<HTMLElement>('[role="status"]')!;
 const h2 = (name?: string) => screen.getByRole('heading', name === undefined ? { level: 2 } : { level: 2, name });
 const retry = () => screen.getByRole('button', { name: 'Retry' });
-const wired = (initial: SummaryLoad) => (
+const wired = (initial: OverviewLoad) => (
   <TooltipProvider>
     <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
       <button>Elsewhere</button>
-      <OverviewView initial={initial} />
+      <OverviewView initial={initial} {...NUMBER_ONLY} />
     </BffProvider>
   </TooltipProvider>
 );
@@ -50,7 +55,7 @@ describe('/overview — the headline and its two lines (tests 8, 9)', () => {
     [1, '1 item needs reordering'],
     [0, 'Nothing needs reordering'],
   ])('test 8: %i → the headline is "%s"', (n, name) => {
-    renderWired(<OverviewView initial={ok(n)} />);
+    renderWired(<OverviewView initial={ok(n)} {...NUMBER_ONLY} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     expect(h2(name)).toBeInTheDocument();
     expect(h2().textContent).toBe(name);
@@ -63,14 +68,14 @@ describe('/overview — the headline and its two lines (tests 8, 9)', () => {
     [1, NEEDS, NOTHING],
     [0, NOTHING, NEEDS],
   ])('test 9: %i → its own line and not the other one, and the note about what is counted', (n, shown, absent) => {
-    renderWired(<OverviewView initial={ok(n)} />);
+    renderWired(<OverviewView initial={ok(n)} {...NUMBER_ONLY} />);
     expect(screen.getByText(shown)).toBeInTheDocument();
     expect(screen.queryByText(absent)).toBeNull();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
   });
 
   it('a failed read shows the region error under the h1, and no number, line or note', () => {
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     expect(h2(OURS)).toBeInTheDocument();
     expect(screen.getByText(FAILED)).toBeInTheDocument();
@@ -79,13 +84,13 @@ describe('/overview — the headline and its two lines (tests 8, 9)', () => {
 });
 
 describe('/overview — first paint moves no focus and says nothing (test 10)', () => {
-  it.each<[string, SummaryLoad]>([
+  it.each<[string, OverviewLoad]>([
     ['more than 0', ok(12)],
     ['0', ok(0)],
     ['a server error', FAIL],
     ['a lost connection', { kind: 'unreachable' }],
   ])('%s', async (_, initial) => {
-    renderWired(<OverviewView initial={initial} />);
+    renderWired(<OverviewView initial={initial} {...NUMBER_ONLY} />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -101,7 +106,7 @@ describe('/overview — Retry that succeeds (test 11)', () => {
     [0, 'Nothing needs reordering'],
   ])('%i: one GET; the headline takes the focus lost with Retry, then one announcement', async (n, sentence) => {
     const calls = stubFetch([summary(n)]);
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     const status = region();
     const { texts, stop } = textsOf(status);
     const atFocus: string[] = [];
@@ -143,7 +148,7 @@ describe('/overview — Retry that fails (test 12)', () => {
         throw new TypeError('fetch failed');
       },
     ]);
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     const { texts, stop } = textsOf(region());
     const first = h2(OURS);
     await userEvent.click(retry());
@@ -161,7 +166,7 @@ describe('/overview — Retry that fails (test 12)', () => {
 
   it('the same failure twice still moves focus to the heading each time', async () => {
     stubFetch([json(500, {}), json(500, {})]);
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     for (let i = 0; i < 2; i += 1) {
       await userEvent.click(retry());
       await waitFor(() => expect(h2(OURS)).toHaveFocus());
@@ -174,7 +179,7 @@ describe('/overview — Retry: 403, a double press, and newer props (test 13)', 
     stubFetch([problem(403, 'permission-denied')]);
     let answered!: () => void;
     nav.refresh.mockImplementation(() => new Promise<void>((r) => (answered = r)));
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     await userEvent.click(retry());
     await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
     expect(retry()).toHaveAttribute('aria-busy', 'true');
@@ -186,7 +191,7 @@ describe('/overview — Retry: 403, a double press, and newer props (test 13)', 
   it('a double press sends one request', async () => {
     const answer = held();
     const calls = stubFetch([answer.reply]);
-    renderWired(<OverviewView initial={FAIL} />);
+    renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />);
     const button = retry();
     // Both presses land before React renders the busy state.
     act(() => {
@@ -240,9 +245,9 @@ describe('/overview — denied, and axe (test 14)', () => {
   });
 
   it.each([
-    ['more than 0', () => renderWired(<OverviewView initial={ok(12)} />)],
-    ['0', () => renderWired(<OverviewView initial={ok(0)} />)],
-    ['error', () => renderWired(<OverviewView initial={FAIL} />)],
+    ['more than 0', () => renderWired(<OverviewView initial={ok(12)} {...NUMBER_ONLY} />)],
+    ['0', () => renderWired(<OverviewView initial={ok(0)} {...NUMBER_ONLY} />)],
+    ['error', () => renderWired(<OverviewView initial={FAIL} {...NUMBER_ONLY} />)],
     ['denied', () => render(<OverviewDenied />)],
   ])('axe finds nothing: %s', async (_, mount) => {
     const { container } = mount();

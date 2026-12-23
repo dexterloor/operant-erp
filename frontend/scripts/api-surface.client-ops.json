@@ -72,6 +72,7 @@
   "ListPickQueueEntries",
   "ListPurchaseOrderLines",
   "ListPurchaseOrders",
+  "ListReorderSuggestions",
   "ListRoleGrantProposals",
   "ListRoles",
   "ListSalesOrderLines",

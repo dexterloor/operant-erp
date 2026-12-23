@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditLogActor, AuditLogEntry } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
-import type { ReorderSummary } from '@/lib/api/overview';
+import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
 import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
@@ -231,6 +231,11 @@ const MIRRORED: Record<string, string[]> = {
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),
   // Overview O-1: the page's one number.
   ReorderSummary: keysOf<ReorderSummary>()({ items_below_reorder_point: true }),
+  // Overview O-2: the list behind the number, its row (served inline) and the row's two references.
+  ReorderSuggestionCollection: keysOf<ReorderSuggestionCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
+  ReorderSuggestion: keysOf<ReorderSuggestion>()({ id: true, inventory_item: true, unit_of_measure_code: true, qty_on_hand_total: true, qty_on_order: true, reorder_point: true, reorder_quantity: true, suggested_quantity: true, preferred_supplier: true, lead_time_days: true, unit_cost: true, currency_code: true }),
+  'ReorderSuggestion.inventory_item': keysOf<ReorderSuggestionItem>()({ id: true, sku: true, name: true }),
+  'ReorderSuggestion.preferred_supplier': keysOf<ReorderSuggestionSupplier>()({ id: true, name: true }),
   // Workspace settings: the display name the top bar shows, the sign-in name and the default currency.
   Settings: keysOf<Settings>()({ display_name: true, workspace: true, default_currency_code: true }),
   'Settings.UpdateSettingsInput.jsonMergePatch': keysOf<UpdateSettingsInput>()({ display_name: true }),

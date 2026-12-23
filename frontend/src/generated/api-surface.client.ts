@@ -753,6 +753,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.view'],
     },
   },
+  ListReorderSuggestions: {
+    method: 'GET',
+    template: '/api/v1/forecast/reorder',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['forecast.view', 'inventory_item.view', 'purchase_order.view', 'stock_level.view', 'supplier.view', 'supplier_product.view'],
+    },
+  },
   ListRoleGrantProposals: {
     method: 'GET',
     template: '/api/v1/role-grant-proposals',
@@ -1311,6 +1321,10 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'PurchaseOrderLine.CreatePurchaseOrderLineInput': ['inventory_item_id', 'quantity', 'unit_cost'],
   'PurchaseOrderLine.UpdatePurchaseOrderLineInput.jsonMergePatch': ['quantity', 'unit_cost'],
   'PurchaseOrderLine.inventory_item': ['id', 'name', 'sku'],
+  ReorderSuggestion: ['currency_code', 'id', 'inventory_item', 'lead_time_days', 'preferred_supplier', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'suggested_quantity', 'unit_cost', 'unit_of_measure_code'],
+  'ReorderSuggestion.inventory_item': ['id', 'name', 'sku'],
+  'ReorderSuggestion.preferred_supplier': ['id', 'name'],
+  ReorderSuggestionCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   ReorderSummary: ['items_below_reorder_point'],
   Role: ['archived_at', 'description', 'holder_count', 'id', 'is_system', 'margin_exposure', 'name', 'permission_codes'],
   RoleConflict: ['role', 'sod_row'],
@@ -1423,6 +1437,9 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
     status: ['draft', 'ordered', 'partially_received', 'received', 'cancelled'],
   },
   PurchaseOrderLine: {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  ReorderSuggestion: {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
   },
   SalesOrder: {

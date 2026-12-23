@@ -9,3 +9,11 @@
   letter-spacing: var(--type-display-tracking);
   font-variant-numeric: var(--font-numeric);
 }
+
+/* Around the item and the supplier's name, inside the cell: they may break anywhere, but keep 7em. Quantities and costs never
+   break in a full-width table; if it is too wide, its box scrolls. Below 1024 px TableScroll's own cell rule applies. */
+.wide {
+  display: inline-block;
+  min-inline-size: 7em;
+  overflow-wrap: anywhere;
+}
