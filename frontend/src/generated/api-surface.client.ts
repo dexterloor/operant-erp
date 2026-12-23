@@ -633,6 +633,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['audit_log.view'],
     },
   },
+  ListAuditRecords: {
+    method: 'GET',
+    template: '/api/v1/audit-log/records',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['audit_log.view_record'],
+    },
+  },
   ListCreditNotes: {
     method: 'GET',
     template: '/api/v1/credit-notes',
@@ -1269,6 +1279,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
   AuditLogEntry: ['actor', 'actor_label', 'event_type', 'id', 'ip_address', 'metadata', 'occurred_at', 'subject_id', 'subject_type'],
   'AuditLogEntry.actor': ['display_name', 'id'],
+  AuditRecord: ['actor', 'actor_label', 'event_type', 'id', 'occurred_at', 'subject_id', 'subject_type'],
+  'AuditRecord.actor': ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   CreditNote: ['credit_note_number', 'currency_code', 'customer', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
   'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],

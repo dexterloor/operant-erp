@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditRecordWord } from '@/copy/audit';
+import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord, HISTORY, HISTORY_COVERS } from '@/copy/audit';
 
 // Audit log T-3 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md M-2, M-3, L-3).
 
@@ -51,5 +51,29 @@ describe('audit log T-3 — the sentences', () => {
 
   it('the notice names the zone with spaces for underscores', () => {
     expect(AUDIT_LOG.notice('America/Argentina/Buenos_Aires')[0]).toBe('Most recent first. Times use the America/Argentina/Buenos Aires time zone, set when you signed in.');
+  });
+});
+
+describe('a record’s History — its words', () => {
+  it('the order’s note says what is listed, what isn’t, and that reasons aren’t', () => {
+    expect(HISTORY_COVERS.purchase_order).toBe(
+      "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+    );
+  });
+
+  it('nothing in it says the record hasn’t changed or that the list is complete', () => {
+    const words = [HISTORY.heading, HISTORY.empty, HISTORY.loadFailed, ...Object.values(HISTORY_COVERS)].join(' ');
+    expect(words).toContain('Nothing is recorded here yet.');
+    expect(words).not.toMatch(/no changes|nothing has happened|full history|complete|every change|all changes/i);
+  });
+
+  it('its first line is the audit log’s own', () => {
+    expect(AUDIT_LOG.newestFirst('Europe/London')).toBe(AUDIT_LOG.notice('Europe/London')[0]);
+  });
+
+  it('what is spoken after a page press: one event, several, and several within a minute', () => {
+    expect(auditPageShown(1, 'T1', 'T1', 'S')).toBe('1 event shown, T1, S.');
+    expect(auditPageShown(3, 'T2', 'T1', 'S')).toBe('3 events shown, from T2 back to T1, starting with S.');
+    expect(auditPageShown(3, 'T1', 'T1', 'S')).toBe('3 events shown, all at T1, starting with S.');
   });
 });

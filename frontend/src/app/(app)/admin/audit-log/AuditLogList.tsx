@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SelectField } from '@/components/ui/SelectField';
-import { AUDIT_EVENT_CODES, AUDIT_LOG, AUDIT_LOG_FILTER, AUDIT_LOG_PAGING, auditEventOption, auditEventSentence, auditRecordWord } from '@/copy/audit';
+import { AUDIT_EVENT_CODES, AUDIT_LOG, AUDIT_LOG_FILTER, AUDIT_LOG_PAGING, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord } from '@/copy/audit';
 import { sentFilter, type ListFilter } from '@/lib/audit/filter';
 import { loadAuditLog, type AuditLogLoad, type AuditRow } from '@/lib/audit/load';
 import { auditPersonHref, auditRecordOf, type Openable } from '@/lib/audit/subject';
@@ -162,14 +162,7 @@ export function AuditLogList({ initial, openable, filter }: AuditLogListProps) {
   const paging: Paging<AuditRow> = {
     pager: () => AUDIT_LOG_PAGING.pager,
     noMore: () => AUDIT_LOG_PAGING.noMore,
-    pageShown: (rows) => {
-      const newest = formatDateTime(rows[0]!.occurred_at, timeZone);
-      const oldest = formatDateTime(rows[rows.length - 1]!.occurred_at, timeZone);
-      const { sentence } = auditEventSentence(rows[0]!.event_type);
-      if (rows.length === 1) return AUDIT_LOG_PAGING.liveOne(newest, sentence);
-      // The rendered times have no seconds, so the strings are compared.
-      return newest === oldest ? AUDIT_LOG_PAGING.liveRangeSameTime(rows.length, newest, sentence) : AUDIT_LOG_PAGING.liveRange(rows.length, newest, oldest, sentence);
-    },
+    pageShown: (rows) => auditPageShown(rows.length, formatDateTime(rows[0]!.occurred_at, timeZone), formatDateTime(rows[rows.length - 1]!.occurred_at, timeZone), auditEventSentence(rows[0]!.event_type).sentence),
   };
   return (
     <ArchivableList<AuditRow>

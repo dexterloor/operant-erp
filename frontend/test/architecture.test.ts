@@ -704,7 +704,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // registers filtered to one customer or supplier.
   // Overview O-2 added: app/(app)/overview/SuggestionsTable.tsx (the list behind the number).
   // New role added: app/(app)/admin/roles/new/{page,NewRolePage}.tsx.
-  'src/app': 183, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // A record's History (Revision 31) added: app/(app)/{HistorySection.tsx, recordHistory.ts, useStateRefresh.ts} (History.module.css is
+  // not counted).
+  'src/app': 186, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -3044,8 +3046,10 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
 };
 /** One file → one foreign copy file, each a deliberate edit with its reason. */
 // Credit family F-3b (Revision 17 R17-7, executing R12-5 (c)): the two kind-label exceptions into copy/warehouses (GR-2's
-// ReceiveForm, ST-2's LocationLinks) are gone: both take the label from the shared copy/kinds. The list is empty.
-const COPY_EXCEPTIONS: readonly string[] = [];
+// ReceiveForm, ST-2's LocationLinks) are gone: both take the label from the shared copy/kinds.
+// A record's History (Revision 31) says its events in the audit log's words, and it is the one shared section that does: the section
+// belongs to no record's group, so it reads that group's copy by name. The pages that show it don't import it.
+const COPY_EXCEPTIONS: readonly string[] = ['src/app/(app)/HistorySection.tsx -> src/copy/audit'];
 function copyFolderKey(p: string): string | null {
   if (under(p, APP_ROOT)) return routeFolderOf(p);
   const m = /^src\/components\/([^/]+)\//.exec(p);
@@ -4838,8 +4842,8 @@ describe('architecture — G-89: the frontend twin’s failure message is the ba
 // ---------------------------------------------------------------------------------------------------------------------
 // G-62 (Low; owner SEC + UX; docs/RESIDUAL_GAPS.md G-62), trigger (a): the first frontend code that reads a record's
 // History. Both kinds of read name the operation: the server's takes its id as a string, the browser's is also listed in
-// the client wiring list. Comments count (fail-closed). It catches the FIRST History only: once a shared loader is in
-// HISTORY_PIN, a page that imports that loader adds no line here.
+// the client wiring list. Comments count (fail-closed). It catches the FIRST History only: the shared loader is in HISTORY_PIN,
+// so a page that shows a History adds no line there. HISTORY_USERS below is the check on those pages.
 // ---------------------------------------------------------------------------------------------------------------------
 const HISTORY_OPERATION_TOKEN = /\bListAuditRecords\b/;
 const HISTORY_PATH_TOKEN = /(?:\/api\/v1|\/bff\/api)\/audit-log\/records(?![-A-Za-z0-9_])/;
@@ -4857,7 +4861,12 @@ function historyTriggers(sources: Readonly<Record<string, string>>, clientOps: r
 }
 
 /** G-62: the trigger lines the real tree is allowed to produce. Moved only by the commit HISTORY_MESSAGE describes. */
-const HISTORY_PIN: readonly string[] = [];
+const HISTORY_PIN: readonly string[] = [
+  'src/app/(app)/HistorySection.tsx names ListAuditRecords outside src/generated/',
+  'src/app/(app)/recordHistory.ts names ListAuditRecords outside src/generated/',
+  'src/lib/audit/load.ts names ListAuditRecords outside src/generated/',
+  'scripts/api-surface.client-ops.json wires ListAuditRecords for the browser',
+];
 
 const HISTORY_MESSAGE =
   "This is the first frontend code that reads a record's History (ListAuditRecords), and G-62 waits for it.\n" +
@@ -4868,6 +4877,37 @@ const HISTORY_MESSAGE =
   "  3. If you add a shared History loader, this list won't go red again: in the same change, add a check on the pages that\n" +
   '     import it, so that customer (G-53) and supplier (G-55) pages still go red.\n' +
   'Move HISTORY_PIN only in the commit that settles these.';
+
+/** The shared History: the server's reader, the section and the loader. Any other file that uses one of them shows a History. */
+const HISTORY_HOMES = ['src/app/(app)/recordHistory.ts', 'src/app/(app)/HistorySection.tsx', 'src/lib/audit/load.ts'] as const;
+/**
+ * The files that show a record's History. A page joins this list only once the workspace's own page shows one too (G-62: the owner's
+ * workspace rename is the event nobody but a holder of the whole log can look up), and never before its own gap has been read.
+ */
+const HISTORY_SLICE_1: readonly string[] = ['src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx', 'src/app/(app)/purchase-orders/[id]/page.tsx'];
+const HISTORY_USERS: readonly string[] = [...HISTORY_SLICE_1];
+const HISTORY_SETTINGS_PAGE = 'src/app/(app)/admin/settings/page.tsx';
+
+/**
+ * Every file that shows a History and isn't listed, or is listed and doesn't. Until the settings page shows one, every file beyond
+ * slice 1's is a breach whether or not it is listed: listing a page doesn't settle G-62.
+ */
+function historyUserBreaches(files: readonly SourceFile[], listed: readonly string[]): string[] {
+  const homes = HISTORY_HOMES.slice(0, 2).map((home) => home.replace(/\.tsx?$/, ''));
+  const users = files
+    .filter((f) => !(HISTORY_HOMES as readonly string[]).includes(f.file))
+    .filter((f) => /\bloadRecordHistory\b/.test(f.source) || specifiersOf(f).some((spec) => homes.includes(moduleOf(f.file, spec))))
+    .map((f) => f.file);
+  const waits = (file: string) =>
+    users.includes(HISTORY_SETTINGS_PAGE) || HISTORY_SLICE_1.includes(file) ? '' : ' G-62: the workspace’s own page (/admin/settings) shows its History first, or in the same change.';
+  const gap = (file: string) => (under(file, `${APP_ROOT}/customers`) ? ' Read G-53 first: old records hold erased contact names.' : under(file, `${APP_ROOT}/suppliers`) ? ' Read G-55 first.' : '');
+  return [
+    ...users
+      .filter((file) => !listed.includes(file) || waits(file) !== '')
+      .map((file) => `${file} shows a History${listed.includes(file) ? '.' : ` and is not in HISTORY_USERS.${gap(file)}`}${waits(file)}`),
+    ...listed.filter((file) => !users.includes(file)).map((file) => `${file} is in HISTORY_USERS but shows no History`),
+  ];
+}
 
 describe('architecture — G-62: the first frontend History read is not made unnoticed', () => {
   it('planted controls: each form trips, and the neighbours do not', () => {
@@ -4897,6 +4937,38 @@ describe('architecture — G-62: the first frontend History read is not made unn
   it('the real tree holds no History read beyond HISTORY_PIN', () => {
     const lines = historyTriggers(realSources(), realClientOps() as unknown[]);
     expect(lines, `  ${lines.join('\n  ')}\n\n${HISTORY_MESSAGE}`).toEqual([...HISTORY_PIN]);
+  });
+
+  it('only the pages in HISTORY_USERS show a History', () => {
+    const files = walk('src');
+    expect(HISTORY_HOMES.filter((home) => !files.some((f) => f.file === home)), 'A shared History file moved: name its new home.').toEqual([]);
+    const breaches = historyUserBreaches(files, HISTORY_USERS);
+    expect(breaches, breaches.join('\n')).toEqual([]);
+  });
+
+  it('planted controls: a page beyond the list is red by each way in, and says which gap to read first', () => {
+    const page = (folder: string) => `src/app/(app)/${folder}/page.tsx`;
+    const reader = "import { recordHistory } from '../../recordHistory';";
+    const breaches = (...planted: [string, string][]) => historyUserBreaches(planted.map(([file, source]) => ({ file, source })), []);
+    for (const source of [reader, "import { HistorySection } from '@/app/(app)/HistorySection';", "import type { PageHistory } from '@/app/(app)/HistorySection';", "import { loadRecordHistory } from '@/lib/audit/load';"]) {
+      expect(breaches([page('items/[id]'), source]), source).toEqual([expect.stringMatching(/^src\/app\/\(app\)\/items\/\[id\]\/page\.tsx shows a History.*G-62/)]);
+    }
+    expect(breaches([page('customers/[id]'), reader])).toEqual([expect.stringMatching(/G-53.*G-62/)]);
+    expect(breaches([page('suppliers/[id]'), reader])).toEqual([expect.stringMatching(/G-55.*G-62/)]);
+    // Once the workspace's own page shows one, G-62 is no longer in the way; the page is still to be listed, and its gap read.
+    expect(breaches([page('admin/settings'), reader], [page('customers/[id]'), reader])).toEqual([
+      expect.not.stringContaining('G-62'),
+      expect.stringMatching(/G-53(?!.*G-62)/),
+    ]);
+    // Listing a page doesn't settle G-62; the settings page's own History does. Slice 1's files wait for nothing.
+    const item = { file: page('items/[id]'), source: reader };
+    const settings = { file: page('admin/settings'), source: reader };
+    expect(historyUserBreaches([item], [item.file])).toEqual([expect.stringMatching(/^src\/app\/\(app\)\/items\/\[id\]\/page\.tsx shows a History\. G-62/)]);
+    expect(historyUserBreaches([item, settings], [item.file, settings.file])).toEqual([]);
+    expect(historyUserBreaches(HISTORY_SLICE_1.map((file) => ({ file, source: reader })), HISTORY_SLICE_1)).toEqual([]);
+    // A listed page that stopped, and the neighbours.
+    expect(historyUserBreaches([], [page('items/[id]')])).toEqual([`${page('items/[id]')} is in HISTORY_USERS but shows no History`]);
+    expect(breaches([page('admin/audit-log'), "import { loadAuditLog } from '@/lib/audit/load';"], ['src/lib/audit/load.ts', 'export async function loadRecordHistory() {}'])).toEqual([]);
   });
 });
 
@@ -5709,8 +5781,8 @@ describe('architecture — stock ST-2: R12-2, the one edge into lib/stock from a
 // Credit family F-3b (b4-architecture.md Revision 17 R17-7, executing Revision 12 R12-5 (c)): the location kind labels are
 // family-free shared copy. `copy/kinds.ts` imports nothing and exports exactly the label map and the label function; no
 // other copy file writes a kind label as a literal, except STOCK_LOCATION_MARKER.quarantine in copy/stock.ts, which R12-5
-// (d)'s test holds equal to LOCATION_KIND_LABELS.quarantine.label (AC-11). The R12-5 (b) binding check and its ≤ 2 pin are
-// gone with the last COPY_EXCEPTIONS entry (an empty exception list makes them vacuous).
+// (d)'s test holds equal to LOCATION_KIND_LABELS.quarantine.label (AC-11). The R12-5 (b) binding check and its ≤ 2 pin went
+// with the last kind-label exception: no COPY_EXCEPTIONS entry may name copy/kinds or copy/warehouses again.
 const KINDS_COPY = 'src/copy/kinds.ts';
 const KIND_WORDS = ['Bin', 'Shelf', 'Zone', 'Staging', 'Quarantine'];
 const KIND_WORD_LITERAL = new RegExp(`(['"\`])(${KIND_WORDS.join('|')})\\1`, 'g');
@@ -5734,7 +5806,7 @@ describe('architecture — R17-7: the location kind labels are shared copy (copy
   it('the real tree: copy/kinds imports nothing, exports only the labels and the label function; no kind word is written twice', () => {
     expect(kindsCopyDefects(walk('src'))).toEqual([]);
     expect(SHARED_COPY).toContain('kinds');
-    expect(COPY_EXCEPTIONS).toEqual([]);
+    expect(COPY_EXCEPTIONS.filter((e) => /-> src\/copy\/(kinds|warehouses)$/.test(e))).toEqual([]);
   });
 
   it('planted controls: an import, an extra export, a kind word in another copy file and a second marker word are each red', () => {
@@ -7925,7 +7997,7 @@ describe('architecture — workspace settings: R21-1, Settings stays inside its 
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Audit log T-11 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md L-1). R22-1, in R21-1's shape: the Audit log is
-// its own family. The domain is the route folder, `src/lib/audit/**` and `src/lib/api/audit.ts`. R22-4: the event's details, the
+// its own family. The domain is the route folder, `src/lib/audit/**`, `src/lib/api/audit.ts` and a record's History. R22-4: the event's details, the
 // address and the recorded label are read only in `lib/audit/load.ts`. R22-2: a three-part event code is typed only in copy/audit.ts.
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -7939,7 +8011,9 @@ const AUDIT_MAY_IMPORT = {
   lib: ['audit', 'bff', 'format'],
   libApi: ['audit'],
 } as const;
-const isAuditFile = (f: string) => under(f, AUDIT_ROUTE_DIR) || under(f, AUDIT_LIB_DIR) || f === AUDIT_API_FILE;
+/** A record page's History (Revision 31): shared by every record's page, and held to the audit log's own rules. */
+const AUDIT_SHARED_FILES = ['src/app/(app)/HistorySection.tsx', 'src/app/(app)/recordHistory.ts'];
+const isAuditFile = (f: string) => under(f, AUDIT_ROUTE_DIR) || under(f, AUDIT_LIB_DIR) || f === AUDIT_API_FILE || AUDIT_SHARED_FILES.includes(f);
 
 /** R22-1's check: the family's own imports. */
 function auditFamilyViolations(files: readonly SourceFile[]): Violation[] {
@@ -7990,10 +8064,12 @@ function threePartCodeViolations(files: readonly SourceFile[]): Violation[] {
 describe('architecture — the Audit log stays inside its own family, and what it withholds stays in the loader (T-11)', () => {
   it('R22-1: the real files import only their own family and the shared ones', () => {
     const files = walk('src');
-    expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
+    expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file).sort(byteOrder)).toEqual([
+      'src/app/(app)/HistorySection.tsx',
       'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
       'src/app/(app)/admin/audit-log/page.tsx',
+      'src/app/(app)/recordHistory.ts',
       'src/lib/api/audit.ts',
       'src/lib/audit/filter.ts',
       'src/lib/audit/load.ts',

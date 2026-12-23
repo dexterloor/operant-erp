@@ -336,7 +336,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
       ['GET', LINES_URL],
     ]);
     await waitFor(() => expect(h1()).toHaveFocus());
-    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
   });
 
   it('A2, re-read partly received or received in full: also "already approved"', async () => {

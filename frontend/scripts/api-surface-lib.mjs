@@ -212,6 +212,9 @@ const MIRRORED = {
   // Audit log: one row, and the person on it.
   AuditLogEntry: ['AuditLogEntryCollection', 'properties', 'items', 'items'],
   'AuditLogEntry.actor': ['AuditLogEntryCollection', 'properties', 'items', 'items', 'properties', 'actor'],
+  // A record's History: one row, and the person on it.
+  AuditRecord: ['AuditRecordCollection', 'properties', 'items', 'items'],
+  'AuditRecord.actor': ['AuditRecordCollection', 'properties', 'items', 'items', 'properties', 'actor'],
 };
 
 const BANNER =

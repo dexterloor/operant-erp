@@ -60,6 +60,7 @@
   "IssueCreditNote",
   "IssueInvoice",
   "ListAuditLogEntries",
+  "ListAuditRecords",
   "ListCreditNotes",
   "ListCustomerAddresses",
   "ListCustomerContacts",

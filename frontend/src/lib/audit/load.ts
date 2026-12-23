@@ -1,4 +1,4 @@
-import type { AuditLogActor, AuditLogEntry } from '../api/audit';
+import type { AuditLogActor, AuditLogEntry, AuditRecord } from '../api/audit';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // The audit log's one read (audit-log-design.md Revision 1), pure and run over the server transport on first render and the
@@ -92,4 +92,41 @@ export async function loadAuditLog(read: Read, page: PageRequest, signal?: Abort
     return { kind: 'server-error' };
   }
   return { kind: 'ok', items: items.map(rowOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/** The record a History is about. */
+export interface HistorySubject<T extends string = string> {
+  readonly type: T;
+  readonly id: string;
+}
+
+/** One page of a record's History, structurally a `PagedLoad<AuditRow>`. It has no `tenantHasRows`: that is about the whole workspace. */
+export type RecordHistoryLoad =
+  | { readonly kind: 'ok'; readonly items: AuditRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null }
+  | { readonly kind: ReadFailure };
+
+/** A History as the server read it for a page. `readId` differs on every read, so a second failure is told from the first. */
+export interface RecordHistory<T extends string = string> {
+  readonly subject: HistorySubject<T>;
+  readonly load: RecordHistoryLoad;
+  readonly readId: string;
+}
+
+/**
+ * `ListAuditRecords`: one page of one record's History, newest first as served. Both parts of the subject go with every request, and
+ * besides them at most one cursor. As in the log, one malformed row fails the whole page; so does a row about another record.
+ */
+export async function loadRecordHistory(read: Read, subject: HistorySubject, page: PageRequest, signal?: AbortSignal): Promise<RecordHistoryLoad> {
+  const query = pageQuery(false, page);
+  query.set('subject_type', subject.type);
+  query.set('subject_id', subject.id);
+  const a = await read('ListAuditRecords', { query, signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown } | null;
+  const items = body?.items;
+  const isRecord = (x: unknown): x is AuditRecord => isServedRow(x) && x.subject_type === subject.type && x.subject_id === subject.id;
+  if (!Array.isArray(items) || !items.every(isRecord) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor)) {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: items.map(rowOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor };
 }
