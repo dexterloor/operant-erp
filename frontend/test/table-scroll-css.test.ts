@@ -153,6 +153,8 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     for (const selector of ['.groups input', '.createFields input']) expect(valueOf(css, selector, 'scroll-margin-block-end', null), selector).toBe(
       'calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset))',
     );
+    // Shift+Tab brings a box in from the top, where the header sticks.
+    for (const selector of ['.groups input', '.createFields input']) expect(valueOf(css, selector, 'scroll-margin-block-start', null), selector).toBe('calc(var(--size-topbar) + var(--space-4))');
   });
 
   it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
