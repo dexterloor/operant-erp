@@ -418,6 +418,19 @@ describe('Name and description — typing is not disturbed', () => {
     await waitFor(() => expect(pageRegion()).toHaveTextContent(/^Buyer is now called Purchasing\. Something went wrong on our side\.$/));
   });
 
+  it('what was said about a failed re-read goes with the error, when Retry finds the role deleted', async () => {
+    const served: Role = { ...BUYER, name: 'Purchasing' };
+    stubFetch([json(200, served), json(503, {}), json(200, { ...served, archived_at: '2026-12-23T10:00:00Z' })]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(nameField());
+    await u.type(nameField(), 'Purchasing{Enter}');
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(/went wrong on our side\.$/));
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(pageRegion()).toBeEmptyDOMElement();
+  });
+
   it('a space after the name, or in an empty description, is not unsaved typing: the field follows the server', async () => {
     const EMPTY: Role = { ...BUYER, description: '' };
     const served: Role = { ...EMPTY, name: 'Buying', description: 'By a colleague', permission_codes: ['role.edit', 'role.view'] };
