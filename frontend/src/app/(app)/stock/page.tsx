@@ -4,6 +4,7 @@ import { cache, type ReactNode } from 'react';
 import { STOCK_LEVELS, STOCK_SCOPE } from '@/copy/stock';
 import { serverRead } from '@/lib/bff/server/reads';
 import { gateCode, viewerMay } from '@/lib/bff/surface';
+import { startDestination } from '@/lib/routes';
 import { addressedStock, loadMarkerInputs, loadStockForItem, loadStockForLocation } from '@/lib/stock/levels';
 import { loadMarkerLocations, loadMarkerWarehouse, loadMarkerWarehouses, loadStockItem } from '@/lib/stock/load';
 import { stockRowMarker } from '@/lib/stock/marker';
@@ -105,7 +106,7 @@ export default async function Page({ searchParams }: Props) {
   const ended = sessionEndedPath('/stock', query);
   const codes = viewer.permissionCodes;
   if (!viewerMay('ListStockLevels', codes)) return <StockDenied />;
-  if (!stockRowsVisible(codes)) return <StockWithheld missing={missingMarkerCodes(codes)} />;
+  if (!stockRowsVisible(codes)) return <StockWithheld missing={missingMarkerCodes(codes)} canGoToStart={startDestination(codes) !== '/stock'} />;
   const addressed = addressedStock(query);
   const unreachable = (kind: string) => kind === 'unreachable';
   // Count on a row (Stock ST-3a-2): decided here and passed down; the view computes no gate.

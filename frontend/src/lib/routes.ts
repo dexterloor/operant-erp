@@ -31,17 +31,22 @@ for (const href of BUILT_PAGE_HREFS) if (!NAV_ITEMS.some((i) => i.href === href)
 /** First path segments a return path may name (SD-1 step 4): built pages only, and '' for `/`. */
 export const DECLARED_ROUTES: readonly string[] = ['', ...new Set(BUILT_PAGE_HREFS.map((h) => h.split('/')[1]!))];
 
-/** Built, in the menu, and chosen by `/` only when nothing else is open: the owner's start-page question (D-4, 2026-11-03) is open. */
-export const LAST_RESORT_START: readonly string[] = ['/overview'];
+/**
+ * Codes a page needs beyond its menu entry's before it has anything to show: `/stock` holds its rows back without these two.
+ * Data, not a gate: the page decides for itself (`stockRowsVisible`, server pages only), and test/wired/start.test.ts holds the
+ * two equal.
+ */
+const START_ALSO_NEEDS: Readonly<Record<string, readonly string[]>> = { '/stock': ['storage_location.view', 'warehouse.view'] };
 
 /**
- * Where `/` sends a viewer: the first built page, in navigation order, whose gate (the item's one permission code,
- * C-2b) the viewer holds, and a page in `LAST_RESORT_START` only when no other is open; null → the start page itself. Never a
- * page whose gate the viewer lacks (SEC condition 2).
+ * Where `/` sends a viewer: the first built page, in navigation order, that they may open and that has something to show them,
+ * else the first they may open; null, only when no built page is open to them → the start page itself. Overview is first in the
+ * menu, so everyone who may open it lands there (owner, 2026-12-23), and anyone else on the first page of their own work. Never
+ * a page whose gate (the item's one permission code, C-2b) the viewer lacks (SEC condition 2).
  */
 export function startDestination(codes: PermissionCodes, built: readonly string[] = BUILT_PAGE_HREFS): string | null {
   const held = codes instanceof Set ? codes : new Set(codes as readonly string[]);
   const open = NAV_ITEMS.filter((i) => built.includes(i.href) && held.has(i.permission));
-  const item = open.find((i) => !LAST_RESORT_START.includes(i.href)) ?? open[0];
+  const item = open.find((i) => (START_ALSO_NEEDS[i.href] ?? []).every((c) => held.has(c))) ?? open[0];
   return item ? item.href : null;
 }

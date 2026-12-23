@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ROLES } from '@/components/preview/fixtures/roles';
 import { describe, expect, it } from 'vitest';
 import { NAVIGATION } from '@/lib/navigation';
-import { ACCOUNT_PAGE_HREFS, BUILT_PAGE_HREFS, CHILD_PAGE_HREFS, DECLARED_ROUTES, LAST_RESORT_START, startDestination } from '@/lib/routes';
+import { ACCOUNT_PAGE_HREFS, BUILT_PAGE_HREFS, CHILD_PAGE_HREFS, DECLARED_ROUTES, startDestination } from '@/lib/routes';
 import { safeReturnPath } from '@/lib/session';
 
 // C-2c and T-ST (i) (b3b-design.md §10a, §15 C2; ux-copy-b3b.md C2-1 SEC condition 2).
@@ -25,6 +25,9 @@ function builtAppRoutes(dir = APP_GROUP, rel = ''): string[] {
 }
 
 const NAV_ITEMS = NAVIGATION.flatMap((g) => g.items);
+
+/** The codes without Overview's: what decides the start page of a person who may not open Overview. */
+const withoutOverview = (codes: readonly string[]) => codes.filter((c) => c !== 'forecast.view');
 
 /** The (app) page folders on disk that neither list names, and the listed pages with no folder (C-2c, both ways). */
 function unlisted(onDisk: readonly string[], built: readonly string[], account: readonly string[]) {
@@ -162,7 +165,7 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
   // purchase_order) — moves from /suppliers to /goods-receipts; every purchase_order.view holder keeps /purchase-orders;
   // supplier.view without goods_receipt.view keeps /suppliers. Navigation order decides (pinned with /goods-receipts last).
   it('goods receipts GR-1: the viewer shape starts at /goods-receipts; purchase_order.view holders keep /purchase-orders', () => {
-    const viewer = ['forecast.view', 'goods_receipt.view', 'supplier.view', 'inventory_item.view', 'stock_level.view', 'stock_movement.view', 'warehouse.view', 'storage_location.view', 'customer.view', 'sales_order.view', 'fulfilment.view', 'invoice.view', 'app_user.view', 'role.view'];
+    const viewer = ['goods_receipt.view', 'supplier.view', 'inventory_item.view', 'stock_level.view', 'stock_movement.view', 'warehouse.view', 'storage_location.view', 'customer.view', 'sales_order.view', 'fulfilment.view', 'invoice.view', 'app_user.view', 'role.view'];
     expect(startDestination(viewer)).toBe('/goods-receipts');
     expect(startDestination(['goods_receipt.view'])).toBe('/goods-receipts');
     expect(startDestination(['purchase_order.view', 'goods_receipt.view', 'supplier.view'])).toBe('/purchase-orders');
@@ -173,9 +176,9 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
   // customers-c1-commit-red.md L-1): over the EIGHT built-in roles' real code sets (the preview fixture `ROLES`,
   // `is_system`), the start page is the same with /customers built as without it; only a composed customer.view-only seat
   // starts there. (Customers is the last group's only built entry, after Inventory, and every default customer.view holder
-  // also holds inventory_item.view.)
+  // also holds inventory_item.view.) Everyone who may open Overview starts there, so these are asked without its code.
   it.each(ROLES.filter((r) => r.is_system).map((r) => [r.name, r.permission_codes] as const))('customers C-1: %s’s start page does not move', (_, codes) => {
-    expect(startDestination([...codes])).toBe(startDestination([...codes], BUILT_PAGE_HREFS.filter((h) => h !== '/customers')));
+    expect(startDestination(withoutOverview(codes))).toBe(startDestination(withoutOverview(codes), BUILT_PAGE_HREFS.filter((h) => h !== '/customers')));
   });
   it('customers C-1: eight built-in roles are checked; a customer.view-only seat starts at /customers', () => {
     expect(ROLES.filter((r) => r.is_system)).toHaveLength(8);
@@ -192,13 +195,14 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
     expect(startDestination(['purchase_order.view', 'goods_receipt.view', 'inventory_item.view', 'stock_movement.view'])).toBe('/purchase-orders');
     expect(startDestination(['inventory_item.view', 'stock_movement.view'])).toBe('/items');
     // Stock ST-2 moved this line deliberately (plan owner notice N-3): the stock-on-hand entry, before it in the menu, is
-    // now built, so a seat holding both codes starts there.
-    expect(startDestination(['stock_level.view', 'stock_movement.view'])).toBe('/stock');
+    // now built, so a seat holding both codes starts there, once it also holds the two codes that page needs to show a row.
+    expect(startDestination(['stock_level.view', 'stock_movement.view', 'storage_location.view', 'warehouse.view'])).toBe('/stock');
+    expect(startDestination(['stock_level.view', 'stock_movement.view'])).toBe('/stock-movements');
   });
   // Stock ST-2 (stock-st2-plan.md §7.6, owner notice N-3; UX B-6 "no landing page moves"): Stock on hand follows Items in
   // Inventory. Every default holder of stock_level.view also holds an earlier page's code (purchase_order.view,
   // goods_receipt.view, supplier.view or inventory_item.view), so none moves; only a composed seat whose first built page is
-  // Stock on hand lands there, on the withheld page or the denied one if it lacks the marker codes.
+  // Stock on hand lands there. Without the codes that page needs to show a row, any other page they may open comes first.
   it('stock ST-2: no default holder’s start page moves; a stock_level.view-only seat starts at /stock', () => {
     expect(startDestination(['stock_level.view'])).toBe('/stock');
     expect(startDestination(['stock_level.view', 'storage_location.view', 'warehouse.view'])).toBe('/stock');
@@ -210,19 +214,21 @@ describe('T-ST (i) — "/" never sends a viewer to a page whose gate they lack',
   });
 });
 
-// Overview O-1 (overview-design.md Revision 1 §3.4, §5; overview-o1-final-red.md §2, §6): /overview is built and first in the menu,
-// but `/` chooses it only for a person who can open no other page. That no built-in role's start page moves is held by the two
-// START tables in test/sales/start-and-return.test.ts, which write all eight pages out.
-describe('Overview O-1 — the last-resort start page (test 2), and a return to it (test 4)', () => {
-  it('test 2: forecast.view alone starts on /overview; with any other built page open, that page', () => {
-    expect(LAST_RESORT_START).toEqual(['/overview']);
+// Overview O-1 built /overview, first in the menu, as a last resort; the owner made it everyone's start page on 2026-12-23. The
+// page itself, for each default role, is test/wired/start.test.ts.
+describe('Overview is the start page of everyone who may open it, and a return to it is kept (O-1 test 4)', () => {
+  it('forecast.view starts on /overview, alone or with any other page open', () => {
     expect(startDestination(['forecast.view'])).toBe('/overview');
-    expect(startDestination(['forecast.view', 'invoice.view'])).toBe('/invoices');
+    for (const item of NAV_ITEMS) expect(startDestination(['forecast.view', item.permission]), item.label).toBe('/overview');
   });
 
   it('test 4: a sign-in return to /overview is kept; an address that is no page falls back to /', () => {
     expect(DECLARED_ROUTES).toContain('overview');
     expect(safeReturnPath('/overview', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/overview');
     expect(safeReturnPath('/not-a-page', { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe('/');
+  });
+
+  it('a page the person was on wins over Overview; only an address that is no page goes to /', () => {
+    for (const href of BUILT_PAGE_HREFS) expect(safeReturnPath(`${href}?q=x`, { declaredRoutes: DECLARED_ROUTES, fallback: '/' })).toBe(`${href}?q=x`);
   });
 });

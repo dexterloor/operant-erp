@@ -8,6 +8,10 @@ import { safeReturnPath } from '@/lib/session';
 // Sales S-1a T18 and T10's source half (sales-plan.md §1c-5); T10's pin moved by S-1b and by S-2. S-2 removed T22 (the L-4
 // interim): /sales-orders is built, so it declares the segment and a sign-in return to the fulfil page is kept.
 
+// Everyone who may open Overview starts there (owner, 2026-12-23; test/wired/start.test.ts). The tests here hold the order of the
+// pages behind it, which is where a person without Overview starts, so each default role is asked without Overview's code.
+const own = (codes: readonly string[]) => codes.filter((c) => c !== 'forecast.view');
+
 // T18 is sales-plan.md §7 S-1 test 22: the start page is unchanged for the eight default code sets (B-9; L-5: a composed
 // seat holding `fulfilment.create` and no `.view` code of an earlier built page now lands on `/pick-queue`). From S-2
 // (fe-next-build recommendation Revision 1 — FINAL, L-3): a custom role that can see sales orders and nothing earlier in
@@ -18,7 +22,7 @@ describe('T18 — Orders to pick and Sales orders move no default role\'s start 
   it('T18 the eight default roles start where they did before /pick-queue and /sales-orders were built', () => {
     expect(defaults).toHaveLength(8);
     const before = BUILT_PAGE_HREFS.filter((h) => h !== '/pick-queue' && h !== '/sales-orders');
-    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+    for (const r of defaults) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, startDestination(own(r.permission_codes), before)]);
   });
   it('T18 a composed fulfilment.create-only seat starts on /pick-queue', () => {
     expect(startDestination(['fulfilment.create'])).toBe('/pick-queue');
@@ -51,9 +55,9 @@ describe('Shipments F-1a test 13′ — Shipments moves no default role\'s start
     expect(BUILT_PAGE_HREFS).toContain('/fulfilments');
     const defaults = ROLES.filter((r) => r.is_system);
     expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
-    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    for (const r of defaults) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, START[r.name]]);
     // And the same as before /fulfilments was built.
-    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, BUILT_PAGE_HREFS.filter((h) => h !== '/fulfilments'))]).toEqual([r.name, START[r.name]]);
+    for (const r of defaults) expect([r.name, startDestination(own(r.permission_codes), BUILT_PAGE_HREFS.filter((h) => h !== '/fulfilments'))]).toEqual([r.name, START[r.name]]);
   });
   it('13′ a composed fulfilment.view-only seat starts on /fulfilments', () => {
     expect(startDestination(['fulfilment.view'])).toBe('/fulfilments');
@@ -78,14 +82,12 @@ describe('Invoices F-2a test 7′ — finance starts on /invoices; no other defa
     expect(BUILT_PAGE_HREFS).toContain('/invoices');
     const defaults = ROLES.filter((r) => r.is_system);
     expect(defaults.map((r) => r.name).sort()).toEqual(Object.keys(START).sort());
-    for (const r of defaults) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, START[r.name]]);
+    for (const r of defaults) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, START[r.name]]);
     // Credit family F-3a: /sales-returns (after /invoices) is also built now; removing only /invoices leaves finance a start
     // page on Returns, so the "before" list removes both (finance held neither before F-2a).
     // Credit family F-3c: /credit-notes (after /invoices, invoice.view) is built too, so the "before" list removes it as well.
-    // Overview O-1: /overview (forecast.view, which finance holds) is the last resort, so with only the three above removed
-    // finance would start there. It did not exist before F-2a either, so the "before" list removes it too.
-    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns' && h !== '/credit-notes' && h !== '/overview');
-    for (const r of defaults) expect([r.name, startDestination(r.permission_codes, before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
+    const before = BUILT_PAGE_HREFS.filter((h) => h !== '/invoices' && h !== '/sales-returns' && h !== '/credit-notes');
+    for (const r of defaults) expect([r.name, startDestination(own(r.permission_codes), before)]).toEqual([r.name, r.name === 'finance' ? null : START[r.name]]);
   });
   it('7′ a composed invoice.view-only seat starts on /invoices', () => {
     expect(startDestination(['invoice.view'])).toBe('/invoices');
@@ -98,8 +100,8 @@ describe('Invoices F-2a test 7′ — finance starts on /invoices; no other defa
 describe('Credit family F-3a test 7′ — no default role moves; a sales_return.view-only seat starts on /sales-returns', () => {
   it('7′ every default role starts where it did before /sales-returns was built (plant: put Returns before Invoices → red for finance)', () => {
     const before = BUILT_PAGE_HREFS.filter((h) => h !== '/sales-returns');
-    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
-    expect(startDestination(ROLES.find((r) => r.name === 'finance')!.permission_codes)).toBe('/invoices');
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, startDestination(own(r.permission_codes), before)]);
+    expect(startDestination(own(ROLES.find((r) => r.name === 'finance')!.permission_codes))).toBe('/invoices');
   });
   it('7′ a composed sales_return.view-only seat starts on /sales-returns', () => {
     expect(startDestination(['sales_return.view'])).toBe('/sales-returns');
@@ -117,8 +119,8 @@ describe('Credit family F-3c test 7′ — no default role moves; an invoice.vie
   it('7′ every default role starts where it did before /credit-notes was built (plant: put Credit notes before Invoices → red for finance)', () => {
     expect(BUILT_PAGE_HREFS).toContain('/credit-notes');
     const before = BUILT_PAGE_HREFS.filter((h) => h !== '/credit-notes');
-    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
-    expect(startDestination(ROLES.find((r) => r.name === 'finance')!.permission_codes)).toBe('/invoices');
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, startDestination(own(r.permission_codes), before)]);
+    expect(startDestination(own(ROLES.find((r) => r.name === 'finance')!.permission_codes))).toBe('/invoices');
   });
   it('7′ a composed invoice.view-only seat starts on /invoices, not /credit-notes', () => {
     expect(startDestination(['invoice.view'])).toBe('/invoices');
@@ -130,27 +132,26 @@ describe('Credit family F-3c test 7′ — no default role moves; an invoice.vie
 });
 
 // Workspace settings T-15 (settings-design.md Revision 1 R1-4, N-5): /admin/settings is last in the menu, so the START tables above
-// hold the eight default roles' pages. A composed seat that can open only Settings starts there, and so does one that can also
-// open Overview, which `/` chooses only when nothing else is open.
-describe('Workspace settings T-15 — a seat that can open only Settings, or only Settings and Overview, starts on Settings', () => {
-  it('tenant_settings.view alone, and with forecast.view, start on /admin/settings', () => {
+// hold the eight default roles' pages. A composed seat that can open only Settings starts there; with Overview too, on Overview.
+describe('Workspace settings T-15 — a seat that can open only Settings starts on Settings', () => {
+  it('tenant_settings.view alone starts on /admin/settings; with forecast.view, on /overview', () => {
     expect(startDestination(['tenant_settings.view'])).toBe('/admin/settings');
-    expect(startDestination(['tenant_settings.view', 'forecast.view'])).toBe('/admin/settings');
+    expect(startDestination(['tenant_settings.view', 'forecast.view'])).toBe('/overview');
   });
 });
 
 // Audit log T-10: /admin/audit-log sits just before Settings in the menu, so a composed seat that can open only those two starts on
 // the log, and the START tables above still hold the eight default roles' pages.
 describe('Audit log T-10 — a seat that can open only the Audit log, or only it and Settings, starts on it; no default role moves', () => {
-  it('audit_log.view alone, with tenant_settings.view, and with forecast.view too, start on /admin/audit-log', () => {
+  it('audit_log.view alone and with tenant_settings.view start on /admin/audit-log; with forecast.view too, on /overview', () => {
     expect(startDestination(['audit_log.view'])).toBe('/admin/audit-log');
     expect(startDestination(['audit_log.view', 'tenant_settings.view'])).toBe('/admin/audit-log');
-    expect(startDestination(['audit_log.view', 'tenant_settings.view', 'forecast.view'])).toBe('/admin/audit-log');
+    expect(startDestination(['audit_log.view', 'tenant_settings.view', 'forecast.view'])).toBe('/overview');
   });
   it('every default role starts where it did before the page was built', () => {
     const before = BUILT_PAGE_HREFS.filter((h) => h !== '/admin/audit-log');
     expect(before).toHaveLength(BUILT_PAGE_HREFS.length - 1);
-    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(r.permission_codes)]).toEqual([r.name, startDestination(r.permission_codes, before)]);
+    for (const r of ROLES.filter((x) => x.is_system)) expect([r.name, startDestination(own(r.permission_codes))]).toEqual([r.name, startDestination(own(r.permission_codes), before)]);
   });
 });
 

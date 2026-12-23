@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockLevel } from '@/lib/api/stock';
@@ -157,6 +158,11 @@ const findElement = (node: ReactNode, type: unknown): ReactElement | null => {
   if (node.type === type) return node;
   return findElement((node.props as { children?: ReactNode }).children, type);
 };
+/** The link the withheld page renders with the props the server page gave it, or null. */
+const withheldLink = (el: ReactElement<Record<string, unknown>>) => {
+  expect(el.type).toBe(StockWithheld);
+  return findElement(StockWithheld(el.props as Parameters<typeof StockWithheld>[0]), Link) as ReactElement<Record<string, unknown>> | null;
+};
 const called = (name: string) => v.calls.filter((c) => c[0] === name);
 const LOCATION_Q = (l: string, w = W1) => ({ warehouse_id: w, storage_location_id: l });
 const ADDRESSES: Q[] = [{}, { warehouse_id: W1 }, LOCATION_Q(LP), { inventory_item_id: I }, { warehouse_id: 'nope' }];
@@ -191,6 +197,16 @@ describe('/stock — the G-47 gate on the server page', () => {
       expect(await title(NO_STOCK, query)).toBe(STOCK_LEVELS.heading);
       expect(v.calls).toEqual([]);
     }
+  });
+
+  it('the withheld page links to the start page only when that is another page', async () => {
+    // Nothing else to open: `/` would send this person straight back here.
+    for (const codes of [['stock_level.view'], NO_WAREHOUSE]) expect(withheldLink(await page([...codes])), codes.join(' ')).toBeNull();
+    // BUYER may open Warehouses; the last seat, Overview.
+    for (const codes of [BUYER, ['stock_level.view', 'forecast.view']]) expect(withheldLink(await page([...codes]))?.props, codes.join(' ')).toMatchObject({ href: '/' });
+    // A marker read refused mid-session: the codes in hand are out of date, and `/` reads them again.
+    v.warehouses = { false: 'forbidden' };
+    expect(withheldLink(await page(OPERATOR))?.props).toMatchObject({ href: '/' });
   });
 
   it('G-47 gate (ii): a failed marker read never shows a row unmarked', async () => {
