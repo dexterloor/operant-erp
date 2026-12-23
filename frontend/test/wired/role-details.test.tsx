@@ -391,6 +391,33 @@ describe('Name and description — typing is not disturbed', () => {
     expect(nameField()).toHaveFocus();
   });
 
+  it('a re-read that fails while a text field has the focus leaves it there: the error is shown, and its heading said', async () => {
+    const out = held();
+    stubFetch([out.reply, json(503, {})]);
+    const u = userEvent.setup();
+    show();
+    await u.click(editBox());
+    await u.click(screen.getByRole('button', { name: 'Save changes' }));
+    await u.type(nameField(), ' a');
+    out.release(json(200, { ...BUYER, permission_codes: ['role.edit', 'role.view'] }));
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    await u.keyboard('bcd');
+    expect(nameField()).toHaveValue('Buyer abcd');
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(/^Something went wrong on our side\.$/));
+  });
+
+  it('after a rename sent with Enter, both are said: what was saved, and that the re-read failed', async () => {
+    const served: Role = { ...BUYER, name: 'Purchasing' };
+    stubFetch([json(200, served), json(503, {})]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(nameField());
+    await u.type(nameField(), 'Purchasing{Enter}');
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    expect(nameField()).toHaveFocus();
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(/^Buyer is now called Purchasing\. Something went wrong on our side\.$/));
+  });
+
   it('a space after the name, or in an empty description, is not unsaved typing: the field follows the server', async () => {
     const EMPTY: Role = { ...BUYER, description: '' };
     const served: Role = { ...EMPTY, name: 'Buying', description: 'By a colleague', permission_codes: ['role.edit', 'role.view'] };
@@ -501,6 +528,22 @@ describe('The permission boxes — their notice belongs to the codes it was rais
     out.release(refused('role.separation_of_duty', SPLIT));
     expect(await screen.findByText(SPLIT)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('Not saved')).toHaveFocus());
+  });
+});
+
+describe('Name and description — after a restore', () => {
+  it('"Buyer was restored." goes when the role is renamed', async () => {
+    const renamed: Role = { ...BUYER, name: 'Purchasing' };
+    stubFetch([json(200, { ...BUYER }), json(200, renamed), json(200, { ...renamed })]);
+    const u = userEvent.setup();
+    show({ ...BUYER, archived_at: '2026-12-23T10:00:00Z' });
+    await u.click(screen.getByRole('button', { name: 'Restore role' }));
+    expect(await screen.findByText('Buyer was restored.')).toBeInTheDocument();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    await waitFor(() => expect(pageRegion()).toHaveTextContent('Buyer is now called Purchasing.'));
+    expect(screen.queryByText('Buyer was restored.')).toBeNull();
+    expect(heading()).toHaveFocus();
   });
 });
 

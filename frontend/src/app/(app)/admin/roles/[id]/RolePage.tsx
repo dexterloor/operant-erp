@@ -40,6 +40,7 @@ export interface RolePageProps {
 }
 
 type Cause = 'unreachable' | 'server-error';
+const headingFor = (cause: Cause) => (cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG);
 
 /** The answer to a save pressed while the other one is out: nothing was sent. */
 const OTHER_SAVE_OUT = { kind: 'refused', rule: '', message: ROLE_PAGE.otherSaveOut } as const;
@@ -74,7 +75,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const { message: regionMessage, announce, clear: clearRegion } = useLiveRegion();
   const [role, setCommitted] = useCommittedState(initial.role);
   const [swap, setSwap] = useState<'forbidden' | 'not-found' | null>(null);
-  const [rereadError, setRereadError] = useState<{ gen: number; cause: Cause } | null>(null);
+  const [rereadError, setRereadError] = useState<{ gen: number; cause: Cause; typing: boolean } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
@@ -94,6 +95,8 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const refreshOwed = useRef(false);
   // The same for the current Save details: the checklist reports its save after the other one may have started.
   const detailsRereadFailed = useRef(false);
+  // Save details' sentence, when its own re-read failed: the region error that follows must not replace it unheard.
+  const justSaid = useRef('');
   // FE-R1 R-15a: a refresh the page owes because a save's re-read swapped.
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
 
@@ -102,7 +105,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   // role, a read-only list) until a reading that is not dropped says otherwise.
   const [deletedHere, setDeletedHere] = useState(false);
   // Two keys (H-1), each raised when the role turns from live to deleted, never on a restore (a restore turns the list
-  // editable without a remount). `restoreKey` empties an earlier "was restored."; `listKey` drops unsaved ticks, which the
+  // editable without a remount). `restoreKey` empties an earlier "was restored.", so saved details raise it too; `listKey` drops unsaved ticks, which the
   // read-only list would show as the deleted role's permissions. The turn is the 204 itself (H-2), or a reading that
   // finds the role deleted. `listKey` is not raised when that reading is the checklist's own Save's: its ticks are the
   // saved codes, and it must stay mounted to say so and to report `onSaved`.
@@ -151,10 +154,16 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     }
     if (sentAsOf !== undefined && sentAsOf < deletedAsOf.current) return false;
     erroredAsOf.current = asOf;
-    // After the checklist's own after-save focus, so the region error's heading takes it.
-    setTimeout(() => setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f })), 0);
+    // After the checklist's own after-save focus, so the region error's heading takes it. Not from someone typing: the page's
+    // region says the heading then, after what Save details has just said there.
+    setTimeout(() => {
+      const typing = typingInTextField();
+      setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f, typing }));
+      if (typing) announce([justSaid.current, headingFor(f)].filter(Boolean).join(' '));
+      justSaid.current = '';
+    }, 0);
     return true;
-  }, []);
+  }, [announce]);
 
   // R-15: a save's re-read that did not show the role. Synchronous, before the action returns `saved` (wired.ts), so
   // `onSaved` reads it set.
@@ -251,10 +260,14 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const onDetailsSaved = useCallback(
     (sentence: string, sentAsOf: number) => {
       if (sentAsOf < deletedAsOf.current) return;
+      // An earlier "… was restored." may name the role as it was called before.
+      setRestoreKey((k) => k + 1);
       focusHeading();
       announce(sentence);
-      if (detailsRereadFailed.current) refreshOwed.current = true;
-      else refreshRouterCache();
+      if (detailsRereadFailed.current) {
+        refreshOwed.current = true;
+        justSaid.current = sentence;
+      } else refreshRouterCache();
     },
     [announce, refreshRouterCache, focusHeading],
   );
@@ -349,7 +362,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       {unsure !== null ? <Banner tone="warning" heading={unsure} /> : null}
       {rereadError ? (
         <div ref={errorBox}>
-          <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ROLE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retry()} />
+          <RegionError key={rereadError.gen} heading={headingFor(rereadError.cause)} body={ROLE_PAGE.rereadFailed} autoFocus={!rereadError.typing} retrying={retrying} onRetry={() => void retry()} />
         </div>
       ) : null}
       <RoleRestoreActions key={`restore-${restoreKey}`} role={role} canRestore={canRestore} restoreRole={restoreRole} fallbackFocusRef={h1} timeZone={timeZone} onRestored={refreshRouterCache} />
