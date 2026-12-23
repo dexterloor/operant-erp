@@ -7,7 +7,10 @@ import { useEffect, useRef } from 'react';
 // reload would announce it again) and not `sessionStorage` (it survives a reload). A full reload loses it, which is
 // correct: the page then arrives as a document load, with nothing to announce.
 
-/** A message not taken within this long is dropped (step-4.3 RED L-1): a much later visit to the page says nothing. */
+/**
+ * A message not taken within this long is dropped (step-4.3 RED L-1): a much later visit to the page says nothing. One with
+ * a part to show has no limit: the person still has to act on it, however slowly the page opened.
+ */
 const LIFETIME_MS = 10_000;
 
 let left: { href: string; text: string; shown?: string; at: number } | null = null;
@@ -21,7 +24,7 @@ export function leaveArrivalMessage(href: string, text: string, shown?: string):
 }
 
 /**
- * The text left for `href` within the last 10 s, or null. Clears the message WHATEVER it returns, so one never taken is
+ * The text left for `href`, or null (`LIFETIME_MS`). Clears the message WHATEVER it returns, so one never taken is
  * gone at the next take.
  */
 export function takeArrivalMessage(href: string): string | null {
@@ -31,7 +34,8 @@ export function takeArrivalMessage(href: string): string | null {
 function take(href: string): { text: string; shown?: string } | null {
   const m = left;
   left = null;
-  return m !== null && m.href === href && Date.now() - m.at <= LIFETIME_MS ? m : null;
+  if (m === null || m.href !== href) return null;
+  return m.shown !== undefined || Date.now() - m.at <= LIFETIME_MS ? m : null;
 }
 
 /**

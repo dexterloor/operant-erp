@@ -460,7 +460,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the top bar's name, added: lib/api/settings.ts and lib/settings/load.ts.
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
   // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
-  'src/lib': 112,
+  // New role added: lib/permissions/roleName.ts.
+  'src/lib': 113,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -515,7 +516,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
   'src/lib/api': 16,
   'src/lib/roles': 11,
-  'src/lib/permissions': 5,
+  // New role added: lib/permissions/roleName.ts.
+  'src/lib/permissions': 6,
   'src/lib/bulk': 3,
   'src/lib/people': 4,
   // Revision 7 step 3 (A-19 item 4): the forms helpers. Revision 9 R9-2 (suppliers S-1) added: wholeNumberOrText.ts.

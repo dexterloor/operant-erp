@@ -401,6 +401,29 @@ describe('/admin/roles/new — a lost answer must not lead to a second role (RED
   });
 });
 
+describe('/admin/roles/new — no doubt about a name the server would have refused (review L-1)', () => {
+  const created = async (lostName: string, name2: string) => {
+    stubFetch([offline, json(201, { ...CLERK, name: name2 })]);
+    const u = userEvent.setup();
+    show();
+    fireEvent.change(name(), { target: { value: lostName } });
+    await u.click(submit());
+    await screen.findByText(lostBody(lostName));
+    fireEvent.change(name(), { target: { value: name2 } });
+    await u.click(submit());
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    return takeArrivalMessage(HREF);
+  };
+
+  it('capitals and separators only: no doubt', async () => {
+    expect(await created('Stock clerk', 'stock-clerk')).toBe('stock-clerk was created.');
+  });
+
+  it('a different name: the doubt stays', async () => {
+    expect(await created('Stock clerk', 'Stockclerk')).toBe(`Stockclerk was created. ${doubt('Stock clerk')}`);
+  });
+});
+
 describe('/admin/roles/new — created', () => {
   it('leaves the served name for the new role\'s page and goes there; no second press', async () => {
     const calls = stubFetch([json(201, CLERK)]);
@@ -490,6 +513,37 @@ describe('the whole path: a lost answer, then another name', () => {
     first.unmount();
     renderWired(<RolePage initial={{ role: { ...CLERK, name: 'Counter' }, permissions: PERMISSIONS }} canEdit canRestore={false} />);
     expect(await screen.findByText(doubt('Stock clerk'))).toBeInTheDocument();
+  });
+});
+
+describe('an arrival message taken late (review M-1)', () => {
+  const openLate = async (shown?: string) => {
+    leaveArrivalMessage(HREF, `Stock clerk was created.${shown ? ` ${shown}` : ''}`, shown);
+    const later = Date.now() + 11_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    try {
+      renderWired(<RolePage initial={{ role: CLERK, permissions: PERMISSIONS }} canEdit canRestore={false} />);
+      // Past the queued write.
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+    } finally {
+      clock.mockRestore();
+    }
+    return [...document.querySelectorAll('.visually-hidden[role="status"]')].map((r) => r.textContent);
+  };
+
+  it('with a part to show: shown and spoken, however late', async () => {
+    expect(await openLate(doubt('Counter'))).toEqual([`Stock clerk was created. ${doubt('Counter')}`]);
+    expect(screen.getByText(doubt('Counter'))).toBeInTheDocument();
+  });
+
+  it('without one: dropped after 10 seconds, as before', async () => {
+    expect(await openLate()).toEqual(['']);
+  });
+
+  it('with a part to show, it is still for its own page only, and gone once taken', () => {
+    leaveArrivalMessage(HREF, 'a', 'b');
+    expect(takeArrivalMessage('/admin/roles/other')).toBeNull();
+    expect(takeArrivalMessage(HREF)).toBeNull();
   });
 });
 
