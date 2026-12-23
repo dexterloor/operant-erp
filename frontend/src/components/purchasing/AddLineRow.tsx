@@ -158,8 +158,8 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
   // The answer to an Add was lost. The row it was pressed in may be gone, or back again: the warning is held with the text, and
-  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning; only an Add
-  // that is answered, or a newer good reading of the lines (the section's rule), takes it away.
+  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning. It goes when
+  // that text is added, or by the section's rule for a newer good reading of the lines; another line's Add says nothing about it.
   const showLost = (heading: string, sku: string) => {
     flushSync(() => {
       setFieldErrors({});
@@ -235,7 +235,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         const here = itemRef.current !== null;
         const typedOver = here && !sameLine(heldNow.current, sent);
         flushSync(() => {
-          setHeld((cur) => (sameLine(cur, sent) ? { ...NOTHING_HELD, catalogue: cur.catalogue } : { ...cur, lost: null }));
+          setHeld((cur) => (sameLine(cur, sent) ? { ...NOTHING_HELD, catalogue: cur.catalogue } : cur));
           setFieldErrors({});
           setNotice(null);
         });

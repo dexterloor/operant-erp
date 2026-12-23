@@ -962,6 +962,53 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(quantity()).toHaveFocus();
   });
 
+  it('a lost answer, then another item’s Add answered while the first item is typed again, and its lines read fails: the warning about the first stays with its text, through the Retry', async () => {
+    const second = held();
+    const BOLTED = line(3, { inventory_item: E7.inventory_item });
+    stubFetch([json(500, {}), second.reply, DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE, BOLTED])), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE, BOLTED]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await u.selectOptions(item(), E8.inventory_item.id);
+    second.release(json(201, BOLTED));
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: BOLT-7\./));
+    expect(screen.queryByRole('row', { name: 'New line' })).toBeNull();
+    expect(lost()).toBeInTheDocument();
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(lost()).toBeInTheDocument();
+    // The next good reading takes it away, as after any lost answer.
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+  });
+
+  it('the same, but the row had already gone and the other Add’s own lines read brings it back: the warning comes back with its text', async () => {
+    const second = held();
+    const BOLTED = line(3, { inventory_item: E7.inventory_item });
+    stubFetch([json(500, {}), second.reply, EASTERN(), EASTERN(), DOWN(), EASTERN(), json(200, page([line(1), line(2), NEW_LINE, BOLTED]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.click(addLine());
+    await u.selectOptions(item(), E8.inventory_item.id);
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    second.release(json(201, BOLTED));
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+    expect(within(newRow().parentElement!).getByText(LOST)).toBeInTheDocument();
+  });
+
   it('the row’s own catalogue Retry fails, then the next one works: the items are offered, Item focused', async () => {
     const calls = stubFetch([DOWN(), json(200, page([E7, E8]))]);
     const u = userEvent.setup();

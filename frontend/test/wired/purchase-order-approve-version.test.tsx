@@ -265,6 +265,18 @@ describe('/purchase-orders/[id] — an approval names the version of the order a
     }
   });
 
+  it('refused, then Go back with the session ended at the lines re-read: the reason is not spoken over the sign-in notice', async () => {
+    const calls = stubFetch([stale(), json(200, orderAt(8)), new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    const u = userEvent.setup();
+    show();
+    await pressApprove(u);
+    await u.click(await within(dialog()).findByRole('button', { name: 'Go back' }));
+    await waitFor(() => expect(approve()).toHaveAttribute('aria-disabled', 'true'));
+    await act(async () => {});
+    expect(calls).toHaveLength(3);
+    expect(region().textContent).toBe('');
+  });
+
   it('typed line text hidden by the failed read keeps its own reason, the only one shown', async () => {
     stubFetch([json(200, SAVED_1), json(200, orderAt(8)), problem(503, 'x')]);
     const u = userEvent.setup();
