@@ -14,13 +14,12 @@ use ApiPlatform\Metadata\ApiProperty;
  */
 final class CreateBulkArchivalInput
 {
-    #[ApiProperty(description: 'The kind of record to archive: its table (e.g. inventory_item, storage_location, customer).', required: true, schema: ['type' => 'string', 'minLength' => 1])]
+    #[ApiProperty(required: true, schema: ['type' => 'string', 'minLength' => 1, 'description' => 'The kind of record to archive: its table (e.g. inventory_item, storage_location, customer).'])]
     public mixed $resource = null;
 
     #[ApiProperty(
-        description: 'The records to archive: 1 to 50 distinct ids.',
         required: true,
-        schema: ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid']],
+        schema: ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid'], 'description' => 'The records to archive: 1 to 50 distinct ids.'],
     )]
     public mixed $ids = null;
 }

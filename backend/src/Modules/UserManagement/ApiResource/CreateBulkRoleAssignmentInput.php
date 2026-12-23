@@ -15,14 +15,13 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 final class CreateBulkRoleAssignmentInput
 {
     #[SerializedName('role_id')]
-    #[ApiProperty(description: 'The role to give: one role in this workspace.', required: true, schema: ['type' => 'string', 'format' => 'uuid'])]
+    #[ApiProperty(required: true, schema: ['type' => 'string', 'format' => 'uuid', 'description' => 'The role to give: one role in this workspace.'])]
     public mixed $roleId = null;
 
     #[SerializedName('user_ids')]
     #[ApiProperty(
-        description: 'The people to give it to: 1 to 50 distinct user ids.',
         required: true,
-        schema: ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid']],
+        schema: ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid'], 'description' => 'The people to give it to: 1 to 50 distinct user ids.'],
     )]
     public mixed $userIds = null;
 }

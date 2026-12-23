@@ -210,6 +210,7 @@
                 "additionalProperties": false,
                 "properties": {
                     "ids": {
+                        "description": "The records to archive: 1 to 50 distinct ids.",
                         "items": {
                             "format": "uuid",
                             "type": "string"
@@ -220,6 +221,7 @@
                         "uniqueItems": true
                     },
                     "resource": {
+                        "description": "The kind of record to archive: its table (e.g. inventory_item, storage_location, customer).",
                         "minLength": 1,
                         "type": "string"
                     }
@@ -234,6 +236,7 @@
                 "additionalProperties": false,
                 "properties": {
                     "ids": {
+                        "description": "The archived records to restore: 1 to 50 distinct ids.",
                         "items": {
                             "format": "uuid",
                             "type": "string"
@@ -244,6 +247,7 @@
                         "uniqueItems": true
                     },
                     "resource": {
+                        "description": "The kind of record to restore: its table (e.g. inventory_item, storage_location, customer).",
                         "minLength": 1,
                         "type": "string"
                     }
@@ -258,10 +262,12 @@
                 "additionalProperties": false,
                 "properties": {
                     "role_id": {
+                        "description": "The role to give: one role in this workspace.",
                         "format": "uuid",
                         "type": "string"
                     },
                     "user_ids": {
+                        "description": "The people to give it to: 1 to 50 distinct user ids.",
                         "items": {
                             "format": "uuid",
                             "type": "string"
@@ -1114,16 +1120,19 @@
                         "additionalProperties": {
                             "type": "string"
                         },
+                        "description": "The list's own filters, by name, each value as text: the query parameters its list operation takes, except `limit`, `after`, `before` and `sort`.",
                         "type": [
                             "object",
                             "null"
                         ]
                     },
                     "resource": {
+                        "description": "What to export, named by its table: `inventory_item` exports what `ListItems` returns.",
                         "minLength": 1,
                         "type": "string"
                     },
                     "sort": {
+                        "description": "One of the `sort` values its list operation takes, if it takes any.",
                         "minLength": 1,
                         "type": [
                             "string",

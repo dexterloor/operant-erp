@@ -20,15 +20,16 @@ use ApiPlatform\Metadata\ApiProperty;
  */
 final class CreateExportInput
 {
-    #[ApiProperty(description: 'The kind of record to export: the primary table of the List whose current view is rendered (e.g. inventory_item).', required: true, schema: ['type' => 'string', 'minLength' => 1])]
+    #[ApiProperty(required: true, schema: ['type' => 'string', 'minLength' => 1, 'description' => 'What to export, named by its table: `inventory_item` exports what `ListItems` returns.'])]
     public mixed $resource = null;
 
-    #[ApiProperty(
-        description: 'The List\'s filters, each as the text its query string would carry (API-14a): its declared query parameters minus limit, after, before and sort.',
-        schema: ['type' => ['object', 'null'], 'additionalProperties' => ['type' => 'string']],
-    )]
+    #[ApiProperty(schema: [
+        'type' => ['object', 'null'],
+        'additionalProperties' => ['type' => 'string'],
+        'description' => 'The list\'s own filters, by name, each value as text: the query parameters its list operation takes, except `limit`, `after`, `before` and `sort`.',
+    ])]
     public mixed $filters = null;
 
-    #[ApiProperty(description: 'One of the List\'s sort values, when it declares any.', schema: ['type' => ['string', 'null'], 'minLength' => 1])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'minLength' => 1, 'description' => 'One of the `sort` values its list operation takes, if it takes any.'])]
     public mixed $sort = null;
 }

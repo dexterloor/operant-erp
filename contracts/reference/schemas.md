@@ -53,22 +53,22 @@ Every body the API reads or sends. A field is required when the schema says so; 
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` |  |
-| `resource` | string | yes | no | minLength `1` |  |
+| `ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` | The records to archive: 1 to 50 distinct ids. |
+| `resource` | string | yes | no | minLength `1` | The kind of record to archive: its table (e.g. inventory_item, storage_location, customer). |
 
 ## BulkRestoration.CreateBulkRestorationInput
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` |  |
-| `resource` | string | yes | no | minLength `1` |  |
+| `ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` | The archived records to restore: 1 to 50 distinct ids. |
+| `resource` | string | yes | no | minLength `1` | The kind of record to restore: its table (e.g. inventory_item, storage_location, customer). |
 
 ## BulkRoleAssignment.CreateBulkRoleAssignmentInput
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `role_id` | string (`uuid`) | yes | no |  |  |
-| `user_ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` |  |
+| `role_id` | string (`uuid`) | yes | no |  | The role to give: one role in this workspace. |
+| `user_ids` | array of string (`uuid`) | yes | no | minItems `1`, maxItems `50` | The people to give it to: 1 to 50 distinct user ids. |
 
 ## CreditNote
 
@@ -284,9 +284,9 @@ Every body the API reads or sends. A field is required when the schema says so; 
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `filters` | object | no | yes |  |  |
-| `resource` | string | yes | no | minLength `1` |  |
-| `sort` | string | no | yes | minLength `1` |  |
+| `filters` | object | no | yes |  | The list's own filters, by name, each value as text: the query parameters its list operation takes, except `limit`, `after`, `before` and `sort`. |
+| `resource` | string | yes | no | minLength `1` | What to export, named by its table: `inventory_item` exports what `ListItems` returns. |
+| `sort` | string | no | yes | minLength `1` | One of the `sort` values its list operation takes, if it takes any. |
 
 ## Fulfilment
 

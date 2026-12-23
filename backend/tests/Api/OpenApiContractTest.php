@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Operation;
 use App\Modules\Customers\Application\CustomerAddressWriter;
+use App\Modules\Purchasing\ApiResource\ApprovePurchaseOrderInput;
+use App\Modules\Purchasing\ApiResource\PurchaseOrderResource;
 use App\Modules\Purchasing\Application\GoodsReceiptWriter;
 use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Sales\Application\AdjustmentDecisionWriter;
@@ -2314,6 +2316,133 @@ final class OpenApiContractTest extends ApiTestCase
     }
 
     /**
+     * BK-67. Every description a class under `src/` declares on a public property with `#[ApiProperty]` is the one the
+     * spec publishes there. Beside a hand `schema:`, API Platform publishes that schema as it stands and drops
+     * `ApiProperty(description:)`, so such a text belongs inside the schema.
+     *
+     * The domain is every class file under `src/` that names `ApiProperty`, by reflection, never a list. A text is read
+     * where its class is published: an `input:` class in each of its operations' request bodies, a resource in its own
+     * component, any other class at each place the response walk reaches it. A described class published at none of those
+     * is red too. `#[ApiProperty]` on a method, a class or a non-public property is red here, because it is not read. Not
+     * read: descriptions nested below a hand schema's top level, which are published as written.
+     *
+     * Anti-vacuity: the collector must see a text declared each way (as the argument, and inside the schema), and on an
+     * input as well as on a resource; the comparison must report a description removed from a copy of the spec, one per
+     * side; and a fixture declaring both forms is read by its argument, the one that gets dropped.
+     */
+    #[Test]
+    public function everyDeclaredPropertyDescriptionIsPublished(): void
+    {
+        self::assertSame(['name' => 'The dropped text.'], self::declaredDescriptions(OpenApiContractTestDroppedDescriptionFixture::class),
+            'Positive control: a description beside a schema is collected.');
+
+        $declared = [];
+        foreach (PhpSourceScan::phpFilesUnder(\dirname(__DIR__, 2).'/src') as $file) {
+            $source = (string) file_get_contents($file);
+            if (!str_contains($source, 'ApiProperty')
+                || 1 !== preg_match('/^namespace\s+([^;]+);/m', $source, $ns)
+                || 1 !== preg_match('/^(?:final\s+|abstract\s+|readonly\s+)*(?:class|trait)\s+(\w+)/m', $source, $cl)) {
+                continue;
+            }
+            $reflection = new \ReflectionClass($ns[1].'\\'.$cl[1]);
+            $unread = array_filter(
+                [$reflection, ...$reflection->getMethods(), ...$reflection->getProperties(\ReflectionProperty::IS_PROTECTED | \ReflectionProperty::IS_PRIVATE)],
+                static fn (\ReflectionClass|\ReflectionMethod|\ReflectionProperty $member): bool => [] !== $member->getAttributes(ApiProperty::class),
+            );
+            self::assertSame([], array_values(array_map(static fn (\ReflectionClass|\ReflectionMethod|\ReflectionProperty $member): string => $member->getName(), $unread)),
+                $reflection->getName().' has an #[ApiProperty] this test does not read: teach declaredDescriptions() about it.');
+            $texts = self::declaredDescriptions($reflection->getName());
+            if ([] !== $texts) {
+                $declared[$reflection->getName()] = $texts;
+            }
+        }
+        self::assertArrayHasKey('expected_version', $declared[ApprovePurchaseOrderInput::class] ?? [], 'Anti-vacuity: a text inside a schema, on an input.');
+        self::assertArrayHasKey('version', $declared[PurchaseOrderResource::class] ?? [], 'Anti-vacuity: a text given as the argument, on a resource.');
+
+        $spec = $this->regenerate();
+        self::assertSame([], $this->unpublishedDescriptions($declared, $spec),
+            'A declared description is not published. If the property has its own `schema:`, put the text in it as \'description\'.');
+
+        $planted = $spec;
+        [$input] = $this->requestSchemas($spec)['ApprovePurchaseOrder'];
+        $input = substr($input, \strlen('components/schemas/'));
+        unset($planted['components']['schemas'][$input]['properties']['expected_version']['description']);
+        unset($planted['components']['schemas']['PurchaseOrder']['properties']['version']['description']);
+        self::assertSame([
+            'ApprovePurchaseOrderInput.expected_version is not published at '.$input,
+            'PurchaseOrderResource.version is not published at PurchaseOrder',
+        ], $this->unpublishedDescriptions($declared, $planted), 'Positive control: exactly the two descriptions removed from the copy are reported.');
+    }
+
+    /**
+     * The description each public property declares, by wire name: the `description:` argument, else the hand schema's.
+     *
+     * @param class-string $class
+     *
+     * @return array<string, string>
+     */
+    private static function declaredDescriptions(string $class): array
+    {
+        $texts = [];
+        foreach ((new \ReflectionClass($class))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+            foreach ($property->getAttributes(ApiProperty::class) as $attribute) {
+                $declared = $attribute->newInstance();
+                $text = $declared->getDescription() ?? $declared->getSchema()['description'] ?? null;
+                if (null !== $text) {
+                    $serialized = $property->getAttributes(SerializedName::class)[0] ?? null;
+                    $texts[null === $serialized ? $property->getName() : $serialized->newInstance()->serializedName] = $text;
+                }
+            }
+        }
+
+        return $texts;
+    }
+
+    /**
+     * @param array<class-string, array<string, string>> $declared {@see self::declaredDescriptions()} by class
+     * @param array<string, mixed>                       $spec
+     *
+     * @return list<string> one line per declared text and place that does not carry it, sorted
+     */
+    private function unpublishedDescriptions(array $declared, array $spec): array
+    {
+        $places = [];
+        $requests = $this->requestSchemas($spec);
+        foreach (self::requestInputFields() as $field) {
+            if (isset($requests[$field['operation']])) {
+                [$component, $schema] = $requests[$field['operation']];
+                $places[$field['class']][substr($component, \strlen('components/schemas/'))] = $schema;
+            }
+        }
+        foreach (self::apiResourceClasses() as $class => $shortName) {
+            if (isset($spec['components']['schemas'][$shortName])) {
+                $places[$class][$shortName] = $spec['components']['schemas'][$shortName];
+            }
+        }
+        foreach ($this->walkSpec($spec)['described'] as ['path' => $path, 'class' => $class, 'node' => $node]) {
+            $places[$class][$path] = $node;
+        }
+
+        $missing = [];
+        foreach ($declared as $class => $texts) {
+            $name = substr((string) strrchr($class, '\\'), 1);
+            if (!isset($places[$class])) {
+                $missing[] = $name.' declares a description but is published nowhere this test reads';
+            }
+            foreach ($places[$class] ?? [] as $path => $node) {
+                foreach ($texts as $member => $text) {
+                    if (($node['properties'][$member]['description'] ?? null) !== $text) {
+                        $missing[] = $name.'.'.$member.' is not published at '.$path;
+                    }
+                }
+            }
+        }
+        sort($missing);
+
+        return $missing;
+    }
+
+    /**
      * Every `public mixed` property of every operation's `input:` class, one entry per (operation, property): the
      * operation name, the property's `Class::$property` key, its wire name (`SerializedName`, else the property name) and
      * the `#[ApiProperty(schema:)]` it declares, or null when that schema carries no `type` (served as string|null).
@@ -2697,9 +2826,9 @@ final class OpenApiContractTest extends ApiTestCase
      * `acknowledged_return_ids`: a repeated id is de-duplicated, not refused.
      */
     private const VALUE_LIST_SCHEMAS = [
-        'components/schemas/BulkArchival.CreateBulkArchivalInput/properties/ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid']],
-        'components/schemas/BulkRestoration.CreateBulkRestorationInput/properties/ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid']],
-        'components/schemas/BulkRoleAssignment.CreateBulkRoleAssignmentInput/properties/user_ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid']],
+        'components/schemas/BulkArchival.CreateBulkArchivalInput/properties/ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid'], 'description' => 'The records to archive: 1 to 50 distinct ids.'],
+        'components/schemas/BulkRestoration.CreateBulkRestorationInput/properties/ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid'], 'description' => 'The archived records to restore: 1 to 50 distinct ids.'],
+        'components/schemas/BulkRoleAssignment.CreateBulkRoleAssignmentInput/properties/user_ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'uniqueItems' => true, 'items' => ['type' => 'string', 'format' => 'uuid'], 'description' => 'The people to give it to: 1 to 50 distinct user ids.'],
         'components/schemas/Invoice.PayInvoiceInput/properties/acknowledged_return_ids' => ['type' => ['array', 'null'], 'items' => ['type' => 'string', 'format' => 'uuid']],
         'components/schemas/CreditNote.IssueAdjustmentCreditNoteInput/properties/acknowledged_return_ids' => ['type' => ['array', 'null'], 'items' => ['type' => 'string', 'format' => 'uuid']],
         'components/schemas/SalesReturn.CreateAdjustmentDecisionInput/properties/acknowledged_return_ids' => ['type' => ['array', 'null'], 'items' => ['type' => 'string', 'format' => 'uuid']],
@@ -2849,6 +2978,16 @@ final class OpenApiContractTestRequiredFixture
 {
     public function __construct(
         #[ApiProperty(required: true)]
+        public string $name,
+    ) {
+    }
+}
+
+/** @internal planted control for {@see OpenApiContractTest::everyDeclaredPropertyDescriptionIsPublished} */
+final class OpenApiContractTestDroppedDescriptionFixture
+{
+    public function __construct(
+        #[ApiProperty(description: 'The dropped text.', schema: ['type' => 'string', 'description' => 'The published text.'])]
         public string $name,
     ) {
     }
