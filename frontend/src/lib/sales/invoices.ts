@@ -68,7 +68,7 @@ const isCursor = (x: unknown): x is string | null => x === null || typeof x === 
 const isActor = (x: unknown): x is SalesActorReference => isObject(x) && typeof x.id === 'string' && typeof x.display_name === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
 
-/** The served invoice, every member the pages read checked (amounts as strings, QR-1's money twin). */
+/** The served invoice, every member the pages read checked (amounts as strings, QR-1's money twin). `version` is not: an older API serves none. */
 export const isInvoice = (x: unknown): x is Invoice =>
   isObject(x) &&
   typeof x.id === 'string' &&
@@ -261,13 +261,20 @@ export const readsPayPastReturns = (invoice: { status: string }, canPay: boolean
   canPay && canListReturns && (invoice.status === 'issued' || invoice.status === 'overdue');
 
 /**
+ * BK-69: the version a payment or a reversal says was read, taken once when its window opens. `undefined` = send none: an API
+ * that serves no version refuses the field.
+ */
+export const expectedInvoiceVersion = (invoice: Invoice): number | undefined => (typeof invoice.version === 'number' ? invoice.version : undefined);
+
+/**
  * What Record payment and Reverse payment answer (D-8 as replaced by R-3). `done`: a 200 — the action has re-read
  * `GetInvoice` and committed it, or committed the 200 body and told the page its re-read failed. `status`: the status guard;
  * the action re-read and committed the reading, and `reading` is its served status (`null` when the re-read failed, so the
  * page says `changedSinceLoaded`, or `interrupted` after a lost answer). `amountCredited` (FE-R32) is the credited total that goes
  * with the payment: the 200's own, never the re-read's, which may include a credit issued after a later reversal; or, after the
  * status guard, the re-read's. Reverse payment fills it and its page ignores it. `rule`: one of the rules said in UX's words (the served text never leaves the action).
- * `reason-required`: a served 422 on `/reason` (Reverse only). `contention`: its served sentence, the only one passed on.
+ * `reason-required`: a served 422 on `/reason` (Reverse only). `contention`: its served sentence. `changed-since-read`
+ * (BK-69): the invoice isn't the version sent; its served sentence. It is an answer about this invoice, never `refused`.
  */
 export type InvoiceTransitionResult =
   | { readonly kind: 'done'; readonly amountCredited: string }
@@ -276,6 +283,7 @@ export type InvoiceTransitionResult =
   | { readonly kind: 'rule'; readonly rule: 'has-an-amount-due' | 'uncredited-return' | 'not-the-recorder' }
   | { readonly kind: 'reason-required' }
   | { readonly kind: 'contention'; readonly message: string }
+  | { readonly kind: 'changed-since-read'; readonly message: string }
   // Credit family F-3e: `error_return_cannot_be_acknowledged` (a listed return records a shipment that did not happen), with
   // its served sentence, which the page shows only when it cannot name the one listed return recorded in error (key 103).
   | { readonly kind: 'error-return'; readonly message: string }
@@ -291,10 +299,11 @@ export const foundInStatus = (invoice: Invoice): InvoiceTransitionResult => ({ k
 /**
  * Record payment: the returns the payer ticked past, or null. Null sends `{}` (D-12, F-2c); a list sends exactly
  * `{acknowledged_return_ids: [...]}` (F-3e, D-14: every listed id, only once the required box is ticked).
+ * `version` (`expectedInvoiceVersion`): `undefined` sends none.
  */
-export type InvoicePayAction = (acknowledged: readonly string[] | null) => Promise<InvoiceTransitionResult>;
-/** Reverse payment: the Reason box's text exactly as typed (the dialog refuses a blank one before calling). */
-export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransitionResult>;
+export type InvoicePayAction = (acknowledged: readonly string[] | null, version: number | undefined) => Promise<InvoiceTransitionResult>;
+/** Reverse payment: the Reason box's text exactly as typed (the dialog refuses a blank one before calling). `version` as for a payment. */
+export type InvoiceReverseAction = (reason: string, version: number | undefined) => Promise<InvoiceTransitionResult>;
 
 /**
  * What a Record / Reverse payment dialog is told by the page (the page decides from the action's result and that
@@ -302,7 +311,9 @@ export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransition
  * `refused`: under the dialog's refusal heading, the page's sentence; `final` removes the action and leaves Close.
  * `reason-required`: Reverse's field sentence under the Reason box. `lost`: under COULD_NOT_REACH / WENT_WRONG, the
  * `interrupted` sentence; the action stays. `forbidden` with `unknown` (FE-R42): an earlier press may have landed, so the
- * window says it can't tell. `another-payment` (Reverse only): nothing was sent, the invoice carries another payment; final.
+ * window says it can't tell. `another-payment` (Reverse only): nothing was reversed, the invoice carries another payment; final.
+ * `changed-since-read` (BK-69): the served sentence, final; with `unknown` an earlier press may have landed, so the heading
+ * doesn't say "Not …".
  */
 export type InvoiceTransitionDialogResult =
   | { readonly kind: 'done' }
@@ -310,6 +321,7 @@ export type InvoiceTransitionDialogResult =
   | { readonly kind: 'refused'; readonly message: string; readonly final: boolean; readonly untick?: boolean }
   | { readonly kind: 'reason-required' }
   | { readonly kind: 'another-payment'; readonly message: string }
+  | { readonly kind: 'changed-since-read'; readonly message: string; readonly unknown: boolean }
   | { readonly kind: 'forbidden'; readonly unknown: boolean }
   | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error' }
   | { readonly kind: 'session-ended' };

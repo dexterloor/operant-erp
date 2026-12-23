@@ -22,7 +22,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { creditMoved, foundInStatus, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
@@ -130,6 +130,10 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * own or another action's (`settleLost`). An answer that says nothing about that press (`SETTLES_NOTHING`) doesn't drop it, and
  * while the page can't tell, it says so (`interrupted`, `cantTell`), never "this wasn't done". A repeated reversal is sent only while
  * the payment its window opened on still stands (`reverseRun`).
+ *
+ * BK-69: a payment and a reversal carry the version of the invoice their window opened on (`readVersion`), the same on every press
+ * until it closes. If the invoice has changed since, the server refuses and its sentence is shown, final (a reversal names another
+ * payment if there is one, `reverseRun`); closing reads it again.
  */
 export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
@@ -212,6 +216,9 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   };
   // FE-R42: the payment (`paid_at`) the Reverse payment window opened on.
   const reversing = useRef<string | null>(null);
+  // BK-69: the version the open payment window's invoice had when it opened. Every press in that window sends this one: a newer
+  // one would carry a colleague's change past the person unseen. `undefined`: none is served, and none is sent.
+  const readVersion = useRef<number | undefined>(undefined);
   /** What the page says when the payment the person meant to reverse is gone and another stands. Read from what is committed. */
   const anotherPayment = () => {
     const { paid_at: at, paid_by: by } = committed.current;
@@ -230,6 +237,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   const openOther = (next: 'reverse' | 'void') => {
     setActionNote(null);
     reversing.current = committed.current.paid_at;
+    readVersion.current = expectedInvoiceVersion(committed.current);
     act(next);
   };
   /**
@@ -307,6 +315,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     const last = shownInDialog.current;
     setAmountChanged(creditMoved(before.amount_credited, now.amount_credited) || (last !== null && creditMoved(last.amount_credited, now.amount_credited)));
     shownInDialog.current = now;
+    readVersion.current = expectedInvoiceVersion(now);
     if (readsPayPastReturns(now, canPay, canListReturns)) {
       setPayPast({ kind: 'loading' });
       void readPayPast();
@@ -341,6 +350,13 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       return { kind: 'lost', cause: r.kind };
     }
     if (r.kind === 'session-ended') return { kind: 'session-ended' };
+    // BK-69: before what settles nothing, or a repeat would say "we can't tell" for ever: every press sends the same version. The
+    // lost press goes with it, so a payment somebody records later is never announced as this person's.
+    if (r.kind === 'changed-since-read') {
+      lostPress.current[op] = null;
+      setActionNote(null);
+      return { kind: 'changed-since-read', message: r.message !== '' ? r.message : INVOICE_PAGE.changedSinceLoaded(number), unknown: prior };
+    }
     if (SETTLES_NOTHING.includes(r.kind) || (r.kind === 'status' && r.reading === null)) {
       // FE-R37, FE-R42: an earlier press may have landed, so "not done" could be false. A missing permission is still named.
       if (prior && r.kind !== 'forbidden') return { kind: 'lost', cause: 'server-error' };
@@ -397,7 +413,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     const read = payPast.kind === 'list';
     const listed = payPast.kind === 'list' ? payPast.items : [];
     const acknowledged = ticked && listed.length > 0 ? listed.map((r) => r.id) : null;
-    const r = await orFoundDone('pay', () => invoicePay(wiring())(acknowledged));
+    const r = await orFoundDone('pay', () => invoicePay(wiring())(acknowledged, readVersion.current));
     if (r.kind === 'rule' && r.rule === 'uncredited-return' && read) {
       lostPress.current.pay = null;
       const again = await readPayPast();
@@ -426,29 +442,45 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     if (outcome.kind === 'done' && r.kind === 'status') said.current = [...said.current, ...whoPaid()];
     return outcome;
   };
+  /** Reads the invoice for a Reverse payment press and commits it. Answers how the reading went. */
+  const readForReversal = async () => {
+    const mine = stamp();
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const now = await loadInvoice(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
+    d.cancel();
+    if (now.kind === 'ok') commit(now.invoice, mine);
+    return now.kind;
+  };
+  /** The answer when the page has read another payment than the one the Reverse payment window opened on; else null. */
+  const paidAgainSince = (): InvoiceTransitionDialogResult | null => {
+    if (committed.current.status !== 'paid' || committed.current.paid_at === reversing.current) return null;
+    lostPress.current.reverse = null;
+    setActionNote(null);
+    return { kind: 'another-payment', message: `${anotherPayment()} ${REVERSE_PAYMENT.paidAgainNotSent}` };
+  };
   /**
-   * Reverse payment. FE-R42: the request names only the invoice, so the server would reverse whatever payment stands on it. After a
-   * lost answer the invoice is read again first, and nothing is sent unless it still carries the payment this window opened on. A
-   * payment recorded between that reading and the request can still be reversed: only the server could refuse it.
+   * Reverse payment. BK-69: the request carries the version this window opened on, and the server refuses to reverse anything newer.
+   * The invoice is then read once: if another payment stands on it, the window says so and names it, because the served sentence
+   * alone would lead the person to reverse that one; otherwise, or if the reading fails, the served sentence.
+   * FE-R42, with an API that serves no version: it would reverse whatever payment stands on the invoice, so after a lost answer the
+   * invoice is read again first, and nothing is sent unless it still carries the payment this window opened on. A payment recorded
+   * between that reading and the request can then still be reversed. Either way, nothing is sent once the page has read another payment.
    */
   const reverseRun = async (reason: string): Promise<InvoiceTransitionDialogResult> => {
     const prior = lostPress.current.reverse !== null;
-    if (prior && !foundDone('reverse')) {
-      const mine = stamp();
-      const d = startDeadline(ACTION_DEADLINES_MS.reread);
-      const now = await loadInvoice(readOf(caller), id, d.signal).catch(() => ({ kind: 'server-error' as const }));
-      d.cancel();
-      if (now.kind === 'session-ended') return { kind: 'session-ended' };
+    if (prior && readVersion.current === undefined && !foundDone('reverse')) {
+      const read = await readForReversal();
+      if (read === 'session-ended') return { kind: 'session-ended' };
       // Nothing was sent, and the page still can't tell.
-      if (now.kind !== 'ok') return { kind: 'lost', cause: now.kind === 'unreachable' ? 'unreachable' : 'server-error' };
-      commit(now.invoice, mine);
+      if (read !== 'ok') return { kind: 'lost', cause: read === 'unreachable' ? 'unreachable' : 'server-error' };
     }
-    if (committed.current.status === 'paid' && committed.current.paid_at !== reversing.current) {
-      lostPress.current.reverse = null;
-      setActionNote(null);
-      return { kind: 'another-payment', message: `${anotherPayment()} ${REVERSE_PAYMENT.paidAgainNotSent}` };
-    }
-    return decide('reverse', await orFoundDone('reverse', () => invoiceReverse(wiring())(reason)), prior);
+    const another = paidAgainSince();
+    if (another !== null) return another;
+    // `decide` drops the lost press first, so the reading below settles nothing.
+    const outcome = decide('reverse', await orFoundDone('reverse', () => invoiceReverse(wiring())(reason, readVersion.current)), prior);
+    if (outcome.kind !== 'changed-since-read') return outcome;
+    await readForReversal();
+    return paidAgainSince() ?? outcome;
   };
   /** Void invoice (F-2d; UX key 85's refusal table; D-8; R-5): what its result tells its dialog, from Void's own lost press only. */
   const voidRun = async (reason: string): Promise<VoidInvoiceDialogResult> => {

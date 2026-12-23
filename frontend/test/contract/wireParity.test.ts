@@ -179,7 +179,7 @@ const MIRRORED: Record<string, string[]> = {
   'Fulfilment.lines[].storage_location': keysOf<FulfilmentLine['storage_location']>()({ id: true, code: true }),
   FulfilmentCollection: keysOf<FulfilmentCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Invoices F-2a test 3 (f2-fe-lead-design.md §9): the invoice, its nested members, the register's collection and the lines.
-  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true }),
+  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true, version: true }),
   'Invoice.paid_by': keysOf<NonNullable<Invoice['paid_by']>>()({ id: true, display_name: true }),
   'Invoice.fulfilment': keysOf<InvoiceShipmentReference>()({ id: true, fulfilment_number: true }),
   'Invoice.customer': keysOf<Invoice['customer']>()({ id: true, code: true, name: true }),
@@ -216,9 +216,9 @@ const MIRRORED: Record<string, string[]> = {
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': keysOf<UpdateSalesOrderLineInput>()({ quantity: true, unit_price: true }),
   // Sales S-5b (s5b-commit-red.md M-3): Cancel order's body, the purchasing CancelPurchaseOrderInput twin.
   'SalesOrder.CancelSalesOrderInput': keysOf<CancelSalesOrderInput>()({ reason: true }),
-  // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` and `{ reason }` only).
-  'Invoice.PayInvoiceInput': keysOf<PayInvoiceInput>()({ paid_at: true, acknowledged_return_ids: true }),
-  'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true }),
+  // Invoices F-2c (R-13): Record payment's and Reverse payment's bodies (the web app sends `{}` or `{ reason }`, with `expected_version` when a version is served, BK-69; F-3e adds the ids).
+  'Invoice.PayInvoiceInput': keysOf<PayInvoiceInput>()({ paid_at: true, acknowledged_return_ids: true, expected_version: true }),
+  'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true, expected_version: true }),
   // Credit family F-3a test 3 (f3-fe-lead-design.md §9, D-16): the return, its nested members, the register's collection and
   // the record write's body (typed now, sent from F-3b). The `invoice.view`-only members are optional in the type.
   SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true }),

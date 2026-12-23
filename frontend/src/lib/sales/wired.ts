@@ -1176,15 +1176,17 @@ export interface InvoiceTransitionWiring {
  * - **422 on `/acknowledged_return_ids`** (F-3e; an id that is not a return of this shipment, `unknown_reference`, or not a
  *   uuid): `unknown-return`. The list the page read is wrong, so the page says it changed since loading (final, no re-read).
  * - **409 `error_return_cannot_be_acknowledged`** (F-3e): `error-return` with its served sentence (key 103's fallback).
+ * - **409 `changed_since_read`** (BK-69; only when `expected_version` was sent): `changed-since-read` with its served sentence,
+ *   no re-read here (the page reads it: at once for a reversal, and on dismiss).
  * - **Contention:** its served sentence. Any other refusal and any other 422: `refused`.
  *   403, 404, 401 and a lost answer come back as answered, with no re-read.
  */
 export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
-  return async (acknowledged): Promise<InvoiceTransitionResult> => {
+  return async (acknowledged, version): Promise<InvoiceTransitionResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.invoicePay);
     const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
-      const body: PayInvoiceInput = acknowledged === null ? {} : { acknowledged_return_ids: [...acknowledged] };
+      const body: PayInvoiceInput = { ...(acknowledged === null ? {} : { acknowledged_return_ids: [...acknowledged] }), ...(version === undefined ? {} : { expected_version: version }) };
       let r;
       try {
         r = await w.caller.call('PayInvoice', { id: w.id }, body, { signal: deadline.signal });
@@ -1203,6 +1205,7 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
         case 'refused': {
           if (r.violations !== undefined) return acknowledged !== null && r.violations.some((v) => v.pointer.startsWith('/acknowledged_return_ids')) ? { kind: 'unknown-return' } : { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.hasAnAmountDue) return { kind: 'rule', rule: 'has-an-amount-due' };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.uncreditedReturn) return { kind: 'rule', rule: 'uncredited-return' };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.errorReturn) return { kind: 'error-return', message: r.message };
@@ -1230,18 +1233,19 @@ export function invoicePay(w: InvoiceTransitionWiring): InvoicePayAction {
 
 /**
  * Reverse payment (Invoices F-2c). `ReverseInvoicePayment`, no Idempotency-Key (`guard:invoice.status`). The body is
- * `{ reason }` exactly as typed (spaces kept: the server trims; the dialog has refused a blank one before calling); no client
+ * `{ reason }` exactly as typed (spaces kept: the server trims; the dialog has refused a blank one before calling), with
+ * `expected_version` when a version is served (BK-69); no client
  * cap until SEC sets one. One deadline (`invoiceReverse`) covers the request and its one re-read. As Record payment, plus:
  *
  * - **409 `reverser_is_not_the_recorder`:** the rule only (UX's `notTheRecorder`); the page never compares who recorded it.
  * - **422 at `/reason`:** `reason-required` (the dialog shows UX's `reasonRequired`); any other 422 is `refused`.
  */
 export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction {
-  return async (reason): Promise<InvoiceTransitionResult> => {
+  return async (reason, version): Promise<InvoiceTransitionResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.invoiceReverse);
     const reread = () => loadInvoice(readOf(w.caller), w.id, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
     try {
-      const body: { reason: string } = { reason };
+      const body: { reason: string; expected_version?: number } = version === undefined ? { reason } : { reason, expected_version: version };
       let r;
       try {
         r = await w.caller.call('ReverseInvoicePayment', { id: w.id }, body, { signal: deadline.signal });
@@ -1260,6 +1264,7 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
         case 'refused': {
           if (r.violations !== undefined) return r.violations.some((v) => v.pointer === '/reason') ? { kind: 'reason-required' } : { kind: 'refused' };
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === INVOICE_PAYMENT_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           if (r.rule === INVOICE_PAYMENT_REFUSAL.notTheRecorder) return { kind: 'rule', rule: 'not-the-recorder' };
           if (r.rule !== INVOICE_PAYMENT_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();

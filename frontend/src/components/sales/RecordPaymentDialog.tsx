@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { DateTime } from '@/components/ui/DateTime';
 import { Dialog } from '@/components/ui/Dialog';
-import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, INVOICE_CHANGED, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { RECORD_PAYMENT, returnReasonLabel, SALES_FORBIDDEN, SALES_FORBIDDEN_AGAIN } from '@/copy/sales';
 import { formatList } from '@/lib/format/lists';
@@ -125,6 +125,10 @@ export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amount
         if (r.final) setFinal(true);
         if (r.untick === true) setTicked(false);
         show(NOT_RECORDED, r.message);
+        return;
+      case 'changed-since-read':
+        setFinal(true);
+        show(r.unknown ? INVOICE_CHANGED : NOT_RECORDED, r.message);
         return;
       case 'reason-required':
       case 'another-payment':

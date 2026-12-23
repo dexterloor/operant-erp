@@ -32,6 +32,8 @@ export const NOT_VOIDED = 'Not voided';
 export const PERMISSION_NEEDED = 'Permission needed';
 /** FE-R42: a repeated Reverse payment that wasn't sent, because the invoice now carries another payment. UX TO CONFIRM. */
 export const ANOTHER_PAYMENT = 'Another payment was recorded';
+/** BK-69: a repeated payment or reversal refused because the invoice changed: the first press may have landed, so no "Not …" heading. UX TO CONFIRM. */
+export const INVOICE_CHANGED = 'Invoice changed';
 /** Switching a person's account off refused (person-switch-design.md C-13; the heading rule: Switch off → Not switched off). UX TO CONFIRM. */
 export const NOT_SWITCHED_OFF = 'Not switched off';
 /** Switching a person's account on refused (person-switch-design.md C-13; the heading rule: Switch on → Not switched on). UX TO CONFIRM. */

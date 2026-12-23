@@ -5,7 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
-import { ANOTHER_PAYMENT, COULD_NOT_REACH, NOT_REVERSED, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
+import { ANOTHER_PAYMENT, COULD_NOT_REACH, INVOICE_CHANGED, NOT_REVERSED, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { REVERSE_PAYMENT, SALES_FORBIDDEN, SALES_FORBIDDEN_AGAIN } from '@/copy/sales';
 import type { InvoiceTransitionDialogResult } from '@/lib/sales/invoices';
@@ -93,6 +93,10 @@ export function ReversePaymentDialog({ invoiceNumber, run, reverseCode, onClose,
       case 'refused':
         if (r.final) setFinal(true);
         show(NOT_REVERSED, r.message);
+        return;
+      case 'changed-since-read':
+        setFinal(true);
+        show(r.unknown ? INVOICE_CHANGED : NOT_REVERSED, r.message);
         return;
       case 'another-payment':
         setFinal(true);
