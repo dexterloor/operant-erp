@@ -512,6 +512,57 @@ describe('The permission boxes — their notice belongs to the codes it was rais
     expect(heading()).toHaveFocus();
   });
 
+  const CHANGED = "We can't tell whether your changes were saved. This role's permissions have changed since. Reload the page to check them.";
+  /** Save changes is out while a Retry reads the role with `codes`; then the save's answer is lost. */
+  const lostAfterReading = async (codes: string[]) => {
+    const out = held();
+    const calls = stubFetch([json(200, PURCHASING), json(503, {}), out.reply, json(200, { ...PURCHASING, permission_codes: codes })]);
+    const u = userEvent.setup();
+    show();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    await u.click(editBox());
+    await u.click(saveChanges());
+    await u.click(retry);
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(calls).toHaveLength(4);
+    out.release(json(503, {}));
+    await quiet();
+  };
+
+  it("a lost answer after a colleague's change was read: we can't tell, with the focus", async () => {
+    await lostAfterReading([]);
+    expect(screen.getByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByText('Something went wrong on our side.')).toHaveFocus();
+    expect(screen.queryByText(STILL_HERE)).toBeNull();
+  });
+
+  it('a lost answer after exactly the sent codes were read: nothing is said', async () => {
+    await lostAfterReading(['role.view', 'role.edit']);
+    expect(editBox()).toBeChecked();
+    expect(screen.queryByText(CHANGED)).toBeNull();
+    expect(screen.queryByText(STILL_HERE)).toBeNull();
+  });
+
+  it("a colleague's change read after the lost answer replaces the notice; the next save that works takes it away", async () => {
+    const theirs: Role = { ...PURCHASING, permission_codes: [] };
+    const mine: Role = { ...PURCHASING, permission_codes: ['role.edit'] };
+    stubFetch([json(503, {}), json(200, theirs), json(200, { ...theirs }), json(200, mine), json(200, { ...mine })]);
+    const u = userEvent.setup();
+    show();
+    await u.click(editBox());
+    await u.click(saveChanges());
+    expect(await screen.findByText(STILL_HERE)).toBeInTheDocument();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(screen.queryByText(STILL_HERE)).toBeNull();
+    await u.click(editBox());
+    await u.click(saveChanges());
+    await waitFor(() => expect(screen.queryByText(CHANGED)).toBeNull());
+  });
+
   it('a refusal answered after a Retry read other codes is still shown, with the focus', async () => {
     const out = held();
     const calls = stubFetch([json(200, PURCHASING), json(503, {}), out.reply, json(200, { ...PURCHASING, permission_codes: [] })]);
