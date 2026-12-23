@@ -22,15 +22,19 @@ import styles from './Purchasing.module.css';
 /**
  * What the new line row holds that must outlive it, kept by the lines section (as `EditLineRow`'s `typed` is): a failed lines
  * reading removes the whole table, and the row comes back with the next good one. `catalogue` is the list the item was chosen
- * from, or the one the row last read itself; null = the page's own.
+ * from, or the last list with entries the row read itself; null = the page's own. `lost`: the last Add's answer was lost, so
+ * the line may be on the order already. The warning stays with the text through a failed lines reading and the Retry after it
+ * (the section shows it while there is no row), so a second press is never made without it.
  */
 export interface NewLineHeld {
   readonly itemId: string;
   readonly quantity: string;
   readonly unitCost: string;
   readonly catalogue: CatalogueChoicesLoad | null;
+  readonly lost: { readonly gen: number; readonly heading: string; readonly message: string } | null;
 }
-export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null };
+export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null };
+const sameLine = (a: NewLineHeld, b: NewLineHeld) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
 
 export interface AddLineRowProps {
   /** The served order (a live draft): its supplier's name, its currency (the cost's) and its number (D-2's sentence). */
@@ -42,6 +46,8 @@ export interface AddLineRowProps {
   /** The typed line, held by the lines section, and its updater. */
   held: NewLineHeld;
   setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void;
+  /** The heading of the lost-answer warning, wherever it is drawn: in this row's sentence row, or in the section while there is no row. */
+  lostRef: RefObject<HTMLHeadingElement | null>;
   add: AddLineAction;
   /** `gateCode('CreatePurchaseOrderLine')`, for the lost-permission sentence's label (PURCHASING_FORBIDDEN). */
   addCode: string | null;
@@ -91,8 +97,8 @@ type Target = 'banner' | AddLineField;
  * attribute, so Enter in Quantity or Unit cost sends this row and no other (G-F2 holds: the form posts, to its own page).
  *
  * Nothing is sent without an item (only its sentence is shown, Item focused) or with an empty quantity or cost (their
- * sentences, the first focused); the text is sent as typed. After `added` the row empties, its Item takes focus, and the
- * page's region says *"Line {n} added: {sku}."* — or, when the re-read failed, the same with *"…may be out of date."*: one
+ * sentences, the first focused); the text is sent as typed. After `added` the row empties — unless it holds another line by
+ * then, which stays — its Item takes focus, and the page's region says *"Line {n} added: {sku}."* — or, when the re-read failed, the same with *"…may be out of date."*: one
  * sentence, chosen after the re-read, never corrected later. A 422's sentences go beside their fields (the first focused);
  * after H-2's violation (an item archived or not in this workspace) the catalogue is also read again. L1 shows
  * the server's sentence under **Not added** and the catalogue is read again; a choice it no longer lists is cleared. Every
@@ -102,7 +108,7 @@ type Target = 'banner' | AddLineField;
  * catalogue shows `emptyCatalogue` (and *Open {supplier}*) instead of the fields; a failed read, the row's region error with
  * Retry (an `ok` Retry focuses Item; a 403 says which permission is missing, with no Retry). A 401 renders nothing.
  */
-export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, held, setHeld, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
+export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, held, setHeld, lostRef, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
   const { itemId, quantity, unitCost } = held;
@@ -110,6 +116,9 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   const [first] = useState(firstCatalogue);
   // This row's own reads of the list: a region error takes focus only after one.
   const [catalogueReads, setCatalogueReads] = useState(0);
+  // This row's own last answer when there is nothing in it to choose from. Not held: a returning row starts from the page's list,
+  // which may be a newer, good one.
+  const [ownRead, setOwnRead] = useState<CatalogueChoicesLoad | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AddLineField>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -125,6 +134,11 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   useLayoutEffect(() => {
     shownGen.current = linesGen;
   }, [linesGen]);
+  // The line held now, read after an awaited Add (the person may have typed another since).
+  const heldNow = useRef(held);
+  useLayoutEffect(() => {
+    heldNow.current = held;
+  }, [held]);
 
   // After the commit that renders the sentence or banner (focus never runs ahead of what it lands on).
   useLayoutEffect(() => {
@@ -143,8 +157,19 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     setNotice({ gen: gen.current, from: shownGen.current, heading, body });
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
+  // The answer to an Add was lost. The row it was pressed in may be gone, or back again: the warning is held with the text, and
+  // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning; only an Add
+  // that is answered, or a newer good reading of the lines (the section's rule), takes it away.
+  const showLost = (heading: string, sku: string) => {
+    flushSync(() => {
+      setFieldErrors({});
+      setNotice(null);
+      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, message: ADD_LINE.interrupted(sku) } }));
+    });
+    lostRef.current?.focus();
+  };
 
-  const c = held.catalogue ?? first;
+  const c = ownRead ?? held.catalogue ?? first;
   const entries = c.kind === 'ok' ? c.entries : [];
   const chosen = entries.find((e) => e.inventory_item.id === itemId) ?? null;
   const prefilled = chosen !== null && chosen.currency_code === order.currency_code;
@@ -170,40 +195,54 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     }
   };
 
+  /**
+   * A good list replaces the one shown and clears a choice it no longer lists (its cost with it) — the choice when the answer
+   * arrives, never the one Add was pressed with (po-5-red.md L-2). It is held only when it has entries (`ownRead`).
+   */
+  const takeCatalogue = (r: Extract<CatalogueChoicesLoad, { kind: 'ok' }>) => {
+    const usable = r.entries.length > 0;
+    setOwnRead(usable ? null : r);
+    setHeld((cur) => ({ ...cur, catalogue: usable ? r : null, ...(r.entries.some((e) => e.inventory_item.id === cur.itemId) ? {} : { itemId: '', unitCost: '' }) }));
+  };
+
   const retryCatalogue = async () => {
     setRetrying(true);
     const r = await readCatalogue();
     setRetrying(false);
     if (r.kind === 'session-ended') return;
     setCatalogueReads((n) => n + 1);
-    setHeld((cur) => ({ ...cur, catalogue: r }));
+    if (r.kind === 'ok') takeCatalogue(r);
+    else setOwnRead(r);
     // The pressed Retry leaves with its region; the select that replaces it takes focus (the PO-3 M-2 rule).
     if (r.kind === 'ok' && r.entries.length > 0) focusTo('inventory_item_id');
   };
 
   /**
-   * After L1 or H-2 (plan R1-5 PO-5: "the catalogue re-reads"): one more read. An `ok` answer replaces the list and clears a
-   * choice it no longer lists (its cost with it) — the choice when the answer arrives, never the one Add was pressed with
-   * (po-5-red.md L-2); any other answer keeps the list shown (nothing on screen becomes false).
+   * After L1 or H-2 (plan R1-5 PO-5: "the catalogue re-reads"): one more read (`takeCatalogue`); any answer but `ok`
+   * keeps the list shown (nothing on screen becomes false).
    */
   const rereadAfterRefusal = async () => {
     const r = await readCatalogue();
-    if (r.kind !== 'ok') return;
-    setHeld((cur) => ({ ...cur, catalogue: r, ...(r.entries.some((e) => e.inventory_item.id === cur.itemId) ? {} : { itemId: '', unitCost: '' }) }));
+    if (r.kind === 'ok') takeCatalogue(r);
   };
 
-  const settle = (r: AddLineResult, sku: string) => {
+  const settle = (r: AddLineResult, sku: string, sent: NewLineHeld) => {
     switch (r.kind) {
       case 'added': {
         // FE-D1: commit the emptied row, put focus on its Item (else, when the row is gone because the lines could not be
-        // read again, on the section's heading), then speak — once, the sentence the re-read decided.
+        // read again, on the section's heading), then speak — once, the sentence the re-read decided. Another line typed since
+        // the press is kept, and the focus stays where the person is working.
+        const here = itemRef.current !== null;
+        const typedOver = here && !sameLine(heldNow.current, sent);
         flushSync(() => {
-          setHeld((cur) => ({ ...NOTHING_HELD, catalogue: cur.catalogue }));
+          setHeld((cur) => (sameLine(cur, sent) ? { ...NOTHING_HELD, catalogue: cur.catalogue } : { ...cur, lost: null }));
           setFieldErrors({});
           setNotice(null);
         });
-        const target = itemRef.current;
-        (target !== null && target.isConnected ? target : fallbackFocusRef.current)?.focus();
+        const at = document.activeElement;
+        if (here) {
+          if (!typedOver) itemRef.current?.focus();
+        } else if (at === null || at === document.body || !at.isConnected) fallbackFocusRef.current?.focus();
         announce(r.listStale ? ADD_LINE.afterListStale(r.line.line_number, r.line.inventory_item.sku) : ADD_LINE.after(r.line.line_number, r.line.inventory_item.sku));
         return;
       }
@@ -259,10 +298,10 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         show(NOT_ADDED, PAGE_STATES.notFoundInline);
         return;
       case 'unreachable':
-        show(COULD_NOT_REACH, ADD_LINE.interrupted(sku));
+        showLost(COULD_NOT_REACH, sku);
         return;
       case 'server-error':
-        show(WENT_WRONG, ADD_LINE.interrupted(sku));
+        showLost(WENT_WRONG, sku);
         return;
       case 'session-ended':
         return;
@@ -296,6 +335,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     // 30d2edb: the press empties the page's region, so a second identical sentence is a change and is given again.
     announce('');
     setBusy(true);
+    const sent = held;
     let r: AddLineResult;
     try {
       r = await add({ inventory_item_id: chosen.inventory_item.id, quantity, unit_cost: unitCost });
@@ -304,7 +344,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     }
     setBusy(false);
     lineWrites.end();
-    settle(r, chosen.inventory_item.sku);
+    settle(r, chosen.inventory_item.sku, sent);
   };
 
   if (c.kind === 'session-ended') return null;
@@ -408,6 +448,15 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
           </form>
         </td>
       </tr>
+      {held.lost !== null ? (
+        <tr>
+          <td colSpan={columns}>
+            <Banner key={`lost-${held.lost.gen}`} tone="danger" heading={held.lost.heading} ref={lostRef}>
+              <p>{held.lost.message}</p>
+            </Banner>
+          </td>
+        </tr>
+      ) : null}
       {notice !== null && notice.from === linesGen ? (
         <tr>
           <td colSpan={columns}>

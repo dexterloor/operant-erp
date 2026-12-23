@@ -269,6 +269,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const staleHeading = useRef<HTMLHeadingElement>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   const linesHeading = useRef<HTMLHeadingElement>(null);
+  // The new line row's lost-answer warning, in the row or (no row) in the lines section.
+  const addLost = useRef<HTMLHeadingElement>(null);
   // PO-5 (po-5-red.md L-3): one line write at a time across the lines section — an Add and a Delete never run together (a
   // header Save or a page Retry may; their stamped commits win, and a line write's sentence may then say 'may be out of date'
   // over a current screen — D-11's limit).
@@ -690,6 +692,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (r.order.archived_at !== null || r.order.status !== 'draft') {
       h1.current?.focus();
       router.refresh();
+    } else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden' && lines.kind !== 'session-ended') {
+      // Approve turned unavailable under the focus: its reason is said, as a description may not be read again.
+      announce(APPROVE_ORDER.linesFailed);
     }
   };
 
@@ -826,6 +831,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           canOpenItem={canOpenItem}
           announce={announce}
           headingRef={linesHeading}
+          addLostRef={addLost}
           add={
             add !== null && actionable
               ? {
@@ -837,6 +843,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
                       reloadCatalogue={reloadCatalogue}
                       held={held}
                       setHeld={setHeld}
+                      lostRef={addLost}
                       add={addLine}
                       addCode={gateCode('CreatePurchaseOrderLine')}
                       catalogueViewCode={gateCode('ListSupplierProducts')}

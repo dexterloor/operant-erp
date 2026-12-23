@@ -828,4 +828,176 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(quantity()).toHaveValue('2.5');
     expect(unitCost()).toHaveValue('3.2500');
   });
+
+  const LOST = "We can't tell whether FLOUR-8 was added. Check this order's lines before you try again.";
+  const lost = () => screen.getByText(LOST);
+  type U = ReturnType<typeof userEvent.setup>;
+  /** Add line pressed and not answered; a header Save meanwhile reads the order, and its lines fail: the row goes. */
+  async function addThenLoseTheRow(u: U) {
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+  }
+
+  it('an Add whose answer is lost after its row has gone: the warning shows in the lines section, focused, and comes back with the row and its text', async () => {
+    const add = held();
+    const calls = stubFetch([add.reply, EASTERN(), EASTERN(), DOWN(), DOWN(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT });
+    await addThenLoseTheRow(u);
+    add.release(json(500, {}));
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    expect(lost().parentElement!.querySelector('p')).toHaveFocus();
+    // A Retry that fails too leaves it.
+    await u.click(lineRetry());
+    await waitFor(() => expect(calls).toHaveLength(5));
+    await waitFor(() => expect(lineRetry()).not.toHaveAttribute('aria-busy'));
+    expect(lost()).toBeInTheDocument();
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    // The line may be there already: the row holds the text, and says so beside it (once).
+    expect(quantity()).toHaveValue('2.5');
+    expect(within(newRow().parentElement!).getByText(LOST)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('an Add whose answer is lost, then a Delete whose lines read fails: the warning stays through the Retry, and goes with the next good reading', async () => {
+    stubFetch([json(500, {}), empty(204), DRAFTED(), DOWN(), json(200, page([line(2), NEW_LINE])), empty(204), DRAFTED(), json(200, page([NEW_LINE]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    expect(lost()).toBeInTheDocument();
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(quantity()).toHaveValue('2.5');
+    expect(lost()).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Delete line 2' }));
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(quantity()).toHaveValue('2.5');
+  });
+
+  it('an Add whose answer is lost after its row went and came back: the warning shows in the row that is there, focused', async () => {
+    const add = held();
+    stubFetch([add.reply, EASTERN(), EASTERN(), DOWN(), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT });
+    await addThenLoseTheRow(u);
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    add.release(json(500, {}));
+    await waitFor(() => expect(within(newRow().parentElement!).getByText(LOST)).toBeInTheDocument());
+    expect(lost().parentElement!.querySelector('p')).toHaveFocus();
+  });
+
+  it('a lost answer, then a second Add that is answered: the warning goes with the emptied row', async () => {
+    stubFetch([json(500, {}), json(201, NEW_LINE), DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: FLOUR-8\./));
+    expect(screen.queryByText(LOST)).toBeNull();
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(quantity()).toHaveValue('');
+    expect(screen.queryByText(LOST)).toBeNull();
+  });
+
+  it('a lost answer, then a press with no quantity and one the server refuses: the warning about the first Add stays beside each sentence', async () => {
+    stubFetch([json(500, {}), refused('transaction.contention', 'Someone else is changing this. Try again.')]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.clear(quantity());
+    await u.click(addLine());
+    expect(quantity()).toHaveFocus();
+    expect(lost()).toBeInTheDocument();
+    await u.type(quantity(), '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(screen.getByText('Not added')).toHaveFocus());
+    expect(lost()).toBeInTheDocument();
+  });
+
+  it('another line typed in the row that came back while the first Add is still unanswered: the answer to the first leaves it, and the focus, alone', async () => {
+    const add = held();
+    stubFetch([add.reply, EASTERN(), EASTERN(), DOWN(), json(200, page([line(1), line(2)])), EASTERN(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT });
+    await addThenLoseTheRow(u);
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    await u.selectOptions(item(), E7.inventory_item.id);
+    await u.clear(quantity());
+    await u.type(quantity(), '9');
+    add.release(json(201, NEW_LINE));
+    await waitFor(() => expect(region()).toHaveTextContent('Line 3 added: FLOUR-8.'));
+    expect(item()).toHaveValue(E7.inventory_item.id);
+    expect(quantity()).toHaveValue('9');
+    expect(unitCost()).toHaveValue('12.5000');
+    expect(quantity()).toHaveFocus();
+  });
+
+  it('text typed over an Add in flight, with no failed read, is kept too, and the focus stays in it', async () => {
+    const add = held();
+    stubFetch([add.reply, DRAFTED(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await u.clear(quantity());
+    await u.type(quantity(), '7');
+    add.release(json(201, NEW_LINE));
+    await waitFor(() => expect(region()).toHaveTextContent('Line 3 added: FLOUR-8.'));
+    expect(quantity()).toHaveValue('7');
+    expect(quantity()).toHaveFocus();
+  });
+
+  it('the row’s own catalogue Retry fails, then the next one works: the items are offered, Item focused', async () => {
+    const calls = stubFetch([DOWN(), json(200, page([E7, E8]))]);
+    const u = userEvent.setup();
+    show({ add: { catalogue: { kind: 'server-error' } } });
+    const retry = () => within(newRow()).getByRole('button', { name: 'Retry' });
+    await u.click(retry());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(retry()).not.toHaveAttribute('aria-busy'));
+    await u.click(retry());
+    await waitFor(() => expect(item()).toHaveFocus());
+    expect(within(item()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an item', 'BOLT-7 — Bolt', 'FLOUR-8 — Flour']);
+  });
+
+  it.each([
+    ['"not allowed"', () => problem(403, 'permission-denied')],
+    ['a list with nothing in it', () => json(200, page([]))],
+  ])('the row’s own catalogue read answered %s; the page then has a good list, and the lines are read again: the row that comes back offers it', async (_, answer) => {
+    const calls = stubFetch([answer(), EASTERN(), EASTERN(), DOWN(), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    const ui = (catalogue: CatalogueChoicesLoad) => (
+      <TooltipProvider>
+        <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
+          <PurchaseOrderPage order={DRAFT} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} add={{ catalogue }} edit={EDIT} />
+        </BffProvider>
+      </TooltipProvider>
+    );
+    const { rerender } = render(ui({ kind: 'server-error' }));
+    await u.click(within(newRow()).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(within(newRow()).queryByRole('button', { name: 'Retry' })).toBeNull());
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    rerender(ui(CATALOGUE));
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(within(item()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an item', 'BOLT-7 — Bolt', 'FLOUR-8 — Flour', 'GADGET-9 — Gadget']);
+  });
 });

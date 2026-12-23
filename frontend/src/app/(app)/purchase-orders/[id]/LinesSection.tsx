@@ -56,6 +56,8 @@ export interface LinesSectionProps {
    * a live draft: the page owns that rule, the section does not re-check it.
    */
   add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string } | null;
+  /** The heading of the new line row's lost-answer warning (`NewLineHeld.lost`), drawn here while a failed reading leaves no row. */
+  addLostRef?: RefObject<HTMLHeadingElement | null>;
   /** PO-5 Delete line (X-4: a direct row action), or null. Given only on a live draft (the page's rule, not re-checked here). */
   remove?: DeleteLineAction | null;
   /** `gateCode('DeletePurchaseOrderLine')`, for the lost-permission sentence's label. */
@@ -165,7 +167,7 @@ const NOTHING_TYPED: LineChange = {};
  * saved**, focused (the row has left with the re-read). *"To order a different item, delete this line and add a new one."*
  * shows under the table only while Edit, Delete and Add are all offered.
  */
-export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce, headingRef, add = null, remove = null, deleteCode = null, onRefusedStale, lineWrites, edit = null, deleted = null }: LinesSectionProps) {
+export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce, headingRef, add = null, addLostRef, remove = null, deleteCode = null, onRefusedStale, lineWrites, edit = null, deleted = null }: LinesSectionProps) {
   const { id: orderId, order_number: orderNumber, status, currency_code: currency } = order;
   const caller = useApiCaller();
   const headingId = useId();
@@ -437,6 +439,9 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
   if (prunedFor !== v) {
     setPrunedFor(v);
     if (v.kind === 'ok') {
+      // A lost Add's warning goes with a newer good reading (po-5-red.md L-1), but not with the first one after a failure: the
+      // text comes back then, and the warning with it.
+      if (newLine.lost !== null && prunedFor?.kind === 'ok') setNewLine((cur) => ({ ...cur, lost: null }));
       const ids = new Set(v.lines.map((l) => l.id));
       if (![...typedById.keys()].every((k) => ids.has(k))) {
         const next = new Map(typedById);
@@ -480,6 +485,11 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
       {liveNotice ? (
         <Banner key={liveNotice.gen} tone="danger" heading={liveNotice.heading} ref={noticeRef}>
           {typeof liveNotice.body === 'string' ? <p>{liveNotice.body}</p> : liveNotice.body}
+        </Banner>
+      ) : null}
+      {ok === null && add !== null && newLine.lost !== null ? (
+        <Banner key={`lost-${newLine.lost.gen}`} tone="danger" heading={newLine.lost.heading} ref={addLostRef}>
+          <p>{newLine.lost.message}</p>
         </Banner>
       ) : null}
       {v.kind === 'forbidden' ? (

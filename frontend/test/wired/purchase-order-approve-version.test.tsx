@@ -230,15 +230,39 @@ describe('/purchase-orders/[id] — an approval names the version of the order a
     await waitFor(() => expect(approvals(calls)).toEqual(['{"expected_version":5}']));
   });
 
-  it('refused, then Go back with the lines re-read failing: Approve turns unavailable and keeps the focus', async () => {
-    const calls = stubFetch([stale(), json(200, orderAt(8)), problem(503, 'x')]);
+  it('refused, then Go back with the lines re-read failing: Approve turns unavailable, keeps the focus, and its reason is spoken', async () => {
+    const calls = stubFetch([stale(), json(200, orderAt(8)), problem(503, 'x'), json(200, page(SWAPPED))]);
     const u = userEvent.setup();
     show();
     await pressApprove(u);
     await u.click(await within(dialog()).findByRole('button', { name: 'Go back' }));
     await waitFor(() => expect(approve()).toHaveAttribute('aria-disabled', 'true'));
     expect(approve()).toHaveFocus();
-    await expectBlocked(u, calls);
+    // The button changed under the focus: its reason is spoken too, not only its description.
+    await waitFor(() => expect(region()).toHaveTextContent(LINES_FAILED));
+    expect(approve()).toHaveFocus();
+    expect(approve()).toHaveAccessibleDescription(LINES_FAILED);
+    const sent = calls.length;
+    await u.click(approve());
+    expect(calls).toHaveLength(sent);
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(region()).not.toHaveTextContent(LINES_FAILED));
+  });
+
+  it('refused, then Go back with the lines re-read "not allowed", or working: nothing is spoken, Approve is still offered', async () => {
+    for (const answer of [problem(403, 'permission-denied'), json(200, page(SWAPPED))]) {
+      const calls = stubFetch([stale(), json(200, orderAt(8)), answer]);
+      const u = userEvent.setup();
+      const { unmount } = show();
+      await pressApprove(u);
+      await u.click(await within(dialog()).findByRole('button', { name: 'Go back' }));
+      await waitFor(() => expect(calls).toHaveLength(3));
+      await waitFor(() => expect(screen.queryByText('SKU-2 — Item 2')).toBeNull());
+      expectOffered();
+      expect(region().textContent).toBe('');
+      unmount();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('typed line text hidden by the failed read keeps its own reason, the only one shown', async () => {
