@@ -632,6 +632,9 @@ final class SchemaManifest
             // UPDATE is required by purchase_order_cascade_deletion**, which runs cascade_deletion_to_lines as the
             // invoker: a role with UPDATE on purchase_order must hold UPDATE and SELECT here (constraint 2,
             // GrantFootprintTest::aRoleThatCanUpdateACascadeParentCanUpdateAndReadItsChild). No DELETE.
+            // BK-40, the same pairing the other way: the trigger purchase_order_line_moves_order_version runs as the
+            // writer and updates purchase_order, so a role that can INSERT, UPDATE or DELETE here must hold UPDATE and
+            // SELECT there (GrantFootprintTest::aRoleThatCanWriteAnOrderLineCanMoveItsOrdersVersion).
             'grants' => self::APP_INSERT_UPDATE,
         ],
         'goods_receipt' => [

@@ -200,6 +200,14 @@ class PurchaseOrder
     #[ORM\Column(name: 'expected_at', type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $expectedAt = null;
 
+    /**
+     * Here so the mapping matches the table (BK-40, `Version20261223000100`). The database moves it, and it can be out of
+     * date after a flush: read the version by SQL. Not `#[ORM\Version]`: a receipt changes lines by SQL before it flushes
+     * the order, so Doctrine's own check would refuse it.
+     */
+    #[ORM\Column(type: Types::INTEGER, insertable: false, updatable: false, options: ['default' => 1])]
+    private int $version = 1;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIMETZ_IMMUTABLE, options: ['default' => 'now()'])]
     private \DateTimeImmutable $createdAt;
 
