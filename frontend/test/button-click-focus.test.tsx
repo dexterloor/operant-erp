@@ -10,6 +10,8 @@ import { pressLikeWebKit } from './pressLikeWebKit';
 // `main`. `Button` now takes focus on a real click, before the caller's own handler. jsdom can't show WebKit's behaviour:
 // `pressLikeWebKit` imitates it, and the change still needs a check in WebKit.
 
+afterEach(() => vi.restoreAllMocks());
+
 /** The app's shape: `main` can take focus, as in AppFrame. `onSubmit` hears a form sent with the button or with Enter. */
 function Page({ onSubmit = () => {} }: { onSubmit?: () => void }) {
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -79,7 +81,6 @@ describe('a clicked button that the browser did not focus (WebKit)', () => {
     await user.click(button('Send'));
     expect(at).toEqual(['Send']);
     expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
-    focus.mockRestore();
 
     render(<Button onClick={() => at.push(document.activeElement?.textContent)}>Alone</Button>);
     await user.click(button('Alone'));

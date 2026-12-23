@@ -419,7 +419,7 @@ describe('a request in flight keeps the dialog open (b4-final-red M-1, spar R-2)
     expect(dialog.querySelector('[disabled]')).toBeNull();
   });
 
-  it('a click that does not focus the button (macOS Safari/Firefox): Cancel goes from under focus, which stays inside the dialog (L-D1)', async () => {
+  it('a click that does not focus the button (made by assistive technology or a script): Cancel goes from under focus, which stays inside the dialog (L-D1)', async () => {
     const d = deferred<DeletePersonResult>();
     render(<Harness initial={PERSON_ACTIVE} deleteAnswer={() => d.promise} />);
     const { dialog } = await openDelete();

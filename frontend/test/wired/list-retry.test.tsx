@@ -10,6 +10,7 @@ import { UsersList } from '@/app/(app)/admin/users/UsersList';
 import { RolesList } from '@/app/(app)/admin/roles/RolesList';
 import { WarehousesList } from '@/app/(app)/warehouses/WarehousesList';
 import { SEARCH_SETTLE_MS } from '@/app/(app)/ArchivableList';
+import { pressLikeWebKit } from '../pressLikeWebKit';
 import { ROLE_A, VIEWER_ID, json, page, renderWired, role, stubFetch, textsOf, user } from './harness';
 
 // A Retry after a failed FIRST load (owner-questions-2026-11-03-red.md Q-1 M-3 and X-2):
@@ -64,6 +65,22 @@ describe.each(CASES)('$name — a successful Retry after a failed first load', (
     expect(await screen.findByText(row)).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: h1 })));
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('in WebKit, which focuses the page around a clicked button, focus still moves to the h1 when Retry goes (FE-R40)', async () => {
+    const undo = pressLikeWebKit();
+    try {
+      stubFetch([json(200, body())]);
+      const u = userEvent.setup();
+      const { container } = renderWired(ui);
+      container.tabIndex = -1; // as the app's `main`
+      await u.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByText(row)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: h1 })).toHaveFocus());
+    } finally {
+      undo();
+    }
   });
 
   it('the h1 takes focus with the rows on screen and before the sentence is written', async () => {
@@ -292,7 +309,7 @@ describe.each(BANNER_CASES)('$name — the "couldn\'t refresh" banner (FE-R3)', 
     stubFetch([json(200, archivedBody())]);
     renderWired(ui());
     expect(document.activeElement).toBe(document.body);
-    // As Safari and Firefox on macOS do: a mouse click on a button does not focus it.
+    // A click made by assistive technology or a script (`detail` 0) does not focus the button.
     fireEvent.click(toggle());
     expect(await screen.findByText(archivedRow)).toBeInTheDocument();
     await waitFor(() => expect(listRegion()).toHaveTextContent(settledArchived));

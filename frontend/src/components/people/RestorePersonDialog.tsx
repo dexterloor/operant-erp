@@ -50,8 +50,8 @@ export function RestorePersonDialog({ open, onOpenChange, name, isActive, busy, 
     >
       {/*
         M-1 / R-2: no Cancel while the request is in flight; it returns when the answer arrives. Focus stays on the primary
-        button, or moves to the dialog itself if it was still on Cancel (a mouse click does not focus a button in macOS
-        Safari/Firefox); it never leaves the dialog (b4-final-red L-D1).
+        button, or moves to the dialog itself if it was still on Cancel (a click made by assistive technology or a script does
+        not focus the button); it never leaves the dialog (b4-final-red L-D1).
       */}
       {busy ? null : (
         <Button ref={cancel} onClick={() => onOpenChange(false)}>

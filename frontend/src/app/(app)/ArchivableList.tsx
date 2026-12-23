@@ -542,7 +542,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   /** `segment`: the live segment to read (R10-1); by default the one last shown live (none in the Archived view). */
   const fetchView = async (archived: boolean, from: Origin, page: PageRequest = FIRST_PAGE, segment: string | undefined = segmentOf(archived, liveSegmentRef.current)) => {
     if (from === 'settle' ? busyRef.current : busy) return;
-    /** The control the person used, if it had focus (a mouse click in Safari leaves `<body>`): removed by the new view → focus is moved. */
+    /** The control the person used, if it had focus (a click made by assistive technology or a script doesn't focus it): removed by the new view → focus is moved. */
     const started = document.activeElement;
     setBusy(true);
     busyRef.current = true;
