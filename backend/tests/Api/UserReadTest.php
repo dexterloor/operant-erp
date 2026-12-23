@@ -412,7 +412,8 @@ final class UserReadTest extends ApiTestCase
      * primary wire control; this is the fetch-side backstop.
      *
      * **Every statement is planned once per join strategy** ({@see self::JOIN_STRATEGIES}, `SET LOCAL` inside the tenant
-     * transaction), so the colour does not depend on which join the statistics of the moment pick. The gate at `b1da6ff`
+     * transaction), so the colour does not depend on which join method the statistics of the moment pick. The join order
+     * still follows them: a control may only expect what every order shows (C-N14). The gate at `b1da6ff`
      * went red on C-N1q when `app_user`, auto-analysed late in the suite, was planned as a hash join that carries the raw
      * seal up to the join computing its nullness (inferred: the statistics were gone when it was looked at; the hash shape
      * reproduces the red exactly). Each planted join control asserts that the forced join node is in its plan, so a
@@ -780,6 +781,7 @@ final class UserReadTest extends ApiTestCase
     {
         $join = ' FROM app_user u JOIN user_role ur ON ur.tenant_id = u.tenant_id AND ur.user_id = u.id';
         $nullness = 'SELECT u.id, u.password_mac IS NOT NULL AS x';
+        $every = implode(', ', array_map(static fn (string $c): string => 'u.'.$c, self::$appUserColumns));
 
         return [
             // Control 4 and its siblings: a raw read of a forbidden column, through the same parser.
@@ -835,6 +837,9 @@ final class UserReadTest extends ApiTestCase
             // `RED` C-1 for the seal: a one-relation scan carries it bare to a Sort that shows it only unqualified.
             'C-N15' => ['SELECT u.password_mac FROM app_user u ORDER BY u.email', true, false, 'password_mac',
                 'a one-relation raw seal read under a Sort was taken for a carried column.'],
+            // Every column named in table order, by a scan no join reads: its Output is the read, not a skipped projection.
+            'C-N20' => ['WITH c AS MATERIALIZED (SELECT '.$every.' FROM app_user u) SELECT id FROM c', false, false, 'password_hash',
+                'a scan inside an InitPlan that selects every column by name was taken for a skipped projection.'],
         ];
     }
 
@@ -939,8 +944,9 @@ final class UserReadTest extends ApiTestCase
      * **The physical-tlist optimisation**: a scan under a join may return the WHOLE stored tuple to skip a projection —
      * every column in table order — although the statement reads only some (measured under `erp_app`, users slice 1 C3:
      * `JOIN`/`EXISTS` on `app_user` inside `ListOfferedRoles`' CTEs). That `Output` is not a read; the columns actually
-     * read are the ones its parents reference, which the walk collects qualified. A projected scan (a single-table read)
-     * keeps its `Output`, so a planted `SELECT u.password_hash` is still seen, and a `u.*` select is refused on the text.
+     * read are the ones its parents reference, which the walk collects qualified. Only a scan feeding its parent as `Outer`
+     * or `Inner` is excused: on any other the whole tuple is what the statement asked for (C-N20). A projected scan
+     * (a single-table read) keeps its `Output`, so a planted `SELECT u.password_hash` is still seen, and a `u.*` select is refused on the text.
      *
      * **The seal** (G-89 (c); with `$nullnessOnlyAllowed` only): every {@see self::NULLNESS_ONLY} match is removed before
      * parsing and counted into `$stripped`; without it nothing is stripped. A join that computes that nullness may carry
@@ -949,8 +955,8 @@ final class UserReadTest extends ApiTestCase
      * `<alias>.password_mac`, or a bare `password_mac` on the `app_user` scan, on a node feeding its parent as `Outer` or
      * `Inner` is not counted — only when, after stripping, `password_mac` occurs nowhere else in the plan (any field, any
      * other `Output` entry), and no `Limit` sits below the root: EXPLAIN never prints a `Limit`'s count or offset, which a
-     * correlated subquery may compute from a carried column (C-N14) — and such a `Limit` is refused. Everywhere else the
-     * seal is counted where it travels.
+     * correlated subquery may compute from a carried column (C-N14r) — and such a `Limit` is refused (C-N14,
+     * C-N14s). Everywhere else the seal is counted where it travels.
      *
      * **Unreviewed nodes** (`RED` H-1): a plan that scans `app_user` and holds a node outside
      * {@see self::REVIEWED_PLAN_NODES} reports `unreviewed plan node: <type>`, which no allowlist holds, so the check is
@@ -1008,7 +1014,8 @@ final class UserReadTest extends ApiTestCase
         $ownTexts = [];
         foreach ($nodes as $node) {
             $scan = 'app_user' === ($node['Relation Name'] ?? null);
-            $physical = $scan && array_map(static fn (string $c): string => ($node['Alias'] ?? 'app_user').'.'.$c, self::$appUserColumns) === ($node['Output'] ?? null);
+            $physical = $scan && \in_array($node['Parent Relationship'] ?? null, ['Outer', 'Inner'], true)
+                && array_map(static fn (string $c): string => ($node['Alias'] ?? 'app_user').'.'.$c, self::$appUserColumns) === ($node['Output'] ?? null);
             $output = $physical ? [] : array_values(array_diff(array_map(strval(...), $node['Output'] ?? []), $carveOut ? self::carriedSeal($node, $aliases) : []));
             $fields = [];
             foreach ($node as $key => $value) {
