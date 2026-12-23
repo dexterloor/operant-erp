@@ -449,6 +449,61 @@ describe('Name and description — beside the permission boxes', () => {
   });
 });
 
+describe('The permission boxes — their notice belongs to the codes it was raised over', () => {
+  const STILL_HERE = "Your changes may not have been saved. They're still here: press Save changes to send them again.";
+  const PURCHASING: Role = { ...BUYER, name: 'Purchasing' };
+  const saveChanges = () => screen.getByRole('button', { name: 'Save changes' });
+
+  it('a lost answer, then a rename whose re-read has the new codes: the save landed, so nothing says to press again', async () => {
+    const landed: Role = { ...PURCHASING, permission_codes: ['role.edit', 'role.view'] };
+    stubFetch([json(503, {}), json(200, landed), json(200, { ...landed })]);
+    const u = userEvent.setup();
+    show();
+    await u.click(editBox());
+    await u.click(saveChanges());
+    expect(await screen.findByText(STILL_HERE)).toBeInTheDocument();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    await waitFor(() => expect(pageRegion()).toHaveTextContent('Buyer is now called Purchasing.'));
+    expect(editBox()).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    expect(screen.queryByText(STILL_HERE)).toBeNull();
+  });
+
+  it('the same with the old codes: the changes are still here, and so is the notice', async () => {
+    stubFetch([json(503, {}), json(200, PURCHASING), json(200, { ...PURCHASING })]);
+    const u = userEvent.setup();
+    show();
+    await u.click(editBox());
+    await u.click(saveChanges());
+    expect(await screen.findByText(STILL_HERE)).toBeInTheDocument();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    await waitFor(() => expect(pageRegion()).toHaveTextContent('Buyer is now called Purchasing.'));
+    expect(screen.getByText(STILL_HERE)).toBeInTheDocument();
+    expect(saveChanges()).toBeInTheDocument();
+    expect(heading()).toHaveFocus();
+  });
+
+  it('a refusal answered after a Retry read other codes is still shown, with the focus', async () => {
+    const out = held();
+    const calls = stubFetch([json(200, PURCHASING), json(503, {}), out.reply, json(200, { ...PURCHASING, permission_codes: [] })]);
+    const u = userEvent.setup();
+    show();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    await u.click(editBox());
+    await u.click(saveChanges());
+    await u.click(retry);
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(calls).toHaveLength(4);
+    out.release(refused('role.separation_of_duty', SPLIT));
+    expect(await screen.findByText(SPLIT)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Not saved')).toHaveFocus());
+  });
+});
+
 describe('Name and description — refusals and lost answers', () => {
   it('a separation-of-duty refusal of a rename: the sentence as sent under "Not saved", focus there, the typing kept', async () => {
     const calls = stubFetch([refused('role.separation_of_duty', SPLIT)]);

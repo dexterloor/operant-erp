@@ -98,7 +98,13 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const ticked = useMemo(() => (canEdit && edit && edit.key === key ? edit.ticked : new Set(savedCodes)), [canEdit, edit, key, savedCodes]);
   const [leftOut, setLeftOut] = useState<{ key: string; byModule: Record<string, string> }>({ key: '', byModule: {} });
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  // Shown only over the codes it was raised over: once a re-read brings others the ticks are gone, and with them what the
+  // notice says to do (a lost save that landed must not say "press Save changes").
+  const [notice, setNotice] = useState<(Notice & { key: string }) | null>(null);
+  const keyNow = useRef(key);
+  useLayoutEffect(() => {
+    keyNow.current = key;
+  }, [key]);
   const noticeHeading = useRef<HTMLParagraphElement>(null);
   // ux-confirm-b4.md §2.6: the after-save line. Written after the h1 focus, in a layout effect gated on a generation.
   const savedStatus = useLiveRegion();
@@ -169,7 +175,9 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
       return;
     }
     const next = noticeFor(result, (notice?.id ?? 0) + 1);
-    if (next) setNotice(next);
+    // A lost answer is about the ticks that were sent; a refusal is news whatever was read meanwhile.
+    const lost = result.kind === 'unreachable' || result.kind === 'server-error';
+    if (next) setNotice({ ...next, key: lost ? key : keyNow.current });
   };
 
   return (
@@ -186,7 +194,7 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
         <span className={styles.total}>{CHECKLIST.headerCount(inCatalogue, permissions.length)}</span>
       </div>
 
-      {notice ? (
+      {notice && notice.key === key ? (
         <Banner tone="danger" live="none" heading={notice.heading} ref={noticeHeading}>
           <p>{notice.body}</p>
         </Banner>
