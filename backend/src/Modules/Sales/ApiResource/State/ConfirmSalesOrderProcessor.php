@@ -6,6 +6,7 @@ namespace App\Modules\Sales\ApiResource\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use App\Modules\Sales\ApiResource\ConfirmSalesOrderInput;
 use App\Modules\Sales\ApiResource\SalesOrderResource;
 use App\Modules\Sales\Application\SalesOrderConfirmation;
 
@@ -18,9 +19,7 @@ use App\Modules\Sales\Application\SalesOrderConfirmation;
  * transaction, and a processor that did any part of it — a row load, a line count — would put a step of
  * a fixed order outside the transaction the rest of it runs in.
  *
- * **It takes no `$data`**, and that is §4.2's cell rather than a simplification: `ConfirmSalesOrder`'s
- * `Accepted request fields` is `—`, so the operation declares `input: false` and `deserialize: false`
- * and `BodylessWriteRefusal` answers a caller who sends one.
+ * `$data` is null when the request had no body (`OptionalRequestBody`): nothing was sent, so nothing is checked.
  *
  * @implements ProcessorInterface<mixed, SalesOrderResource>
  */
@@ -32,6 +31,6 @@ final readonly class ConfirmSalesOrderProcessor implements ProcessorInterface
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): SalesOrderResource
     {
-        return $this->confirmation->confirm((string) ($uriVariables['id'] ?? ''));
+        return $this->confirmation->confirm((string) ($uriVariables['id'] ?? ''), $data instanceof ConfirmSalesOrderInput ? $data : null);
     }
 }

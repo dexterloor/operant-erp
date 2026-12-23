@@ -62,6 +62,7 @@ final class RefusalSentencesTest extends TestCase
 
         yield 'ItemWriter::HAS_OPEN_ORDERS' => [ItemWriter::HAS_OPEN_ORDERS, "This item still has %s, so it can't be deleted while it has any. Drafts count as open."];
 
+        yield 'SalesOrder::CHANGED_SINCE_READ' => [SalesOrder::CHANGED_SINCE_READ, "This sales order has changed since you last checked it, so it hasn't been confirmed. Check it again before you confirm it."];
         yield 'SalesOrder::NO_LINES' => [SalesOrder::NO_LINES, "This sales order has no lines, so it can't be confirmed. It can be confirmed once it has at least one line."];
         yield 'SalesOrderWriter::NOT_A_DRAFT' => [SalesOrderWriter::NOT_A_DRAFT, "This sales order is no longer a draft, so it can't be changed."];
         yield 'SalesOrderWriter::DELETE_REFUSALS confirmed' => [SalesOrderWriter::DELETE_REFUSALS['confirmed'], "This sales order has been confirmed, so it can't be deleted. It can still be cancelled."];

@@ -430,12 +430,9 @@ trait ArchivedRowSubjects
         return [
             'ApprovePurchaseOrder' => [],
             'CancelPurchaseOrder' => ['reason' => 'Supplier withdrew'],
-            // `null`, not `[]`: `ConfirmSalesOrder` declares `deserialize: false`, and an empty JSON
-            // object would be sent with a `Content-Type` the operation never reads. It accepts nothing
-            // (§4.2's `Accepted request fields` is `—`), so the request carries nothing.
+            // `null`: the body is optional (BK-66), and the refusal under test is the archived one.
             'ConfirmSalesOrder' => null,
-            // `reason` rather than `null`: unlike the confirmation above, §4.2 accepts a field here and
-            // the operation reads a body. The refusal under test is the archived one, which fires before
+            // `reason` rather than `null`: unlike the confirmation above, this operation always reads a body. The refusal under test is the archived one, which fires before
             // `cancel()` and before the audit write, so the reason never reaches `metadata` on this path.
             'CancelSalesOrder' => ['reason' => 'Customer withdrew'],
             'DeleteItem' => null,

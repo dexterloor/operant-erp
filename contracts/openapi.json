@@ -3783,6 +3783,10 @@
                     "total_amount": {
                         "type": "string"
                     },
+                    "version": {
+                        "description": "Changes whenever the order or one of its lines changes. Compare it only for equality. To confirm exactly what you read, read the order before its lines and send this number as `expected_version`.",
+                        "type": "integer"
+                    },
                     "warehouse": {
                         "$ref": "#/components/schemas/SalesNamedReference"
                     }
@@ -3801,7 +3805,8 @@
                     "ship_to_city",
                     "ship_to_postal_code",
                     "ship_to_country_code",
-                    "archived_at"
+                    "archived_at",
+                    "version"
                 ],
                 "type": "object"
             },
@@ -3813,6 +3818,16 @@
                             "string",
                             "null"
                         ]
+                    }
+                },
+                "type": "object"
+            },
+            "SalesOrder.ConfirmSalesOrderInput": {
+                "additionalProperties": false,
+                "properties": {
+                    "expected_version": {
+                        "description": "The `version` of the order you read. If the order or its lines have changed since, the confirmation is refused. Send it whenever the order was read before being confirmed: without it, the confirmation is not checked against what was read.",
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -14244,6 +14259,17 @@
                         "style": "simple"
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrder.ConfirmSalesOrderInput"
+                            }
+                        }
+                    },
+                    "description": "Optional. A request with no body confirms the order without checking its version.",
+                    "required": false
+                },
                 "responses": {
                     "200": {
                         "content": {

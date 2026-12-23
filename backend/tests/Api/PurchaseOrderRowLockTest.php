@@ -1175,6 +1175,28 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     }
 
     /**
+     * **BK-66, T-11: the version is read under the lock.** A changes a line and holds the order; the confirmation names the
+     * version read before that. It must wait, read the number A left, and refuse. Read before the lock, the old number
+     * would match and the order would be confirmed as nobody read it.
+     */
+    #[Test]
+    public function aConfirmationWaitsForALineChangeAndThenRefusesTheOldVersion(): void
+    {
+        $order = $this->seedConfirmableSalesOrder('SO-000001');
+        $this->send('GET', '/sales-orders/'.$order);
+        $version = $this->json()['version'];
+
+        $holder = $this->raceAgainstAHolder($order, before: [
+            ['UPDATE sales_order_line SET quantity = 5, updated_at = now() WHERE sales_order_id = ?::uuid', [$order]],
+        ], request: fn () => $this->send('POST', '/sales-orders/'.$order.'/confirmation', ['expected_version' => $version]), table: 'sales_order');
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('sales_order.changed_since_read', $this->json()['rule']);
+        $this->assertSalesOrderStatus($order, SalesOrder::STATUS_DRAFT);
+    }
+
+    /**
      * **Edit vs confirm: a rep moves the shipping address while the order is being committed to the
      * customer.** A confirms and holds the order; the `PATCH` must wait, then read `confirmed` and be
      * refused by §8.3a's edit window.
@@ -2324,6 +2346,51 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     #[DataProvider('everySalesWritePath')]
     public function theSalesOrderRowLockIsTheFirstStatementToTouchTheOrder(string $method, string $path, ?array $body, int $status): void
     {
+        [, $path, $body] = $this->arrangeASalesWritePath($path, $body);
+
+        $this->recorder()->start();
+        $this->send($method, $path, $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
+        $this->recorder()->stop();
+
+        self::assertSame($status, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        // Split at each tenant-context statement, which `TenantContext::run()` issues as a transaction's
+        // first statement. The pattern is written so `TenantContextContainmentTest`'s writer scan does not
+        // read this matcher as a writer of tenant context: this file matches the statement, it never
+        // issues it.
+        $transactions = [];
+        foreach ($this->recorder()->statements() as $sql) {
+            if (1 === preg_match('/^SELECT set_config\(/', $sql)) {
+                $transactions[] = [];
+                continue;
+            }
+            if ([] !== $transactions) {
+                $transactions[\count($transactions) - 1][] = $sql;
+            }
+        }
+
+        $writing = array_values(array_filter($transactions, static fn (array $statements): bool => [] !== preg_grep(
+            '/^\s*(UPDATE|INSERT INTO)\s+sales_order(_line)?\b/i', $statements,
+        )));
+        self::assertCount(1, $writing, 'Expected exactly one transaction writing the sales order or its lines.');
+
+        $touching = array_values(preg_grep('/\bsales_order(_line)?\b/', $writing[0]));
+        self::assertMatchesRegularExpression(
+            '/^SELECT 1 FROM sales_order WHERE id = \S+ FOR NO KEY UPDATE$/',
+            $touching[0],
+            "The first statement to touch the sales order is not its row lock. Statements, in order:\n".implode("\n", $touching),
+        );
+    }
+
+    /**
+     * The order a case of `everySalesWritePath()` is driven at, in the state that case needs.
+     *
+     * @param array<string, mixed>|null $body
+     *
+     * @return array{string, string, array<string, mixed>|null} the order, and the path and body with their placeholders filled
+     */
+    private function arrangeASalesWritePath(string $path, ?array $body): array
+    {
         $order = $this->seedConfirmableSalesOrder('SO-000001');
         // `UpdateSalesOrder` is the first sales write path whose body has to name a row. The
         // substitution is done here rather than in the provider because a `#[DataProvider]` is static
@@ -2376,38 +2443,29 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
             });
         }
 
-        $this->recorder()->start();
-        $this->send($method, strtr($path, ['{order}' => $order]), $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
-        $this->recorder()->stop();
+        return [$order, strtr($path, ['{order}' => $order]), $body];
+    }
 
+    /**
+     * **BK-66, T-4: every sales write path moves the version a confirmation would send.** The database moves it, so a new
+     * write path needs no code of its own; this shows it on the wire for each path there is.
+     *
+     * @param array<string, mixed>|null $body
+     */
+    #[Test]
+    #[DataProvider('everySalesWritePath')]
+    public function everySalesWritePathMovesTheServedVersion(string $method, string $path, ?array $body, int $status): void
+    {
+        [$order, $path, $body] = $this->arrangeASalesWritePath($path, $body);
+        $this->send('GET', '/sales-orders/'.$order);
+        $before = $this->json()['version'];
+        self::assertIsInt($before);
+
+        $this->send($method, $path, $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
         self::assertSame($status, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
 
-        // Split at each tenant-context statement, which `TenantContext::run()` issues as a transaction's
-        // first statement. The pattern is written so `TenantContextContainmentTest`'s writer scan does not
-        // read this matcher as a writer of tenant context: this file matches the statement, it never
-        // issues it.
-        $transactions = [];
-        foreach ($this->recorder()->statements() as $sql) {
-            if (1 === preg_match('/^SELECT set_config\(/', $sql)) {
-                $transactions[] = [];
-                continue;
-            }
-            if ([] !== $transactions) {
-                $transactions[\count($transactions) - 1][] = $sql;
-            }
-        }
-
-        $writing = array_values(array_filter($transactions, static fn (array $statements): bool => [] !== preg_grep(
-            '/^\s*(UPDATE|INSERT INTO)\s+sales_order(_line)?\b/i', $statements,
-        )));
-        self::assertCount(1, $writing, 'Expected exactly one transaction writing the sales order or its lines.');
-
-        $touching = array_values(preg_grep('/\bsales_order(_line)?\b/', $writing[0]));
-        self::assertMatchesRegularExpression(
-            '/^SELECT 1 FROM sales_order WHERE id = \S+ FOR NO KEY UPDATE$/',
-            $touching[0],
-            "The first statement to touch the sales order is not its row lock. Statements, in order:\n".implode("\n", $touching),
-        );
+        $this->send('GET', '/sales-orders/'.$order);
+        self::assertGreaterThan($before, $this->json()['version'], 'This write left the version alone, so a confirmation would not notice it.');
     }
 
     /** @return iterable<string, array{string, string, array<string, string>|null, int}> */
@@ -2415,7 +2473,7 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     {
         yield 'ConfirmSalesOrder' => ['POST', '/sales-orders/{order}/confirmation', null, 200];
         // `reason` is sent rather than omitted: §4.2 accepts it, and the body is what makes this the
-        // deserializing sibling of the confirmation above. The lock's position is what is under test either
+        // body-sending sibling of the confirmation above. The lock's position is what is under test either
         // way -- the audit INSERT that consumes the reason happens after `cancel()`, so it cannot be the
         // first statement to touch the order and cannot mask a missing lock.
         yield 'CancelSalesOrder' => ['POST', '/sales-orders/{order}/cancellation', ['reason' => 'Customer withdrew'], 200];

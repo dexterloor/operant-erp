@@ -377,6 +377,15 @@ final class TransitionGuardTest extends TestCase
                 .'status guard\'s precedence over this guard is checked too. The order between this guard and the line guard is '
                 .'`DomainRefusalTest::theLineGuardRunsBeforeTheCustomerGuard`\'s — this register refuses one precondition at a time.',
         ],
+        SalesOrder::class.'::confirm($unchangedSinceRead)' => [
+            'satisfying' => true,
+            'refusing' => false,
+            'rule' => 'changed_since_read',
+            'why' => 'BK-66 (SalesOrderConfirmation step 4a): an order is not confirmed when it changed since it was read. true '
+                .'satisfies it, so no other cell is refused by a rule it is not about; false fails it, so the status guard\'s '
+                .'precedence is checked too: a repeated confirmation must hear that the order was already confirmed. The order '
+                .'between this guard and the later ones is `DomainRefusalTest`\'s.',
+        ],
         SalesOrder::class.'::recordFulfilment($allLinesFulfilled)' => [
             'satisfying' => true,
             'refusing' => null,

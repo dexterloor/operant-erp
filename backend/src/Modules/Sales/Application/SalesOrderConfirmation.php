@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sales\Application;
 
 use App\Modules\AuditLog\Infrastructure\SalesOrderAuditWriter;
+use App\Modules\Sales\ApiResource\ConfirmSalesOrderInput;
 use App\Modules\Sales\ApiResource\SalesOrderResource;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Platform\Http\Problem\ApiProblem;
@@ -29,6 +30,8 @@ use Symfony\Component\Uid\Uuid;
  *   3. row read under RLS, inside the transaction that will write it — archived ⇒
  *      `sales_order.is_archived`, absent ⇒ `not-found`.
  *   4. **status guard** — `draft` only (§8.3's matrix row, on the entity).
+ *   4a. **version guard** — when the request names the version that was read, refuse unless the order still has
+ *      it (`sales_order.changed_since_read`, BK-66).
  *   5. **line guard** — refuse when the order has no live line
  *      (`sales_order.has_a_live_line`; V2-R-22 Half 1, which is D-C copied to the selling side).
  *   5b. **customer guard** — refuse when the order's customer is archived
@@ -41,8 +44,9 @@ use Symfony\Component\Uid\Uuid;
  *      or warehouse, reading both `FOR KEY SHARE`. After the line guard, so an empty draft is still told to add a line.
  *   6. `confirm()`'s state change.
  *
- * Steps 4 to 6 are one call: `SalesOrder::confirm()` opens with its status guard and then refuses a
- * live-line count below 1. **Neither guard is re-added or restated here.** A second copy would be a
+ * Steps 4 to 6 are one call: `SalesOrder::confirm()` opens with its status guard, then refuses an order that
+ * changed since it was read, a live-line count below 1 and an archived customer. **None of the guards is
+ * re-added or restated here.** A second copy would be a
  * rule with two homes, and API-15 puts the guard on the entity so that any other caller meets it too.
  * For the line guard that binding is narrower than it sounds: the entity checks only the number it is
  * handed, so what this class owns is the **count** — the entity maps no lines, so the count is read
@@ -96,7 +100,7 @@ final readonly class SalesOrderConfirmation
     ) {
     }
 
-    public function confirm(string $id): SalesOrderResource
+    public function confirm(string $id, ?ConfirmSalesOrderInput $input): SalesOrderResource
     {
         if (!Uuid::isValid($id)) {
             // §5.3 clause 2: an id that is not a uuid names no row in any tenant, and its answer must
@@ -104,11 +108,24 @@ final readonly class SalesOrderConfirmation
             throw ApiProblem::notFound();
         }
 
+        // Shape first: it needs no database. `get_object_vars()` leaves out a field that was not sent. `null` is refused, not
+        // read as "no check": see `ConfirmSalesOrderInput`.
+        $submitted = null === $input ? [] : get_object_vars($input);
+        $versionSubmitted = \array_key_exists('expectedVersion', $submitted);
+        $expectedVersion = $submitted['expectedVersion'] ?? null;
+        if ($versionSubmitted && (!\is_int($expectedVersion) || $expectedVersion < 1)) {
+            throw ApiProblem::validationFailed([[
+                'pointer' => '/expected_version',
+                'code' => 'not_an_integer',
+                'message' => 'The version must be a whole number of at least 1.',
+            ]]);
+        }
+
         $identity = $this->identities->authenticated();
 
         return $this->tenants->run(
             $this->tenant->tenantId(),
-            function (EntityManagerInterface $em) use ($id, $identity): SalesOrderResource {
+            function (EntityManagerInterface $em) use ($id, $identity, $versionSubmitted, $expectedVersion): SalesOrderResource {
                 // Step 2: the order's row lock, before anything below is read. A concurrent write to
                 // this order either committed before this, and every read below sees it, or waits for
                 // this transaction.
@@ -119,9 +136,10 @@ final readonly class SalesOrderConfirmation
                 // this table, so `find()` answers **null** for an archived order — and §5.2a requires a
                 // direct hit on an archived row inside the caller's own tenant to be *read*, so the
                 // transition can be refused with `business-rule-violated` instead of the 404 that says
-                // the order is not there.
+                // the order is not there. The version step 4a compares is read here too, under the lock, and
+                // never from the entity.
                 $row = $em->getConnection()->fetchAssociative(
-                    'SELECT deleted_at FROM sales_order WHERE id = ?::uuid',
+                    'SELECT deleted_at, version FROM sales_order WHERE id = ?::uuid',
                     [$id],
                 );
 
@@ -172,9 +190,14 @@ final readonly class SalesOrderConfirmation
                     [$id],
                 );
 
-                // Steps 4 to 6: all three guards live inside `confirm()`, and their `IllegalTransition` is
+                // Steps 4 to 6: all four guards live inside `confirm()`, and their `IllegalTransition` is
                 // turned into §5.2's `business-rule-violated` by `FrameworkProblemTranslator`.
-                $order->confirm(new \DateTimeImmutable(), $liveLineCount, $customerIsLive);
+                $order->confirm(
+                    new \DateTimeImmutable(),
+                    $liveLineCount,
+                    $customerIsLive,
+                    !$versionSubmitted || (int) $row['version'] === $expectedVersion,
+                );
 
                 $em->flush();
 

@@ -852,8 +852,8 @@ final class AuditEvent
      * and named no confirm event, so B-4a had to be widened to hold
      * `sales_order.confirmed` and did not have to be widened for this one; **`SEC`
      * has classified this one** and has classified no confirm event; and §4.2
-     * accepts a **`reason`** here, where `ConfirmSalesOrder` accepts nothing and so
-     * had no field to drop.
+     * accepts a **`reason`** here, where `ConfirmSalesOrder` accepted nothing then and
+     * so had no field to drop.
      *
      * **The cancellation's written reason lands in `audit_log.metadata`**, on
      * `PURCHASE_ORDER_CANCELLED`'s ruling above and `STOCK_MOVEMENT_ADJUSTED`'s

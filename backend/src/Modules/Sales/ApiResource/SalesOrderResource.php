@@ -11,6 +11,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\RequestBody;
 use App\Modules\Sales\ApiResource\State\CancelSalesOrderProcessor;
 use App\Modules\Sales\ApiResource\State\ConfirmSalesOrderProcessor;
 use App\Modules\Sales\ApiResource\State\CreateSalesOrderProcessor;
@@ -40,7 +41,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  *   2. plus `id`;
  *   3. plus `archived_at`, because `SchemaManifest::TABLES['sales_order']['deletion']` is `soft`;
  *   4. plus §4.4.3's additions row for **SalesOrder** — `order_number`, `status`, `total_amount`,
- *      `ordered_at`, `created_by = {id, display_name}`, and the four snapshotted shipping fields.
+ *      `ordered_at`, `created_by = {id, display_name}`, `version`, and the four snapshotted shipping fields.
  *
  * **`lines` is not a member of this shape**, for the reason `PurchaseOrderResource` states: §4.2 declares
  * `ListSalesOrderLines` at this resource's row URI + `/lines`, marked *(bounded)*, and API-23 step 1's
@@ -205,14 +206,19 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             uriTemplate: '/sales-orders/{id}/confirmation',
             name: 'ConfirmSalesOrder',
             status: 200,
-            openapi: new OpenApiOperation(operationId: 'ConfirmSalesOrder'),
-            // §4.2's `Accepted request fields` cell is `—`: this operation accepts nothing. `input: false`
-            // and `deserialize: false` are what make that true of the code rather than of the table —
-            // `BodylessWriteRefusal` decides its subject from `canDeserialize()`, so a caller who sends a
-            // body gets `validation-failed` with `undeclared_field` per member, the same answer a
-            // body-reading write gives. `RestoreItem` is the shipped precedent for the pair.
-            input: false,
-            deserialize: false,
+            openapi: new OpenApiOperation(
+                operationId: 'ConfirmSalesOrder',
+                requestBody: new RequestBody(description: 'Optional. A request with no body confirms the order without checking its version.', required: false),
+            ),
+            // One optional field (BK-66). The body is optional too: `required: false` above is what `OptionalRequestBody`
+            // reads, so a caller that sends nothing still confirms, unchecked, as before this field existed.
+            input: ConfirmSalesOrderInput::class,
+            denormalizationContext: [
+                // API-9: unknown fields are refused, never ignored.
+                'allow_extra_attributes' => false,
+                'api_assign_object_to_populate' => false,
+                'api_allow_update' => false,
+            ],
             // `read: false` for `ApprovePurchaseOrder`'s reason, and it is not an E-1 shortcut. The row
             // this operation acts on has to be loaded **inside** the transaction that writes it: the lock,
             // the archived check, the status guard and the line count are one atomic sequence, and a row
@@ -243,8 +249,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             name: 'CancelSalesOrder',
             status: 200,
             openapi: new OpenApiOperation(operationId: 'CancelSalesOrder'),
-            // §4.2's `Accepted request fields` cell is `reason`, and unlike `ConfirmSalesOrder` above
-            // this operation therefore reads a body. `sales_order` has **no free-text column at all**,
+            // §4.2's `Accepted request fields` cell is `reason`, so this operation reads a body, and
+            // unlike `ConfirmSalesOrder` above it always needs one. `sales_order` has **no free-text column at all**,
             // so the field's destination is `audit_log.metadata` — see `CancelSalesOrderInput`, and
             // `SalesOrderAuditWriter` for why the row exists at all rather than being deferred to B-4a
             // the way the confirmation's was.
@@ -331,6 +337,9 @@ final class SalesOrderResource
         #[Instant]
         #[SerializedName('archived_at')]
         public ?string $archivedAt,
+        /** Moved by the database (BK-66, `Version20261223000200`). Kept last: it is the last column of the CSV export too. */
+        #[ApiProperty(description: 'Changes whenever the order or one of its lines changes. Compare it only for equality. To confirm exactly what you read, read the order before its lines and send this number as `expected_version`.')]
+        public int $version,
     ) {
     }
 }

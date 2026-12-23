@@ -948,6 +948,7 @@ One field defect.
 | `ship_to_postal_code` | string | yes | no |  |  |
 | `status` | string: `draft`, `confirmed`, `partially_fulfilled`, `fulfilled`, `cancelled` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
+| `version` | integer | yes | no |  | Changes whenever the order or one of its lines changes. Compare it only for equality. To confirm exactly what you read, read the order before its lines and send this number as `expected_version`. |
 | `warehouse` | [SalesNamedReference](schemas.md#salesnamedreference) | yes | no |  |  |
 
 ## SalesOrder.CancelSalesOrderInput
@@ -955,6 +956,12 @@ One field defect.
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
 | `reason` | string | no | yes |  |  |
+
+## SalesOrder.ConfirmSalesOrderInput
+
+| Field | Type | Required | Nullable | Limits | Description |
+| --- | --- | --- | --- | --- | --- |
+| `expected_version` | integer | no | no |  | The `version` of the order you read. If the order or its lines have changed since, the confirmation is refused. Send it whenever the order was read before being confirmed: without it, the confirmation is not checked against what was read. |
 
 ## SalesOrder.CreateSalesOrderInput
 

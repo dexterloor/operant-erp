@@ -77,6 +77,9 @@ class SalesOrder
     public const STATUS_FULFILLED = 'fulfilled';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /** What `confirm()` answers for an order that changed since it was read (BK-66, `UX` TO CONFIRM). */
+    public const CHANGED_SINCE_READ = 'This sales order has changed since you last checked it, so it hasn\'t been confirmed. Check it again before you confirm it.';
+
     /** What `confirm()` answers for an order with no live line (D-C; BK-50, `UX` TO CONFIRM). */
     public const NO_LINES = 'This sales order has no lines, so it can\'t be confirmed. It can be confirmed once it has at least one line.';
 
@@ -366,10 +369,25 @@ class SalesOrder
      * `FOR KEY SHARE`, and `DeleteCustomer` (C5 C4b) refuses a customer with an
      * open order (a draft is open), so this fires only on an order reached by
      * owner SQL or a lock regression (`RestoreSalesOrder`, order restores C2, refuses an archived customer).
+     *
+     * **BK-66: an order is not confirmed when it has changed since it was read.** `$unchangedSinceRead` is the
+     * caller's comparison, made under the order's row lock, and true when the request named no version. It runs
+     * straight after the status guard, so a repeat is still told the order was already confirmed, and before the
+     * others: a line deleted since the read is a change to look at, not an order with no lines.
      */
-    public function confirm(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $customerIsLive): void
+    public function confirm(\DateTimeImmutable $orderedAt, int $liveLineCount, bool $customerIsLive, bool $unchangedSinceRead): void
     {
         $this->refuseUnlessStatusIsOneOf(__FUNCTION__, [self::STATUS_DRAFT], self::CONFIRM_REFUSALS);
+
+        if (!$unchangedSinceRead) {
+            throw IllegalTransition::unmetPrecondition(
+                self::class,
+                __FUNCTION__,
+                $this->status,
+                'changed_since_read',
+                self::CHANGED_SINCE_READ,
+            );
+        }
 
         if ($liveLineCount < 1) {
             throw IllegalTransition::unmetPrecondition(

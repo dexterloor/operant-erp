@@ -570,7 +570,8 @@ trait OperationSuccessRecipes
             // from a second copy of the template.
             'ConfirmSalesOrder' => [fn (): array => $salesWorkspace('SO-144000'), function (array $c) use ($raiseSalesOrder): array {
                 $raiseSalesOrder($c);
-                $this->send('POST', (string) $this->client()->getResponse()->headers->get('Location').'/confirmation');
+                // `{}`, not nothing: the body is optional (BK-66), and the schema probes need one to plant a field in.
+                $this->send('POST', (string) $this->client()->getResponse()->headers->get('Location').'/confirmation', []);
 
                 return [200, 'create, then confirm'];
             }],

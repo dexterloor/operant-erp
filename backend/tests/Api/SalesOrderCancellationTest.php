@@ -52,7 +52,7 @@ final class SalesOrderCancellationTest extends PurchaseOrderTestCase
         self::assertSame([
             'id', 'customer', 'warehouse', 'currency_code', 'order_number', 'status', 'total_amount',
             'ordered_at', 'created_by', 'ship_to_line', 'ship_to_city', 'ship_to_postal_code',
-            'ship_to_country_code', 'archived_at',
+            'ship_to_country_code', 'archived_at', 'version',
         ], array_keys($body));
 
         // Read back from the database, not from the body it just produced: the response is the thing

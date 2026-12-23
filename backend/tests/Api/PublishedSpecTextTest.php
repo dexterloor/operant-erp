@@ -58,7 +58,7 @@ final class PublishedSpecTextTest extends KernelTestCase
     ];
 
     /** @var list<string> the operations whose request body describes itself on its attribute */
-    private const OWN_BODIES = ['IssueToken', 'CreateExport', 'CreateStockAdjustment', 'CreateStockTransfer'];
+    private const OWN_BODIES = ['IssueToken', 'CreateExport', 'CreateStockAdjustment', 'CreateStockTransfer', 'ConfirmSalesOrder'];
 
     /**
      * The `DELETE` operations that remove a row for good, each read in its writer, not derived:

@@ -465,6 +465,8 @@ Confirms one sales order.
 | --- | --- | --- | --- | --- |
 | `id` | path | string (`uuid`) | yes | The sales order's id. |
 
+**Request body:** [SalesOrder.ConfirmSalesOrderInput](schemas.md#salesorderconfirmsalesorderinput) (`application/json`) — Optional. A request with no body confirms the order without checking its version.
+
 **Responses**
 
 - **200** The sales order, as saved. [SalesOrder](schemas.md#salesorder) (`application/json`)

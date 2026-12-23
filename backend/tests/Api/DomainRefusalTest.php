@@ -135,7 +135,7 @@ final class DomainRefusalTest extends KernelTestCase
     {
         $at = new \DateTimeImmutable();
         $payer = (new \ReflectionClass(AppUser::class))->newInstanceWithoutConstructor();
-        $confirm = static fn (SalesOrder $o) => $o->confirm($at, 1, true);
+        $confirm = static fn (SalesOrder $o) => $o->confirm($at, 1, true, true);
         $cancelSale = static fn (SalesOrder $o) => $o->cancel();
         $ship = static fn (SalesOrder $o) => $o->recordFulfilment(true);
         $approve = static fn (PurchaseOrder $o) => $o->place($at, 1, true, true, true);
@@ -434,7 +434,7 @@ final class DomainRefusalTest extends KernelTestCase
 
         $refusal = null;
         try {
-            $subject->confirm(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, customerIsLive: false);
+            $subject->confirm(orderedAt: new \DateTimeImmutable(), liveLineCount: 1, customerIsLive: false, unchangedSinceRead: true);
         } catch (IllegalTransition $e) {
             $refusal = $e;
         }
@@ -465,11 +465,39 @@ final class DomainRefusalTest extends KernelTestCase
         $subject = self::salesOrderIn(SalesOrder::STATUS_DRAFT);
 
         try {
-            $subject->confirm(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, customerIsLive: false);
+            $subject->confirm(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, customerIsLive: false, unchangedSinceRead: true);
             self::fail('confirm() accepted an empty draft whose customer is archived.');
         } catch (IllegalTransition $e) {
             self::assertSame('sales_order.has_a_live_line', $e->rule());
         }
+    }
+
+    /**
+     * **BK-66 (`SalesOrderConfirmation` step 4a): an order that changed since it was read is not confirmed**, with its own
+     * rule code, dispatched through the real listener. Every later precondition fails here too, so this also holds the
+     * version guard ahead of the line and customer guards.
+     */
+    #[Test]
+    public function confirmingAnOrderThatChangedSinceItWasReadIsRefusedBeforeEveryOtherPrecondition(): void
+    {
+        $subject = self::salesOrderIn(SalesOrder::STATUS_DRAFT);
+
+        $refusal = null;
+        try {
+            $subject->confirm(orderedAt: new \DateTimeImmutable(), liveLineCount: 0, customerIsLive: false, unchangedSinceRead: false);
+        } catch (IllegalTransition $e) {
+            $refusal = $e;
+        }
+
+        self::assertInstanceOf(IllegalTransition::class, $refusal, 'confirm() accepted an order that changed since it was read.');
+        self::assertSame(SalesOrder::STATUS_DRAFT, $subject->getStatus(), 'The refusal ran after the status was written.');
+
+        $problem = $this->dispatch($refusal, '/api/v1/sales-orders/x/confirmation');
+
+        self::assertInstanceOf(ApiProblem::class, $problem);
+        self::assertSame(409, $problem->getStatusCode());
+        self::assertSame('urn:erp:problem:business-rule-violated', $problem->getType());
+        self::assertSame('sales_order.changed_since_read', $problem->getRule());
     }
 
     private static function salesOrderIn(string $status): SalesOrder

@@ -64,7 +64,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             status: 201,
             openapi: new OpenApiOperation(operationId: 'IssueInvoice'),
             // §4.2's `Accepted request fields` cell is `—`: the request carries nothing. `input: false` and
-            // `deserialize: false` make that true of the code (`BodylessWriteRefusal`), as `ConfirmSalesOrder` does.
+            // `deserialize: false` make that true of the code (`BodylessWriteRefusal`), as `RestoreSalesOrder` does.
             input: false,
             deserialize: false,
             // The fulfilment is read inside the issuing transaction, never by a provider before it opens.

@@ -157,7 +157,7 @@ final class SalesOrderCreateTest extends PurchaseOrderTestCase
         self::assertSame([
             'id', 'customer', 'warehouse', 'currency_code', 'order_number', 'status', 'total_amount',
             'ordered_at', 'created_by', 'ship_to_line', 'ship_to_city', 'ship_to_postal_code',
-            'ship_to_country_code', 'archived_at',
+            'ship_to_country_code', 'archived_at', 'version',
         ], array_keys($body));
         self::assertSame(['id' => $this->actorId, 'display_name' => 'Fixture Actor'], $body['created_by']);
 

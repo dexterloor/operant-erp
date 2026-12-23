@@ -100,6 +100,10 @@ deptrac:
   # `SalesApplication`, `SuppliersApplication`); `InventoryApplication` gains a second `must_not` (`Port\`). `make deptrac`:
   # 0 violations / 426 skipped / 3953 allowed (3931 -> 3953: the ports' and answerers' uses of already-allowed layers plus
   # the new layer edges). Measured in `docs/session13/items-c3-progress.md`. Re-derive; never restate.)
+  # (Re-derived 2026-12-23 with `expected_version` on `ConfirmSalesOrder` (BK-66): ONE edge line added, A-7
+  # `SalesOrderConfirmation -> ConfirmSalesOrderInput`, `PurchaseOrderApproval`'s shape. By TAG A-7 101 -> 102 (A-1 2,
+  # `A-1 + A-5` 1, A-5 47, A-10 18, A-12 25 unchanged). No LAYER edge. `make deptrac`: 0 violations / 451 skipped /
+  # 4115 allowed. Re-derive; never restate.)
   # (Re-derived 2026-10-22 with the envelope store in the tree (remaining-ops G5-C0): ONE edge line added, an A-10 line,
   # `IdempotencyEnvelopeStore -> Doctrine\DBAL\Connection` (method parameters fed by the run's connection; fresh RED of
   # the deviation in `docs/session13/g5-c0-progress.md`). By TAG the A-10 count goes 10 -> 11; the App-class commands above
@@ -606,6 +610,7 @@ deptrac:
     App\Modules\Sales\Application\SalesOrderConfirmation:
       # B-4a (roles slice 2 C1, 2026-09-29): the synchronous `sales_order.confirmed` row -- `SalesOrderCancellation`'s A-5 shape.
       - App\Modules\AuditLog\Infrastructure\SalesOrderAuditWriter   # A-5
+      - App\Modules\Sales\ApiResource\ConfirmSalesOrderInput   # A-7
       - App\Modules\Sales\ApiResource\SalesOrderResource   # A-7
       - App\Modules\Sales\Infrastructure\Entity\SalesOrder   # A-7
     App\Modules\Sales\Application\SalesOrderLineRow:

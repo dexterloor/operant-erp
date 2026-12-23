@@ -51,7 +51,7 @@ final class SalesOrderConfirmTest extends PurchaseOrderTestCase
         self::assertSame([
             'id', 'customer', 'warehouse', 'currency_code', 'order_number', 'status', 'total_amount',
             'ordered_at', 'created_by', 'ship_to_line', 'ship_to_city', 'ship_to_postal_code',
-            'ship_to_country_code', 'archived_at',
+            'ship_to_country_code', 'archived_at', 'version',
         ], array_keys($body));
 
         // Read back from the database, not from the body it just produced: the response is the thing
@@ -67,9 +67,8 @@ final class SalesOrderConfirmTest extends PurchaseOrderTestCase
      * order is raised the way a user would raise it and not seeded past the contract.
      *
      * **The error shape is `business-rule-violated`, 409, members `rule` + `message`, and NO JSON
-     * pointer** — that is the consistent answer, not an omission: `ConfirmSalesOrder` accepts nothing, and
-     * a pointer names a field of the request that made the refusal. Pointers live in `validation-failed`'s
-     * `errors[]`.
+     * pointer** — that is the consistent answer, not an omission: the refusal is about the order, not about a
+     * field of the request. Pointers live in `validation-failed`'s `errors[]`.
      */
     #[Test]
     public function anOrderWithNoLinesCannotBeConfirmed(): void
@@ -243,12 +242,11 @@ final class SalesOrderConfirmTest extends PurchaseOrderTestCase
     }
 
     /**
-     * §4.2's `Accepted request fields` cell is `—`, and `input: false` / `deserialize: false` make that
-     * true of the code: `BodylessWriteRefusal` answers a caller who sends a field with the same
-     * `validation-failed` / `undeclared_field` shape a body-reading write gives.
+     * §4.2's `Accepted request fields` cell is `expected_version` alone (BK-66), so any other field is refused by name.
+     * What that field does, and that a request with no body still confirms, is {@see SalesOrderConfirmVersionTest}'s.
      */
     #[Test]
-    public function aBodyIsRefusedAsAnUndeclaredField(): void
+    public function anUndeclaredFieldIsRefusedByName(): void
     {
         $order = $this->raiseWithALine();
 

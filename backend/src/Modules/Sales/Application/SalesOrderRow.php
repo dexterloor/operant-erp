@@ -36,7 +36,7 @@ final class SalesOrderRow
     public const COLUMNS = <<<'SQL'
         so.id, so.order_number, so.status, so.currency_code, so.total_amount, so.ordered_at,
         so.ship_to_line, so.ship_to_city, so.ship_to_postal_code, so.ship_to_country_code,
-        so.deleted_at,
+        so.deleted_at, so.version,
         c.id AS customer_id, c.code AS customer_code, c.name AS customer_name,
         w.id AS warehouse_id, w.name AS warehouse_name,
         u.id AS created_by_id, u.display_name AS created_by_display_name
@@ -74,6 +74,7 @@ final class SalesOrderRow
                 ? null
                 : new SalesActorReference((string) $row['created_by_id'], (string) $row['created_by_display_name']),
             archivedAt: self::timestamp($row['deleted_at']),
+            version: (int) $row['version'],
         );
     }
 
