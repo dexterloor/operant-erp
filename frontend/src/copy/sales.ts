@@ -1241,12 +1241,13 @@ export const CREDIT_NOTE_REASON: Readonly<Record<'goods_returned' | 'damaged_goo
 /** A credit reason's label; any other served string is shown as served (D-16: fail visible, never a guess). */
 export const creditReasonLabel = (served: string) => (Object.hasOwn(CREDIT_NOTE_REASON, served) ? CREDIT_NOTE_REASON[served as keyof typeof CREDIT_NOTE_REASON].label : served);
 
-/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. No customer column (not served). */
+/** Key 97 (+ R1-1): `/credit-notes`. Dates DT-1 in cells; Total through `renderMoney`. */
 export const CREDIT_NOTES_LIST = {
   heading: 'Credit notes',
   resourcePlural: 'credit notes',
   caption: 'Newest credit note first',
   creditNote: 'Credit note',
+  customer: 'Customer',
   invoice: 'Invoice',
   returnCol: 'Return',
   reason: 'Reason',
@@ -1270,7 +1271,7 @@ export const CREDIT_NOTES_LIST = {
   loadFailed: "The list of credit notes couldn't be loaded.",
 } as const;
 
-/** `/credit-notes?customer_id=…`: the register for one customer, in the register's own order. Its rows name no customer, so the heading does. */
+/** `/credit-notes?customer_id=…`: the register for one customer, in the register's own order. The heading names the customer: an empty list has no row to do it. */
 export const CUSTOMER_CREDIT_NOTES = {
   heading: (c: FilteredCustomer) => `Credit notes for ${oneCustomer(c)}`,
   showAll: 'Show all credit notes',
@@ -1293,6 +1294,7 @@ export const CREDIT_NOTES_PAGING = {
 /** Key 98: `/credit-notes/[id]`, read-only from the moment it exists (`matches*` parked: F3-R1). */
 export const CREDIT_NOTE_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   invoice: 'Invoice',
   returnFact: 'Return',
   reason: 'Reason',
@@ -1370,7 +1372,7 @@ export const SALES_RETURN_CREDIT: Readonly<Record<'decisionOwed' | 'blockedByPay
 };
 export const returnCreditLabel = (key: keyof typeof SALES_RETURN_CREDIT) => SALES_RETURN_CREDIT[key].label;
 
-/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No customer, no quantity, no money. */
+/** Key 92 (+ R1-1 paging): `/sales-returns`. Dates DT-1 in cells. No quantity, no money. */
 export const SALES_RETURNS_LIST = {
   heading: 'Returns',
   resourcePlural: 'returns',
@@ -1378,6 +1380,7 @@ export const SALES_RETURNS_LIST = {
   viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid' } as Readonly<Record<string, string>>,
   caption: 'Newest return first',
   returnCol: 'Return',
+  customer: 'Customer',
   shipment: 'Shipment',
   reason: 'Reason',
   cameBack: 'Came back',
@@ -1414,6 +1417,7 @@ export const SALES_RETURNS_PAGING = {
 /** Key 93 (+ R1-1): `/sales-returns/[id]`, read-only (F-3a: facts, credit note, lines; Issue and credit notes come later). */
 export const SALES_RETURN_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   shipment: 'Shipment',
   invoice: 'Invoice',
   reason: 'Reason',

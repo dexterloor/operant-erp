@@ -63,6 +63,7 @@ export default async function Page({ params }: Params) {
     <ReturnPage
       salesReturn={first.salesReturn}
       canOpenItem={viewerMay('GetItem', codes)}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
       canOpenShipment={SHIPMENT_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
       creditNotes={creditNotes}

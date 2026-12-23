@@ -160,6 +160,8 @@ const MIRRORED = {
   'SalesReturn.lines[]': ['SalesReturn', 'properties', 'lines', 'items'],
   'SalesReturn.lines[].fulfilment_line': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
   'SalesReturn.lines[].storage_location': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  // BK-68: the customer on a return, and on a credit note below.
+  'SalesReturn.customer': ['SalesReturn', 'properties', 'customer'],
   SalesReturnCollection: ['SalesReturnCollection'],
   'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
   'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
@@ -176,6 +178,7 @@ const MIRRORED = {
   'CreditNote.issued_by': ['CreditNote', 'properties', 'issued_by'],
   'CreditNote.lines[]': ['CreditNote', 'properties', 'lines', 'items'],
   'CreditNote.lines[].fulfilment_line': ['CreditNote', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
+  'CreditNote.customer': ['CreditNote', 'properties', 'customer'],
   CreditNoteCollection: ['CreditNoteCollection'],
   // Sales S-2 (sales-plan.md §5.2): the order (GetSalesOrder; ListSalesOrders' item) and its line (ListSalesOrderLines' item).
   SalesOrder: ['SalesOrder'],

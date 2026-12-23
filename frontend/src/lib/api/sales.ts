@@ -576,6 +576,8 @@ export interface CreditNote {
   issued_at: string;
   issued_by: SalesActorReference;
   lines: CreditNoteLine[];
+  /** Whose credit note it is: the shipment's order's customer (BK-68). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
 }
 
 /** One line of `IssueCreditNote`'s body (`CreditNote.IssueCreditNoteInput.lines[]`): a shipped line and the quantity credited on it. */
@@ -677,6 +679,8 @@ export interface SalesReturn {
   recorded_by: SalesActorReference;
   created_at: string;
   lines: SalesReturnLine[];
+  /** Whose return it is: the shipment's order's customer (BK-68). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
 }
 
 /** `ListSalesReturns`' answer: one page of returns. */

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { returnCreditLabel, returnReasonLabel, SALES_RETURNS_LIST, SALES_RETURNS_PAGING } from '@/copy/sales';
+import { returnCreditLabel, returnReasonLabel, SALES_RETURNS_LIST, SALES_RETURNS_PAGING, salesCustomerRef } from '@/copy/sales';
 import type { SalesReturn } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
@@ -18,8 +18,8 @@ import { ReturnsDenied } from './ReturnStates';
 // in views (R10-1, a segment control over non-exclusive served filters: All, the default, then Credit owed, Set against the
 // bill, and Invoice already paid for an `invoice.view` holder only), with no Archived view and no sort control: the server's
 // one order, newest first, named by the caption. The view lives in the address (`useSegmentAddress`). The search is sent
-// trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`, extended to this list by R17-1). No customer (not
-// served), no quantity, no money (R17-3).
+// trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`, extended to this list by R17-1). The customer
+// is written as `{code} — {name}`, so namesakes differ (BK-68). No quantity, no money (R17-3).
 
 const DEFAULT_VIEW: ReturnView = 'all';
 const viewOf = (s: string | undefined): ReturnView => (isReturnView(s) ? s : DEFAULT_VIEW);
@@ -80,14 +80,16 @@ export interface SalesReturnsListProps {
   canSeePaymentBlock: boolean;
   /** Passes RETURN_GATES: the return number is a link only then. */
   canOpenReturn: boolean;
+  /** May use GetCustomer (computed on the server): the customer is a link only then. */
+  canOpenCustomer: boolean;
   /** Passes SHIPMENT_GATES: the shipment number is a link only then (plain for finance). */
   canOpenShipment: boolean;
   /** May open the shipments register: the empty workspace offers Go to shipments only then. */
   canListShipments: boolean;
 }
 
-/** `/sales-returns` (UX key 92): Return · Shipment · Reason · Came back · Credit, each from served fields; dates DT-1. */
-export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePaymentBlock, canOpenReturn, canOpenShipment, canListShipments }: SalesReturnsListProps) {
+/** `/sales-returns` (UX key 92): Return · Customer · Shipment · Reason · Came back · Credit, each from served fields; dates DT-1. */
+export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePaymentBlock, canOpenReturn, canOpenCustomer, canOpenShipment, canListShipments }: SalesReturnsListProps) {
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useSegmentAddress(DEFAULT_VIEW);
   const views = returnViewsFor(canSeePaymentBlock).map((v) => v.key);
@@ -102,6 +104,14 @@ export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePa
         ) : (
           r.sales_return_number
         ),
+    },
+    {
+      header: SALES_RETURNS_LIST.customer,
+      cell: (r) => {
+        if (r.customer === undefined) return null;
+        const text = salesCustomerRef(r.customer.code, r.customer.name);
+        return canOpenCustomer ? <Link href={`/customers/${r.customer.id}`}>{text}</Link> : text;
+      },
     },
     { header: SALES_RETURNS_LIST.shipment, cell: (r) => (canOpenShipment ? <Link href={`/fulfilments/${r.fulfilment.id}`}>{r.fulfilment.fulfilment_number}</Link> : r.fulfilment.fulfilment_number) },
     { header: SALES_RETURNS_LIST.reason, cell: (r) => returnReasonLabel(r.reason) },

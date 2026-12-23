@@ -22,6 +22,7 @@ afterEach(() => {
 const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
 const RET = { id: 'b7b2c3d4-0000-4000-8000-000000000001', sales_return_number: 'RET-000001' };
 const INV = { id: 'a7b2c3d4-0000-4000-8000-000000000001', invoice_number: 'INV-000001' };
+const CUSTOMER = { id: 'c5b2c3d4-0000-4000-8000-000000000001', code: 'NW-01', name: 'Northwind' };
 const C: CreditNote = {
   id: 'c9b2c3d4-0000-4000-8000-000000000001',
   credit_note_number: 'CN-000001',
@@ -32,6 +33,7 @@ const C: CreditNote = {
   total_amount: '987.6500',
   issued_at: '2026-03-06T09:00:00Z',
   issued_by: { id: 'u1', display_name: 'Fiona' },
+  customer: CUSTOMER,
   lines: [
     {
       id: 'l1',
@@ -52,12 +54,12 @@ const fact = (label: string) => {
   return dt ? (dt.nextElementSibling as HTMLElement).textContent : null;
 };
 
-const list = (over: Partial<Parameters<typeof CreditNotesList>[0]> = {}) => renderWired(<CreditNotesList initial={page([C, ADJ])} canOpenCreditNote canOpenInvoice canOpenReturn canListReturns {...over} />);
+const list = (over: Partial<Parameters<typeof CreditNotesList>[0]> = {}) => renderWired(<CreditNotesList initial={page([C, ADJ])} canOpenCreditNote canOpenCustomer canOpenInvoice canOpenReturn canListReturns {...over} />);
 
 describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
   it('columns, links, the reason labels, the total through renderMoney, None for a credit without a return (plant: show the raw total → red)', () => {
     list();
-    expect(headers()).toEqual(['Credit note', 'Invoice', 'Return', 'Reason', 'Issued', 'Total']);
+    expect(headers()).toEqual(['Credit note', 'Customer', 'Invoice', 'Return', 'Reason', 'Issued', 'Total']);
     expect(screen.getByRole('link', { name: 'CN-000001, crediting INV-000001' }).getAttribute('href')).toBe(`/credit-notes/${C.id}`);
     expect(screen.getAllByRole('link', { name: 'INV-000001' })[0]!.getAttribute('href')).toBe(`/invoices/${INV.id}`);
     expect(screen.getByRole('link', { name: 'RET-000001' }).getAttribute('href')).toBe(`/sales-returns/${RET.id}`);
@@ -70,10 +72,25 @@ describe('/credit-notes — the register in the browser (tests 32, 34)', () => {
   });
 
   it('links only for their gates: plain text otherwise (plant: link the return always → red)', () => {
-    list({ canOpenCreditNote: false, canOpenInvoice: false, canOpenReturn: false });
+    list({ canOpenCreditNote: false, canOpenCustomer: false, canOpenInvoice: false, canOpenReturn: false });
     expect(screen.queryAllByRole('link')).toEqual([]);
     expect(screen.getByText('CN-000001')).toBeTruthy();
     expect(screen.getByText('RET-000001')).toBeTruthy();
+  });
+
+  // Plants: show the name alone → red; always link the customer → red; read an absent customer → red.
+  it('each row names its customer by code and name, so two with one name differ; a link only with canOpenCustomer; an empty cell when an older API served none', () => {
+    const TWIN = { id: 'c5b2c3d4-0000-4000-8000-000000000002', code: 'NW-02', name: 'Northwind' };
+    const at = (n: number) => within(screen.getAllByRole('row')[n]!).getAllByRole('cell')[1]!.textContent;
+    const rows = page([C, { ...C, ...{ id: 'c9b2c3d4-0000-4000-8000-000000000003', credit_note_number: 'CN-000003' }, customer: TWIN }, { ...C, id: 'older', customer: undefined }]);
+    const { unmount } = list({ initial: rows });
+    expect([at(1), at(2), at(3)]).toEqual(['NW-01 — Northwind', 'NW-02 — Northwind', '']);
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' }).getAttribute('href')).toBe(`/customers/${CUSTOMER.id}`);
+    expect(screen.getByRole('link', { name: 'NW-02 — Northwind' }).getAttribute('href')).toBe(`/customers/${TWIN.id}`);
+    unmount();
+    list({ initial: rows, canOpenCustomer: false });
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    expect(at(1)).toBe('NW-01 — Northwind');
   });
 
   it('an unknown served reason shows as served (plant: map it to Goods returned → red)', () => {
@@ -124,6 +141,21 @@ describe('/credit-notes/[id] — the credit-note page in the browser (test 33)',
     expect(screen.getByText(`It lowers what INV-000001 bills by ${renderMoney('987.6500', 'GBP')}.`)).toBeTruthy();
     expect(screen.getByText("A credit note can't be changed, deleted or undone.")).toBeTruthy();
     expect(screen.queryByText(/No goods came back/)).toBeNull();
+  });
+
+  // Plants: show the name alone → red; always link it → red; draw the fact when it isn't served → red.
+  it('the customer by code and name is the first fact; a link only with canOpenCustomer; no such fact when an older API served none', () => {
+    const facts = () => [...document.querySelectorAll('dt')].map((d) => d.textContent);
+    const a = creditNotePage(C, true, { canOpenCustomer: true });
+    expect(facts().slice(0, 2)).toEqual(['Customer', 'Invoice']);
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' }).getAttribute('href')).toBe(`/customers/${CUSTOMER.id}`);
+    a.unmount();
+    const b = creditNotePage(C);
+    expect(screen.queryByRole('link', { name: /Northwind/ })).toBeNull();
+    expect(screen.getByText('NW-01 — Northwind')).toBeTruthy();
+    b.unmount();
+    creditNotePage({ ...C, customer: undefined });
+    expect(facts()[0]).toBe('Invoice');
   });
 
   it('a credit without a return: the Return fact says so and the adjustment note shows (plant: drop noteAdjustment → red)', () => {

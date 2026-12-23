@@ -10,7 +10,7 @@ import { SID, TZ, held, json, page, stubFetch, type Recorded } from '../wired/ha
 
 // `/invoices?customer_id=…` and `/credit-notes?customer_id=…`, the registers for one customer (party-documents design), held to the
 // rules `customer-sales-orders.test.tsx` holds the orders to: no path may show other customers' documents under one customer's heading.
-// A credit note's row names no customer, so there nothing on screen would give a wrong read away. The parser is tested there.
+// The parser is tested there.
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), path: '' }));
 vi.mock('next/navigation', () => ({
@@ -71,11 +71,12 @@ const cn = (n: number): CreditNote => ({
   total_amount: '10.0000',
   issued_at: '2026-03-06T09:00:00Z',
   issued_by: { id: 'u1', display_name: 'Fiona' },
+  customer: { id: A, ...ACME },
   lines: [],
 });
 const okPage = <T,>(items: T[], over: { nextCursor?: string | null } = {}) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true, ...over });
 const INVOICE_LINKS = { canOpenInvoice: true, canOpenCustomer: true, canListShipments: true };
-const NOTE_LINKS = { canOpenCreditNote: true, canOpenInvoice: true, canOpenReturn: true, canListReturns: true };
+const NOTE_LINKS = { canOpenCreditNote: true, canOpenCustomer: true, canOpenInvoice: true, canOpenReturn: true, canListReturns: true };
 type Party = { id: string; customer: { code: string; name: string; archived: boolean } | null };
 type First = 'rows' | 'none' | 'failed';
 
@@ -165,6 +166,7 @@ describe.each(REGISTERS)('$path?customer_id', (r) => {
     expect((el.props.children as El).props.party).toEqual(PARTY);
     render(wrap(el));
     expect(h1()).toHaveTextContent(new RegExp(`^${r.heading} for C-001 — Acme$`));
+    expect(screen.getByRole('link', { name: 'C-001 — Acme' })).toHaveAttribute('href', `/customers/${A}`);
   });
 
   it('without customer.view, or when the name read fails: the list still shows, for one customer', async () => {

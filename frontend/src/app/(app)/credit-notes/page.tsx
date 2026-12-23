@@ -50,6 +50,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <CreditNotesList
         initial={first}
         canOpenCreditNote={CREDIT_NOTE_GATES.every((operation) => viewerMay(operation, codes))}
+        canOpenCustomer={viewerMay('GetCustomer', codes)}
         canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
         canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
         canListReturns={BUILT_PAGE_HREFS.includes('/sales-returns') && viewerMay('ListSalesReturns', codes)}

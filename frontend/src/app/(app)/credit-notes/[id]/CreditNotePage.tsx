@@ -6,7 +6,7 @@ import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
-import { CREDIT_NOTE_PAGE, creditReasonLabel } from '@/copy/sales';
+import { CREDIT_NOTE_PAGE, creditReasonLabel, salesCustomerRef } from '@/copy/sales';
 import type { CreditNote } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -19,6 +19,8 @@ export interface CreditNotePageProps {
   creditNote: CreditNote;
   /** May use GetItem (computed on the server): the item is a link only then. Quantities show to everyone (R27-1). */
   canOpenItem: boolean;
+  /** May use GetCustomer (computed on the server): the customer is a link only then. */
+  canOpenCustomer?: boolean;
   /** Passes INVOICE_GATES: the invoice number is a link only then. */
   canOpenInvoice: boolean;
   /** Passes RETURN_GATES: the return number is a link only then (plain text otherwise). */
@@ -27,12 +29,12 @@ export interface CreditNotePageProps {
 
 /**
  * The credit-note page (UX key 98; read-only: a credit note is never changed, deleted or undone, which `readOnlyNote` says). The
- * h1 is the credit note number. Facts: Invoice · Return (or `noReturn` for a credit made without a return) · Reason · Issued ·
+ * h1 is the credit note number. Facts: Customer (left out when an older API didn't serve it) · Invoice · Return (or `noReturn` for a credit made without a return) · Reason · Issued ·
  * Issued by · Total. Then `noteEffect` (the served total, rendered), `readOnlyNote`, `noteAdjustment` when no goods came back,
  * and the lines. Every amount goes through `renderMoney` in the note's currency (R17-2); `return_decisions` is never rendered
  * (F3-R1), even when served; the shipped quantity is not shown (R-25).
  */
-export function CreditNotePage({ creditNote: c, canOpenItem, canOpenInvoice, canOpenReturn }: CreditNotePageProps) {
+export function CreditNotePage({ creditNote: c, canOpenItem, canOpenCustomer = false, canOpenInvoice, canOpenReturn }: CreditNotePageProps) {
   const timeZone = useViewerTimeZone();
   // Credit family F-3d (R-6): the sentence Issue credit note left for this page (`ISSUE_CREDIT_NOTE.issuedArrival`, numbers only),
   // announced once after `RouteFocus` has moved focus to the h1.
@@ -48,6 +50,12 @@ export function CreditNotePage({ creditNote: c, canOpenItem, canOpenInvoice, can
       {/* Mounted from first render, empty, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />
       <dl className={styles.fields}>
+        {c.customer !== undefined ? (
+          <>
+            <dt>{CREDIT_NOTE_PAGE.customer}</dt>
+            <dd>{canOpenCustomer ? <Link href={`/customers/${c.customer.id}`}>{salesCustomerRef(c.customer.code, c.customer.name)}</Link> : salesCustomerRef(c.customer.code, c.customer.name)}</dd>
+          </>
+        ) : null}
         <dt>{CREDIT_NOTE_PAGE.invoice}</dt>
         <dd>{canOpenInvoice ? <Link href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link> : invoice.invoice_number}</dd>
         <dt>{CREDIT_NOTE_PAGE.returnFact}</dt>

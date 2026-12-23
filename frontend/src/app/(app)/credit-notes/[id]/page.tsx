@@ -54,6 +54,7 @@ export default async function Page({ params }: Params) {
     <CreditNotePage
       creditNote={first.creditNote}
       canOpenItem={viewerMay('GetItem', codes)}
+      canOpenCustomer={viewerMay('GetCustomer', codes)}
       canOpenInvoice={INVOICE_GATES.every((operation) => viewerMay(operation, codes))}
       canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
     />

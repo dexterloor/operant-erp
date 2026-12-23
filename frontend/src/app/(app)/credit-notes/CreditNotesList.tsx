@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { CREDIT_NOTES_LIST, CREDIT_NOTES_PAGING, CUSTOMER_CREDIT_NOTES, creditReasonLabel } from '@/copy/sales';
+import { CREDIT_NOTES_LIST, CREDIT_NOTES_PAGING, CUSTOMER_CREDIT_NOTES, creditReasonLabel, salesCustomerRef } from '@/copy/sales';
 import type { CreditNote } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
@@ -19,7 +19,8 @@ import { CreditNotesDenied } from './CreditNoteStates';
 // `/credit-notes`'s list (Credit family F-3c, f3-fe-lead-design.md D-11; UX key 97 R1). Paged and searched by the server
 // (R8-1), one view (no served status to segment on), no Archived view and no sort control: the server's one order, newest
 // first, named by the caption. The search is sent trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`, extended
-// to this list by R17-1). Every total goes through `renderMoney` in the note's own currency (R17-2); no customer (not served).
+// to this list by R17-1). Every total goes through `renderMoney` in the note's own currency (R17-2); the
+// customer is written as `{code} — {name}`, so namesakes differ (BK-68).
 // `party`: the register for one customer (`?customer_id=`; the sales orders list's rules). Every read carries the filter, the heading
 // and every sentence name the customer, and **Show all credit notes** leaves it. The list writes no address, so nothing else changes.
 
@@ -77,6 +78,8 @@ export interface CreditNotesListProps {
   initial: CreditNotesLoad;
   /** Passes CREDIT_NOTE_GATES: the credit note number is a link only then. */
   canOpenCreditNote: boolean;
+  /** May use GetCustomer (computed on the server): the customer is a link only then. */
+  canOpenCustomer: boolean;
   /** Passes INVOICE_GATES: the invoice number is a link only then. */
   canOpenInvoice: boolean;
   /** Passes RETURN_GATES: the return number is a link only then. */
@@ -87,8 +90,8 @@ export interface CreditNotesListProps {
   party?: CustomerParty;
 }
 
-/** `/credit-notes` (UX key 97 R1): Credit note · Invoice · Return · Reason · Issued · Total, each from served fields; dates DT-1. */
-export function CreditNotesList({ initial, canOpenCreditNote, canOpenInvoice, canOpenReturn, canListReturns, party }: CreditNotesListProps) {
+/** `/credit-notes` (UX key 97 R1): Credit note · Customer · Invoice · Return · Reason · Issued · Total, each from served fields; dates DT-1. */
+export function CreditNotesList({ initial, canOpenCreditNote, canOpenCustomer, canOpenInvoice, canOpenReturn, canListReturns, party }: CreditNotesListProps) {
   const customerId = party?.id;
   const load = useMemo(() => loadWith(customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
   const showAll = () => <Link href="/credit-notes">{CUSTOMER_CREDIT_NOTES.showAll}</Link>;
@@ -104,6 +107,14 @@ export function CreditNotesList({ initial, canOpenCreditNote, canOpenInvoice, ca
         ) : (
           c.credit_note_number
         ),
+    },
+    {
+      header: CREDIT_NOTES_LIST.customer,
+      cell: (c) => {
+        if (c.customer === undefined) return null;
+        const text = salesCustomerRef(c.customer.code, c.customer.name);
+        return canOpenCustomer ? <Link href={`/customers/${c.customer.id}`}>{text}</Link> : text;
+      },
     },
     { header: CREDIT_NOTES_LIST.invoice, cell: (c) => (canOpenInvoice ? <Link href={`/invoices/${c.invoice.id}`}>{c.invoice.invoice_number}</Link> : c.invoice.invoice_number) },
     {

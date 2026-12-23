@@ -219,6 +219,15 @@ describe('/credit-notes/[id] — the credit-note page’s server half (test 33)'
     v.answer = (op) => (op === 'GetCreditNote' ? { kind: 'server-error' } : defaultAnswer(op));
     expect(await caught(creditNotePage(roleCodes('finance')))).toBeInstanceOf(Error);
   });
+  // BK-68. Plants (either page.tsx): pass true, or another operation → red.
+  it('the customer is a link only for a customer.view holder, on the register and on the page', async () => {
+    const without = roleCodes('viewer').filter((c) => c !== 'customer.view');
+    expect(props(await register(without)).canOpenCustomer).toBe(false);
+    expect(props(await register([...without, 'customer.view'])).canOpenCustomer).toBe(true);
+    expect(props(await creditNotePage(without)).canOpenCustomer).toBe(false);
+    expect(props(await creditNotePage([...without, 'customer.view'])).canOpenCustomer).toBe(true);
+  });
+
   // R27-1. Plants (page.tsx): read the item again, for a GetItem holder or for anyone → red; pass a unit map → red.
   it.each([
     ['viewer', true],
@@ -227,7 +236,7 @@ describe('/credit-notes/[id] — the credit-note page’s server half (test 33)'
     const el = await creditNotePage(roleCodes(seat));
     expect(el.type).toBe(CreditNotePage);
     expect(ops()).toEqual(['GetCreditNote']);
-    expect(Object.keys(props(el)).sort()).toEqual(['canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
+    expect(Object.keys(props(el)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
     expect(props(el).canOpenItem).toBe(canOpenItem);
   });
   // The server cannot send such a line. Plant (lib/sales/creditNotes.ts): drop the unit check → red.
@@ -294,11 +303,11 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
     if (reg.type === CreditNotesList) {
       expect(props(reg).canOpenCreditNote).toBe(want.page);
       // Commit RED M-1 moved this pin: `canListReturns` went with the interim empty state; F-3d (BN-6) brings it back.
-      expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial', 'party']);
+      expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenInvoice', 'canOpenReturn', 'initial', 'party']);
       expect(props(reg).party).toBeUndefined();
       expect(props(reg).canListReturns).toBe(want.returnLink);
     }
-    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
+    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
   });
 });
 

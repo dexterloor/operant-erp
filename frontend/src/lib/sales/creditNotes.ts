@@ -32,6 +32,7 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isRef = (x: unknown, key: string): boolean => isObject(x) && typeof x.id === 'string' && typeof x[key] === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
+const isCustomer = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 
 const isCreditNoteLine = (x: unknown): x is CreditNoteLine =>
   isObject(x) &&
@@ -60,7 +61,9 @@ export const isCreditNote = (x: unknown): x is CreditNote =>
   typeof x.issued_at === 'string' &&
   isRef(x.issued_by, 'display_name') &&
   Array.isArray(x.lines) &&
-  x.lines.every(isCreditNoteLine);
+  x.lines.every(isCreditNoteLine) &&
+  // An older API serves no customer, and the credit note is still readable without one. Served, it must be whole.
+  (x.customer === undefined || isCustomer(x.customer));
 
 export type CreditNotesLoad =
   | { readonly kind: 'ok'; readonly items: CreditNote[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }

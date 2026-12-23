@@ -79,6 +79,7 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isRef = (x: unknown, key: string): boolean => isObject(x) && typeof x.id === 'string' && typeof x[key] === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
+const isCustomer = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 const isOptionalBool = (x: unknown): boolean => x === undefined || typeof x === 'boolean';
 
 const isReturnLine = (x: unknown): x is SalesReturnLine =>
@@ -114,7 +115,9 @@ export const isSalesReturn = (x: unknown): x is SalesReturn =>
   isRef(x.recorded_by, 'display_name') &&
   typeof x.created_at === 'string' &&
   Array.isArray(x.lines) &&
-  x.lines.every(isReturnLine);
+  x.lines.every(isReturnLine) &&
+  // An older API serves no customer, and the return is still readable without one. Served, it must be whole.
+  (x.customer === undefined || isCustomer(x.customer));
 
 export type ReturnsLoad =
   | { readonly kind: 'ok'; readonly items: SalesReturn[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }

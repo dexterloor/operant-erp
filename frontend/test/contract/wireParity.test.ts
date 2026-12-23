@@ -197,12 +197,14 @@ const MIRRORED: Record<string, string[]> = {
   'Invoice.VoidInvoiceInput': keysOf<VoidInvoiceInput>()({ reason: true }),
   // Credit family F-3c test 31a (f3-fe-lead-design.md §9, D-16): the credit note, its nested members and the register's
   // collection. `return_decisions` (an adjustment line's, never rendered: F3-R1) is optional in the type.
-  CreditNote: keysOf<CreditNote>()({ id: true, credit_note_number: true, reason: true, invoice: true, sales_return: true, currency_code: true, total_amount: true, issued_at: true, issued_by: true, lines: true }),
+  CreditNote: keysOf<CreditNote>()({ id: true, credit_note_number: true, reason: true, invoice: true, sales_return: true, currency_code: true, total_amount: true, issued_at: true, issued_by: true, lines: true, customer: true }),
   'CreditNote.invoice': keysOf<CreditNote['invoice']>()({ id: true, invoice_number: true }),
   'CreditNote.sales_return': keysOf<NonNullable<CreditNote['sales_return']>>()({ id: true, sales_return_number: true }),
   'CreditNote.issued_by': keysOf<CreditNote['issued_by']>()({ id: true, display_name: true }),
   'CreditNote.lines[]': keysOf<CreditNoteLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, amount: true, unit_of_measure_code: true, return_decisions: true }),
   'CreditNote.lines[].fulfilment_line': keysOf<CreditNoteShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, quantity: true }),
+  // BK-68: the customer on a credit note, and on a return below.
+  'CreditNote.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   CreditNoteCollection: keysOf<CreditNoteCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Credit family F-3d test 38 (f3-fe-lead-design.md R-6, FP-2): Issue credit note's body, every member required.
   'CreditNote.IssueCreditNoteInput': keysOf<IssueCreditNoteInput>()({ reason: true, sales_return_id: true, lines: true }),
@@ -226,7 +228,7 @@ const MIRRORED: Record<string, string[]> = {
   'Invoice.ReverseInvoicePaymentInput': keysOf<ReverseInvoicePaymentInput>()({ reason: true, expected_version: true }),
   // Credit family F-3a test 3 (f3-fe-lead-design.md §9, D-16): the return, its nested members, the register's collection and
   // the record write's body (typed now, sent from F-3b). The `invoice.view`-only members are optional in the type.
-  SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true }),
+  SalesReturn: keysOf<SalesReturn>()({ id: true, sales_return_number: true, reason: true, returned_at: true, fulfilment: true, invoice: true, credit_target: true, deducts: true, credit_blocked_by_payment: true, adjustment_decision_owed: true, recorded_by: true, created_at: true, lines: true, customer: true }),
   'SalesReturn.fulfilment': keysOf<SalesReturn['fulfilment']>()({ id: true, fulfilment_number: true }),
   'SalesReturn.invoice': keysOf<NonNullable<SalesReturn['invoice']>>()({ id: true, invoice_number: true }),
   'SalesReturn.credit_target': keysOf<NonNullable<SalesReturn['credit_target']>>()({ id: true, invoice_number: true }),
@@ -234,6 +236,7 @@ const MIRRORED: Record<string, string[]> = {
   'SalesReturn.lines[]': keysOf<SalesReturnLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, storage_location: true, quantity_credited: true, unit_of_measure_code: true, quantity_creditable: true, quantity_covered_by_adjustment: true, adjustment_decisions: true }),
   'SalesReturn.lines[].fulfilment_line': keysOf<SalesReturnShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, storage_location: true }),
   'SalesReturn.lines[].storage_location': keysOf<SalesReturnLine['storage_location']>()({ id: true, code: true }),
+  'SalesReturn.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   SalesReturnCollection: keysOf<SalesReturnCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   'SalesReturn.CreateSalesReturnInput': keysOf<CreateSalesReturnInput>()({ reason: true, returned_at: true, lines: true }),
   'SalesReturn.CreateSalesReturnInput.lines[]': keysOf<CreateSalesReturnLineInput>()({ fulfilment_line_id: true, quantity: true, storage_location_id: true }),

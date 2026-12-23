@@ -108,7 +108,7 @@ export async function loadSalesOrders(read: Read, archived: boolean, page: PageR
 
 /**
  * `GetCustomer` for a filtered register's heading: the code, the name and whether they are archived, and nothing else of the customer. The rows can't supply them
- * (an empty list has none, and a credit note's row names no customer).
+ * (an empty list has none, and an older API's credit note names no customer).
  */
 export async function loadSalesCustomerName(read: Read, id: string, signal?: AbortSignal): Promise<SalesCustomerNameLoad> {
   const a = await read('GetCustomer', { params: { id }, signal });
