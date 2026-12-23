@@ -306,7 +306,7 @@ export const NEW_ROLE = {
 export const DELETE_ROLE = {
   action: 'Delete role',
   title: (name: string) => `Delete ${name}?`,
-  body: "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner.",
+  body: "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner. A request for you isn't shown on your own page: ask someone else who manages roles.",
   confirm: 'Delete role',
   cancel: 'Cancel',
   /** After a refusal the Delete button is removed and only this remains (ST-9b). */

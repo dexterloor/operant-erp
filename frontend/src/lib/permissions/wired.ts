@@ -159,8 +159,8 @@ export function roleCreate(caller: ApiCaller, newKey: () => string = () => crypt
  * Delete role over the BFF (roles-create-design.md §4). `DELETE`, no body and no key: a repeat after a committed delete is
  * refused, which is true. One deadline covers the request AND the GetRole re-read. The 204 is reported (`onDeleted`)
  * before the re-read is sent, so the page treats the role as deleted even when that re-read fails; a failed re-read still
- * resolves `deleted`. Every refusal is returned as sent and leaves the dialog with Close only: the server answers no
- * passing contention on this operation, so none is told apart here.
+ * resolves `deleted`. Every refusal is returned as sent and leaves the dialog with Close only: no lock cycle
+ * is known for this operation, so passing contention is not told apart here.
  */
 export function roleDelete(w: RoleDeleteWiring): DeleteRoleAction {
   return async () => {

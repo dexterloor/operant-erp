@@ -93,7 +93,8 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const savedCodes = current.permission_codes;
 
   const [edit, setEdit] = useState<{ key: string; ticked: Set<string> } | null>(null);
-  const ticked = useMemo(() => (edit && edit.key === key ? edit.ticked : new Set(savedCodes)), [edit, key, savedCodes]);
+  // Read mode always lists the served permissions, never ticks left from editing.
+  const ticked = useMemo(() => (canEdit && edit && edit.key === key ? edit.ticked : new Set(savedCodes)), [canEdit, edit, key, savedCodes]);
   const [leftOut, setLeftOut] = useState<{ key: string; byModule: Record<string, string> }>({ key: '', byModule: {} });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);

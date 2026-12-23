@@ -69,7 +69,7 @@ describe('Delete role — who is offered it, and the dialog', () => {
     await openDialog(u);
     expect(within(dialog()).getByRole('heading', { name: 'Delete Buyer?' })).toBeInTheDocument();
     expect(dialog()).toHaveTextContent(
-      "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner.",
+      "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner. A request for you isn't shown on your own page: ask someone else who manages roles.",
     );
     expect(dialog().textContent).not.toMatch(/\d/);
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveFocus());
@@ -440,5 +440,159 @@ describe('Delete role — on the page New role has just opened', () => {
   it('the header holds the name, then Delete role, then the description', () => {
     const { container } = show({ role: { ...LIVE, description: 'Buys stock.' } });
     expect([...container.querySelector('header')!.children].map((e) => e.textContent)).toEqual(['Buyer', 'Delete role', 'Buys stock.']);
+  });
+});
+
+describe('Delete role — which reading the page keeps', () => {
+  const closeRefusal = async (u: U) => {
+    await openDialog(u);
+    await confirm(u);
+    await u.click(await within(dialog()).findByRole('button', { name: 'Close' }));
+  };
+
+  it('a reading sent before a save whose re-read failed does not replace it: the error stays, and no save bar comes back', async () => {
+    const slow = held();
+    const calls = stubFetch([refused('role.has_holders', HAS_HOLDERS), slow.reply, json(200, SAVED_LIVE), json(503, {})]);
+    const u = userEvent.setup();
+    show();
+    await closeRefusal(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await tick(u);
+    await save(u);
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    slow.release(json(200, LIVE));
+    await quiet();
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+    expect(screen.getByText(SAVED)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: EDIT })).toBeChecked();
+  });
+
+  /** A save whose re-read failed, its Retry still out, then a second save that was read back. */
+  const retryOvertaken = async (more: Array<Response | (() => Response | Promise<Response>)>) => {
+    const slow = held();
+    const calls = stubFetch([json(200, SAVED_LIVE), json(503, {}), slow.reply, json(200, LIVE), json(200, { ...LIVE }), ...more]);
+    const u = userEvent.setup();
+    show();
+    await tick(u);
+    await save(u);
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await tick(u);
+    await save(u);
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+    return { u, calls, slow };
+  };
+
+  it('a Retry overtaken by a newer reading takes the error away, and does not bring its older role back', async () => {
+    const { slow } = await retryOvertaken([]);
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+    slow.release(json(200, SAVED_LIVE));
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(h1()).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: EDIT })).not.toBeChecked();
+    await quiet();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Retry that lands after a delete already took the error away leaves the focus where the person put it', async () => {
+    const slow = held();
+    const calls = stubFetch([json(200, SAVED_LIVE), json(503, {}), slow.reply, empty(204), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show();
+    await tick(u);
+    await save(u);
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await openDialog(u);
+    await confirm(u);
+    const restore = await screen.findByRole('button', { name: 'Restore role' });
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(AFTER));
+    expect(screen.queryByText(REREAD_FAILED)).toBeNull();
+    restore.focus();
+    slow.release(json(200, SAVED_LIVE));
+    await quiet();
+    expect(restore).toHaveFocus();
+    expect(deletedBanner()).toBeInTheDocument();
+  });
+
+  it('but not when a later re-read has failed since: that error is about something newer', async () => {
+    const { u, calls, slow } = await retryOvertaken([
+      () => {
+        throw new TypeError('offline');
+      },
+      json(503, {}),
+    ]);
+    await openDialog(u);
+    await confirm(u);
+    await within(dialog()).findByText(/We can't tell whether Buyer was deleted/);
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(calls).toHaveLength(7));
+    await quiet();
+    slow.release(json(200, SAVED_LIVE));
+    await quiet();
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+  });
+
+  it('nor when it is the Retry that is shown and a later re-read has failed: the warning stays over the older role', async () => {
+    const slow = held();
+    const calls = stubFetch([
+      json(200, SAVED_LIVE),
+      json(503, {}),
+      slow.reply,
+      () => {
+        throw new TypeError('offline');
+      },
+      json(503, {}),
+    ]);
+    const u = userEvent.setup();
+    show();
+    await tick(u);
+    await save(u);
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await openDialog(u);
+    await confirm(u);
+    await within(dialog()).findByText(/We can't tell whether Buyer was deleted/);
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(calls).toHaveLength(5));
+    await quiet();
+    slow.release(json(200, { ...SAVED_LIVE, holder_count: 1 }));
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
+  });
+
+  it('a Retry that reads the role live takes "was deleted" out of the page\'s region', async () => {
+    stubFetch([empty(204), json(503, {}), json(200, LIVE)]);
+    const u = userEvent.setup();
+    show();
+    await openDialog(u);
+    await confirm(u);
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(AFTER));
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(deleteButton()).toBeInTheDocument());
+    expect(pageRegion()).toHaveTextContent('');
+  });
+
+  it('a save\'s own re-read that finds the role deleted at its old permissions lists those, not the ticks', async () => {
+    stubFetch([json(200, SAVED_LIVE), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show();
+    await tick(u);
+    await save(u);
+    await waitFor(() => expect(deletedBanner()).toBeInTheDocument());
+    expect(screen.getByText(VIEW)).toBeInTheDocument();
+    expect(screen.queryByText(EDIT)).toBeNull();
+  });
+
+  it('an unsaved tick does not come back when the deleted role is restored', async () => {
+    stubFetch([empty(204), json(200, DELETED), json(200, { ...LIVE })]);
+    const u = userEvent.setup();
+    show();
+    await tick(u);
+    await openDialog(u);
+    await confirm(u);
+    await u.click(await screen.findByRole('button', { name: 'Restore role' }));
+    expect(await screen.findByRole('checkbox', { name: EDIT })).not.toBeChecked();
   });
 });

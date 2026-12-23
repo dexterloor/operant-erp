@@ -72,6 +72,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const [rereadError, setRereadError] = useState<{ gen: number; cause: Cause } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
+  const errorBox = useRef<HTMLDivElement>(null);
   const id = initial.role.id;
   // New role's message: spoken in the page's region; the part about another role that may exist too is also shown (RED H-4).
   const [unsure, setUnsure] = useState<string | null>(null);
@@ -107,6 +108,9 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const stamps = useRef(0);
   const committedAsOf = useRef(0);
   const deletedAsOf = useRef(0);
+  // The stamps of the reading on screen (never a floor) and of the last failure the region error stands for.
+  const shownAsOf = useRef(0);
+  const erroredAsOf = useRef(0);
   // What was last committed, for the delete's sentence: never the render the dialog was opened in.
   const committedName = useRef(initial.role.name);
   const committedArchived = useRef(initial.role.archived_at !== null);
@@ -117,6 +121,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       if (o.sentAsOf !== undefined && o.sentAsOf < deletedAsOf.current) return;
       const turnedDeleted = r.archived_at !== null && !committedArchived.current;
       committedAsOf.current = asOf;
+      shownAsOf.current = asOf;
       committedName.current = r.name;
       committedArchived.current = r.archived_at !== null;
       setDeletedHere(false);
@@ -138,6 +143,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       return true;
     }
     if (sentAsOf !== undefined && sentAsOf < deletedAsOf.current) return false;
+    erroredAsOf.current = asOf;
     // After the checklist's own after-save focus, so the region error's heading takes it.
     setTimeout(() => setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f })), 0);
     return true;
@@ -149,6 +155,8 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     (f: ReadFailure, asOf: number, sentAsOf?: number) => {
       // Dropped: a newer reading, which holds this save, is on screen, so nothing is owed.
       if (!failed(f, asOf, sentAsOf)) return;
+      // The save is in: a reading sent before its re-read is older than it, and must not replace it.
+      committedAsOf.current = Math.max(committedAsOf.current, asOf);
       saveRereadFailed.current = true;
       // The UpdateRole 200 changed the Roles list (wired.ts calls this only after it): refresh after the swap commits.
       if (f === 'forbidden' || f === 'not-found') setTakeoverRefreshGen((g) => g + 1);
@@ -246,11 +254,27 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     const r = await loadRole(readOf(caller), id, d.signal);
     d.cancel();
     setRetrying(false);
-    if (committedAsOf.current > mine) return;
+    if (committedAsOf.current > mine) {
+      // Dropped. If that is for a newer reading, on screen (not a floor), and nothing has failed since, what is shown is up
+      // to date and the error goes.
+      if (shownAsOf.current === committedAsOf.current && erroredAsOf.current < shownAsOf.current) {
+        // Focus only if it would be lost with the error: the error may be gone already, and the person elsewhere.
+        const at = document.activeElement;
+        if (at === null || at === document.body || errorBox.current?.contains(at)) h1.current?.focus();
+        setRereadError(null);
+        if (refreshOwed.current) refreshRouterCache();
+      }
+      return;
+    }
     if (r.kind === 'ok') {
       await commitRole(r.role, mine);
-      setRereadError(null);
-      h1.current?.focus();
+      // Live: "… was deleted." must not stay in the page's region beside it.
+      if (r.role.archived_at === null) clearRegion();
+      // Not when a re-read has failed since this one was asked for: that error is about something newer.
+      if (erroredAsOf.current < mine) {
+        setRereadError(null);
+        h1.current?.focus();
+      }
       if (refreshOwed.current) refreshRouterCache(); // R-15: after the commit that shows the re-read role.
     } else failed(r.kind, mine);
   };
@@ -274,7 +298,9 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       </header>
       {unsure !== null ? <Banner tone="warning" heading={unsure} /> : null}
       {rereadError ? (
-        <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ROLE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retry()} />
+        <div ref={errorBox}>
+          <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ROLE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retry()} />
+        </div>
       ) : null}
       <RoleRestoreActions key={`restore-${restoreKey}`} role={role} canRestore={canRestore} restoreRole={restoreRole} fallbackFocusRef={h1} timeZone={timeZone} onRestored={refreshRouterCache} />
       <PermissionChecklist key={`list-${listKey}`} role={role} permissions={initial.permissions} canEdit={canEdit && !showsDeleted} save={save} fallbackFocusRef={h1} onSaved={onSaved} />
