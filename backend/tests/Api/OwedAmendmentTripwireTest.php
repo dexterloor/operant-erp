@@ -4470,6 +4470,139 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     }
 
     /**
+     * **The reorder list may not gain pages while Overview reads it as one whole answer** (`RESIDUAL_GAPS.md` G-60).
+     *
+     * Red when both hold: `ListReorderSuggestions` declares a query parameter in the generated spec, and a file under
+     * `frontend/src` outside `generated/` names that operation (whole word; comments count, as in
+     * noFrontendCallsCreateUserWhileG89IsOpen). Any query parameter counts, a filter as much as a cursor.
+     *
+     * Overview's list (O-2) is what names it. Until that is merged, only `generated/` does, and this check is quiet either way.
+     *
+     * **What it cannot see:** a caller that never writes the operation's name (a computed string, or the path alone);
+     * whether Overview has learned to read pages, so the commit that teaches it removes this check, and
+     * `frontend/test/contract/reorderUnpaged.test.ts` with it;
+     * paging that arrives without a declared query parameter; anything under `frontend/` outside `src/`.
+     */
+    #[Test]
+    public function theReorderListGainsNoPagesWhileOverviewReadsItWhole(): void
+    {
+        // Planted controls: each condition alone is quiet, both together are not.
+        $spec = static fn (array $own, array $shared = [], string $id = self::REORDER_LIST): array => [
+            'paths' => ['/r' => ['parameters' => $shared, 'get' => ['operationId' => $id, 'parameters' => $own]]],
+            'components' => ['parameters' => ['Page' => ['name' => 'cursor', 'in' => 'query']]],
+        ];
+        $query = ['name' => 'cursor', 'in' => 'query'];
+        $header = ['name' => 'X-Thing', 'in' => 'header'];
+        $call = "const a = await read('ListReorderSuggestions', { signal });";
+        $named = ['lib/overview/load.ts' => $call];
+        $line = ['src/lib/overview/load.ts names ListReorderSuggestions, which declares the query parameter(s) cursor'];
+        foreach ([
+            'neither' => [$spec([]), [], []],
+            'paged only' => [$spec([$query]), [], []],
+            'named only' => [$spec([]), $named, []],
+            'paged and named' => [$spec([$query]), $named, $line],
+            'paged at path level and named' => [$spec([], [$query]), $named, $line],
+            'paged through a $ref and named' => [$spec([['$ref' => '#/components/parameters/Page']]), $named, $line],
+            'paged through a $ref that does not resolve, and named' => [$spec([['$ref' => '#/components/parameters/Gone']]), $named,
+                ['src/lib/overview/load.ts names ListReorderSuggestions, which declares the query parameter(s) #/components/parameters/Gone']],
+            'a header parameter only, and named' => [$spec([$header]), $named, []],
+            'another operation is paged' => [$spec([$query], [], 'ListItems'), $named, []],
+            'paged, named in a comment' => [$spec([$query]), ['lib/overview/load.ts' => '// ListReorderSuggestions'], $line],
+            'paged, named only in generated/' => [$spec([$query]), ['generated/api-surface.server.ts' => $call], []],
+            'paged, a longer name' => [$spec([$query]), ['lib/overview/load.ts' => 'type T = ListReorderSuggestionsInput;'], []],
+        ] as $case => [$document, $sources, $expected]) {
+            self::assertSame($expected, self::reorderListDefects($document, $sources), 'Planted control: '.$case.'.');
+        }
+
+        // Real tree.
+        $generated = GeneratedSpec::regenerate(self::$kernel ?? throw new \LogicException('The kernel is booted in setUp().'));
+        self::assertNotNull(self::queryParametersOf($generated, self::REORDER_LIST),
+            'Positive control: the generated spec has no ListReorderSuggestions, so this check reads the parameters of nothing. '
+            .'If it was renamed, rename it here too.');
+        self::assertContains('limit', self::queryParametersOf($generated, 'ListItems') ?? [],
+            'Positive control: the query parameter limit of ListItems, a paged list, was not found, so one on the reorder list would not be either.');
+        ['sources' => $sources] = self::frontendTree();
+        self::assertNotSame([], self::handWrittenFilesNaming('GetReorderSummary', $sources),
+            'Positive control: the scan does not find GetReorderSummary, which Overview reads, so it would not find '
+            .'ListReorderSuggestions either.');
+        self::assertNotSame([], array_filter($sources, static fn (string $text, string $path): bool => str_starts_with($path, 'generated/')
+            && 1 === preg_match('/\b'.self::REORDER_LIST.'\b/', $text), \ARRAY_FILTER_USE_BOTH),
+            'Positive control: frontend/src/generated/ no longer names ListReorderSuggestions, so excluding it proves nothing.');
+
+        self::assertSame([], self::reorderListDefects($generated, $sources),
+            'The reorder list now has pages, and Overview still reads it as one whole answer: people would see an error instead of the list. Change Overview first (G-60).');
+    }
+
+    /** The operation Overview reads as one whole answer. */
+    private const REORDER_LIST = 'ListReorderSuggestions';
+
+    /**
+     * One line per hand-written file naming the reorder list, once that list declares a query parameter; otherwise `[]`.
+     *
+     * @param array<string, mixed>  $spec
+     * @param array<string, string> $sources contents of files, keyed by path relative to `frontend/src`
+     *
+     * @return list<string>
+     */
+    private static function reorderListDefects(array $spec, array $sources): array
+    {
+        $parameters = self::queryParametersOf($spec, self::REORDER_LIST) ?? [];
+        if ([] === $parameters) {
+            return [];
+        }
+
+        return array_map(static fn (string $path): string => \sprintf('src/%s names %s, which declares the query parameter(s) %s',
+            $path, self::REORDER_LIST, implode(', ', $parameters)), self::handWrittenFilesNaming(self::REORDER_LIST, $sources));
+    }
+
+    /**
+     * The files outside `generated/` holding the operation's name as a whole word, in byte order.
+     *
+     * @param array<string, string> $sources contents of files, keyed by path relative to `frontend/src`
+     *
+     * @return list<string>
+     */
+    private static function handWrittenFilesNaming(string $operationId, array $sources): array
+    {
+        $files = array_keys(array_filter($sources, static fn (string $text, string $path): bool => !str_starts_with($path, 'generated/')
+            && 1 === preg_match('/\b'.preg_quote($operationId, '/').'\b/', $text), \ARRAY_FILTER_USE_BOTH));
+        sort($files, \SORT_STRING);
+
+        return $files;
+    }
+
+    /**
+     * The names of an operation's query parameters, its path's shared ones included; `null` when the spec has no such
+     * operation. A `$ref` that does not resolve counts, under its own text, so an unreadable parameter is never missed.
+     *
+     * @param array<string, mixed> $spec
+     *
+     * @return list<string>|null
+     */
+    private static function queryParametersOf(array $spec, string $operationId): ?array
+    {
+        foreach (GeneratedSpec::operations($spec) as $data) {
+            if ($operationId !== ($data['operation']['operationId'] ?? null)) {
+                continue;
+            }
+            $names = [];
+            foreach ([...($spec['paths'][$data['path']]['parameters'] ?? []), ...($data['operation']['parameters'] ?? [])] as $parameter) {
+                $ref = $parameter['$ref'] ?? null;
+                if (\is_string($ref)) {
+                    $parameter = $spec['components']['parameters'][substr($ref, (int) strrpos($ref, '/') + 1)] ?? ['name' => $ref, 'in' => 'query'];
+                }
+                if ('query' === ($parameter['in'] ?? null)) {
+                    $names[] = (string) ($parameter['name'] ?? '');
+                }
+            }
+
+            return $names;
+        }
+
+        return null;
+    }
+
+    /**
      * The `operationId`s the generated spec carries, as a set. Every pin in this
      * class is keyed by `operationId` (§12.3: it is the §4.2 row name), never by a
      * path a builder chooses.
