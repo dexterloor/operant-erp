@@ -129,6 +129,19 @@ describe('/fulfilments/[id]/return — the reads and what crosses (25′, 25b′
     expect(props.locations).toEqual({ kind: 'select', bins: [{ id: ORIGIN, code: 'A-01', kind: 'bin' }, { id: 'q', code: 'Q-01', kind: 'quarantine' }] });
     expect(props).toMatchObject({ canOpenReturn: false, canListReturns: false });
   });
+  // BK-53. Plant (page.tsx): don't pass the shipment's warehouse → red (North would be read first).
+  it('a shipment that serves its warehouse: that warehouse’s locations only', async () => {
+    const W2 = 'c6b2c3d4-0000-4000-8000-000000000002';
+    v.answer = (op) => {
+      if (op === 'GetFulfilment') return { kind: 'ok', body: { ...fulfilment(), warehouse: { id: W2, name: 'South' } } };
+      if (op === 'ListWarehouses') return { kind: 'ok', body: page([{ id: W1, name: 'North' }, { id: W2, name: 'South' }]) };
+      return defaultAnswer(op);
+    };
+    const el = await record(FULL);
+    expect(ops()).toEqual(['GetFulfilment', 'ListWarehouses', 'ListStorageLocations']);
+    expect(v.recorded[2]).toMatchObject({ params: { id: W2 } });
+    expect((el.props as Record<string, unknown>).locations).toMatchObject({ kind: 'select' });
+  });
   it('without either location permission: no bin read, the fallback said as not permitted (UX D-2)', async () => {
     for (const drop of ['warehouse.view', 'storage_location.view']) {
       v.recorded = [];

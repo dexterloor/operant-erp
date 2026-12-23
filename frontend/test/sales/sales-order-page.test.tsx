@@ -506,7 +506,7 @@ describe('Shipments F-1b — the Shipments section’s first read (test 40′)',
     const p = props(el);
     expect(p.shipments!.kind).toBe('ok');
     // 42′: the section's props hold no `lines` key (plant: pass raw rows → red).
-    expect(Object.keys(p.shipments!.items![0]!).sort()).toEqual(['fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by']);
+    expect(Object.keys(p.shipments!.items![0]!).sort()).toEqual(['customer', 'fulfilment_number', 'id', 'line_count', 'sales_order', 'shipped_at', 'shipped_by', 'warehouse']);
     expect(p.shipments!.items![0]!.line_count).toBe(2);
     expect(p.canOpenShipment).toBe(true);
   });

@@ -11,7 +11,7 @@ import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { REFUSED_WITHOUT_MESSAGE } from '@/copy/headings';
-import { ISSUE_INVOICE, RECORD_RETURN, SHIPMENT_PAGE } from '@/copy/sales';
+import { ISSUE_INVOICE, RECORD_RETURN, salesCustomerRef, SHIPMENT_PAGE } from '@/copy/sales';
 import type { Fulfilment } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { liveInvoiceOf, type IssueInvoiceDialogResult, type ShipmentInvoicesLoad } from '@/lib/sales/invoices';
@@ -30,6 +30,10 @@ export interface ShipmentPageProps {
   fulfilment: Fulfilment;
   /** Passes ORDER_GATES (computed on the server): the order number is a link only then. */
   canOpenOrder: boolean;
+  /** May use GetCustomer (computed on the server): the customer is a link only then. */
+  canOpenCustomer?: boolean;
+  /** May use GetWarehouse (computed on the server): the warehouse is a link only then. */
+  canOpenWarehouse?: boolean;
   /** Cannot open the order but passes FULFIL_GATES (computed on the server, D-5′): the Pick list link shows only then. */
   showPickListLink: boolean;
   /** ListInvoices' first page for this shipment, cut to money-free rows (read on the server), or null when the viewer may not list invoices: the Invoices section shows only then (Invoices F-2b, D-7). */
@@ -53,21 +57,23 @@ type Closing = { readonly kind: 'issued'; readonly id: string; readonly invoiceN
 
 /**
  * The shipment page (UX key 70; IA L-5a: the shipment itself is read-only — never changed or deleted, which
- * `readOnlyNote` says; its one action, Issue invoice (Invoices F-2b, D-6), makes an invoice, not a change to the shipment). The h1 is the shipment number; the facts are Sales order (its number, a link only for a viewer
- * passing ORDER_GATES), Shipped (date and time, the viewer's zone) and Shipped by. Under them, for a viewer who cannot open
+ * `readOnlyNote` says; its one action, Issue invoice (Invoices F-2b, D-6), makes an invoice, not a change to the shipment). The h1 is the shipment number; the facts are Customer
+ * (`{code} — {name}`, a link only with GetCustomer), Sales order (its number, a link only for a viewer passing ORDER_GATES),
+ * Warehouse (its name, a link only with GetWarehouse), Shipped (date and time, the viewer's zone) and Shipped by; a customer or warehouse an older API didn't serve is left out. Under them, for a viewer who cannot open
  * the order but can open its pick list (a warehouse operator), the Pick list link: a plain primary click leaves this
  * shipment as the pick page's back-link origin (R14-3 "Leaving", R15-5), so the pick page offers Back to the shipment. The
  * lines, in served order: Order line · Item (`{sku} — {name}`, a link: the page gate already needs the item read) ·
- * Quantity (the served decimal and the line's unit, spoken; R15-4) · Picked from (the location's code, never a link: the
- * shipment serves no warehouse id). No money is served to or shown on this page (R15-3, R16-4).
+ * Quantity (the served decimal and the line's unit, spoken; R15-4) · Picked from (the location's code, never a link:
+ * the Warehouse fact is the way there). No money is served to or shown on this page (R15-3, R16-4).
  */
-export function ShipmentPage({ fulfilment, canOpenOrder, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false, canRecordReturn = false }: ShipmentPageProps) {
+export function ShipmentPage({ fulfilment, canOpenOrder, canOpenCustomer = false, canOpenWarehouse = false, showPickListLink, invoices, canIssue, canOpenInvoice, returns = null, canOpenReturn = false, canRecordReturn = false }: ShipmentPageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const router = useRouter();
   const linesHeading = useId();
   const h1 = useRef<HTMLHeadingElement>(null);
   const order = fulfilment.sales_order;
+  const { customer, warehouse } = fulfilment;
   const number = fulfilment.fulfilment_number;
   const pickHref = `/sales-orders/${order.id}/fulfil`;
   const { message, announce, clear } = useLiveRegion();
@@ -182,8 +188,20 @@ export function ShipmentPage({ fulfilment, canOpenOrder, showPickListLink, invoi
       <LiveRegion message={message} visuallyHidden />
       {after !== null ? <p key={after.gen}>{after.body}</p> : null}
       <dl className={styles.fields}>
+        {customer !== undefined ? (
+          <>
+            <dt>{SHIPMENT_PAGE.customer}</dt>
+            <dd>{canOpenCustomer ? <Link href={`/customers/${customer.id}`}>{salesCustomerRef(customer.code, customer.name)}</Link> : salesCustomerRef(customer.code, customer.name)}</dd>
+          </>
+        ) : null}
         <dt>{SHIPMENT_PAGE.salesOrder}</dt>
         <dd>{canOpenOrder ? <Link href={`/sales-orders/${order.id}`}>{order.order_number}</Link> : order.order_number}</dd>
+        {warehouse !== undefined ? (
+          <>
+            <dt>{SHIPMENT_PAGE.warehouse}</dt>
+            <dd>{canOpenWarehouse ? <Link href={`/warehouses/${warehouse.id}`}>{warehouse.name}</Link> : warehouse.name}</dd>
+          </>
+        ) : null}
         <dt>{SHIPMENT_PAGE.shipped}</dt>
         <dd>
           <DateTime value={fulfilment.shipped_at} form="date-time" timeZone={timeZone} />

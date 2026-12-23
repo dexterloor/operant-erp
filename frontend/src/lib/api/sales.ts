@@ -111,6 +111,10 @@ export interface Fulfilment {
   /** Who recorded the shipment; never null (unlike a goods receipt's `received_by`). */
   shipped_by: SalesActorReference;
   lines: FulfilmentLine[];
+  /** Whom the shipment went to: the order's customer (BK-53). Always served now; absent only from an older API. */
+  customer?: SalesCustomerReference;
+  /** Where the goods left from: the shipment's own warehouse (BK-53). Always served now; absent only from an older API. */
+  warehouse?: SalesNamedReference;
 }
 
 /** `ListFulfilments`' answer: one page of shipments. */

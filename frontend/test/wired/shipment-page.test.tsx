@@ -27,6 +27,8 @@ const F: Fulfilment = {
     { id: 'a1b2c3d4-0000-4000-8000-000000000001', sales_order_line: { id: 'b1b2c3d4-0000-4000-8000-000000000001', line_number: 1 }, inventory_item: { id: ITEM_A, sku: 'SKU-1', name: 'Widget' }, quantity: '1234567890123.123456', storage_location: { id: 'c9b2c3d4-0000-4000-8000-000000000001', code: 'A-01' }, unit_of_measure_code: 'EA' },
   ],
 };
+const CUSTOMER = { id: 'c5b2c3d4-0000-4000-8000-000000000001', code: 'NW-01', name: 'Northwind' };
+const WAREHOUSE = { id: 'c6b2c3d4-0000-4000-8000-000000000001', name: 'Main warehouse' };
 const PICK = `/sales-orders/${ORDER.id}/fulfil`;
 // Invoices F-2b: the three new props default to a viewer without ListInvoices or IssueInvoice (no section, no button), so
 // these F-1a cases keep their meaning; the F-2b cases are in test/wired/shipment-invoices.test.tsx.
@@ -51,6 +53,29 @@ describe('/fulfilments/[id] — the shipment page (UX key 70)', () => {
     expect(screen.getByText("A shipment can't be changed or deleted.")).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(document.querySelector('input, select, textarea, form')).toBeNull();
+  });
+
+  // Plants (ShipmentPage.tsx): show the customer's name alone → red; always link either → red; draw the fact when it isn't served → red.
+  it('the customer by code and name, first, and the warehouse after the order; each a link only for a viewer who may open it; left out when an older API served neither', () => {
+    const at = (over: { canOpenCustomer?: boolean; canOpenWarehouse?: boolean }) =>
+      renderWired(<ShipmentPage fulfilment={{ ...F, customer: CUSTOMER, warehouse: WAREHOUSE }} canOpenOrder={false} {...over} showPickListLink={false} invoices={null} canIssue={false} canOpenInvoice={false} />);
+    const facts = () => [...document.querySelectorAll('dt')].map((d) => d.textContent);
+    const plain = at({});
+    expect(facts()).toEqual(['Customer', 'Sales order', 'Warehouse', 'Shipped', 'Shipped by']);
+    expect(fact('Customer')).toBe('NW-01 — Northwind');
+    expect(fact('Warehouse')).toBe('Main warehouse');
+    expect(document.querySelectorAll('dl a')).toHaveLength(0);
+    plain.unmount();
+    const customer = at({ canOpenCustomer: true });
+    expect(screen.getByRole('link', { name: 'NW-01 — Northwind' })).toHaveAttribute('href', `/customers/${CUSTOMER.id}`);
+    expect(screen.queryByRole('link', { name: 'Main warehouse' })).toBeNull();
+    customer.unmount();
+    const warehouse = at({ canOpenWarehouse: true });
+    expect(screen.getByRole('link', { name: 'Main warehouse' })).toHaveAttribute('href', `/warehouses/${WAREHOUSE.id}`);
+    expect(screen.queryByRole('link', { name: 'NW-01 — Northwind' })).toBeNull();
+    warehouse.unmount();
+    show();
+    expect(facts()).toEqual(['Sales order', 'Shipped', 'Shipped by']);
   });
 
   it('32 the order number is a link to the order page only with canOpenOrder', () => {

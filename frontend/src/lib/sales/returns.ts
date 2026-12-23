@@ -205,7 +205,10 @@ const itemsOf = async (read: Read, operation: string, request: { params?: Record
 };
 
 /**
- * AC-8 / AC-9 / AC-13: the shipping warehouse, found without a stock read. `ListWarehouses` (live, `archived` not sent),
+ * The shipping warehouse's live locations. The shipment names its warehouse (`warehouseId`, BK-53): `ListWarehouses` once,
+ * to tell whether it is still active (absent from it, `no-match`, as before), then that one warehouse's locations.
+ *
+ * Without it (an older API), AC-8 / AC-9 / AC-13: the warehouse is found without a stock read. `ListWarehouses` (live, `archived` not sent),
  * then `ListStorageLocations` for each warehouse in served order, ONE AFTER ANOTHER, stopping at the first whose live
  * locations include any line's origin location. If none does, a second walk in the same order reads the archived
  * locations (`archived=true`) and stops at the first warehouse holding any line's origin there; its live locations (read
@@ -213,12 +216,13 @@ const itemsOf = async (read: Read, operation: string, request: { params?: Record
  * `session-ended` to its 401 path, anything else to the fallback). A warehouse crosses as `{id, name}`, a location as
  * `{id, code, kind}`; nothing else is kept, and no stock figure is read.
  */
-export async function loadReturnBins(read: Read, originIds: readonly string[], signal?: AbortSignal): Promise<ReturnBinsLoad> {
+export async function loadReturnBins(read: Read, originIds: readonly string[], warehouseId?: string, signal?: AbortSignal): Promise<ReturnBinsLoad> {
   const origins = new Set(originIds);
   const w = await itemsOf(read, 'ListWarehouses', { query: new URLSearchParams(), signal });
   if (w.kind !== 'ok') return w;
   if (!w.items.every(isNamed)) return { kind: 'server-error' };
-  const warehouses = w.items.map(({ id, name }) => ({ id, name }));
+  const all = w.items.map(({ id, name }) => ({ id, name }));
+  const warehouses = warehouseId === undefined ? all : all.filter((warehouse) => warehouse.id === warehouseId);
   const live = new Map<string, ReturnBin[]>();
   for (const warehouse of warehouses) {
     const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams(), signal });
@@ -226,7 +230,7 @@ export async function loadReturnBins(read: Read, originIds: readonly string[], s
     if (!b.items.every(isBin)) return { kind: 'server-error' };
     const bins = b.items.map(({ id, code, kind }) => ({ id, code, kind }));
     live.set(warehouse.id, bins);
-    if (bins.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins };
+    if (warehouseId !== undefined || bins.some((bin) => origins.has(bin.id))) return { kind: 'ok', warehouse, bins };
   }
   for (const warehouse of warehouses) {
     const b = await itemsOf(read, 'ListStorageLocations', { params: { id: warehouse.id }, query: new URLSearchParams({ archived: 'true' }), signal });

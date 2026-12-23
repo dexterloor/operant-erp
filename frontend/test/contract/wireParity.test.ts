@@ -13,7 +13,7 @@ import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, Supplie
 import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
-import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput } from '@/lib/api/sales';
+import type { CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UpdateSalesOrderLineInput, VoidInvoiceInput, SalesNamedReference } from '@/lib/api/sales';
 import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
@@ -166,7 +166,7 @@ const MIRRORED: Record<string, string[]> = {
   'PickList.lines[]': keysOf<PickListLine>()({ sales_order_line: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_of_measure_code: true, candidate_bins: true }),
   'PickList.lines[].candidate_bins[]': keysOf<PickListBin>()({ storage_location: true, qty_on_hand: true }),
   // Sales S-1b (sales-plan.md Revision 1c §1c-1 L-5): the Ship write's body, its row, and its 201 (top level).
-  Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true }),
+  Fulfilment: keysOf<Fulfilment>()({ id: true, fulfilment_number: true, shipped_at: true, sales_order: true, shipped_by: true, lines: true, customer: true, warehouse: true }),
   'Fulfilment.CreateFulfilmentInput': keysOf<CreateFulfilmentInput>()({ lines: true, shipped_at: true }),
   'Fulfilment.CreateFulfilmentInput.lines[]': keysOf<CreateFulfilmentLineInput>()({ sales_order_line_id: true, quantity: true, storage_location_id: true }),
   // Shipments F-1a (f1-fe-lead-design.md D-8, test 10): the shipment's typed members and the register's collection. No money
@@ -177,6 +177,9 @@ const MIRRORED: Record<string, string[]> = {
   'Fulfilment.lines[].sales_order_line': keysOf<FulfilmentLine['sales_order_line']>()({ id: true, line_number: true }),
   'Fulfilment.lines[].inventory_item': keysOf<FulfilmentLine['inventory_item']>()({ id: true, sku: true, name: true }),
   'Fulfilment.lines[].storage_location': keysOf<FulfilmentLine['storage_location']>()({ id: true, code: true }),
+  // BK-53: whom the shipment went to and where it left from.
+  'Fulfilment.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
+  'Fulfilment.warehouse': keysOf<SalesNamedReference>()({ id: true, name: true }),
   FulfilmentCollection: keysOf<FulfilmentCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Invoices F-2a test 3 (f2-fe-lead-design.md §9): the invoice, its nested members, the register's collection and the lines.
   Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true, version: true }),

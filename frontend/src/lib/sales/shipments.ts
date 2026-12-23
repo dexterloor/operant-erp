@@ -1,4 +1,4 @@
-import type { Fulfilment, FulfilmentLine, SalesActorReference } from '../api/sales';
+import type { Fulfilment, FulfilmentLine, SalesActorReference, SalesCustomerReference, SalesNamedReference } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // Shipments F-1a (f1-fe-lead-design.md Revision 1 D-8): the shipments register's and the shipment page's reads, pure, over
@@ -16,6 +16,9 @@ export type ShipmentRow = {
   readonly shipped_by: { readonly id: string; readonly display_name: string };
   /** `lines.length` of the served shipment: one row per order line and location (UX key 68 L-9), never a quantity. */
   readonly line_count: number;
+  /** Null only when an older API served none (BK-53). */
+  readonly customer: SalesCustomerReference | null;
+  readonly warehouse: SalesNamedReference | null;
 };
 
 /** One page of shipments, structurally a `PagedLoad<ShipmentRow>` (lib imports nothing from app). */
@@ -29,6 +32,9 @@ export type ShipmentsFilter = { readonly name: 'sales_order_id'; readonly value:
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
 const isActor = (x: unknown): x is SalesActorReference => isObject(x) && typeof x.id === 'string' && typeof x.display_name === 'string';
+
+const isCustomer = (x: unknown): x is SalesCustomerReference => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
+const isNamed = (x: unknown): x is SalesNamedReference => isObject(x) && typeof x.id === 'string' && typeof x.name === 'string';
 
 const isShipmentLine = (x: unknown): x is FulfilmentLine =>
   isObject(x) &&
@@ -60,9 +66,12 @@ export const isFulfilment = (x: unknown): x is Fulfilment =>
   // Never null: a shipment always records who made it.
   isActor(x.shipped_by) &&
   Array.isArray(x.lines) &&
-  x.lines.every(isShipmentLine);
+  x.lines.every(isShipmentLine) &&
+  // An older API serves neither, and the shipment is still readable without them. Served, they must be whole.
+  (x.customer === undefined || isCustomer(x.customer)) &&
+  (x.warehouse === undefined || isNamed(x.warehouse));
 
-/** The register's row: the served shipment's header and its line count. Nothing else crosses. */
+/** The register's row: the served shipment's header, its customer and warehouse, and its line count. Nothing else crosses. */
 export const toShipmentRow = (f: Fulfilment): ShipmentRow => ({
   id: f.id,
   fulfilment_number: f.fulfilment_number,
@@ -70,6 +79,8 @@ export const toShipmentRow = (f: Fulfilment): ShipmentRow => ({
   shipped_at: f.shipped_at,
   shipped_by: { id: f.shipped_by.id, display_name: f.shipped_by.display_name },
   line_count: f.lines.length,
+  customer: f.customer ? { id: f.customer.id, code: f.customer.code, name: f.customer.name } : null,
+  warehouse: f.warehouse ? { id: f.warehouse.id, name: f.warehouse.name } : null,
 });
 
 /**

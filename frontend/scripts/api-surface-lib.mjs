@@ -130,6 +130,9 @@ const MIRRORED = {
   'Fulfilment.lines[].sales_order_line': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'sales_order_line'],
   'Fulfilment.lines[].inventory_item': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'inventory_item'],
   'Fulfilment.lines[].storage_location': ['Fulfilment', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  // BK-53: whom the shipment went to and where it left from.
+  'Fulfilment.customer': ['Fulfilment', 'properties', 'customer'],
+  'Fulfilment.warehouse': ['Fulfilment', 'properties', 'warehouse'],
   FulfilmentCollection: ['FulfilmentCollection'],
   // Invoices F-2a (f2-fe-lead-design.md D-14): the invoice (GetInvoice; ListInvoices' item) and its nested members, the
   // register's collection, and the invoice page's lines (ListInvoiceLines' collection, its item and the item's members).

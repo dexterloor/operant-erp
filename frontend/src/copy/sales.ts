@@ -862,7 +862,9 @@ export const SHIPMENTS_LIST = {
   heading: 'Shipments',
   resourcePlural: 'shipments',
   shipment: 'Shipment',
+  customer: 'Customer',
   salesOrder: 'Sales order',
+  warehouse: 'Warehouse',
   shipped: 'Shipped',
   shippedBy: 'Shipped by',
   /** The shipment's row count: one per order line and location (L-9). */
@@ -894,7 +896,9 @@ export const SHIPMENTS_PAGING = {
 /** Key 70: the shipment page (`/fulfilments/[id]`), read-only. */
 export const SHIPMENT_PAGE = {
   title: (number: string) => number,
+  customer: 'Customer',
   salesOrder: 'Sales order',
+  warehouse: 'Warehouse',
   shipped: 'Shipped',
   shippedBy: 'Shipped by',
   readOnlyNote: "A shipment can't be changed or deleted.",
@@ -1532,7 +1536,7 @@ export const RECORD_RETURN = {
   lineLocationHintInError: "Because this shipment didn't happen, leave each line on the location it was picked from.",
   goesBackTo: (code: string) => `Goes back to ${code}, where it was picked from.`,
   locationsLoadFailed: "Other locations couldn't be loaded, so each line goes back to the location it was picked from.",
-  /** FS-2: both walks completed and neither found the shipping warehouse. */
+  /** FS-2: the shipment's warehouse isn't active; or, from an API that doesn't serve it, both walks completed and neither found it. */
   locationsNoWarehouse: "The warehouse these goods were shipped from isn't among the active warehouses, so no other location can be offered. Each line is set to the location it was picked from.",
   /** UX D-2: the fallback for a viewer without `warehouse.view` or `storage_location.view` (no read is made). */
   locationsNotPermitted: "Other locations aren't offered, because choosing one needs the View warehouses and View locations permissions. Each line goes back to the location it was picked from.",
