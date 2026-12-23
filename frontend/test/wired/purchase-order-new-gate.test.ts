@@ -113,7 +113,8 @@ describe('/purchase-orders — canCreate is the create page’s own gate (a link
   ])('operations %j → canCreate %s', async (ops, expected) => {
     v.byOperation = (op) => op === 'ListPurchaseOrders' || ops.includes(op);
     try {
-      const el = (await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement;
+      // The page wraps its list in `FilteredView`.
+      const el = ((await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement<{ children: ReactElement }>).props.children;
       expect(el.type).toBe(PurchaseOrdersList);
       expect((el.props as { canCreate: boolean }).canCreate).toBe(expected);
     } finally {

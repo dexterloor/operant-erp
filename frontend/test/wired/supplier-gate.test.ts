@@ -56,6 +56,15 @@ async function render(codes: string[]): Promise<ReactElement> {
 }
 const props = (el: ReactElement) => el.props as { canEdit: boolean; canRestore: boolean; canDelete: boolean };
 
+describe('/suppliers/[id] — Documents: the register by its own codes', () => {
+  it.each([
+    [['supplier.view'], { purchaseOrders: false }],
+    [['supplier.view', 'purchase_order.view'], { purchaseOrders: true }],
+  ])('%j → %j', async (codes, documents) => {
+    expect(((await render(codes)).props as { documents: unknown }).documents).toEqual(documents);
+  });
+});
+
 describe('/suppliers/[id] — Save follows UpdateSupplier, Restore supplier follows RestoreSupplier (test 11, ST-4c)', () => {
   it('supplier.view alone (the viewer shape): the page, no editor, no Restore supplier', async () => {
     const el = await render(['supplier.view']);

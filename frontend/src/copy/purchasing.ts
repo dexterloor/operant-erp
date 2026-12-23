@@ -136,6 +136,35 @@ export const PURCHASE_ORDERS_LIST = {
   footer: (n: number) => `${n} shown`,
 } as const;
 
+/** The one supplier a filtered register is for; null when the name can't be shown (no permission to open suppliers, or the read failed). */
+type FilteredSupplier = { readonly code: string; readonly name: string } | null;
+/** In the register's heading. */
+const oneSupplier = (s: FilteredSupplier) => (s === null ? 'one supplier' : `${s.code} — ${s.name}`);
+/** Inside a sentence. */
+const thisSupplier = (s: FilteredSupplier) => (s === null ? 'this supplier' : `${s.code} — ${s.name}`);
+/** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
+const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
+
+/**
+ * `/purchase-orders?supplier_id=…`: the register for one supplier, opened from the supplier's page. Every sentence names the supplier,
+ * or it would be false: another supplier's order may match. Received has its own order line because the server sorts a supplier's
+ * received orders by date.
+ */
+export const SUPPLIER_PURCHASE_ORDERS = {
+  heading: (s: FilteredSupplier) => `Purchase orders for ${oneSupplier(s)}`,
+  showAll: 'Show all purchase orders',
+  /** The address asks for a supplier the page can't look up; nothing was read. */
+  unknown: "This link asks for a filter we don't recognise.",
+  caption: (segment: PurchaseOrderSegment) => (segment === 'open' || segment === 'received' ? 'Ordered longest ago first' : 'Lowest order number first'),
+  shown: (n: number, q: string, segment: PurchaseOrderSegment, s: FilteredSupplier) => {
+    const head = `${n} ${SEGMENT_WORDS[segment]} ${n === 1 ? 'purchase order' : 'purchase orders'} for ${thisSupplier(s)} shown.`;
+    return q !== '' ? `${head} Order number starts with “${q}”.` : head;
+  },
+  empty: (segment: PurchaseOrderSegment, s: FilteredSupplier) => stopped(`No ${SEGMENT_WORDS[segment]} purchase orders for ${thisSupplier(s)}`),
+  noMatch: (q: string, segment: PurchaseOrderSegment, s: FilteredSupplier) => `No ${SEGMENT_WORDS[segment]} order for ${thisSupplier(s)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, s: FilteredSupplier) => (n === 1 ? `1 purchase order for ${thisSupplier(s)} shown, ${first}.` : `${n} purchase orders for ${thisSupplier(s)} shown, ${first} to ${last}.`),
+} as const;
+
 /** UX B-1 `PURCHASE_ORDERS_PAGING` (R1-3 pager, F-2 page sentences with the order number, R1-7 / F-3; R1-B "deleted"). */
 export const PURCHASE_ORDERS_PAGING = {
   /** `pager(archived)`: Previous / Next · Newer / Older. */

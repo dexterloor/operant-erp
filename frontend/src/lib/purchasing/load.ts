@@ -9,8 +9,8 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // 10 R10-3, R10-4) and `loadReceipt`. `ListPurchaseOrders` is PAGED (Revision 8 R8-1) with named live segments (Revision 10
 // R10-1): its query is built only by `pageQuery(archived, page, segment)` — `status=<segment>` on a live read,
 // `archived=true` and no `status` on an Archived one, never `limit`, at most one cursor, `q` as typed only when not
-// empty — and it never sends `sort` (each segment's served default is the order; purchase-orders-plan.md §0) or
-// `supplier_id` (out of scope, §0). Held by behaviour, not by type: `test/wired/purchase-orders-list.test.tsx` drives
+// empty — and it never sends `sort` (each segment's served default is the order; purchase-orders-plan.md §0).
+// `supplier_id` is sent only by the register opened for one supplier, on every read it makes. Held by behaviour, not by type: `test/wired/purchase-orders-list.test.tsx` drives
 // this loader and asserts each request it sends.
 
 export type PurchaseOrdersLoad =
@@ -21,6 +21,25 @@ export type PurchaseOrderLoad = { readonly kind: 'ok'; readonly order: PurchaseO
 export type DeletedLinesLoad = { readonly kind: 'ok'; readonly lines: PurchaseOrderLine[]; readonly nextCursor: string | null } | { readonly kind: ReadFailure };
 /** The live lines, with `orderVersion`: the version of the order they were read after (BK-40), set by `loadLines` alone. */
 export type LinesLoad = { readonly kind: 'ok'; readonly lines: PurchaseOrderLine[]; readonly nextCursor: string | null; readonly orderVersion: number } | { readonly kind: ReadFailure };
+
+/** One supplier's purchase orders only: the filter a supplier's register is read with. */
+export interface SupplierFilter {
+  readonly name: 'supplier_id';
+  readonly value: string;
+}
+export const supplierFilter = (id: string): SupplierFilter => ({ name: 'supplier_id', value: id });
+
+/** The supplier a filtered register is for, by what its heading shows; or why it couldn't be read. */
+export interface PurchasingSupplierName {
+  readonly code: string;
+  readonly name: string;
+}
+/** The one supplier a register is for (`?supplier_id=`); `supplier` is null when the name can't be shown. */
+export interface SupplierParty {
+  readonly id: string;
+  readonly supplier: PurchasingSupplierName | null;
+}
+export type PurchasingSupplierNameLoad = { readonly kind: 'ok'; readonly supplier: PurchasingSupplierName } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -63,10 +82,11 @@ export const isPurchaseOrderLine = (x: unknown): x is PurchaseOrderLine =>
  * `ListPurchaseOrders`: one page of a live segment (`status=<segment>`), or of the Archived view (`archived=true`), for a
  * search and a cursor. Every live read is given its segment by the list core (and the first one by the page), so the
  * unlisted "every live status" view (no `status`) is never read (IA TB-4 has none); the loader adds no default of its
- * own, so a caller that forgets the segment is seen on the wire. `tenant_has_rows` is required, as for suppliers.
+ * own, so a caller that forgets the segment is seen on the wire. `tenant_has_rows` is required, as for suppliers. `fixed` is
+ * the one supplier a filtered register is for; it is never sent with `archived=true`, which the server refuses.
  */
-export async function loadPurchaseOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: PurchaseOrderSegment): Promise<PurchaseOrdersLoad> {
-  const a = await read('ListPurchaseOrders', { query: pageQuery(archived, page, segment), signal });
+export async function loadPurchaseOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: PurchaseOrderSegment, fixed?: SupplierFilter): Promise<PurchaseOrdersLoad> {
+  const a = await read('ListPurchaseOrders', { query: pageQuery(archived, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;
@@ -74,6 +94,14 @@ export async function loadPurchaseOrders(read: Read, archived: boolean, page: Pa
     return { kind: 'server-error' };
   }
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/** `GetSupplier` for a filtered register's heading: the code and the name and nothing else of the supplier (an empty list has no row to take them from, and a row has no code). */
+export async function loadPurchasingSupplierName(read: Read, id: string, signal?: AbortSignal): Promise<PurchasingSupplierNameLoad> {
+  const a = await read('GetSupplier', { params: { id }, signal });
+  if (a.kind !== 'ok') return a;
+  const s = a.body;
+  return isNamed(s) && s.id === id && 'code' in s && typeof s.code === 'string' ? { kind: 'ok', supplier: { code: s.code, name: s.name } } : { kind: 'server-error' };
 }
 
 /** `GetPurchaseOrder`: the order page's first read. */
