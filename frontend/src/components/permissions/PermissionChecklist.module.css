@@ -38,6 +38,12 @@
   align-items: start;
 }
 
+/* The Save bar (.dirtyBar) sticks over the boxes: a box that takes the focus scrolls clear of it. The sum is the bar at two
+   rows of buttons (a narrow phone), its distance from the edge, and the box's focus ring. */
+.groups input {
+  scroll-margin-block-end: calc(2 * var(--size-control-md) + 3 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset));
+}
+
 .group {
   display: flex;
   flex-direction: column;

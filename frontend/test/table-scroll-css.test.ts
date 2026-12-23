@@ -126,6 +126,15 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     expect(valueOf(read('src/app/(app)/stock-movements/StockMovements.module.css'), '.fields', 'grid-template-columns', null)).toBe('max-content minmax(0, 1fr)');
   });
 
+  it('FE-R67: a permission box that takes the focus scrolls clear of the Save bar, when the bar has two rows too', () => {
+    const css = read('src/components/permissions/PermissionChecklist.module.css');
+    expect(valueOf(css, '.dirtyBar', 'position', null)).toBe('sticky');
+    expect(valueOf(css, '.dirtyBar', 'bottom', null)).toBe('var(--space-5)');
+    expect(valueOf(css, '.groups input', 'scroll-margin-block-end', null)).toBe(
+      'calc(2 * var(--size-control-md) + 3 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset))',
+    );
+  });
+
   it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
     const css = read('src/app/(app)/stock/Stock.module.css');
     expect(valueOf(css, '.choiceArea', 'overflow-x', null)).toBe('clip');
