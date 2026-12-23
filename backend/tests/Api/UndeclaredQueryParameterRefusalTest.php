@@ -228,7 +228,7 @@ final class UndeclaredQueryParameterRefusalTest extends PurchaseOrderTestCase
      * value validation of a declared parameter.
      */
     #[Test]
-    public function arraysEmptyValuesAndCaseAreDecidedByTheParsedName(): void
+    public function arraysEmptyValuesAndCaseAreDecidedByTheName(): void
     {
         $item = $this->seedItem(self::TENANT_A, 'SKU-1');
 
@@ -253,5 +253,51 @@ final class UndeclaredQueryParameterRefusalTest extends PurchaseOrderTestCase
 
         $this->send('GET', '/items?limit=1');
         self::assertSame(200, $this->httpStatus(), 'Control: the declared lower-case name is accepted.');
+    }
+
+    /**
+     * **A name PHP would rewrite into a declared one is refused as it was sent.** PHP reads `subject.id` as `subject_id`,
+     * while the framework validates values by the raw name, so the value of such a parameter was never validated. With both
+     * spellings, the value the provider would read is the unvalidated one. A pair with no name is refused too: 999 of them
+     * use up PHP's `max_input_vars`, so PHP keeps the first `subject_id` and the framework validates the last. Only PHP makes
+     * `limit_` out of `limit[`. Controls: the declared spelling is accepted, plain and percent-encoded.
+     */
+    #[Test]
+    public function aNamePhpWouldRewriteIsRefusedAsItWasSent(): void
+    {
+        $history = '/audit-log/records?subject_type=purchase_order&';
+        $cases = [
+            $history.'subject.id=garbage' => '?subject.id',
+            $history.'subject%2Eid='.self::MISSING => '?subject.id',
+            $history.'subject+id=garbage' => '?subject id',
+            $history.'subject%5Bid=garbage' => '?subject',
+            '/audit-log/records?subject.type=zzz&subject_id='.self::MISSING => '?subject.type',
+            '/items?+limit=0' => '? limit',
+            $history.'subject_id='.self::MISSING.'&subject.id=garbage' => '?subject.id',
+            $history.'subject_id%00=garbage' => "?subject_id\0",
+            '/items?limit%5B=0' => '?limit_',
+            '/items?limit=1&=1' => '?',
+            $history.'subject_id=garbage'.str_repeat('&=', 999).'&subject_id='.self::MISSING => '?',
+        ];
+        foreach ($cases as $path => $pointer) {
+            $this->send('GET', $path);
+            self::assertSame(422, $this->httpStatus(), $path);
+            self::assertSame([[$pointer, 'undeclared_parameter']], array_map(
+                static fn (array $e): array => [$e['pointer'], $e['code']], $this->json()['errors'] ?? []), $path);
+        }
+
+        foreach ([$history.'subject_id='.self::MISSING, $history.'subject%5Fid='.self::MISSING, '/items?limit=1&&'] as $path) {
+            $this->send('GET', $path);
+            self::assertSame(200, $this->httpStatus(), 'Control: '.$path);
+        }
+    }
+
+    /** **One refusal reports at most 100 names**, the first ones, so a long URL cannot ask for a body many times its size. */
+    #[Test]
+    public function aRefusalReportsAtMostAHundredNames(): void
+    {
+        $this->send('GET', '/items?'.implode('&', array_map(static fn (int $n): string => 'c'.$n.'=', range(1, 101))));
+        self::assertSame(422, $this->httpStatus());
+        self::assertSame(array_map(static fn (int $n): string => '?c'.$n, range(1, 100)), array_column($this->json()['errors'] ?? [], 'pointer'));
     }
 }
