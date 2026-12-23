@@ -430,6 +430,9 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
     "import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion'",
     "import { PAGE_STATES } from '@/copy/shell'",
     "import { PERMISSION_LABELS } from '@/copy/permissionLabels'",
+    // Wed 23 Dec 2026, moved on purpose: after a shipment the window's close is committed before focus and the message. It
+    // reads nothing.
+    "import { flushSync } from 'react-dom'",
     "import { formatList } from '@/lib/format/lists'",
     "import { fulfilmentCreate } from '@/lib/sales/wired'",
     "import { gateCode } from '@/lib/bff/surface'",

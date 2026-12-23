@@ -2,6 +2,8 @@
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   color: var(--fg-default);
+  /* Scrolled into view, it stops below the sticky top bar. */
+  scroll-margin-block-start: calc(var(--size-topbar) + var(--space-4));
 }
 
 /* Empty: takes no space, but the node stays mounted (R4-4 L-2). */
