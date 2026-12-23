@@ -22,7 +22,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, paidAndReversedBetween, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
@@ -83,8 +83,9 @@ const SETTLES_NOTHING: readonly string[] = ['forbidden', 'not-found', 'contentio
  * FA-2, FE-R42: a press of this page whose answer never arrived. `at` is the stamp at that moment. `landed`: the invoice last
  * committed shows it done, and the person hasn't been told yet. `noted`: the page's note says so, behind an open window.
  * For a reversal, `paidAt` is the payment its window opened on, and `paidAgain`: that one was reversed and another stands now.
+ * For a payment, `version` is the one it sent, if any (FE-R46).
  */
-type LostPress = { readonly at: number; readonly landed: boolean; readonly noted: boolean; readonly paidAt: string | null; readonly paidAgain: boolean };
+type LostPress = { readonly at: number; readonly landed: boolean; readonly noted: boolean; readonly paidAt: string | null; readonly paidAgain: boolean; readonly version: number | undefined };
 
 /**
  * The invoice page (UX key 80; IA L-5a: read-only — an invoice is never changed or deleted, which `readOnlyNote` says). The h1
@@ -134,6 +135,12 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * BK-69: a payment and a reversal carry the version of the invoice their window opened on (`readVersion`), the same on every press
  * until it closes. If the invoice has changed since, the server refuses and its sentence is shown, final (a reversal names another
  * payment if there is one, `reverseRun`); closing reads it again.
+ *
+ * FE-R46: two readings in a row find the invoice unpaid at different versions (`paidAndReversedBetween`): a payment was recorded and
+ * reversed in between. So does a lost payment found recorded, then unpaid again before the person was told. The page says so in
+ * its notes, and speaks it once no window is open (`tellReversal`); each Record payment window opened after that says it too. It is
+ * forgotten once the invoice is read paid or void, or the page is loaded again. A lost payment press sent at another version than
+ * the one now read unpaid can't land any more: once a reading asked for after the press finds that, nothing later is announced as it.
  */
 export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
@@ -150,21 +157,44 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   const [retrying, setRetrying] = useState(false);
   // What `commit` last kept, for code that runs across an await (a render's `invoice` may be older).
   const committed = useRef<Invoice>(initial);
+  // FE-R32: `acting` (below), readable across an await.
+  const actingNow = useRef<Op | null>(null);
+  // FE-R46: a payment was recorded and reversed between two readings of this page, and whether the person has been told.
+  const reversal = useRef<'none' | 'untold' | 'told'>('none');
+  const [reversedSince, setReversedSince] = useState(false);
+  // FE-R32: the page's one visible sentence about the last action, among its notes. Not a live region; gone at the next action.
+  const [actionNote, setActionNote] = useState<string | null>(null);
   const stamp = useCallback(() => ++stamps.current, []);
   const commit = useCallback((next: Invoice, asOf: number) => {
     if (asOf < committedAsOf.current) return;
     committedAsOf.current = asOf;
+    if (paidAndReversedBetween(committed.current, next)) reversal.current = 'untold';
+    else if (!SOURCES.pay.includes(next.status)) reversal.current = 'none';
+    // The page's note may say "it's now paid", and it no longer is. What a reversal says is noted after this.
+    const noteUndone = committed.current.status === 'paid' && SOURCES.pay.includes(next.status);
     committed.current = next;
+    const version = expectedInvoiceVersion(next);
     for (const op of OPS) {
       const press = lostPress.current[op];
       if (press === null || asOf <= press.at) continue;
       if (TARGETS[op].includes(next.status)) lostPress.current[op] = { ...press, landed: true, paidAgain: false };
       else if (op === 'reverse' && next.status === 'paid' && next.paid_at !== press.paidAt) lostPress.current[op] = { ...press, landed: false, paidAgain: true };
       // Found done and since undone by someone else, or in neither status: nothing is left to say about it.
-      else if (press.landed || !SOURCES[op].includes(next.status)) lostPress.current[op] = null;
+      else if (press.landed || !SOURCES[op].includes(next.status)) {
+        // FE-R46: this payment was recorded and is reversed, and the person was told neither. Nothing without versions (an older API).
+        if (op === 'pay' && press.version !== undefined && SOURCES.pay.includes(next.status)) reversal.current = 'untold';
+        lostPress.current[op] = null;
+      }
+      // FE-R46: the server refuses that version now, so the press can't land any more. Not under an open Record payment window: its own
+      // refusal must still know that an earlier press may have been recorded.
+      else if (op === 'pay' && actingNow.current !== 'pay' && press.version !== undefined && version !== undefined && press.version !== version) lostPress.current.pay = null;
     }
     setRereadError(null);
-    flushSync(() => setShown(next));
+    flushSync(() => {
+      setShown(next);
+      setReversedSince(reversal.current !== 'none');
+      if (noteUndone) setActionNote(null);
+    });
   }, []);
   const failed = useCallback((f: ReadFailure, asOf: number, focus = false) => {
     if (asOf < committedAsOf.current || f === 'session-ended') return;
@@ -186,14 +216,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   const { message, announce } = useLiveRegion();
   useArrivalMessage(`/invoices/${id}`, announce);
   const [acting, setActing] = useState<Op | null>(null);
-  // FE-R32: the same, readable across an await, and how many dialogs have opened (one may open and close during a read).
-  const actingNow = useRef<typeof acting>(null);
+  // FE-R32: how many dialogs have opened (one may open and close during a read).
   const openings = useRef(0);
   // The after-sentences of the press that succeeded, spoken once the dialog has closed, and the one of them that also shows.
   const said = useRef<string[]>([]);
   const saidNote = useRef<string | null>(null);
-  // FE-R32: the page's one visible sentence about the last action, among its notes. Not a live region; gone at the next action.
-  const [actionNote, setActionNote] = useState<string | null>(null);
   // FE-R32: Record payment is reading the invoice before its dialog opens. Not said while another action's dialog is open.
   const [checking, setChecking] = useState(false);
   const waiting = useWaitStatus(checking && acting === null, RECORD_PAYMENT.checking);
@@ -283,6 +310,20 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     tell(behind || press.noted ? sentences.join(' ') : credit, [...sentences, RECORD_PAYMENT.afterUnpaidList, ...whoPaid()].join(' '));
     return true;
   };
+  /** FE-R46: the sentence the person hasn't been told yet, now taken as told; none if they can't record a payment anyway. */
+  const untoldReversal = (): string[] => {
+    if (reversal.current !== 'untold' || !canPay || !offersRecordPayment(committed.current)) return [];
+    reversal.current = 'told';
+    return [RECORD_PAYMENT.reversedSince(initial.invoice_number)];
+  };
+  /** Speaks it after a reading or a close, unless a window is open: closing that one speaks it. */
+  const tellReversal = () => {
+    if (actingNow.current !== null) return;
+    const [sentence] = untoldReversal();
+    if (sentence === undefined) return;
+    if (focusWasLost()) h1.current?.focus();
+    announce(sentence);
+  };
   /** FE-R32: why no Record payment dialog opens on this reading. */
   const notPayable = (now: Invoice): string => {
     const number = initial.invoice_number;
@@ -310,7 +351,10 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       if (!settleLost()) tell(notPayable(now), notPayable(now));
       return;
     }
-    if (openings.current !== opened) return;
+    if (openings.current !== opened) {
+      tellReversal();
+      return;
+    }
     // Against the page at the press, and against the last dialog: a reading in between may have moved the page already.
     const last = shownInDialog.current;
     setAmountChanged(creditMoved(before.amount_credited, now.amount_credited) || (last !== null && creditMoved(last.amount_credited, now.amount_credited)));
@@ -323,12 +367,14 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       payPastGen.current += 1;
       setPayPast({ kind: 'off' });
     }
+    // The window says it.
+    untoldReversal();
     act('pay');
   };
 
   /** A press's answer never arrived. */
   const loseAnswer = (op: Op) => {
-    lostPress.current[op] = { at: stamps.current, landed: false, noted: false, paidAt: op === 'reverse' ? reversing.current : null, paidAgain: false };
+    lostPress.current[op] = { at: stamps.current, landed: false, noted: false, paidAt: op === 'reverse' ? reversing.current : null, paidAgain: false, version: op === 'pay' ? readVersion.current : undefined };
   };
   const foundDone = (op: Op) => lostPress.current[op]?.landed === true;
   /** An answer that never arrived, or that settles nothing. */
@@ -550,6 +596,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
   };
   const closeAction = async ({ done, reread }: { done: boolean; reread: boolean }) => {
     payPastGen.current += 1;
+    const paying = actingNow.current === 'pay';
     const note = done ? saidNote.current : null;
     saidNote.current = null;
     flushSync(() => {
@@ -559,11 +606,15 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     });
     if (done) {
       h1.current?.focus();
-      announce(said.current.join(' '));
+      const undone = untoldReversal();
+      // The payment just recorded is already reversed: neither "it's now paid" nor the Unpaid list's sentence would be true, and
+      // the page's own sentence would sound like a second payment.
+      const sentences = paying && undone.length > 0 ? [RECORD_PAYMENT.ownReversed(initial.invoice_number), ...(note === null ? [] : [note])] : [...said.current, ...undone];
+      announce(sentences.join(' '));
       return;
     }
     // Even a failed reading leaves what an earlier one found. Signed out, nothing is said.
-    if (!reread || (await rereadInvoice()).kind !== 'session-ended') settleLost();
+    if ((!reread || (await rereadInvoice()).kind !== 'session-ended') && !settleLost()) tellReversal();
     if (!reread) return;
     // FE-D1: the opener may be gone under the new reading (paid, or unpaid again): focus moves to the h1, never to the body.
     if (focusWasLost()) h1.current?.focus();
@@ -573,7 +624,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     setRetrying(true);
     const r = await rereadInvoice();
     setRetrying(false);
-    if (r.kind !== 'session-ended') settleLost();
+    if (r.kind !== 'session-ended' && !settleLost()) tellReversal();
     if (focusWasLost()) h1.current?.focus();
   };
   const showPay = canPay && offersRecordPayment(invoice);
@@ -611,6 +662,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           customer={invoice.customer}
           amountDue={renderMoney(invoice.amount_due, invoice.currency_code)}
           amountChanged={amountChanged}
+          reversedSince={reversedSince}
           run={payRun}
           payCode={gateCode('PayInvoice')}
           onClose={(o) => void closeAction(o)}
@@ -676,6 +728,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         {note.map((sentence) => (
           <p key={sentence}>{sentence}</p>
         ))}
+        {reversedSince && showPay ? <p data-payment-reversed="">{RECORD_PAYMENT.reversedSince(invoice.invoice_number)}</p> : null}
         {actionNote !== null ? <p data-action-note="">{actionNote}</p> : null}
       </div>
       <InvoiceLinesSection invoice={invoice} initial={initialLines} canOpenItem={canOpenItem} creditedColumns={credited} />

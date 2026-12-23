@@ -266,6 +266,18 @@ export const readsPayPastReturns = (invoice: { status: string }, canPay: boolean
  */
 export const expectedInvoiceVersion = (invoice: Invoice): number | undefined => (typeof invoice.version === 'number' ? invoice.version : undefined);
 
+const isUnpaid = (invoice: Invoice): boolean => invoice.status === 'issued' || invoice.status === 'overdue';
+/**
+ * FE-R46: two readings of one invoice, both unpaid, at different versions: a payment was recorded and reversed in between. Only a
+ * payment, a reversal and a void move the version, and a void is final. If anything else comes to move it, this is wrong. It is
+ * compared for equality only (the API's rule). False unless both readings carry one.
+ */
+export const paidAndReversedBetween = (before: Invoice, now: Invoice): boolean => {
+  const was = expectedInvoiceVersion(before);
+  const is = expectedInvoiceVersion(now);
+  return isUnpaid(before) && isUnpaid(now) && was !== undefined && is !== undefined && was !== is;
+};
+
 /**
  * What Record payment and Reverse payment answer (D-8 as replaced by R-3). `done`: a 200 — the action has re-read
  * `GetInvoice` and committed it, or committed the 200 body and told the page its re-read failed. `status`: the status guard;

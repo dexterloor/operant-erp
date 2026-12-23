@@ -232,7 +232,8 @@ describe('The invoice changed since the window opened', () => {
     await waitFor(() => expect(paragraphs()).toContain(SERVED.pay));
     await dismiss(u, ACTIONS.pay.close);
     await pause();
-    expect(spoken()).toBe('');
+    // FE-R46: that reading is unpaid at another version.
+    expect(spoken()).toBe(RECORD_PAYMENT.reversedSince('INV-000001'));
     await u.click(header('Record payment'));
     await waitFor(() => expect(spoken()).toBe(RECORD_PAYMENT.nothingToRecord('INV-000001')));
   });
@@ -311,25 +312,6 @@ describe('Reverse payment is refused because the invoice changed: the page reads
     await u.click(inDialog('Reverse payment'));
     await waitFor(() => expect(paragraphs()).toContain(SERVED.reverse));
     expect(bodies(calls, 'reverse')).toEqual([bodyAt('reverse', 5), bodyAt('reverse', 5)]);
-  });
-});
-
-describe('Known gap (FE-R46): only the window that is open is protected', () => {
-  // Today's behaviour, not the wanted one. When the page says that a payment was recorded and reversed in between, change this.
-  it('a payment lands unanswered, a colleague reverses it, Go back, Record payment again: a second payment is recorded and nothing is said', async () => {
-    const calls = serve({ pay: [lost, json(200, paidAt(8))], invoice: [json(200, unpaidAt(5)), json(200, unpaidAt(7)), json(200, unpaidAt(7)), json(200, paidAt(8))] });
-    show(unpaidAt(5));
-    const u = userEvent.setup();
-    await open(u, 'pay');
-    await pressLost(u, 'pay');
-    await dismiss(u, ACTIONS.pay.dismiss);
-    await pause();
-    expect([spoken(), noteText()]).toEqual(['', null]);
-    await open(u, 'pay');
-    expect(noteText()).toBeNull();
-    await u.click(inDialog('Record payment'));
-    await waitFor(noDialog);
-    expect(bodies(calls, 'pay')).toEqual([{ expected_version: 5 }, { expected_version: 7 }]);
   });
 });
 
