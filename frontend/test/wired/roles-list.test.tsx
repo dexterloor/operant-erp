@@ -180,3 +180,28 @@ describe('/admin/roles — FE-R4: what the status region holds while a search is
     expect(log.texts).toEqual(['']);
   });
 });
+
+describe('/admin/roles — New role in the header', () => {
+  const list = (canCreate?: boolean) => renderWired(<RolesList initial={{ kind: 'ok', roles: [BUYER] }} canCreate={canCreate} />);
+
+  it('with canCreate: a link to /admin/roles/new, before Archived; without: none', () => {
+    const { unmount } = list(true);
+    const link = screen.getByRole('link', { name: 'New role' });
+    expect(link).toHaveAttribute('href', '/admin/roles/new');
+    expect(link.compareDocumentPosition(screen.getByRole('button', { name: 'Archived' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    list();
+    expect(screen.queryByRole('link', { name: 'New role' })).toBeNull();
+  });
+
+  it('the Archived view never shows it, and its toggle still switches back', async () => {
+    stubFetch([json(200, page([OLD])), json(200, page([BUYER]))]);
+    const u = userEvent.setup();
+    list(true);
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('link', { name: 'New role' })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    expect(await screen.findByRole('link', { name: 'New role' })).toBeInTheDocument();
+  });
+});

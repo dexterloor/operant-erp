@@ -1,9 +1,10 @@
-import { ROLE_RESTORE_REFUSAL, type Role } from '../api/roles';
+import { ROLE_RESTORE_REFUSAL, type CreateRoleInput, type Role } from '../api/roles';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf, type ReadFailure } from '../bff/reads';
+import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { loadRole } from './load';
-import type { RestoreRoleAction, SaveRoleAction } from './results';
+import { CREATE_ROLE_FIELDS, type CreateRoleAction, type RestoreRoleAction, type SaveRoleAction } from './results';
 
 // The checklist's Save changes over the BFF (b3b-design.md §9.4; replaces `unwired.ts` on the role page): PATCH the
 // whole set, sorted, as `application/json` (`patch_formats: json`). `UpdateRole`'s `Idem` is `no` and sound: the edit
@@ -80,6 +81,41 @@ export function roleRestore(w: RoleSaveWiring): RestoreRoleAction {
           }
           await w.setRole(again.role);
           return again.role.archived_at === null ? { kind: 'restored', role: again.role, already: true } : { kind: 'refused', rule: r.rule, message: '' };
+        }
+        case 'not-found':
+        case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return r;
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * Create role over the BFF. The server requires an Idempotency-Key and does not store it (a repeat meets the live-name
+ * rule), so every press sends a fresh one, as `personCreate` does. The body is built here, copied by name: the texts as
+ * typed (the server's trim is the one rule), the codes sorted. The deadline covers the request alone: the page goes to the
+ * new role, whose page reads it.
+ */
+export function roleCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): CreateRoleAction {
+  return async (values) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.roleCreate);
+    try {
+      const body: CreateRoleInput = { name: values.name, description: values.description, permission_codes: [...values.permissionCodes].sort() };
+      const r = await caller.call('CreateRole', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
+      switch (r.kind) {
+        case 'ok':
+          return isRole(r.body) ? { kind: 'created', role: r.body } : { kind: 'server-error' };
+        case 'refused': {
+          if (r.violations === undefined || r.violations.length === 0) return r;
+          const { fieldErrors, formErrors } = fieldErrorsFrom(r.violations, CREATE_ROLE_FIELDS);
+          return { kind: 'invalid', fieldErrors, formErrors: [...new Set(formErrors)] };
         }
         case 'not-found':
         case 'forbidden':

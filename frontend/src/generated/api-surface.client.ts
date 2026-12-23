@@ -173,6 +173,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.edit'],
     },
   },
+  CreateRole: {
+    method: 'POST',
+    template: '/api/v1/roles',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['role.create'],
+    },
+  },
   CreateRoleGrantProposal: {
     method: 'POST',
     template: '/api/v1/users/{id}/role-grant-proposals',
@@ -1327,6 +1337,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ReorderSuggestionCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   ReorderSummary: ['items_below_reorder_point'],
   Role: ['archived_at', 'description', 'holder_count', 'id', 'is_system', 'margin_exposure', 'name', 'permission_codes'],
+  'Role.CreateRoleInput': ['description', 'name', 'permission_codes'],
   RoleConflict: ['role', 'sod_row'],
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],
   RoleReference: ['id', 'name'],

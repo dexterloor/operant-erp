@@ -234,6 +234,8 @@ export const ROLES_LIST = {
   shown: (n: number, q: string, archived: boolean) =>
     [n === 1 ? '1 role shown.' : `${n} roles shown.`, q !== '' ? `Name starts with “${q}”.` : null, archived ? 'Archived.' : null].filter(Boolean).join(' '),
   loadFailed: "The list of roles couldn't be loaded.",
+  /** The live view's link to `/admin/roles/new`, shown only with the create's codes. */
+  newRole: 'New role',
 } as const;
 
 /** NEW (ux-copy-b3b.md C7-2, RED M-4): the role page's read failed after first paint, incl. after a save. */
@@ -261,6 +263,37 @@ export const RESTORE_ROLE = {
   forbidden: {
     before: 'This needs the ',
     label: 'Delete and restore roles',
+    after: ' permission, which you no longer have. Your workspace administrator can grant it.',
+  },
+} as const;
+
+/**
+ * `/admin/roles/new` (roles-create-red.md, builder's apply list; UX TO CONFIRM except the name hint, which
+ * roles-s4-ux-copy.md §5 ruled). `{names}` arrive already joined with "or". A refusal's body is the server's sentence,
+ * never stored here (ST-3).
+ */
+export const NEW_ROLE = {
+  /** h1 and `<title>`. */
+  heading: ROLES_LIST.newRole,
+  /** ST-4b's noun without the create's codes: "You don't have access to creating roles." */
+  deniedResource: 'creating roles',
+  nameLabel: ROLES_LIST.name,
+  nameHint: 'Names count as the same if they differ only in capitals, or in whether spaces, dashes or underscores separate the same words.',
+  descriptionLabel: 'Description (optional)',
+  /** A rule, not a prediction: no box is marked or refused for it (the server refuses after the press). */
+  ceiling: 'You can only include permissions you have yourself.',
+  submit: 'Create role',
+  cancel: 'Cancel',
+  nameEmpty: 'Enter a name.',
+  /** After a lost answer (RED H-4): "taken" may mean the first press worked, so look before choosing another name. */
+  interrupted: (names: string) =>
+    `We can't tell whether ${names} was created. Press Create role to try again. If you're told the name is taken, open Roles in another tab before you choose a different name: this role may already be there, with the permissions you'd ticked then.`,
+  /** On the new role's page, with the served name. */
+  after: (name: string) => `${name} was created.`,
+  /** With `after`, when an earlier press for another name had no answer. */
+  alsoUnsure: (names: string) => `We couldn't tell whether ${names} was created too, so check the list of roles.`,
+  forbidden: {
+    before: 'This needs the ',
     after: ' permission, which you no longer have. Your workspace administrator can grant it.',
   },
 } as const;

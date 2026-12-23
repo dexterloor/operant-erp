@@ -3,18 +3,18 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Permission } from '@/lib/api/permissions';
 import type { Role } from '@/lib/api/roles';
-import { formatList } from '@/lib/format/lists';
 import { plural } from '@/lib/format/plural';
-import { changeCount, groupPermissions, toggleGroup } from '@/lib/permissions/checklist';
+import { changeCount } from '@/lib/permissions/checklist';
 import type { SaveRoleAction, SaveRoleResult } from '@/lib/permissions/results';
-import { CHECKLIST, CHECKLIST_FORBIDDEN, CHECKLIST_INTERRUPTED, MODULE_HEADINGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
+import { CHECKLIST, CHECKLIST_FORBIDDEN, CHECKLIST_INTERRUPTED } from '@/copy/permissionLabels';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
-import { PermissionGroup, type GroupMode } from './PermissionGroup';
+import { PermissionBoxes } from './PermissionBoxes';
+import type { GroupMode } from './PermissionGroup';
 import styles from './PermissionChecklist.module.css';
 
 export interface PermissionChecklistProps {
@@ -41,9 +41,7 @@ interface Notice {
   body: ReactNode;
 }
 
-const MODULE_ORDER = MODULE_HEADINGS.map((m) => m.module);
-const CODE_ORDER = Object.keys(PERMISSION_LABELS);
-const headingOf = (module: string) => MODULE_HEADINGS.find((m) => m.module === module)?.heading ?? module;
+const NOTHING_LEFT_OUT: Record<string, string> = {};
 const keyOf = (role: Role) => `${role.id}|${[...role.permission_codes].sort().join(',')}`;
 
 /**
@@ -78,8 +76,8 @@ function noticeFor(result: Exclude<SaveRoleResult, { kind: 'saved' }>, id: numbe
 }
 
 /**
- * The permission checklist (§5.15; round-6 §2b), props only. Groups the served catalogue by module in the sidebar's
- * order; each box's refusal comes only from served `sod_rows` through `completesSplit` (principle 2 (b)). Nothing here
+ * The permission checklist (§5.15; round-6 §2b), props only. The boxes are `PermissionBoxes` (shared with New role); this
+ * component keeps the edit state, Save and Discard. Each box's refusal comes only from served `sod_rows` through `completesSplit` (principle 2 (b)). Nothing here
  * reads a role name or a permission-code literal: built-in is the served `is_system`, the margin banner is the served
  * `margin_exposure` of the role as last read or saved (R4-4 L-10), and companions, ceilings and the owner marker are
  * the server's to refuse after the click (banner **Not saved**, server text).
@@ -107,14 +105,6 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   // Scoped by useId (b4-final-red L-4): two checklists on one page never share an id.
   const uid = useId();
   const builtInLineId = `${uid}-role-${role.id}-built-in`;
-
-  // The served catalogue goes UNCHANGED to grouping, the group tick and every box (b4-step4-gaps.md Revision 2, G-c):
-  // behaviour follows served `sod_rows`, never whether `copy/sod.ts` has a clause. An id with no clause still refuses its
-  // box, keeps its marker and is left out by a group tick; only its reason line's wording falls back (PermissionGroup).
-  const catalogue = permissions;
-  const groups = useMemo(() => groupPermissions(catalogue, MODULE_ORDER, CODE_ORDER), [catalogue]);
-  const descriptions = useMemo(() => new Map(permissions.map((p) => [p.code, p.description])), [permissions]);
-  const labelOf = (code: string) => PERMISSION_LABELS[code]?.label ?? descriptions.get(code) ?? code;
 
   // Layout effect: focus moves in the commit that shows the banner, never a task later (b4-step3-progress.md "Flake").
   const noticeId = notice?.id ?? null;
@@ -152,18 +142,6 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
     // §2.6 (M-4): the saved sentence never stays beside a dirty bar or after Discard.
     savedStatus.clear();
   };
-  const onToggle = (code: string, next: boolean) => {
-    if (!editable || busy) return;
-    const out = new Set(ticked);
-    if (next) out.add(code);
-    else out.delete(code);
-    write(out);
-  };
-  const onToggleGroup = (module: string, codes: readonly string[], next: boolean) => {
-    if (!editable || busy) return;
-    const result = toggleGroup(codes, next, ticked, catalogue);
-    write(result.ticked, result.leftOut.length > 0 ? { [module]: CHECKLIST.leftOut(formatList(result.leftOut.map(labelOf))) } : {});
-  };
   const discard = () => {
     write(new Set(savedCodes));
     setNotice(null);
@@ -192,8 +170,6 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
     if (next) setNotice(next);
   };
 
-  const leftOutOf = (module: string) => (leftOut.key === key ? (leftOut.byModule[module] ?? '') : '');
-
   return (
     <div className={styles.checklist}>
       <div className={styles.header}>
@@ -215,23 +191,15 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
       ) : null}
       {current.margin_exposure ? <Banner tone="warning" live="none" heading={CHECKLIST.margin} /> : null}
 
-      <div className={styles.groups}>
-        {groups.map((g) => (
-          <PermissionGroup
-            key={g.module}
-            heading={headingOf(g.module)}
-            permissions={g.permissions}
-            catalogue={catalogue}
-            ticked={ticked}
-            mode={mode}
-            builtInLineId={builtInLineId}
-            labelOf={labelOf}
-            onToggle={onToggle}
-            onToggleGroup={(next) => onToggleGroup(g.module, g.permissions.map((p) => p.code), next)}
-            leftOutMessage={leftOutOf(g.module)}
-          />
-        ))}
-      </div>
+      <PermissionBoxes
+        permissions={permissions}
+        ticked={ticked}
+        mode={mode}
+        busy={busy}
+        builtInLineId={builtInLineId}
+        leftOut={leftOut.key === key ? leftOut.byModule : NOTHING_LEFT_OUT}
+        onChange={write}
+      />
 
       {dirty ? (
         <div className={styles.dirtyBar}>

@@ -14,6 +14,7 @@
   "CreateItem",
   "CreatePurchaseOrder",
   "CreatePurchaseOrderLine",
+  "CreateRole",
   "CreateRoleGrantProposal",
   "CreateSalesOrder",
   "CreateSalesOrderLine",

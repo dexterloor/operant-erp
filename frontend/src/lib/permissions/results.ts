@@ -6,8 +6,8 @@
 // state. Its `Idem` cell is `no` and sound because the edit is a SET: a repeat of the same set computes an empty delta
 // and writes nothing (b4-owed-copy.md R1-3), so no idempotency key is carried here.
 
-import type { Role } from '../api/roles';
-import type { Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
+import type { CreateRoleInput, Role } from '../api/roles';
+import type { FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
  * 200: the role as saved. Its served `margin_exposure` is the ONLY source of the checklist's margin banner (R4-4 L-10);
@@ -50,3 +50,26 @@ export type RestoreRoleResult =
  * A thrown action is treated as `unreachable`, and the component clears its busy state either way.
  */
 export type RestoreRoleAction = () => Promise<RestoreRoleResult>;
+
+/** New role's two text fields, in screen order: the ones a 422 can name beside a field. */
+export const CREATE_ROLE_FIELDS = ['name', 'description'] as const satisfies readonly (keyof CreateRoleInput)[];
+export type RoleCreateField = (typeof CREATE_ROLE_FIELDS)[number];
+/** What the form sends: the two texts as typed, and the ticked codes in any order. */
+export type CreateRoleValues = Record<RoleCreateField, string> & { permissionCodes: readonly string[] };
+
+/**
+ * `CreateRole` (`POST /api/v1/roles`, 201 + the role). `invalid` is a 422 mapped onto the form, each distinct form-level
+ * sentence once. Every 409 is `refused`, shown as sent; no rule is compared. A lost answer pressed again with the same name
+ * is refused as taken if the first press worked: never a second role of that name.
+ */
+export type CreateRoleResult =
+  | { kind: 'created'; role: Role }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<RoleCreateField>; formErrors: string[] }
+  | Refused
+  | NotFound
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+/** Create role's press. A thrown action is treated as `unreachable`. */
+export type CreateRoleAction = (values: CreateRoleValues) => Promise<CreateRoleResult>;

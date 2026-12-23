@@ -41,6 +41,8 @@ const MIRRORED = {
   RoleReference: ['RoleReference'],
   'User.roles[]': ['User', 'properties', 'roles', 'items'],
   Role: ['Role'],
+  // New role: the create's body.
+  'Role.CreateRoleInput': ['Role.CreateRoleInput'],
   RoleGrantProposal: ['RoleGrantProposal'],
   UserDisplayReference: ['UserDisplayReference'],
   Permission: ['PermissionCollection', 'properties', 'items', 'items'],

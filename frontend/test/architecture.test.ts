@@ -507,7 +507,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Add person commit C added: components/people/PersonCreateForm.tsx.
   // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
   // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
-  'src/components': 100,
+  // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
+  'src/components': 102,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -586,7 +587,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/purchasing': 7,
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
-  'src/components/permissions': 3,
+  // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
+  'src/components/permissions': 5,
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
@@ -696,7 +698,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
   // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
   // Overview O-2 added: app/(app)/overview/SuggestionsTable.tsx (the list behind the number).
-  'src/app': 181, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // New role added: app/(app)/admin/roles/new/{page,NewRolePage}.tsx.
+  'src/app': 183, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2073,6 +2076,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       // Add person commit C (G-F2 row): the create page's form posts to its own page.
       'src/components/people/PersonCreateForm.tsx',
       'src/components/people/PersonNameForm.tsx',
+      // New role (G-F2 row): the create page's form posts to its own page.
+      'src/components/permissions/RoleCreateForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
       'src/components/purchasing/AddLineRow.tsx',

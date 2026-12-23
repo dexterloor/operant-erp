@@ -4,7 +4,7 @@ import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
-import type { OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
+import type { CreateRoleInput, OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
 import type { Settings, UpdateSettingsInput } from '@/lib/api/settings';
 import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
@@ -39,6 +39,8 @@ const MIRRORED: Record<string, string[]> = {
   'User.UpdateUserInput.jsonMergePatch': keysOf<UpdateUserInput>()({ display_name: true, is_active: true }),
   // Add person (add-person-design.md D-3): the create's body, exactly email and name; no role, switch or password member.
   'User.CreateUserInput': keysOf<CreateUserInput>()({ email: true, display_name: true }),
+  // New role: the create's body.
+  'Role.CreateRoleInput': keysOf<CreateRoleInput>()({ name: true, description: true, permission_codes: true }),
   Role: keysOf<Role>()({
     id: true,
     name: true,

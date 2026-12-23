@@ -7,6 +7,7 @@ import type { Read, ReadFailure } from '../bff/reads';
 
 export type RolesLoad = { readonly kind: 'ok'; readonly roles: Role[] } | { readonly kind: ReadFailure };
 export type RolePageLoad = { readonly kind: 'ok'; readonly role: Role; readonly permissions: Permission[] } | { readonly kind: ReadFailure };
+export type PermissionsLoad = { readonly kind: 'ok'; readonly permissions: Permission[] } | { readonly kind: ReadFailure };
 export type RoleLoad = { readonly kind: 'ok'; readonly role: Role } | { readonly kind: ReadFailure };
 
 const isRole = (x: unknown): x is Role => !!x && typeof x === 'object' && typeof (x as Role).id === 'string' && Array.isArray((x as Role).permission_codes);
@@ -32,12 +33,18 @@ export async function loadRole(read: Read, id: string, signal?: AbortSignal): Pr
   return isRole(a.body) ? { kind: 'ok', role: a.body } : { kind: 'server-error' };
 }
 
+/** `ListPermissions` alone: New role's first read. */
+export async function loadPermissions(read: Read, signal?: AbortSignal): Promise<PermissionsLoad> {
+  const a = await read('ListPermissions', { signal });
+  if (a.kind !== 'ok') return a;
+  const items = itemsOf(a.body);
+  return items ? { kind: 'ok', permissions: items as Permission[] } : { kind: 'server-error' };
+}
+
 /** `GetRole` + `ListPermissions` (both `role.view`): a role page's first read. */
 export async function loadRolePage(read: Read, id: string, signal?: AbortSignal): Promise<RolePageLoad> {
   const r = await loadRole(read, id, signal);
   if (r.kind !== 'ok') return r;
-  const p = await read('ListPermissions', { signal });
-  if (p.kind !== 'ok') return p;
-  const items = itemsOf(p.body);
-  return items ? { kind: 'ok', role: r.role, permissions: items as Permission[] } : { kind: 'server-error' };
+  const p = await loadPermissions(read, signal);
+  return p.kind === 'ok' ? { kind: 'ok', role: r.role, permissions: p.permissions } : p;
 }

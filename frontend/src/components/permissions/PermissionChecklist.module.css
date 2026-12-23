@@ -181,3 +181,16 @@
   min-width: 0;
   font-weight: var(--font-weight-semibold);
 }
+
+/* New role (RoleCreateForm): the two text fields keep the create pages' column; the boxes below use the full width. */
+.createFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 32rem;
+}
+.createLine {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--fg-muted);
+}

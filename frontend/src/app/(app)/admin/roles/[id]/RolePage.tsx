@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
 import { RoleRestoreActions } from '@/components/permissions/RoleRestoreActions';
 import { RegionError } from '@/components/states/PageStates';
+import { Banner } from '@/components/ui/Banner';
+import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { ROLE_PAGE } from '@/copy/roles';
 import type { Permission } from '@/lib/api/permissions';
@@ -14,6 +16,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { loadRole } from '@/lib/permissions/load';
 import { roleRestore, roleSave } from '@/lib/permissions/wired';
+import { useArrivalMessage } from '../../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../../BffProvider';
 import { useCommittedState } from '../../../useCommittedState';
 import { RoleNotFound, RolesDenied } from '../RoleStates';
@@ -58,6 +61,17 @@ export function RolePage({ initial, canEdit, canRestore }: RolePageProps) {
   const [retrying, setRetrying] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
   const id = initial.role.id;
+  // New role's message: spoken here; the part about another role that may exist too is also shown (RED H-4).
+  const { message, announce } = useLiveRegion();
+  const [unsure, setUnsure] = useState<string | null>(null);
+  const onArrival = useCallback(
+    (text: string, shown?: string) => {
+      announce(text);
+      setUnsure(shown ?? null);
+    },
+    [announce],
+  );
+  useArrivalMessage(`/admin/roles/${id}`, onArrival);
   // R-15: set when the current save's re-read did not show the role; a refresh owed to the Retry that does.
   const saveRereadFailed = useRef(false);
   const refreshOwed = useRef(false);
@@ -138,12 +152,16 @@ export function RolePage({ initial, canEdit, canRestore }: RolePageProps) {
         <h1 ref={h1} tabIndex={-1}>
           {role.name}
         </h1>
+        {role.description !== '' ? <p className={styles.subtitle}>{role.description}</p> : null}
       </header>
+      {unsure !== null ? <Banner tone="warning" heading={unsure} /> : null}
       {rereadError ? (
         <RegionError key={rereadError.gen} heading={rereadError.cause === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ROLE_PAGE.rereadFailed} retrying={retrying} onRetry={() => void retry()} />
       ) : null}
       <RoleRestoreActions role={role} canRestore={canRestore} restoreRole={restoreRole} fallbackFocusRef={h1} timeZone={timeZone} onRestored={refreshRouterCache} />
       <PermissionChecklist role={role} permissions={initial.permissions} canEdit={canEdit && role.archived_at === null} save={save} fallbackFocusRef={h1} onSaved={onSaved} />
+      {/* Last in the section: the restore's and the checklist's own regions come before it (RED H-3). */}
+      <LiveRegion message={message} visuallyHidden />
     </section>
   );
 }
