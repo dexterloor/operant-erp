@@ -18,8 +18,8 @@ import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
 import { loadDeletedLines, loadLines, type DeletedLinesLoad, type LinesLoad } from '@/lib/purchasing/load';
-import type { DeleteLineAction, DeleteLineResult, LineChange, RestoreLineAction, RestoreLineResult, SaveLineAction } from '@/lib/purchasing/results';
-import { NOTHING_HELD, type NewLineHeld } from '@/components/purchasing/AddLineRow';
+import type { DeleteLineAction, DeleteLineResult, LineChange, NewLineState, RestoreLineAction, RestoreLineResult, SaveLineAction } from '@/lib/purchasing/results';
+import { newLineState, NOTHING_HELD, type NewLineHeld } from '@/components/purchasing/AddLineRow';
 import { EditLineRow } from '@/components/purchasing/EditLineRow';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
@@ -53,9 +53,10 @@ export interface LinesSectionProps {
   /**
    * PO-5 Add line, or null: the new line row (the page builds `components/purchasing/AddLineRow`, given the table's column
    * count and the typed line this section holds for it) and `emptyNote`, shown under `empty` — so the note renders exactly when Add renders (final RED L-5). Given only on
-   * a live draft: the page owns that rule, the section does not re-check it.
+   * a live draft: the page owns that rule, the section does not re-check it. `onStateChange` (FE-R21): what the typed line is, for
+   * the Approve dialog, also while a failed reading or a lost permission leaves no row.
    */
-  add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string } | null;
+  add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string; onStateChange: (state: NewLineState) => void } | null;
   /** The heading of the new line row's lost-answer warning (`NewLineHeld.lost`), drawn here while a failed reading leaves no row. */
   addLostRef?: RefObject<HTMLHeadingElement | null>;
   /** PO-5 Delete line (X-4: a direct row action), or null. Given only on a live draft (the page's rule, not re-checked here). */
@@ -467,6 +468,12 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
     onHidden?.(hiddenTyped);
   }, [hiddenTyped, onHidden]);
   useLayoutEffect(() => () => onHidden?.(false), [onHidden]);
+  // FE-R21: what the typed new line is, reported after the commit that shows it.
+  const newLineIs = newLineState(newLine);
+  const onNewLine = add?.onStateChange ?? null;
+  useLayoutEffect(() => {
+    onNewLine?.(newLineIs);
+  }, [newLineIs, onNewLine]);
   // PO-9 (UX R1-B `ORDER_LINES.deletedLines*`, Rev 0 B-4 "h3, draft"): the served deleted lines in served order, each row
   // struck, with its own **Restore** (accessible name *Restore line {n}*). A failed read → its own region error with Retry.
   const deletedGen = deleted?.lines.gen ?? null;

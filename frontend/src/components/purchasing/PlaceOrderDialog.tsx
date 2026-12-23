@@ -10,11 +10,13 @@ import { APPROVE_ORDER, PURCHASING_FORBIDDEN } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
 import { renderMoney } from '@/lib/format/money';
-import type { ApproveDialogResult } from '@/lib/purchasing/results';
+import type { ApproveDialogResult, NewLineState } from '@/lib/purchasing/results';
 
 export interface PlaceOrderDialogProps {
   /** The order as the page shows it when the dialog opens: its number, supplier and total (the summary) are taken once, then. */
   order: PurchaseOrder;
+  /** The new line row's state when the dialog opens (FE-R21: the notes that come first). */
+  newLine: NewLineState;
   /** The approval itself; never throws past here (a throw is `unreachable`). */
   run: () => Promise<ApproveDialogResult>;
   /** `gateCode('ApprovePurchaseOrder')`, for B-12's permission label on a 403 (null when the contract names none). */
@@ -47,7 +49,8 @@ interface Notice {
 /**
  * UX B-6 Approve's confirm dialog (plan §2.5 "Place order", §4 PO-8; IA L-6 "confirming an irreversible action"). Default
  * tone (approving is not destructive), initial focus on **Go back** (the dismiss: an irreversible action is never one key
- * away). The description is Rev 1a's `summary` — *Supplier: {supplier}*, *Deliver to: {warehouse}* (M-1 (a), placeholder) and
+ * away). The description starts with a note while a new line was typed and not added, or its Add's answer was lost (FE-R21; it
+ * warns, it never blocks: the row can't always be emptied). Then it is Rev 1a's `summary` — *Supplier: {supplier}*, *Deliver to: {warehouse}* (M-1 (a), placeholder) and
  * *Total: {total}* — then B-6's `body` in
  * its PO-8 form (no receive clause), all taken from the order as it was when the dialog opened. No field: the expected date
  * waits for D-4. The caller's `run` names the version of the order and lines on screen when the dialog opened (BK-40).
@@ -58,12 +61,12 @@ interface Notice {
  * under its own heading with `interrupted`. The person who raised the order is never told before the press (ST-4f's third
  * arm): nothing here reads `created_by`. Props only; branches on `kind`, never on a code (architecture.test.ts).
  */
-export function PlaceOrderDialog({ order, run, approveCode, onClose, fallbackFocusRef, onApproveStarted }: PlaceOrderDialogProps) {
+export function PlaceOrderDialog({ order, newLine, run, approveCode, onClose, fallbackFocusRef, onApproveStarted }: PlaceOrderDialogProps) {
   const back = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const gen = useRef(0);
   // Taken once, when the dialog opens: a re-read committed under it (A2) must not rewrite what the person read.
-  const [opened] = useState(() => ({ number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id }));
+  const [opened] = useState(() => ({ unsure: newLine === 'unsure' || newLine === 'unsure-and-unadded', unadded: newLine === 'unadded' || newLine === 'unsure-and-unadded', number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id }));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [final, setFinal] = useState(false);
@@ -134,6 +137,8 @@ export function PlaceOrderDialog({ order, run, approveCode, onClose, fallbackFoc
       title={APPROVE_ORDER.title(opened.number)}
       description={
         <>
+          {opened.unsure ? <p>{APPROVE_ORDER.unaddedLineUnsure}</p> : null}
+          {opened.unadded ? <p>{APPROVE_ORDER.unaddedLine}</p> : null}
           <p>{APPROVE_ORDER.summarySupplier(opened.supplier)}</p>
           <p>{APPROVE_ORDER.summaryWarehouse(opened.warehouse)}</p>
           <p>{APPROVE_ORDER.summaryTotal(opened.total)}</p>

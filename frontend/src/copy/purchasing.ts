@@ -301,6 +301,10 @@ export const APPROVE_ORDER = {
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before approving.",
   /** UX TO CONFIRM (BK-40): the lines area shows a failed read. After the unsaved-change reasons, which win. */
   linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before approving.",
+  /** UX TO CONFIRM (FE-R21): first in the dialog's description, for text typed in the new line row and not added. Approve stays pressable. */
+  unaddedLine: "The new line you started isn't on this order yet. To include it, go back and press Add line first.",
+  /** UX TO CONFIRM (FE-R21): the same place, after an Add whose answer was lost. Never "press Add line again": a second press would add a second line. */
+  unaddedLineUnsure: "We can't tell whether your new line was added. Go back and check this order's lines before approving.",
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
   afterSupplier: (supplier: string) => `Remember to send the order to ${supplier}: the app doesn't.`,

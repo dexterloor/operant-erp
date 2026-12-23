@@ -24,7 +24,7 @@ import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { renderMoney } from '@/lib/format/money';
 import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type OrderChange } from '@/lib/purchasing/results';
+import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
 import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -250,6 +250,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const [dirtyLines, setDirtyLines] = useState<ReadonlySet<string>>(() => new Set());
   // po-4b-red.md S-2: typed line text hidden by a failed lines reading (`LinesSection`'s own fact).
   const [linesHiddenDirty, setLinesHiddenDirty] = useState(false);
+  // FE-R21: the new line row's typed line, not on the order for certain: the Approve dialog says so first; it never blocks.
+  const [newLine, setNewLine] = useState<NewLineState>('empty');
   const onLineDirty = useCallback((lineId: string, dirty: boolean) => {
     setDirtyLines((cur) => {
       if (cur.has(lineId) === dirty) return cur;
@@ -836,6 +838,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             add !== null && actionable
               ? {
                   emptyNote: ORDER_LINES.emptyNote(order.supplier.name),
+                  onStateChange: setNewLine,
                   row: (columns, held, setHeld) => (
                     <AddLineRow
                       order={order}
@@ -890,7 +893,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           fallbackFocusRef={h1}
         />
       ) : null}
-      {approving !== null ? <PlaceOrderDialog order={order} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
+      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
       {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
     </section>
   );

@@ -213,6 +213,13 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
 export type CancelDialogResult = { kind: 'cancelled' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
 /**
+ * What the new line row holds that is not on the order for certain, for the Approve dialog's first notes (FE-R21): `'unadded'`,
+ * text typed and never sent; `'unsure'`, an Add whose answer was lost, until that text is added or changed; both when another
+ * line was typed after a lost one. It never makes Approve unavailable.
+ */
+export type NewLineState = 'empty' | 'unadded' | 'unsure' | 'unsure-and-unadded';
+
+/**
  * BK-40: the version an approval says was read. The page shows two things that can each be out of date, the order and its
  * lines, so it is the LOWER of the order's version and the one its lines were last read after (`linesVersion`): a version only
  * rises, so the lower is never newer than anything on screen. `linesVersion` is null when no lines were ever read: the order's

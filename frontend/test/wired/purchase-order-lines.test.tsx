@@ -1047,4 +1047,100 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     await waitFor(() => expect(newRow()).toBeInTheDocument());
     expect(within(item()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an item', 'BOLT-7 — Bolt', 'FLOUR-8 — Flour', 'GADGET-9 — Gadget']);
   });
+
+  // Approving with a new line typed and not added drops that line: the Approve dialog says so first, and never blocks.
+  const UNADDED = "The new line you started isn't on this order yet. To include it, go back and press Add line first.";
+  const UNSURE = "We can't tell whether your new line was added. Go back and check this order's lines before approving.";
+  const openApprove = async (u: U) => {
+    await u.click(screen.getByRole('button', { name: 'Approve' }));
+    return screen.getByRole('dialog');
+  };
+  /** The dialog's paragraphs before the supplier line, which comes first when there is nothing to say. */
+  const notes = (d: HTMLElement) => {
+    const all = [...d.querySelectorAll('p')].map((p) => p.textContent);
+    expect(all).toContain('Supplier: Acme Supplies');
+    return all.slice(0, all.indexOf('Supplier: Acme Supplies'));
+  };
+  const close = (u: U) => u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }));
+
+  it('a new line typed but not added: the Approve dialog says so first; Approve still sends; an empty row says nothing', async () => {
+    const calls = stubFetch([json(200, { ...DRAFT, status: 'ordered' }), json(200, { ...DRAFT, status: 'ordered' }), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    expect(notes(await openApprove(u))).toEqual([]);
+    await close(u);
+    await chooseAndType(u, E8, '2.5');
+    const d = await openApprove(u);
+    expect(notes(d)).toEqual([UNADDED]);
+    expect(d).toHaveAccessibleDescription(expect.stringMatching(/^The new line you started isn't on this order yet\./));
+    await u.click(within(d).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(region()).toHaveTextContent(/^PO-000001 is approved/));
+    expect(calls[0]!.url).toBe(`${URL}/approval`);
+  });
+
+  it.each([
+    ['an item', (u: U) => u.selectOptions(item(), E9.inventory_item.id)],
+    ['a quantity', (u: U) => u.type(quantity(), '4')],
+    ['a cost', (u: U) => u.type(unitCost(), '4')],
+  ])('%s alone is enough for the note', async (_, act_) => {
+    stubFetch([]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await act_(u);
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+  });
+
+  it('after the line is added the row is empty again, so the dialog says nothing', async () => {
+    stubFetch([json(201, NEW_LINE), DRAFTED(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent('Line 3 added: FLOUR-8.'));
+    expect(notes(await openApprove(u))).toEqual([]);
+  });
+
+  it('an Add whose answer was lost: the dialog says we can’t tell, never that the line is not on the order; also after the lines are read again, until the text is changed', async () => {
+    stubFetch([json(500, {}), empty(204), DRAFTED(), json(200, page([line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(quantity()).toHaveValue('2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+    await close(u);
+    await u.type(quantity(), '5');
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+  });
+
+  it('a lost answer, then another line typed: the dialog says both, the lost one first; typed back as it was sent: only the lost one', async () => {
+    stubFetch([json(500, {})]);
+    const u = userEvent.setup();
+    show({ canApprove: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(lost()).toBeInTheDocument());
+    await u.clear(quantity());
+    await u.type(quantity(), '7');
+    expect(notes(await openApprove(u))).toEqual([UNSURE, UNADDED]);
+    await close(u);
+    await u.clear(quantity());
+    await u.type(quantity(), '2.5');
+    expect(notes(await openApprove(u))).toEqual([UNSURE]);
+  });
+
+  it('the row has gone because the lines may no longer be read, and Approve is still offered: the dialog still says the typed line is not on the order', async () => {
+    stubFetch([SAVED(), DRAFTED(), problem(403, 'permission-denied')]);
+    const u = userEvent.setup();
+    show({ canApprove: true, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await saveLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    expect(notes(await openApprove(u))).toEqual([UNADDED]);
+  });
 });

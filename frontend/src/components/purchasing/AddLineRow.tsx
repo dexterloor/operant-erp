@@ -15,7 +15,7 @@ import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
 import type { CatalogueChoicesLoad } from '@/lib/purchasing/load';
-import { ADD_LINE_FIELDS, type AddLineAction, type AddLineField, type AddLineResult } from '@/lib/purchasing/results';
+import { ADD_LINE_FIELDS, type AddLineAction, type AddLineField, type AddLineResult, type NewLineState } from '@/lib/purchasing/results';
 import type { FieldErrors } from '@/lib/results';
 import styles from './Purchasing.module.css';
 
@@ -24,7 +24,8 @@ import styles from './Purchasing.module.css';
  * reading removes the whole table, and the row comes back with the next good one. `catalogue` is the list the item was chosen
  * from, or the last list with entries the row read itself; null = the page's own. `lost`: the last Add's answer was lost, so
  * the line may be on the order already. The warning stays with the text through a failed lines reading and the Retry after it
- * (the section shows it while there is no row), so a second press is never made without it.
+ * (the section shows it while there is no row), so a second press is never made without it. `unsureOf`: the line that Add sent,
+ * kept after the warning goes: while the row still holds it, nobody can say it isn't on the order.
  */
 export interface NewLineHeld {
   readonly itemId: string;
@@ -32,9 +33,19 @@ export interface NewLineHeld {
   readonly unitCost: string;
   readonly catalogue: CatalogueChoicesLoad | null;
   readonly lost: { readonly gen: number; readonly heading: string; readonly message: string } | null;
+  readonly unsureOf: TypedLine | null;
 }
-export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null };
-const sameLine = (a: NewLineHeld, b: NewLineHeld) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
+type TypedLine = Pick<NewLineHeld, 'itemId' | 'quantity' | 'unitCost'>;
+export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null, lost: null, unsureOf: null };
+const sameLine = (a: TypedLine, b: TypedLine) => a.itemId === b.itemId && a.quantity === b.quantity && a.unitCost === b.unitCost;
+/** What the Approve dialog says about the row (`NewLineState`). */
+export function newLineState(held: NewLineHeld): NewLineState {
+  const typed = !sameLine(held, NOTHING_HELD);
+  const sentAlready = held.unsureOf !== null && sameLine(held, held.unsureOf);
+  const unsure = held.lost !== null || (typed && sentAlready);
+  const unadded = typed && !sentAlready;
+  return unsure ? (unadded ? 'unsure-and-unadded' : 'unsure') : unadded ? 'unadded' : 'empty';
+}
 
 export interface AddLineRowProps {
   /** The served order (a live draft): its supplier's name, its currency (the cost's) and its number (D-2's sentence). */
@@ -160,11 +171,11 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   // The answer to an Add was lost. The row it was pressed in may be gone, or back again: the warning is held with the text, and
   // takes focus wherever it is drawn. A later refusal says nothing about that Add, so it shows beside the warning. It goes when
   // that text is added, or by the section's rule for a newer good reading of the lines; another line's Add says nothing about it.
-  const showLost = (heading: string, sku: string) => {
+  const showLost = (heading: string, sku: string, sent: TypedLine) => {
     flushSync(() => {
       setFieldErrors({});
       setNotice(null);
-      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, message: ADD_LINE.interrupted(sku) } }));
+      setHeld((cur) => ({ ...cur, lost: { gen: (cur.lost?.gen ?? 0) + 1, heading, message: ADD_LINE.interrupted(sku) }, unsureOf: { itemId: sent.itemId, quantity: sent.quantity, unitCost: sent.unitCost } }));
     });
     lostRef.current?.focus();
   };
@@ -298,10 +309,10 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         show(NOT_ADDED, PAGE_STATES.notFoundInline);
         return;
       case 'unreachable':
-        showLost(COULD_NOT_REACH, sku);
+        showLost(COULD_NOT_REACH, sku, sent);
         return;
       case 'server-error':
-        showLost(WENT_WRONG, sku);
+        showLost(WENT_WRONG, sku, sent);
         return;
       case 'session-ended':
         return;
