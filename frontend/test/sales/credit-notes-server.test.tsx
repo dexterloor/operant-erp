@@ -54,6 +54,7 @@ const { default: CreditNoteRoute, generateMetadata } = await import('@/app/(app)
 const { default: ReturnRoute } = await import('@/app/(app)/sales-returns/[id]/page');
 const { default: InvoiceRoute } = await import('@/app/(app)/invoices/[id]/page');
 const { CreditNotesList } = await import('@/app/(app)/credit-notes/CreditNotesList');
+const { FilteredView } = await import('@/app/(app)/FilteredView');
 const { CreditNotePage } = await import('@/app/(app)/credit-notes/[id]/CreditNotePage');
 const { CreditNotesDenied } = await import('@/app/(app)/credit-notes/CreditNoteStates');
 const { ReturnPage } = await import('@/app/(app)/sales-returns/[id]/ReturnPage');
@@ -153,7 +154,9 @@ const element = (el: unknown): ReactElement => {
 };
 const register = async (codes: string[]) => {
   v.codes = codes;
-  return element(await RegisterRoute({ searchParams: Promise.resolve({}) }));
+  const el = element(await RegisterRoute({ searchParams: Promise.resolve({}) }));
+  // What the page shows inside `FilteredView`; ST-4b is not wrapped.
+  return el.type === FilteredView ? (el.props as { children: ReactElement }).children : el;
 };
 const creditNotePage = async (codes: string[], id = CN) => {
   v.codes = codes;
@@ -291,7 +294,8 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
     if (reg.type === CreditNotesList) {
       expect(props(reg).canOpenCreditNote).toBe(want.page);
       // Commit RED M-1 moved this pin: `canListReturns` went with the interim empty state; F-3d (BN-6) brings it back.
-      expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial']);
+      expect(Object.keys(props(reg)).sort()).toEqual(['canListReturns', 'canOpenCreditNote', 'canOpenInvoice', 'canOpenReturn', 'initial', 'party']);
+      expect(props(reg).party).toBeUndefined();
       expect(props(reg).canListReturns).toBe(want.returnLink);
     }
     if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);

@@ -56,29 +56,48 @@ describe('/customers/[id] — the read-only page (C-1)', () => {
 
 // Links to the registers, filtered to this customer (party-documents design §8).
 describe('/customers/[id] — Documents', () => {
-  const orders = () => screen.queryByRole('link', { name: "This customer's sales orders" });
+  const ALL = { salesOrders: true, invoices: true, creditNotes: true };
+  const link = (what: string) => screen.queryByRole('link', { name: `This customer's ${what}` });
 
-  it('for a viewer who may open sales orders: the block, before Contacts, with the filtered address', () => {
-    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: true }} contacts={{ kind: 'ok', contacts: [] }} />);
+  const live = () => {
+    expect(link('sales orders')).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}`);
+    expect(link('invoices')).toHaveAttribute('href', `/invoices?customer_id=${LIVE.id}`);
+    expect(link('credit notes')).toHaveAttribute('href', `/credit-notes?customer_id=${LIVE.id}`);
+  };
+
+  it('for a viewer who may open all three: the block, before Contacts, with the filtered addresses', () => {
+    renderWired(<CustomerPage customer={LIVE} documents={ALL} contacts={{ kind: 'ok', contacts: [] }} />);
     const h = screen.getByRole('heading', { level: 2, name: 'Documents' });
-    expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}`);
+    live();
     expect(h.compareDocumentPosition(screen.getByRole('heading', { level: 2, name: 'Contacts' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('for a viewer who may not: no link and no heading', () => {
-    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: false }} />);
-    expect(orders()).toBeNull();
+    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: false, invoices: false, creditNotes: false }} />);
+    expect(screen.queryByRole('link', { name: /This customer's/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Documents' })).toBeNull();
   });
 
-  // The server refuses to delete a customer with an open order, so the default status would always be empty.
-  it('an archived customer: the link opens the shipped orders; after Restore, the plain address (mut: ignore the archived state → red)', async () => {
+  it.each([
+    ['salesOrders', 'sales orders'],
+    ['invoices', 'invoices'],
+    ['creditNotes', 'credit notes'],
+  ])('only %s: the block with that one link', (key, words) => {
+    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: false, invoices: false, creditNotes: false, [key]: true }} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Documents' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /This customer's/ })).toEqual([link(words)]);
+  });
+
+  // The server refuses to delete a customer with an open order, so the default status would always be empty; the same goes for an unpaid invoice.
+  it('an archived customer: the links open the shipped orders and the paid invoices; after Restore, the plain addresses (mut: ignore the archived state → red)', async () => {
     stubFetch([json(200, LIVE)]);
     const u = userEvent.setup();
-    renderWired(<CustomerPage customer={{ ...LIVE, archived_at: '2026-03-04T11:00:00Z' }} canRestore documents={{ salesOrders: true }} />);
-    expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}&status=fulfilled`);
+    renderWired(<CustomerPage customer={{ ...LIVE, archived_at: '2026-03-04T11:00:00Z' }} canRestore documents={ALL} />);
+    expect(link('sales orders')).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}&status=fulfilled`);
+    expect(link('invoices')).toHaveAttribute('href', `/invoices?customer_id=${LIVE.id}&status=paid`);
+    expect(link('credit notes')).toHaveAttribute('href', `/credit-notes?customer_id=${LIVE.id}`);
     await u.click(screen.getByRole('button', { name: 'Restore customer' }));
-    await waitFor(() => expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}`));
+    await waitFor(live);
     vi.unstubAllGlobals();
   });
 });
@@ -97,6 +116,8 @@ describe('/customers/[id] — Documents', () => {
 // - every string value, and `String(fn)` of every function at any depth, must not match /active|credit/i (no word boundary);
 // - /e-?mail|phone/i, in a key or a value, is allowed only when `path[0] === 'CONTACTS_SECTION'` (an exact compare of the
 //   export name: `ADD_CONTACT.CONTACTS_SECTION.email` and an export `CONTACTS_SECTION_OLD` are both red);
+// - one entry may say "credit": `CUSTOMER_DOCUMENTS.creditNotes`, the link to the customer's credit notes, which are documents and not
+//   a credit limit. The exemption is that exact path with those exact words, so any other key or wording there is still red;
 // - a function is read as `String(fn)` and never called or descended;
 // - any value that is not a string, number, boolean, null, function, plain object or array fails the test with its path, so
 //   a Map, a class instance or a RegExp can never be skipped silently; inside a group, a symbol key or a non-enumerable
@@ -139,6 +160,10 @@ function g36Walk(module: Record<string, unknown>): { breaches: string[]; leaves:
     if (CONTACT_WORDS.test(t) && path[0] !== 'CONTACTS_SECTION') breaches.push(`${shown(path)}: ${what} names an email or a phone outside CONTACTS_SECTION`);
   };
   const visit = (v: unknown, path: CopyPath) => {
+    if (shown(path) === 'CUSTOMER_DOCUMENTS.creditNotes' && v === "This customer's credit notes") {
+      leaves.push(path);
+      return;
+    }
     const key = path[path.length - 1];
     if (typeof key === 'string') {
       if (KEY_FORBIDDEN.test(key)) breaches.push(`${shown(path)}: the key names a credit limit or an active state`);
@@ -199,6 +224,10 @@ describe('G-36 — no customer-level email, phone, credit limit or active state 
       ["9 export CONTACTS_SECTION_OLD = { label: 'Phone' } (the value branch's exact compare)", { CONTACTS_SECTION_OLD: { label: 'Phone' } }, ['CONTACTS_SECTION_OLD.label: the value names an email or a phone outside CONTACTS_SECTION']],
     ];
     for (const [name, extra, expected] of cases) expect(planted(extra).breaches, name).toEqual(expected);
+    // The credit notes link's exemption is one path with one text.
+    expect(planted({ CUSTOMER_DOCUMENTS: { ...copy.CUSTOMER_DOCUMENTS, creditNotes: 'Credit limit' } }).breaches).toHaveLength(2);
+    expect(planted({ CUSTOMER_DOCUMENTS: { ...copy.CUSTOMER_DOCUMENTS, creditLimit: "This customer's credit notes" } }).breaches).toHaveLength(2);
+    expect(planted({ CUSTOMER_PAGE: { ...copy.CUSTOMER_PAGE, creditNotes: "This customer's credit notes" } }).breaches).toHaveLength(2);
     // Fail closed on a value the walk does not handle.
     expect(planted({ CUSTOMER_PAGE: { ...copy.CUSTOMER_PAGE, pattern: /x/ } }).breaches).toEqual(['CUSTOMER_PAGE.pattern: a value the walk does not handle ([object RegExp])']);
     expect(planted({ X: new Map() }).breaches).toEqual(['X: a value the walk does not handle ([object Map])']);

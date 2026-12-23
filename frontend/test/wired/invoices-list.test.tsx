@@ -97,7 +97,7 @@ describe('/invoices — the register (UX keys 77–79)', () => {
     expect(box).toHaveAttribute('placeholder', 'Invoice number, e.g. INV-000123');
     await u.type(box, ' inv-0001 ');
     await settle();
-    await waitFor(() => expect(screen.getByText('No invoice number starts with “INV-0001”.', { selector: 'p' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No unpaid invoice\'s number starts with “INV-0001”.', { selector: 'p' })).toBeInTheDocument());
     expect(registerRequests(calls)).toEqual([{ status: 'unpaid', q: 'INV-0001' }]);
   });
 
@@ -191,7 +191,7 @@ describe('/invoices — the register (UX keys 77–79)', () => {
     await u.clear(box);
     await u.type(box, 'INV-9');
     await settle();
-    await waitFor(() => expect(screen.getByText('No invoice number starts with “INV-9”.', { selector: 'p' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No unpaid invoice\'s number starts with “INV-9”.', { selector: 'p' })).toBeInTheDocument());
     expect(screen.queryByText('Invoice numbers start with INV-.')).toBeNull();
   });
 

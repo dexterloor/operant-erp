@@ -1,33 +1,38 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { INVOICES_LIST, INVOICES_PAGING, invoiceStatusLabel, salesCustomerRef } from '@/copy/sales';
+import { CUSTOMER_INVOICES, INVOICES_LIST, INVOICES_PAGING, invoiceStatusLabel, salesCustomerRef } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
 import { INVOICE_SEGMENTS, invoiceStatusKey, isInvoiceSegment, loadInvoices, showsAmountDue, type InvoiceSegment, type InvoicesLoad } from '@/lib/sales/invoices';
+import { customerFilter, type CustomerFilter, type CustomerParty } from '@/lib/sales/orders';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
 import { useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Paging } from '../ArchivableList';
 import listStyles from '../Lists.module.css';
-import { useSegmentAddress } from '../useSegmentAddress';
+import { useFilteredAddress } from '../useSegmentAddress';
 import { InvoicesDenied } from './InvoiceStates';
 
 // `/invoices`'s list (Invoices F-2a, f2-fe-lead-design.md D-3 as revised; UX keys 77–79). Paged and searched by the server
 // (R8-1), in four live segments (R10-1: Unpaid, the default, then Paid, Credited, Void; sent as `status`, held equal to the
 // served enum by test), with no Archived view (R10-3) and no sort control: the server's order per segment, named by the
-// caption. The segment lives in the address (`useSegmentAddress`), never a cursor or the search. The search is sent trimmed,
+// caption. The segment lives in the address (`useFilteredAddress`), never a cursor or the search. The search is sent trimmed,
 // upper-cased and cut to 20 characters (R14-2 `searchSent`, extended to this list by R16-2). Every amount goes through
 // `renderMoney` with the invoice's own currency (R16-3); nothing is computed from an amount.
+// `party`: the register for one customer (`?customer_id=`; the sales orders list's rules). Every read carries the filter, the heading
+// and every sentence name the customer, and **Show all invoices** leaves it. The server then sorts every status by issue date, so
+// Unpaid and Paid gain the Issued column: the order line names a date the table must show.
 
 const DEFAULT_SEGMENT: InvoiceSegment = INVOICE_SEGMENTS[0];
 /** The core hands a segment back as a string; it is always one of ours, else the default. */
 const segmentOf = (s: string | undefined): InvoiceSegment => (isInvoiceSegment(s) ? s : DEFAULT_SEGMENT);
 const asPaged = (r: InvoicesLoad): PagedLoad<Invoice> => r;
 /** R10-1: the core passes the live segment after `signal` (there is no Archived view, so it is always live). */
-const load = async (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal, segment?: string) => asPaged(await loadInvoices(read, page, signal, segmentOf(segment)));
+const loadWith = (fixed: CustomerFilter | undefined) => async (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal, segment?: string) => asPaged(await loadInvoices(read, page, signal, segmentOf(segment), fixed));
 const SEARCH = { label: INVOICES_LIST.searchFor, placeholder: INVOICES_LIST.searchPlaceholder, maxLength: SEARCH_MAX };
 const SEGMENTS = { keys: INVOICE_SEGMENTS, initial: DEFAULT_SEGMENT, label: (key: string) => INVOICES_LIST.segmentLabels[key] ?? key, name: INVOICES_LIST.segmentsName };
 /** The caption naming the served order (D-3 L-1): Unpaid by due date ascending; the others by invoice number ascending. */
@@ -37,21 +42,25 @@ const captionOf = (segment: InvoiceSegment) => (segment === 'unpaid' ? INVOICES_
  * The register's paging: ordered by a key, so Previous · Next; the page sentence names its first and last invoice numbers,
  * and the sent search after them.
  */
-export const INVOICES_LIST_PAGING: Paging<Invoice> = {
+export const invoicesPaging = (party?: CustomerParty): Paging<Invoice> => ({
   pager: () => ({ previous: INVOICES_PAGING.previous, next: INVOICES_PAGING.next }),
   noMore: () => ({ heading: INVOICES_PAGING.noMoreHeading, body: INVOICES_PAGING.noMoreBody, action: INVOICES_PAGING.noMoreAction }),
-  pageShown: (rows, q) => `${INVOICES_PAGING.liveRange(rows.length, rows[0]!.invoice_number, rows[rows.length - 1]!.invoice_number)}${INVOICES_LIST.searched(q)}`,
+  pageShown: (rows, q) => {
+    const first = rows[0]!.invoice_number;
+    const last = rows[rows.length - 1]!.invoice_number;
+    return `${party !== undefined ? CUSTOMER_INVOICES.range(rows.length, first, last, party.customer) : INVOICES_PAGING.liveRange(rows.length, first, last)}${INVOICES_LIST.searched(q)}`;
+  },
   searchSent: salesSearchSent,
-};
+});
 
 /**
- * The register's empty states (UX key 78; ST-2b, ST-2a). A search with no match (`q` is the SENT search, R14-2): `noMatch(q)`,
+ * The register's empty states (UX key 78; ST-2b, ST-2a). A search with no match (`q` is the SENT search, R14-2): `noMatch(q, segment)`,
  * the body only when the search does not start with INV-, and Clear search. An empty workspace (`tenant_has_rows` false):
  * `noneYet`, then Go to shipments for a viewer the server lets open the shipments register, else the passive sentence (no
- * link the reader cannot follow). Otherwise the segment's own sentence.
+ * link the reader cannot follow). Otherwise the segment's own sentence. For one customer, every sentence names the customer.
  */
 export const invoicesEmpty =
-  (canListShipments: boolean): EmptyState =>
+  (canListShipments: boolean, party?: CustomerParty): EmptyState =>
   ({ q, tenantHasRows, clearSearch }, segment) => {
     if (q !== '') {
       const clear = (
@@ -60,7 +69,7 @@ export const invoicesEmpty =
         </Button>
       );
       return {
-        heading: INVOICES_LIST.noMatch(q),
+        heading: party !== undefined ? CUSTOMER_INVOICES.noMatch(q, segmentOf(segment), party.customer) : INVOICES_LIST.noMatch(q, segmentOf(segment)),
         actions: q.startsWith('INV-') ? (
           clear
         ) : (
@@ -71,6 +80,7 @@ export const invoicesEmpty =
         ),
       };
     }
+    if (party !== undefined) return { heading: CUSTOMER_INVOICES.empty(segmentOf(segment), party.customer) };
     if (tenantHasRows === false) {
       return {
         heading: INVOICES_LIST.noneYet,
@@ -90,17 +100,27 @@ export interface InvoicesListProps {
   canOpenCustomer: boolean;
   /** May open the shipments register (computed on the server): the empty workspace offers Go to shipments only then. */
   canListShipments: boolean;
+  /** The one customer the register is for; the page starts a new list for each (`FilteredView`). */
+  party?: CustomerParty;
 }
 
 /**
  * `/invoices` (UX key 78). Columns per segment (each a served field, nothing computed): Unpaid — Invoice · Customer · Status ·
  * Due · Amount due; Paid — Invoice · Customer · Paid · Total; Credited — Invoice · Customer · Issued · Total · Credited; Void —
- * Invoice · Customer · Issued · Total. An Amount due cell shows only on a row whose derived status is Not due yet or Overdue
+ * Invoice · Customer · Issued · Total. For one customer, Issued follows Customer in all four. An Amount due cell shows only on a row whose derived status is Not due yet or Overdue
  * (FA-3), whatever `amount_due` says. Dates are DT-1, the viewer's zone.
  */
-export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpenInvoice, canOpenCustomer, canListShipments }: InvoicesListProps) {
+export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpenInvoice, canOpenCustomer, canListShipments, party }: InvoicesListProps) {
   const timeZone = useViewerTimeZone();
-  const onViewLoaded = useSegmentAddress(DEFAULT_SEGMENT);
+  const customerId = party?.id;
+  const fixed = useMemo(() => (customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
+  const load = useMemo(() => loadWith(fixed), [fixed]);
+  const { onViewLoaded, onLeave } = useFilteredAddress(DEFAULT_SEGMENT, fixed);
+  const showAll = () => (
+    <Link href="/invoices" onNavigate={onLeave}>
+      {CUSTOMER_INVOICES.showAll}
+    </Link>
+  );
   const date = (value: string | null) => (value !== null ? <DateTime value={value} form="date" timeZone={timeZone} /> : null);
   const invoice: Column<Invoice> = {
     header: INVOICES_LIST.invoice,
@@ -129,24 +149,31 @@ export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpe
   const amountDue: Column<Invoice> = { header: INVOICES_LIST.amountDue, cell: (i) => (showsAmountDue(i) ? renderMoney(i.amount_due, i.currency_code) : null) };
   const columns = (_archived: boolean, segment?: string): Column<Invoice>[] => {
     const s = segmentOf(segment);
-    if (s === 'unpaid') return [invoice, customer, status, due, amountDue];
-    if (s === 'paid') return [invoice, customer, paid, total];
+    const sortedBy = party !== undefined ? [issued] : [];
+    if (s === 'unpaid') return [invoice, customer, ...sortedBy, status, due, amountDue];
+    if (s === 'paid') return [invoice, customer, ...sortedBy, paid, total];
     if (s === 'credited') return [invoice, customer, issued, total, credited];
     return [invoice, customer, issued, total];
   };
   return (
     <ArchivableList<Invoice>
-      paging={INVOICES_LIST_PAGING}
+      paging={invoicesPaging(party)}
       segments={{ ...SEGMENTS, initial: initialSegment }}
       initial={asPaged(initial)}
       onViewLoaded={onViewLoaded}
       load={load}
       search={SEARCH}
       columns={columns}
-      copy={{ heading: INVOICES_LIST.heading, archived: '', loadFailed: INVOICES_LIST.loadFailed, shown: (n, q, _archived, segment) => INVOICES_LIST.shown(n, q, segmentOf(segment)) }}
-      empty={invoicesEmpty(canListShipments)}
+      copy={{
+        heading: party !== undefined ? CUSTOMER_INVOICES.heading(party.customer) : INVOICES_LIST.heading,
+        archived: '',
+        loadFailed: INVOICES_LIST.loadFailed,
+        shown: (n, q, _archived, segment) => (party !== undefined ? CUSTOMER_INVOICES.shown(n, q, segmentOf(segment), party.customer) : INVOICES_LIST.shown(n, q, segmentOf(segment))),
+      }}
+      header={party !== undefined ? showAll : undefined}
+      empty={invoicesEmpty(canListShipments, party)}
       // R10-1: a live segment's caption (its served order) is rendered through `notice`.
-      notice={(_archived, _bannerUp, segment) => <p className={listStyles.muted}>{captionOf(segmentOf(segment))}</p>}
+      notice={(_archived, _bannerUp, segment) => <p className={listStyles.muted}>{party !== undefined ? CUSTOMER_INVOICES.caption : captionOf(segmentOf(segment))}</p>}
       denied={<InvoicesDenied />}
     />
   );

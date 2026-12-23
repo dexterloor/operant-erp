@@ -1,5 +1,6 @@
 import type { Invoice, InvoiceLine, SalesActorReference } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
+import type { CustomerFilter } from './orders';
 
 // Invoices F-2a (f2-fe-lead-design.md D-3, D-4, D-5, D-13; §5.1): the invoices register's and the invoice page's gate sets,
 // reads and the one status decision, pure, over the transport they are given (b4-architecture.md Revision 14 R14-1:
@@ -119,10 +120,10 @@ export type InvoiceLoad = { readonly kind: 'ok'; readonly invoice: Invoice } | {
  * `ListInvoices`: one page of one segment for a search and a cursor, its query built only by `pageQuery(false, page, segment)`
  * (an invoice has no Archived view, R10-3). `status` is always sent; never `sort` (the server's order per segment, named by
  * the caption: Unpaid earliest due first, the others lowest invoice number first), never `limit`, at most one cursor, `q`
- * only when not empty.
+ * only when not empty. `fixed` is the one customer a filtered register is for; the server then sorts by issue date.
  */
-export async function loadInvoices(read: Read, page: PageRequest, signal: AbortSignal | undefined, segment: InvoiceSegment): Promise<InvoicesLoad> {
-  const a = await read('ListInvoices', { query: pageQuery(false, page, segment), signal });
+export async function loadInvoices(read: Read, page: PageRequest, signal: AbortSignal | undefined, segment: InvoiceSegment, fixed?: CustomerFilter): Promise<InvoicesLoad> {
+  const a = await read('ListInvoices', { query: pageQuery(false, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

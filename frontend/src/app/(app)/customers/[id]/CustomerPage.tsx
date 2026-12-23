@@ -56,7 +56,7 @@ export interface CustomerPageProps {
   /** `ListCustomerAddresses` on first render, or null when the viewer does not hold its codes: then absent, not fetched (A-20). */
   addresses?: AddressesLoad | null;
   /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this customer. None: no block. */
-  documents?: { readonly salesOrders: boolean };
+  documents?: { readonly salesOrders: boolean; readonly invoices: boolean; readonly creditNotes: boolean };
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -375,14 +375,26 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           <dd>{CUSTOMER_PAGE.days(customer.payment_terms_days)}</dd>
         </dl>
       )}
-      {documents?.salesOrders ? (
+      {documents !== undefined && (documents.salesOrders || documents.invoices || documents.creditNotes) ? (
         <section aria-labelledby={documentsHeading}>
           <h2 id={documentsHeading}>{CUSTOMER_DOCUMENTS.heading}</h2>
           <ul className={listStyles.links}>
-            <li>
-              {/* An archived customer can have no open order (the server refuses the delete), so the link opens the shipped ones. */}
-              <Link href={`/sales-orders?customer_id=${id}${actionsArchived ? '&status=fulfilled' : ''}`}>{CUSTOMER_DOCUMENTS.salesOrders}</Link>
-            </li>
+            {/* The server refuses to delete a customer with an open order or an unpaid invoice, so an archived one's links open the shipped orders and the paid invoices. */}
+            {documents.salesOrders ? (
+              <li>
+                <Link href={`/sales-orders?customer_id=${id}${actionsArchived ? '&status=fulfilled' : ''}`}>{CUSTOMER_DOCUMENTS.salesOrders}</Link>
+              </li>
+            ) : null}
+            {documents.invoices ? (
+              <li>
+                <Link href={`/invoices?customer_id=${id}${actionsArchived ? '&status=paid' : ''}`}>{CUSTOMER_DOCUMENTS.invoices}</Link>
+              </li>
+            ) : null}
+            {documents.creditNotes ? (
+              <li>
+                <Link href={`/credit-notes?customer_id=${id}`}>{CUSTOMER_DOCUMENTS.creditNotes}</Link>
+              </li>
+            ) : null}
           </ul>
         </section>
       ) : null}

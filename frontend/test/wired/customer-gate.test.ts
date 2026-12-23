@@ -71,8 +71,9 @@ async function render(codes: string[]): Promise<ReactElement> {
 
 describe('/customers/[id] — Documents: each register by its own codes, and no extra read', () => {
   it.each([
-    [['customer.view'], { salesOrders: false }],
-    [['customer.view', 'sales_order.view'], { salesOrders: true }],
+    [['customer.view'], { salesOrders: false, invoices: false, creditNotes: false }],
+    [['customer.view', 'sales_order.view'], { salesOrders: true, invoices: false, creditNotes: false }],
+    [['customer.view', 'invoice.view'], { salesOrders: false, invoices: true, creditNotes: true }],
   ])('%j → %j', async (codes, documents) => {
     const el = await render(codes);
     expect((el.props as { documents: unknown }).documents).toEqual(documents);

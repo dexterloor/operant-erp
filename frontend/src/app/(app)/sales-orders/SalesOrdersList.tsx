@@ -9,7 +9,7 @@ import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesOrder, type SalesO
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
-import { customerFilter, loadSalesOrders, type CustomerFilter, type SalesCustomerName, type SalesOrdersLoad } from '@/lib/sales/orders';
+import { customerFilter, loadSalesOrders, type CustomerFilter, type CustomerParty, type SalesOrdersLoad } from '@/lib/sales/orders';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
 import { useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
@@ -31,12 +31,6 @@ import { SalesOrdersDenied } from './SalesOrderStates';
 // customer, **Show all sales orders** leaves it, and there is no Archived view (the server refuses the pair) and no create link (the
 // create page would forget the customer). The page starts a new list for each customer (`FilteredView`), so it never changes while
 // one is shown.
-
-/** The one customer a register is for; `customer` is null when the name can't be shown. */
-export interface OrdersParty {
-  readonly id: string;
-  readonly customer: SalesCustomerName | null;
-}
 
 const DEFAULT_SEGMENT: SalesOrderSegment = SALES_ORDER_SEGMENTS[0];
 /** The core hands a segment back as a string; it is always one of ours, else the default. */
@@ -62,7 +56,7 @@ const createAction = (canCreate: boolean) => (canCreate ? <Link href="/sales-ord
  * every sentence names the customer and the status, and none offers creating.
  */
 export const emptyFor =
-  (canCreate: boolean, party?: OrdersParty): EmptyState =>
+  (canCreate: boolean, party?: CustomerParty): EmptyState =>
   ({ archived, q, tenantHasRows, clearSearch }, segment) => {
     if (q !== '') {
       const body = SALES_ORDERS_LIST.searchBody(q);
@@ -122,7 +116,7 @@ export const headerFor = (canCreate: boolean) =>
  * Key 37: the position cue. A live view names its first and last order numbers; the Archived view (date-ordered) names its
  * deletion dates, DT-1 in the viewer's zone, and its first order number. The search is sent as R14-2's `salesSearchSent`.
  */
-export function pagingFor(timeZone: string, party?: OrdersParty): Paging<SalesOrder> {
+export function pagingFor(timeZone: string, party?: CustomerParty): Paging<SalesOrder> {
   return {
     pager: SALES_ORDERS_PAGING.pager,
     noMore: (archived) => SALES_ORDERS_PAGING.noMore(archived),
@@ -143,7 +137,7 @@ export function pagingFor(timeZone: string, party?: OrdersParty): Paging<SalesOr
   };
 }
 
-export function SalesOrdersList({ initial, initialArchived = false, initialSegment = DEFAULT_SEGMENT, rowLinks, canCreate = false, party }: { initial: SalesOrdersLoad; initialArchived?: boolean; initialSegment?: SalesOrderSegment; rowLinks: boolean; canCreate?: boolean; party?: OrdersParty }) {
+export function SalesOrdersList({ initial, initialArchived = false, initialSegment = DEFAULT_SEGMENT, rowLinks, canCreate = false, party }: { initial: SalesOrdersLoad; initialArchived?: boolean; initialSegment?: SalesOrderSegment; rowLinks: boolean; canCreate?: boolean; party?: CustomerParty }) {
   const customerId = party?.id;
   const fixed = useMemo(() => (customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
   const load = useMemo(() => loadWith(fixed), [fixed]);

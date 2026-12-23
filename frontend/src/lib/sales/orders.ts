@@ -35,6 +35,11 @@ export interface SalesCustomerName {
   readonly code: string;
   readonly name: string;
 }
+/** The one customer a register is for (`?customer_id=`); `customer` is null when the name can't be shown. */
+export interface CustomerParty {
+  readonly id: string;
+  readonly customer: SalesCustomerName | null;
+}
 export type SalesCustomerNameLoad = { readonly kind: 'ok'; readonly customer: SalesCustomerName } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';

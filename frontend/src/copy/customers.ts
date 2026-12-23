@@ -29,6 +29,8 @@ const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 export const CUSTOMER_DOCUMENTS = {
   heading: 'Documents',
   salesOrders: "This customer's sales orders",
+  invoices: "This customer's invoices",
+  creditNotes: "This customer's credit notes",
 } as const;
 
 /** The live list and the Archived view (`SUPPLIERS_LIST`'s shape; ST-9a). */

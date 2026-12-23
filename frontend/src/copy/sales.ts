@@ -319,6 +319,9 @@ const thisCustomer = (c: FilteredCustomer) => (c === null ? 'this customer' : sa
 /** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
 const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
 
+/** A register's address asks for a customer the page can't look up; nothing was read. */
+export const UNKNOWN_CUSTOMER_FILTER = "This link asks for a filter we don't recognise.";
+
 /**
  * `/sales-orders?customer_id=…`: the register for one customer, opened from the customer's page. Every sentence names the customer, or
  * it would be false: another customer's order may match. Its order lines differ from the whole register's because the server sorts a
@@ -327,8 +330,6 @@ const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : 
 export const CUSTOMER_SALES_ORDERS = {
   heading: (c: FilteredCustomer) => `Sales orders for ${oneCustomer(c)}`,
   showAll: 'Show all sales orders',
-  /** The address asks for a customer the page can't look up; nothing was read. */
-  unknown: "This link asks for a filter we don't recognise.",
   caption: (segment: string) => (segment === 'open' || segment === 'fulfilled' ? 'Ordered longest ago first' : 'Lowest order number first'),
   shown: (n: number, q: string, segment: string, c: FilteredCustomer) => {
     const head = `${n} ${segmentWord(segment)} ${n === 1 ? 'sales order' : 'sales orders'} for ${thisCustomer(c)} shown.`;
@@ -918,6 +919,8 @@ export const invoiceStatusLabel = (key: string, served: string) => (key !== 'unk
 /** Key 78 `shown`'s `{word}`, keyed by the served `?status=` segment. */
 const INVOICE_SEGMENT_WORDS: Readonly<Record<string, string>> = { unpaid: 'unpaid', paid: 'paid', credited: 'credited in full', void: 'void' };
 
+const invoiceWord = (segment: string) => (Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment]! : segment);
+
 /** Key 78: `/invoices`. Money through renderMoney(amount, currency_code); dates DT-1 in cells. */
 export const INVOICES_LIST = {
   heading: 'Invoices',
@@ -941,8 +944,9 @@ export const INVOICES_LIST = {
   searched: (q: string) => (q !== '' ? ` Invoice number starts with “${q}”.` : ''),
   /** `segment` is one of unpaid · paid · credited · void (R1-1: its word is unpaid · paid · credited in full · void); never called with 0. */
   shown: (n: number, q: string, segment: string) =>
-    `${n} ${Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment] : segment} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
-  noMatch: (q: string) => `No invoice number starts with “${q}”.`,
+    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  /** Names the status: the search looks inside one status only, so the number may be another status's. */
+  noMatch: (q: string, segment: string) => `No ${invoiceWord(segment)} invoice's number starts with “${q}”.`,
   searchBody: 'Invoice numbers start with INV-.',
   clearSearch: 'Clear search',
   noneYet: "No invoices issued yet. An invoice appears here when one is issued from a shipment's page.",
@@ -953,6 +957,21 @@ export const INVOICES_LIST = {
   emptyCredited: 'No invoices have been credited in full.',
   emptyVoid: 'No invoices have been voided.',
   loadFailed: "The list of invoices couldn't be loaded.",
+} as const;
+
+/**
+ * `/invoices?customer_id=…`: the register for one customer. The server sorts a customer's invoices by the day they were issued, in
+ * every status, so one order line serves all four.
+ */
+export const CUSTOMER_INVOICES = {
+  heading: (c: FilteredCustomer) => `Invoices for ${oneCustomer(c)}`,
+  showAll: 'Show all invoices',
+  caption: 'Issued longest ago first',
+  shown: (n: number, q: string, segment: string, c: FilteredCustomer) =>
+    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} for ${thisCustomer(c)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+  empty: (segment: string, c: FilteredCustomer) => stopped(`No ${invoiceWord(segment)} invoices for ${thisCustomer(c)}`),
+  noMatch: (q: string, segment: string, c: FilteredCustomer) => `No ${invoiceWord(segment)} invoice for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 invoice for ${thisCustomer(c)} shown, ${first}.` : `${n} invoices for ${thisCustomer(c)} shown, ${first} to ${last}.`),
 } as const;
 
 /** Key 79: the register's pager. Ordered by a date or a number, so Previous · Next. */
@@ -1222,6 +1241,16 @@ export const CREDIT_NOTES_LIST = {
   noneYetReturns: 'Go to returns',
   noneYetPassive: "Credit notes are issued from a return's page.",
   loadFailed: "The list of credit notes couldn't be loaded.",
+} as const;
+
+/** `/credit-notes?customer_id=…`: the register for one customer, in the register's own order. Its rows name no customer, so the heading does. */
+export const CUSTOMER_CREDIT_NOTES = {
+  heading: (c: FilteredCustomer) => `Credit notes for ${oneCustomer(c)}`,
+  showAll: 'Show all credit notes',
+  shown: (n: number, q: string, c: FilteredCustomer) => `${n} ${n === 1 ? 'credit note' : 'credit notes'} for ${thisCustomer(c)} shown.${q !== '' ? ` Credit note number starts with “${q}”.` : ''}`,
+  empty: (c: FilteredCustomer) => stopped(`No credit notes for ${thisCustomer(c)}`),
+  noMatch: (q: string, c: FilteredCustomer) => `No credit note for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 credit note for ${thisCustomer(c)} shown, ${first}.` : `${n} credit notes for ${thisCustomer(c)} shown, newest ${first}, oldest ${last}.`),
 } as const;
 
 /** Key 97's pager (R1-1): newest first, so Newer · Older. */
