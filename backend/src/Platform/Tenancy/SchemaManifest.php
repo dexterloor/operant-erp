@@ -753,6 +753,9 @@ final class SchemaManifest
             // already false (RED R-9): SalesOrderWriter issues three -- line edit, archive and restore -- and
             // FulfilmentWriter adds a fourth (quantity_fulfilled). No DELETE: the class is soft and nothing removes a
             // line.
+            // BK-66, the same pairing the other way: the trigger sales_order_line_moves_order_version runs as the writer and
+            // updates sales_order, so a role that can INSERT, UPDATE or DELETE here must hold UPDATE and SELECT there
+            // (GrantFootprintTest::aRoleThatCanWriteAnOrderLineCanMoveItsOrdersVersion).
             'grants' => self::APP_INSERT_UPDATE,
         ],
         'fulfilment' => [

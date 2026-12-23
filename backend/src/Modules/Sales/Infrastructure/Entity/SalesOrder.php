@@ -180,6 +180,14 @@ class SalesOrder
     private Country $shipToCountry;
 
     /**
+     * Here so the mapping matches the table (BK-66, `Version20261223000200`). The database moves it, and it can be out of
+     * date after a flush: read the version by SQL. Not `#[ORM\Version]`: a shipment changes lines by SQL before it flushes
+     * the order, so Doctrine's own check would refuse it.
+     */
+    #[ORM\Column(type: Types::INTEGER, insertable: false, updatable: false, options: ['default' => 1])]
+    private int $version = 1;
+
+    /**
      * The hex SHA-256 of the `Idempotency-Key` header (D-B), never the header.
      * **Non-nullable, and it follows `GoodsReceipt::$idempotencyKey` rather than
      * `PurchaseOrder::$idempotencyKey`:** that column is nullable for rows older

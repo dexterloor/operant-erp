@@ -13,6 +13,7 @@ use App\Platform\Tenancy\SchemaManifest;
 use App\Tests\Support\CountingSeal;
 use App\Tests\Support\DeployArtefacts;
 use Doctrine\DBAL\Exception\DriverException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
 
@@ -2224,21 +2225,22 @@ final class GrantFootprintTest extends TenancyTestCase
     }
 
     /**
-     * **BK-40: a role that can write an order line can also move its order's version.** The trigger
-     * `purchase_order_line_moves_order_version` runs as the writer and updates `purchase_order`, so a role given INSERT,
-     * UPDATE or DELETE on the line table without UPDATE and SELECT on the order gets `42501` at its first line write.
+     * **BK-40, BK-66: a role that can write an order line can also move its order's version.** The trigger
+     * `<order>_line_moves_order_version` runs as the writer and updates the order, so a role given INSERT, UPDATE or
+     * DELETE on the line table without UPDATE and SELECT on the order gets `42501` at its first line write.
      *
      * The line table comes from the catalogue: the table carrying the trigger that calls the function.
      */
     #[Test]
-    public function aRoleThatCanWriteAnOrderLineCanMoveItsOrdersVersion(): void
+    #[DataProvider('ordersThatCountTheirChanges')]
+    public function aRoleThatCanWriteAnOrderLineCanMoveItsOrdersVersion(string $order): void
     {
         $tables = $this->owner()->fetchFirstColumn(<<<'SQL'
             SELECT t.tgrelid::regclass::text
               FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
-             WHERE p.proname = 'purchase_order_line_moves_order_version' AND NOT t.tgisinternal
-            SQL);
-        self::assertSame(['purchase_order_line'], $tables, 'The trigger is not where this check reads its domain from.');
+             WHERE p.proname = ? AND NOT t.tgisinternal
+            SQL, [$order.'_line_moves_order_version']);
+        self::assertSame([$order.'_line'], $tables, 'The trigger is not where this check reads its domain from.');
 
         $writers = [];
         foreach (DatabaseRoles::APPLICATION_ROLES as $role) {
@@ -2252,12 +2254,12 @@ final class GrantFootprintTest extends TenancyTestCase
         }
         self::assertContains(DatabaseRoles::APP, $writers, 'erp_app cannot write an order line, so nothing below is exercised.');
 
-        $violations = function () use ($writers): array {
+        $violations = function () use ($writers, $order): array {
             $found = [];
             foreach ($writers as $role) {
                 foreach (['UPDATE', 'SELECT'] as $privilege) {
-                    if (!(bool) $this->owner()->fetchOne('SELECT has_table_privilege(?, ?, ?)', [$role, 'purchase_order', $privilege])) {
-                        $found[] = "$role can write purchase_order_line but lacks $privilege on purchase_order";
+                    if (!(bool) $this->owner()->fetchOne('SELECT has_table_privilege(?, ?, ?)', [$role, $order, $privilege])) {
+                        $found[] = "$role can write {$order}_line but lacks $privilege on $order";
                     }
                 }
             }
@@ -2269,14 +2271,21 @@ final class GrantFootprintTest extends TenancyTestCase
 
         $this->owner()->beginTransaction();
         try {
-            $this->owner()->executeStatement(sprintf('REVOKE UPDATE ON purchase_order FROM %s', DatabaseRoles::APP));
-            self::assertSame([DatabaseRoles::APP.' can write purchase_order_line but lacks UPDATE on purchase_order'], $violations(),
+            $this->owner()->executeStatement(sprintf('REVOKE UPDATE ON %s FROM %s', $order, DatabaseRoles::APP));
+            self::assertSame([DatabaseRoles::APP." can write {$order}_line but lacks UPDATE on $order"], $violations(),
                 'A planted REVOKE did not make this check fail, so it is not a check.');
         } finally {
             $this->owner()->rollBack();
         }
 
         self::assertSame([], $violations(), 'The planted REVOKE survived the rollback.');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function ordersThatCountTheirChanges(): iterable
+    {
+        yield 'purchase orders' => ['purchase_order'];
+        yield 'sales orders' => ['sales_order'];
     }
 
     /**
