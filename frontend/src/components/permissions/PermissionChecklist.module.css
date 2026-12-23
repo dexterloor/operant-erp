@@ -38,10 +38,12 @@
   align-items: start;
 }
 
-/* The Save bar (.dirtyBar) sticks over the boxes: a box that takes the focus scrolls clear of it. The sum is the bar at two
-   rows of buttons (a narrow phone), its distance from the edge, and the box's focus ring. */
-.groups input {
-  scroll-margin-block-end: calc(2 * var(--size-control-md) + 3 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset));
+/* The Save bar (.dirtyBar) sticks over the boxes, and on New role over the two fields: one that takes the focus scrolls clear
+   of it. The sum is the bar at three rows (a narrow phone has two; larger text makes a third), its distance from the edge,
+   and the focus ring. */
+.groups input,
+.createFields input {
+  scroll-margin-block-end: calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset));
 }
 
 .group {

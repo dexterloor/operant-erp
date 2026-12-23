@@ -48,7 +48,8 @@
 
 .regionText {
   flex: 1;
-  /* Never wider than the region for one long word; ordinary words wrap as before (`min-width: 0` would squeeze them beside the button). */
+  /* Never wider than the region for one long word; ordinary words wrap as before (on a phone, where the
+     region wraps, `min-width: 0` would squeeze them beside the button; above that it is set below). */
   max-inline-size: 100%;
   display: flex;
   flex-direction: column;
@@ -95,5 +96,11 @@
 @media (max-width: 480px) {
   .region {
     flex-wrap: wrap;
+  }
+}
+/* No wrapping here: a very long word breaks instead of pushing the button out. */
+@media (min-width: 481px) {
+  .regionText {
+    min-width: 0;
   }
 }

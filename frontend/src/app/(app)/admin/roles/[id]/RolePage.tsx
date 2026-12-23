@@ -170,8 +170,11 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     setTimeout(() => {
       const typing = typingInTextField();
       setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f, typing }));
-      saidForError.current = typing ? [justSaid.current, headingFor(f)].filter(Boolean).join(' ') : '';
-      if (typing) announce(saidForError.current);
+      // Only when it's said here: after an earlier failure the region may still hold that one's words.
+      if (typing) {
+        saidForError.current = [justSaid.current, headingFor(f)].filter(Boolean).join(' ');
+        announce(saidForError.current);
+      }
       justSaid.current = '';
     }, 0);
     return true;

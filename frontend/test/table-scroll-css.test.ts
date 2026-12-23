@@ -126,6 +126,9 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     expect(valueOf(css, '.empty', 'align-items', null)).toBe('flex-start');
     expect(valueOf(css, '.empty > *', 'max-inline-size', null)).toBe('100%');
     expect(valueOf(read('src/components/states/PageStates.module.css'), '.regionText', 'max-inline-size', null)).toBe('100%');
+    // Wider than a phone the button stays beside the text, so there the text must be able to shrink.
+    expect(valueOf(read('src/components/states/PageStates.module.css'), '.regionText', 'min-width', '@media (min-width: 481px)')).toBe('0');
+    expect(valueOf(read('src/components/states/PageStates.module.css'), '.regionText', 'min-width', null)).toBeUndefined();
     // The banner over rows that couldn't be read again.
     expect(valueOf(read('src/components/ui/Banner.module.css'), '.text', 'min-width', null)).toBe('0');
     // All three take the page's `break-word`: nothing on the way sets another value.
@@ -143,12 +146,12 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     expect(valueOf(read('src/app/(app)/stock-movements/StockMovements.module.css'), '.fields', 'grid-template-columns', null)).toBe('max-content minmax(0, 1fr)');
   });
 
-  it('FE-R67: a permission box that takes the focus scrolls clear of the Save bar, when the bar has two rows too', () => {
+  it('FE-R67: a permission box that takes the focus scrolls clear of the Save bar, when the bar has three rows too; so do New role’s two fields', () => {
     const css = read('src/components/permissions/PermissionChecklist.module.css');
     expect(valueOf(css, '.dirtyBar', 'position', null)).toBe('sticky');
     expect(valueOf(css, '.dirtyBar', 'bottom', null)).toBe('var(--space-5)');
-    expect(valueOf(css, '.groups input', 'scroll-margin-block-end', null)).toBe(
-      'calc(2 * var(--size-control-md) + 3 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset))',
+    for (const selector of ['.groups input', '.createFields input']) expect(valueOf(css, selector, 'scroll-margin-block-end', null), selector).toBe(
+      'calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset))',
     );
   });
 

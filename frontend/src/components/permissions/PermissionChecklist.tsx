@@ -102,6 +102,8 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   // notice says to do (a lost save that landed must not say "press Save changes"). A lost answer also keeps the codes that
   // were sent (`sentKey`): when neither they nor the old ones are what the role holds now, it says that we can't tell.
   const [notice, setNotice] = useState<(Notice & { key: string; sentKey: string | null }) | null>(null);
+  // Once the sent codes themselves were read, the save is known to have worked: the notice is over, whatever is read later.
+  if (notice !== null && notice.sentKey === key) setNotice(null);
   const noticeBody = notice === null ? null : notice.key === key ? notice.body : notice.sentKey !== null && notice.sentKey !== key ? CHECKLIST_INTERRUPTED.changedSince : null;
   const keyNow = useRef(key);
   useLayoutEffect(() => {

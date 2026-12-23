@@ -431,6 +431,22 @@ describe('Name and description — typing is not disturbed', () => {
     expect(pageRegion()).toBeEmptyDOMElement();
   });
 
+  it('the same after a Retry that failed too, with the focus on its button', async () => {
+    const served: Role = { ...BUYER, name: 'Purchasing' };
+    const calls = stubFetch([json(200, served), json(503, {}), json(503, {}), json(200, { ...served, archived_at: '2026-12-23T10:00:00Z' })]);
+    const u = userEvent.setup();
+    show();
+    await u.clear(nameField());
+    await u.type(nameField(), 'Purchasing{Enter}');
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(/went wrong on our side\.$/));
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await quiet();
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(pageRegion()).toBeEmptyDOMElement();
+  });
+
   it('a space after the name, or in an empty description, is not unsaved typing: the field follows the server', async () => {
     const EMPTY: Role = { ...BUYER, description: '' };
     const served: Role = { ...EMPTY, name: 'Buying', description: 'By a colleague', permission_codes: ['role.edit', 'role.view'] };
@@ -574,6 +590,31 @@ describe('The permission boxes — their notice belongs to the codes it was rais
     await u.click(editBox());
     await u.click(saveChanges());
     await waitFor(() => expect(screen.queryByText(CHANGED)).toBeNull());
+  });
+
+  it.each([
+    ["a colleague's", []],
+    ['the old', ['role.view']],
+  ] as const)('once the sent codes were read, a later read with %s codes brings no notice back', async (_, later) => {
+    const landed: Role = { ...PURCHASING, permission_codes: ['role.view', 'role.edit'] };
+    const after: Role = { ...landed, name: 'Procurement', permission_codes: [...later] };
+    const calls = stubFetch([json(503, {}), json(200, landed), json(200, { ...landed }), json(200, after), json(200, { ...after })]);
+    const u = userEvent.setup();
+    show();
+    await u.click(editBox());
+    await u.click(saveChanges());
+    expect(await screen.findByText(STILL_HERE)).toBeInTheDocument();
+    await retype(u, nameField(), 'Purchasing');
+    await u.click(saveButton());
+    await waitFor(() => expect(screen.queryByText(STILL_HERE)).toBeNull());
+    expect(editBox()).toBeChecked();
+    await retype(u, nameField(), 'Procurement');
+    await u.click(saveButton());
+    await waitFor(() => expect(calls).toHaveLength(5));
+    await screen.findByRole('heading', { level: 1, name: 'Procurement' });
+    await quiet();
+    expect(screen.queryByText(CHANGED)).toBeNull();
+    expect(screen.queryByText(STILL_HERE)).toBeNull();
   });
 
   it('a refusal answered after a Retry read other codes is still shown, with the focus', async () => {
