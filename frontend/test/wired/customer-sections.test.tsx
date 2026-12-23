@@ -1,11 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/customers/x' }));
 import { CustomerPage } from '@/app/(app)/customers/[id]/CustomerPage';
 import type { Customer, CustomerAddress, CustomerContact } from '@/lib/api/customers';
 import type { AddressesLoad, ContactsLoad } from '@/lib/customers/load';
-import { json, page, problem, renderWired, stubFetch, textsOf } from './harness';
+import { held, json, page, problem, renderWired, stubFetch, textsOf } from './harness';
 
 // Customers C-1 (customers-plan.md Revision 1 — FINAL R1-5 C-1 row, R1-6 C-1 tests 7 and 8, Revision 0 §5, §5.1, §5.2;
 // `customers-c1-ux-copy.md` Revision 1 — FINAL §2, §3, R1-4, R1-5, R1-9): the read-only Contacts and Addresses sections on
@@ -191,12 +191,12 @@ describe('/customers/[id] — the read-only Addresses section (C-1)', () => {
     expect(pageRegion().textContent).toBe('8 addresses for this customer.');
   });
 
-  // Customers C-5a (deliberate edit, L-10): the live empty sentence is "No addresses yet." (C-1's text survives as A6's
+  // Customers C-5a (deliberate edit, L-10): the live empty sentence is "No addresses yet. …" (C-1's text survives as A6's
   // archived case).
   // Customers C-5a commit RED M-1: after the Retry, focus is on the Addresses heading (unpinned since C-1).
-  it('empty: "No addresses yet."; a 403: the denied sentence; Retry → 1 → "1 address for this customer.", focus on the heading', async () => {
+  it('empty: "No addresses yet. …"; a 403: the denied sentence; Retry → 1 → "1 address for this customer.", focus on the heading', async () => {
     const { unmount } = show(okContacts([]), okAddresses([]));
-    expect(within(addressesSection()).getByText('No addresses yet.', { selector: 'p' })).toBeInTheDocument();
+    expect(within(addressesSection()).getByText('No addresses yet. A sales order can be made out to this customer once it has a shipping address.', { selector: 'p' })).toBeInTheDocument();
     unmount();
     const r = show(okContacts([]), { kind: 'forbidden' });
     expect(within(addressesSection()).getByText("You don't have access to this customer's addresses.", { selector: 'p' })).toBeInTheDocument();
@@ -273,5 +273,51 @@ describe('test 8 (rows) — a malformed contact or address row is the section\'s
     expect(within(s).queryByRole('table')).toBeNull();
     expect(t.texts.filter((x) => x !== '')).toEqual([]);
     t.stop();
+  });
+});
+
+// FE-R17: what a section's Retry says when something else was said while it was out.
+describe('/customers/[id] — a section Retry answered late', () => {
+  const retryIn = (section: HTMLElement) => within(section).getByRole('button', { name: 'Retry' });
+  const CONTACT_COUNT = '1 contact for this customer.';
+  const ADDRESS_COUNT = '1 address for this customer.';
+
+  it.each([
+    ['Contacts first', 0, [CONTACT_COUNT, ADDRESS_COUNT]],
+    ['Addresses first', 1, [ADDRESS_COUNT, CONTACT_COUNT]],
+  ] as const)('both Retries out at once, %s: each count is spoken, neither silences the other', async (_, first, spokenInOrder) => {
+    const reads = [held(), held()];
+    const answers = [json(200, page([contact(1)])), json(200, page([address(1, 'billing', '2 Low Rd')]))];
+    stubFetch([reads[0]!.reply, reads[1]!.reply]);
+    const u = userEvent.setup();
+    show({ kind: 'server-error' }, { kind: 'server-error' });
+    const t = textsOf(pageRegion());
+    await u.click(retryIn(contactsSection()));
+    await u.click(retryIn(addressesSection()));
+    await act(async () => reads[first]!.release(answers[first]!));
+    await waitFor(() => expect(pageRegion().textContent).toBe(spokenInOrder[0]));
+    await act(async () => reads[1 - first]!.release(answers[1 - first]!));
+    await waitFor(() => expect(pageRegion().textContent).toBe(spokenInOrder[1]));
+    t.stop();
+    expect(t.texts.filter((x) => x !== '')).toEqual([...spokenInOrder]);
+  });
+
+  it.each([
+    ['Contacts', () => contactsSection(), () => json(200, page([contact(1)]))],
+    ['Addresses', () => addressesSection(), () => json(200, page([address(1, 'billing', '2 Low Rd')]))],
+  ] as const)('%s — a Save answered while the Retry is out: "was saved." stays the last thing said, and the rows are shown', async (which, sectionOf, answer) => {
+    const read = held();
+    stubFetch([read.reply, json(200, { ...LIVE, name: 'Northwind Retailx' }), json(200, { ...LIVE, name: 'Northwind Retailx' })]);
+    const u = userEvent.setup();
+    renderWired(<CustomerPage customer={LIVE} canEdit contacts={which === 'Contacts' ? { kind: 'server-error' } : okContacts([])} addresses={which === 'Addresses' ? { kind: 'server-error' } : okAddresses([])} />);
+    const t = textsOf(pageRegion());
+    await u.click(retryIn(sectionOf()));
+    await u.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(pageRegion().textContent).toBe('NORTH was saved.'));
+    await act(async () => read.release(answer()));
+    await waitFor(() => expect(rowsOf(sectionOf())).toHaveLength(1));
+    t.stop();
+    expect(t.texts.filter((x) => x !== '')).toEqual(['NORTH was saved.']);
   });
 });

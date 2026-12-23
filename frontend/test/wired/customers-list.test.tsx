@@ -116,7 +116,7 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
     expect(screen.queryByRole('link', { name: 'Create customer' })).toBeNull();
     live.unmount();
     const none = renderWired(<CustomersList initial={ok([], { tenantHasRows: false })} canCreate />);
-    expect(screen.getByText('No customers yet.', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('No customers yet. Sales orders can be taken once a customer is added.', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create customer' })).toHaveAttribute('href', '/customers/new');
     none.unmount();
     renderWired(<CustomersList initial={ok([], { tenantHasRows: true })} canCreate />);
@@ -145,9 +145,9 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
   });
 
   // Test 4 (ST-9a's five rows): live none yet / live all archived / live no match / archived none / archived no match.
-  it('test 3 — none yet: "No customers yet." and nothing offered', () => {
+  it('test 3 — none yet: "No customers yet. …" and nothing offered', () => {
     renderWired(<CustomersList initial={ok([], { tenantHasRows: false })} />);
-    expect(screen.getByText('No customers yet.', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('No customers yet. Sales orders can be taken once a customer is added.', { selector: 'p' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /view archived/i })).toBeNull();
   });
 
@@ -156,7 +156,7 @@ describe('/customers — the live view (UX S-1 SUPPLIERS_LIST)', () => {
     const u = userEvent.setup();
     renderWired(<CustomersList initial={ok([], { tenantHasRows: true })} />);
     expect(screen.getByText("No customers to show. Every customer here has been deleted, and they're in the archived customers.", { selector: 'p' })).toBeInTheDocument();
-    expect(screen.queryByText('No customers yet.')).toBeNull();
+    expect(screen.queryByText('No customers yet. Sales orders can be taken once a customer is added.')).toBeNull();
     await u.click(screen.getByRole('button', { name: 'View archived customers' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Archived customers' })).toBeInTheDocument());
     expect(listRequests(calls)).toEqual([{ archived: 'true' }]);
@@ -324,7 +324,7 @@ describe('/customers — the wire, the pager and the page sentences', () => {
     await u.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(screen.getByText('There are no more customers here.', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getByText('The list changed after the page you were on was loaded.')).toBeInTheDocument();
-    expect(screen.queryByText('No customers yet.')).toBeNull();
+    expect(screen.queryByText('No customers yet. Sales orders can be taken once a customer is added.')).toBeNull();
     await u.click(screen.getByRole('button', { name: 'Back to the first page' }));
     await waitFor(() => expect(screen.getByText('Acme Retail')).toBeInTheDocument());
     expect(listRequests(calls)).toEqual([{ after: 'n' }, {}]);

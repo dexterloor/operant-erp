@@ -73,7 +73,8 @@ type Cause = 'unreachable' | 'server-error';
  * for a holder of its read's codes. The page owns the one status region, in the DOM from first render and empty; every
  * write to it goes through `announce`, which counts it (the page write counter, R1-5; ARCH K-9: one counter for the whole
  * page, both sections included), and a late correction is written through `replaceIfCurrent` only while the write it
- * corrects is still the region's last. After a save's message is on screen the router cache is refreshed once. A contact
+ * corrects is still the region's last. A section Retry's count goes through `announceCount`: it is not spoken once the page
+ * has said a sentence since the press (FE-R17). After a save's message is on screen the router cache is refreshed once. A contact
  * or address write whose answer says the customer may be stale has the page re-read it (`onParentStale`, stamped, through `commit` /
  * `failed`; it moves no focus); a re-read that commits an archived customer refreshes the router cache (ARCH K9-2).
  *
@@ -99,9 +100,12 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
   // counts it. Decided by the count, never by the text: the same sentence can be written twice.
   const regionWrites = useRef(0);
   const { message: regionMessage, announce: writeRegion } = useLiveRegion();
+  // The number of the last write that said something and was not a section's count.
+  const lastSentence = useRef(0);
   const announce = useCallback(
     (text: string) => {
       regionWrites.current += 1;
+      if (text !== '') lastSentence.current = regionWrites.current;
       writeRegion(text);
       return regionWrites.current;
     },
@@ -114,6 +118,16 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
       if (regionWrites.current === gen) announce(text);
     },
     [announce],
+  );
+  // A section Retry's count (FE-R17): never after a sentence said since the press. Decided by sentences, not by any write as
+  // `replaceIfCurrent` is: the other section's Retry, its clear or its count, takes nothing from this one.
+  const announceCount = useCallback(
+    (gen: number, text: string) => {
+      if (lastSentence.current > gen) return;
+      regionWrites.current += 1;
+      writeRegion(text);
+    },
+    [writeRegion],
   );
   const [customer, setCustomer] = useCommittedState(initial);
   // After a create (C-3 D-7, RED M-1): the create page left *"{code} was created."* for this address. Written through the
@@ -368,6 +382,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           canRemove={canRemoveContact}
           announce={announce}
           replaceIfCurrent={replaceIfCurrent}
+          announceCount={announceCount}
           onParentStale={() => void onParentStale()}
         />
       ) : null}
@@ -382,6 +397,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           canRemove={canRemoveAddress}
           announce={announce}
           replaceIfCurrent={replaceIfCurrent}
+          announceCount={announceCount}
           onParentStale={() => void onParentStale()}
         />
       ) : null}

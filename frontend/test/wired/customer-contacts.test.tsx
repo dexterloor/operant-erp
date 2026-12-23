@@ -536,11 +536,11 @@ describe('/customers/[id] — late corrections and late answers (C-4a chunk 1)',
     await waitFor(() => expect(pageRegion().textContent).toBe(ADDED('Ann Lee')));
     const addresses = screen.getByRole('region', { name: 'Addresses' });
     await u.click(within(addresses).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet.'));
+    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet. A sales order can be made out to this customer once it has a shipping address.'));
     await act(async () => reread.release(json(500, {})));
     await new Promise((r) => setTimeout(r, 20));
     expect(t.texts).not.toContain(`${ADDED('Ann Lee')} ${LIST_STALE}`);
-    expect(pageRegion().textContent).toBe('No addresses yet.');
+    expect(pageRegion().textContent).toBe('No addresses yet. A sales order can be made out to this customer once it has a shipping address.');
     t.stop();
   });
 
@@ -962,7 +962,7 @@ describe('/customers/[id] — who sees Edit, and Edit\'s late corrections (C-4a 
     await pressSave(u);
     await waitFor(() => expect(pageRegion().textContent).toBe(SAVED('Contact 2')));
     await u.click(within(screen.getByRole('region', { name: 'Addresses' })).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet.'));
+    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet. A sales order can be made out to this customer once it has a shipping address.'));
     await act(async () => reread.release(json(500, {})));
     await new Promise((r) => setTimeout(r, 20));
     expect(t.texts).not.toContain(`${SAVED('Contact 2')} ${LIST_STALE}`);
@@ -1362,11 +1362,11 @@ describe('/customers/[id] — who sees Remove, and Remove\'s late corrections (C
     await waitFor(() => expect(pageRegion().textContent).toBe(REMOVED('Contact 2')));
     const addresses = screen.getByRole('region', { name: 'Addresses' });
     await u.click(within(addresses).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet.'));
+    await waitFor(() => expect(pageRegion().textContent).toBe('No addresses yet. A sales order can be made out to this customer once it has a shipping address.'));
     await act(async () => reread.release(json(500, {})));
     await new Promise((r) => setTimeout(r, 20));
     expect(t.texts).not.toContain(`${REMOVED('Contact 2')} ${LIST_STALE}`);
-    expect(pageRegion().textContent).toBe('No addresses yet.');
+    expect(pageRegion().textContent).toBe('No addresses yet. A sales order can be made out to this customer once it has a shipping address.');
     t.stop();
   });
 });
