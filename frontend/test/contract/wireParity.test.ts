@@ -133,7 +133,7 @@ const MIRRORED: Record<string, string[]> = {
   ActorReference: keysOf<ActorReference>()({ id: true, display_name: true }),
   // Purchase orders PO-7: Cancel order's body (the dialog sends the reason as typed, or nothing).
   'PurchaseOrder.CancelPurchaseOrderInput': keysOf<CancelPurchaseOrderInput>()({ reason: true }),
-  // Purchase orders PO-8: Approve's body (the dialog always sends `{}`: no expected date while D-4 is unruled).
+  // Purchase orders PO-8: Approve's body (the dialog sends `expected_version`, BK-40; no expected date while D-4 is unruled).
   'PurchaseOrder.ApprovePurchaseOrderInput': keysOf<ApprovePurchaseOrderInput>()({ expected_at: true, expected_version: true }),
   // Goods receipts GR-1: the receipt (register, receipt page, the order page's section) and its inline references.
   'GoodsReceipt.CreateGoodsReceiptInput': keysOf<CreateGoodsReceiptInput>()({ lines: true, received_at: true }),

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/purchase-orders/x' }));
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
-import type { CatalogueChoice, CatalogueChoicesLoad, LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
+import type { CatalogueChoice, CatalogueChoicesLoad, DeletedLinesLoad, LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
 import { empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, VIEWER_ID } from './harness';
 
 // Purchase orders PO-9 — the Deleted lines subsection and Restore line on a live draft (purchase-orders-final-red.md apply
@@ -51,8 +51,8 @@ const E8: CatalogueChoice = {
   unit_of_measure_code: 'KG',
 };
 const CATALOGUE: CatalogueChoicesLoad = { kind: 'ok', entries: [E8] };
-const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null };
-const DELETED: LinesLoad = { kind: 'ok', lines: [gone(3), gone(4)], nextCursor: null };
+const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
+const DELETED: DeletedLinesLoad = { kind: 'ok', lines: [gone(3), gone(4)], nextCursor: null };
 
 const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
   renderWired(<PurchaseOrderPage order={DRAFT} lines={LINES} deletedLines={DELETED} canRestoreLine viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} add={{ catalogue: CATALOGUE }} canDeleteLine {...over} />);

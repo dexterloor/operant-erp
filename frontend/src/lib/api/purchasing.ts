@@ -38,7 +38,7 @@ export interface PurchaseOrder {
   expected_at: string | null;
   created_by: ActorReference | null;
   archived_at: string | null;
-  /** Changes whenever the order or one of its lines changes; compare it only for equality. No page reads it yet, so `isPurchaseOrder` doesn't check it. */
+  /** Rises whenever the order or one of its lines changes, by one or more. An approval sends the version that was read (`expectedVersion`). `isPurchaseOrder` doesn't check it: an older API serves none. */
   version: number;
 }
 
@@ -197,8 +197,9 @@ export interface CancelPurchaseOrderInput {
 /**
  * `ApprovePurchaseOrder`'s body (served `PurchaseOrder.ApprovePurchaseOrderInput`; PO-8; the body is required, `{}` allowed).
  * Absent `expected_at` keeps the order's date; a value sets it; `null` clears it (`ApprovePurchaseOrderInput.php`). The confirm
- * dialog always sends `{}`: it has no date field while D-4 (which instant a chosen day sends) is unruled, and it doesn't send
- * `expected_version` (the `version` the order was read at) yet.
+ * dialog has no date field while D-4 (which instant a chosen day sends) is unruled. It sends `expected_version`: the version of
+ * the order and lines on screen when it opened (`expectedVersion`, BK-40), so an approval of anything newer is refused. Left out,
+ * nothing is checked.
  */
 export interface ApprovePurchaseOrderInput {
   expected_at?: string | null;

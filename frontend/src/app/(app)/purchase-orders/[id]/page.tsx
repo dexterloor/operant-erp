@@ -5,7 +5,7 @@ import { PURCHASE_ORDER_PAGE, PURCHASE_ORDERS_LIST } from '@/copy/purchasing';
 import { isRecordId } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
-import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadReceipts, loadWarehouseChoices, type CatalogueChoicesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
+import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadReceipts, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
 import { PurchaseOrdersDenied, RECEIVE_GATES } from '../PurchaseOrderStates';
 import { PurchaseOrderPage } from './PurchaseOrderPage';
@@ -70,11 +70,11 @@ export default async function Page({ params }: Params) {
   // `?archived=true`: it serves every deleted line, also those deleted on their own, which a restore leaves deleted
   // (po-2-progress.md D-1). The restore reads the live lines that came back.
   if (first.order.archived_at === null && viewerMay('ListPurchaseOrderLines', codes)) {
-    lines = await loadLines(serverRead(session), id);
+    lines = await loadLines(serverRead(session), first.order);
     if (lines.kind === 'session-ended') redirect(sessionEndedPath(`/purchase-orders/${encodeURIComponent(id)}`));
   }
   const canRestoreLine = viewerMay('RestorePurchaseOrderLine', codes);
-  let deletedLines: LinesLoad | null = null;
+  let deletedLines: DeletedLinesLoad | null = null;
   if (lines !== null && first.order.status === 'draft' && canRestoreLine) {
     deletedLines = await loadDeletedLines(serverRead(session), id);
     if (deletedLines.kind === 'session-ended') redirect(sessionEndedPath(`/purchase-orders/${encodeURIComponent(id)}`));

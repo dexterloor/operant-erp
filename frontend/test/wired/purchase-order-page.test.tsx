@@ -40,7 +40,7 @@ const line = (n: number, over: Partial<PurchaseOrderLine> = {}): PurchaseOrderLi
   unit_of_measure_code: 'EA',
   ...over,
 });
-const lines = (ls: PurchaseOrderLine[], nextCursor: string | null = null): LinesLoad => ({ kind: 'ok', lines: ls, nextCursor });
+const lines = (ls: PurchaseOrderLine[], nextCursor: string | null = null): LinesLoad => ({ kind: 'ok', lines: ls, nextCursor, orderVersion: 1 });
 const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
   renderWired(<PurchaseOrderPage order={order('ordered')} lines={lines([line(1), line(2)])} viewerId={VIEWER_ID} canRestore={false} canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} {...over} />);
 const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);

@@ -77,7 +77,7 @@ describe('/purchase-orders/[id] — a deleted draft, and Restore purchase order 
 
   it('a live draft never offers Restore purchase order, whatever the viewer holds (nor does any other status)', () => {
     for (const status of ['draft', 'ordered', 'partially_received', 'received', 'cancelled']) {
-      const { container, unmount } = show({ order: { ...LIVE, status }, lines: { kind: 'ok', lines: [line(1)], nextCursor: null } });
+      const { container, unmount } = show({ order: { ...LIVE, status }, lines: { kind: 'ok', lines: [line(1)], nextCursor: null, orderVersion: 1 } });
       expect(container.querySelectorAll('button')).toHaveLength(0);
       unmount();
     }
@@ -250,8 +250,8 @@ describe('/purchase-orders/[id] — a deleted draft, and Restore purchase order 
     expect(restore()).toBeInTheDocument();
   });
 
-  it('restored (200) but the order re-read fails: the 200 body is committed, never "restored" over the deleted banner; the region error’s Retry re-reads the order', async () => {
-    const calls = stubFetch([json(200, LIVE), json(500, {}), json(200, page([line(1)])), json(200, { ...LIVE, total_amount: '75.0000' })]);
+  it('restored (200) but the order re-read fails: the 200 body is committed, never "restored" over the deleted banner; the region error’s Retry re-reads the order and its lines', async () => {
+    const calls = stubFetch([json(200, LIVE), json(500, {}), json(200, page([line(1)])), json(200, { ...LIVE, total_amount: '75.0000' }), json(200, page([line(1)]))]);
     const u = userEvent.setup();
     show();
     await u.click(restore());
@@ -266,7 +266,7 @@ describe('/purchase-orders/[id] — a deleted draft, and Restore purchase order 
     await u.click(retries[0]!);
     await waitFor(() => expect(screen.getByText('75.00 GBP')).toBeInTheDocument());
     expect(screen.queryByText(REREAD_FAILED)).toBeNull();
-    expect(calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET', 'GET']);
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET', 'GET', 'GET']);
   });
 
   it('a re-read after a restore that finds the order deleted again turns the page back: banner, Restore, no lines section', async () => {

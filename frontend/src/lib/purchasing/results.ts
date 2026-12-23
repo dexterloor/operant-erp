@@ -135,9 +135,9 @@ export type LineChange = Partial<Pick<UpdatePurchaseOrderLineInput, EditLineFiel
 
 /**
  * `PATCH /purchase-orders/{id}/lines/{lineId}` (PO-4b; no Idempotency-Key: a merge patch). `saved` carries the 200 body and
- * resolves after the header-only re-read (M-9: the order, never the lines list while it is still an editable draft) is
- * committed, or after the page was told it failed (`orderStale`); `asOf` is the stamp taken when the 200 arrived, so the row
- * shows the body until a lines reading requested after it is on screen. `invalid` a 422 mapped onto the row. `gone`: the
+ * resolves after the re-read of the order and its lines (BK-40) is committed, or after the page was told the order could not
+ * be read (`orderStale`; lines that could not be read are the section's own error); `asOf` is the stamp taken when the 200
+ * arrived, so the row shows the body until a lines reading requested then or later is on screen. `invalid` a 422 mapped onto the row. `gone`: the
  * line is no longer live (deleted elsewhere: 409 `purchase_order_line.is_archived`, its sentence as sent; a 404: `message`
  * empty), after a re-read of the order and its lines was committed, so the row has left. The stale kinds as Save's.
  * `contention` P1; `refused` any other 409 as sent, the row kept. `sentAsOf`: the stamp taken when the PATCH was sent (the
@@ -213,14 +213,25 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
 export type CancelDialogResult = { kind: 'cancelled' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
 /**
- * `POST /purchase-orders/{id}/approval` (PO-8; body `{}` — no expected date while D-4 is unruled; no key: a repeat is refused
- * A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
+ * BK-40: the version an approval says was read. The page shows two things that can each be out of date, the order and its
+ * lines, so it is the LOWER of the order's version and the one its lines were last read after (`linesVersion`): a version only
+ * rises, so the lower is never newer than anything on screen. `linesVersion` is null when no lines were ever read: the order's
+ * version alone. `undefined` = send none: an API that serves no version refuses the field.
+ */
+export function expectedVersion(order: PurchaseOrder, linesVersion: number | null): number | undefined {
+  if (typeof order.version !== 'number') return undefined;
+  return linesVersion !== null && linesVersion < order.version ? linesVersion : order.version;
+}
+
+/**
+ * `POST /purchase-orders/{id}/approval` (PO-8; body `{ expected_version }`, BK-40, or `{}` when no version is served — no
+ * expected date while D-4 is unruled; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
  * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it) or `changed-since-loaded` (the re-read
  * failed). A1's rule (DSoD-1) gets the same re-read and names (po-8-red.md L-1), but a draft reading or a failed re-read
  * leaves A1 as sent. `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a draft, A3 no live line,
- * A4 / A5, A6 archived), final.
+ * A4 / A5, A6 archived, changed since it was read), final.
  */
 export type ApproveOrderResult =
   | { kind: 'approved'; order: PurchaseOrder }
@@ -235,8 +246,8 @@ export type ApproveOrderResult =
   | Unreachable
   | ServerError;
 
-/** Approve (no input: the body is always `{}`). */
-export type ApproveOrderAction = () => Promise<ApproveOrderResult>;
+/** Approve what was read at this version (`expectedVersion`); `undefined` sends none. */
+export type ApproveOrderAction = (version: number | undefined) => Promise<ApproveOrderResult>;
 
 /**
  * What `components/purchasing/PlaceOrderDialog` branches on (kinds only, never a code): the page maps the stale kinds onto

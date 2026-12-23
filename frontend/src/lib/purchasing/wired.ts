@@ -6,7 +6,7 @@ import { heldKey } from '../bff/heldKey';
 import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import type { Refused } from '../results';
-import { isGoodsReceipt, isPurchaseOrder, isPurchaseOrderLine, loadDeletedLines, loadLines, loadPurchaseOrder, type LinesLoad } from './load';
+import { isGoodsReceipt, isPurchaseOrder, isPurchaseOrderLine, loadDeletedLines, loadLines, loadPurchaseOrder, type DeletedLinesLoad, type LinesLoad } from './load';
 import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, ORDER_FIELDS, type ReceiveAction, type ReceiveResult, type ReceiveRowField, type AddLineAction, type ApproveOrderAction, type ApproveOrderResult, type AddLineResult, type CancelOrderAction, type CancelOrderResult, type CreateOrderAction, type DeleteLineAction, type DeleteLineResult, type DeleteOrderAction, type DeleteOrderResult, type LineChange, type OrderChange, type RestoreLineAction, type RestoreLineResult, type RestoreOrderAction, type SaveLineAction, type SaveLineResult, type SaveOrderAction } from './results';
 
 // The purchasing family's actions over the BFF (Revision 8 R8-2; the lib/suppliers/wired.ts shape). PO-2 shipped
@@ -45,7 +45,7 @@ export interface OrderWiring {
    * a live draft's deleted lines (`?archived=true`) read with it — by Delete line, Restore line and Restore purchase order,
    * the writes that change which lines are deleted, and by Save, which may run beside a line write (po-9-red.md M-1 (b)).
    * From PO-4b by EVERY commit here that reads a live draft's live lines (Add line, a line Save's refusal, Delete purchase
-   * order's and Approve's re-reads too: po-9-red.md R3-L-1); a line Save's header-only re-read reads neither (M-9).
+   * order's and Approve's re-reads too: po-9-red.md R3-L-1), a line Save's after its 200 included (BK-40).
    */
   readonly readDeleted?: boolean;
   /**
@@ -55,7 +55,7 @@ export interface OrderWiring {
    * `deleted` (PO-9), given only when the deleted lines were read with the order, replaces the Deleted lines shown in the same
    * commit; absent, what is shown is kept.
    */
-  readonly setOrder: (order: PurchaseOrder, lines: LinesLoad | null, asOf: number, sentAsOf?: number, deleted?: LinesLoad) => Promise<void>;
+  readonly setOrder: (order: PurchaseOrder, lines: LinesLoad | null, asOf: number, sentAsOf?: number, deleted?: DeletedLinesLoad) => Promise<void>;
   /**
    * A re-read after a write did not answer an order: the page shows its region error, or swaps (ST-4b / ST-5). `sentAsOf`,
    * given only by Save (both sites), is the stamp taken when its PATCH was sent: the page drops the region error — never the
@@ -80,7 +80,7 @@ export interface OrderWiring {
  * PO-9: a live draft's deleted lines, read under the action's deadline; `undefined` (not read: the page keeps what it shows)
  * when the page shows no Deleted lines or the order is not a live draft (the page shows them on a live draft only).
  */
-async function deletedFor(w: OrderWiring, order: PurchaseOrder, signal: AbortSignal): Promise<LinesLoad | undefined> {
+async function deletedFor(w: OrderWiring, order: PurchaseOrder, signal: AbortSignal): Promise<DeletedLinesLoad | undefined> {
   if (w.readDeleted !== true || order.archived_at !== null || order.status !== 'draft') return undefined;
   return loadDeletedLines(readOf(w.caller), order.id, signal);
 }
@@ -88,7 +88,7 @@ async function deletedFor(w: OrderWiring, order: PurchaseOrder, signal: AbortSig
 /** A live order's lines, read under the action's deadline; `null` for a deleted order or a viewer without the read. */
 async function linesFor(w: OrderWiring, order: PurchaseOrder, signal: AbortSignal): Promise<LinesLoad | null> {
   if (order.archived_at !== null || !w.readLines) return null;
-  return loadLines(readOf(w.caller), order.id, signal);
+  return loadLines(readOf(w.caller), order, signal);
 }
 
 // Restore purchase order (the supplierRestore precedent): after any refusal the order is re-read; one that reads live was
@@ -486,8 +486,10 @@ export function orderCancel(w: OrderWiring): CancelOrderAction {
   };
 }
 
-// Approve (PO-8; the `orderCancel` shape over this family's stale rule). Body always `{}`: the dialog has no expected date
-// while D-4 is unruled, so the order's date is kept (absent = keep, `ApprovePurchaseOrderInput.php`). No Idempotency-Key:
+// Approve (PO-8; the `orderCancel` shape over this family's stale rule). Body: `expected_version`, the version of the order and
+// lines the person read (BK-40; the page works it out when the dialog opens), or `{}` when there is none to send (an API that
+// serves no version refuses the field). The dialog has no expected date while D-4 is unruled, so the order's date is kept
+// (absent = keep, `ApprovePurchaseOrderInput.php`). No Idempotency-Key:
 // `guard:purchase_order.status` (a repeat is refused A2). One deadline covers the request and its re-read. After a 200,
 // `onApproved` raises what the page shows to the re-read's stamp before that re-read is sent (the approve floor), then the
 // order and its live lines are read and committed in one commit; if that re-read fails, the 200 body (the server's new state)
@@ -498,12 +500,13 @@ export function orderCancel(w: OrderWiring): CancelOrderAction {
 // `no-longer-draft` (UX D-2's sentences), anything else the refusal as sent; a failed re-read is the page's region error and
 // `changed-since-loaded`. A1's rule (DSoD-1, which the server checks before the status guard) gets the same re-read and the
 // same two names; a draft reading, or a failed re-read, leaves A1 as sent (po-8-red.md L-1). Any other refusal (A3, A4, A5,
-// A6) is returned as sent: the page re-reads once the dialog closes (FE-D1).
+// A6, and the order or a line changed since the version sent) is returned as sent: the page re-reads the order and its lines
+// once the dialog closes (FE-D1), so the next approval names the new version.
 export function orderApprove(w: OrderWiring): ApproveOrderAction {
-  return async (): Promise<ApproveOrderResult> => {
+  return async (version): Promise<ApproveOrderResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderApprove);
     try {
-      const body: ApprovePurchaseOrderInput = {};
+      const body: ApprovePurchaseOrderInput = version === undefined ? {} : { expected_version: version };
       const r = await w.caller.call('ApprovePurchaseOrder', { id: w.id }, body, { signal: deadline.signal });
       if (r.kind === 'ok') {
         if (!isPurchaseOrder(r.body)) return { kind: 'server-error' };
@@ -616,11 +619,11 @@ export function lineRestore(w: OrderWiring): RestoreLineAction {
 // `EDIT_LINE_FIELDS`, as typed. The stamp of the moment the PATCH is sent goes back with every answer and every commit, so
 // the page drops what an answer to a Save sent before the person's own Delete purchase order, Cancel order or Approve would
 // commit, say or show (behind the page's one-write-at-a-time guard those cannot overlap a Save: defence). A 200 is followed
-// by the header-only re-read (plan R1-5 PO-4b, M-9): GetPurchaseOrder alone, committed with the lines kept as shown, so
-// other rows' typed text and the lines list stand and the Total is the server's new one; the lines are read only when that
-// reading is no longer a live draft (no row is editable then, and its lines must match it). Its `asOf` (the stamp of that
-// re-read) goes back with `saved`, so the row shows the 200 body until a lines reading requested after it is on screen. A
-// 422 is mapped onto the row. P1 is `contention` (the row's text kept, nothing re-read). Any other 409 is followed by a
+// by the stamped re-read of the order, then its live lines and (shown) its deleted lines, one commit (BK-40: a new order over
+// lines read before it would show a total, and a version, that those lines do not match; this replaces plan M-9's re-read of
+// the order alone). Other rows keep their typed text (M-6: the section holds it by line id). The re-read's stamp goes back as
+// `asOf` with `saved`, so the row shows the 200 body until a lines reading requested then or later is on screen. A failed lines
+// read is committed as the section's own state and the page keeps the version of the lines it last showed. A 422 is mapped onto the row. P1 is `contention` (the row's text kept, nothing re-read). Any other 409 is followed by a
 // re-read of the order, its live lines and (shown) its deleted lines, committed whatever it is (other rows keep their typed
 // text, M-6): not a live draft → the stale kinds; the line no longer live in it, or the lines not read → `gone` (the row has
 // left; the server's sentence as sent, W23's precedent); otherwise the refusal as sent, the row kept. A 404 is followed by
@@ -642,8 +645,8 @@ export function lineSave(w: OrderWiring): SaveLineAction {
           w.onRereadFailed(again.kind, s, sent);
           return done({ kind: 'saved', line: r.body, asOf: s, orderStale: true });
         }
-        const editable = again.order.archived_at === null && again.order.status === 'draft';
-        await w.setOrder(again.order, editable ? null : await linesFor(w, again.order, deadline.signal), s, sent);
+        const lines = await linesFor(w, again.order, deadline.signal);
+        await w.setOrder(again.order, lines, s, sent, await deletedFor(w, again.order, deadline.signal));
         return done({ kind: 'saved', line: r.body, asOf: s, orderStale: false });
       }
       switch (r.kind) {
@@ -722,7 +725,7 @@ export function receiptCreate(caller: ApiCaller, orderId: string, newKey: () => 
               const again = await loadPurchaseOrder(readOf(caller), orderId, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
               if (again.kind !== 'ok') return { kind: 'earlier-recorded', order: null, lines: null };
               if (!isReceivable(again.order)) return { kind: 'earlier-recorded', order: again.order, lines: null };
-              const fresh = await loadLines(readOf(caller), orderId, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
+              const fresh = await loadLines(readOf(caller), again.order, deadline.signal).catch(() => ({ kind: 'server-error' as const }));
               // L-5: only the whole set counts (round-1 L-2's rule for the first read).
               return fresh.kind === 'ok' && fresh.nextCursor === null ? { kind: 'earlier-recorded', order: again.order, lines: fresh.lines } : { kind: 'earlier-recorded', order: null, lines: null };
             }
@@ -754,7 +757,7 @@ export function receiptCreate(caller: ApiCaller, orderId: string, newKey: () => 
             if (order.kind !== 'ok') return over === null ? r : { kind: 'over-received', lineNumber: over.lineNumber, order: null, lines: null };
             if (!isReceivable(order.order)) return { kind: 'order-changed', order: order.order };
             if (over === null) return r;
-            const fresh = await loadLines(readOf(caller), orderId, deadline.signal);
+            const fresh = await loadLines(readOf(caller), order.order, deadline.signal);
             return fresh.kind === 'ok' && fresh.nextCursor === null ? { kind: 'over-received', lineNumber: over.lineNumber, order: order.order, lines: fresh.lines } : { kind: 'over-received', lineNumber: over.lineNumber, order: null, lines: null };
           }
           case 'not-found':
