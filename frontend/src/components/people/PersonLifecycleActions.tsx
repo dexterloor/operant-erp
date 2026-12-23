@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ArchiveRestore, CircleCheck, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import type { User } from '@/lib/api/users';
@@ -120,6 +120,11 @@ function noticeFor(action: Action, failure: PersonActionFailure, name: string, p
  *
  * A switch speaks from the answer: the sentence and the name are the served person's, whichever button was pressed. Give a
  * role follows only when they are on and hold no role, and the page has not shown them deleted since.
+ *
+ * An after-message that says to give them a role goes, with its button, once the page shows them holding a role they did not
+ * have when it was written, however they came by it (FE-R25). It is emptied, not cut to its first sentence: a shorter text
+ * would be spoken again, over what the role picker has just said. Every press that sends a request empties the region first
+ * (FE-R9), so the same sentence twice in a row is spoken twice.
  */
 export function PersonLifecycleActions({
   person,
@@ -140,7 +145,9 @@ export function PersonLifecycleActions({
   const [open, setOpen] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<PersonDialogNotice | null>(null);
-  const [offerGiveRole, setOfferGiveRole] = useState(false);
+  // The ids of the roles they held when the message said to give them one; null when it did not say so.
+  const [askedWith, setAskedWith] = useState<readonly string[] | null>(null);
+  const messageBox = useRef<HTMLDivElement>(null);
   const [restoredGen, setRestoredGen] = useState(0);
   const [deletedGen, setDeletedGen] = useState(0);
   const [switchedGen, setSwitchedGen] = useState(0);
@@ -167,6 +174,14 @@ export function PersonLifecycleActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [switchedGen]);
 
+  const roleGiven = askedWith !== null && person.roles.some((r) => !askedWith.includes(r.id));
+  const clearMessage = live.clear;
+  useLayoutEffect(() => {
+    if (!roleGiven) return;
+    if (messageBox.current?.contains(document.activeElement)) fallbackFocusRef.current?.focus();
+    clearMessage();
+  }, [roleGiven, clearMessage, fallbackFocusRef]);
+
   const openDialog = (action: Action) => {
     setNotice(null);
     setOpen(action);
@@ -187,6 +202,8 @@ export function PersonLifecycleActions({
 
   const run = async (action: Action, send: () => Promise<DeletePersonResult | RestorePersonResult | SwitchPersonResult>) => {
     if (busy) return;
+    live.clear();
+    setAskedWith(null);
     setBusy(true);
     let result: DeletePersonResult | RestorePersonResult | SwitchPersonResult;
     try {
@@ -201,7 +218,6 @@ export function PersonLifecycleActions({
       flushSync(() => {
         setOpen(null);
         setNotice(null);
-        setOfferGiveRole(false);
       });
       // FE-D1b (fe-d1-ux-confirm.md): when the page takes over, focus moves ONCE, to where the page puts it, and the
       // message follows that move — never an <h1> stop with the message racing the region error's heading.
@@ -220,7 +236,7 @@ export function PersonLifecycleActions({
       flushSync(() => {
         setOpen(null);
         setNotice(null);
-        setOfferGiveRole(active);
+        setAskedWith(active ? result.person.roles.map((r) => r.id) : null);
       });
       fallbackFocusRef.current?.focus();
       live.announce(active ? `${RESTORE_PERSON.after(name)} ${RESTORE_PERSON.afterActive}` : RESTORE_PERSON.after(name));
@@ -232,7 +248,7 @@ export function PersonLifecycleActions({
       flushSync(() => {
         setOpen(null);
         setNotice(null);
-        setOfferGiveRole(giveRole);
+        setAskedWith(giveRole ? [] : null);
       });
       fallbackFocusRef.current?.focus();
       const sentence = (after.is_active ? SWITCH_PERSON.on : SWITCH_PERSON.off).after(after.display_name);
@@ -246,7 +262,7 @@ export function PersonLifecycleActions({
 
   const dismiss = () => {
     live.clear();
-    setOfferGiveRole(false);
+    setAskedWith(null);
     fallbackFocusRef.current?.focus();
   };
 
@@ -255,11 +271,11 @@ export function PersonLifecycleActions({
 
   return (
     <div className={styles.surface}>
-      <div className={hasMessage ? styles.after : styles.afterIdle}>
+      <div ref={messageBox} className={hasMessage ? styles.after : styles.afterIdle}>
         {hasMessage ? <CircleCheck aria-hidden="true" width={16} height={16} strokeWidth={1.5} className={styles.afterIcon} /> : null}
         <div className={hasMessage ? styles.afterText : undefined}>
           <LiveRegion message={live.message} className={styles.afterMessage} />
-          {hasMessage && offerGiveRole && canAssign && onGiveRole ? (
+          {hasMessage && askedWith !== null && canAssign && onGiveRole ? (
             <Button variant="primary" size="sm" onClick={onGiveRole}>
               {RESTORE_PERSON.giveRole}
             </Button>

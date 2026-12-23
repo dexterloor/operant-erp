@@ -721,6 +721,34 @@ describe('C2 — switching an account off and on, with the roles on the page', (
     expect(lineOf(calls)).toEqual([`PATCH /bff/api/users/${ID}`, ...FOLLOW_UP]);
   });
 
+  // FE-R25: the message asked for a role; a role is what the person has just been given.
+  it('switch on, then Save roles gives one → "Give them a role" goes, and the picker says what was given', async () => {
+    stubFetch([json(200, user()), ...rereadOf({ user: json(200, user()) }), json(201, BUYER), ...rereadOf()]);
+    const u = userEvent.setup();
+    show(EDIT, offView());
+    await switchOn(u);
+    expect(screen.getByRole('button', { name: 'Give a role' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /Buyer/ })).toBeEnabled());
+    await settle();
+    expect(screen.getByText(ON_SAID)).toBeInTheDocument();
+    await giveBuyer(u);
+    expect(await screen.findByText('Given: Buyer.')).toBeInTheDocument();
+    expect(screen.queryByText(/Give them a role/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Give a role' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: PICKER.save })).toHaveFocus());
+  });
+
+  it('switch on, then a refused give → the message stays: they still hold no role', async () => {
+    stubFetch([json(200, user()), ...rereadOf({ user: json(200, user()) }), refused('user_role.planted', 'X-planted give sentence'), ...rereadOf({ user: json(200, user()) })]);
+    const u = userEvent.setup();
+    show(EDIT, offView());
+    await switchOn(u);
+    await settle();
+    await giveBuyer(u);
+    expect(await screen.findByText('X-planted give sentence')).toBeInTheDocument();
+    expect(screen.getByText(ON_SAID)).toBeInTheDocument();
+  });
+
   it('T2-10: switch on without role.assign or role.view → no follow-up read', async () => {
     const calls = stubFetch([json(200, user())]);
     const u = userEvent.setup();
