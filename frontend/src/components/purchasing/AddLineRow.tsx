@@ -19,6 +19,19 @@ import { ADD_LINE_FIELDS, type AddLineAction, type AddLineField, type AddLineRes
 import type { FieldErrors } from '@/lib/results';
 import styles from './Purchasing.module.css';
 
+/**
+ * What the new line row holds that must outlive it, kept by the lines section (as `EditLineRow`'s `typed` is): a failed lines
+ * reading removes the whole table, and the row comes back with the next good one. `catalogue` is the list the item was chosen
+ * from, or the one the row last read itself; null = the page's own.
+ */
+export interface NewLineHeld {
+  readonly itemId: string;
+  readonly quantity: string;
+  readonly unitCost: string;
+  readonly catalogue: CatalogueChoicesLoad | null;
+}
+export const NOTHING_HELD: NewLineHeld = { itemId: '', quantity: '', unitCost: '', catalogue: null };
+
 export interface AddLineRowProps {
   /** The served order (a live draft): its supplier's name, its currency (the cost's) and its number (D-2's sentence). */
   order: PurchaseOrder;
@@ -26,6 +39,9 @@ export interface AddLineRowProps {
   catalogue: CatalogueChoicesLoad;
   /** The row's Retry, and its one re-read after L1 / H-2: the catalogue over the browser transport. */
   reloadCatalogue: () => Promise<CatalogueChoicesLoad>;
+  /** The typed line, held by the lines section, and its updater. */
+  held: NewLineHeld;
+  setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void;
   add: AddLineAction;
   /** `gateCode('CreatePurchaseOrderLine')`, for the lost-permission sentence's label (PURCHASING_FORBIDDEN). */
   addCode: string | null;
@@ -81,18 +97,20 @@ type Target = 'banner' | AddLineField;
  * after H-2's violation (an item archived or not in this workspace) the catalogue is also read again. L1 shows
  * the server's sentence under **Not added** and the catalogue is read again; a choice it no longer lists is cleared. Every
  * other refusal and failure shows under **Not added**, focused, the row kept (until a newer reading of the lines is shown); the
- * stale ones go to the page. A press while a Delete is in flight sends nothing (one line write at a time). An empty
+ * stale ones go to the page. What is typed is held by the lines section (`held`), so a failed lines reading, which removes the
+ * row, drops none of it. A press while a Delete is in flight sends nothing (one line write at a time). An empty
  * catalogue shows `emptyCatalogue` (and *Open {supplier}*) instead of the fields; a failed read, the row's region error with
  * Retry (an `ok` Retry focuses Item; a 403 says which permission is missing, with no Retry). A 401 renders nothing.
  */
-export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
+export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, held, setHeld, add, addCode, catalogueViewCode, supplierLink, columns, announce, fallbackFocusRef, onRefusedStale, linesGen, lineWrites }: AddLineRowProps) {
   const base = useId();
   const formId = `${base}-form`;
-  const [catalogue, setCatalogue] = useState<{ gen: number; value: CatalogueChoicesLoad }>({ gen: 0, value: firstCatalogue });
+  const { itemId, quantity, unitCost } = held;
+  // The page's list as the row first saw it (a refresh of the page does not change it under a choice).
+  const [first] = useState(firstCatalogue);
+  // This row's own reads of the list: a region error takes focus only after one.
+  const [catalogueReads, setCatalogueReads] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  const [itemId, setItemId] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [unitCost, setUnitCost] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AddLineField>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,13 +120,6 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
   const itemRef = useRef<HTMLSelectElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
   const costRef = useRef<HTMLInputElement>(null);
-  // The current choice, for the re-read after a refusal (po-5-red.md L-2: compared with the choice when the answer arrives,
-  // never the one from when Add was pressed). Written wherever the choice is.
-  const chosenId = useRef('');
-  const setChoice = (id: string) => {
-    chosenId.current = id;
-    setItemId(id);
-  };
   // The lines generation on screen, read after an awaited write (its own re-read may have committed a newer one).
   const shownGen = useRef(linesGen);
   useLayoutEffect(() => {
@@ -133,16 +144,16 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
 
-  const c = catalogue.value;
+  const c = held.catalogue ?? first;
   const entries = c.kind === 'ok' ? c.entries : [];
   const chosen = entries.find((e) => e.inventory_item.id === itemId) ?? null;
   const prefilled = chosen !== null && chosen.currency_code === order.currency_code;
 
   /** Choosing an entry (D-7): the cost starts at the entry's served cost when its currency is the order's, else empty. */
   const choose = (id: string) => {
-    setChoice(id);
     const e = entries.find((x) => x.inventory_item.id === id);
-    setUnitCost(e !== undefined && e.currency_code === order.currency_code ? e.unit_cost : '');
+    const cost = e !== undefined && e.currency_code === order.currency_code ? e.unit_cost : '';
+    setHeld((cur) => ({ ...cur, itemId: id, unitCost: cost, catalogue: c }));
     setFieldErrors((cur) => {
       const next = { ...cur };
       delete next.inventory_item_id;
@@ -164,23 +175,21 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
     const r = await readCatalogue();
     setRetrying(false);
     if (r.kind === 'session-ended') return;
-    setCatalogue((cur) => ({ gen: cur.gen + 1, value: r }));
+    setCatalogueReads((n) => n + 1);
+    setHeld((cur) => ({ ...cur, catalogue: r }));
     // The pressed Retry leaves with its region; the select that replaces it takes focus (the PO-3 M-2 rule).
     if (r.kind === 'ok' && r.entries.length > 0) focusTo('inventory_item_id');
   };
 
   /**
    * After L1 or H-2 (plan R1-5 PO-5: "the catalogue re-reads"): one more read. An `ok` answer replaces the list and clears a
-   * choice it no longer lists (its cost with it); any other answer keeps the list shown (nothing on screen becomes false).
+   * choice it no longer lists (its cost with it) — the choice when the answer arrives, never the one Add was pressed with
+   * (po-5-red.md L-2); any other answer keeps the list shown (nothing on screen becomes false).
    */
   const rereadAfterRefusal = async () => {
     const r = await readCatalogue();
     if (r.kind !== 'ok') return;
-    setCatalogue((cur) => ({ gen: cur.gen + 1, value: r }));
-    if (!r.entries.some((e) => e.inventory_item.id === chosenId.current)) {
-      setChoice('');
-      setUnitCost('');
-    }
+    setHeld((cur) => ({ ...cur, catalogue: r, ...(r.entries.some((e) => e.inventory_item.id === cur.itemId) ? {} : { itemId: '', unitCost: '' }) }));
   };
 
   const settle = (r: AddLineResult, sku: string) => {
@@ -189,9 +198,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         // FE-D1: commit the emptied row, put focus on its Item (else, when the row is gone because the lines could not be
         // read again, on the section's heading), then speak — once, the sentence the re-read decided.
         flushSync(() => {
-          setChoice('');
-          setQuantity('');
-          setUnitCost('');
+          setHeld((cur) => ({ ...NOTHING_HELD, catalogue: cur.catalogue }));
           setFieldErrors({});
           setNotice(null);
         });
@@ -318,7 +325,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
               {PURCHASING_FORBIDDEN.after}
             </p>
           ) : (
-            <RegionError key={catalogue.gen} heading={c.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ADD_LINE.catalogueLoadFailed(order.supplier.name)} retrying={retrying} autoFocus={catalogue.gen > 0} onRetry={() => void retryCatalogue()} />
+            <RegionError key={catalogueReads} heading={c.kind === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG} body={ADD_LINE.catalogueLoadFailed(order.supplier.name)} retrying={retrying} autoFocus={catalogueReads > 0} onRetry={() => void retryCatalogue()} />
           )}
         </td>
       </tr>
@@ -359,7 +366,10 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             hint={ADD_LINE.quantityHint}
             error={fieldErrors.quantity}
             value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+            onChange={(e) => {
+              const text = e.target.value;
+              setHeld((cur) => ({ ...cur, quantity: text }));
+            }}
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
@@ -379,7 +389,10 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             hint={ADD_LINE.unitCostHint(prefilled)}
             error={fieldErrors.unit_cost}
             value={unitCost}
-            onChange={(e) => setUnitCost(e.target.value)}
+            onChange={(e) => {
+              const text = e.target.value;
+              setHeld((cur) => ({ ...cur, unitCost: text }));
+            }}
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}

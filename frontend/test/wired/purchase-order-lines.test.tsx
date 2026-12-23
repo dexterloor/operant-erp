@@ -1,12 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, refresh: nav.refresh }), usePathname: () => '/purchase-orders/x' }));
+import { BffProvider } from '@/app/(app)/BffProvider';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
+import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import type { CatalogueChoice, CatalogueChoicesLoad, DeletedLinesLoad, LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
-import { empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, VIEWER_ID } from './harness';
+import { empty, held, json, page, problem, refused, renderWired, SID, stubFetch, textsOf, TZ, VIEWER_ID } from './harness';
 
 // Purchase orders PO-5 — Add line (from the supplier's catalogue) and Delete line (a direct row action, no dialog)
 // (purchase-orders-final-red.md apply list PO-5: H-2's client sentence, L-5, L-10; plan Revision 1a X-4 / X-17 / per-row
@@ -724,5 +726,106 @@ describe('Delete line — the order re-read finds the draft deleted elsewhere (d
     expect(document.body.textContent).not.toContain('It can be restored from Deleted lines.');
     expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']);
     expect(nav.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('/purchase-orders/[id] — a half-typed new line outlives a failed lines read (as the text in the other rows does)', () => {
+  const EAST = 'c1b2c3d4-0000-4000-8000-0000000000b2';
+  const EDIT: PurchaseOrderPageProps['edit'] = { warehouses: { kind: 'ok', warehouses: [{ id: DRAFT.warehouse.id, code: 'MAIN', name: 'Main warehouse' }, { id: EAST, code: 'EAST', name: 'East depot' }] } };
+  const saveLine1 = async (u: ReturnType<typeof userEvent.setup>) => {
+    await u.type(screen.getByRole('textbox', { name: 'Quantity, line 1' }), '5');
+    await u.click(screen.getByRole('button', { name: 'Save line 1' }));
+  };
+  const deleteLine1 = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('button', { name: 'Delete line 1' }));
+  const SAVED = json.bind(null, 200, line(1, { quantity: '25.000000' }));
+  const EASTERN = json.bind(null, 200, { ...DRAFT, warehouse: { id: EAST, name: 'East depot' } });
+  const DRAFTED = json.bind(null, 200, DRAFT);
+  const DOWN = problem.bind(null, 503, 'x');
+  const lineRetry = () => within(linesHeading().closest('section')!).getByRole('button', { name: 'Retry' });
+
+  it.each([
+    ['a line Save', () => [SAVED(), DRAFTED(), DOWN()], saveLine1],
+    ['a Delete line', () => [empty(204), DRAFTED(), DOWN()], deleteLine1],
+    ['a header Save', () => [EASTERN(), EASTERN(), DOWN()], async (u: ReturnType<typeof userEvent.setup>) => {
+      await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+    }],
+    ['the page’s Retry', () => [empty(204), DOWN(), DRAFTED(), DOWN()], async (u: ReturnType<typeof userEvent.setup>) => {
+      await deleteLine1(u);
+      await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    }],
+  ])('%s whose lines read fails, then the section’s Retry: the item, quantity and cost are still there, and Add line sends them', async (_, replies, act_) => {
+    const calls = stubFetch([...replies(), json(200, page([line(1), line(2)])), json(201, NEW_LINE), DRAFTED(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show({ edit: EDIT, canEditLine: true });
+    await chooseAndType(u, E8, '2.5');
+    await u.clear(unitCost());
+    await u.type(unitCost(), '4');
+    await act_(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+    expect(unitCost()).toHaveValue('4');
+    expect(within(newRow()).getAllByText('KG').length).toBeGreaterThan(0);
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent('Line 3 added: FLOUR-8.'));
+    expect(calls.find((c) => c.method === 'POST')!.body).toBe(JSON.stringify({ inventory_item_id: E8.inventory_item.id, quantity: '2.5', unit_cost: '4' }));
+    expect(quantity()).toHaveValue('');
+  });
+
+  it('added, but its own lines read fails: after the section’s Retry the new row is empty, so the line is not sent twice', async () => {
+    stubFetch([json(201, NEW_LINE), DRAFTED(), DOWN(), json(200, page([line(1), line(2), NEW_LINE]))]);
+    const u = userEvent.setup();
+    show();
+    await chooseAndType(u, E8, '2.5');
+    await u.click(addLine());
+    await waitFor(() => expect(region()).toHaveTextContent(/^Line 3 added: FLOUR-8\./));
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue('');
+    expect(quantity()).toHaveValue('');
+    expect(unitCost()).toHaveValue('');
+  });
+
+  it('an item chosen from a catalogue the row read again itself is still chosen, from that same list', async () => {
+    stubFetch([json(200, page([E7, E8])), empty(204), DRAFTED(), DOWN(), json(200, page([line(2)]))]);
+    const u = userEvent.setup();
+    show({ add: { catalogue: { kind: 'server-error' } } });
+    await u.click(within(newRow()).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(item()).toHaveFocus());
+    await chooseAndType(u, E8, '2.5');
+    await deleteLine1(u);
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(quantity()).toHaveValue('2.5');
+  });
+
+  it('a header Save refreshes the page’s catalogue, and the chosen item has left it: the row that comes back still holds the choice, from the list it was chosen from', async () => {
+    stubFetch([EASTERN(), EASTERN(), DOWN(), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    const ui = (catalogue: CatalogueChoicesLoad) => (
+      <TooltipProvider>
+        <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
+          <PurchaseOrderPage order={DRAFT} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} add={{ catalogue }} edit={EDIT} />
+        </BffProvider>
+      </TooltipProvider>
+    );
+    const { rerender } = render(ui(CATALOGUE));
+    await chooseAndType(u, E8, '2.5');
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), EAST);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'New line' })).toBeNull());
+    rerender(ui({ kind: 'ok', entries: [E7] }));
+    await u.click(lineRetry());
+    await waitFor(() => expect(newRow()).toBeInTheDocument());
+    expect(item()).toHaveValue(E8.inventory_item.id);
+    expect(item()).toHaveDisplayValue('FLOUR-8 — Flour');
+    expect(newRow().querySelectorAll('td')[3]!.textContent).toBe('KG');
+    expect(quantity()).toHaveValue('2.5');
+    expect(unitCost()).toHaveValue('3.2500');
   });
 });

@@ -830,11 +830,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             add !== null && actionable
               ? {
                   emptyNote: ORDER_LINES.emptyNote(order.supplier.name),
-                  row: (columns: number) => (
+                  row: (columns, held, setHeld) => (
                     <AddLineRow
                       order={order}
                       catalogue={add.catalogue}
                       reloadCatalogue={reloadCatalogue}
+                      held={held}
+                      setHeld={setHeld}
                       add={addLine}
                       addCode={gateCode('CreatePurchaseOrderLine')}
                       catalogueViewCode={gateCode('ListSupplierProducts')}

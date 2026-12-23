@@ -19,6 +19,7 @@ import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
 import { loadDeletedLines, loadLines, type DeletedLinesLoad, type LinesLoad } from '@/lib/purchasing/load';
 import type { DeleteLineAction, DeleteLineResult, LineChange, RestoreLineAction, RestoreLineResult, SaveLineAction } from '@/lib/purchasing/results';
+import { NOTHING_HELD, type NewLineHeld } from '@/components/purchasing/AddLineRow';
 import { EditLineRow } from '@/components/purchasing/EditLineRow';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller } from '../../BffProvider';
@@ -51,10 +52,10 @@ export interface LinesSectionProps {
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /**
    * PO-5 Add line, or null: the new line row (the page builds `components/purchasing/AddLineRow`, given the table's column
-   * count) and `emptyNote`, shown under `empty` — so the note renders exactly when Add renders (final RED L-5). Given only on
+   * count and the typed line this section holds for it) and `emptyNote`, shown under `empty` — so the note renders exactly when Add renders (final RED L-5). Given only on
    * a live draft: the page owns that rule, the section does not re-check it.
    */
-  add?: { row: (columns: number) => ReactNode; emptyNote: string } | null;
+  add?: { row: (columns: number, held: NewLineHeld, setHeld: (update: (cur: NewLineHeld) => NewLineHeld) => void) => ReactNode; emptyNote: string } | null;
   /** PO-5 Delete line (X-4: a direct row action), or null. Given only on a live draft (the page's rule, not re-checked here). */
   remove?: DeleteLineAction | null;
   /** `gateCode('DeletePurchaseOrderLine')`, for the lost-permission sentence's label. */
@@ -194,6 +195,8 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
   // page commit or this section's own Retry) no longer lists its line (final RED M-6: "a row the re-read removed drops its
   // text"); `saved` clears the fields it sent, as before.
   const [typedById, setTypedById] = useState<ReadonlyMap<string, LineChange>>(() => new Map());
+  // The new line row's typed line, held here for the same reason; the row empties it once the line is added.
+  const [newLine, setNewLine] = useState<NewLineHeld>(NOTHING_HELD);
   const [prunedFor, setPrunedFor] = useState<LinesLoad | null>(null);
   const noticeRef = useRef<HTMLHeadingElement>(null);
   const noticeGen = useRef(0);
@@ -561,7 +564,7 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
                       </tr>
                     );
                   })}
-                  {add !== null ? add.row(columns) : null}
+                  {add !== null ? add.row(columns, newLine, setNewLine) : null}
                 </tbody>
               </table>
             </TableScroll>
