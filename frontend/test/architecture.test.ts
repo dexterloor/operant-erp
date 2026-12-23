@@ -698,7 +698,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the page, added: app/(app)/admin/settings/{page,SettingsPage,SettingsStates,WorkspaceNameForm}.tsx
   // (Settings.module.css is not counted).
   // Audit log added: app/(app)/admin/audit-log/{page,AuditLogList,AuditLogStates}.tsx (AuditLog.module.css is not counted).
-  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading).
+  // Its filters added: AuditLogView.tsx (one list per filter, and focus to its heading), since moved to app/(app)/FilteredView.tsx for the
+  // registers filtered to one customer or supplier.
   // Overview O-2 added: app/(app)/overview/SuggestionsTable.tsx (the list behind the number).
   // New role added: app/(app)/admin/roles/new/{page,NewRolePage}.tsx.
   'src/app': 183, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
@@ -7988,7 +7989,6 @@ describe('architecture — the Audit log stays inside its own family, and what i
     expect(files.filter((f) => isAuditFile(f.file)).map((f) => f.file)).toEqual([
       'src/app/(app)/admin/audit-log/AuditLogList.tsx',
       'src/app/(app)/admin/audit-log/AuditLogStates.tsx',
-      'src/app/(app)/admin/audit-log/AuditLogView.tsx',
       'src/app/(app)/admin/audit-log/page.tsx',
       'src/lib/api/audit.ts',
       'src/lib/audit/filter.ts',

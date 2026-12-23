@@ -11,6 +11,27 @@ export function isRecordId(s: string): boolean {
   return UUID.test(s);
 }
 
+type AddressQuery = Readonly<Record<string, string | string[] | undefined>>;
+/** The one customer or supplier an address filters a register by: none, one record id, or a value the page can't use. */
+export type AddressedParty = { readonly kind: 'none' } | { readonly kind: 'party'; readonly id: string } | { readonly kind: 'invalid' };
+
+/**
+ * The party an address names under the served parameter's own name (`customer_id`, `supplier_id`). An empty, repeated or malformed
+ * value is `invalid`, and so is a party together with the Archived view, which the server refuses. An invalid one is never read as
+ * "no filter": that would show everyone's documents to a person who asked for one party's.
+ */
+export function addressedParty(query: AddressQuery, name: string): AddressedParty {
+  const id = query[name];
+  if (id === undefined) return { kind: 'none' };
+  if (typeof id !== 'string' || !isRecordId(id) || query.archived === 'true') return { kind: 'invalid' };
+  return { kind: 'party', id };
+}
+
+/** Tells one party's register from another's, from the whole one and from an unusable address: the page starts a new list when it changes. */
+export function partyKey(party: AddressedParty): string {
+  return party.kind === 'party' ? `party:${party.id}` : party.kind;
+}
+
 /** The browser path of one surface operation. Throws on a missing, extra or malformed parameter. */
 export function bffPathFor(op: SurfaceOperation, params: Readonly<Record<string, string>>): string {
   if (!op.template.startsWith(API_PREFIX) || op.template.startsWith(`${API_PREFIX}auth/`)) throw new Error(`${op.template} is not a proxied path.`);

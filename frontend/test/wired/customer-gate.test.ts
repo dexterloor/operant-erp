@@ -69,6 +69,17 @@ async function render(codes: string[]): Promise<ReactElement> {
   return el as ReactElement;
 }
 
+describe('/customers/[id] — Documents: each register by its own codes, and no extra read', () => {
+  it.each([
+    [['customer.view'], { salesOrders: false }],
+    [['customer.view', 'sales_order.view'], { salesOrders: true }],
+  ])('%j → %j', async (codes, documents) => {
+    const el = await render(codes);
+    expect((el.props as { documents: unknown }).documents).toEqual(documents);
+    expect(v.childCalls.map((c) => c[0])).toEqual(['contacts', 'addresses']);
+  });
+});
+
 describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCustomer (test 6, C-2a)', () => {
   it.each([
     ['the viewer shape (customer.view): read-only', ['customer.view'], false],
@@ -83,7 +94,7 @@ describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCu
     // C-4b inserts `canRemoveContact` after them; C-5a inserts `canAddAddress` and `canEditAddress` after it;
     // C-5b inserts `canRemoveAddress` after `canEditAddress`; C-2b inserts `canRestore` (RestoreCustomer's codes) after it;
     // C-6 inserts `canDelete` (DeleteCustomer's codes) after `canRestore` (the supplier page's order).
-    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'canDelete', 'contacts', 'addresses']);
+    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'canDelete', 'contacts', 'addresses', 'documents']);
     const props = el.props as Record<string, unknown>;
     expect(props.canEdit).toBe(canEdit);
     // Every contact write needs customer.edit today, as UpdateCustomer does.

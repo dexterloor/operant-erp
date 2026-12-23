@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
@@ -12,7 +13,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER } from '@/copy/customers';
+import { CUSTOMER_DOCUMENTS, CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER } from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
@@ -54,6 +55,8 @@ export interface CustomerPageProps {
   contacts?: ContactsLoad | null;
   /** `ListCustomerAddresses` on first render, or null when the viewer does not hold its codes: then absent, not fetched (A-20). */
   addresses?: AddressesLoad | null;
+  /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this customer. None: no block. */
+  documents?: { readonly salesOrders: boolean };
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -91,9 +94,10 @@ type Cause = 'unreachable' | 'server-error';
  * region error over the delete (a 403 / 404 swap is still shown); a refusal banner already showing is cleared by the 204.
  * Known limit (the supplier page's): an own delete whose answer was lost (interrupted) raises no 204 floor.
  */
-export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null }: CustomerPageProps) {
+export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null, documents }: CustomerPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
+  const documentsHeading = useId();
   const timeZone = useViewerTimeZone();
   // The page write counter (customers-plan.md Revision 1 — FINAL R1-5; the `SupplierPage` shape): every write to this page's
   // region — Save's sentence and its press's clear, the sections' Retry count and clear — goes through `announce`, which
@@ -371,6 +375,17 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           <dd>{CUSTOMER_PAGE.days(customer.payment_terms_days)}</dd>
         </dl>
       )}
+      {documents?.salesOrders ? (
+        <section aria-labelledby={documentsHeading}>
+          <h2 id={documentsHeading}>{CUSTOMER_DOCUMENTS.heading}</h2>
+          <ul className={listStyles.links}>
+            <li>
+              {/* An archived customer can have no open order (the server refuses the delete), so the link opens the shipped ones. */}
+              <Link href={`/sales-orders?customer_id=${id}${actionsArchived ? '&status=fulfilled' : ''}`}>{CUSTOMER_DOCUMENTS.salesOrders}</Link>
+            </li>
+          </ul>
+        </section>
+      ) : null}
       {contacts !== null ? (
         <ContactsSection
           customerId={id}

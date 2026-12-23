@@ -310,6 +310,35 @@ export const SALES_ORDERS_LIST = {
   footer: (n: number) => `${n} shown`,
 } as const;
 
+/** The customer a register is filtered to: the code first, as everywhere; null when the name can't be shown (no permission, or the read failed). */
+type FilteredCustomer = { readonly code: string; readonly name: string } | null;
+/** In a register's heading. */
+const oneCustomer = (c: FilteredCustomer) => (c === null ? 'one customer' : salesCustomerRef(c.code, c.name));
+/** Inside a sentence. */
+const thisCustomer = (c: FilteredCustomer) => (c === null ? 'this customer' : salesCustomerRef(c.code, c.name));
+/** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
+const stopped = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
+
+/**
+ * `/sales-orders?customer_id=…`: the register for one customer, opened from the customer's page. Every sentence names the customer, or
+ * it would be false: another customer's order may match. Its order lines differ from the whole register's because the server sorts a
+ * customer's confirmed and shipped orders by date.
+ */
+export const CUSTOMER_SALES_ORDERS = {
+  heading: (c: FilteredCustomer) => `Sales orders for ${oneCustomer(c)}`,
+  showAll: 'Show all sales orders',
+  /** The address asks for a customer the page can't look up; nothing was read. */
+  unknown: "This link asks for a filter we don't recognise.",
+  caption: (segment: string) => (segment === 'open' || segment === 'fulfilled' ? 'Ordered longest ago first' : 'Lowest order number first'),
+  shown: (n: number, q: string, segment: string, c: FilteredCustomer) => {
+    const head = `${n} ${segmentWord(segment)} ${n === 1 ? 'sales order' : 'sales orders'} for ${thisCustomer(c)} shown.`;
+    return q !== '' ? `${head} Order number starts with “${q}”.` : head;
+  },
+  empty: (segment: string, c: FilteredCustomer) => stopped(`No ${segmentWord(segment)} sales orders for ${thisCustomer(c)}`),
+  noMatch: (q: string, segment: string, c: FilteredCustomer) => `No ${segmentWord(segment)} order for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 sales order for ${thisCustomer(c)} shown, ${first}.` : `${n} sales orders for ${thisCustomer(c)} shown, ${first} to ${last}.`),
+} as const;
+
 /** `SALES_ORDERS_PAGING`: S-2 key 37. Live views Previous · Next (served by date or number, oldest or lowest first); Archived Newer · Older. */
 export const SALES_ORDERS_PAGING = {
   pager: (archived: boolean) => (archived ? { previous: 'Newer', next: 'Older' } : { previous: 'Previous', next: 'Next' }),

@@ -25,6 +25,12 @@
 /** `{n} days` / `1 day` / `0 days` (the supplier list's "payment terms cell", UX S-1). */
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
+/** The customer page's Documents block: links to the registers, filtered to this customer. The words differ from the sidebar's, which open every customer's. */
+export const CUSTOMER_DOCUMENTS = {
+  heading: 'Documents',
+  salesOrders: "This customer's sales orders",
+} as const;
+
 /** The live list and the Archived view (`SUPPLIERS_LIST`'s shape; ST-9a). */
 export const CUSTOMERS_LIST = {
   /** `heading(archived)`: **Customers** (IA nav label) · **Archived customers** (ST-9a). */

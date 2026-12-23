@@ -1,8 +1,10 @@
+import Link from 'next/link';
 import { NotFound, PermissionDenied } from '@/components/states/PageStates';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { NEW_SALES_ORDER, SALES_ORDERS_LIST } from '@/copy/sales';
+import { CUSTOMER_SALES_ORDERS, NEW_SALES_ORDER, SALES_ORDERS_LIST } from '@/copy/sales';
 import { gateCode } from '@/lib/bff/surface';
 import type { CREATE_ORDER_GATES, ORDER_GATES } from '@/lib/sales/results';
+import listStyles from '../Lists.module.css';
 
 // The sales-order pages' ST-4b and ST-5 (s2-ux-copy.md §2 key 33, §3; the purchase-order states' shape). ST-4b's resource
 // is `SALES_ORDERS_LIST.resourcePlural` on both pages; the permission named is read from the contract: the list's gate
@@ -17,6 +19,21 @@ const labelOf = (operation: string) => {
 
 export function SalesOrdersDenied() {
   return <PermissionDenied resourcePlural={SALES_ORDERS_LIST.resourcePlural} permissionName={labelOf('ListSalesOrders')} />;
+}
+
+/** The address asks for a customer the page can't look up, so nothing was read: the heading, why, and the way back to every order. */
+export function SalesOrdersUnknownFilter() {
+  return (
+    <section className={listStyles.page}>
+      <header className={listStyles.header}>
+        <h1 tabIndex={-1}>{SALES_ORDERS_LIST.heading(false)}</h1>
+      </header>
+      <div className={listStyles.empty}>
+        <p className={listStyles.emptyHeading}>{CUSTOMER_SALES_ORDERS.unknown}</p>
+        <Link href="/sales-orders">{CUSTOMER_SALES_ORDERS.showAll}</Link>
+      </div>
+    </section>
+  );
 }
 
 export function SalesOrderDenied({ operation }: { operation: (typeof ORDER_GATES)[number] }) {

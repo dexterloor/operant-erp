@@ -7,8 +7,9 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // `ListSalesOrders` is PAGED (Revision 8 R8-1) with named live segments (Revision 10 R10-1): its query is built only by
 // `pageQuery(archived, page, segment)` — `status=<segment>` on a live read, `archived=true` and no `status` on an Archived
 // one, never `limit`, at most one cursor, `q` only when not empty (sent as R14-2's `salesSearchSent` by the list) — and it
-// never sends `sort` (each view's served default is the order; plan D-5) or `customer_id` (no S-2 screen sends it). Nothing
-// here writes, keeps state between calls, or imports a server module: the page passes its transport in.
+// never sends `sort` (each view's served default is the order; plan D-5). `customer_id` is sent only by the register opened for
+// one customer, as `pageQuery`'s one fixed filter (`customerFilter`), and then with every read of it. Nothing here writes, keeps
+// state between calls, or imports a server module: the page passes its transport in.
 
 export type SalesOrdersLoad =
   | { readonly kind: 'ok'; readonly items: SalesOrder[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
@@ -21,6 +22,20 @@ export type SalesOrderLoad = { readonly kind: 'ok'; readonly order: SalesOrder }
  * folder's path.
  */
 export type OrderLinesLoad = { readonly kind: 'ok'; readonly lines: SalesOrderLine[] } | { readonly kind: ReadFailure };
+
+/** One customer's documents only: the filter a customer's sales orders, invoices and credit notes are read with. */
+export interface CustomerFilter {
+  readonly name: 'customer_id';
+  readonly value: string;
+}
+export const customerFilter = (id: string): CustomerFilter => ({ name: 'customer_id', value: id });
+
+/** The customer a filtered register is for, by what its heading shows; or why it couldn't be read. */
+export interface SalesCustomerName {
+  readonly code: string;
+  readonly name: string;
+}
+export type SalesCustomerNameLoad = { readonly kind: 'ok'; readonly customer: SalesCustomerName } | { readonly kind: ReadFailure };
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isCursor = (x: unknown): x is string | null => x === null || typeof x === 'string';
@@ -69,10 +84,11 @@ export const isSalesOrderLine = (x: unknown): x is SalesOrderLine =>
 /**
  * `ListSalesOrders`: one page of a live segment (`status=<segment>`), or of the Archived view (`archived=true`), for a
  * search and a cursor. Every live read is given its segment by the list core (and the first one by the page), so the
- * unlisted "every live status" view is never read; the loader adds no default of its own. `tenant_has_rows` is required.
+ * unlisted "every live status" view is never read; the loader adds no default of its own. `tenant_has_rows` is required. `fixed` is
+ * one customer's filter: a register opened for one customer passes it to every read, or it would show everyone's orders.
  */
-export async function loadSalesOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: SalesOrderSegment): Promise<SalesOrdersLoad> {
-  const a = await read('ListSalesOrders', { query: pageQuery(archived, page, segment), signal });
+export async function loadSalesOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: SalesOrderSegment, fixed?: CustomerFilter): Promise<SalesOrdersLoad> {
+  const a = await read('ListSalesOrders', { query: pageQuery(archived, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;
@@ -80,6 +96,17 @@ export async function loadSalesOrders(read: Read, archived: boolean, page: PageR
     return { kind: 'server-error' };
   }
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
+}
+
+/**
+ * `GetCustomer` for a filtered register's heading: the code and the name and nothing else of the customer. The rows can't supply them
+ * (an empty list has none, and a credit note's row names no customer).
+ */
+export async function loadSalesCustomerName(read: Read, id: string, signal?: AbortSignal): Promise<SalesCustomerNameLoad> {
+  const a = await read('GetCustomer', { params: { id }, signal });
+  if (a.kind !== 'ok') return a;
+  const c = a.body;
+  return isCustomer(c) && c.id === id ? { kind: 'ok', customer: { code: c.code, name: c.name } } : { kind: 'server-error' };
 }
 
 /** `GetSalesOrder`: the order page's first read. */

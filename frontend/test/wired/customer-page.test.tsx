@@ -1,11 +1,12 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/customers/x' }));
 import { CustomerPage } from '@/app/(app)/customers/[id]/CustomerPage';
 import * as copy from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import { formatDate } from '@/lib/format/dates';
-import { TZ, renderWired } from './harness';
+import { TZ, json, renderWired, stubFetch } from './harness';
+import userEvent from '@testing-library/user-event';
 
 // Customers C-1 (customers-plan.md Revision 0 §8 C-1 tests 5, 6, 9 under Revision 1 — FINAL R1-6; R1-5's C-1 row): the
 // customer page is read-only for everyone — Code, Name, Country, Currency and Payment terms as text, the archived banner
@@ -50,6 +51,35 @@ describe('/customers/[id] — the read-only page (C-1)', () => {
   it('a live customer has no archived banner', () => {
     renderWired(<CustomerPage customer={LIVE} />);
     expect(screen.queryByText(/was archived on/)).toBeNull();
+  });
+});
+
+// Links to the registers, filtered to this customer (party-documents design §8).
+describe('/customers/[id] — Documents', () => {
+  const orders = () => screen.queryByRole('link', { name: "This customer's sales orders" });
+
+  it('for a viewer who may open sales orders: the block, before Contacts, with the filtered address', () => {
+    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: true }} contacts={{ kind: 'ok', contacts: [] }} />);
+    const h = screen.getByRole('heading', { level: 2, name: 'Documents' });
+    expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}`);
+    expect(h.compareDocumentPosition(screen.getByRole('heading', { level: 2, name: 'Contacts' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('for a viewer who may not: no link and no heading', () => {
+    renderWired(<CustomerPage customer={LIVE} documents={{ salesOrders: false }} />);
+    expect(orders()).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Documents' })).toBeNull();
+  });
+
+  // The server refuses to delete a customer with an open order, so the default status would always be empty.
+  it('an archived customer: the link opens the shipped orders; after Restore, the plain address (mut: ignore the archived state → red)', async () => {
+    stubFetch([json(200, LIVE)]);
+    const u = userEvent.setup();
+    renderWired(<CustomerPage customer={{ ...LIVE, archived_at: '2026-03-04T11:00:00Z' }} canRestore documents={{ salesOrders: true }} />);
+    expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}&status=fulfilled`);
+    await u.click(screen.getByRole('button', { name: 'Restore customer' }));
+    await waitFor(() => expect(orders()).toHaveAttribute('href', `/sales-orders?customer_id=${LIVE.id}`));
+    vi.unstubAllGlobals();
   });
 });
 
