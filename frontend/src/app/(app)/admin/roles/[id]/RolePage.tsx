@@ -4,22 +4,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
+import { RoleDetailsForm } from '@/components/permissions/RoleDetailsForm';
 import { RoleRestoreActions } from '@/components/permissions/RoleRestoreActions';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
+import { typingInTextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { DELETE_ROLE, ROLE_PAGE } from '@/copy/roles';
 import type { Permission } from '@/lib/api/permissions';
 import type { Role } from '@/lib/api/roles';
-import type { RestoreRoleAction, SaveRoleAction } from '@/lib/permissions/results';
+import type { RestoreRoleAction, SaveRoleAction, SaveRoleDetailsAction } from '@/lib/permissions/results';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { loadRole } from '@/lib/permissions/load';
-import { roleDelete, roleRestore, roleSave } from '@/lib/permissions/wired';
+import { roleDelete, roleDetailsSave, roleRestore, roleSave } from '@/lib/permissions/wired';
 import { useArrivalMessage } from '../../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../../BffProvider';
 import { useCommittedState } from '../../../useCommittedState';
@@ -38,6 +40,9 @@ export interface RolePageProps {
 }
 
 type Cause = 'unreachable' | 'server-error';
+
+/** The answer to a save pressed while the other one is out: nothing was sent. */
+const OTHER_SAVE_OUT = { kind: 'refused', rule: '', message: ROLE_PAGE.otherSaveOut } as const;
 
 /**
  * The role page's container (b3b-design.md §9.4, §10; ux-copy-b3b.md C7-2). It holds the role in state and passes the
@@ -87,6 +92,8 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   // R-15: set when the current save's re-read did not show the role; a refresh owed to the Retry that does.
   const saveRereadFailed = useRef(false);
   const refreshOwed = useRef(false);
+  // The same for the current Save details: the checklist reports its save after the other one may have started.
+  const detailsRereadFailed = useRef(false);
   // FE-R1 R-15a: a refresh the page owes because a save's re-read swapped.
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
 
@@ -152,26 +159,50 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   // R-15: a save's re-read that did not show the role. Synchronous, before the action returns `saved` (wired.ts), so
   // `onSaved` reads it set.
   const saveRereadDidNotShow = useCallback(
-    (f: ReadFailure, asOf: number, sentAsOf?: number) => {
+    (rereadFailed: { current: boolean }, f: ReadFailure, asOf: number, sentAsOf?: number) => {
       // Dropped: a newer reading, which holds this save, is on screen, so nothing is owed.
       if (!failed(f, asOf, sentAsOf)) return;
       // The save is in: a reading sent before its re-read is older than it, and must not replace it.
       committedAsOf.current = Math.max(committedAsOf.current, asOf);
-      saveRereadFailed.current = true;
+      rereadFailed.current = true;
       // The UpdateRole 200 changed the Roles list (wired.ts calls this only after it): refresh after the swap commits.
       if (f === 'forbidden' || f === 'not-found') setTakeoverRefreshGen((g) => g + 1);
     },
     [failed],
   );
+  // One role save is out at a time, so neither one's reading can put back what the other changed. A second press is refused
+  // with a sentence: nothing waits unseen, and the typing, the ticks and the button stay. Delete role is not held back.
+  const saving = useRef(false);
+  const alone = useCallback(async <T,>(send: () => Promise<T>): Promise<T | typeof OTHER_SAVE_OUT> => {
+    if (saving.current) return OTHER_SAVE_OUT;
+    saving.current = true;
+    try {
+      return await send();
+    } finally {
+      saving.current = false;
+    }
+  }, []);
   // The wiring is built when an action runs, not during render: it reads and writes the stamp refs (react-hooks/refs).
   // Each action first empties the page's region, so "… was deleted." never stays beside what the next one says.
   const save = useCallback<SaveRoleAction>(
     (codes) => {
-      saveRereadFailed.current = false;
-      clearRegion();
-      return roleSave({ caller, id, stamp, setRole: (r, asOf = 0) => commitRole(r, asOf, { ownSave: true }), onRereadFailed: (f, asOf = 0, sentAsOf) => saveRereadDidNotShow(f, asOf, sentAsOf) })(codes);
+      return alone(() => {
+        saveRereadFailed.current = false;
+        clearRegion();
+        return roleSave({ caller, id, stamp, setRole: (r, asOf = 0) => commitRole(r, asOf, { ownSave: true }), onRereadFailed: (f, asOf = 0, sentAsOf) => saveRereadDidNotShow(saveRereadFailed, f, asOf, sentAsOf) })(codes);
+      });
     },
-    [caller, id, stamp, commitRole, saveRereadDidNotShow, clearRegion],
+    [caller, id, stamp, commitRole, saveRereadDidNotShow, clearRegion, alone],
+  );
+  const saveDetails = useCallback<SaveRoleDetailsAction>(
+    (changes) => {
+      return alone(() => {
+        detailsRereadFailed.current = false;
+        clearRegion();
+        return roleDetailsSave({ caller, id, stamp, setRole: (r, asOf = 0, sentAsOf) => commitRole(r, asOf, { sentAsOf }), onRereadFailed: (f, asOf = 0, sentAsOf) => saveRereadDidNotShow(detailsRereadFailed, f, asOf, sentAsOf) })(changes);
+      });
+    },
+    [caller, id, stamp, commitRole, saveRereadDidNotShow, clearRegion, alone],
   );
   const restoreRole = useCallback<RestoreRoleAction>(() => {
     clearRegion();
@@ -210,6 +241,23 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     if (saveRereadFailed.current) refreshOwed.current = true;
     else refreshRouterCache();
   }, [refreshRouterCache]);
+
+  // Not while the person is typing in a text field: an answer that arrives then must not take the next keys.
+  const focusHeading = useCallback(() => {
+    if (!typingInTextField()) h1.current?.focus();
+  }, []);
+  // Save details answered `saved`: focus, then speak, then refresh the router cache (the list's name, the page title) under
+  // R-15's rule. Nothing after the person's own Delete, whose sentence, focus and refresh stand.
+  const onDetailsSaved = useCallback(
+    (sentence: string, sentAsOf: number) => {
+      if (sentAsOf < deletedAsOf.current) return;
+      focusHeading();
+      announce(sentence);
+      if (detailsRereadFailed.current) refreshOwed.current = true;
+      else refreshRouterCache();
+    },
+    [announce, refreshRouterCache, focusHeading],
+  );
 
   // FE-R1 R-15a: after the commit that shows the swap page (above the swap returns: hook order).
   useEffect(() => {
@@ -273,7 +321,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       // Not when a re-read has failed since this one was asked for: that error is about something newer.
       if (erroredAsOf.current < mine) {
         setRereadError(null);
-        h1.current?.focus();
+        focusHeading();
       }
       if (refreshOwed.current) refreshRouterCache(); // R-15: after the commit that shows the re-read role.
     } else failed(r.kind, mine);
@@ -283,6 +331,8 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   if (swap === 'not-found') return <RoleNotFound />;
 
   const showsDeleted = role.archived_at !== null || deletedHere;
+  // The form shows the description, so the header does not repeat it.
+  const editsDetails = canEdit && !role.is_system && !showsDeleted;
   return (
     <section className={styles.page}>
       <header className={styles.header}>
@@ -294,7 +344,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
             {DELETE_ROLE.action}
           </Button>
         ) : null}
-        {role.description.trim() !== '' ? <p className={styles.subtitle}>{role.description}</p> : null}
+        {!editsDetails && role.description.trim() !== '' ? <p className={styles.subtitle}>{role.description}</p> : null}
       </header>
       {unsure !== null ? <Banner tone="warning" heading={unsure} /> : null}
       {rereadError ? (
@@ -303,6 +353,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
         </div>
       ) : null}
       <RoleRestoreActions key={`restore-${restoreKey}`} role={role} canRestore={canRestore} restoreRole={restoreRole} fallbackFocusRef={h1} timeZone={timeZone} onRestored={refreshRouterCache} />
+      {editsDetails ? <RoleDetailsForm role={role} save={saveDetails} editCode={gateCode('UpdateRole')} onSaved={onDetailsSaved} /> : null}
       <PermissionChecklist key={`list-${listKey}`} role={role} permissions={initial.permissions} canEdit={canEdit && !showsDeleted} save={save} fallbackFocusRef={h1} onSaved={onSaved} />
       {deleting ? (
         <DeleteDialog

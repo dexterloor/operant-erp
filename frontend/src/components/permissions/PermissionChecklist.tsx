@@ -13,6 +13,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
+import { typingInTextField } from '@/components/ui/TextField';
 import { PermissionBoxes } from './PermissionBoxes';
 import type { GroupMode } from './PermissionGroup';
 import styles from './PermissionChecklist.module.css';
@@ -115,7 +116,7 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const savedGen = savedNote?.gen ?? null;
   useLayoutEffect(() => {
     if (savedGen === null || !savedNote) return;
-    fallbackFocusRef.current?.focus();
+    if (!typingInTextField()) fallbackFocusRef.current?.focus();
     savedStatus.announce(CHECKLIST.savedAnnouncement(savedNote.withMargin));
     // After the announcement, so the report's effect runs in the commit that shows it (F-1 L-13, T-21; R-15 §2.1).
     // eslint-disable-next-line react-hooks/set-state-in-effect

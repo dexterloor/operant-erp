@@ -4,7 +4,7 @@ import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
-import type { CreateRoleInput, OfferedRole, Role, RoleConflict } from '@/lib/api/roles';
+import type { CreateRoleInput, OfferedRole, Role, RoleConflict, UpdateRoleInput } from '@/lib/api/roles';
 import type { Settings, UpdateSettingsInput } from '@/lib/api/settings';
 import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/lib/api/users';
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
@@ -51,6 +51,7 @@ const MIRRORED: Record<string, string[]> = {
     margin_exposure: true,
     archived_at: true,
   }),
+  'Role.UpdateRoleInput.jsonMergePatch': keysOf<UpdateRoleInput>()({ name: true, description: true, permission_codes: true }),
   RoleGrantProposal: keysOf<RoleGrantProposal>()({
     id: true,
     user: true,

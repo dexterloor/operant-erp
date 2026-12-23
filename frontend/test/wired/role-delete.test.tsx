@@ -28,7 +28,7 @@ const DELETED: Role = { ...LIVE, archived_at: '2026-12-23T10:00:00Z' };
 const SAVED_LIVE: Role = role(ROLE_A, 'Buyer', ['role.edit', 'role.view']);
 const AFTER = "Buyer was deleted. It's now in the archived roles.";
 const REREAD_FAILED = "We couldn't load this role again, so what's shown may be out of date.";
-const SAVED = 'Your changes to this role are saved.';
+const SAVED = "This role's permissions are saved.";
 /** `RoleDeletion::HAS_HOLDERS`, as served for three holders. */
 const HAS_HOLDERS = 'This role is still given to 3 people, counting anyone whose account is deactivated. It can be deleted once nobody holds it.';
 
@@ -437,9 +437,15 @@ describe('Delete role — on the page New role has just opened', () => {
     expect(shown.closest('.visually-hidden')).toBeNull();
   });
 
-  it('the header holds the name, then Delete role, then the description', () => {
-    const { container } = show({ role: { ...LIVE, description: 'Buys stock.' } });
-    expect([...container.querySelector('header')!.children].map((e) => e.textContent)).toEqual(['Buyer', 'Delete role', 'Buys stock.']);
+  it('the header holds the name, then Delete role, then the description, unless the form below has it to edit', () => {
+    for (const [canEdit, held] of [
+      [false, ['Buyer', 'Delete role', 'Buys stock.']],
+      [true, ['Buyer', 'Delete role']],
+    ] as const) {
+      const { container, unmount } = show({ role: { ...LIVE, description: 'Buys stock.' }, canEdit });
+      expect([...container.querySelector('header')!.children].map((e) => e.textContent)).toEqual(held);
+      unmount();
+    }
   });
 });
 

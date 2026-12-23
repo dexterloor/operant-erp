@@ -6,7 +6,7 @@
 // state. Its `Idem` cell is `no` and sound because the edit is a SET: a repeat of the same set computes an empty delta
 // and writes nothing (b4-owed-copy.md R1-3), so no idempotency key is carried here.
 
-import type { CreateRoleInput, Role } from '../api/roles';
+import type { CreateRoleInput, Role, UpdateRoleInput } from '../api/roles';
 import type { DeleteResult, FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
@@ -79,3 +79,25 @@ export type CreateRoleAction = (values: CreateRoleValues) => Promise<CreateRoleR
  * re-read role is committed, or after the page was told that the re-read failed.
  */
 export type DeleteRoleAction = () => Promise<DeleteResult>;
+
+/** The details form's fields, in screen order; a name the mirrored input lacks is a type error. */
+export const ROLE_DETAIL_FIELDS = ['name', 'description'] as const satisfies readonly (keyof UpdateRoleInput & string)[];
+export type RoleDetailField = (typeof ROLE_DETAIL_FIELDS)[number];
+
+/**
+ * `UpdateRole` with the name, the description or both. `saved` carries the 200 body, and `sentAsOf`, the stamp taken when
+ * this Save was sent: the page says nothing of it when its own Delete answered 204 after that. `invalid` is a 422 mapped
+ * onto the form; `refused` is a 409, shown as sent.
+ */
+export type SaveRoleDetailsResult =
+  | { kind: 'saved'; role: Role; sentAsOf: number }
+  | { kind: 'invalid'; fieldErrors: FieldErrors<RoleDetailField>; formErrors: string[] }
+  | Refused
+  | NotFound
+  | Forbidden
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+/** The form's Save: only the changed fields are sent (the caller builds the body with `changedFields`). */
+export type SaveRoleDetailsAction = (changes: Pick<UpdateRoleInput, RoleDetailField>) => Promise<SaveRoleDetailsResult>;

@@ -43,6 +43,8 @@ const MIRRORED = {
   Role: ['Role'],
   // New role: the create's body.
   'Role.CreateRoleInput': ['Role.CreateRoleInput'],
+  // Roles: Save details' body (and the permission boxes', which sends its one member alone).
+  'Role.UpdateRoleInput.jsonMergePatch': ['Role.UpdateRoleInput.jsonMergePatch'],
   RoleGrantProposal: ['RoleGrantProposal'],
   UserDisplayReference: ['UserDisplayReference'],
   Permission: ['PermissionCollection', 'properties', 'items', 'items'],

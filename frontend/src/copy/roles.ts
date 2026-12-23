@@ -240,6 +240,8 @@ export const ROLES_LIST = {
 
 /** NEW (ux-copy-b3b.md C7-2, RED M-4): the role page's read failed after first paint, incl. after a save. */
 export const ROLE_PAGE = {
+  /** Under "Not saved", for Save changes or Save details pressed while the other is out. Still true once that one ends. */
+  otherSaveOut: 'Your other changes to this role were still being saved. Press the button again.',
   rereadFailed: "We couldn't load this role again, so what's shown may be out of date.",
   /**
    * CONFIRMED (ux-confirm-followup.md §4). "This role was deleted on {date}." split around the date (DT-1, rendered by
@@ -316,5 +318,27 @@ export const DELETE_ROLE = {
   afterRestored: (name: string) => `${name} was deleted, and has since been restored.`,
   interrupted: (name: string) => `We can't tell whether ${name} was deleted. Press Delete role to try again.`,
   /** The delete and the restore are gated by one permission, so its sentence is one. */
+  forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
+} as const;
+
+/**
+ * A custom role's name and description, on its page (roles-create-design.md §5; `savedBoth` is roles-create-red.md M-6;
+ * `nameHint` is roles-s4-ux-copy.md §5; UX TO CONFIRM). The saved sentences are built from the 200's role.
+ */
+export const ROLE_DETAILS = {
+  name: 'Name',
+  nameHint: NEW_ROLE.nameHint,
+  description: NEW_ROLE.descriptionLabel,
+  nameEmpty: NEW_ROLE.nameEmpty,
+  /** Not "Save changes": that is the permission boxes' button, on the same page. */
+  save: 'Save details',
+  renamed: (before: string, after: string) => `${before} is now called ${after}.`,
+  descriptionSaved: (name: string) => `${name}'s description was saved.`,
+  savedBoth: (before: string, after: string) => `${before} is now called ${after}, and its description was saved.`,
+  /** A 200 whose name is the one shown before, when only the name was sent. */
+  unchanged: (name: string) => `The name is still ${name}. Nothing was changed.`,
+  /** The same after a lost answer: the earlier request may have changed the name, so "Nothing was changed" could be false. */
+  nameIs: (name: string) => `The name is ${name}.`,
+  interrupted: (name: string) => `We can't tell whether your changes to ${name} were saved. Press Save details to try again.`,
   forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
 } as const;

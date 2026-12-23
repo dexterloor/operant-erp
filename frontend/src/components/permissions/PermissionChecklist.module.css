@@ -182,8 +182,10 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* New role (RoleCreateForm): the two text fields keep the create pages' column; the boxes below use the full width. */
-.createFields {
+/* New role (RoleCreateForm) and the role page's RoleDetailsForm: the two text fields keep the create pages' column; the boxes
+   below use the full width. */
+.createFields,
+.details {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

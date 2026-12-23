@@ -35,6 +35,17 @@ export interface CreateRoleInput {
 }
 
 /**
+ * `UpdateRole`'s merge-patch body (`Role.UpdateRoleInput.jsonMergePatch`). Two actions send it, never each other's members:
+ * the permission boxes send `permission_codes` alone, Save details sends `name` and `description`, the changed ones only.
+ * `description` is served nullable and never sent `null`: an emptied one is sent as an empty text.
+ */
+export interface UpdateRoleInput {
+  name?: string;
+  description?: string;
+  permission_codes?: string[];
+}
+
+/**
  * The served `refusal` codes of `ListOfferedRoles` (`GrantRules::firstVerdict()`, phases 1–4, `user_role.<name>`). The
  * copy table in `copy/roles.ts` is declared `satisfies Record<KnownRefusal, …>`, so a new constant fails typecheck until
  * it has copy. `user_role.role_is_archived` is deliberately absent: archived roles are not offered (round-6 §2a), so it

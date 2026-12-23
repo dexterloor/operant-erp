@@ -46,7 +46,7 @@ describe('/admin/roles/[id] — wired', () => {
     const u = userEvent.setup();
     show();
     await tickEditAndSave(u);
-    expect(await screen.findByText('Your changes to this role are saved.')).toBeInTheDocument();
+    expect(await screen.findByText("This role's permissions are saved.")).toBeInTheDocument();
     expect(calls.map((c) => c.method)).toEqual(['PATCH', 'GET']);
     expect(screen.getByRole('checkbox', { name: 'Edit roles' })).toBeChecked();
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
@@ -381,7 +381,7 @@ describe('/admin/roles/[id] — Restore role (restore-role-design.md Revision 2 
 // cache once, if the save's re-read was shown; else it owes the refresh to the Retry that shows the role. Any refresh issued
 // clears what is owed. Replies arrive on a timer, so the re-read cannot finish in the write's microtask drain.
 describe('/admin/roles/[id] — R-15, the refresh after a Save', () => {
-  const SAVED = 'Your changes to this role are saved.';
+  const SAVED = "This role's permissions are saved.";
   const SAVED_ROLE = role(ROLE_A, 'Buyer', ['role.edit', 'role.view']);
   const quiet = () => new Promise((r) => setTimeout(r, 30));
   const settledPage = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());

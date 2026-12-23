@@ -4,7 +4,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { loadRole } from './load';
-import { CREATE_ROLE_FIELDS, type CreateRoleAction, type DeleteRoleAction, type RestoreRoleAction, type SaveRoleAction } from './results';
+import { CREATE_ROLE_FIELDS, ROLE_DETAIL_FIELDS, type CreateRoleAction, type DeleteRoleAction, type RestoreRoleAction, type SaveRoleAction, type SaveRoleDetailsAction } from './results';
 
 // The checklist's Save changes over the BFF (b3b-design.md §9.4; replaces `unwired.ts` on the role page): PATCH the
 // whole set, sorted, as `application/json` (`patch_formats: json`). `UpdateRole`'s `Idem` is `no` and sound: the edit
@@ -15,7 +15,8 @@ import { CREATE_ROLE_FIELDS, type CreateRoleAction, type DeleteRoleAction, type 
 // Stamps (the warehouse and item pages' rule, roles-create-red.md M-1): with `stamp`, each action takes one when it sends
 // its write and one when its reading is asked for: immediately before a re-read is sent, or, for Restore role's own
 // 200 (there is no second read), when that answer arrives. The page drops a reading older than what it shows, and
-// whatever a write sent before its own Delete brings back after it. Save never commits its own 200 body to the page.
+// whatever a write sent before its own Delete brings back after it. The checklist's Save never commits its own 200 body to
+// the page (the checklist holds it); Save details does when its re-read fails.
 
 export interface RoleSaveWiring {
   readonly caller: ApiCaller;
@@ -24,7 +25,7 @@ export interface RoleSaveWiring {
   readonly stamp?: () => number;
   /**
    * Sets the re-read role (under the stamp of the reading) and resolves after the commit that shows it. `sentAsOf`, given
-   * only with Restore role's own answer body, is the stamp taken when the restore was sent.
+   * only with a write's own answer body (Restore role, Save details), is the stamp taken when that write was sent.
    */
   readonly setRole: (role: Role, asOf?: number, sentAsOf?: number) => Promise<void>;
   /**
@@ -32,6 +33,11 @@ export interface RoleSaveWiring {
    * is the stamp taken when that write was sent; Delete role gives none.
    */
   readonly onRereadFailed: (failure: ReadFailure, asOf?: number, sentAsOf?: number) => void;
+}
+
+/** Save details: the page always stamps it. */
+export interface RoleDetailsWiring extends RoleSaveWiring {
+  readonly stamp: () => number;
 }
 
 export interface RoleDeleteWiring extends RoleSaveWiring {
@@ -186,6 +192,47 @@ export function roleDelete(w: RoleDeleteWiring): DeleteRoleAction {
       if (again.kind === 'ok') await w.setRole(again.role, s);
       else w.onRereadFailed(again.kind, s);
       return { kind: 'deleted' };
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+/**
+ * Save details over the BFF (roles-create-design.md §5): `UpdateRole` with the changed name and description only, no key (a
+ * repeat finds nothing to change). One deadline covers the request AND the GetRole re-read. When the re-read fails, the 200
+ * body is committed instead, so the heading agrees with the sentence, and the failure is the page's to show.
+ */
+export function roleDetailsSave(w: RoleDetailsWiring): SaveRoleDetailsAction {
+  return async (changes) => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.roleDetailsSave);
+    const sent = w.stamp();
+    try {
+      const r = await w.caller.call('UpdateRole', { id: w.id }, changes, { signal: deadline.signal });
+      if (r.kind !== 'ok') {
+        switch (r.kind) {
+          case 'refused':
+            if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, ROLE_DETAIL_FIELDS) };
+            return r;
+          case 'not-found':
+          case 'forbidden':
+          case 'session-ended':
+          case 'unreachable':
+          case 'server-error':
+            return r;
+          default:
+            return { kind: 'server-error' };
+        }
+      }
+      if (!isRole(r.body)) return { kind: 'server-error' };
+      const s = w.stamp();
+      const again = await loadRole(readOf(w.caller), w.id, deadline.signal);
+      if (again.kind === 'ok') await w.setRole(again.role, s);
+      else {
+        await w.setRole(r.body, s, sent);
+        w.onRereadFailed(again.kind, s, sent);
+      }
+      return { kind: 'saved', role: r.body, sentAsOf: sent };
     } finally {
       deadline.cancel();
     }

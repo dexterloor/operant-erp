@@ -27,7 +27,7 @@ const savedRegion = () => {
   expect(outside).toHaveLength(1);
   return outside[0]!;
 };
-const SAVED = 'Your changes to this role are saved.';
+const SAVED = "This role's permissions are saved.";
 const MARGIN = 'People with this role can see both what goods cost and what they sell for, so they can work out your margins.';
 
 async function save(user: ReturnType<typeof userEvent.setup>) {

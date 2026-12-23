@@ -509,7 +509,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Switch a person off and on added: components/people/SwitchPersonDialog.tsx.
   // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
-  'src/components': 102,
+  // Roles: components/permissions/RoleDetailsForm.tsx added.
+  'src/components': 103,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -590,7 +591,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
-  'src/components/permissions': 5,
+  // Roles: RoleDetailsForm.tsx (a role's name and description) added.
+  'src/components/permissions': 6,
   'src/components/bulk': 6,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
@@ -2081,6 +2083,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/people/PersonNameForm.tsx',
       // New role (G-F2 row): the create page's form posts to its own page.
       'src/components/permissions/RoleCreateForm.tsx',
+      // Roles (G-F2 row): the role page's Name and Description form posts to its own page.
+      'src/components/permissions/RoleDetailsForm.tsx',
       // Purchase orders PO-5 (G-F2 row; plan M-9's form-attribute mechanism): the new line row's form, in its last cell;
       // the row's fields join it with the `form` attribute, which this guard does not forbid.
       'src/components/purchasing/AddLineRow.tsx',

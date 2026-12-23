@@ -1348,6 +1348,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ReorderSummary: ['items_below_reorder_point'],
   Role: ['archived_at', 'description', 'holder_count', 'id', 'is_system', 'margin_exposure', 'name', 'permission_codes'],
   'Role.CreateRoleInput': ['description', 'name', 'permission_codes'],
+  'Role.UpdateRoleInput.jsonMergePatch': ['description', 'name', 'permission_codes'],
   RoleConflict: ['role', 'sod_row'],
   RoleGrantProposal: ['decided_at', 'decided_by', 'expires_at', 'id', 'is_expired', 'lapse_reason', 'permission_codes', 'proposed_at', 'proposed_by', 'reason', 'role', 'status', 'user'],
   RoleReference: ['id', 'name'],
