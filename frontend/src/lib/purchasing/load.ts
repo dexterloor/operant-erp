@@ -33,6 +33,7 @@ export const supplierFilter = (id: string): SupplierFilter => ({ name: 'supplier
 export interface PurchasingSupplierName {
   readonly code: string;
   readonly name: string;
+  readonly archived: boolean;
 }
 /** The one supplier a register is for (`?supplier_id=`); `supplier` is null when the name can't be shown. */
 export interface SupplierParty {
@@ -96,12 +97,14 @@ export async function loadPurchaseOrders(read: Read, archived: boolean, page: Pa
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
-/** `GetSupplier` for a filtered register's heading: the code and the name and nothing else of the supplier (an empty list has no row to take them from, and a row has no code). */
+/** `GetSupplier` for a filtered register's heading: the code, the name and whether they are archived, and nothing else of the supplier (an empty list has no row to take them from, and a row has no code). */
 export async function loadPurchasingSupplierName(read: Read, id: string, signal?: AbortSignal): Promise<PurchasingSupplierNameLoad> {
   const a = await read('GetSupplier', { params: { id }, signal });
   if (a.kind !== 'ok') return a;
   const s = a.body;
-  return isNamed(s) && s.id === id && 'code' in s && typeof s.code === 'string' ? { kind: 'ok', supplier: { code: s.code, name: s.name } } : { kind: 'server-error' };
+  return isNamed(s) && s.id === id && 'code' in s && typeof s.code === 'string' && 'archived_at' in s && isNullableString(s.archived_at)
+    ? { kind: 'ok', supplier: { code: s.code, name: s.name, archived: s.archived_at !== null } }
+    : { kind: 'server-error' };
 }
 
 /** `GetPurchaseOrder`: the order page's first read. */

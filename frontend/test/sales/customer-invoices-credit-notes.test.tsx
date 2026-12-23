@@ -43,7 +43,7 @@ const { sessionEndedPath } = await import('@/app/(app)/currentViewer');
 const A = 'c1b2c3d4-0000-4000-8000-0000000000a1';
 const B = 'c1b2c3d4-0000-4000-8000-0000000000b2';
 const ACME = { code: 'C-001', name: 'Acme' };
-const PARTY = { id: A, customer: ACME };
+const PARTY = { id: A, customer: { ...ACME, archived: false } };
 const inv = (n: number, over: Partial<Invoice> = {}): Invoice => ({
   id: `a7b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
   invoice_number: `INV-${String(n).padStart(6, '0')}`,
@@ -76,7 +76,7 @@ const cn = (n: number): CreditNote => ({
 const okPage = <T,>(items: T[], over: { nextCursor?: string | null } = {}) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true, ...over });
 const INVOICE_LINKS = { canOpenInvoice: true, canOpenCustomer: true, canListShipments: true };
 const NOTE_LINKS = { canOpenCreditNote: true, canOpenInvoice: true, canOpenReturn: true, canListReturns: true };
-type Party = { id: string; customer: { code: string; name: string } | null };
+type Party = { id: string; customer: { code: string; name: string; archived: boolean } | null };
 type First = 'rows' | 'none' | 'failed';
 
 /** What differs between the two registers. `status` is what every read of the default view sends. */
@@ -129,7 +129,7 @@ const headers = () => screen.getAllByRole('columnheader').map((h) => h.textConte
 beforeEach(() => {
   v.codes = ['invoice.view', 'inventory_item.view', 'customer.view'];
   v.reads = [];
-  v.customer = { kind: 'ok', body: { id: A, ...ACME, country_code: 'GB', payment_terms_days: 30 } };
+  v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: null, country_code: 'GB', payment_terms_days: 30 } };
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -159,7 +159,7 @@ describe.each(REGISTERS)('$path?customer_id', (r) => {
     expect(screen.getByRole('link', { name: showAll })).toHaveAttribute('href', r.path);
   });
 
-  it('the first read carries the customer; the name is read beside it, and only its code and name go further', async () => {
+  it('the first read carries the customer; the name is read beside it, and only its code, its name and whether they are archived go further', async () => {
     const el = await open({ customer_id: A });
     expect(v.reads).toEqual([`${r.op} ${new URLSearchParams({ ...r.status, customer_id: A })}`, `GetCustomer ${A}`]);
     expect((el.props.children as El).props.party).toEqual(PARTY);
@@ -180,12 +180,19 @@ describe.each(REGISTERS)('$path?customer_id', (r) => {
     expect(h1()).toHaveTextContent(new RegExp(`^${r.heading} for one customer$`));
   });
 
+  it('an archived customer: the heading says so, with no further read', async () => {
+    v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: '2026-03-04T11:00:00Z' } };
+    render(wrap(await open({ customer_id: A })));
+    expect(h1()).toHaveTextContent(new RegExp(`^${r.heading} for C-001 — Acme \\(archived\\)$`));
+    expect(v.reads).toHaveLength(2);
+  });
+
   it('a session that ends in either read returns to the whole filtered address', async () => {
     const to = sessionEndedPath(r.path, { customer_id: A });
     expect(new URL(to, 'https://x.invalid').searchParams.get('return_to')).toBe(`${r.path}?customer_id=${A}`);
     v.customer = { kind: 'session-ended' };
     await expect(open({ customer_id: A })).rejects.toThrow(`redirect ${to}`);
-    v.customer = { kind: 'ok', body: { id: A, ...ACME } };
+    v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: null } };
     v.list = { kind: 'session-ended' };
     await expect(open({ customer_id: A })).rejects.toThrow(`redirect ${to}`);
   });
@@ -193,7 +200,7 @@ describe.each(REGISTERS)('$path?customer_id', (r) => {
   it('another customer, then none, then an unusable value: a new list each time, with focus on its heading', async () => {
     const { rerender } = render(wrap(await open({ customer_id: A })));
     v.list = { kind: 'ok', body: page([r.row(2)]) };
-    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Acme' } };
+    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Acme', archived_at: null } };
     rerender(wrap(await open({ customer_id: B })));
     expect(h1()).toHaveTextContent(new RegExp(`^${r.heading} for C-002 — Acme$`));
     expect(h1()).toHaveFocus();
@@ -246,7 +253,7 @@ describe.each(REGISTERS)('$path?customer_id', (r) => {
     const { rerender } = render(wrap(r.list('none', PARTY)));
     expect(screen.getByText(`${r.empty} C-001 — Acme.`)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Go to/ })).toBeNull();
-    rerender(wrap(r.list('none', { id: A, customer: { code: 'C-9', name: 'Demo Co.' } })));
+    rerender(wrap(r.list('none', { id: A, customer: { code: 'C-9', name: 'Demo Co.', archived: false } })));
     expect(screen.getByText(`${r.empty} C-9 — Demo Co.`)).toBeInTheDocument();
     rerender(wrap(r.list('none', { id: A, customer: null })));
     expect(screen.getByText(`${r.empty} this customer.`)).toBeInTheDocument();
@@ -336,10 +343,10 @@ describe('/invoices?customer_id — the statuses', () => {
 
   // The search looks inside one status, so "no invoice number starts with …" was false when the number was another status's.
   it.each([
-    ['unpaid', 'No unpaid invoice\'s number starts with “INV-9”.'],
-    ['paid', 'No paid invoice\'s number starts with “INV-9”.'],
-    ['credited', 'No credited in full invoice\'s number starts with “INV-9”.'],
-    ['void', 'No void invoice\'s number starts with “INV-9”.'],
+    ['unpaid', 'No invoice that is unpaid has a number starting with “INV-9”.'],
+    ['paid', 'No invoice that is paid has a number starting with “INV-9”.'],
+    ['credited', 'No invoice that is credited in full has a number starting with “INV-9”.'],
+    ['void', 'No invoice that is void has a number starting with “INV-9”.'],
   ] as const)('the whole register, a search with no match in %s names the status', async (segment, sentence) => {
     stubFetch([json(200, page([], { tenant_has_rows: true }))]);
     const u = userEvent.setup();

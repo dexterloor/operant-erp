@@ -366,7 +366,7 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
           <h2 id={documentsHeading}>{SUPPLIER_DOCUMENTS.heading}</h2>
           <ul className={listStyles.links}>
             <li>
-              {/* The server refuses to delete a supplier with an open order, so an archived one's link opens the received orders. */}
+              {/* The server refuses to delete a supplier with an open order, so the default status was empty when they were archived: the link opens the received orders. */}
               <Link href={`/purchase-orders?supplier_id=${id}${actionsArchived ? '&status=received' : ''}`}>{SUPPLIER_DOCUMENTS.purchaseOrders}</Link>
             </li>
           </ul>

@@ -60,7 +60,7 @@ const po = (n: number, status = 'ordered', supplier = { id: A, name: ACME.name }
   version: 1,
 });
 const ok = (items: PurchaseOrder[], over: Partial<Extract<PurchaseOrdersLoad, { kind: 'ok' }>> = {}): PurchaseOrdersLoad => ({ kind: 'ok', items, nextCursor: null, previousCursor: null, tenantHasRows: true, ...over });
-const PARTY = { id: A, supplier: ACME };
+const PARTY = { id: A, supplier: { ...ACME, archived: false } };
 
 type Query = Record<string, string | string[] | undefined>;
 type El = ReactElement<Record<string, unknown>>;
@@ -86,7 +86,7 @@ beforeEach(() => {
   v.codes = VIEW;
   v.reads = [];
   v.list = { kind: 'ok', body: page([po(1)]) };
-  v.supplier = { kind: 'ok', body: { id: A, ...ACME, country_code: 'GB', payment_terms_days: 30 } };
+  v.supplier = { kind: 'ok', body: { id: A, ...ACME, archived_at: null, country_code: 'GB', payment_terms_days: 30 } };
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -116,8 +116,8 @@ describe('/purchase-orders?supplier_id — the page', () => {
     expect(v.reads).toEqual([`ListPurchaseOrders status=open&supplier_id=${A}`, `GetSupplier ${A}`, `ListPurchaseOrders status=draft&supplier_id=${A}`, `GetSupplier ${A}`]);
   });
 
-  it('only the id, the code and the name reach the browser', async () => {
-    expect(inside(await open({ supplier_id: A })).props.party).toEqual({ id: A, supplier: { code: 'S-001', name: 'Acme' } });
+  it('only the id, the code, the name and whether they are archived reach the browser', async () => {
+    expect(inside(await open({ supplier_id: A })).props.party).toEqual({ id: A, supplier: { code: 'S-001', name: 'Acme', archived: false } });
   });
 
   it('without supplier.view the supplier is not read, and the list still shows, for one supplier', async () => {
@@ -136,8 +136,15 @@ describe('/purchase-orders?supplier_id — the page', () => {
     expect(screen.getByText('PO-000001')).toBeInTheDocument();
   });
 
+  it('an archived supplier: the heading says so, with no further read', async () => {
+    v.supplier = { kind: 'ok', body: { id: A, ...ACME, archived_at: '2026-03-04T11:00:00Z' } };
+    render(wrap(await open({ supplier_id: A })));
+    expect(h1()).toHaveTextContent(/^Purchase orders for S-001 — Acme \(archived\)$/);
+    expect(v.reads).toHaveLength(2);
+  });
+
   it("another supplier's answer is not used for the heading", async () => {
-    v.supplier = { kind: 'ok', body: { id: B, code: 'S-002', name: 'Bolt' } };
+    v.supplier = { kind: 'ok', body: { id: B, code: 'S-002', name: 'Bolt', archived_at: null } };
     expect(inside(await open({ supplier_id: A })).props.party).toEqual({ id: A, supplier: null });
   });
 
@@ -147,7 +154,7 @@ describe('/purchase-orders?supplier_id — the page', () => {
     expect(new URL(to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/purchase-orders?supplier_id=${A}&status=draft`);
     v.supplier = { kind: 'session-ended' };
     await expect(open(query)).rejects.toThrow(`redirect ${to}`);
-    v.supplier = { kind: 'ok', body: { id: A, ...ACME } };
+    v.supplier = { kind: 'ok', body: { id: A, ...ACME, archived_at: null } };
     v.list = { kind: 'session-ended' };
     await expect(open(query)).rejects.toThrow(`redirect ${to}`);
   });
@@ -169,7 +176,7 @@ describe('/purchase-orders?supplier_id — the page', () => {
     const { rerender } = render(wrap(await open({ supplier_id: A })));
     expect(document.body).toHaveFocus();
     v.list = { kind: 'ok', body: page([po(2, 'ordered', { id: B, name: 'Acme' })]) };
-    v.supplier = { kind: 'ok', body: { id: B, code: 'S-002', name: 'Acme' } };
+    v.supplier = { kind: 'ok', body: { id: B, code: 'S-002', name: 'Acme', archived_at: null } };
     rerender(wrap(await open({ supplier_id: B })));
     expect(h1()).toHaveTextContent(/^Purchase orders for S-002 — Acme$/);
     expect(h1()).toHaveFocus();
@@ -334,7 +341,7 @@ describe('/purchase-orders?supplier_id — the words', () => {
   });
 
   it('a name that already ends a sentence gets no second full stop; no name says "this supplier"', () => {
-    const { unmount } = render(wrap(<PurchaseOrdersList initial={ok([])} party={{ id: A, supplier: { code: 'S-9', name: 'Demo Co.' } }} />));
+    const { unmount } = render(wrap(<PurchaseOrdersList initial={ok([])} party={{ id: A, supplier: { code: 'S-9', name: 'Demo Co.', archived: false } }} />));
     expect(screen.getByText('No open purchase orders for S-9 — Demo Co.')).toBeInTheDocument();
     unmount();
     render(wrap(<PurchaseOrdersList initial={ok([])} party={{ id: A, supplier: null }} />));
@@ -359,6 +366,11 @@ describe('/purchase-orders?supplier_id — the words', () => {
     expect(button('Archived')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New purchase order' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Show all purchase orders' })).toBeNull();
+  });
+
+  it('told to open the Archived view, a register for one supplier still opens live (mut: leave the Archived view on → red)', () => {
+    render(wrap(<PurchaseOrdersList initial={ok([po(1)])} initialArchived party={PARTY} />));
+    expect(button('Draft')).toBeInTheDocument();
   });
 
   it('no accessibility violation', async () => {

@@ -88,7 +88,7 @@ describe('/customers/[id] — Documents', () => {
     expect(screen.getAllByRole('link', { name: /This customer's/ })).toEqual([link(words)]);
   });
 
-  // The server refuses to delete a customer with an open order, so the default status would always be empty; the same goes for an unpaid invoice.
+  // The server refuses to delete a customer with an open order, so the default status was empty when they were archived; the same goes for an unpaid invoice.
   it('an archived customer: the links open the shipped orders and the paid invoices; after Restore, the plain addresses (mut: ignore the archived state → red)', async () => {
     stubFetch([json(200, LIVE)]);
     const u = userEvent.setup();
@@ -240,9 +240,12 @@ describe('G-36 — no customer-level email, phone, credit limit or active state 
 
   it('the page renders none of them, live or archived; Email and Phone appear only inside the Contacts section', () => {
     const contact = { id: 'c1000000-0000-4000-8000-000000000001', name: 'Ann Lee', email: 'ann@example.com', phone: '+44 20 7946 0000', is_primary: true };
+    // The link to the customer's credit notes is the one place that may say "credit": those exact words, once.
+    const link = "This customer's credit notes";
     for (const c of [LIVE, { ...LIVE, archived_at: '2026-03-04T11:00:00Z' }]) {
-      const { unmount } = renderWired(<CustomerPage customer={c} contacts={{ kind: 'ok', contacts: [contact] }} addresses={{ kind: 'ok', addresses: [] }} />);
-      expect(document.body.textContent).not.toMatch(/credit|\bactive\b|inactive/i);
+      const { unmount } = renderWired(<CustomerPage customer={c} contacts={{ kind: 'ok', contacts: [contact] }} addresses={{ kind: 'ok', addresses: [] }} documents={{ salesOrders: true, invoices: true, creditNotes: true }} />);
+      expect(document.body.textContent).toContain(link);
+      expect(document.body.textContent!.replace(link, '')).not.toMatch(/credit|\bactive\b|inactive/i);
       const contacts = screen.getByRole('region', { name: 'Contacts' });
       const outside = [...document.body.querySelectorAll('section > *')].filter((n) => !n.contains(contacts) && !contacts.contains(n)).map((n) => n.textContent).join(' ');
       expect(outside).not.toMatch(/e-?mail|phone/i);

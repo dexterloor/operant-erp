@@ -137,9 +137,9 @@ export const PURCHASE_ORDERS_LIST = {
 } as const;
 
 /** The one supplier a filtered register is for; null when the name can't be shown (no permission to open suppliers, or the read failed). */
-type FilteredSupplier = { readonly code: string; readonly name: string } | null;
-/** In the register's heading. */
-const oneSupplier = (s: FilteredSupplier) => (s === null ? 'one supplier' : `${s.code} — ${s.name}`);
+type FilteredSupplier = { readonly code: string; readonly name: string; readonly archived: boolean } | null;
+/** In the register's heading. An archived supplier's code can be used again, so the heading says which one this is. */
+const oneSupplier = (s: FilteredSupplier) => (s === null ? 'one supplier' : `${s.code} — ${s.name}${s.archived ? ' (archived)' : ''}`);
 /** Inside a sentence. */
 const thisSupplier = (s: FilteredSupplier) => (s === null ? 'this supplier' : `${s.code} — ${s.name}`);
 /** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */

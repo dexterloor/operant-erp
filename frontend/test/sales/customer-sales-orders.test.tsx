@@ -62,7 +62,7 @@ const so = (n: number, status = 'confirmed', customer = { id: A, ...ACME }): Sal
   archived_at: null,
 });
 const ok = (items: SalesOrder[], over: Partial<Extract<SalesOrdersLoad, { kind: 'ok' }>> = {}): SalesOrdersLoad => ({ kind: 'ok', items, nextCursor: null, previousCursor: null, tenantHasRows: true, ...over });
-const PARTY = { id: A, customer: ACME };
+const PARTY = { id: A, customer: { ...ACME, archived: false } };
 
 type Query = Record<string, string | string[] | undefined>;
 type El = ReactElement<Record<string, unknown>>;
@@ -88,7 +88,7 @@ beforeEach(() => {
   v.codes = VIEW;
   v.reads = [];
   v.list = { kind: 'ok', body: page([so(1)]) };
-  v.customer = { kind: 'ok', body: { id: A, ...ACME, country_code: 'GB', payment_terms_days: 30 } };
+  v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: null, country_code: 'GB', payment_terms_days: 30 } };
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -139,8 +139,8 @@ describe('/sales-orders?customer_id — the page', () => {
     expect(v.reads).toEqual([`ListSalesOrders status=open&customer_id=${A}`, `GetCustomer ${A}`, `ListSalesOrders status=draft&customer_id=${A}`, `GetCustomer ${A}`]);
   });
 
-  it('only the id, the code and the name reach the browser', async () => {
-    expect(inside(await open({ customer_id: A })).props.party).toEqual({ id: A, customer: { code: 'C-001', name: 'Acme' } });
+  it('only the id, the code, the name and whether they are archived reach the browser', async () => {
+    expect(inside(await open({ customer_id: A })).props.party).toEqual({ id: A, customer: { code: 'C-001', name: 'Acme', archived: false } });
   });
 
   it('without customer.view the customer is not read, and the list still shows, for one customer', async () => {
@@ -159,8 +159,16 @@ describe('/sales-orders?customer_id — the page', () => {
     expect(screen.getByText('SO-000001')).toBeInTheDocument();
   });
 
+  // A code can be used again after its customer is archived, so two customers' headings could otherwise read the same.
+  it('an archived customer: the heading says so, with no further read', async () => {
+    v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: '2026-03-04T11:00:00Z' } };
+    render(wrap(await open({ customer_id: A })));
+    expect(h1()).toHaveTextContent(/^Sales orders for C-001 — Acme \(archived\)$/);
+    expect(v.reads).toHaveLength(2);
+  });
+
   it("another customer's answer is not used for the heading", async () => {
-    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Bolt' } };
+    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Bolt', archived_at: null } };
     expect(inside(await open({ customer_id: A })).props.party).toEqual({ id: A, customer: null });
   });
 
@@ -170,7 +178,7 @@ describe('/sales-orders?customer_id — the page', () => {
     expect(new URL(to, 'https://x.invalid').searchParams.get('return_to')).toBe(`/sales-orders?customer_id=${A}&status=draft`);
     v.customer = { kind: 'session-ended' };
     await expect(open(query)).rejects.toThrow(`redirect ${to}`);
-    v.customer = { kind: 'ok', body: { id: A, ...ACME } };
+    v.customer = { kind: 'ok', body: { id: A, ...ACME, archived_at: null } };
     v.list = { kind: 'session-ended' };
     await expect(open(query)).rejects.toThrow(`redirect ${to}`);
   });
@@ -192,7 +200,7 @@ describe('/sales-orders?customer_id — the page', () => {
     const { rerender } = render(wrap(await open({ customer_id: A })));
     expect(document.body).toHaveFocus();
     v.list = { kind: 'ok', body: page([so(2, 'confirmed', { id: B, code: 'C-002', name: 'Acme' })]) };
-    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Acme' } };
+    v.customer = { kind: 'ok', body: { id: B, code: 'C-002', name: 'Acme', archived_at: null } };
     rerender(wrap(await open({ customer_id: B })));
     expect(h1()).toHaveTextContent(/^Sales orders for C-002 — Acme$/);
     expect(h1()).toHaveFocus();
@@ -357,7 +365,7 @@ describe('/sales-orders?customer_id — the words', () => {
   });
 
   it('a name that already ends a sentence gets no second full stop; no name says "this customer"', () => {
-    const { unmount } = render(wrap(<SalesOrdersList initial={ok([])} rowLinks party={{ id: A, customer: { code: 'C-9', name: 'Demo Co.' } }} />));
+    const { unmount } = render(wrap(<SalesOrdersList initial={ok([])} rowLinks party={{ id: A, customer: { code: 'C-9', name: 'Demo Co.', archived: false } }} />));
     expect(screen.getByText('No open sales orders for C-9 — Demo Co.')).toBeInTheDocument();
     unmount();
     render(wrap(<SalesOrdersList initial={ok([])} rowLinks party={{ id: A, customer: null }} />));
@@ -382,6 +390,11 @@ describe('/sales-orders?customer_id — the words', () => {
     expect(button('Archived')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New sales order' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Show all sales orders' })).toBeNull();
+  });
+
+  it('told to open the Archived view, a register for one customer still opens live (mut: leave the Archived view on → red)', () => {
+    render(wrap(<SalesOrdersList initial={ok([so(1)])} rowLinks initialArchived party={PARTY} />));
+    expect(button('Draft')).toBeInTheDocument();
   });
 
   it('no accessibility violation', async () => {

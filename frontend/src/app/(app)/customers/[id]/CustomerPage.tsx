@@ -379,7 +379,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
         <section aria-labelledby={documentsHeading}>
           <h2 id={documentsHeading}>{CUSTOMER_DOCUMENTS.heading}</h2>
           <ul className={listStyles.links}>
-            {/* The server refuses to delete a customer with an open order or an unpaid invoice, so an archived one's links open the shipped orders and the paid invoices. */}
+            {/* The server refuses to delete a customer with an open order or an unpaid invoice, so both lists' default statuses were empty when they were archived: the links open the shipped orders and the paid invoices. A payment reversed since makes an invoice unpaid again; Unpaid is one press away. */}
             {documents.salesOrders ? (
               <li>
                 <Link href={`/sales-orders?customer_id=${id}${actionsArchived ? '&status=fulfilled' : ''}`}>{CUSTOMER_DOCUMENTS.salesOrders}</Link>

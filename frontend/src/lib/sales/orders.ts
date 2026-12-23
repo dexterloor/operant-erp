@@ -34,6 +34,7 @@ export const customerFilter = (id: string): CustomerFilter => ({ name: 'customer
 export interface SalesCustomerName {
   readonly code: string;
   readonly name: string;
+  readonly archived: boolean;
 }
 /** The one customer a register is for (`?customer_id=`); `customer` is null when the name can't be shown. */
 export interface CustomerParty {
@@ -104,14 +105,14 @@ export async function loadSalesOrders(read: Read, archived: boolean, page: PageR
 }
 
 /**
- * `GetCustomer` for a filtered register's heading: the code and the name and nothing else of the customer. The rows can't supply them
+ * `GetCustomer` for a filtered register's heading: the code, the name and whether they are archived, and nothing else of the customer. The rows can't supply them
  * (an empty list has none, and a credit note's row names no customer).
  */
 export async function loadSalesCustomerName(read: Read, id: string, signal?: AbortSignal): Promise<SalesCustomerNameLoad> {
   const a = await read('GetCustomer', { params: { id }, signal });
   if (a.kind !== 'ok') return a;
   const c = a.body;
-  return isCustomer(c) && c.id === id ? { kind: 'ok', customer: { code: c.code, name: c.name } } : { kind: 'server-error' };
+  return isCustomer(c) && c.id === id && 'archived_at' in c && isNullableString(c.archived_at) ? { kind: 'ok', customer: { code: c.code, name: c.name, archived: c.archived_at !== null } } : { kind: 'server-error' };
 }
 
 /** `GetSalesOrder`: the order page's first read. */

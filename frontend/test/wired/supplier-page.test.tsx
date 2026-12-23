@@ -752,7 +752,7 @@ describe('/suppliers/[id] — Documents', () => {
     expect(screen.queryByRole('heading', { name: 'Documents' })).toBeNull();
   });
 
-  // The server refuses to delete a supplier with an open order, so the default status would always be empty.
+  // The server refuses to delete a supplier with an open order, so the default status was empty when they were archived.
   it('an archived supplier: the link opens the received orders; after Restore, the plain address (mut: ignore the archived state → red)', async () => {
     stubFetch([json(200, ACME)]);
     const u = userEvent.setup();

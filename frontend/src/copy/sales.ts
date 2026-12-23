@@ -311,9 +311,9 @@ export const SALES_ORDERS_LIST = {
 } as const;
 
 /** The customer a register is filtered to: the code first, as everywhere; null when the name can't be shown (no permission, or the read failed). */
-type FilteredCustomer = { readonly code: string; readonly name: string } | null;
-/** In a register's heading. */
-const oneCustomer = (c: FilteredCustomer) => (c === null ? 'one customer' : salesCustomerRef(c.code, c.name));
+type FilteredCustomer = { readonly code: string; readonly name: string; readonly archived: boolean } | null;
+/** In a register's heading. An archived customer's code can be used again, so the heading says which one this is. */
+const oneCustomer = (c: FilteredCustomer) => (c === null ? 'one customer' : `${salesCustomerRef(c.code, c.name)}${c.archived ? ' (archived)' : ''}`);
 /** Inside a sentence. */
 const thisCustomer = (c: FilteredCustomer) => (c === null ? 'this customer' : salesCustomerRef(c.code, c.name));
 /** One full stop: a name that already ends a sentence (`Demo Trading Co.`) is not given another. */
@@ -946,7 +946,7 @@ export const INVOICES_LIST = {
   shown: (n: number, q: string, segment: string) =>
     `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
   /** Names the status: the search looks inside one status only, so the number may be another status's. */
-  noMatch: (q: string, segment: string) => `No ${invoiceWord(segment)} invoice's number starts with “${q}”.`,
+  noMatch: (q: string, segment: string) => `No invoice that is ${invoiceWord(segment)} has a number starting with “${q}”.`,
   searchBody: 'Invoice numbers start with INV-.',
   clearSearch: 'Clear search',
   noneYet: "No invoices issued yet. An invoice appears here when one is issued from a shipment's page.",
