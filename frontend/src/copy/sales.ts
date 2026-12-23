@@ -229,6 +229,12 @@ export const SALES_FORBIDDEN = {
   after: ' permission, which you no longer have. Your workspace administrator can grant it.',
 } as const;
 
+/** FE-R42: a 403 after an earlier press lost its answer. After the action's own `cantTell`; the label goes between. UX TO CONFIRM. */
+export const SALES_FORBIDDEN_AGAIN = {
+  before: ' Trying again needs the ',
+  after: SALES_FORBIDDEN.after,
+} as const;
+
 // ---- S-2: the sales orders list and the read-only order page (s2-ux-copy.md Revision 1 — FINAL) ----
 
 /** S-2 key 34: the segment tabs, keyed by the served `?status=` value. `fulfilled` is the status's own label (key 11, L-6). */
@@ -1060,6 +1066,7 @@ export const RECORD_PAYMENT = {
   creditedInFull: (number: string) => `${number} has been credited in full, so nothing is owed on it and no payment can be recorded.`,
   uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
   interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
+  cantTell: (number: string) => `We can't tell whether the payment for ${number} was recorded.`,
   // Credit family F-3e (f3-ux-copy.md key 103 Revision 1, D-14's single required box; RECONCILE R-16): the block the dialog
   // shows when the shipment has returns still to credit. `rets` arrives already joined ("a, b and c"); no member names a role.
   waitingHeading: 'Returns not yet credited',
@@ -1106,6 +1113,10 @@ export const REVERSE_PAYMENT = {
   notTheRecorder: 'You recorded this payment, so someone else needs to reverse it.',
   voidedMeanwhile: (number: string) => `${number} has been voided, so there's no payment to reverse.`,
   interrupted: (number: string) => `We can't tell whether the payment on ${number} was reversed. Press Reverse payment to try again: it won't be reversed twice.`,
+  cantTell: (number: string) => `We can't tell whether the payment on ${number} was reversed.`,
+  // FE-R42: the payment the person meant to reverse is gone and another stands in its place. The second only in the window. UX TO CONFIRM.
+  paidAgain: (number: string, when: string, name: string) => `The payment on ${number} that you meant to reverse has already been reversed. Another payment was recorded on ${when} by ${name}.`,
+  paidAgainNotSent: "This press didn't reverse that one. If it should be reversed too, close this window and press Reverse payment again.",
 } as const;
 
 // ---- Invoices F-2d: Void invoice on the invoice page (f2-ux-copy.md key 85 as changed by Revision 1 R1-1; §4.1, UX-2) ----
@@ -1138,6 +1149,7 @@ export const VOID_INVOICE = {
   onlyOwner: (number: string) => `A payment on ${number} was reversed, so only an owner can void it.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open and the typed reason stays in its box. */
   interrupted: (number: string) => `We can't tell whether ${number} was voided. Press Void invoice to try again: it won't be voided twice.`,
+  cantTell: (number: string) => `We can't tell whether ${number} was voided.`,
 } as const;
 
 // ---- Credit family F-3c: the credit-note register, the credit-note page, and the credit-note sections on the return and

@@ -283,6 +283,10 @@ export type InvoiceTransitionResult =
   | { readonly kind: 'unknown-return' }
   | { readonly kind: 'refused' }
   | { readonly kind: 'forbidden' | 'not-found' | 'session-ended' | 'unreachable' | 'server-error' };
+
+/** FE-R42: the `status` answer for a press that a reading already found done; `amountCredited` is that reading's. */
+export const foundInStatus = (invoice: Invoice): InvoiceTransitionResult => ({ kind: 'status', reading: invoice.status, amountCredited: invoice.amount_credited });
+
 /**
  * Record payment: the returns the payer ticked past, or null. Null sends `{}` (D-12, F-2c); a list sends exactly
  * `{acknowledged_return_ids: [...]}` (F-3e, D-14: every listed id, only once the required box is ticked).
@@ -293,17 +297,19 @@ export type InvoiceReverseAction = (reason: string) => Promise<InvoiceTransition
 
 /**
  * What a Record / Reverse payment dialog is told by the page (the page decides from the action's result and that
- * operation's own interrupted flag; the dialog branches on `kind` only). `done`: close; the page focuses the h1 and speaks.
+ * operation's own lost press; the dialog branches on `kind` only). `done`: close; the page focuses the h1 and speaks.
  * `refused`: under the dialog's refusal heading, the page's sentence; `final` removes the action and leaves Close.
  * `reason-required`: Reverse's field sentence under the Reason box. `lost`: under COULD_NOT_REACH / WENT_WRONG, the
- * `interrupted` sentence; the action stays.
+ * `interrupted` sentence; the action stays. `forbidden` with `unknown` (FE-R42): an earlier press may have landed, so the
+ * window says it can't tell. `another-payment` (Reverse only): nothing was sent, the invoice carries another payment; final.
  */
 export type InvoiceTransitionDialogResult =
   | { readonly kind: 'done' }
   // Credit family F-3e: `untick` clears the pay-past box (the list changed, or a listed return was refused; D-14, 49′).
   | { readonly kind: 'refused'; readonly message: string; readonly final: boolean; readonly untick?: boolean }
   | { readonly kind: 'reason-required' }
-  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'another-payment'; readonly message: string }
+  | { readonly kind: 'forbidden'; readonly unknown: boolean }
   | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error' }
   | { readonly kind: 'session-ended' };
 // ---- Invoices F-2d: Void invoice on the invoice page (f2-fe-lead-design.md D-8 as replaced by Revision 1 R-3; R-5's Void
@@ -355,7 +361,7 @@ export type VoidInvoiceDialogResult =
   | { readonly kind: 'voided' }
   | { readonly kind: 'refused'; readonly message: string; readonly final: boolean }
   | { readonly kind: 'reason-required' }
-  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'forbidden'; readonly unknown: boolean }
   | { readonly kind: 'session-ended' }
   | { readonly kind: 'unreachable' }
   | { readonly kind: 'server-error' };

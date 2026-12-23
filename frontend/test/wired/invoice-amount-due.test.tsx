@@ -7,6 +7,7 @@ import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { RECORD_PAYMENT } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
+import { formatDate } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { creditMoved } from '@/lib/sales/invoices';
 import { held, json, page, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
@@ -74,8 +75,12 @@ const REREAD_FAILED = "We couldn't load this invoice again, so what's shown may 
 const INTERRUPTED = "We can't tell whether the payment for INV-000001 was recorded. Press Record payment to try again: it won't be recorded twice.";
 const RECORDED = "Payment recorded for INV-000001: it's now paid.";
 const OFF_LIST = "It's no longer in the Unpaid list.";
+/** After a lost answer, who recorded the payment is spoken too: the page can't tell whether it was this person. */
+const MARKED = `Marked paid on ${formatDate('2026-03-20T09:00:00Z', 'Pacific/Kiritimati')} by Fran Finance.`;
 const AFTER = `${RECORDED} ${OFF_LIST}`;
+const FOUND = `${AFTER} ${MARKED}`;
 const AFTER_CREDIT = `${RECORDED} ${CREDIT} ${OFF_LIST}`;
+const FOUND_CREDIT = `${AFTER_CREDIT} ${MARKED}`;
 
 type Key = 'pay' | 'reverse' | 'void' | 'invoice' | 'returns' | 'lines' | 'notes' | 'other';
 const keyOf = (r: Recorded): Key => {
@@ -382,7 +387,7 @@ describe('A credit issued while the window is open is said after the payment', (
     const u = userEvent.setup();
     await payLost(u);
     await u.click(inDialog('Record payment'));
-    await waitFor(() => expect(spoken()).toBe(AFTER_CREDIT));
+    await waitFor(() => expect(spoken()).toBe(FOUND_CREDIT));
     expect(noteText()).toBe(CREDIT);
   });
 
@@ -419,7 +424,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     await payLost(u);
     await goBack(u);
     await u.click(header('Record payment'));
-    await waitFor(() => expect(spoken()).toBe(note === null ? AFTER : AFTER_CREDIT));
+    await waitFor(() => expect(spoken()).toBe(note === null ? FOUND : FOUND_CREDIT));
     expect(noteText()).toBe(note);
     noDialog();
     expect(h1()).toHaveFocus();
@@ -436,7 +441,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     const u = userEvent.setup();
     await payLost(u);
     await goBack(u);
-    await waitFor(() => expect(spoken()).toBe(note === null ? AFTER : AFTER_CREDIT));
+    await waitFor(() => expect(spoken()).toBe(note === null ? FOUND : FOUND_CREDIT));
     expect(noteText()).toBe(note);
     expect(h1()).toHaveFocus();
   });
@@ -456,7 +461,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     // Only Record payment's own press gives this error focus.
     expect(header('Record payment')).toHaveFocus();
     await u.click(header('Retry'));
-    await waitFor(() => expect(spoken()).toBe(AFTER_CREDIT));
+    await waitFor(() => expect(spoken()).toBe(FOUND_CREDIT));
     expect(noteText()).toBe(CREDIT);
     expect(h1()).toHaveFocus();
   });
@@ -494,7 +499,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     await payLost(u);
     await goBack(u);
     await u.click(header('Record payment'));
-    await waitFor(() => expect(spoken()).toBe(AFTER));
+    await waitFor(() => expect(spoken()).toBe(FOUND));
     await u.click(header('Reverse payment'));
     await u.type(within(dialog()).getByRole('textbox', { name: 'Reason' }), 'x');
     reading.release(json(200, paid()));
@@ -518,7 +523,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     const link = screen.getByRole('link', { name: 'FUL-000003' });
     act(() => link.focus());
     reading.release(json(200, paid()));
-    await waitFor(() => expect(spoken()).toBe(AFTER));
+    await waitFor(() => expect(spoken()).toBe(FOUND));
     expect(link).toHaveFocus();
   });
 
@@ -534,7 +539,7 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     expect(dialog().textContent).not.toContain(CHANGED);
     expect(inDialog('Record payment')).toBeInTheDocument();
     await goBack(u);
-    await waitFor(() => expect(spoken()).toBe(AFTER));
+    await waitFor(() => expect(spoken()).toBe(FOUND));
     expect(h1()).toHaveFocus();
   });
 

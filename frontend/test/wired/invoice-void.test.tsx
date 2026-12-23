@@ -462,7 +462,7 @@ describe('45d — Record’s interrupted flag never turns a Void refusal into a 
 // Key 85 and 86's Void members, the member list exact: a withdrawn key (`creditedReason`, R1-1) coming back is red.
 describe('F-2d — the copy keys as UX wrote them', () => {
   it('VOID_INVOICE and NOT_VOIDED', () => {
-    expect(Object.keys(VOID_INVOICE).sort()).toEqual(['action', 'after', 'alreadyVoided', 'body', 'bodyFinal', 'bodyRecord', 'cancel', 'close', 'confirm', 'credited', 'interrupted', 'onlyOwner', 'paidMeanwhile', 'reason', 'reasonHint', 'reasonRequired', 'title']);
+    expect(Object.keys(VOID_INVOICE).sort()).toEqual(['action', 'after', 'alreadyVoided', 'body', 'bodyFinal', 'bodyRecord', 'cancel', 'cantTell', 'close', 'confirm', 'credited', 'interrupted', 'onlyOwner', 'paidMeanwhile', 'reason', 'reasonHint', 'reasonRequired', 'title']);
     expect([VOID_INVOICE.action, VOID_INVOICE.confirm, VOID_INVOICE.cancel, VOID_INVOICE.close, VOID_INVOICE.reason, VOID_INVOICE.reasonHint, VOID_INVOICE.reasonRequired]).toEqual(['Void invoice', 'Void invoice', 'Keep invoice', 'Close', 'Reason', HINT, REASON_REQUIRED]);
     expect([VOID_INVOICE.title('INV-000001'), VOID_INVOICE.body('INV-000001', 'C-001', 'Acme Ltd', 'FUL-000003'), VOID_INVOICE.bodyFinal('INV-000001'), VOID_INVOICE.bodyRecord]).toEqual([TITLE, BODY, BODY_FINAL, BODY_RECORD]);
     expect([VOID_INVOICE.after('INV-000001', 'FUL-000003'), VOID_INVOICE.alreadyVoided('INV-000001'), VOID_INVOICE.paidMeanwhile('INV-000001'), VOID_INVOICE.credited('INV-000001'), VOID_INVOICE.onlyOwner('INV-000001'), VOID_INVOICE.interrupted('INV-000001')]).toEqual([AFTER, ALREADY, PAID_MEANWHILE, CREDITED, ONLY_OWNER, INTERRUPTED]);

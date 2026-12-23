@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { DateTime } from '@/components/ui/DateTime';
 import { Dialog } from '@/components/ui/Dialog';
-import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, PERMISSION_NEEDED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { RECORD_PAYMENT, returnReasonLabel, SALES_FORBIDDEN } from '@/copy/sales';
+import { RECORD_PAYMENT, returnReasonLabel, SALES_FORBIDDEN, SALES_FORBIDDEN_AGAIN } from '@/copy/sales';
 import { formatList } from '@/lib/format/lists';
 import type { InvoiceTransitionDialogResult } from '@/lib/sales/invoices';
 import type { PayPastReturn } from '@/lib/sales/returns';
@@ -127,17 +127,20 @@ export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amount
         show(NOT_RECORDED, r.message);
         return;
       case 'reason-required':
-        // Record payment has no Reason box, so its page never produces this; were it to, it says nothing of its own.
+      case 'another-payment':
+        // Record payment has no Reason box and reverses nothing, so its page never produces these; were it to, it says nothing of its own.
         show(NOT_RECORDED, REFUSED_WITHOUT_MESSAGE);
         return;
       case 'forbidden': {
         const label = (payCode !== null ? PERMISSION_LABELS[payCode]?.label : undefined) ?? '';
+        const words = r.unknown ? SALES_FORBIDDEN_AGAIN : SALES_FORBIDDEN;
         show(
-          NOT_RECORDED,
+          r.unknown ? PERMISSION_NEEDED : NOT_RECORDED,
           <>
-            {SALES_FORBIDDEN.before}
+            {r.unknown ? RECORD_PAYMENT.cantTell(opened.number) : null}
+            {words.before}
             <em>{label}</em>
-            {SALES_FORBIDDEN.after}
+            {words.after}
           </>,
         );
         return;
