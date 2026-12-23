@@ -400,7 +400,7 @@ export function expectedVersion(order: SalesOrder, linesVersion: number | null):
 export type SalesOrderConfirmResult =
   | { kind: 'confirmed'; order: SalesOrder }
   | { kind: 'already-confirmed'; order: SalesOrder }
-  | { kind: 'cancelled-meanwhile' }
+  | { kind: 'cancelled-meanwhile'; order: SalesOrder }
   | { kind: 'deleted-meanwhile' }
   | { kind: 'source-status' }
   | { kind: 'changed-since-loaded' }
@@ -421,8 +421,9 @@ export type SalesOrderConfirmAction = (version: number | undefined) => Promise<S
 /**
  * What `components/sales/ConfirmSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
  * `refused` with its sentence and whether it is final (Go back only). `forbidden` and an interrupted request keep Confirm order.
+ * `unknown`: an earlier press's answer was lost and this one's says nothing about it, so the heading can't be "Not confirmed".
  */
-export type SalesOrderConfirmDialogResult = { kind: 'confirmed' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+export type SalesOrderConfirmDialogResult = { kind: 'confirmed' } | { kind: 'refused'; message: string; final: boolean; unknown?: boolean } | (Forbidden & { unknown?: boolean }) | SessionEnded | Unreachable | ServerError;
 
 // ---- Sales S-6a: Restore order on a deleted draft's page (s6-fe-lead-design.md Revision 1 — FINAL R1-3, R1-4, with its
 // "Final-check fixes applied"; s6-ux-copy.md Revision 1 — FINAL F-2, F-4) ----

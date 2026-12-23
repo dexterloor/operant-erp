@@ -847,7 +847,7 @@ export function salesOrderConfirm(w: SalesOrderWiring): SalesOrderConfirmAction 
           if (again.order.archived_at !== null) return { kind: 'deleted-meanwhile' };
           if (!statusGuard) return { kind: 'changed-since-loaded' };
           if (isConfirmTarget(again.order)) return { kind: 'already-confirmed', order: again.order };
-          if (again.order.status === 'cancelled') return { kind: 'cancelled-meanwhile' };
+          if (again.order.status === 'cancelled') return { kind: 'cancelled-meanwhile', order: again.order };
           if (again.order.status === 'draft') return { kind: 'source-status' };
           return { kind: 'changed-since-loaded' };
         }

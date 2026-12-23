@@ -747,8 +747,27 @@ export const CONFIRM_SALES_ORDER = {
   /** UX TO CONFIRM (FE-R44): beside Confirm order, and spoken, once Go back has read an order refused as changed again. */
   readAgain: (withLines: boolean) => (withLines ? 'This order and its lines have been loaded again. Check them before you confirm it.' : 'This order has been loaded again. Check it before you confirm it.'),
   after: (number: string, warehouse: string) => `${number} is confirmed: its lines and prices are now fixed. It's waiting to be picked and shipped from ${warehouse}.`,
-  /** R-7 success path only: the re-read after a lost answer shows partly or fully shipped. `status` is SALES_STATUS[...].spoken. */
-  afterMovedOn: (number: string, status: string) => `${number} was confirmed, and it's now ${status}.`,
+  /**
+   * UX TO CONFIRM: a repeat press after a lost answer finds the order confirmed. The server doesn't say who confirmed it, so neither
+   * do these. `status` is SALES_STATUS[...].spoken, once it is partly or fully shipped.
+   */
+  confirmedNow: (number: string) => `${number} is confirmed.`,
+  confirmedMovedOn: (number: string, status: string) => `${number} is confirmed, and it's now ${status}.`,
+  confirmedCancelled: (number: string) => `${number} was confirmed, and it's now cancelled.`,
+  /** The next sentence, unless the earlier press named a version and the order is not as it was read: it confirmed nothing then. */
+  byEither: 'Your earlier press may have done it, or someone else did.',
+  /** After `confirmedCancelled`, where "done it" could be read as the cancelling. */
+  confirmedByEither: 'Your earlier press may have confirmed it, or someone else did.',
+  /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
+  changedSinceRead: 'It was changed after you read it and before it was confirmed, so check it.',
+  /** Instead of the "earlier press" sentence when the lines were read before and can't be now: they may have been changed. */
+  linesUnread: "Its lines couldn't be loaded again, so check them.",
+  /** UX TO CONFIRM: the heading, instead of NOT_CONFIRMED, when an earlier press's answer was lost and this one's says nothing about it. */
+  stillUnknown: (number: string) => `We can't tell whether ${number} was confirmed.`,
+  /** Under `stillUnknown`, instead of REFUSED_WITHOUT_MESSAGE ("This change wasn't made"), for the same reason. */
+  refusedUnknown: 'This press was refused. Reload the page to see where the order stands.',
+  /** Under `stillUnknown`, instead of contention's served sentence ("Nothing was saved" would be read as being about both presses). */
+  busyUnknown: 'This press changed nothing: some of the same records were being changed at the same moment. Try again.',
   /** Key 61c: after `after`, each whose condition holds: customer (or the combined note), ship-to, total, warehouse. */
   customerChanged: (code: string, name: string) => `It was confirmed for ${salesCustomerRef(code, name)}: its customer changed after this page last read it.`,
   shipToChanged: (line: string, city: string, postalCode: string, countryCode: string) => `It was confirmed to ship to ${line}, ${city} ${postalCode}, ${countryCode}: its address changed after this page last read it.`,
@@ -762,7 +781,7 @@ export const CONFIRM_SALES_ORDER = {
   noLinesPassive: (number: string) => `${number} has no lines, so it can't be confirmed until a line is added.`,
   customerDeleted: (number: string) => `${number} can't be confirmed, because its customer has been deleted. It can be confirmed once another customer is chosen for it or the customer is restored, or it can be deleted.`,
   /** M-2: only when no earlier press of Confirm order lost its answer (the page holds that); otherwise the dialog closes as on a 200. */
-  alreadyConfirmed: (number: string) => `${number} had already been confirmed elsewhere, so this press changed nothing.`,
+  alreadyConfirmed: (number: string) => `${number} had already been confirmed, so this press changed nothing.`,
   cancelledMeanwhile: (number: string) => `${number} was cancelled meanwhile, so it can't be confirmed.`,
   deletedMeanwhile: (number: string) => `${number} has been deleted, so it can't be confirmed.`,
   /** Under COULD_NOT_REACH / WENT_WRONG; the dialog stays open. */

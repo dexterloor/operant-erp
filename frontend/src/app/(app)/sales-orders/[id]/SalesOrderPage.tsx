@@ -18,7 +18,7 @@ import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, DELETE_SALES_ORDER, RESTORE_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
 import { pageTitle } from '@/copy/shell';
-import { SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder } from '@/lib/api/sales';
+import { SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder, type SalesOrderLine } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { heldKey } from '@/lib/bff/heldKey';
 import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
@@ -87,8 +87,8 @@ import styles from './SalesOrder.module.css';
 // closes, the h1 takes focus and the region speaks `after` with the warehouse of the 200 body, then every key-61c note that
 // holds, comparing the 200 body's identities (customer id, the four ship-to strings, total, warehouse id) with the order as
 // the dialog opened. The repeat-press flag (`confirmInterrupted`) is held HERE, like Cancel's: a status refusal whose re-read
-// shows the order confirmed or further on closes as a success (`after` or `afterMovedOn`, notes against the re-read) only
-// when an earlier press lost its answer.
+// shows the order confirmed, further on, or cancelled since closes only when an earlier press lost its answer: the region says it
+// is confirmed and never by whom, and whether the order or its lines had changed since the dialog opened.
 //
 // BK-66: a confirmation names the version of the order and lines the person read, so the server refuses it when either changed
 // since. The page keeps `linesVersion`, the version of the order the lines it last showed were read after, and sends the lower of
@@ -149,6 +149,18 @@ function confirmNotes(opened: SalesOrder, got: SalesOrder): string[] {
   if (opened.total_amount !== got.total_amount) out.push(CONFIRM_SALES_ORDER.totalChanged(renderMoney(got.total_amount, got.currency_code)));
   if (opened.warehouse.id !== got.warehouse.id) out.push(CONFIRM_SALES_ORDER.warehouseChanged(got.warehouse.name));
   return out;
+}
+
+/** Whether these are the same lines as they were read: same ids, items, quantities and prices (raw served strings). */
+function sameLines(read: readonly SalesOrderLine[], now: readonly SalesOrderLine[]): boolean {
+  const byId = new Map(read.map((l) => [l.id, l]));
+  return (
+    read.length === now.length &&
+    now.every((l) => {
+      const was = byId.get(l.id);
+      return was !== undefined && was.inventory_item.id === l.inventory_item.id && was.quantity === l.quantity && was.unit_price === l.unit_price;
+    })
+  );
 }
 
 export interface SalesOrderEdit {
@@ -212,6 +224,7 @@ export interface SalesOrderPageProps {
   canOpenShipment?: boolean;
 }
 
+type LinesRead = Extract<OrderLinesLoad, { kind: 'ok' }>;
 interface Shown {
   order: SalesOrder;
   lines: { gen: number; value: OrderLinesLoad; asOf: number } | null;
@@ -272,10 +285,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const editGen = useRef(0);
   // S-6b: Delete order's repeat-press flag, held like the others (the stamp at the lost answer, or null).
   const deleteInterrupted = useRef<number | null>(null);
-  // BK-66: the version of the order that the lines last shown here were read after; null while none were. Set by every OK reading
+  // BK-66: the lines last shown here, with the version of the order they were read after; null while none were. Set by every OK reading
   // of the live lines the page shows (the first, each commit's, the section's Retry); never changed or cleared by a failed one or
   // by a deleted order.
-  const [linesVersion, setLinesVersion] = useState<number | null>(firstLines !== null && firstLines.value.kind === 'ok' ? firstLines.value.orderVersion : null);
+  const [linesRead, setLinesRead] = useState<LinesRead | null>(firstLines !== null && firstLines.value.kind === 'ok' ? firstLines.value : null);
+  const linesVersion = linesRead?.orderVersion ?? null;
   // BK-66: the lines generation whose failed read the section's own Retry replaced, by the lines or by "not allowed" (the page's
   // own value stays the failed one): Confirm order asks for no Retry then.
   const [answeredGen, setAnsweredGen] = useState<number | null>(null);
@@ -319,7 +333,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       if (committedEditable.current) setStaleRefusal(null);
       const next = order.archived_at !== null ? null : lines !== null ? { gen: ++linesReads.current, value: lines, asOf } : committedLines.current;
       committedLines.current = next;
-      if (next !== null && lines !== null && lines.kind === 'ok') setLinesVersion(lines.orderVersion);
+      if (next !== null && lines !== null && lines.kind === 'ok') setLinesRead(lines);
       // A reading that is not a live draft shows no Deleted lines; a live draft read with them replaces them; else kept.
       const liveDraftRead = order.archived_at === null && order.status === 'draft';
       const nextDeleted = !liveDraftRead ? null : deletedRead !== undefined ? { gen: ++deletedReads.current, value: deletedRead } : committedDeleted.current;
@@ -331,7 +345,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   // BK-66: the lines section's own Retry. An answer to a press under an older generation is not shown, so it is not kept.
   const onLinesRead = useCallback((answer: OrderLinesLoad, from: number) => {
     if (committedLines.current?.gen !== from) return;
-    if (answer.kind === 'ok') setLinesVersion(answer.orderVersion);
+    if (answer.kind === 'ok') setLinesRead(answer);
     if (answer.kind === 'ok' || answer.kind === 'forbidden') setAnsweredGen(from);
   }, []);
 
@@ -476,6 +490,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   const confirmChanged = useRef(false);
   // The order as the dialog opened (61c compares its identities; set at each open).
   const confirmOpened = useRef<SalesOrder>(initial);
+  // The lines on screen then (null while none were read).
+  const confirmOpenedLines = useRef<LinesRead | null>(null);
   // What the region says after a 200 or the repeat-press success path (set by `confirmRun`, spoken by `closeConfirm`).
   const confirmSpoken = useRef('');
   const confirmRun = useCallback(async (version: number | undefined): Promise<SalesOrderConfirmDialogResult> => {
@@ -489,20 +505,40 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       return r;
     }
     if (r.kind === 'session-ended') return r;
+    // These say nothing about the earlier press, so it stays unknown.
+    if (r.kind === 'contention') return { kind: 'refused', message: prior ? CONFIRM_SALES_ORDER.busyUnknown : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false, unknown: prior };
+    if (r.kind === 'refused') return { kind: 'refused', message: prior ? CONFIRM_SALES_ORDER.refusedUnknown : REFUSED_WITHOUT_MESSAGE, final: false, unknown: prior };
+    if (r.kind === 'forbidden') return { ...r, unknown: prior };
+    // No longer a draft, and the order couldn't be read: whether the earlier press confirmed it is still not known.
+    if (r.kind === 'changed-since-loaded' && prior) return { kind: 'server-error' };
     confirmInterrupted.current = null;
+    // After a lost answer: the order is (or was) confirmed, by that press or by someone else; the server doesn't say which, so
+    // neither do we. It confirms only the version a press names, so when one was named and the order is not as it was read, the
+    // earlier press confirmed nothing and isn't offered as the reason.
+    const found = (o: SalesOrder): SalesOrderConfirmDialogResult => {
+      const now = committedLines.current?.value;
+      const read = confirmOpenedLines.current;
+      const linesChanged = read !== null && now !== undefined && now.kind === 'ok' && !sameLines(read.lines, now.lines);
+      const changed = linesChanged || confirmNotes(confirmOpened.current, o).length > 0;
+      const cancelled = o.status === 'cancelled';
+      const said = [cancelled ? CONFIRM_SALES_ORDER.confirmedCancelled(number) : o.status === 'confirmed' ? CONFIRM_SALES_ORDER.confirmedNow(number) : CONFIRM_SALES_ORDER.confirmedMovedOn(number, SALES_STATUS[o.status]?.spoken ?? o.status)];
+      // Lines that can't be read again may have been changed: neither "changed" nor the earlier press can be said.
+      const linesUnread = !changed && canReadLines && read !== null && (now === undefined || now.kind !== 'ok');
+      if (linesUnread) said.push(CONFIRM_SALES_ORDER.linesUnread);
+      else if (!changed || version === undefined) said.push(cancelled ? CONFIRM_SALES_ORDER.confirmedByEither : CONFIRM_SALES_ORDER.byEither);
+      if (changed) said.push(CONFIRM_SALES_ORDER.changedSinceRead);
+      confirmSpoken.current = said.join(' ');
+      return { kind: 'confirmed' };
+    };
     switch (r.kind) {
       case 'confirmed':
         confirmSpoken.current = [CONFIRM_SALES_ORDER.after(number, r.order.warehouse.name), ...confirmNotes(confirmOpened.current, r.order)].join(' ');
         return { kind: 'confirmed' };
-      case 'already-confirmed': {
-        if (!prior) return { kind: 'refused', message: CONFIRM_SALES_ORDER.alreadyConfirmed(number), final: true };
-        // A-2: the repeat-press success path speaks from the re-read, and compares the re-read with the order as opened.
-        const o = r.order;
-        const first = o.status === 'confirmed' ? CONFIRM_SALES_ORDER.after(number, o.warehouse.name) : CONFIRM_SALES_ORDER.afterMovedOn(number, SALES_STATUS[o.status]?.spoken ?? o.status);
-        confirmSpoken.current = [first, ...confirmNotes(confirmOpened.current, o)].join(' ');
-        return { kind: 'confirmed' };
-      }
+      case 'already-confirmed':
+        return prior ? found(r.order) : { kind: 'refused', message: CONFIRM_SALES_ORDER.alreadyConfirmed(number), final: true };
       case 'cancelled-meanwhile':
+        // Cancelled after it was confirmed keeps `ordered_at`; cancelled as a draft has none.
+        if (prior && r.order.ordered_at !== null) return found(r.order);
         return { kind: 'refused', message: CONFIRM_SALES_ORDER.cancelledMeanwhile(number), final: true };
       case 'deleted-meanwhile':
         return { kind: 'refused', message: CONFIRM_SALES_ORDER.deletedMeanwhile(number), final: true };
@@ -521,18 +557,13 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         return { kind: 'refused', message: CONFIRM_SALES_ORDER.customerDeleted(number), final: true };
       case 'changed-since-read':
         return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: true };
-      case 'contention':
-        return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
-      case 'refused':
-        return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
-      case 'forbidden':
-        return r;
     }
   }, [caller, id, stamp, canReadLines, commit, failed, canAddLine, initial.order_number]);
   const openConfirm = () => {
     // One write at a time: while a line write or a header Save is in flight the press opens nothing (F-3).
     if (lineBusy.current || headerSaving.current) return;
     confirmOpened.current = shown.order;
+    confirmOpenedLines.current = linesRead;
     confirmChanged.current = false;
     setReadAgain(null);
     // The rendered order and lines, never a ref: what the person can see at the press.
