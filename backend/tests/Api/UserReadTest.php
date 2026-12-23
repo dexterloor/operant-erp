@@ -527,7 +527,11 @@ final class UserReadTest extends ApiTestCase
      *    them, and a short run leaves them unanalysed, so the live controls never plan either node.
      *  - C-N18, C-N19: `Seq Scan`, `Bitmap Heap Scan` and `Bitmap Index Scan` of `app_user`, under a nested loop and with
      *    the raw seal carried through a hash join.
-     * These recorded plans are the only evidence for those nodes.
+     *  - C-N14r, C-N14s: the seal read only by a `Limit`'s count, with `app_user` joined to `user_role` first (the join carries
+     *    the raw seal, which the `Limit` keeps counted) or to the `Limit` first (no node shows it, only the refusal is left).
+     *    The order follows the statistics (at 120 `app_user` rows: the `Limit` first until `app_user` is analysed), and the
+     *    gate at `dd0d56d1` went red on C-N14 when it asked for the carried seal live.
+     * These recorded plans are the only evidence for the nodes of C-N16, C-N18 and C-N19.
      */
     #[Test]
     public function theColumnParserReadsRecordedPlans(): void
@@ -818,9 +822,11 @@ final class UserReadTest extends ApiTestCase
                 'password_hash', 'a read inside a SubPlan was not seen.'],
             'C-N13q' => ['SELECT ur.role_id, (SELECT u.password_mac FROM app_user u WHERE u.id = ur.user_id) FROM user_role ur', true, false,
                 'password_mac', 'a raw seal read inside a SubPlan was taken for a carried column.'],
-            // EXPLAIN never prints a Limit's count or offset: one computed from the seal shows it only in carried Outputs.
+            // EXPLAIN never prints a Limit's count or offset: one computed from the seal shows it only in carried Outputs, or —
+            // when the planner joins `app_user` to the Limit first — in no Output but the scan's whole stored tuple. Which
+            // follows the statistics, so the live control asks for the refusal every plan gives; C-N14r and C-N14s record both.
             'C-N14' => ['SELECT u.id'.$join.' CROSS JOIN LATERAL (SELECT r.id FROM role r LIMIT length(u.password_mac)) x', true, true,
-                'password_mac', 'a seal read hidden in a Limit below the root was taken for a carried column.'],
+                self::UNREVIEWED.'Limit below the root', 'a seal read hidden in a Limit below the root was not refused.'],
             // Commit RED H-1: a Limit's count can hide any column, so a Limit below the root is refused outright.
             'C-N17' => ['SELECT u.id FROM app_user u CROSS JOIN LATERAL (SELECT r.id FROM role r LIMIT length(u.password_hash)) x', false, false,
                 self::UNREVIEWED.'Limit below the root', 'a read hidden in a Limit\'s count below the root was not refused.'],
@@ -842,6 +848,8 @@ final class UserReadTest extends ApiTestCase
      *    `enable_indexscan`, `enable_indexonlyscan` and `enable_seqscan` off (C-N19), and for the q forms `enable_nestloop`
      *    and `enable_mergejoin` off too; costs, row counts and widths
      *    dropped. C-N18/C-N19 are "Control joined", C-N18q/C-N19q are C-N1q.
+     *  - C-N14r, C-N14s (2026-12-23): C-N14 as `erp_app` under a forced nested loop, on a scratch copy of the schema with
+     *    the three tables analysed: 10 `app_user` rows over 4 tenants (C-N14r), or 3 in one tenant (C-N14s); trimmed alike.
      *
      * @return array<string, array{0: string, 1: string, 2: bool, 3: ?string, 4: string}>
      */
@@ -857,6 +865,12 @@ final class UserReadTest extends ApiTestCase
             'C-N16q' => [<<<'JSON'
                 {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.password_mac"],"Inner Unique":true,"Plans":[{"Node Type":"Bitmap Heap Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.id","ur.tenant_id","ur.user_id","ur.role_id","ur.created_at","ur.updated_at","ur.inserted_by"],"Recheck Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)","Plans":[{"Node Type":"Bitmap Index Scan","Parent Relationship":"Outer","Index Cond":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Memoize","Parent Relationship":"Inner","Output":["u.password_mac","u.tenant_id","u.id"],"Cache Key":"ur.user_id","Cache Mode":"logical","Plans":[{"Node Type":"Index Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.password_mac","u.tenant_id","u.id"],"Index Cond":"(u.id = ur.user_id)","Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
                 JSON, 'Memoize', true, 'password_mac', 'a raw seal read through a Memoize was taken for a carried column.'],
+            'C-N14r' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.id"],"Inner Unique":false,"Plans":[{"Node Type":"Nested Loop","Parent Relationship":"Outer","Join Type":"Inner","Output":["u.id","u.password_mac"],"Inner Unique":true,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.id","ur.tenant_id","ur.user_id","ur.role_id","ur.created_at","ur.updated_at","ur.inserted_by"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Seq Scan","Parent Relationship":"Inner","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]},{"Node Type":"Limit","Parent Relationship":"Inner","Output":["NULL::uuid"],"Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"role","Alias":"r","Output":["NULL::uuid"],"Filter":"(r.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}
+                JSON, 'Limit', true, 'password_mac', 'a seal read hidden in a Limit below the root was taken for a carried column.'],
+            'C-N14s' => [<<<'JSON'
+                {"Node Type":"Nested Loop","Join Type":"Inner","Output":["u.id"],"Inner Unique":false,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.id","ur.tenant_id","ur.user_id","ur.role_id","ur.created_at","ur.updated_at","ur.inserted_by"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Materialize","Parent Relationship":"Inner","Output":["u.id","u.tenant_id"],"Plans":[{"Node Type":"Nested Loop","Parent Relationship":"Outer","Join Type":"Inner","Output":["u.id","u.tenant_id"],"Inner Unique":false,"Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Limit","Parent Relationship":"Inner","Output":["NULL::uuid"],"Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"role","Alias":"r","Output":["NULL::uuid"],"Filter":"(r.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}]}]}]}
+                JSON, 'Limit', true, self::UNREVIEWED.'Limit below the root', 'a seal read hidden in a Limit below the root, shown by no other node, was not refused.'],
             'C-N18' => [<<<'JSON'
                 {"Node Type":"Nested Loop","Join Type":"Inner","Output":["ur.role_id","u.password_hash"],"Inner Unique":true,"Join Filter":"(ur.user_id = u.id)","Plans":[{"Node Type":"Seq Scan","Parent Relationship":"Outer","Relation Name":"user_role","Alias":"ur","Output":["ur.role_id","ur.tenant_id","ur.user_id"],"Filter":"(ur.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"},{"Node Type":"Seq Scan","Parent Relationship":"Inner","Relation Name":"app_user","Alias":"u","Output":["u.id","u.tenant_id","u.email","u.password_hash","u.display_name","u.is_active","u.last_login_at","u.created_at","u.updated_at","u.deleted_at","u.sessions_valid_after","u.password_mac","u.identity_mac"],"Filter":"(u.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"}]}
                 JSON, 'Seq Scan', false, 'password_hash', 'a joined password_hash over a sequential scan of app_user was not seen.'],
