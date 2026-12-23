@@ -407,6 +407,36 @@ describe('Move — no answer, refusals and the notice (M-T14, M-T15, M-T28, M-T2
   });
 });
 
+describe('Move — ST3-R5: an earlier attempt was recorded, so an older move’s line goes', () => {
+  it('a move of 2 is said; a move of 1 loses its answer, is changed, and the server says it was recorded: after Close no line names the move of 2', async () => {
+    server([outLeg('-2.000000'), 'lost', problem(409, 'idempotency-key-conflict')]);
+    const r = show();
+    const u = userEvent.setup();
+    await chooseAndMove(u, '2');
+    await gone();
+    r.again(host({ rowsReadId: R2 }), view(itemView()));
+    await waitFor(() => expect(moveLine()!.textContent).toContain('now holds'));
+    await waitFor(() => expect(screen.getByRole('button', { name: MOVE_A })).not.toHaveAttribute('aria-busy', 'true'));
+    await chooseAndMove(u, '1');
+    await within(dialog()).findByText(STOCK_MOVE.unknownHeading);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_MOVE.changeMove }));
+    const loc = await within(dialog()).findByRole('combobox', { name: 'Location' });
+    await waitFor(() => expect(loc).toHaveValue(L2));
+    await u.selectOptions(loc, 'Q-01 — Quarantine');
+    await u.click(within(dialog()).getByRole('button', { name: 'Move to this location' }));
+    await u.click(await within(dialog()).findByRole('button', { name: 'Move stock' }));
+    expect(await within(dialog()).findByText(STOCK_MOVE.earlierRecorded('WIDGET-1', 'A-01'))).toBeInTheDocument();
+    await u.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    await gone();
+    expect(moveLine()).toBeNull();
+    // The page is read again, and the older move doesn't come back with the new figures.
+    expect(nav.refresh).toHaveBeenCalledTimes(2);
+    r.again(host({ rowsReadId: 'f3000000-0000-4000-8000-000000000003' }), view(itemView()));
+    await act(async () => {});
+    expect(moveLine()).toBeNull();
+  });
+});
+
 const SHORTAGE = () => problem(409, 'business-rule-violated', { rule: 'stock_level.on_hand_covers_the_transfer', message: 'A-01 held 3 when this was checked. Nothing was moved.' });
 
 describe('Move — one figure per run of sends (roles final RED M-1 F-1(b))', () => {

@@ -187,7 +187,7 @@ export type MoveQuantityError = 'empty' | 'not-a-number' | 'too-large' | 'not-po
  * it may still be recorded; never say "not moved" when it is set.
  *
  * - `moved`: recorded once; the last-move record is written and the pending move cleared.
- * - `earlier-recorded`: an earlier send under this key was recorded, so this one wasn't; the pending move is cleared.
+ * - `earlier-recorded`: an earlier send under this key was recorded, so this one wasn't; the pending move is cleared, and so is an older last move of the item.
  * - `served`: refused after the key lookup with a sentence that another entry or another try may pass. `rule` is the
  *   served rule (the shortage refreshes the page).
  * - `item-archived`: nothing in the form can pass. `place-archived`: another destination may.
