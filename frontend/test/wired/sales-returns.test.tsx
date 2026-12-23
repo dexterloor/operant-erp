@@ -91,6 +91,21 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
     expect(reqs.map((r) => [r.pathname, Object.fromEntries(r.searchParams)])).toEqual([['/bff/api/sales-returns', { q: 'RET-0001' }]]);
   });
 
+  // The search looks inside the view, so "No return number starts with …" was false when the return was in another view.
+  it.each([
+    ['all', 'No return number starts with “RET-9”.'],
+    ['creditable', 'No return in Credit owed has a number starting with “RET-9”.'],
+    ['deducts', 'No return in Set against the bill has a number starting with “RET-9”.'],
+    ['blocked', 'No return in Invoice already paid has a number starting with “RET-9”.'],
+  ] as const)('a search with no match in the view %s names the view, except in All returns', async (initialView, sentence) => {
+    const calls = stubFetch([json(200, wirePage([], { tenant_has_rows: true }))]);
+    const u = userEvent.setup();
+    list({ initialView, canSeePaymentBlock: true });
+    await u.type(screen.getByRole('searchbox', { name: 'Search by return number' }), 'RET-9');
+    expect(await screen.findByText(sentence, { selector: 'p' }, { timeout: 2000 })).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+  });
+
   it('16 no money, no customer, no quantity on the register; no "available" or "in stock"', () => {
     list();
     const text = document.body.textContent ?? '';

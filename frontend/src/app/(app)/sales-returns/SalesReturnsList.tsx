@@ -37,7 +37,7 @@ export const SALES_RETURNS_LIST_PAGING: Paging<SalesReturn> = {
 };
 
 /**
- * The register's empty states (UX key 92; ST-2b, ST-2a). A search with no match: `noMatch(q)`, the body only when the search
+ * The register's empty states (UX key 92; ST-2b, ST-2a). A search with no match: `noMatch`, naming the view unless it is All returns, the body only when the search
  * does not start with RET-, and Clear search. An empty workspace: `noneYet`, then Go to shipments for a viewer the server lets
  * open the shipments register, else the passive sentence. Otherwise the view's own sentence (All has none of its own beyond
  * the empty workspace, so it reuses `noneYetPassive`).
@@ -45,6 +45,7 @@ export const SALES_RETURNS_LIST_PAGING: Paging<SalesReturn> = {
 export const returnsEmpty =
   (canListShipments: boolean): EmptyState =>
   ({ q, tenantHasRows, clearSearch }, segment) => {
+    const v = viewOf(segment);
     if (q !== '') {
       const clear = (
         <Button size="sm" onClick={clearSearch}>
@@ -52,7 +53,7 @@ export const returnsEmpty =
         </Button>
       );
       return {
-        heading: SALES_RETURNS_LIST.noMatch(q),
+        heading: SALES_RETURNS_LIST.noMatch(q, v === 'all' ? null : viewLabel(v)),
         actions: q.startsWith('RET-') ? (
           clear
         ) : (
@@ -63,7 +64,6 @@ export const returnsEmpty =
         ),
       };
     }
-    const v = viewOf(segment);
     if (tenantHasRows === false || v === 'all') {
       return {
         heading: SALES_RETURNS_LIST.noneYet,

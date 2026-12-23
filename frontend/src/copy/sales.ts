@@ -1361,7 +1361,8 @@ export const SALES_RETURNS_LIST = {
   searched: (q: string) => (q !== '' ? ` Return number starts with “${q}”.` : ''),
   /** `view` is the view's label as shown; never called with 0. */
   shown: (n: number, q: string, view: string) => `${n} ${n === 1 ? 'return' : 'returns'} shown in ${view}.${q !== '' ? ` Return number starts with “${q}”.` : ''}`,
-  noMatch: (q: string) => `No return number starts with “${q}”.`,
+  /** Names the view, by its label as shown: the search looks inside one view only. `view` is null in All returns, where nothing is left out. */
+  noMatch: (q: string, view: string | null) => (view === null ? `No return number starts with “${q}”.` : `No return in ${view} has a number starting with “${q}”.`),
   searchBody: 'Return numbers start with RET-.',
   clearSearch: 'Clear search',
   noneYet: "No returns recorded yet. A return appears here when one is recorded from a shipment's page.",
