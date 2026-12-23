@@ -297,3 +297,24 @@ export const NEW_ROLE = {
     after: ' permission, which you no longer have. Your workspace administrator can grant it.',
   },
 } as const;
+
+/**
+ * Delete role on a live custom role's page (roles-create-design.md §4; the body is roles-create-red.md M-3; UX TO
+ * CONFIRM). The body names where open requests are, because the server's refusal speaks of a list of open proposals the
+ * web app doesn't have. No number of holders: the served count is for display and may be old by the press (M-4).
+ */
+export const DELETE_ROLE = {
+  action: 'Delete role',
+  title: (name: string) => `Delete ${name}?`,
+  body: "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner.",
+  confirm: 'Delete role',
+  cancel: 'Cancel',
+  /** After a refusal the Delete button is removed and only this remains (ST-9b). */
+  close: 'Close',
+  after: (name: string) => `${name} was deleted. It's now in the archived roles.`,
+  /** After a 204 whose re-read finds the role live: someone restored it in between. */
+  afterRestored: (name: string) => `${name} was deleted, and has since been restored.`,
+  interrupted: (name: string) => `We can't tell whether ${name} was deleted. Press Delete role to try again.`,
+  /** The delete and the restore are gated by one permission, so its sentence is one. */
+  forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
+} as const;

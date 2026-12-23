@@ -548,12 +548,15 @@ describe('an arrival message taken late (review M-1)', () => {
 });
 
 describe('the role page — its description', () => {
-  it('is a line under the heading, and nothing when empty', () => {
+  it('is a line under the heading, and nothing when empty or only spaces', () => {
     const { container, unmount } = renderWired(<RolePage initial={{ role: { ...CLERK, description: 'Counts stock.' }, permissions: PERMISSIONS }} canEdit={false} canRestore={false} />);
     expect(within(container.querySelector('header')!).getByText('Counts stock.')).toBeInTheDocument();
     unmount();
     const again = renderWired(<RolePage initial={{ role: CLERK, permissions: PERMISSIONS }} canEdit={false} canRestore={false} />);
     expect(again.container.querySelector('header')!.textContent).toBe('Stock clerk');
+    again.unmount();
+    const spaces = renderWired(<RolePage initial={{ role: { ...CLERK, description: '  ' }, permissions: PERMISSIONS }} canEdit={false} canRestore={false} />);
+    expect(spaces.container.querySelector('header')!.children).toHaveLength(1);
   });
 });
 

@@ -7,7 +7,7 @@
 // and writes nothing (b4-owed-copy.md R1-3), so no idempotency key is carried here.
 
 import type { CreateRoleInput, Role } from '../api/roles';
-import type { FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
+import type { DeleteResult, FieldErrors, Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
  * 200: the role as saved. Its served `margin_exposure` is the ONLY source of the checklist's margin banner (R4-4 L-10);
@@ -73,3 +73,9 @@ export type CreateRoleResult =
   | ServerError;
 /** Create role's press. A thrown action is treated as `unreachable`. */
 export type CreateRoleAction = (values: CreateRoleValues) => Promise<CreateRoleResult>;
+
+/**
+ * `DeleteRole` (`DELETE /api/v1/roles/{id}`, 204, no body, no key). Caller contract: resolve `deleted` only after the
+ * re-read role is committed, or after the page was told that the re-read failed.
+ */
+export type DeleteRoleAction = () => Promise<DeleteResult>;

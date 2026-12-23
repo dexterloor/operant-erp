@@ -32,6 +32,7 @@
   "DeleteItem",
   "DeletePurchaseOrder",
   "DeletePurchaseOrderLine",
+  "DeleteRole",
   "DeleteSalesOrder",
   "DeleteSalesOrderLine",
   "DeleteStorageLocation",

@@ -6879,8 +6879,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
 //     offsets. A page missing either bound fails with the (d) message; it is never skipped;
 // (6) anti-vacuity: the derived set holds `ItemPage.tsx`, and the describe regex and the import test each match a file.
 // Limits (docblock, R1-3 item 5): the pin checks that the describe exists, not what it asserts. It is name- and
-// literal-shaped: a page that swaps through another setter name, or renders its own delete dialog (e.g. a `RolePage` Delete
-// through an admin dialog, R8-3), is invisible to it. A Delete that navigates away without a swap is outside the derived
+// literal-shaped: a page that swaps through another setter name, or renders its own delete dialog, is invisible to it. A Delete that navigates away without a swap is outside the derived
 // set; its commit RED applies (d) by hand. Line-delete sites are not covered (S-4 carries its own R10-8 line describe).
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -6891,6 +6890,7 @@ const R10_8_RECORD_PAGES = {
   'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx': 'test/wired/purchase-order-delete.test.tsx',
   'src/app/(app)/customers/[id]/CustomerPage.tsx': 'test/wired/customer-delete.test.tsx',
   'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx': 'test/sales/sales-order-delete.test.tsx',
+  'src/app/(app)/admin/roles/[id]/RolePage.tsx': 'test/wired/role-delete.test.tsx',
 } as const;
 const R10_8_DESCRIBE = /\bdescribe\(\s*(['"`])[^'"`]*its own re-read hides the record/;
 const R10_8_IMPORT = /from\s+['"]@\/components\/records\/DeleteDialog['"]/;

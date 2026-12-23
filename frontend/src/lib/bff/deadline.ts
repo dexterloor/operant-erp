@@ -18,6 +18,8 @@ export const ACTION_DEADLINES_MS = {
   roleCreate: 30_000,
   /** Restore role: the request + the re-read after an already-restored answer. */
   roleRestore: 30_000,
+  /** Delete role: the request + the GetRole re-read (the page turns deleted). */
+  roleDelete: 30_000,
   /** Save roles: every request + the re-read. */
   saveRoles: 60_000,
   /** Save a warehouse: the request + the GetWarehouse re-read. */

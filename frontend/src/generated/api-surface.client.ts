@@ -353,6 +353,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.edit'],
     },
   },
+  DeleteRole: {
+    method: 'DELETE',
+    template: '/api/v1/roles/{id}',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['role.delete'],
+    },
+  },
   DeleteSalesOrder: {
     method: 'DELETE',
     template: '/api/v1/sales-orders/{id}',
