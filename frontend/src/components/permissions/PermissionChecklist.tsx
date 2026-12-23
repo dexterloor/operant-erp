@@ -43,7 +43,7 @@ interface Notice {
 }
 
 const NOTHING_LEFT_OUT: Record<string, string> = {};
-const keyOf = (role: Role) => `${role.id}|${[...role.permission_codes].sort().join(',')}`;
+const keyOf = (id: string, codes: Iterable<string>) => `${id}|${[...codes].sort().join(',')}`;
 
 /**
  * The banner for a non-success answer, or null for a 401 (R1-4: no in-page copy; the caller navigates to sign-in). A
@@ -90,8 +90,8 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const [saved, setSaved] = useState<{ for: Role; role: Role } | null>(null);
   // The role as last read or saved. A save's 200 counts until the caller passes a re-read role.
   const current = saved && saved.for === role ? saved.role : role;
-  const key = keyOf(current);
   const savedCodes = current.permission_codes;
+  const key = keyOf(current.id, savedCodes);
 
   const [edit, setEdit] = useState<{ key: string; ticked: Set<string> } | null>(null);
   // Read mode always lists the served permissions, never ticks left from editing.
@@ -99,8 +99,12 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const [leftOut, setLeftOut] = useState<{ key: string; byModule: Record<string, string> }>({ key: '', byModule: {} });
   const [busy, setBusy] = useState(false);
   // Shown only over the codes it was raised over: once a re-read brings others the ticks are gone, and with them what the
-  // notice says to do (a lost save that landed must not say "press Save changes").
-  const [notice, setNotice] = useState<(Notice & { key: string }) | null>(null);
+  // notice says to do (a lost save that landed must not say "press Save changes"). A lost answer also keeps the codes that
+  // were sent (`sentKey`): when neither they nor the old ones are what the role holds now, it says that we can't tell.
+  const [notice, setNotice] = useState<(Notice & { key: string; sentKey: string | null }) | null>(null);
+  // Once the sent codes themselves were read, the save is known to have worked: the notice is over, whatever is read later.
+  if (notice !== null && notice.sentKey === key) setNotice(null);
+  const noticeBody = notice === null ? null : notice.key === key ? notice.body : notice.sentKey !== null && notice.sentKey !== key ? CHECKLIST_INTERRUPTED.changedSince : null;
   const keyNow = useRef(key);
   useLayoutEffect(() => {
     keyNow.current = key;
@@ -177,7 +181,7 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
     const next = noticeFor(result, (notice?.id ?? 0) + 1);
     // A lost answer is about the ticks that were sent; a refusal is news whatever was read meanwhile.
     const lost = result.kind === 'unreachable' || result.kind === 'server-error';
-    if (next) setNotice({ ...next, key: lost ? key : keyNow.current });
+    if (next) setNotice({ ...next, key: lost ? key : keyNow.current, sentKey: lost ? keyOf(current.id, ticked) : null });
   };
 
   return (
@@ -194,9 +198,9 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
         <span className={styles.total}>{CHECKLIST.headerCount(inCatalogue, permissions.length)}</span>
       </div>
 
-      {notice && notice.key === key ? (
+      {notice && noticeBody !== null ? (
         <Banner tone="danger" live="none" heading={notice.heading} ref={noticeHeading}>
-          <p>{notice.body}</p>
+          <p>{noticeBody}</p>
         </Banner>
       ) : null}
       {current.margin_exposure ? <Banner tone="warning" live="none" heading={CHECKLIST.margin} /> : null}

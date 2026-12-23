@@ -336,7 +336,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
       ['GET', LINES_URL],
     ]);
     await waitFor(() => expect(h1()).toHaveFocus());
-    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
   });
 
   it('A2, re-read partly received or received in full: also "already approved"', async () => {
@@ -965,6 +965,23 @@ describe('Approve — pressed again after an answer was lost', () => {
     await pressAgain(u);
     await expectApproved("PO-000001 was approved, and it's now cancelled. Your earlier press may have approved it, or someone else did.");
     expect(badge('Cancelled')).toBeInTheDocument();
+  });
+
+  // The tests above show the page without a History: there the message names none.
+  const TO_HISTORY = 'To see who approved it, go to History at the end of this page.';
+  it.each([
+    ['still ordered', REPEAT, ORDERED, `${EITHER} ${TO_HISTORY} ${CHECK_SENT}`],
+    ['received since', REPEAT, PARTLY, `${MOVED_ON('partly received')} ${BY_EITHER} ${TO_HISTORY}`],
+    ['still ordered, with another total than the one read', REPEAT, { ...ORDERED, total_amount: '99.0000' }, `${IS_APPROVED} ${CHANGED_SINCE} ${TO_HISTORY} ${CHECK_SENT}`],
+    ['cancelled since', () => refused(A2_RULE, A2_CANCELLED), APPROVED_CANCELLED, `PO-000001 was approved, and it's now cancelled. Your earlier press may have approved it, or someone else did. ${TO_HISTORY}`],
+  ])('on a page with a History, %s: it says where to see who approved it', async (_, refusal, now, sentence) => {
+    stubFetch([LOST(), refusal(), json(200, now), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show({ history: { subject: { type: 'purchase_order', id: DRAFT.id }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: 'read-1' } });
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(sentence);
+    expect(screen.getAllByRole('heading').at(-1)).toHaveTextContent('History');
   });
 
   it('approved, then cancelled, with another total than the one read: the earlier press isn’t named', async () => {

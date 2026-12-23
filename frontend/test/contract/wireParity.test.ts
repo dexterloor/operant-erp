@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AuditLogActor, AuditLogEntry } from '@/lib/api/audit';
+import type { AuditLogActor, AuditLogEntry, AuditRecord } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
@@ -253,6 +253,9 @@ const MIRRORED: Record<string, string[]> = {
   // Audit log: one row, and the person on it.
   AuditLogEntry: keysOf<AuditLogEntry>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, metadata: true, ip_address: true }),
   'AuditLogEntry.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
+  // A record's History: one row (no details and no address are served), and the person on it.
+  AuditRecord: keysOf<AuditRecord>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true }),
+  'AuditRecord.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

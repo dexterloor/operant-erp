@@ -1,0 +1,17 @@
+/* A record's History section. Tokens only. A name or an unknown code can be long with no space in it. */
+.breakable {
+  overflow-wrap: anywhere;
+}
+
+/* The name is at least 7em wide, so a narrow table doesn't split it mid-word (as on the Audit log). */
+.person {
+  display: inline-block;
+  min-inline-size: 7em;
+  overflow-wrap: anywhere;
+}
+
+.second {
+  margin: 0;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}

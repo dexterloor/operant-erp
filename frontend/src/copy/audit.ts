@@ -158,6 +158,9 @@ const RECORD_WORDS: Readonly<Record<string, string>> = {
 /** The kind of record a row is about. */
 export const auditRecordWord = (type: string): string => (Object.hasOwn(RECORD_WORDS, type) ? RECORD_WORDS[type]! : 'Another kind of record');
 
+/** Above every list of events. The zone is the one the browser reported at sign-in (UTC when it reported none). */
+const newestFirst = (timeZone: string) => `Most recent first. Times use the ${timeZone.replaceAll('_', ' ')} time zone, set when you signed in.`;
+
 export const AUDIT_LOG = {
   heading: 'Audit log',
   /** "You don't have access to the audit log." */
@@ -165,9 +168,10 @@ export const AUDIT_LOG = {
   when: 'When',
   whatHappened: 'What happened',
   who: 'Who',
-  /** Always above the rows. The zone is the one the browser reported at sign-in (UTC when it reported none). */
+  newestFirst,
+  /** Always above the rows. */
   notice: (timeZone: string): readonly string[] => [
-    `Most recent first. Times use the ${timeZone.replaceAll('_', ' ')} time zone, set when you signed in.`,
+    newestFirst(timeZone),
     'For sign-ins and password links, Who is the account, not necessarily the person using it.',
     "Some failed sign-ins and refused actions aren't recorded, so there may have been more than you see here.",
     "Reasons, notes and the values that changed aren't shown here.",
@@ -210,4 +214,30 @@ export const AUDIT_LOG_PAGING = {
     body: 'The page you asked for came back empty.',
     action: 'Back to the first page',
   },
+} as const;
+
+/** What is spoken after a page press: `n` rows, their newest and oldest times as shown (no seconds), and the first one's sentence. */
+export function auditPageShown(n: number, newest: string, oldest: string, sentence: string): string {
+  if (n === 1) return AUDIT_LOG_PAGING.liveOne(newest, sentence);
+  return newest === oldest ? AUDIT_LOG_PAGING.liveRangeSameTime(n, newest, sentence) : AUDIT_LOG_PAGING.liveRange(n, newest, oldest, sentence);
+}
+
+/**
+ * What each kind of record's History lists and leaves out, always shown with it. Never "complete", never "no changes": much of what
+ * people do to a record isn't recorded. A page can't show a History whose record has no sentence here.
+ */
+export const HISTORY_COVERS = {
+  purchase_order:
+    "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+} as const satisfies Readonly<Record<string, string>>;
+
+/** A record's own History, on its page. The columns, the paging and "Recorded as" are the audit log's. */
+export const HISTORY = {
+  heading: 'History',
+  /** The signed-in person's own rows. */
+  you: (name: string) => `${name} (you)`,
+  empty: 'Nothing is recorded here yet.',
+  loadFailed: "This history couldn't be loaded.",
+  /** Either permission may be the one that was lost: the answer doesn't say which. */
+  denied: (history: string, record: string) => `You can't see this history any more. It needs the "${history}" and "${record}" permissions.`,
 } as const;

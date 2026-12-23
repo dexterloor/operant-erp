@@ -568,6 +568,18 @@ describe('Delete role — which reading the page keeps', () => {
     expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument();
   });
 
+  it('a Retry that reads the role still deleted leaves "was deleted" in the page\'s region', async () => {
+    stubFetch([empty(204), json(503, {}), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show();
+    await openDialog(u);
+    await confirm(u);
+    await waitFor(() => expect(pageRegion()).toHaveTextContent(AFTER));
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    expect(pageRegion()).toHaveTextContent(AFTER);
+  });
+
   it('a Retry that reads the role live takes "was deleted" out of the page\'s region', async () => {
     stubFetch([empty(204), json(503, {}), json(200, LIVE)]);
     const u = userEvent.setup();

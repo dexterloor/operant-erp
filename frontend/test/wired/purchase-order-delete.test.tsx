@@ -219,6 +219,9 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
       ['GET', URL],
     ]);
     expect(h1()).toHaveFocus();
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+    // Long enough for a second one to have come.
+    await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { PermissionChecklist } from '@/components/permissions/PermissionChecklist';
@@ -97,6 +97,17 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
   const detailsRereadFailed = useRef(false);
   // Save details' sentence, when its own re-read failed: the region error that follows must not replace it unheard.
   const justSaid = useRef('');
+  // The region's text now, and what it was given for the region error: that goes with the error, anything else stays.
+  const regionNow = useRef(regionMessage);
+  useLayoutEffect(() => {
+    regionNow.current = regionMessage;
+  }, [regionMessage]);
+  const saidForError = useRef('');
+  const dropRereadError = useCallback(() => {
+    setRereadError(null);
+    if (saidForError.current !== '' && regionNow.current === saidForError.current) clearRegion();
+    saidForError.current = '';
+  }, [clearRegion]);
   // FE-R1 R-15a: a refresh the page owes because a save's re-read swapped.
   const [takeoverRefreshGen, setTakeoverRefreshGen] = useState(0);
 
@@ -159,7 +170,11 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     setTimeout(() => {
       const typing = typingInTextField();
       setRereadError((cur) => ({ gen: (cur?.gen ?? 0) + 1, cause: f, typing }));
-      if (typing) announce([justSaid.current, headingFor(f)].filter(Boolean).join(' '));
+      // Only when it's said here: after an earlier failure the region may still hold that one's words.
+      if (typing) {
+        saidForError.current = [justSaid.current, headingFor(f)].filter(Boolean).join(' ');
+        announce(saidForError.current);
+      }
       justSaid.current = '';
     }, 0);
     return true;
@@ -232,12 +247,12 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     () => {
       // This reading is the role as the page now shows it, so an earlier region error goes with it.
       const setRole = (r: Role, asOf = 0) => {
-        setRereadError(null);
+        dropRereadError();
         return commitRole(r, asOf);
       };
       return roleDelete({ caller, id, stamp, setRole, onRereadFailed: (f, asOf = 0) => void failed(f, asOf), onDeleted })();
     },
-    [caller, id, stamp, commitRole, failed, onDeleted],
+    [caller, id, stamp, commitRole, failed, onDeleted, dropRereadError],
   );
   // Cache invalidation only (never the commit signal): after Back, the Archived list must not show this role (restore)
   // and the Roles list must not show its old permissions count (save, R-15). One call per event; any call clears `owed`.
@@ -300,7 +315,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
       await commitRole(r.role, mine);
-      setRereadError(null);
+      dropRereadError();
       // The role was deleted after all: the button the dialog returned focus to is gone.
       if (r.role.archived_at !== null) h1.current?.focus();
       if (r.role.archived_at !== null || refreshOwed.current) refreshRouterCache();
@@ -322,7 +337,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
         // Focus only if it would be lost with the error: the error may be gone already, and the person elsewhere.
         const at = document.activeElement;
         if (at === null || at === document.body || errorBox.current?.contains(at)) h1.current?.focus();
-        setRereadError(null);
+        dropRereadError();
         if (refreshOwed.current) refreshRouterCache();
       }
       return;
@@ -333,7 +348,7 @@ export function RolePage({ initial, canEdit, canRestore, canDelete = false }: Ro
       if (r.role.archived_at === null) clearRegion();
       // Not when a re-read has failed since this one was asked for: that error is about something newer.
       if (erroredAsOf.current < mine) {
-        setRereadError(null);
+        dropRereadError();
         focusHeading();
       }
       if (refreshOwed.current) refreshRouterCache(); // R-15: after the commit that shows the re-read role.

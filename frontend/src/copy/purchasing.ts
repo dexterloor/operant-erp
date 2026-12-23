@@ -343,8 +343,8 @@ export const APPROVE_ORDER = {
   body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
   /**
-   * UX TO CONFIRM (FE-R21): a repeat press after a lost answer finds the order approved. The server doesn't say who approved it, so
-   * neither do these. `status` is `statusSpoken`'s, once goods have been received.
+   * UX TO CONFIRM (FE-R21): a repeat press after a lost answer finds the order approved. The approval's own answers don't say who
+   * approved it, so neither do these; the order's History does, for someone who may read it. `status` is `statusSpoken`'s, once goods have been received.
    */
   approvedNow: (number: string) => `${number} is approved.`,
   approvedMovedOn: (number: string, status: string) => `${number} is approved, and it's now ${status}.`,
@@ -353,6 +353,8 @@ export const APPROVE_ORDER = {
   byEither: 'Your earlier press may have done it, or someone else did.',
   /** After `approvedCancelled`, where "done it" could be read as the cancelling. */
   approvedByEither: 'Your earlier press may have approved it, or someone else did.',
+  /** After those two and `changedSinceRead`, on a page that has a History. It is said before the new row arrives, so it doesn't promise one. */
+  seeHistory: 'To see who approved it, go to History at the end of this page.',
   /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
   changedSinceRead: 'It was changed after you read it and before it was approved, so check it.',
   /** UX TO CONFIRM (FE-R21): not `NOT_APPROVED`, when an earlier press got no answer and this one was refused without saying what became of it. The reason follows. */

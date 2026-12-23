@@ -121,7 +121,8 @@ describe('/purchase-orders/[id] — Add line’s and Delete line’s gates (PO-5
   });
 
   it('without ListPurchaseOrderLines (no lines section): no Add, nothing read', async () => {
-    v.byOperation = (op) => op !== 'ListPurchaseOrderLines';
+    // The order's History is read for real (its loader isn't replaced here), and has its own test.
+    v.byOperation = (op) => op !== 'ListPurchaseOrderLines' && op !== 'ListAuditRecords';
     try {
       expect(addOf(await render([]))).toBeNull();
       expect(v.catalogueReads).toEqual([]);
@@ -180,7 +181,8 @@ describe('/purchase-orders/[id] — Deleted lines’ gate (PO-9)', () => {
     expect(deletedOf(el)).toBeNull();
     expect(restoreOf(el)).toBe(false);
     expect(v.deletedReads).toEqual([]);
-    v.byOperation = (op) => op !== 'ListPurchaseOrderLines';
+    // The order's History is read for real (its loader isn't replaced here), and has its own test.
+    v.byOperation = (op) => op !== 'ListPurchaseOrderLines' && op !== 'ListAuditRecords';
     try {
       el = await render([]);
       expect(deletedOf(el)).toBeNull();

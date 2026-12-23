@@ -3,7 +3,6 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AddLineRow } from '@/components/purchasing/AddLineRow';
 import { CancelOrderDialog } from '@/components/purchasing/CancelOrderDialog';
 import { OrderHeaderForm } from '@/components/purchasing/OrderHeaderForm';
@@ -29,8 +28,10 @@ import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCance
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import listStyles from '../../Lists.module.css';
 import { useCommittedState } from '../../useCommittedState';
+import { useStateRefresh } from '../../useStateRefresh';
 import { PurchaseOrderNotFound, PurchaseOrdersDenied } from '../PurchaseOrderStates';
 import styles from '../PurchaseOrders.module.css';
 import { LinesSection } from './LinesSection';
@@ -107,6 +108,8 @@ export interface PurchaseOrderPageProps {
    * (Quantity, Unit cost, **Save line**).
    */
   canEditLine?: boolean;
+  /** The order's History, read by the server after the order, or null for a viewer who may not read it. Shown last, at every status. */
+  history?: PageHistory | null;
 }
 
 type Cause = 'unreachable' | 'server-error';
@@ -215,11 +218,11 @@ interface Shown {
  * was read is still what was read, but Approve is unavailable, with a reason, while the lines area shows it. Refused as changed, the dialog shows the server's sentence and Go back, which re-reads both.
  *
  * FE-R21: the Approve dialog says first when a new line was typed and not added, or its Add's answer was lost (`newLine`). An
- * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: nothing served tells.
+ * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: the
+ * approval's own answers don't say. The order's History does, so where the page has one the message points to it.
  */
-export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false }: PurchaseOrderPageProps) {
+export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
-  const router = useRouter();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
   // A deleted order never carries lines, from the first render on (the server reads none for it; `commit` keeps the rule).
@@ -238,6 +241,18 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it), with the version of what
   // was on screen when it opened (BK-40: a reading committed under it was not read by the person approving).
   const [approving, setApproving] = useState<{ version: number | undefined } | null>(null);
+  /**
+   * A dialog closed and the order is being read again, or that reading failed: true until the next reading is committed (the page's
+   * Retry too). A refresh sent while the API can't answer would replace a readable order with an error page.
+   */
+  const [awaitingReading, setAwaitingReading] = useState(false);
+  // The one refresh of what only the server reads (History, Receipts): any committed reading that shows the order in another state
+  // asks for it, whichever path read it, so no path has to.
+  const router = useStateRefresh(`${shown.order.status} ${shown.order.archived_at}`, deleting || cancelling || approving !== null || awaitingReading);
+  /** Before a dialog closes without success after an answer: the refresh waits for the reading its closer asks for. */
+  const holdRefresh = (readsAgain: boolean) => {
+    if (readsAgain) flushSync(() => setAwaitingReading(true));
+  };
   // BK-40: the version of the order that the lines last shown here were read after; null while none were. Set by every OK
   // reading of the live lines the page shows (the first, each commit's, the section's Retry); never changed or cleared by a
   // failed one or by a deleted order.
@@ -363,6 +378,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       // A commit that is not dropped is newer than a 204 seen here: it clears that fact (a restore then turns the page live).
       setDeletedHere(false);
       setRereadError(null);
+      setAwaitingReading(false);
       // An editable draft by any path (a restore): a stale Save's sentence describes nothing on screen.
       if (committedEditable.current) setStaleRefusal(null);
       // PO-4b: a lines reading carries the stamp it was asked for under, so a line row's own Save answer (stamped when its 200
@@ -651,15 +667,14 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     // draft keeps the button, and the dialog's own return puts focus back on it (a check of `document.activeElement` here
     // is not used: under StrictMode the dialog's return has not happened yet, so it would read a lost focus that is not).
     if (r.order.archived_at !== null || r.order.status !== 'draft') h1.current?.focus();
-    if (r.order.archived_at !== null) router.refresh();
   };
 
   // PO-7 (plan §4 PO-7; FE-D1, as `closeDelete`). After a 200 the cancel's re-read (or its 200 body) is committed: commit
   // the close, focus the h1 (Cancel order is gone with the ordered state), speak B-7's `after` — `afterPartly` when the page
   // held a partly received order before the request — then refresh the router cache once. Any other close after an answer
   // re-reads the order and its lines, so what is under the dialog is the server's (an interrupted press may have committed).
-  // A reading that can no longer be cancelled removed the button focus goes back to, so the h1 takes focus; a reading that
-  // left the open orders refreshes the router cache.
+  // A reading that can no longer be cancelled removed the button focus goes back to, so the h1 takes focus
+  // (`useStateRefresh` refreshes the router cache).
   const closeCancel = async ({ cancelled, reread }: { cancelled: boolean; reread: boolean }) => {
     flushSync(() => setCancelling(false));
     if (cancelled) {
@@ -682,17 +697,14 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       return;
     }
     await commit(r.order, lines, mine, undefined, deletedRead);
-    if (!cancellable(r.order)) {
-      h1.current?.focus();
-      router.refresh();
-    }
+    if (!cancellable(r.order)) h1.current?.focus();
   };
 
   // PO-8 (plan §4 PO-8; FE-D1, as `closeCancel`). After a 200 the approval's re-read (or its 200 body) is committed: commit
   // the close, focus the h1 (Approve is gone with the draft state), speak B-6's `after` with its supplier reminder, then
   // refresh the router cache once. Any other close after an answer re-reads the order and its lines, so what is under the
   // dialog is the server's (an interrupted press may have committed). A reading that is no longer an actionable draft removed
-  // the button focus goes back to, so the h1 takes focus and the router cache is refreshed.
+  // the button focus goes back to, so the h1 takes focus (`useStateRefresh` refreshes the router cache).
   const closeApprove = async ({ approved, reread, outcome }: { approved: boolean; reread: boolean; outcome?: ApprovedOutcome }) => {
     flushSync(() => setApproving(null));
     if (approved) {
@@ -708,6 +720,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
         if (!changed || approving?.version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
         if (changed) said.push(APPROVE_ORDER.changedSinceRead);
+        if (history !== null) said.push(APPROVE_ORDER.seeHistory);
         if (ordered) said.push(APPROVE_ORDER.checkSent(body.supplier.name));
         announce(said.join(' '));
         router.refresh();
@@ -740,7 +753,6 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     await commit(r.order, lines, mine, undefined, deletedRead);
     if (r.order.archived_at !== null || r.order.status !== 'draft') {
       h1.current?.focus();
-      router.refresh();
     } else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden' && lines.kind !== 'session-ended') {
       // Approve turned unavailable under the focus: its reason is said, as a description may not be read again.
       announce(APPROVE_ORDER.linesFailed);
@@ -922,6 +934,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         />
       ) : null}
       {receipts !== null && s !== 'draft' && !archived && !deletedHere ? <ReceiptsSection orderId={order.id} orderNumber={order.order_number} initial={receipts} canOpenReceipt={canOpenReceipt} cancelled={s === 'cancelled'} /> : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetPurchaseOrder" viewerId={viewerId} /> : null}
       {deleting ? (
         <DeleteDialog
           copy={{
@@ -936,12 +949,15 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           run={remove}
           onDeleteStarted={clear}
           deleteCode={gateCode('DeletePurchaseOrder')}
-          onClose={(o) => void closeDelete(o)}
+          onClose={(o) => {
+            holdRefresh(o.reread && !o.deleted);
+            void closeDelete(o);
+          }}
           fallbackFocusRef={h1}
         />
       ) : null}
-      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine.state} linesHidden={newLine.linesHidden} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => void closeApprove(o)} fallbackFocusRef={h1} /> : null}
-      {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => void closeCancel(o)} fallbackFocusRef={h1} /> : null}
+      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine.state} linesHidden={newLine.linesHidden} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.approved); void closeApprove(o); }} fallbackFocusRef={h1} /> : null}
+      {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.cancelled); void closeCancel(o); }} fallbackFocusRef={h1} /> : null}
     </section>
   );
 }

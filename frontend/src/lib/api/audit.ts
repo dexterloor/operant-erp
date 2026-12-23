@@ -24,3 +24,16 @@ export interface AuditLogEntry {
   /** Not read by the web app. */
   ip_address: string | null;
 }
+
+/** One row of a record's own History (`audit_log.view_record`, and the record's own read permission). */
+export interface AuditRecord {
+  id: string;
+  occurred_at: string;
+  event_type: string;
+  /** Null when nobody signed in did it. */
+  actor: AuditLogActor | null;
+  /** The person's name at the time. */
+  actor_label: string;
+  subject_type: string;
+  subject_id: string;
+}

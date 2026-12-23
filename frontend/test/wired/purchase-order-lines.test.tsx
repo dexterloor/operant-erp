@@ -818,7 +818,8 @@ describe('Delete line — the order re-read finds the draft deleted elsewhere (d
     expect(region().textContent).toBe('Line 2 (SKU-2) was deleted.');
     expect(document.body.textContent).not.toContain('It can be restored from Deleted lines.');
     expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']);
-    expect(nav.refresh).not.toHaveBeenCalled();
+    // The page now shows the order in another state, so what only the server reads (its History) is read again.
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
 });
 
