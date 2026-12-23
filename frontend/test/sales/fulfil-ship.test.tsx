@@ -167,6 +167,13 @@ describe('S-1b — when the form exists (R1-1; SEC F-2 (a); plan tests 10, 11)',
   });
 });
 
+describe('FE-R38 — the pick table has a name', () => {
+  it('the Ship form: the page’s heading, order number included', () => {
+    show();
+    expect(screen.getByRole('table')).toHaveAccessibleName('Pick list for SO-000123');
+  });
+});
+
 describe('the Ship form on a phone or tablet: every cell says its column when the rows stack (Revision 24, T-4)', () => {
   const labels = (row: number) => [...document.querySelectorAll(`tbody tr:nth-child(${row}) > td`)].map((c) => c.getAttribute('data-label'));
   const PLAIN = ['Line', 'Item', 'Ordered', 'Shipped so far', 'Still to ship'];

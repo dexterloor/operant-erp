@@ -104,6 +104,13 @@ describe('T12 — every line quantity reads "{qty} {code}", the code hidden from
   });
 });
 
+describe('FE-R38 — the pick table has a name', () => {
+  it('read-only: the page’s heading, order number included', () => {
+    render(<FulfilPage list={list({ lines: [line(1, ITEM_A)] })} {...NO_BACK} />);
+    expect(screen.getByRole('table')).toHaveAccessibleName('Pick list for SO-000123');
+  });
+});
+
 describe('T-4 (Revision 24) — on a phone or tablet the rows stack, so every cell says its column', () => {
   it('locations, no location and nothing left: all six cells carry their own heading', () => {
     render(<FulfilPage list={list({ lines: [line(1, ITEM_A), line(2, ITEM_B, { candidate_bins: [] }), line(3, ITEM_B, { quantity_outstanding: '0.000000' })] })} {...NO_BACK} />);

@@ -108,7 +108,7 @@ export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: 
   const closed = state === 'fulfilled' || state === 'cancelled';
   return (
     <TableScroll labelledBy={headingId} stack="tablet">
-      <table className={listStyles.table}>
+      <table className={listStyles.table} aria-labelledby={headingId}>
         <thead>
           <tr>
             <th scope="col">{FULFIL.line}</th>
