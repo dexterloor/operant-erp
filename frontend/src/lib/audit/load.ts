@@ -5,7 +5,8 @@ import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff
 // browser one for every page press. `ListAuditLogEntries` is PAGED (Revision 8 R8-1), served newest first, with no Archived view
 // and no search. Every row is rebuilt field by field: `metadata` and `ip_address` never reach the page: on first render they stay
 // on the server; on a page press the browser receives the raw answer and this function drops them. `actor_label` leaves only as one
-// of the three worded fields below (R22-4).
+// of the three worded fields below (R22-4). A record's History returns it only for a row with no person: everyone else has
+// today's name (SEC, PC-11). A page press still receives the raw answer (G-66).
 
 /**
  * The events whose recorded label is the account's email, not a name (audit-log-email-sec.md §1). Test T-2 holds each to the
@@ -37,6 +38,12 @@ export interface AuditRow {
   readonly subject_id: string | null;
 }
 
+/**
+ * One row of a record's History. No former name and no email is returned: a colleague isn't told that someone was renamed (SEC,
+ * PC-11). An `AuditRow` doesn't fit here, on purpose.
+ */
+export type HistoryRow = Omit<AuditRow, 'account' | 'recordedAs'> & { readonly account?: never; readonly recordedAs?: never };
+
 /** One page of the log, structurally a `PagedLoad<AuditRow>` (lib imports nothing from app). */
 export type AuditLogLoad =
   | { readonly kind: 'ok'; readonly items: AuditRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
@@ -66,17 +73,17 @@ const accountOf = (row: ServedRow): string | null => (row.actor !== null && isEm
 const recordedAsOf = (row: ServedRow): string | null =>
   row.actor === null || isEmailLabelled(row) || row.actor_label === row.actor.display_name ? null : row.actor_label;
 
-const rowOf = (row: ServedRow): AuditRow => ({
+const historyRowOf = (row: ServedRow): HistoryRow => ({
   id: row.id,
   occurred_at: row.occurred_at,
   event_type: row.event_type,
   actor: row.actor === null ? null : { id: row.actor.id, display_name: row.actor.display_name },
   who: row.actor === null ? row.actor_label : row.actor.display_name,
-  account: accountOf(row),
-  recordedAs: recordedAsOf(row),
   subject_type: row.subject_type,
   subject_id: row.subject_id,
 });
+
+const rowOf = (row: ServedRow): AuditRow => ({ ...historyRowOf(row), account: accountOf(row), recordedAs: recordedAsOf(row) });
 
 /**
  * `ListAuditLogEntries`: one page for a cursor, its query built only by `pageQuery(false, page)` — at most one cursor, never
@@ -100,9 +107,9 @@ export interface HistorySubject<T extends string = string> {
   readonly id: string;
 }
 
-/** One page of a record's History, structurally a `PagedLoad<AuditRow>`. It has no `tenantHasRows`: that is about the whole workspace. */
+/** One page of a record's History, structurally a `PagedLoad<HistoryRow>`. It has no `tenantHasRows`: that is about the whole workspace. */
 export type RecordHistoryLoad =
-  | { readonly kind: 'ok'; readonly items: AuditRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null }
+  | { readonly kind: 'ok'; readonly items: HistoryRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null }
   | { readonly kind: ReadFailure };
 
 /** A History as the server read it for a page. `readId` differs on every read, so a second failure is told from the first. */
@@ -128,5 +135,5 @@ export async function loadRecordHistory(read: Read, subject: HistorySubject, pag
   if (!Array.isArray(items) || !items.every(isRecord) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor)) {
     return { kind: 'server-error' };
   }
-  return { kind: 'ok', items: items.map(rowOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor };
+  return { kind: 'ok', items: items.map(historyRowOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor };
 }

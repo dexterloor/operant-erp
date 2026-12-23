@@ -9,9 +9,3 @@
   min-inline-size: 7em;
   overflow-wrap: anywhere;
 }
-
-.second {
-  margin: 0;
-  color: var(--fg-muted);
-  overflow-wrap: anywhere;
-}

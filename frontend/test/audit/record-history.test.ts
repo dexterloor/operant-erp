@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditRecord } from '@/lib/api/audit';
-import { loadRecordHistory } from '@/lib/audit/load';
+import { loadRecordHistory, type AuditRow, type HistoryRow } from '@/lib/audit/load';
 import type { Read, ReadFailure, ReadRequest } from '@/lib/bff/reads';
 
 // A record's History: what its loader asks for, and what it lets through.
@@ -26,7 +26,7 @@ describe('a record’s History — the loader', () => {
   it('a page is its rows and its two cursors, and nothing the API might add', async () => {
     const extra = { ...record(), metadata: { note: 'planted-note' }, ip_address: '203.0.113.9' };
     const r = await loadRecordHistory(answering(body([extra], { next_cursor: 'n1', previous_cursor: 'p1' })), ORDER, FIRST);
-    expect(r).toEqual({
+    expect(r).toStrictEqual({
       kind: 'ok',
       items: [
         {
@@ -35,8 +35,6 @@ describe('a record’s History — the loader', () => {
           event_type: 'purchase_order.placed',
           actor: ADA,
           who: 'Ada Lovelace',
-          account: null,
-          recordedAs: null,
           subject_type: ORDER.type,
           subject_id: ORDER.id,
         },
@@ -44,6 +42,31 @@ describe('a record’s History — the loader', () => {
       nextCursor: 'n1',
       previousCursor: 'p1',
     });
+  });
+
+  it('a person renamed since: today’s name, and nothing that holds the old one or says there was one', async () => {
+    const r = await loadRecordHistory(answering(body([record({ actor_label: 'Ada Byron' }), record({ actor: null, actor_label: 'system' })])), ORDER, FIRST);
+    if (r.kind !== 'ok') throw new Error(`expected a page, got ${r.kind}`);
+    expect(r.items.map((row) => row.who)).toEqual(['Ada Lovelace', 'system']);
+    expect(r.items.flatMap((row) => Object.keys(row)).filter((key) => ['account', 'recordedAs', 'actor_label'].includes(key))).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain('Byron');
+  });
+
+  it('an Audit log row, which may hold an old name, isn’t a History row by type', () => {
+    const logRow: AuditRow = {
+      id: 'a',
+      occurred_at: '2026-12-18T05:30:00Z',
+      event_type: 'purchase_order.placed',
+      actor: ADA,
+      who: ADA.display_name,
+      account: null,
+      recordedAs: 'Ada Byron',
+      subject_type: ORDER.type,
+      subject_id: ORDER.id,
+    };
+    // @ts-expect-error — `recordedAs` and `account` are refused on a History row; held by `npm run typecheck`.
+    const row: HistoryRow = logRow;
+    expect(row.id).toBe('a');
   });
 
   it('whether the workspace has any event at all is not needed', async () => {

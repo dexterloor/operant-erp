@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, HISTORY, HISTORY_COVERS } from '@/copy/audit';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { loadRecordHistory, type AuditRow, type RecordHistory } from '@/lib/audit/load';
+import { loadRecordHistory, type HistoryRow, type RecordHistory } from '@/lib/audit/load';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { formatDateTime } from '@/lib/format/dates';
@@ -35,7 +35,7 @@ const labelOf = (operation: string): string => {
  */
 const keyOf = ({ load, readId }: PageHistory): string => (load.kind === 'ok' ? (load.items[0]?.id ?? 'empty') : readId);
 
-function Happened({ row }: { row: AuditRow }) {
+function Happened({ row }: { row: HistoryRow }) {
   const { sentence, unknownCode } = auditEventSentence(row.event_type);
   return (
     <>
@@ -50,19 +50,14 @@ function Happened({ row }: { row: AuditRow }) {
   );
 }
 
-/** When · What happened · Who, as on the Audit log. Nothing here is a link: the page is the record. */
-function historyColumns(timeZone: string, viewerId: string): Column<AuditRow>[] {
+/** When · What happened · Who, as on the Audit log, but never a former name (SEC, PC-11). Nothing here is a link: the page is the record. */
+function historyColumns(timeZone: string, viewerId: string): Column<HistoryRow>[] {
   return [
     { header: AUDIT_LOG.when, cell: (row) => <time dateTime={row.occurred_at}>{formatDateTime(row.occurred_at, timeZone)}</time> },
     { header: AUDIT_LOG.whatHappened, cell: (row) => <Happened row={row} /> },
     {
       header: AUDIT_LOG.who,
-      cell: (row) => (
-        <>
-          <span className={styles.person}>{row.actor?.id === viewerId ? HISTORY.you(row.who) : row.who}</span>
-          {row.recordedAs !== null ? <p className={styles.second}>{AUDIT_LOG.recordedAs(row.recordedAs)}</p> : null}
-        </>
-      ),
+      cell: (row) => <span className={styles.person}>{row.actor?.id === viewerId ? HISTORY.you(row.who) : row.who}</span>,
     },
   ];
 }
@@ -112,7 +107,7 @@ function HistoryList({ history: { subject, load: initial }, recordRead, viewerId
   const timeZone = useViewerTimeZone();
   const headingId = useId();
   const load = (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal) => loadRecordHistory(read, subject, page, signal);
-  const paging: Paging<AuditRow> = {
+  const paging: Paging<HistoryRow> = {
     pager: () => AUDIT_LOG_PAGING.pager,
     noMore: () => AUDIT_LOG_PAGING.noMore,
     pageShown: (rows) => auditPageShown(rows.length, formatDateTime(rows[0]!.occurred_at, timeZone), formatDateTime(rows[rows.length - 1]!.occurred_at, timeZone), auditEventSentence(rows[0]!.event_type).sentence),
@@ -123,7 +118,7 @@ function HistoryList({ history: { subject, load: initial }, recordRead, viewerId
     </h2>
   );
   return (
-    <ArchivableList<AuditRow>
+    <ArchivableList<HistoryRow>
       paging={paging}
       initial={initial}
       load={load}
@@ -133,7 +128,7 @@ function HistoryList({ history: { subject, load: initial }, recordRead, viewerId
       headingId={headingId}
       header={() => heading}
       notice={() =>
-        [AUDIT_LOG.newestFirst(timeZone), HISTORY_COVERS[subject.type]].map((sentence) => (
+        [AUDIT_LOG.newestFirst(timeZone), HISTORY_COVERS[subject.type], HISTORY.namesNow].map((sentence) => (
           <p key={sentence} className={listStyles.muted}>
             {sentence}
           </p>

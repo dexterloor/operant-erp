@@ -6,7 +6,7 @@ import { BffProvider } from '@/app/(app)/BffProvider';
 import { HistorySection, type PageHistory } from '@/app/(app)/HistorySection';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { AuditRecord } from '@/lib/api/audit';
-import type { AuditRow, RecordHistoryLoad } from '@/lib/audit/load';
+import { loadRecordHistory, type HistoryRow, type RecordHistoryLoad } from '@/lib/audit/load';
 import { formatDateTime } from '@/lib/format/dates';
 import { SID, TZ, VIEWER_ID, json, page, problem, stubFetch } from './harness';
 
@@ -19,14 +19,12 @@ const ADA = { id: '0b7c1f9e-3f4a-4c8e-9d2b-5a6e7f8091a2', display_name: 'Ada Lov
 const idOf = (n: number) => `a1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const at = (n: number) => `2026-12-${String(n).padStart(2, '0')}T05:30:00Z`;
 /** The nth event, oldest first, as the page's first read hands it over. */
-const row = (n: number, over: Partial<AuditRow> = {}): AuditRow => ({
+const row = (n: number, over: Partial<HistoryRow> = {}): HistoryRow => ({
   id: idOf(n),
   occurred_at: at(n),
   event_type: 'purchase_order.placed',
   actor: ADA,
   who: 'Ada Lovelace',
-  account: null,
-  recordedAs: null,
   subject_type: 'purchase_order',
   subject_id: OID,
   ...over,
@@ -42,7 +40,7 @@ const served = (n: number, over: Partial<AuditRecord> = {}): AuditRecord => ({
   subject_id: OID,
   ...over,
 });
-const ok = (items: AuditRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
+const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
 let reads = 0;
 const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load, readId: `read-${(reads += 1)}` });
 const ui = (history: PageHistory) => (
@@ -56,6 +54,7 @@ const show = (load: RecordHistoryLoad) => render(ui(historyOf(load)));
 
 const COVERS =
   "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.";
+const NAMES_NOW = 'People are shown by the name they have now.';
 const NEWEST_FIRST = 'Most recent first. Times use the Pacific/Kiritimati time zone, set when you signed in.';
 const heading = () => screen.getByRole('heading', { level: 2, name: 'History' });
 const cells = (r: HTMLElement) => within(r).getAllByRole('cell').map((c) => c.textContent);
@@ -83,11 +82,18 @@ describe('a record’s History — the rows', () => {
     expect(rows().map((r) => cells(r)[2])).toEqual(['Me Myself (you)', 'Me Myself']);
   });
 
-  it('a name that has changed since shows the old one under it; nobody signed in shows the recorded name', () => {
-    show(ok([row(3, { recordedAs: 'Ada Byron' }), row(2, { actor: null, who: 'system' })]));
-    expect(within(rows()[0]!).getByText('Ada Lovelace')).toBeInTheDocument();
-    expect(within(rows()[0]!).getByText('Recorded as Ada Byron')).toBeInTheDocument();
-    expect(cells(rows()[1]!)[2]).toBe('system');
+  it('a person renamed since is shown by today’s name, on the first page and after Older, with no hint of the old one; nobody signed in shows the recorded name', async () => {
+    stubFetch([json(200, page([served(2, { actor_label: 'Ada Byron' }), served(1, { actor: null, actor_label: 'system' })]))]);
+    const u = userEvent.setup();
+    // What the page's first read hands over for the same person, through the real loader.
+    const first = await loadRecordHistory(async () => ({ kind: 'ok', body: page([served(3, { actor_label: 'Ada Byron' })], { next_cursor: 'n1' }) }), { type: 'purchase_order', id: OID }, { q: '', cursor: null });
+    show(first);
+    expect(rows().map((r) => cells(r)[2])).toEqual(['Ada Lovelace']);
+    expect(document.body.textContent).not.toMatch(/Byron|Recorded as/);
+    await u.click(button('Older'));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().map((r) => cells(r)[2])).toEqual(['Ada Lovelace', 'system']);
+    expect(document.body.textContent).not.toMatch(/Byron|Recorded as/);
   });
 
   it('an event the app doesn’t know is shown with its code', () => {
@@ -98,15 +104,21 @@ describe('a record’s History — the rows', () => {
 });
 
 describe('a record’s History — its states', () => {
-  it('above the rows and above the empty sentence, it says what it lists and what it leaves out', () => {
+  it('above the rows and above the empty sentence, it says what it lists, what it leaves out and that names are today’s, renamed or not', () => {
+    /** The three notes, in this order, all before `end`. */
+    const notesBefore = (end: Element) => {
+      const notes = [NEWEST_FIRST, COVERS, NAMES_NOW].map((text) => screen.getByText(text));
+      [...notes, end].reduce((a, b) => {
+        expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        return b;
+      });
+    };
     const { unmount } = show(ok([row(1)]));
-    expect(screen.getByText(COVERS)).toBeInTheDocument();
-    expect(screen.getByText(NEWEST_FIRST)).toBeInTheDocument();
+    notesBefore(screen.getByRole('table'));
     unmount();
     show(ok([]));
     expect(heading()).toBeInTheDocument();
-    expect(screen.getByText('Nothing is recorded here yet.')).toBeInTheDocument();
-    expect(screen.getByText(COVERS)).toBeInTheDocument();
+    notesBefore(screen.getByText('Nothing is recorded here yet.'));
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -117,6 +129,7 @@ describe('a record’s History — its states', () => {
     expect(heading()).toBeInTheDocument();
     expect(screen.getByText("This history couldn't be loaded.")).toBeInTheDocument();
     expect(screen.queryByText(COVERS)).toBeNull();
+    expect(screen.queryByText(NAMES_NOW)).toBeNull();
     expect(screen.queryByText('Nothing is recorded here yet.')).toBeNull();
     await u.click(button('Retry'));
     await waitFor(() => expect(rows()).toHaveLength(1));
@@ -232,7 +245,7 @@ describe('a record’s History — paging and a new reading', () => {
 
 describe('a record’s History — accessibility', () => {
   it.each<[string, RecordHistoryLoad]>([
-    ['rows', ok([row(3, { recordedAs: 'Ada Byron' }), row(2, { event_type: 'something.new' })], 'n1')],
+    ['rows', ok([row(3), row(2, { event_type: 'something.new' })], 'n1')],
     ['empty', ok([])],
     ['failed', { kind: 'server-error' }],
     ['permission lost', { kind: 'forbidden' }],

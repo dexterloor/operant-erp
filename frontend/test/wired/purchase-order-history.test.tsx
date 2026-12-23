@@ -8,7 +8,7 @@ import type { PageHistory } from '@/app/(app)/HistorySection';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
-import type { AuditRow } from '@/lib/audit/load';
+import type { HistoryRow } from '@/lib/audit/load';
 import type { LinesLoad } from '@/lib/purchasing/load';
 import { SID, TZ, VIEWER_ID, empty, held, json, page, problem, refused, stubFetch, type Reply } from './harness';
 
@@ -55,19 +55,17 @@ const line = (n: number, over: Partial<PurchaseOrderLine> = {}): PurchaseOrderLi
   ...over,
 });
 const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: null, orderVersion: 1 };
-const row = (n: number, event_type: string, who = ADA): AuditRow => ({
+const row = (n: number, event_type: string, who = ADA): HistoryRow => ({
   id: `a1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
   occurred_at: `2026-03-0${n}T09:00:00Z`,
   event_type,
   actor: who,
   who: who.display_name,
-  account: null,
-  recordedAs: null,
   subject_type: 'purchase_order',
   subject_id: OID,
 });
 let reads = 0;
-const historyOf = (...items: AuditRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}` });
+const historyOf = (...items: HistoryRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}` });
 
 /** The buyer's page, with every action a draft offers. */
 const ui = (over: Partial<PurchaseOrderPageProps> = {}) => (

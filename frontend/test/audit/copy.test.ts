@@ -61,8 +61,12 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  it('people are shown by today’s name, said on every History', () => {
+    expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
+  });
+
   it('nothing in it says the record hasn’t changed or that the list is complete', () => {
-    const words = [HISTORY.heading, HISTORY.empty, HISTORY.loadFailed, ...Object.values(HISTORY_COVERS)].join(' ');
+    const words = [HISTORY.heading, HISTORY.empty, HISTORY.loadFailed, HISTORY.namesNow, ...Object.values(HISTORY_COVERS)].join(' ');
     expect(words).toContain('Nothing is recorded here yet.');
     expect(words).not.toMatch(/no changes|nothing has happened|full history|complete|every change|all changes/i);
   });

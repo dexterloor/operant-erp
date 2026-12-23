@@ -231,11 +231,13 @@ export const HISTORY_COVERS = {
     "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
 } as const satisfies Readonly<Record<string, string>>;
 
-/** A record's own History, on its page. The columns, the paging and "Recorded as" are the audit log's. */
+/** A record's own History, on its page. The columns and the paging are the audit log's. */
 export const HISTORY = {
   heading: 'History',
   /** The signed-in person's own rows. */
   you: (name: string) => `${name} (you)`,
+  /** On every History, whether or not anyone was renamed: shown only then, it would say so. */
+  namesNow: 'People are shown by the name they have now.',
   empty: 'Nothing is recorded here yet.',
   loadFailed: "This history couldn't be loaded.",
   /** Either permission may be the one that was lost: the answer doesn't say which. */
