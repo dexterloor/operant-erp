@@ -417,15 +417,16 @@ describe('F-2d — a lost answer and the repeat press (test 49b, FA-2, R-5)', ()
     expect(screen.queryByText(ALREADY)).toBeNull();
   });
 
+  // FE-R42: a definite answer is one the server gives after its status check, such as a refused reason; an unknown refusal isn't one.
   // Plant: keep the flag after a definite answer → red (the second refusal would close as a success).
-  it('a definite answer clears the flag: interrupted, then a not-final refusal, then a void re-read says alreadyVoided', async () => {
-    stubFetch([lost, refused('invoice.something_new', DECOY), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
+  it('a definite answer clears the flag: interrupted, then a refused reason, then a void re-read says alreadyVoided', async () => {
+    stubFetch([lost, problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code: 'required', message: DECOY }] }), refused(STATUS_RULE, DECOY), json(200, VOIDED)]);
     const u = userEvent.setup();
     show();
     await voidWith(u);
     await refusedWith(COULD_NOT_REACH);
     await u.click(inDialog(VOID_INVOICE.confirm));
-    await waitFor(() => expect(dialog()).toHaveTextContent(REFUSED_WITHOUT_MESSAGE));
+    await waitFor(() => expect(within(dialog()).getByText(REASON_REQUIRED)).toBeInTheDocument());
     await u.click(inDialog(VOID_INVOICE.confirm));
     await waitFor(() => expect(dialog()).toHaveTextContent(ALREADY));
     expect(dialogButtons()).toEqual(['Close']);

@@ -1295,7 +1295,7 @@ export function invoiceReverse(w: InvoiceTransitionWiring): InvoiceReverseAction
  * - **200:** re-read the invoice and commit it. If the re-read fails, commit the 200 body, then `onRereadFailed`
  *   (`rereadFailed`). A malformed 200 is `server-error` (a lost answer).
  * - **409, the status guard:** re-read, commit, then name it: void → `already-void`, paid → `paid-meanwhile`, issued /
- *   overdue → `source-status`, anything else → `changed-since-loaded`; a failed re-read → `changed-since-loaded` (no
+ *   overdue → `source-status`, anything else → `changed-since-loaded`; a failed re-read → `status-unread` (no
  *   region error here: the page re-reads on Close, F-2c's rule).
  * - **409 by rule:** `credited` (V2-R-17), `payment-reversed` (B′), no re-read here (the page re-reads on dismiss);
  *   contention → its served sentence. **422** with a violation at `/reason` → `reason-required`; any other 409 or 422 →
@@ -1330,7 +1330,7 @@ export function invoiceVoid(w: InvoiceTransitionWiring): InvoiceVoidAction {
           if (r.rule !== INVOICE_VOID_REFUSAL.illegalTransition) return { kind: 'refused' };
           const s = w.stamp();
           const again = await reread();
-          if (again.kind !== 'ok') return { kind: 'changed-since-loaded' };
+          if (again.kind !== 'ok') return { kind: 'status-unread' };
           w.setInvoice(again.invoice, s);
           const status = again.invoice.status;
           if (status === 'void') return { kind: 'already-void' };

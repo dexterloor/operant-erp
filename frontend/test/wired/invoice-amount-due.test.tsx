@@ -484,8 +484,9 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     expect(spoken()).toBe('');
   });
 
-  // Commit review L-1. Plant: set the note on closing only when there is one → red (an unpaid invoice says "it's now paid").
-  it('a slow Go back reading writes the note behind Reverse payment; the reversal succeeds: the note goes', async () => {
+  // FE-R42: said once. Plant: note the lost press before each read instead of keeping one record → red (the late reading writes
+  // the note again, behind Reverse payment). The note that must go when another action succeeds: invoice-lost-answer.test.tsx.
+  it('Record payment’s own reading has already said it was recorded: a slow Go back reading says nothing more', async () => {
     const reading = held();
     serve({ invoice: [json(200, UNPAID), reading.reply, json(200, paid()), json(200, UNPAID)], pay: [lost], reverse: [json(200, UNPAID)] });
     show();
@@ -497,7 +498,8 @@ describe('A payment whose answer was lost is settled by whichever reading finds 
     await u.click(header('Reverse payment'));
     await u.type(within(dialog()).getByRole('textbox', { name: 'Reason' }), 'x');
     reading.release(json(200, paid()));
-    await waitFor(() => expect(noteText()).toBe(RECORDED));
+    await pause();
+    expect(noteText()).toBeNull();
     await u.click(inDialog('Reverse payment'));
     await waitFor(noDialog);
     expect(spoken()).toContain("The payment on INV-000001 was reversed: it's unpaid again.");

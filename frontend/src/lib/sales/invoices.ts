@@ -321,8 +321,8 @@ export const showsVoid = (invoice: { status: string; credited_in_full: boolean }
 /**
  * What the Void action answers (D-8). `voided`: a 200 (re-read and committed). After the status guard the cut re-reads,
  * commits and names what it read: `already-void`, `paid-meanwhile`, `source-status` (still unpaid or overdue), or
- * `changed-since-loaded` (the re-read failed, or read something not named here). By rule, never by text: `credited`
- * (V2-R-17), `payment-reversed` (B′), `reason-required` (a 422 at `/reason`), `contention` (its served sentence, the only one
+ * `changed-since-loaded` (it read something not named here), or `status-unread` (the re-read failed). By rule, never by text:
+ * `credited` (V2-R-17), `payment-reversed` (B′), `reason-required` (a 422 at `/reason`), `contention` (its served sentence, the only one
  * passed on). Any other refusal says nothing of its own. 403, 404, 401 and a lost answer come back as answered, unread.
  */
 type Kind<K extends string> = { readonly kind: K };
@@ -332,6 +332,7 @@ export type InvoiceVoidResult =
   | Kind<'paid-meanwhile'>
   | Kind<'source-status'>
   | Kind<'changed-since-loaded'>
+  | Kind<'status-unread'>
   | Kind<'credited'>
   | Kind<'payment-reversed'>
   | Kind<'reason-required'>
@@ -346,7 +347,7 @@ export type InvoiceVoidResult =
 export type InvoiceVoidAction = (reason: string) => Promise<InvoiceVoidResult>;
 
 /**
- * What the Void dialog is told by the page (the page decides from the action's result and its `voidInterrupted` flag; the
+ * What the Void dialog is told by the page (the page decides from the action's result and its own lost press; the
  * dialog branches on `kind` only, never on a code). `voided`: close, the page focuses its h1 and speaks. `refused`: under
  * NOT_VOIDED, the page's sentence; `final` removes Void invoice and leaves Close. `reason-required`: the field's own error.
  */
