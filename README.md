@@ -118,8 +118,12 @@ code yet.
   missing; check with `php -m`.
 - Composer.
 - Docker with Compose.
+- `git`, `make` and `openssl`.
 - For the web app only: Node.js 20.9 or later, with npm.
-- Free host ports for Postgres, PgBouncer, Redis and Mailpit. The defaults are in `.env.infra.example`.
+- Free host ports for Postgres, PgBouncer, Redis and Mailpit. The defaults are in `.env.infra.example`. If you
+  change one in `.env.infra`, change it too in every connection URL that uses it: Postgres in `.env` and
+  `.env.test`; PgBouncer in `.env`, `.env.test` and `.env.worker`; Redis in `.env`; Mailpit's SMTP port in
+  `.env.worker`.
 - The checkout in a directory your Docker engine shares with its VM. The stack bind-mounts
   `infra/postgres/init` and the PgBouncer config; Colima shares only your home directory by default, and
   Docker Desktop only the paths in its file-sharing settings. A clone under `/tmp` gets empty mounts, so the
@@ -139,13 +143,16 @@ In zsh, the default shell on macOS, run `setopt interactive_comments` before pas
 make env    # copies .env.example, .env.infra.example, .env.test.example, .env.worker.example and .env.demo.example
 ```
 
-The five files are split by who may read them. `.env.infra` is read only by Docker Compose and holds every
-password the database needs to set itself up. `.env` is read by the application. `.env.test` holds the schema
-owner's connection, used only by the test suite and migrations. `.env.worker` is read only by the mail worker.
+The five files are split by who may read them. `.env.infra` is read by Docker Compose and the `Makefile`, never by
+the application, and holds every password the database needs to set itself up. `.env` is read by the application.
+`.env.test` holds the schema owner's connection, used by the test suite, the migrations, `make reset` and
+`make demo-seed`, and the mail worker's connection, used by the tests. `.env.worker` is read only by the mail worker.
 `.env.demo` holds the demo's password and is needed only for the demo (step 5).
 The API refuses to serve requests if it can see the owner's or the worker's database login.
 
-**2. Replace every `CHANGE_ME_` placeholder.** Never commit the filled-in files; they are gitignored.
+**2. Replace every `CHANGE_ME_` placeholder.** The one in `.env.demo` can wait until step 5. Never commit the filled-in
+files; they are gitignored. Some names are the start of longer ones, so replace `CHANGE_ME_APP_SECRET` before
+`CHANGE_ME_APP`, and `CHANGE_ME_AUTHLOG` before `CHANGE_ME_AUTH`.
 
 - **Passwords.** Each password placeholder (`CHANGE_ME_APP`, `CHANGE_ME_AI`, `CHANGE_ME_AUTH`,
   `CHANGE_ME_AUTHLOG`, `CHANGE_ME_RATELIMIT`, `CHANGE_ME_WORKER`, `CHANGE_ME_OWNER`, `CHANGE_ME_REDIS`,
@@ -213,8 +220,12 @@ make worker-loop   # in a third terminal: sends the invitation emails to Mailpit
 make demo-populate # seven more people and some business data, made through the API
 make demo-walkthrough                       # one line per step, including the refusals
 make demo-seed WORKSPACE=demo-b             # optional: a second workspace, for the isolation step below
-make demo-walkthrough DEMO_ARGS=--isolation # the same walk, ending with a read across workspaces that the database refuses
+make demo-walkthrough DEMO_ARGS=--isolation # the same walk, ending with a read across workspaces: the database hides the row, so the API answers 404
 ```
+
+If port 8000 is taken, pass another one to the three commands that call or serve the API, for example
+`make serve API_PORT=8001`, and the same for `make demo-populate` and `make demo-walkthrough`. In step 6, use it in
+`ERP_API_BASE_URL`.
 
 Every demo person signs in with the password from `.env.demo`; it is never printed. `make demo-populate` adds the
 people through the API the way a new colleague is added (an invitation email, then a password), reading the
