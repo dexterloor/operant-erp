@@ -4883,8 +4883,9 @@ const HISTORY_SETTINGS_PAGE = 'src/app/(app)/admin/settings/page.tsx';
 const HISTORY_SETTINGS_FILES: readonly string[] = ['src/app/(app)/admin/settings/SettingsPage.tsx', HISTORY_SETTINGS_PAGE];
 const HISTORY_ORDER_FILES: readonly string[] = ['src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx', 'src/app/(app)/purchase-orders/[id]/page.tsx'];
 const HISTORY_INVOICE_FILES: readonly string[] = ['src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/[id]/page.tsx'];
+const HISTORY_CREDIT_NOTE_FILES: readonly string[] = ['src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/credit-notes/[id]/page.tsx'];
 /** The files that show a record's History. */
-const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES];
+const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES, ...HISTORY_CREDIT_NOTE_FILES];
 /**
  * Pages and kinds of record that may not have a History yet, listed or not. A line goes only in the commit that brings its backend
  * read. A customer's History worded as another kind of record, on a page outside its folder, isn't seen.

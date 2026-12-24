@@ -234,6 +234,9 @@ export const HISTORY_COVERS = {
   // UX to confirm. "Recorded": the time is when it was recorded, not when the money arrived, and "who" isn't who paid.
   invoice:
     "This shows when this invoice was recorded as issued, paid or voided, when a payment was reversed, and who recorded each. Credit notes and returns aren't listed, and reasons aren't shown.",
+  // UX to confirm. Only a credit note made without a return has a History; the reason stands in the page's own facts.
+  credit_note:
+    "This shows when this credit note was issued, when a decision about returned goods was recorded or undone, and who recorded each. Which return it was, and what was decided, aren't shown.",
 } as const satisfies Readonly<Record<string, string>>;
 
 /** A record's own History, on its page. The columns and the paging are the audit log's. */

@@ -1,16 +1,20 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/credit-notes' }));
 import { SEARCH_SETTLE_MS } from '@/app/(app)/ArchivableList';
 import { CreditNotesList } from '@/app/(app)/credit-notes/CreditNotesList';
 import { CreditNotePage } from '@/app/(app)/credit-notes/[id]/CreditNotePage';
 import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
+import type { PageHistory } from '@/app/(app)/HistorySection';
 import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
 import type { CreditNote, Invoice, SalesReturn } from '@/lib/api/sales';
+import type { HistoryRow } from '@/lib/audit/load';
+import { formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { toInvoiceCreditNoteRow } from '@/lib/sales/creditNotes';
-import { json, page as wirePage, renderWired, shownText, stubFetch } from './harness';
+import { json, page as wirePage, renderWired, shownText, stubFetch, TZ, VIEWER_ID } from './harness';
 
 // Credit family F-3c, the client halves (f3-fe-lead-design.md D-11, D-12, D-13, R-7; §9 tests 32–36; UX keys 90, 93 R1, 97 R1,
 // 98, 99 R1). Every fixture is a shape the server can serve (R-9). Each test names its plant.
@@ -224,6 +228,43 @@ const SR: SalesReturn = {
 };
 const returnPage = (over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
   renderWired(<ReturnPage salesReturn={SR} canOpenItem={false} canOpenShipment canOpenInvoice creditNotes={page([{ id: C.id, number: 'CN-000001', reason: 'goods_returned', issuedAt: C.issued_at }])} canOpenCreditNote {...over} />);
+
+describe('a credit note’s History', () => {
+  const DECISION = "Recorded or undid a decision on whether a return's goods were units already credited without a return";
+  const AT = '2026-03-09T10:00:00Z';
+  const row = (n: number, event: string, at: string, who = { id: 'u1', display_name: 'Fiona' }): HistoryRow => ({ id: `r${n}`, occurred_at: at, event_type: `credit_note.${event}`, actor: who, who: who.display_name, subject_type: 'credit_note', subject_id: ADJ.id });
+  const history: PageHistory = {
+    subject: { type: 'credit_note', id: ADJ.id },
+    load: { kind: 'ok', items: [row(3, 'return_decided', AT, { id: VIEWER_ID, display_name: 'Me Myself' }), row(2, 'return_decided', AT), row(1, 'issued', ADJ.issued_at)], nextCursor: null, previousCursor: null },
+    readId: 'read-1',
+    viewerId: VIEWER_ID,
+  };
+  const show = (h: PageHistory | null) => renderWired(<CreditNotePage creditNote={ADJ} canOpenItem canOpenInvoice canOpenReturn history={h} />);
+
+  // Plants: put it above the lines → red; leave the decisions out → red; sort them → red.
+  it('last on the page: what it lists, then each event as served, two of them at one time', async () => {
+    const calls = stubFetch([]);
+    const { container } = show(history);
+    const heading = screen.getByRole('heading', { level: 2, name: 'History' });
+    const [lines, events] = screen.getAllByRole('table');
+    expect(lines!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/^This shows when this credit note was issued/)).toBeInTheDocument();
+    expect(within(events!).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
+      [formatDateTime(AT, TZ), DECISION, 'Me Myself (you)'],
+      [formatDateTime(AT, TZ), DECISION, 'Fiona'],
+      [formatDateTime(ADJ.issued_at, TZ), 'Issued a credit note', 'Fiona'],
+    ]);
+    // The decision's own details stay out of the page (F3-R1).
+    expect(shownText(container)).not.toContain('7.75');
+    expect(calls).toEqual([]);
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('given none: no section (plant: show it always → red)', () => {
+    show(null);
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+  });
+});
 
 describe('the return page’s Credit notes section (test 35′; R-7: no money)', () => {
   it('heading, caption, Credit note · Reason · Issued; the number links for CREDIT_NOTE_GATES; no total, no currency (plant: a Total column → red)', () => {

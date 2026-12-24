@@ -74,6 +74,13 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  // Plant: end it as the invoice's does → red (the credit note's reason is on its page).
+  it('the credit note’s note names the decisions, and says what about them is not there', () => {
+    expect(HISTORY_COVERS.credit_note).toBe(
+      "This shows when this credit note was issued, when a decision about returned goods was recorded or undone, and who recorded each. Which return it was, and what was decided, aren't shown.",
+    );
+  });
+
   it('people are shown by today’s name, said on every History', () => {
     expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
   });

@@ -11,6 +11,7 @@ import type { CreditNote } from '@/lib/api/sales';
 import { renderMoney } from '@/lib/format/money';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import listStyles from '../../Lists.module.css';
 import styles from '../CreditNotes.module.css';
 
@@ -25,6 +26,8 @@ export interface CreditNotePageProps {
   canOpenInvoice: boolean;
   /** Passes RETURN_GATES: the return number is a link only then (plain text otherwise). */
   canOpenReturn: boolean;
+  /** The History, read by the server: only for a credit note made without a return, and a viewer who may read it. Shown last. */
+  history?: PageHistory | null;
 }
 
 /**
@@ -34,7 +37,7 @@ export interface CreditNotePageProps {
  * and the lines. Every amount goes through `renderMoney` in the note's currency (R17-2); `return_decisions` is never rendered
  * (F3-R1), even when served; the shipped quantity is not shown (R-25).
  */
-export function CreditNotePage({ creditNote: c, canOpenItem, canOpenCustomer = false, canOpenInvoice, canOpenReturn }: CreditNotePageProps) {
+export function CreditNotePage({ creditNote: c, canOpenItem, canOpenCustomer = false, canOpenInvoice, canOpenReturn, history = null }: CreditNotePageProps) {
   const timeZone = useViewerTimeZone();
   // Credit family F-3d (R-6): the sentence Issue credit note left for this page (`ISSUE_CREDIT_NOTE.issuedArrival`, numbers only),
   // announced once after `RouteFocus` has moved focus to the h1.
@@ -77,6 +80,7 @@ export function CreditNotePage({ creditNote: c, canOpenItem, canOpenCustomer = f
         {ret === null ? <p>{CREDIT_NOTE_PAGE.noteAdjustment}</p> : null}
       </div>
       <CreditNoteLinesSection creditNote={c} canOpenItem={canOpenItem} />
+      {history !== null ? <HistorySection history={history} recordRead="GetCreditNote" /> : null}
     </section>
   );
 }

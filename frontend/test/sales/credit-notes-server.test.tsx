@@ -236,7 +236,7 @@ describe('/credit-notes/[id] — the credit-note page’s server half (test 33)'
     const el = await creditNotePage(roleCodes(seat));
     expect(el.type).toBe(CreditNotePage);
     expect(ops()).toEqual(['GetCreditNote']);
-    expect(Object.keys(props(el)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
+    expect(Object.keys(props(el)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote', 'history']);
     expect(props(el).canOpenItem).toBe(canOpenItem);
   });
   // The server cannot send such a line. Plant (lib/sales/creditNotes.ts): drop the unit check → red.
@@ -270,6 +270,47 @@ function linesShown(page: ReactElement): { quantities: boolean; itemLink: boolea
   unmount();
   return shown;
 }
+
+describe('/credit-notes/[id] — its History (history-slice3-design.md section 8)', () => {
+  const made = (over: Record<string, unknown>, history: Answer = { kind: 'ok', body: page([]) }) => {
+    v.answer = (op, params) => (op === 'GetCreditNote' ? { kind: 'ok', body: creditNote(over) } : op === 'ListAuditRecords' ? history : defaultAnswer(op, params));
+  };
+  const route = () => CreditNoteRoute({ params: Promise.resolve({ id: CN }) });
+  const withoutReturn = { reason: 'short_shipped', sales_return: null };
+
+  // Plants: drop the test for a return → red, the second; ask whatever the viewer holds → red, the third.
+  it('made without a return: read last, for this credit note', async () => {
+    made(withoutReturn);
+    const el = await route();
+    expect(ops()).toEqual(['GetCreditNote', 'ListAuditRecords']);
+    const asked = new URLSearchParams(v.recorded[1]!.query);
+    expect([asked.get('subject_type'), asked.get('subject_id')]).toEqual(['credit_note', CN]);
+    expect(props(el).history).toMatchObject({ subject: { type: 'credit_note', id: CN }, load: { kind: 'ok', items: [] } });
+  });
+
+  it('made for a return: none is asked for', async () => {
+    made({});
+    expect(props(await route()).history).toBeNull();
+    expect(ops()).toEqual(['GetCreditNote']);
+  });
+
+  it('a viewer who may not read a record’s History: none is asked for', async () => {
+    v.codes = v.codes.filter((code) => code !== 'audit_log.view_record');
+    made(withoutReturn);
+    expect(props(await route()).history).toBeNull();
+    expect(ops()).toEqual(['GetCreditNote']);
+  });
+
+  // Plants: drop the redirect → red; redirect on any failure → red.
+  it('signed out while it is read: the session-ended notice; any other failure is the section’s own', async () => {
+    made(withoutReturn, { kind: 'session-ended' });
+    expect(await caught(route())).toBeInstanceOf(Redirected);
+    for (const kind of ['forbidden', 'server-error', 'unreachable'] as const) {
+      made(withoutReturn, { kind });
+      expect(props(await route()).history).toMatchObject({ load: { kind } });
+    }
+  });
+});
 
 // Test 6's F-3c columns (D-15): per default seat, from the real code sets, written out, never derived. Everyone who can open the
 // page sees the quantities (R27-1); finance gets no item link. Plants: show Credited only when canOpenItem → red; always draw the
@@ -307,7 +348,7 @@ describe('test 6 — the per-seat matrix (F-3c columns)', () => {
       expect(props(reg).party).toBeUndefined();
       expect(props(reg).canListReturns).toBe(want.returnLink);
     }
-    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote']);
+    if (cn.type === CreditNotePage) expect(Object.keys(props(cn)).sort()).toEqual(['canOpenCustomer', 'canOpenInvoice', 'canOpenItem', 'canOpenReturn', 'creditNote', 'history']);
   });
 });
 
