@@ -24,8 +24,9 @@ use Symfony\Component\Uid\Uuid;
  *  1. **422** — `subject_type` / `subject_id` missing (`required`, each on its own pointer; `subject_id` may be left out, but
  *     not sent empty, for a type a workspace has one row of: `RecordHistorySubjects::ONE_PER_WORKSPACE`), `include_parts` (not a
  *     boolean, or true for a type without parts), `limit`, the cursors;
- *  2. **403** — the caller lacks the subject's own read code (E-5, {@see AuditRecordAccess}: one E-3 row on the query's
- *     pair (null without an id), the gate's body) — before any `audit_log` read, outside any transaction;
+ *  2. **403** — the caller lacks the subject's own read code, or, with `include_parts`, a part's (E-5,
+ *     {@see AuditRecordAccess}: one E-3 row on the query's pair (null without an id), the gate's body) — before any
+ *     `audit_log` read, outside any transaction;
  *  3. **200** — the page.
  *
  * @implements ProviderInterface<AuditRecordCollection>
@@ -47,7 +48,7 @@ final readonly class AuditRecordCollectionProvider implements ProviderInterface
         $criteria = self::criteria($query);
 
         $identity = $this->identities->current() ?? throw new \LogicException('ListAuditRecords reached its provider with no identity; the gate admits none.');
-        $this->access->refuseUnlessTheSubjectIsReadable($identity, $request instanceof Request ? $request->getClientIp() : null, $criteria->subjectType, $criteria->subjectId);
+        $this->access->refuseUnlessTheSubjectIsReadable($identity, $request instanceof Request ? $request->getClientIp() : null, $criteria);
 
         $page = $this->reader->list($criteria);
 

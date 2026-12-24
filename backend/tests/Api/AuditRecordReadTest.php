@@ -37,7 +37,9 @@ use Symfony\Component\Uid\Uuid;
  *  - **the workspace's own History** (`RESIDUAL_GAPS.md` G-62 closing work 1, 2026-12-23): `tenant_settings`, and no other type,
  *    may be asked for without `subject_id`; bounded to the caller's workspace, read under `tenant_settings.view`;
  *  - **a customer's History with its parts** (`RESIDUAL_GAPS.md` G-53, `include_parts=true`): its contacts' and addresses' events,
- *    removed ones included, and nobody else's; paged across subjects both ways; never without the parameter.
+ *    removed ones included, and nobody else's; paged across subjects both ways; never without the parameter;
+ *  - **a supplier's History with its catalogue entries** (`RESIDUAL_GAPS.md` G-55): only for a holder of `supplier_product.view`,
+ *    refused and never shortened for anyone else.
  */
 final class AuditRecordReadTest extends PurchaseOrderTestCase
 {
@@ -834,14 +836,16 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
         $id = Uuid::v4()->toRfc4122();
 
-        foreach (['purchase_order&subject_id='.$id, 'supplier&subject_id='.$id, 'tenant_settings'] as $scope) {
+        foreach (['purchase_order&subject_id='.$id, 'warehouse&subject_id='.$id, 'tenant_settings'] as $scope) {
             $this->send('GET', '/audit-log/records?subject_type='.$scope.'&include_parts=true');
             self::assertSame(422, $this->httpStatus(), $scope.': '.$this->client()->getResponse()->getContent());
             self::assertSame([['pointer' => '?include_parts', 'code' => 'no_parts']], $this->errorCodes(), $scope);
         }
-        $this->send('GET', '/audit-log/records?subject_type=customer&subject_id='.$id.'&include_parts=maybe');
-        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame([['pointer' => '?include_parts', 'code' => 'not_a_boolean']], $this->errorCodes());
+        foreach (['include_parts=maybe', 'include_parts=', 'include_parts[]=true', 'include_parts=TRUE'] as $sent) {
+            $this->send('GET', '/audit-log/records?subject_type=customer&subject_id='.$id.'&'.$sent);
+            self::assertSame(422, $this->httpStatus(), $sent.': '.$this->client()->getResponse()->getContent());
+            self::assertSame([['pointer' => '?include_parts', 'code' => 'not_a_boolean']], $this->errorCodes(), $sent);
+        }
 
         $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$id.'&include_parts=false');
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
@@ -991,16 +995,219 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         self::assertGreaterThan(0, $checked);
     }
 
+    /**
+     * **A supplier's History with its catalogue entries (G-55)**, over HTTP: the supplier is changed, two items are added to its
+     * catalogue, and one is changed and removed. A `buyer` who asks with `include_parts=true` gets every event, newest first,
+     * each naming its own record.
+     */
+    #[Test]
+    public function aSuppliersHistoryWithItsPartsHoldsTheRemovedEntriesToo(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Catalogue Supplier');
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+        $this->send('PATCH', '/suppliers/'.$supplier, ['name' => 'Catalogue Supplier Ltd']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $entries = [];
+        foreach (['SKU-HIST-1', 'SKU-HIST-2'] as $sku) {
+            $this->send('POST', '/suppliers/'.$supplier.'/products', ['inventory_item_id' => $this->seedItem(self::TENANT_A, $sku), 'supplier_sku' => 'SP-'.$sku,
+                'unit_cost' => '2', 'lead_time_days' => 3], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+            self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $entries[] = (string) $this->json()['id'];
+        }
+        $this->send('PATCH', '/suppliers/'.$supplier.'/products/'.$entries[0], ['unit_cost' => '3']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->send('DELETE', '/suppliers/'.$supplier.'/products/'.$entries[0]);
+        self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::BUYER));
+        $this->history($supplier, type: 'supplier');
+
+        self::assertSame([
+            [AuditEvent::SUPPLIER_PRODUCT_DELETED, 'supplier_product', $entries[0]],
+            [AuditEvent::SUPPLIER_PRODUCT_UPDATED, 'supplier_product', $entries[0]],
+            [AuditEvent::SUPPLIER_PRODUCT_CREATED, 'supplier_product', $entries[1]],
+            [AuditEvent::SUPPLIER_PRODUCT_CREATED, 'supplier_product', $entries[0]],
+            [AuditEvent::SUPPLIER_UPDATED, 'supplier', $supplier],
+        ], array_map(static fn (array $i): array => [$i['event_type'], $i['subject_type'], $i['subject_id']], $this->json()['items']));
+    }
+
+    /**
+     * E-5 with parts that have a code of their own: a `viewer` holds `supplier.view` and not `supplier_product.view`, so asking
+     * for the entries is refused 403 naming that code, never answered with a shorter list. The answer is the same for a real and
+     * an invented supplier, nothing is read, and the denial names the entry's code on the supplier asked for.
+     */
+    #[Test]
+    public function aViewerIsRefusedASuppliersEntriesBeforeAnythingIsRead(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Withheld Supplier');
+        $entry = $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-02 00:00:00+00', null, 'system', 'supplier_product',
+            $this->seedSupplierProduct(self::TENANT_A, $supplier, $this->seedItem(self::TENANT_A, 'SKU-WITHHELD')));
+        $own = $this->entry(AuditEvent::SUPPLIER_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'supplier', $supplier);
+        $invented = Uuid::v4()->toRfc4122();
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::VIEWER));
+        $viewer = $this->actorId;
+        $recorder = self::getContainer()->get('test.sql_recorder.app');
+        \assert($recorder instanceof SqlRecorder);
+        $denials = fn (): array => array_map(static fn (array $d): array => [$d['permission_code'], $d['subject_type'], $d['subject_id'], $d['actor_user_id']],
+            $this->auditRowsOf(AuditEvent::AUTHZ_PERMISSION_DENIED));
+
+        $recorder->start();
+        $bodies = [];
+        foreach ([$supplier, $supplier, $invented] as $i => $id) {
+            $this->send('GET', '/audit-log/records?subject_type=supplier&subject_id='.$id.'&include_parts=true');
+            self::assertSame(403, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            self::assertSame('supplier_product.view', $this->json()['required_permission'] ?? null);
+            $bodies[] = array_diff_key($this->json(), ['instance' => true, 'trace_id' => true]);
+            if (1 === $i) {
+                self::assertSame([['supplier_product.view', 'supplier', $supplier, $viewer]], $denials(), 'The same refusal twice must leave one denial row.');
+            }
+        }
+        $recorder->stop();
+        self::assertSame($bodies[0], $bodies[2], 'The refusal tells a real supplier from an invented one.');
+        self::assertSame([], $recorder->matching(self::PARTS_SHAPE), 'The entries were read for a caller E-5 refused.');
+        self::assertSame([], $recorder->matching(self::READER_SHAPE));
+        self::assertSame([['supplier_product.view', 'supplier', $supplier, $viewer], ['supplier_product.view', 'supplier', $invented, $viewer]], $denials());
+
+        self::assertSame([$own], $this->history($supplier, '', 'supplier'), 'Control: the viewer still reads the supplier\'s own History.');
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'supplier.view', 'supplier_product.view']);
+        $recorder->start();
+        self::assertSame([$entry, $own], $this->history($supplier, type: 'supplier'));
+        $recorder->stop();
+        self::assertNotSame([], $recorder->matching(self::PARTS_SHAPE), 'Control: the parts statement is not recognised by its shape.');
+    }
+
+    /** Which default role gets a supplier's History with its entries, and which code each of the others is told it lacks. Typed by hand. */
+    #[Test]
+    public function eachDefaultRoleGetsASuppliersEntriesOrIsToldTheCodeItLacks(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Everyone\'s Supplier');
+        $entry = $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-02 00:00:00+00', null, 'system', 'supplier_product',
+            $this->seedSupplierProduct(self::TENANT_A, $supplier, $this->seedItem(self::TENANT_A, 'SKU-ROLES')));
+        $lacks = [
+            DefaultRoles::OWNER => null,
+            DefaultRoles::ADMIN => null,
+            DefaultRoles::BUYER => null,
+            DefaultRoles::PURCHASING_MANAGER => null,
+            DefaultRoles::VIEWER => 'supplier_product.view',
+            DefaultRoles::WAREHOUSE_OPERATOR => 'supplier.view',
+            DefaultRoles::SALES_REP => 'supplier.view',
+            DefaultRoles::FINANCE => 'supplier.view',
+        ];
+        self::assertEqualsCanonicalizing(DefaultRoles::names(), array_keys($lacks), 'A default role is not in this list.');
+
+        foreach ($lacks as $role => $code) {
+            $this->actAs(self::TENANT_A, DefaultRoles::codesFor($role));
+            $this->send('GET', '/audit-log/records?subject_type=supplier&subject_id='.$supplier.'&include_parts=true');
+            self::assertSame(null === $code ? 200 : 403, $this->httpStatus(), $role.': '.$this->client()->getResponse()->getContent());
+            if (null === $code) {
+                self::assertSame([$entry], array_column($this->json()['items'], 'id'), $role);
+            } else {
+                self::assertSame($code, $this->json()['required_permission'] ?? null, $role);
+            }
+        }
+    }
+
+    /** The entry's code does not stand in for the supplier's: without `supplier.view`, 403 naming `supplier.view`. */
+    #[Test]
+    public function theEntrysCodeAloneDoesNotOpenASuppliersHistory(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Half Open Supplier');
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'supplier_product.view']);
+
+        $this->send('GET', '/audit-log/records?subject_type=supplier&subject_id='.$supplier.'&include_parts=true');
+
+        self::assertSame(403, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame('supplier.view', $this->json()['required_permission'] ?? null);
+    }
+
+    /**
+     * Another supplier's entries, live and removed, never appear; a removed entry is found by its `.deleted` row alone; `.deleted`
+     * rows whose metadata names no supplier, or something that isn't an id, neither appear nor fail the page; and an id sent in
+     * upper case still finds the removed entry.
+     */
+    #[Test]
+    public function anotherSuppliersEntriesNeverAppear(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Mine');
+        $other = $this->seedSupplier(self::TENANT_A, 'Theirs');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-SHARED');
+        $gone = $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-05 00:00:00+00', null, 'system', 'supplier_product', Uuid::v4()->toRfc4122(), $this->soldBy($supplier, $item));
+        $live = $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-04 00:00:00+00', null, 'system', 'supplier_product', $this->seedSupplierProduct(self::TENANT_A, $supplier, $item));
+
+        $this->entry(AuditEvent::SUPPLIER_UPDATED, '2026-03-06 00:00:00+00', null, 'system', 'supplier', $other);
+        $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-06 00:00:00+00', null, 'system', 'supplier_product', $this->seedSupplierProduct(self::TENANT_A, $other, $item));
+        foreach ([$this->soldBy($other, $item), '{}', '{"supplier_id":"x"}'] as $metadata) {
+            $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-07 00:00:00+00', null, 'system', 'supplier_product', Uuid::v4()->toRfc4122(), $metadata);
+        }
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'supplier.view', 'supplier_product.view']);
+
+        self::assertSame([$gone, $live], $this->history($supplier, type: 'supplier'));
+        self::assertSame([$gone, $live], $this->history(strtoupper($supplier), type: 'supplier'), 'The id in upper case names the same supplier.');
+    }
+
+    /** Another workspace's supplier is an empty page, and its audit rows cannot put an entry on this workspace's supplier. */
+    #[Test]
+    public function aSuppliersEntriesStopAtTheWorkspace(): void
+    {
+        $mine = $this->seedSupplier(self::TENANT_A, 'Mine');
+        $theirs = $this->seedSupplier(self::TENANT_B, 'Theirs');
+        $item = $this->seedItem(self::TENANT_B, 'SKU-ELSEWHERE');
+        $live = $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'supplier_product',
+            $this->seedSupplierProduct(self::TENANT_B, $theirs, $item), tenant: self::TENANT_B);
+        $gone = $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'supplier_product',
+            Uuid::v4()->toRfc4122(), $this->soldBy($theirs, $item), tenant: self::TENANT_B);
+        $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-03 00:00:00+00', null, 'system', 'supplier_product',
+            Uuid::v4()->toRfc4122(), $this->soldBy($mine, $item), tenant: self::TENANT_B);
+        $codes = [self::VIEW_RECORD, 'supplier.view', 'supplier_product.view'];
+
+        $this->actAs(self::TENANT_A, $codes);
+        self::assertSame([], $this->history($theirs, type: 'supplier'), 'Another workspace\'s History was served.');
+        self::assertSame([], $this->history($mine, type: 'supplier'), 'Another workspace\'s row put an entry on this supplier.');
+
+        $this->actAs(self::TENANT_B, $codes);
+        self::assertSame([$gone, $live], $this->history($theirs, type: 'supplier'), 'Control: the rows are not readable even in their own workspace.');
+    }
+
+    /** An archived supplier's entries, live and removed, still show: History is code-level (H-3 (ii)). */
+    #[Test]
+    public function anArchivedSuppliersEntriesStillShow(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Archived Supplier');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-ARCHIVED-SUPPLIER');
+        $live = $this->entry(AuditEvent::SUPPLIER_PRODUCT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'supplier_product', $this->seedSupplierProduct(self::TENANT_A, $supplier, $item));
+        $gone = $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'supplier_product', Uuid::v4()->toRfc4122(), $this->soldBy($supplier, $item));
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE supplier SET deleted_at = now() WHERE id = ?::uuid', [$supplier]);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'supplier.view', 'supplier_product.view']);
+
+        self::assertSame([$gone, $live], $this->history($supplier, type: 'supplier'));
+    }
+
+    /** A removed entry's row has the same seven members: neither the supplier's id nor the item's, both in its metadata, is served. */
+    #[Test]
+    public function aRemovedEntrysRowDoesNotSayWhichItemItWas(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Discreet Supplier');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-DISCREET');
+        $row = $this->entry(AuditEvent::SUPPLIER_PRODUCT_DELETED, '2026-03-01 00:00:00+00', null, 'system', 'supplier_product', Uuid::v4()->toRfc4122(), $this->soldBy($supplier, $item));
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'supplier.view', 'supplier_product.view']);
+
+        self::assertSame([$row], $this->history($supplier, type: 'supplier'));
+        self::assertSame(self::PINNED_RECORD_FIELDS, array_keys($this->json()['items'][0]));
+        foreach (['supplier' => $supplier, 'item' => $item] as $of => $id) {
+            self::assertStringNotContainsString($id, (string) $this->client()->getResponse()->getContent(), 'The '.$of.'\'s id leaked onto the History.');
+        }
+    }
+
     // -----------------------------------------------------------------------
 
     /**
-     * One page of a customer's History, with its parts unless `$sent` says otherwise.
+     * One page of a record's History, a customer's unless `$type` says otherwise, with its parts unless `$sent` does.
      *
      * @return list<string> the rows' ids, in order
      */
-    private function history(string $customer, string $sent = '&include_parts=true'): array
+    private function history(string $record, string $sent = '&include_parts=true', string $type = 'customer'): array
     {
-        $this->send('GET', '/audit-log/records?subject_type=customer&subject_id='.$customer.$sent);
+        $this->send('GET', '/audit-log/records?subject_type='.$type.'&subject_id='.$record.$sent);
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
 
         return array_column($this->json()['items'], 'id');
@@ -1030,6 +1237,12 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
     private function of(string $customer): string
     {
         return json_encode(['customer_id' => $customer], \JSON_THROW_ON_ERROR);
+    }
+
+    /** The metadata a catalogue entry's `.deleted` event carries. */
+    private function soldBy(string $supplier, string $item): string
+    {
+        return json_encode(['supplier_id' => $supplier, 'inventory_item_id' => $item], \JSON_THROW_ON_ERROR);
     }
 
     private function settingsOf(string $tenant): string

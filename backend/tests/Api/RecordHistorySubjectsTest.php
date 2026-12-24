@@ -26,8 +26,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *    per cell form (N12, N13).
  *  - **G-35's carrier** ({@see self::aCustomerAndItsChildrenAreReadOnCustomerView()}): `customer` resolves through PC-9 to
  *    `customer.view`, never a naive `"{subject_type}.view"` that a child would fail.
- *  - **The parts** (`include_parts`, G-53): each is read under its record's own code and is deleted for good, and a customer's
- *    are every other type read under `customer.view`. The column's foreign key is `AuditRecordReadTest`'s, which has a database.
+ *  - **The parts** (`include_parts`, G-53, G-55): each has a read code, its record's or its own, and is deleted for good, and a
+ *    customer's are every other type read under `customer.view`. A read asks for every code it needs. The column's foreign key
+ *    is `AuditRecordReadTest`'s, which has a database.
  */
 final class RecordHistorySubjectsTest extends KernelTestCase
 {
@@ -168,20 +169,19 @@ final class RecordHistorySubjectsTest extends KernelTestCase
     }
 
     /**
-     * What `RecordHistorySubjects::PARTS` promises the statement and the permission check: a part is a History subject read under
-     * its RECORD's code (no second code is checked), is hard-deleted (so its `.deleted` event is the only trace), and that event
-     * is about the part. The names go into SQL, so their form is held too.
+     * What `RecordHistorySubjects::PARTS` promises the statement and the permission check: a part is a History subject with a read
+     * code, its record's or its own (`readCodesOf()` asks for every one), is hard-deleted (so its `.deleted` event is the only
+     * trace), and that event is about the part. The names go into SQL, so their form is held too.
      */
     #[Test]
-    public function everyPartIsReadUnderItsRecordsOwnCode(): void
+    public function everyPartIsAHistorySubjectDeletedForGood(): void
     {
         self::assertNotSame([], RecordHistorySubjects::PARTS);
         foreach (RecordHistorySubjects::PARTS as $record => $parts) {
             self::assertNotNull(RecordHistorySubjects::readCodeOf($record), $record.' is not a History subject.');
             self::assertSame($parts, RecordHistorySubjects::partsOf($record));
             foreach ($parts as $part => [$column, $deleted]) {
-                self::assertSame(RecordHistorySubjects::readCodeOf($record), RecordHistorySubjects::readCodeOf($part),
-                    $part.': A part with its own permission needs the second check in AuditRecordAccess first (G-55).');
+                self::assertNotNull(RecordHistorySubjects::readCodeOf($part), $part.' is not a History subject, so it has no read code to ask for.');
                 self::assertSame(SchemaManifest::HARD, SchemaManifest::TABLES[$part]['deletion'] ?? null, $part.' is not deleted for good.');
                 self::assertSame($part, AuditEvent::SUBJECT_TYPES[$deleted] ?? null, $deleted.' is not about '.$part.'.');
                 foreach ([$record, $part, $column] as $name) {
@@ -191,6 +191,15 @@ final class RecordHistorySubjectsTest extends KernelTestCase
             }
         }
         self::assertSame([], RecordHistorySubjects::partsOf('purchase_order'), 'Control: a type without parts has some.');
+    }
+
+    /** Typed by hand: the record's own code first, then a part's when it is another one, and only when parts are asked for (E-5). */
+    #[Test]
+    public function aReadAsksForEveryCodeItNeeds(): void
+    {
+        self::assertSame(['customer.view'], RecordHistorySubjects::readCodesOf('customer', true));
+        self::assertSame(['supplier.view', 'supplier_product.view'], RecordHistorySubjects::readCodesOf('supplier', true));
+        self::assertSame(['supplier.view'], RecordHistorySubjects::readCodesOf('supplier', false));
     }
 
     /** A new kind of record read under `customer.view` belongs on the customer's History, or needs a reason here not to. */

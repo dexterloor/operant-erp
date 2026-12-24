@@ -82,11 +82,11 @@ final class RecordHistorySubjects
 
     /**
      * **The kinds of record that belong to another and can be read with it** (`?include_parts=true`; `SECURITY_MODEL.md` PC-11 and
-     * E-5, `RESIDUAL_GAPS.md` G-53). Record type => part type => [the part's column holding the record's id, the part's deletion event].
+     * E-5, `RESIDUAL_GAPS.md` G-53, G-55). Record type => part type => [the part's column holding the record's id, the part's deletion event].
      * The deletion event's `metadata` carries the record's id under the same name as the column.
      *
-     * A part must be read under its record's own code: no second permission is checked. A part with its own code needs that check in
-     * `AuditRecordAccess` first (G-55). Adding a kind is `SEC`'s and `ARCH`'s decision (`ARCHITECTURE.md` §5.2).
+     * A part may have a read code of its own (a supplier's entries, G-55): `AuditRecordAccess` checks every one
+     * ({@see self::readCodesOf()}). Adding a kind is `SEC`'s and `ARCH`'s decision (`ARCHITECTURE.md` §5.2).
      *
      * @var array<string, array<string, array{string, string}>>
      */
@@ -94,6 +94,9 @@ final class RecordHistorySubjects
         'customer' => [
             'customer_address' => ['customer_id', AuditEvent::CUSTOMER_ADDRESS_DELETED],
             'customer_contact' => ['customer_id', AuditEvent::CUSTOMER_CONTACT_DELETED],
+        ],
+        'supplier' => [
+            'supplier_product' => ['supplier_id', AuditEvent::SUPPLIER_PRODUCT_DELETED],
         ],
     ];
 
@@ -118,5 +121,18 @@ final class RecordHistorySubjects
     public static function partsOf(string $subjectType): array
     {
         return self::PARTS[$subjectType] ?? [];
+    }
+
+    /**
+     * Every code a read needs: the record's own first, then each kind of part's when parts are asked for (E-5).
+     *
+     * @return non-empty-list<string>
+     */
+    public static function readCodesOf(string $subjectType, bool $includeParts): array
+    {
+        $types = [$subjectType, ...($includeParts ? array_keys(self::partsOf($subjectType)) : [])];
+
+        return array_values(array_unique(array_map(static fn (string $type): string => self::READ_CODES[$type]
+            ?? throw new \LogicException(\sprintf('"%s" is not a History subject; the declared enum should have refused it.', $type)), $types)));
     }
 }

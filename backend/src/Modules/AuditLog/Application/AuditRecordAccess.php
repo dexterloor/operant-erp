@@ -23,6 +23,8 @@ use App\Platform\Security\Identity;
  *   {@see DenialAuditWriter::record()} exactly as `PermissionGate` calls it, so E-3a's cap applies unchanged. A request with
  *   no id (`RecordHistorySubjects::ONE_PER_WORKSPACE`) records a null pair, as every denial that names no row does; the
  *   missing code is still recorded.
+ * - **With `include_parts`**, the read code of every kind of part is asked for too. A part is never left out: the whole request
+ *   is refused, and the denial names the part's code on the record asked for.
  * - **Never inside `TenantContext::run()`**: the caller (the provider) calls this before the reader opens one, so no
  *   exception crosses a transaction (`LockTimeDenial`'s `EntityManagerClosed` trap; mutation N10).
  * - **Code-level, not row-level** (H-3 (ii), the judge's ruling under the owner's delegation): no openability check. A
@@ -38,26 +40,25 @@ final readonly class AuditRecordAccess
     {
     }
 
-    /** @throws ApiProblem a 403 naming the subject's read code, after one E-3 row */
-    public function refuseUnlessTheSubjectIsReadable(Identity $identity, ?string $ipAddress, string $subjectType, ?string $subjectId): void
+    /** @throws ApiProblem a 403 naming the first read code the caller lacks, after one E-3 row */
+    public function refuseUnlessTheSubjectIsReadable(Identity $identity, ?string $ipAddress, AuditRecordCriteria $criteria): void
     {
-        $code = RecordHistorySubjects::readCodeOf($subjectType)
-            ?? throw new \LogicException(\sprintf('"%s" is not a History subject; the declared enum should have refused it.', $subjectType));
+        foreach (RecordHistorySubjects::readCodesOf($criteria->subjectType, $criteria->includeParts) as $code) {
+            if ($identity->holds($code)) {
+                continue;
+            }
 
-        if ($identity->holds($code)) {
-            return;
+            $this->denials->record(
+                tenantId: $identity->tenantId,
+                actorUserId: $identity->userId,
+                actorLabel: $identity->actorLabel,
+                permissionCode: $code,
+                subjectId: $criteria->subjectId,
+                ipAddress: $ipAddress,
+                subjectType: $criteria->subjectType,
+            );
+
+            throw ApiProblem::permissionDenied($code);
         }
-
-        $this->denials->record(
-            tenantId: $identity->tenantId,
-            actorUserId: $identity->userId,
-            actorLabel: $identity->actorLabel,
-            permissionCode: $code,
-            subjectId: $subjectId,
-            ipAddress: $ipAddress,
-            subjectType: $subjectType,
-        );
-
-        throw ApiProblem::permissionDenied($code);
     }
 }

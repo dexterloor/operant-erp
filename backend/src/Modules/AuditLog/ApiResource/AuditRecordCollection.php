@@ -40,7 +40,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             provider: AuditRecordCollectionProvider::class,
             parameters: [
                 'subject_type' => new QueryParameter(
-                    description: 'Required. The kind of record whose history to list, one of the listed values. You also need that kind of record\'s read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first. A customer\'s history leaves out its contacts and addresses unless you set `include_parts`.',
+                    description: 'Required. The kind of record whose history to list, one of the listed values. You also need that kind of record\'s read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first. A customer\'s history leaves out its contacts and addresses, and a supplier\'s leaves out its catalogue entries, unless you set `include_parts`.',
                     schema: ['type' => 'string', 'enum' => RecordHistorySubjects::TYPES],
                 ),
                 'subject_id' => new QueryParameter(
@@ -48,7 +48,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
                     schema: ['type' => 'string', 'format' => 'uuid'],
                 ),
                 'include_parts' => new QueryParameter(
-                    description: 'Set to true to include the history of the record\'s parts in the same list. Only `customer` has parts: its contacts and addresses, including deleted ones. Each row\'s `subject_type` and `subject_id` say which record it is about. For any other kind, true is refused 422 `no_parts`.',
+                    description: 'Set to true to include the history of the record\'s parts in the same list. Two kinds have parts, and deleted ones are included: `customer` (its contacts and addresses) and `supplier` (its catalogue entries). For a supplier you also need `supplier_product.view`; without it, true is refused 403 naming that permission. Each row\'s `subject_type` and `subject_id` say which record it is about. For any other kind, true is refused 422 `no_parts`.',
                     schema: ['type' => 'boolean', 'default' => false],
                 ),
                 'limit' => new QueryParameter(

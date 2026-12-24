@@ -598,7 +598,7 @@ trait ListOperationFixtures
                 $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
 
                 return ['/audit-log/records?subject_type=customer&subject_id='.$customer, function (int $rows) use ($customer, $contact): array {
-                    foreach ([...array_fill(1, $rows, ['customer', $customer]), $rows + 1 => ['customer_contact', $contact]] as $i => [$type, $subject]) {
+                    foreach (array_fill(1, $rows, ['customer', $customer]) + [$rows + 1 => ['customer_contact', $contact]] as $i => [$type, $subject]) {
                         $this->insertAsOwnerForTenant(self::TENANT_A,
                             "INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, occurred_at) VALUES (?::uuid, ?::uuid, ?, 'Envelope History', ?, ?::uuid, '2026-02-01 00:00:00+00'::timestamptz + ?::int * interval '1 second')",
                             [\Symfony\Component\Uid\Uuid::v4()->toRfc4122(), self::TENANT_A, $type.'.updated', $type, $subject, $i]);

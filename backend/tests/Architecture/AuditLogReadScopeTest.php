@@ -14,8 +14,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * **Which tables AuditLog reads by SQL** (`ARCHITECTURE.md` §5.2, the paragraph on AuditLog; `RESIDUAL_GAPS.md` G-53;
  * `docs/session13/s97-g53-rulings.md` rulings 7 and 8). Deptrac does not see SQL and `WriteOwnershipTest` holds writes only, so
- * this is what holds the reads: `audit_log` and `app_user` everywhere, and in `AuditRecordReader` alone, when a customer's parts
- * are asked for, `customer_contact` and `customer_address`, columns `id` and `customer_id` and nothing else.
+ * this is what holds the reads: `audit_log` and `app_user` everywhere, and in `AuditRecordReader` alone, when a record's parts
+ * are asked for: a customer's, `customer_contact` and `customer_address`, columns `id` and `customer_id`; a supplier's,
+ * `supplier_product`, columns `id` and `supplier_id`; and nothing else.
  *
  * **What it misses:** a table name built from variables inside `AuditRecordReader`, outside the statements built here; a table
  * after a comma (`FROM audit_log a, invoice i`); and SQL in lower case.
@@ -100,12 +101,12 @@ final class AuditLogReadScopeTest extends TestCase
 
     /** Typed by hand on purpose: the list grows by a decision, not by an edit to the map. */
     #[Test]
-    public function thePartTablesAreTheTwoThatWereAgreed(): void
+    public function thePartTablesAreTheOnesThatWereAgreed(): void
     {
         $tables = array_merge(...array_values(array_map(array_keys(...), RecordHistorySubjects::PARTS)));
         sort($tables);
 
-        self::assertSame(['customer_address', 'customer_contact'], $tables, self::needsArch());
+        self::assertSame(['customer_address', 'customer_contact', 'supplier_product'], $tables, self::needsArch());
     }
 
     /** @return list<string> */
