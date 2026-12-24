@@ -420,7 +420,8 @@ describe('Delete role — its own re-read hides the record (delete-swap, branch 
 
 describe('Delete role — on the page New role has just opened', () => {
   const DOUBT = "We couldn't tell whether Counter was created too, so check the list of roles.";
-  const hiddenRegions = () => [...document.querySelectorAll('.visually-hidden[role="status"]')].map((r) => r.textContent);
+  /** The page's own, not the permission checklist's. */
+  const hiddenRegions = () => [...document.querySelectorAll('section > .visually-hidden[role="status"]')].map((r) => r.textContent);
 
   it('one hidden region for both: after the delete it says only that, and the doubt about the other role stays on screen', async () => {
     leaveArrivalMessage(`/admin/roles/${ROLE_A}`, `Buyer was created. ${DOUBT}`, DOUBT);

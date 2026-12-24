@@ -114,11 +114,11 @@ describe('/admin/roles/[id] — Restore role (restore-role-design.md Revision 2 
   const RESTORE = 'Restore role';
   const restoreButton = () => screen.queryByRole('button', { name: RESTORE });
   const bannerText = () => screen.queryByText(/This role was deleted on/);
-  /** The checklist's root region: the one status region inside the checklist and outside every group `section`. */
+  /** The checklist's root region: the first of the two status regions inside the checklist and outside every group `section`. */
   const checklistRegion = () => {
     const root = screen.getByText('View roles and their permissions').closest('section')!.parentElement!.parentElement!;
     const outside = Array.from(root.querySelectorAll('[role="status"]')).filter((r) => r.closest('section[aria-labelledby]') === null);
-    expect(outside).toHaveLength(1);
+    expect(outside).toHaveLength(2);
     return outside[0]!;
   };
   /** The page's own after-message region: the first status region on the page (above the deleted banner). */

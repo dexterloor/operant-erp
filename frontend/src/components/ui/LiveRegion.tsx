@@ -20,7 +20,8 @@ import styles from './LiveRegion.module.css';
  *
  * FE-R6 (fe-r6-saving-status-design.md Revision 1 B-1): a surface may own a second region, wait-only, written solely by
  * `useWaitStatus` and rendered right after the surface's own region, so the first region found is still the surface's.
- * Nothing else writes it, and it never carries an outcome.
+ * Nothing else writes it, and it never carries an outcome. The permission checklist has another second region, after its own, for
+ * a change in what its notice says (FE-R73).
  */
 export function LiveRegion({ message, visuallyHidden = false, className, id }: { message: string; visuallyHidden?: boolean; className?: string; id?: string }) {
   return (

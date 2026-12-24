@@ -1,11 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { StrictMode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode, useState } from 'react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/lib/api/permissions';
 import type { Role } from '@/lib/api/roles';
+import type { SaveRoleResult } from '@/lib/permissions/results';
 import { MARGIN_TAGS, MODULE_HEADINGS, PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { wireEnum } from '@/lib/bff/surface';
 import { CUSTOM_ROLE, MARGIN_ROLE, OWNER_ROLE, PERMISSIONS, PURCHASING_MANAGER_ROLE, SAVE_REFUSALS, UNLABELLED_PERMISSION } from '@/components/preview/fixtures/permissions';
@@ -21,12 +22,13 @@ const settled = () => waitFor(() => expect(document.querySelector('[aria-busy="t
 const box = (name: string) => screen.getByRole('checkbox', { name });
 const groupOf = (heading: string) => screen.getByRole('region', { name: heading });
 const role = (codes: string[], over: Partial<Role> = {}): Role => ({ ...CUSTOM_ROLE, permission_codes: codes, ...over });
-/** The checklist's own after-save region (ux-confirm-b4.md §2.6): the one status region outside every group. */
+/** The status regions outside every group: the after-save one (ux-confirm-b4.md §2.6), then the notice's change of words (FE-R73). */
 const savedRegion = () => {
   const outside = screen.getAllByRole('status').filter((r) => r.closest('section') === null);
-  expect(outside).toHaveLength(1);
+  expect(outside).toHaveLength(2);
   return outside[0]!;
 };
+const noticeRegion = () => screen.getAllByRole('status').filter((r) => r.closest('section') === null)[1]!;
 const SAVED = "This role's permissions are saved.";
 const MARGIN = 'People with this role can see both what goods cost and what they sell for, so they can work out your margins.';
 
@@ -645,5 +647,230 @@ describe('PermissionChecklist — what it hands to the boxes (create-role review
     rerender(checklist(role(['customer.view'])));
     expect(box('View customers')).toBeChecked();
     expect(line).toBeEmptyDOMElement();
+  });
+});
+
+// FE-R71 and FE-R73: ticks belong to the permissions they were made over, and what is said about a lost Save stays true.
+describe('PermissionChecklist — a lost Save, and permissions read again since', () => {
+  const HELD = "Your changes may not have been saved. They're still here: press Save changes to send them again.";
+  const NOT_HELD = "We can't tell whether your changes were saved. Reload the page to see this role's permissions as they are now.";
+  const CHANGED = "We can't tell whether your changes were saved. This role's permissions have changed since. Reload the page to see them as they are now, then make any of your changes that are missing.";
+  const A = ['inventory_item.view'];
+  const B = ['inventory_item.view', 'supplier.view'];
+  const SENT = ['inventory_item.view', 'customer.view'];
+  const list = (codes: string[], answer: SaveRoleResult = { kind: 'unreachable' }) => (
+    <StrictMode>
+      <PermissionChecklist role={role(codes)} permissions={PERMISSIONS} canEdit fallbackFocusRef={{ current: null }} save={async () => answer} />
+    </StrictMode>
+  );
+  /** Over A: View customers ticked, Save pressed, no answer. */
+  const lost = async (answer?: SaveRoleResult) => {
+    const user = userEvent.setup();
+    const { rerender } = render(list(A, answer));
+    await user.click(box('View customers'));
+    await save(user);
+    return { user, reread: (codes: string[]) => rerender(list(codes, answer)) };
+  };
+  /** On screen once, in the banner, and in the hidden region. */
+  const saysNow = (text: string) => {
+    expect(screen.getAllByText(text)).toHaveLength(2);
+    expect(noticeRegion()).toHaveTextContent(text);
+  };
+
+  it('ticks made over earlier permissions never come back with them', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(list(A));
+    await user.click(box('View customers'));
+    rerender(list(B));
+    expect(box('View customers')).not.toBeChecked();
+    rerender(list(A));
+    expect(box('View customers')).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
+  it('while what was sent is still ticked it says so, and says nothing twice', async () => {
+    const { user } = await lost();
+    expect(screen.getAllByText(HELD)).toHaveLength(1);
+    expect(noticeRegion()).toBeEmptyDOMElement();
+    // Another tick on top changes nothing about the ones sent.
+    await user.click(box('View suppliers'));
+    expect(screen.getAllByText(HELD)).toHaveLength(1);
+    expect(noticeRegion()).toBeEmptyDOMElement();
+  });
+
+  it('unticked by hand: it can only say that it can’t tell, and says it aloud; ticked again: still here', async () => {
+    const { user } = await lost();
+    await user.click(box('View customers'));
+    expect(screen.queryByText(HELD)).toBeNull();
+    saysNow(NOT_HELD);
+    await user.click(box('View customers'));
+    expect(screen.getAllByText(HELD)).toHaveLength(1);
+    expect(noticeRegion()).toBeEmptyDOMElement();
+  });
+
+  it('sent ticks gone and another made: the ones sent aren’t called "still here"', async () => {
+    const { user } = await lost();
+    await user.click(box('View customers'));
+    await user.click(box('View suppliers'));
+    expect(screen.queryByText(HELD)).toBeNull();
+    saysNow(NOT_HELD);
+  });
+
+  it('Discard after a lost answer keeps saying that it can’t tell; after a refusal the notice goes', async () => {
+    const first = await lost();
+    await first.user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByText("We couldn't reach the server.")).toBeInTheDocument();
+    saysNow(NOT_HELD);
+    cleanup();
+    const second = await lost(SAVE_REFUSALS[0]!);
+    expect(screen.getByText('Not saved')).toBeInTheDocument();
+    await second.user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByText('Not saved')).toBeNull();
+    expect(noticeRegion()).toBeEmptyDOMElement();
+  });
+
+  it('other permissions read since: said aloud, and still so when the earlier ones come back; over once the ones sent are read', async () => {
+    const { reread } = await lost();
+    reread(B);
+    saysNow(CHANGED);
+    reread(A);
+    expect(screen.queryByText(HELD)).toBeNull();
+    saysNow(CHANGED);
+    reread(SENT);
+    expect(screen.queryByText("We couldn't reach the server.")).toBeNull();
+    expect(noticeRegion()).toBeEmptyDOMElement();
+    reread(A);
+    expect(screen.queryByText("We couldn't reach the server.")).toBeNull();
+  });
+
+  it('a refusal goes with the permissions it was about, for good', async () => {
+    const { reread } = await lost(SAVE_REFUSALS[0]!);
+    expect(screen.getByText('Not saved')).toBeInTheDocument();
+    reread(B);
+    expect(screen.queryByText('Not saved')).toBeNull();
+    reread(A);
+    expect(screen.queryByText('Not saved')).toBeNull();
+  });
+
+  /** Lost, then another tick and a second Save that is refused. */
+  const lostThenRefused = async () => {
+    const answers: SaveRoleResult[] = [{ kind: 'unreachable' }, SAVE_REFUSALS[0]!];
+    const save2 = async () => answers.shift()!;
+    const view = (codes: string[]) => <PermissionChecklist role={role(codes)} permissions={PERMISSIONS} canEdit fallbackFocusRef={{ current: null }} save={save2} />;
+    const user = userEvent.setup();
+    const { rerender } = render(view(A));
+    await user.click(box('View customers'));
+    await save(user);
+    await user.click(box('View suppliers'));
+    await save(user);
+    expect(screen.getByText('Not saved')).toBeInTheDocument();
+    expect(noticeRegion()).toBeEmptyDOMElement();
+    return { user, reread: (codes: string[]) => rerender(view(codes)) };
+  };
+
+  it('a refusal doesn’t forget the lost answer before it: Discard brings it back', async () => {
+    const { user } = await lostThenRefused();
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByText('Not saved')).toBeNull();
+    saysNow(NOT_HELD);
+  });
+
+  it('so does undoing every tick by hand', async () => {
+    const { user } = await lostThenRefused();
+    await user.click(box('View customers'));
+    expect(screen.getByText('Not saved')).toBeInTheDocument();
+    await user.click(box('View suppliers'));
+    expect(screen.queryByText('Not saved')).toBeNull();
+    saysNow(NOT_HELD);
+  });
+
+  it('a second answer lost, other permissions read during it: the same words are said again', async () => {
+    const user = userEvent.setup();
+    const answers: (() => Promise<SaveRoleResult>)[] = [];
+    const view = (codes: string[]) => <PermissionChecklist role={role(codes)} permissions={PERMISSIONS} canEdit fallbackFocusRef={{ current: null }} save={() => answers.shift()!()} />;
+    const { rerender } = render(view(A));
+    answers.push(async () => ({ kind: 'unreachable' }));
+    await user.click(box('View customers'));
+    await save(user);
+    rerender(view(B));
+    saysNow(CHANGED);
+    const heard: string[] = [];
+    const region = noticeRegion();
+    const watch = new MutationObserver(() => heard.push(region.textContent ?? ''));
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    let release: () => void = () => {};
+    answers.push(() => new Promise((done) => (release = () => done({ kind: 'unreachable' }))));
+    await user.click(box('View customers'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    rerender(view(A));
+    release();
+    await settled();
+    await waitFor(() => expect(heard).toEqual(['', CHANGED]));
+    watch.disconnect();
+  });
+
+  it.each([
+    ['other permissions are read', B, true],
+    ['the ones sent are read, so that save worked', SENT, false],
+  ])('nor when %s', async (_, codes, said) => {
+    const { reread } = await lostThenRefused();
+    reread(codes);
+    expect(screen.queryByText('Not saved')).toBeNull();
+    if (said) saysNow(CHANGED);
+    else {
+      expect(screen.queryByText("We couldn't reach the server.")).toBeNull();
+      expect(noticeRegion()).toBeEmptyDOMElement();
+    }
+  });
+
+  it('a save that works after a lost one, and reads the role before it answers: "can’t tell" is never said', async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    function Page() {
+      const [r, setR] = useState(role(A));
+      const [h1] = useState(() => ({ current: null }));
+      const onSave = async (codes: readonly string[]): Promise<SaveRoleResult> => {
+        n += 1;
+        if (n === 1) return { kind: 'unreachable' };
+        setR(role([...codes]));
+        await new Promise((done) => setTimeout(done, 20));
+        return { kind: 'saved', role: role([...codes]) };
+      };
+      return <PermissionChecklist role={r} permissions={PERMISSIONS} canEdit fallbackFocusRef={h1} save={onSave} />;
+    }
+    render(<Page />);
+    await user.click(box('View customers'));
+    await save(user);
+    await user.click(box('View suppliers'));
+    const heard: string[] = [];
+    const region = noticeRegion();
+    const watch = new MutationObserver(() => heard.push(region.textContent ?? ''));
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    await save(user);
+    await waitFor(() => expect(savedRegion()).toHaveTextContent(SAVED));
+    watch.disconnect();
+    expect(heard.filter((t) => t !== '')).toEqual([]);
+    expect(screen.queryByText("We couldn't reach the server.")).toBeNull();
+  });
+
+  it('a lost answer about one role says nothing about another', async () => {
+    const user = userEvent.setup();
+    const view = (r: Role) => <PermissionChecklist role={r} permissions={PERMISSIONS} canEdit fallbackFocusRef={{ current: null }} save={async () => ({ kind: 'unreachable' })} />;
+    const { rerender } = render(view(role(A)));
+    await user.click(box('View customers'));
+    await save(user);
+    rerender(view({ ...role(A), id: MARGIN_ROLE.id }));
+    expect(screen.queryByText("We couldn't reach the server.")).toBeNull();
+    expect(box('View customers')).not.toBeChecked();
+  });
+
+  it('an untick that was sent and is ticked again isn’t "still here"', async () => {
+    const user = userEvent.setup();
+    render(list(SENT));
+    await user.click(box('View customers'));
+    await save(user);
+    expect(screen.getAllByText(HELD)).toHaveLength(1);
+    await user.click(box('View customers'));
+    saysNow(NOT_HELD);
   });
 });

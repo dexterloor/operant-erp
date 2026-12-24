@@ -388,8 +388,9 @@ describe('DOM fitness — B-4 step 4 permission checklist', () => {
         seen.push(purchasingLine());
       }
       const leftOut = 'Left out: Approve and place purchase orders, Cancel purchase orders and Receive deliveries, because each would complete a separation-of-duty split.';
-      // 11 group regions + the root after-save region (ux-confirm-b4.md §2.6); index [3] is still Purchasing's line.
-      expect(tracker.count).toBe(12);
+      // 11 group regions + the root after-save region (ux-confirm-b4.md §2.6) + the hidden one that says a save's answer is unknown
+      // (FE-R73 (c)); index [3] is still Purchasing's line.
+      expect(tracker.count).toBe(13);
       expect(failures).toEqual([]);
       expect(seen).toEqual(['', leftOut, leftOut, leftOut, '', leftOut, '']);
     });

@@ -133,3 +133,9 @@ export function changeCount(saved: readonly string[], ticked: ReadonlySet<string
   for (const c of savedSet) if (!ticked.has(c)) n += 1;
   return n;
 }
+
+/** Whether every change that was `sent`, against the saved set, is still as it was sent in `ticked`. Other changes don't matter. */
+export function holdsChanges(saved: readonly string[], sent: ReadonlySet<string>, ticked: ReadonlySet<string>): boolean {
+  const savedSet = new Set(saved);
+  return [...new Set([...saved, ...sent])].every((c) => savedSet.has(c) === sent.has(c) || ticked.has(c) === sent.has(c));
+}

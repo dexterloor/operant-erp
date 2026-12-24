@@ -474,7 +474,7 @@ describe.each([
     );
     return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   };
-  const spoken = () => [...document.querySelectorAll('.visually-hidden[role="status"]')].map((r) => r.textContent);
+  const spoken = () => [...document.querySelectorAll('section > .visually-hidden[role="status"]')].map((r) => r.textContent);
 
   it('speaks the message once focus is on the h1; the region is the last of the page', async () => {
     mount();
@@ -528,7 +528,7 @@ describe('an arrival message taken late (review M-1)', () => {
     } finally {
       clock.mockRestore();
     }
-    return [...document.querySelectorAll('.visually-hidden[role="status"]')].map((r) => r.textContent);
+    return [...document.querySelectorAll('section > .visually-hidden[role="status"]')].map((r) => r.textContent);
   };
 
   it('with a part to show: shown and spoken, however late', async () => {

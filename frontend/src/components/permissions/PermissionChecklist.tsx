@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import type { Permission } from '@/lib/api/permissions';
 import type { Role } from '@/lib/api/roles';
 import { plural } from '@/lib/format/plural';
-import { changeCount } from '@/lib/permissions/checklist';
+import { changeCount, holdsChanges } from '@/lib/permissions/checklist';
 import type { SaveRoleAction, SaveRoleResult } from '@/lib/permissions/results';
 import { CHECKLIST, CHECKLIST_FORBIDDEN, CHECKLIST_INTERRUPTED } from '@/copy/permissionLabels';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
@@ -40,6 +40,18 @@ interface Notice {
   id: number;
   heading: string;
   body: ReactNode;
+}
+
+interface RoleNotice extends Notice {
+  /** The role it is about, and the permissions it was raised over. */
+  roleId: string;
+  key: string;
+  /** What a Save whose answer was lost had sent; null on a refusal. */
+  sent: ReadonlySet<string> | null;
+  /** Other permissions were read since a lost answer. */
+  changed: boolean;
+  /** On a refusal: the lost answer before it, still open. It comes back when the refusal goes. */
+  earlier: RoleNotice | null;
 }
 
 const NOTHING_LEFT_OUT: Record<string, string> = {};
@@ -84,7 +96,7 @@ function noticeFor(result: Exclude<SaveRoleResult, { kind: 'saved' }>, id: numbe
  * the server's to refuse after the click (banner **Not saved**, server text).
  *
  * State is the ticked set, keyed by the role it was edited from: a new role, or the same role with new codes (a re-read
- * after a save), resets it in render (RED M-8's derived reset) — an unchanged re-read keeps the edits.
+ * after a save), drops it in render, for good (RED M-8's reset; FE-R71) — an unchanged re-read keeps the edits.
  */
 export function PermissionChecklist({ role, permissions, canEdit, save, fallbackFocusRef, onSaved }: PermissionChecklistProps) {
   const [saved, setSaved] = useState<{ for: Role; role: Role } | null>(null);
@@ -94,17 +106,26 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   const key = keyOf(current.id, savedCodes);
 
   const [edit, setEdit] = useState<{ key: string; ticked: Set<string> } | null>(null);
+  const [leftOut, setLeftOut] = useState<{ key: string; byModule: Record<string, string> }>({ key: '', byModule: {} });
+  // Ticks belong to the permissions they were made over. Once others are on screen they are forgotten, not only hidden: if the
+  // earlier permissions come back, the ticks must not return with them and undo a colleague's change unnoticed.
+  if (edit !== null && edit.key !== key) setEdit(null);
+  if (leftOut.key !== '' && leftOut.key !== key) setLeftOut({ key: '', byModule: {} });
   // Read mode always lists the served permissions, never ticks left from editing.
   const ticked = useMemo(() => (canEdit && edit && edit.key === key ? edit.ticked : new Set(savedCodes)), [canEdit, edit, key, savedCodes]);
-  const [leftOut, setLeftOut] = useState<{ key: string; byModule: Record<string, string> }>({ key: '', byModule: {} });
   const [busy, setBusy] = useState(false);
-  // Shown only over the codes it was raised over: once a re-read brings others the ticks are gone, and with them what the
-  // notice says to do (a lost save that landed must not say "press Save changes"). A lost answer also keeps the codes that
-  // were sent (`sentKey`): when neither they nor the old ones are what the role holds now, it says that we can't tell.
-  const [notice, setNotice] = useState<(Notice & { key: string; sentKey: string | null }) | null>(null);
-  // Once the sent codes themselves were read, the save is known to have worked: the notice is over, whatever is read later.
-  if (notice !== null && notice.sentKey === key) setNotice(null);
-  const noticeBody = notice === null ? null : notice.key === key ? notice.body : notice.sentKey !== null && notice.sentKey !== key ? CHECKLIST_INTERRUPTED.changedSince : null;
+  // A refusal is about the permissions it was raised over (`key`) and goes with them. A lost answer keeps what was `sent`: it ends
+  // when those codes are read, because the save is then known to have worked; once any others are on screen (`changed`) it can only
+  // say that we can't tell, for good. A notice that comes back keeps the `id` on screen, so it doesn't take the focus.
+  const [notice, setNotice] = useState<RoleNotice | null>(null);
+  if (notice !== null && (notice.roleId !== current.id || (notice.sent !== null && keyOf(current.id, notice.sent) === key))) setNotice(null);
+  else if (notice !== null && !notice.changed && notice.key !== key) {
+    const lost = notice.sent === null ? notice.earlier : notice;
+    setNotice(lost === null ? null : { ...lost, id: notice.id, changed: true });
+  }
+  // Said in place of "They're still here" as soon as that is no longer so.
+  const unsure = notice === null || notice.sent === null ? null : notice.changed ? CHECKLIST_INTERRUPTED.changedSince : holdsChanges(savedCodes, notice.sent, ticked) ? null : CHECKLIST_INTERRUPTED.notHeld;
+  const noticeBody = unsure ?? notice?.body ?? null;
   const keyNow = useRef(key);
   useLayoutEffect(() => {
     keyNow.current = key;
@@ -123,6 +144,13 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
   useLayoutEffect(() => {
     if (noticeId !== null) noticeHeading.current?.focus();
   }, [noticeId]);
+  // Focus is on the heading, or somewhere else by now, so a change of the notice's words is said once, in a region of its own.
+  // Not while a save is out: one that works reads the role again before it answers, and "we can't tell" would be said first.
+  const noticeStatus = useLiveRegion();
+  const { announce: sayNotice } = noticeStatus;
+  useLayoutEffect(() => {
+    sayNotice(busy ? '' : (unsure ?? ''));
+  }, [busy, unsure, noticeId, sayNotice]);
   const savedGen = savedNote?.gen ?? null;
   useLayoutEffect(() => {
     if (savedGen === null || !savedNote) return;
@@ -153,10 +181,13 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
     setLeftOut({ key, byModule });
     // §2.6 (M-4): the saved sentence never stays beside a dirty bar or after Discard.
     savedStatus.clear();
+    // With nothing left to save, a refusal is over; a lost answer before it isn't.
+    if (changeCount(savedCodes, next) === 0) setNotice((n) => (n?.earlier ? { ...n.earlier, id: n.id } : n));
   };
   const discard = () => {
     write(new Set(savedCodes));
-    setNotice(null);
+    // A lost answer stays open whatever happens to the ticks here: the server may hold them.
+    setNotice((n) => (n?.sent ? n : null));
   };
   const onSave = async () => {
     if (busy) return;
@@ -181,7 +212,9 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
     const next = noticeFor(result, (notice?.id ?? 0) + 1);
     // A lost answer is about the ticks that were sent; a refusal is news whatever was read meanwhile.
     const lost = result.kind === 'unreachable' || result.kind === 'server-error';
-    if (next) setNotice({ ...next, key: lost ? key : keyNow.current, sentKey: lost ? keyOf(current.id, ticked) : null });
+    if (!next) return;
+    const about = { ...next, roleId: current.id, key: lost ? key : keyNow.current, sent: lost ? new Set(ticked) : null, changed: false };
+    setNotice((n) => ({ ...about, earlier: lost ? null : n?.sent ? n : (n?.earlier ?? null) }));
   };
 
   return (
@@ -226,6 +259,7 @@ export function PermissionChecklist({ role, permissions, canEdit, save, fallback
       ) : null}
       {/* Always mounted (restore-role-design.md R1 M-5): a restore turns a read-only list editable without a new node. */}
       <LiveRegion message={savedStatus.message} className={styles.status} />
+      <LiveRegion message={noticeStatus.message} visuallyHidden />
     </div>
   );
 }

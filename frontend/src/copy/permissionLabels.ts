@@ -150,6 +150,8 @@ export const CHECKLIST = {
  */
 export const CHECKLIST_INTERRUPTED = {
   body: "Your changes may not have been saved. They're still here: press Save changes to send them again.",
+  /** What was sent is no longer all ticked, by hand or by Discard changes. */
+  notHeld: "We can't tell whether your changes were saved. Reload the page to see this role's permissions as they are now.",
   /** The permissions were read again since, and are neither the ones shown at Save nor the ones sent. */
   changedSince: "We can't tell whether your changes were saved. This role's permissions have changed since. Reload the page to see them as they are now, then make any of your changes that are missing.",
 } as const;

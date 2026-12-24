@@ -562,7 +562,7 @@ describe('The permission boxes — their notice belongs to the codes it was rais
 
   it("a lost answer after a colleague's change was read: we can't tell, with the focus", async () => {
     await lostAfterReading([]);
-    expect(screen.getByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByText(CHANGED, { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Something went wrong on our side.')).toHaveFocus();
     expect(screen.queryByText(STILL_HERE)).toBeNull();
   });
@@ -585,7 +585,7 @@ describe('The permission boxes — their notice belongs to the codes it was rais
     expect(await screen.findByText(STILL_HERE)).toBeInTheDocument();
     await retype(u, nameField(), 'Purchasing');
     await u.click(saveButton());
-    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(await screen.findByText(CHANGED, { selector: 'p' })).toBeInTheDocument();
     expect(screen.queryByText(STILL_HERE)).toBeNull();
     await u.click(editBox());
     await u.click(saveChanges());
