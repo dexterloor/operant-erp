@@ -720,7 +720,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
         if (!changed || approving?.version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
         if (changed) said.push(APPROVE_ORDER.changedSinceRead);
-        if (history !== null) said.push(APPROVE_ORDER.seeHistory);
+        // Not to a History that was refused: it only says that it can't be seen.
+        if (history !== null && history.load.kind !== 'forbidden') said.push(APPROVE_ORDER.seeHistory);
         if (ordered) said.push(APPROVE_ORDER.checkSent(body.supplier.name));
         announce(said.join(' '));
         router.refresh();
