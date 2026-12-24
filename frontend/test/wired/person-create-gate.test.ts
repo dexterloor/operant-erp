@@ -74,3 +74,20 @@ describe('/admin/users — Add person is offered only with CreateUser\u2019s cod
     expect(await canCreate(['app_user.view', 'app_user.create'])).toBe(true);
   });
 });
+
+// role-requests-sec.md: the link is offered only to those who may read the list, whoever a proposal is about.
+describe('/admin/users: Role proposals is offered only with role.assign', () => {
+  const canSeeProposals = async (codes: string[]) => {
+    v.codes = codes;
+    const el = (await ListPage({ searchParams: Promise.resolve({}) })) as ReactElement;
+    return (el.props as { canSeeProposals: boolean }).canSeeProposals;
+  };
+
+  it('neighbouring codes alone: no link', async () => {
+    expect(await canSeeProposals(['app_user.view', 'app_user.create', 'role.view', 'tenant_settings.edit'])).toBe(false);
+  });
+
+  it('a holder of role.assign: the link', async () => {
+    expect(await canSeeProposals(['app_user.view', 'role.assign'])).toBe(true);
+  });
+});

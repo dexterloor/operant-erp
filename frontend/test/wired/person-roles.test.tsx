@@ -221,6 +221,68 @@ describe('the Waiting group (§9.3) through the page', () => {
   });
 });
 
+// role-requests-design.md Revision 1 as fixed by role-requests-final-red.md: on your own page only an owner sees the group, to
+// reject. Nobody confirms a role for themselves, and withdrawing is the proposer's.
+describe('the Waiting group on your own page', () => {
+  const EXPIRED = '6b327f5e-9a0f-4c4e-9d8b-1ac4d5e67f80';
+  const ROWS = [proposal(PROPOSAL_1, ROLE_B, 'Finance', { user: { id: VIEWER_ID, display_name: 'Me Myself' } }), proposal(EXPIRED, ROLE_A, 'Buyer', { user: { id: VIEWER_ID, display_name: 'Me Myself' }, is_expired: true })];
+  const access = { offered: [offered(ROLE_A, 'Buyer'), offered(ROLE_B, 'Finance')], pending: ROWS, page: page(ROWS) };
+  const own = (shown = ROWS) => view({ person: user({ id: VIEWER_ID, display_name: 'Me Myself' }), access: { ...access, pending: shown, page: page(shown) } });
+  const NOTE = "You can't confirm a role for yourself.";
+  const rows = () => within(screen.getByRole('region', { name: 'Waiting for an owner' })).getAllByRole('listitem');
+  const buttonsOf = (row: HTMLElement) => within(row).getAllByRole('button').map((b) => b.textContent);
+
+  it('an owner gets Reject alone on every row, live or expired, and nothing there is switched off', () => {
+    show(ALL, own());
+    expect(rows().map(buttonsOf)).toEqual([['Reject'], ['Reject']]);
+    expect(screen.getByRole('region', { name: 'Waiting for an owner' }).querySelector('[aria-disabled]')).toBeNull();
+  });
+
+  it('an owner is told once why Confirm is missing, under the line about access, while a row can still be confirmed', () => {
+    show(ALL, own([ROWS[0]!, { ...ROWS[0]!, id: ROLE_A }, ROWS[1]!]));
+    const notes = screen.getAllByText(NOTE);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.previousElementSibling).toHaveTextContent('These roles give no access until an owner confirms them.');
+  });
+
+  it('with only expired rows that line is not there', () => {
+    show(ALL, own([ROWS[1]!]));
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it('someone who manages roles without being an owner does not get the group', () => {
+    show({ ...ALL, confirm: false }, own());
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Waiting for an owner' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+  });
+
+  it("on another person's page nothing changes: an owner gets all three, someone else Withdraw", () => {
+    const first = show(ALL, view({ access }));
+    expect(rows().map(buttonsOf)).toEqual([['Confirm', 'Reject', 'Withdraw'], ['Reject', 'Withdraw']]);
+    first.unmount();
+    show({ ...ALL, confirm: false }, view({ access }));
+    expect(rows().map(buttonsOf)).toEqual([['Withdraw'], ['Withdraw']]);
+  });
+
+  it.each([true, false])("that line is never on another person's page (owner %s)", (confirm) => {
+    show({ ...ALL, confirm }, view({ access }));
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("a refused Reject shows the server's own sentence", async () => {
+    const calls = stubFetch([refused('role_grant_proposal.planted', 'X-planted reject sentence'), ...rereadOf({ user: json(200, user({ id: VIEWER_ID, display_name: 'Me Myself' })), walk: json(200, page(ROWS)) })]);
+    const u = userEvent.setup();
+    show(ALL, own());
+    await u.click(within(rows()[0]!).getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText('X-planted reject sentence')).toBeInTheDocument();
+    expect(screen.getByText('Not rejected')).toBeInTheDocument();
+    expect(calls[0]!.url).toBe(`/bff/api/role-grant-proposals/${PROPOSAL_1}/rejection`);
+  });
+});
+
 // R-15 (r15-red.md > r15-recommendation.md §3): the page wires the picker's and the Waiting group's reports to its one
 // `refreshRouterCache`. Replies arrive on a timer, so the re-read cannot finish in the write's microtask drain.
 describe('R-15 — the router cache is refreshed once after a role change is on screen', () => {

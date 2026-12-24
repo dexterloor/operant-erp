@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import type { Collection } from '@/lib/api/envelope';
 import type { RoleGrantProposal } from '@/lib/api/proposals';
 import { isTakenOver, type ConfirmResult, type RejectResult, type RereadResult, type RoleProposalActions, type WithdrawResult } from '@/lib/roles/results';
-import { PICKER, ROLES_FORBIDDEN, WAITING } from '@/copy/roles';
+import { PICKER, ROLE_PROPOSALS, ROLES_FORBIDDEN, WAITING } from '@/copy/roles';
 import { COULD_NOT_REACH, NOT_CONFIRMED, NOT_REJECTED, NOT_WITHDRAWN, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
 import { Banner } from '@/components/ui/Banner';
@@ -20,7 +20,8 @@ type ActResult = ConfirmResult | RejectResult | WithdrawResult;
 export interface RoleProposalsProps {
   /**
    * The visible page of `ListRoleGrantProposals?user={id}&status=pending`, as served — expired rows included (4b-3). The
-   * page renders this group only for a `role.assign` holder and never on the viewer's own page (round-6 §2a; Q-8).
+   * page renders this group only for a `role.assign` holder, and on the viewer's own page only for an owner, with
+   * `rejectOnly` (round-6 §2a; Q-8, as amended by role-requests-design.md Revision 1).
    */
   proposals: Collection<RoleGrantProposal>;
   /**
@@ -28,6 +29,11 @@ export interface RoleProposalsProps {
    * `role.assign`) — decided by the caller from served data.
    */
   canConfirm: boolean;
+  /**
+   * The viewer's own page: Reject alone on every row, live or expired. Confirm and Withdraw are never drawn; one line
+   * says why while a row shown can still be confirmed.
+   */
+  rejectOnly?: boolean;
   actions: RoleProposalActions;
   /** The page's `<h1>`: focus goes there when the row whose button was pressed leaves the view (4b-4 pattern). */
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -95,11 +101,11 @@ function noticeFor(act: Act, result: Exclude<ActResult, { kind: 'confirmed' | 'r
  * "Waiting for an owner" (round-6 §2a as amended by R4-1, 4b-3, 4c; b4-owed-copy R1-2/R1-5/R1-6), props only — a SIBLING
  * of `RolePicker` (RED M-3). Rows come only from the served pending proposals: never counted in, merged into or
  * highlighted in the effective permissions. Expired is drawn ONLY from the served `is_expired` (4c S-2): no clock is read.
- * **Withdraw** is rendered, enabled, for every viewer of the group (4b-3: the page does not compare `proposed_by` with the
- * viewer); the server refuses a non-proposer after the click. The outermost element is always rendered, so its banner
- * shows even when the group has no rows; the group itself is not rendered without rows (R4-1).
+ * **Withdraw** is rendered, enabled, for every viewer of the group, except with `rejectOnly` (4b-3: the page does not
+ * compare `proposed_by` with the viewer); the server refuses a non-proposer after the click. The outermost element is always
+ * rendered, so its banner shows even when the group has no rows; the group itself is not rendered without rows (R4-1).
  */
-export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged, subjectDescriptionId }: RoleProposalsProps) {
+export function RoleProposals({ proposals, canConfirm, rejectOnly = false, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged, subjectDescriptionId }: RoleProposalsProps) {
   const headingId = useId();
   const [busy, setBusy] = useState<{ id: string; act: Act } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -195,6 +201,7 @@ export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef
             {WAITING.heading}
           </h2>
           <p className={styles.help}>{WAITING.line}</p>
+          {rejectOnly && items.some((p) => !p.is_expired) ? <p className={styles.help}>{ROLE_PROPOSALS.notYourself}</p> : null}
           <ul className={styles.proposalList}>
             {items.map((p) => {
               // Scoped by the group's useId (b4-final-red L-4): two groups on one page never share an id.
@@ -225,9 +232,9 @@ export function RoleProposals({ proposals, canConfirm, actions, fallbackFocusRef
                     <DateTime value={p.expires_at} form="date-time" timeZone={timeZone} />
                   </p>
                   <div className={styles.proposalActions}>
-                    {canConfirm && !p.is_expired ? button('confirm', WAITING.confirm, 'primary') : null}
-                    {canConfirm ? button('reject', WAITING.reject, 'secondary') : null}
-                    {button('withdraw', WAITING.withdraw, 'secondary')}
+                    {canConfirm && !rejectOnly && !p.is_expired ? button('confirm', WAITING.confirm, 'primary') : null}
+                    {canConfirm || rejectOnly ? button('reject', WAITING.reject, 'secondary') : null}
+                    {!rejectOnly ? button('withdraw', WAITING.withdraw, 'secondary') : null}
                   </div>
                 </li>
               );

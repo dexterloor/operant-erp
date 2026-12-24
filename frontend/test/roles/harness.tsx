@@ -29,7 +29,9 @@ export interface PickerHarnessProps {
   /** False: the viewer holds `role.assign` but not `role.view` (R4-2). */
   roleView?: boolean;
   canConfirm?: boolean;
-  /** Hide the Waiting group (the page decides; own page never shows it). */
+  /** The viewer's own page, as an owner: Reject alone. */
+  rejectOnly?: boolean;
+  /** Hide the Waiting group (the page decides; on your own page only an owner sees it). */
   showProposals?: boolean;
   assign?: Answer<AssignResult>;
   propose?: Answer<ProposeResult>;
@@ -59,7 +61,7 @@ async function answer<T>(a: Answer<T> | undefined, id: string, fallback: T): Pro
 }
 
 export function PickerHarness(props: PickerHarnessProps) {
-  const { viewerId = VIEWER_ID, roleView = true, canConfirm = false, showProposals = true, log } = props;
+  const { viewerId = VIEWER_ID, roleView = true, canConfirm = false, rejectOnly = false, showProposals = true, log } = props;
   const h1 = useRef<HTMLHeadingElement>(null);
   const [scene, setScene] = useState(props.scene);
   const rereads = useRef(0);
@@ -107,6 +109,7 @@ export function PickerHarness(props: PickerHarnessProps) {
           <RoleProposals
             proposals={scene.proposals}
             canConfirm={canConfirm}
+            rejectOnly={rejectOnly}
             marginExposure={scene.person.margin_exposure}
             fallbackFocusRef={h1}
             timeZone="Asia/Manila"

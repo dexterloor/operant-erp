@@ -461,7 +461,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings, the page, added: lib/settings/{results,wired}.ts.
   // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
   // New role added: lib/permissions/roleName.ts.
-  'src/lib': 113,
+  // Role proposals added: lib/roles/owner.ts.
+  'src/lib': 114,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -516,7 +517,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
   'src/lib/api': 16,
-  'src/lib/roles': 11,
+  // Role proposals added: lib/roles/owner.ts.
+  'src/lib/roles': 12,
   // New role added: lib/permissions/roleName.ts.
   'src/lib/permissions': 6,
   'src/lib/bulk': 3,
@@ -706,7 +708,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: app/(app)/admin/roles/new/{page,NewRolePage}.tsx.
   // A record's History (Revision 31) added: app/(app)/{HistorySection.tsx, recordHistory.ts, useStateRefresh.ts} (History.module.css is
   // not counted).
-  'src/app': 186, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Role proposals added: app/(app)/admin/users/role-proposals/{page,RoleProposalsList,RoleProposalsStates}.tsx.
+  'src/app': 189, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {

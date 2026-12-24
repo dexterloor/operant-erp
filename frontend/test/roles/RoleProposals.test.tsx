@@ -56,6 +56,14 @@ describe('RoleProposals — rows from served data only', () => {
     expect(within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.confirm })).toBeInTheDocument();
   });
 
+  it('rejectOnly: Reject alone, live or expired, whatever canConfirm says', () => {
+    for (const canConfirm of [false, true]) {
+      const { unmount } = render(<PickerHarness scene={withProposals(PROPOSAL_FINANCE, PROPOSAL_EXPIRED)} canConfirm={canConfirm} rejectOnly />);
+      for (const name of ['finance', 'purchasing_manager']) expect(within(rowOf(name)).getAllByRole('button').map((b) => b.textContent)).toEqual([WAITING.reject]);
+      unmount();
+    }
+  });
+
   it('never counted in the effective permissions', () => {
     render(<PickerHarness scene={withProposals(PROPOSAL_FINANCE)} />);
     expect(screen.getByText('17 permissions')).toBeInTheDocument();

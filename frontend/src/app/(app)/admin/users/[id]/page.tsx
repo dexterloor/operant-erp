@@ -6,8 +6,8 @@ import { isRecordId } from '@/lib/bff/paths';
 import { signInAddress } from '@/lib/bff/server/publicOrigin';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
-import { OWNER_MARKER } from '@/lib/api/roles';
 import { loadPersonView } from '@/lib/people/load';
+import { managesRolesAsOwner } from '@/lib/roles/owner';
 import { currentViewer, sessionEndedPath } from '../../../currentViewer';
 import { PeopleDenied } from '../PeopleStates';
 import { PersonPage } from './PersonPage';
@@ -29,7 +29,7 @@ function gatesOf(codes: readonly string[]) {
     edit: viewerMay('UpdateUser', codes),
     assign,
     view: viewerMay('ListRoles', codes) && viewerMay('ListPermissions', codes),
-    confirm: viewerMay('ConfirmRoleGrantProposal', codes) && codes.includes(OWNER_MARKER),
+    confirm: managesRolesAsOwner(codes),
   };
 }
 

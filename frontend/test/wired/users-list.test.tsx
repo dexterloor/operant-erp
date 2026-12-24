@@ -328,3 +328,35 @@ describe('/admin/users — Add person in the header (add person commit C)', () =
     expect(screen.getByRole('link', { name: 'Add person' })).toBeInTheDocument();
   });
 });
+
+// role-requests-design.md Revision 1: the list of open role proposals is reached from here.
+describe('/admin/users: Role proposals in the header', () => {
+  const list = (props: { canCreate?: boolean; canSeeProposals?: boolean }) => show(<UsersList initial={{ kind: 'ok', users: [ADA, ME] }} viewerId={VIEWER_ID} {...props} />);
+  const before = (a: HTMLElement, b: HTMLElement) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('with both, it follows Add person and comes before Archived, with no number', () => {
+    list({ canCreate: true, canSeeProposals: true });
+    const link = screen.getByRole('link', { name: 'Role proposals' });
+    expect(link).toHaveAttribute('href', '/admin/users/role-proposals');
+    expect(before(screen.getByRole('link', { name: 'Add person' }), link)).toBe(true);
+    expect(before(link, screen.getByRole('button', { name: 'Archived' }))).toBe(true);
+  });
+
+  it('alone, there is no Add person; without it, no Role proposals', () => {
+    const first = list({ canSeeProposals: true });
+    expect(screen.getByRole('link', { name: 'Role proposals' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add person' })).toBeNull();
+    first.unmount();
+    list({ canCreate: true });
+    expect(screen.queryByRole('link', { name: 'Role proposals' })).toBeNull();
+  });
+
+  it('the Archived view does not show it', async () => {
+    stubFetch([json(200, page([OLD]))]);
+    const u = userEvent.setup();
+    list({ canSeeProposals: true });
+    await u.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('link', { name: 'Role proposals' })).toBeNull();
+  });
+});

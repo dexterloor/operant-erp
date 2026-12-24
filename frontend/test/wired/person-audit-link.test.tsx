@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { isValidElement, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Read } from '@/lib/bff/reads';
-import { ID, VIEWER_ID, renderWired, user } from './harness';
+import { ID, VIEWER_ID, page, renderWired, user } from './harness';
 
 // Audit log T-18 (audit-log-design.md Revision 1, Commit A-2; audit-log-final-red.md L-4): the person page's one link to what that
 // person's account did. The link is its own prop, not one of `gates`, which also decide what the page reads.
@@ -25,7 +25,7 @@ vi.mock('@/lib/bff/server/publicOrigin', () => ({ signInAddress: () => null }));
 vi.mock('@/lib/bff/server/reads', () => ({
   serverRead: (): Read => async (operation) => {
     v.operations.push(operation);
-    return { kind: 'ok', body: user() };
+    return { kind: 'ok', body: operation === 'GetUser' ? user() : page([]) };
   },
 }));
 
@@ -71,5 +71,15 @@ describe('/admin/users/[id] — the link to the audit log (T-18)', () => {
     expect(showAuditLog).toBe(shown);
     expect(Object.keys(gates).sort()).toEqual(['assign', 'confirm', 'delete', 'edit', 'view']);
     expect(v.operations).toEqual(['GetUser']);
+  });
+
+  it.each([
+    [['app_user.view', 'role.assign', 'tenant_settings.edit'], true],
+    [['app_user.view', 'role.assign'], false],
+    [['app_user.view', 'tenant_settings.edit'], false],
+  ])('the server page, for %j, says the viewer decides proposals as an owner: %s', async (codes, confirm) => {
+    v.codes = codes;
+    const el = (await Page({ params: Promise.resolve({ id: VIEWER_ID }) })) as ReactElement<{ gates: { confirm: boolean } }>;
+    expect(el.props.gates.confirm).toBe(confirm);
   });
 });

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { DateTime } from '@/components/ui/DateTime';
 import { PERSON, USERS_LIST } from '@/copy/people';
+import { ROLE_PROPOSALS } from '@/copy/roles';
 import type { User } from '@/lib/api/users';
 import type { Read } from '@/lib/bff/reads';
 import { formatList } from '@/lib/format/lists';
@@ -28,14 +29,16 @@ const load = async (read: Read, archived: boolean, signal: AbortSignal) => asLis
 /**
  * Add person (add-person-design.md D-2): with the create's codes, the live view's header shows **Add person**, a link to
  * `/admin/users/new`, before **Archived** (the `CustomersList` precedent). The Archived view shows the same toggle the list
- * shows by default, pressed. Without the codes the list keeps its default header.
+ * shows by default, pressed. With the proposals list's codes, **Role proposals** follows it (role-requests-design.md Revision 1),
+ * with no number. Without either the list keeps its default header.
  */
-export const headerFor = (canCreate: boolean) =>
+export const headerFor = (canCreate: boolean, canSeeProposals: boolean) =>
   function header({ archived, busy, switchTo, viewControlRef }: HeaderView) {
     const toggle = <ArchivedToggle ref={viewControlRef} archived={archived} busy={busy} onClick={() => switchTo(!archived)} label={USERS_LIST.archived} />;
-    return canCreate && !archived ? (
+    return (canCreate || canSeeProposals) && !archived ? (
       <>
-        <Link href="/admin/users/new">{USERS_LIST.addPerson}</Link>
+        {canCreate ? <Link href="/admin/users/new">{USERS_LIST.addPerson}</Link> : null}
+        {canSeeProposals ? <Link href="/admin/users/role-proposals">{ROLE_PROPOSALS.heading}</Link> : null}
         {toggle}
       </>
     ) : (
@@ -51,14 +54,16 @@ export interface UsersListProps {
   viewerId: string;
   /** The viewer holds the create's codes (read by the server page from the contract): the live view offers Add person. */
   canCreate?: boolean;
+  /** The viewer holds the proposals list's codes: the live view links to it. */
+  canSeeProposals?: boolean;
 }
 
 /**
  * `/admin/users` (ux-copy-b3b.md C5-1): Name · Email · Roles · Status live; Name · Email · Deleted on archived (a deleted
  * person holds no roles, E-15g). The live view has no empty state: the viewer is always a live row.
  */
-export function UsersList({ initial, initialArchived = false, viewerId, canCreate = false }: UsersListProps) {
-  const header = useMemo(() => (canCreate ? headerFor(true) : undefined), [canCreate]);
+export function UsersList({ initial, initialArchived = false, viewerId, canCreate = false, canSeeProposals = false }: UsersListProps) {
+  const header = useMemo(() => (canCreate || canSeeProposals ? headerFor(canCreate, canSeeProposals) : undefined), [canCreate, canSeeProposals]);
   const timeZone = useViewerTimeZone();
   const onViewLoaded = useArchivedAddress();
   const columns = (archived: boolean): Column<User>[] => [

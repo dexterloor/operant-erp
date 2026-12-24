@@ -1,8 +1,8 @@
 import type { Collection } from '../api/envelope';
 import type { Permission } from '../api/permissions';
-import type { RoleGrantProposal } from '../api/proposals';
+import type { RoleGrantProposal, UserDisplayReference } from '../api/proposals';
 import type { OfferedRole, Role } from '../api/roles';
-import type { Read, ReadFailure } from '../bff/reads';
+import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // The role reads of a person page (b3b-design.md §9.1–§9.3, §10): pure, run over the server transport on first render
 // and the browser one on every re-read. The page issues each only when the viewer holds its codes (M-4).
@@ -40,6 +40,47 @@ export function loadProposalPage(read: Read, userId: string, cursor: { direction
   const query = new URLSearchParams({ user: userId, status: 'pending' });
   if (cursor) query.set(cursor.direction, cursor.value);
   return list<RoleGrantProposal>(read, 'ListRoleGrantProposals', { query, signal });
+}
+
+/** One open proposal as the workspace's list shows it. */
+export type OpenProposal = Readonly<Pick<RoleGrantProposal, 'id' | 'user' | 'role' | 'proposed_by' | 'proposed_at' | 'expires_at' | 'is_expired'>>;
+
+/** One page of the workspace's open proposals, structurally a `PagedLoad<OpenProposal>` (lib imports nothing from app). */
+export type OpenProposalsLoad =
+  | { readonly kind: 'ok'; readonly items: OpenProposal[]; readonly nextCursor: string | null; readonly previousCursor: string | null; readonly tenantHasRows: boolean }
+  | { readonly kind: ReadFailure };
+
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
+const isText = (x: unknown): x is string => typeof x === 'string';
+const isNullableText = (x: unknown): x is string | null => x === null || isText(x);
+const isPerson = (x: unknown): x is UserDisplayReference => isObject(x) && isText(x.id) && isText(x.display_name);
+const isNamedRole = (x: unknown): x is RoleGrantProposal['role'] => isObject(x) && isText(x.id) && isText(x.name);
+const isOpenProposal = (x: unknown): x is OpenProposal =>
+  isObject(x) && [x.id, x.proposed_at, x.expires_at].every(isText) && isPerson(x.user) && isPerson(x.proposed_by) && isNamedRole(x.role) && typeof x.is_expired === 'boolean';
+
+/** Rebuilt field by field, so nothing else that is served, now or later, reaches the page. */
+const openProposalOf = (p: OpenProposal): OpenProposal => ({
+  id: p.id,
+  user: { id: p.user.id, display_name: p.user.display_name },
+  role: { id: p.role.id, name: p.role.name },
+  proposed_by: { id: p.proposed_by.id, display_name: p.proposed_by.display_name },
+  proposed_at: p.proposed_at,
+  expires_at: p.expires_at,
+  is_expired: p.is_expired,
+});
+
+/**
+ * One page of every open proposal in the workspace, newest first: `status=pending` on every page. An expired one is still
+ * pending. One malformed row fails the whole page: a list that silently drops a proposal is worse than one that says it failed.
+ */
+export async function loadOpenProposals(read: Read, page: PageRequest, signal?: AbortSignal): Promise<OpenProposalsLoad> {
+  const a = await read('ListRoleGrantProposals', { query: pageQuery(false, page, 'pending'), signal });
+  if (a.kind !== 'ok') return a;
+  const body = a.body;
+  if (!isCollection(body) || !body.items.every(isOpenProposal) || !isNullableText(body.next_cursor) || !isNullableText(body.previous_cursor) || typeof body.tenant_has_rows !== 'boolean') {
+    return { kind: 'server-error' };
+  }
+  return { kind: 'ok', items: body.items.map(openProposalOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
 /** `ListOfferedRoles` + the whole pending walk. Any failed page fails the whole read (never a partial set). */

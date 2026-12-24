@@ -211,6 +211,36 @@ export const WAITING = {
 } as const;
 
 /**
+ * `/admin/users/role-proposals`, the workspace's open role proposals (role-requests-design.md Revision 1).
+ * `notYourself` is SEC's; the person page shows it too. The pager, the chip and "Expired" are `WAITING`'s. `{first}` and `{last}` arrive as
+ * "22 Oct 2026, 14:05".
+ */
+export const ROLE_PROPOSALS = {
+  /** h1, `<title>` and the link on Users. */
+  heading: 'Role proposals',
+  /** ST-4b's `{resource}`. */
+  resourcePlural: 'role proposals',
+  noAccessYet: 'A proposed role gives no access unless an owner confirms it.',
+  ownerLine: "To confirm or reject a proposal, open the person's page and look under Waiting for an owner. If you proposed it, you can only withdraw it.",
+  otherLine: "Only an owner can confirm or reject a proposal. To withdraw one you proposed, open the person's page.",
+  person: 'Person',
+  role: 'Role',
+  proposedBy: 'Proposed by',
+  proposedOn: 'Proposed on',
+  expires: 'Expires',
+  /** Under the viewer's own name, on a proposal that can still be confirmed; and once on an owner's own person page. */
+  notYourself: "You can't confirm a role for yourself.",
+  none: 'No open role proposals',
+  noneBody: "When someone proposes a role for a person, the proposal is listed here while it's open.",
+  loadFailed: "The role proposals couldn't be loaded.",
+  /** The rows on this page, never a total. */
+  shown: (n: number) => (n === 1 ? '1 role proposal shown.' : `${n} role proposals shown.`),
+  /** After Newer or Older: which part of the list this page is. */
+  pageShown: (n: number, first: string, last: string) => (n === 1 ? `1 role proposal shown, proposed ${first}.` : `${n} role proposals shown, proposed from ${first} back to ${last}.`),
+  noMore: { heading: 'There are no more proposals here.', body: 'The page you asked for came back empty.', action: 'Back to the first page' },
+} as const;
+
+/**
  * NEW (ux-copy-b3b.md C7-1, final per its "Summary, per commit"): the `/admin/roles` list. The h1 is the nav noun
  * (R4-1). `Built-in` is `CHECKLIST.builtInChip` (REUSE), shown from the served `is_system`, never from a name.
  */
@@ -302,13 +332,13 @@ export const NEW_ROLE = {
 
 /**
  * Delete role on a live custom role's page (roles-create-design.md §4; the body is roles-create-red.md M-3; UX TO
- * CONFIRM). The body names where open requests are, because the server's refusal speaks of a list of open proposals the
- * web app doesn't have. No number of holders: the served count is for display and may be old by the press (M-4).
+ * CONFIRM). The body names where open proposals are listed, because the server's refusal speaks of that list.
+ * No number of holders: the served count is for display and may be old by the press (M-4).
  */
 export const DELETE_ROLE = {
   action: 'Delete role',
   title: (name: string) => `Delete ${name}?`,
-  body: "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner. A request for you isn't shown on your own page: ask someone else who manages roles.",
+  body: "It moves to the archived roles. It can be deleted only once nobody has it and no proposal to give it to someone is open. Open proposals are listed on Users, under Role proposals.",
   confirm: 'Delete role',
   cancel: 'Cancel',
   /** After a refusal the Delete button is removed and only this remains (ST-9b). */

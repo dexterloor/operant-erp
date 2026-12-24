@@ -69,7 +69,7 @@ describe('Delete role — who is offered it, and the dialog', () => {
     await openDialog(u);
     expect(within(dialog()).getByRole('heading', { name: 'Delete Buyer?' })).toBeInTheDocument();
     expect(dialog()).toHaveTextContent(
-      "It moves to the archived roles. It can be deleted only once nobody has it and no request to give it to someone is open. Open requests are on each person's page, under Waiting for an owner. A request for you isn't shown on your own page: ask someone else who manages roles.",
+      "It moves to the archived roles. It can be deleted only once nobody has it and no proposal to give it to someone is open. Open proposals are listed on Users, under Role proposals.",
     );
     expect(dialog().textContent).not.toMatch(/\d/);
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveFocus());

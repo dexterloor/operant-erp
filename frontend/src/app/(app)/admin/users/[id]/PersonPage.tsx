@@ -35,7 +35,7 @@ import styles from '../../../Lists.module.css';
 export interface PersonPageGates extends ViewGates {
   /** DeleteUser's codes: Delete / Restore person (ST-4c). */
   readonly delete: boolean;
-  /** ConfirmRoleGrantProposal's codes AND the owner marker (§9.3, M-1). */
+  /** `managesRolesAsOwner` (§9.3, M-1): Confirm and Reject on other people's proposals, and Reject alone on the viewer's own. */
   readonly confirm: boolean;
   /**
    * UpdateUser's codes: Edit person's Name field, on a live person (edit-person-rename-design.md D-2), and switching the
@@ -530,7 +530,21 @@ export function PersonPage({ initial, viewerId, gates, showAuditLog, workspaceSi
             actions={picker}
             onRolesChanged={refreshRouterCache}
           />
-          {!own ? <RoleProposals proposals={access.page} canConfirm={gates.confirm} actions={proposals} fallbackFocusRef={h1} timeZone={timeZone} marginExposure={person.margin_exposure} onProposalChanged={refreshRouterCache} subjectDescriptionId={emailId} /> : null}
+          {/* On your own page only an owner sees the group, and only to reject: nobody confirms a role for themselves, and
+              withdrawing is the proposer's (role-requests-sec.md). */}
+          {!own || gates.confirm ? (
+            <RoleProposals
+              proposals={access.page}
+              canConfirm={gates.confirm && !own}
+              rejectOnly={own}
+              actions={proposals}
+              fallbackFocusRef={h1}
+              timeZone={timeZone}
+              marginExposure={person.margin_exposure}
+              onProposalChanged={refreshRouterCache}
+              subjectDescriptionId={emailId}
+            />
+          ) : null}
         </>
       ) : null}
     </section>
