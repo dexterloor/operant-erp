@@ -238,7 +238,7 @@ export type IssueInvoiceDialogResult =
   | { readonly kind: 'session-ended' };
 
 // ---- Invoices F-2c: Record payment and Reverse payment on the invoice page (f2-fe-lead-design.md D-8 as replaced by
-// Revision 1 R-3, D-11, D-12, R-5, FA-2; b4-architecture.md Revision 16 R16-5). No viewer id reaches this file or the page:
+// Revision 1 R-3, D-11, D-12, R-5, FA-2; b4-architecture.md Revision 16 R16-5). Neither this file nor the page reads the viewer's id:
 // who recorded a payment is the server's to compare (the recorder rule answers after the click, ST-4f).
 
 /**
@@ -276,6 +276,15 @@ export const paidAndReversedBetween = (before: Invoice, now: Invoice): boolean =
   const was = expectedInvoiceVersion(before);
   const is = expectedInvoiceVersion(now);
   return isUnpaid(before) && isUnpaid(now) && was !== undefined && is !== undefined && was !== is;
+};
+
+/**
+ * Changes whenever an event is added to an open invoice's History: a payment, a reversal, a void. A credit note and becoming overdue
+ * add none. When the API serves no version, a payment recorded and reversed between two readings is missed.
+ */
+export const invoiceEventsKey = (invoice: Invoice): string => {
+  const version = expectedInvoiceVersion(invoice);
+  return version !== undefined ? `version ${version}` : `${isUnpaid(invoice) ? 'unpaid' : invoice.status} ${invoice.paid_at ?? ''}`;
 };
 
 /**

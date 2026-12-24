@@ -481,9 +481,11 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     // Not vacuous, and the homes exact: every listed home still names the marker (a stale entry is red).
     for (const home of MARKER_HOMES) expect(ALL_SOURCES.some((f) => f.file === home && f.source.includes(OWNER_MARKER)), home).toBe(true);
   });
-  it('planted controls: a viewerId prop, a paid_by.id comparison, the marker and an OWNER_MARKER import in a page are each caught', () => {
+  // Plant: compare the History value's id in the page → red (the test above).
+  it('planted controls: a viewerId prop, the History value’s id, a paid_by.id comparison, the marker and an OWNER_MARKER import in a page are each caught', () => {
     const page = invoiceSurface().find((f) => f.file === 'app/(app)/invoices/[id]/InvoicePage.tsx')!;
     expect(viewerIdFiles([{ ...page, source: `${page.source}\nexport const p = { viewerId: 'x' };` }])).toEqual([page.file]);
+    expect(viewerIdFiles([{ ...page, source: `${page.source}\nconst me = (history: PageHistory) => history.viewerId;` }])).toEqual([page.file]);
     expect(viewerIdFiles([{ ...page, source: `${page.source}\nconst mine = (i: Invoice, me: string) => i.paid_by?.id === me;` }])).toEqual([page.file]);
     expect(markerFiles([{ ...page, source: `${page.source}\nconst owner = '${OWNER_MARKER}';` }])).toEqual([page.file]);
     expect(aliasFiles([{ ...page, source: `${page.source}\nimport { OWNER_MARKER } from '@/lib/api/roles';` }])).toEqual([page.file]);
@@ -497,9 +499,9 @@ describe('F-2c — the copy keys as UX wrote them', () => {
   it('RECORD_PAYMENT, REVERSE_PAYMENT, NOT_REVERSED and the page\'s two members', () => {
     // Credit family F-3e moved it (key 103 Revision 1, D-14's one box): the pay-past members joined; their bytes are pinned in
     // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out. FE-R32's four (`amountChanged`, `checking`,
-    // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx. FE-R46's two (`ownReversed`, `reversedSince`) in
+    // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx. FE-R46's (`ownReversed`, `reversedSince`, `seeWhoReversed…`) in
     // invoice-reversed-since.test.tsx.
-    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'interrupted', 'nothingToRecord', 'ownReversed', 'ownReversedOnly', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'reversedSince', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
+    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'interrupted', 'nothingToRecord', 'ownReversed', 'ownReversedOnly', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'reversedSince', 'seeWhoReversed', 'seeWhoReversedFromWindow', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
     expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'cantTell', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'paidAgain', 'paidAgainNotSent', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);

@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { AuditRecord } from '@/lib/api/audit';
 import { loadRecordHistory, type HistoryRow, type RecordHistoryLoad } from '@/lib/audit/load';
 import { formatDateTime } from '@/lib/format/dates';
-import { SID, TZ, VIEWER_ID, json, page, problem, stubFetch } from './harness';
+import { SID, TZ, VIEWER_ID, held, json, page, problem, stubFetch } from './harness';
 
 // A record's History section, over the real list, loader and browser transport.
 
@@ -42,11 +42,11 @@ const served = (n: number, over: Partial<AuditRecord> = {}): AuditRecord => ({
 });
 const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
 let reads = 0;
-const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load, readId: `read-${(reads += 1)}` });
-const ui = (history: PageHistory) => (
+const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load, readId: `read-${(reads += 1)}`, viewerId: VIEWER_ID });
+const ui = (history: PageHistory, asOf?: string) => (
   <TooltipProvider>
     <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-      <HistorySection history={history} recordRead="GetPurchaseOrder" viewerId={VIEWER_ID} />
+      <HistorySection history={history} recordRead="GetPurchaseOrder" asOf={asOf} />
     </BffProvider>
   </TooltipProvider>
 );
@@ -240,6 +240,177 @@ describe('a record’s History — paging and a new reading', () => {
     const { rerender } = show(ok([]));
     rerender(ui(historyOf(ok([row(1)]))));
     await waitFor(() => expect(rows()).toHaveLength(1));
+  });
+});
+
+// `asOf`: the page passes what its record's events change, and the section reads its own first page again each time it changes. Each
+// test names its plants, all in `HistorySection.tsx`.
+describe('a record’s History — read again by the section when `asOf` changes', () => {
+  const whens = () => rows().map((r) => cells(r)[0]);
+  const times = (...ns: number[]) => ns.map((n) => formatDateTime(at(n), TZ));
+  const region = () => document.querySelector('[role="status"]');
+  const FIRST_PAGE_URL = `/bff/api/audit-log/records?subject_type=purchase_order&subject_id=${OID}`;
+  const FAILED = "This history couldn't be loaded.";
+  const LOST = /^You can't see this history any more\./;
+
+  // Plant: read when nothing has changed yet → red.
+  it('without `asOf`, and on the first render with one, nothing is sent', async () => {
+    const calls = stubFetch([]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender, unmount } = render(ui(history));
+    rerender(ui(history));
+    rerender(ui(historyOf(ok([row(4), row(3)]))));
+    await settle();
+    expect(whens()).toEqual(times(4, 3));
+    unmount();
+    render(ui(history, 'v5'));
+    await settle();
+    expect(calls).toEqual([]);
+  });
+
+  // Plants: start the list afresh on every read → red; read nothing → red.
+  it('a change is one request, for this record and with no cursor; with the same newest event the reader’s page and focus stay', async () => {
+    const calls = stubFetch([json(200, page([served(1)], { previous_cursor: 'p1' })), json(200, page([served(3), served(2)], { next_cursor: 'n1' }))]);
+    const u = userEvent.setup();
+    const history = historyOf(ok([row(3), row(2)], 'n1'));
+    const { rerender } = render(ui(history, 'v5'));
+    await u.click(button('Older'));
+    await waitFor(() => expect(whens()).toEqual(times(1)));
+    act(() => button('Newer').focus());
+    rerender(ui(history, 'v6'));
+    await settle();
+    expect(calls.slice(1).map((c) => c.url)).toEqual([FIRST_PAGE_URL]);
+    expect(whens()).toEqual(times(1));
+    expect(button('Newer')).toHaveFocus();
+  });
+
+  // Plants: don't notice that the reader was inside → red (inside); always focus the heading → red (outside).
+  it.each([['inside the section', true], ['elsewhere on the page', false]] as const)('a new event, with the reader on an older page and %s: page 1, nothing spoken, and focus moves only from inside', async (_, inside) => {
+    stubFetch([json(200, page([served(1)], { previous_cursor: 'p1' })), json(200, page([served(4), served(3)], { next_cursor: 'n1' }))]);
+    const u = userEvent.setup();
+    const history = historyOf(ok([row(3), row(2)], 'n1'));
+    const { rerender } = render(ui(history, 'v5'));
+    const outside = document.body.appendChild(document.createElement('button'));
+    await u.click(button('Older'));
+    await waitFor(() => expect(whens()).toEqual(times(1)));
+    act(() => (inside ? button('Newer') : outside).focus());
+    rerender(ui(history, 'v6'));
+    await waitFor(() => expect(whens()).toEqual(times(4, 3)));
+    await settle();
+    expect(inside ? heading() : outside).toHaveFocus();
+    expect(region()).toBeEmptyDOMElement();
+    outside.remove();
+  });
+
+  // Plant: leave the newest event out of the list's key → red.
+  it('Older is pressed, then the new first page comes, then the press’s answer: page 1 stays, nothing is spoken, focus stays on the heading', async () => {
+    const older = held();
+    const calls = stubFetch([older.reply, json(200, page([served(4), served(3)], { next_cursor: 'n1' }))]);
+    const u = userEvent.setup();
+    const history = historyOf(ok([row(3), row(2)], 'n1'));
+    const { rerender } = render(ui(history, 'v5'));
+    await u.click(button('Older'));
+    rerender(ui(history, 'v6'));
+    await waitFor(() => expect(whens()).toEqual(times(4, 3)));
+    expect(calls).toHaveLength(2);
+    expect(heading()).toHaveFocus();
+    older.release(json(200, page([served(1)], { previous_cursor: 'p1' })));
+    await settle();
+    expect(whens()).toEqual(times(4, 3));
+    expect(heading()).toHaveFocus();
+    expect(region()).toBeEmptyDOMElement();
+  });
+
+  // Plant: keep a read that a later change has replaced → red.
+  it('two changes, the first read answered last: the second one’s rows stay', async () => {
+    const [first, second] = [held(), held()];
+    const calls = stubFetch([first.reply, second.reply]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'v5'));
+    rerender(ui(history, 'v6'));
+    rerender(ui(history, 'v7'));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    second.release(json(200, page([served(5), served(4), served(3)])));
+    await waitFor(() => expect(whens()).toEqual(times(5, 4, 3)));
+    first.release(json(200, page([served(4), served(3)])));
+    await settle();
+    expect(whens()).toEqual(times(5, 4, 3));
+  });
+
+  // Plant: take the first value for up to date, instead of counting the changes → red. An invoice with no version goes unpaid, paid, unpaid.
+  it('the value changes and changes back before anything answers: it is read twice, and the last answer’s rows show', async () => {
+    const first = held();
+    const calls = stubFetch([first.reply, json(200, page([served(5), served(4), served(3)]))]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'unpaid'));
+    rerender(ui(history, 'paid'));
+    rerender(ui(history, 'unpaid'));
+    await waitFor(() => expect(whens()).toEqual(times(5, 4, 3)));
+    expect(calls).toHaveLength(2);
+  });
+
+  // Plant: show the section's own reading whenever there is one → red.
+  it('a new History from the server while a read is out: the server’s rows stay', async () => {
+    const reading = held();
+    const calls = stubFetch([reading.reply]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'v5'));
+    rerender(ui(history, 'v6'));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    rerender(ui(historyOf(ok([row(5), row(3)])), 'v6'));
+    reading.release(json(200, page([served(4), served(3)])));
+    await settle();
+    expect(whens()).toEqual(times(5, 3));
+  });
+
+  // Plants: ignore a failure → red; give every reading the same `readId` → red (the second failure, over rows a Retry brought).
+  it('a failed read replaces the rows with the error and Retry, silently and without taking focus; a second one does so again', async () => {
+    stubFetch([json(500, {}), json(200, page([served(4), served(3)])), json(500, {}), json(200, page([served(5), served(4)]))]);
+    const u = userEvent.setup();
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'v5'));
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    rerender(ui(history, 'v6'));
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(outside).toHaveFocus();
+    expect(region()).toBeEmptyDOMElement();
+    await u.click(button('Retry'));
+    await waitFor(() => expect(whens()).toEqual(times(4, 3)));
+    rerender(ui(history, 'v7'));
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    await u.click(button('Retry'));
+    await waitFor(() => expect(whens()).toEqual(times(5, 4)));
+    outside.remove();
+  });
+
+  // Plant: ask again after a refusal → red.
+  it('refused: the lost permission; the next change asks nothing; a new History from the server brings the rows back', async () => {
+    const calls = stubFetch([problem(403, 'permission-denied')]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'v5'));
+    rerender(ui(history, 'v6'));
+    expect(await screen.findByText(LOST)).toBeInTheDocument();
+    rerender(ui(history, 'v7'));
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(screen.getByText(LOST)).toBeInTheDocument();
+    rerender(ui(historyOf(ok([row(4), row(3)])), 'v7'));
+    await waitFor(() => expect(whens()).toEqual(times(4, 3)));
+  });
+
+  // Plant: show a signed-out answer as a failure → red.
+  it('signed out: the rows stay as they were', async () => {
+    const calls = stubFetch([new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } })]);
+    const history = historyOf(ok([row(3)]));
+    const { rerender } = render(ui(history, 'v5'));
+    rerender(ui(history, 'v6'));
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(whens()).toEqual(times(3));
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 });
 

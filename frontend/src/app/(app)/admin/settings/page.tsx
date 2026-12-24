@@ -25,7 +25,7 @@ export default async function Page() {
   if (first.kind === 'session-ended') redirect(sessionEndedPath('/admin/settings'));
   if (first.kind === 'forbidden') return <SettingsDenied />;
   if (first.kind !== 'ok') throw new Error('The workspace settings could not be read.');
-  const history = await recordHistory(session, viewer.permissionCodes, { tenant_settings: null });
+  const history = await recordHistory(session, viewer, { tenant_settings: null });
   if (history?.load.kind === 'session-ended') redirect(sessionEndedPath('/admin/settings'));
-  return <SettingsPage settings={first.settings} canEdit={viewerMay('UpdateSettings', viewer.permissionCodes)} history={history} viewerId={viewer.id} />;
+  return <SettingsPage settings={first.settings} canEdit={viewerMay('UpdateSettings', viewer.permissionCodes)} history={history} />;
 }

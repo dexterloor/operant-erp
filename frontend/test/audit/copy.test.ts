@@ -67,6 +67,13 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  // Plant: change one word → red.
+  it('the invoice’s note says "recorded", and that credits, returns and reasons are not there', () => {
+    expect(HISTORY_COVERS.invoice).toBe(
+      "This shows when this invoice was recorded as issued, paid or voided, when a payment was reversed, and who recorded each. Credit notes and returns aren't listed, and reasons aren't shown.",
+    );
+  });
+
   it('people are shown by today’s name, said on every History', () => {
     expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
   });

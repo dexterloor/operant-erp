@@ -41,3 +41,40 @@ describe('audit log T-2 — the event sentences and the contract hold the same c
     expect(new Set(EMAIL_LABELLED).size).toBe(EMAIL_LABELLED.length);
   });
 });
+
+/** The events of each kind of record that has a History, or will (credit notes), and of those that need none: they can only ever have one. */
+const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
+  invoice: ['issued', 'paid', 'payment_reversed', 'voided'],
+  credit_note: ['issued', 'return_decided'],
+  purchase_order: ['cancelled', 'deleted', 'placed', 'restored'],
+  tenant_settings: ['updated'],
+  fulfilment: ['created'],
+  sales_return: ['created'],
+  goods_receipt: ['created'],
+};
+const ONE_EVENT = ['fulfilment', 'sales_return', 'goods_receipt'];
+/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these seven. */
+const movedKinds = (codes: readonly string[]): string[] =>
+  Object.entries(EVENTS_OF).flatMap(([kind, events]) => {
+    const now = codes.filter((code) => code.startsWith(`${kind}.`)).map((code) => code.slice(kind.length + 1)).sort();
+    const ask = ONE_EVENT.includes(kind)
+      ? 'This record can now have more than one event. Its page needs a History (history-slice3-design.md section 1).'
+      : "Read this kind's sentence in HISTORY_COVERS again.";
+    return now.join() === events.join() ? [] : [`${kind}: ${now.join(', ')}. ${ask}`];
+  });
+
+describe('what each record’s History can hold', () => {
+  // Plants (the contract): add `fulfilment.cancelled`, `invoice.reissued` or `goods_receipt.corrected` → red, one each.
+  it('is what its sentence, or its missing section, was written for', () => {
+    const moved = movedKinds(served);
+    expect(moved, moved.join('\n')).toEqual([]);
+  });
+
+  it('planted controls: a new event asks for the sentence again, or for a History; a removed one is seen too', () => {
+    expect(movedKinds([...served, 'invoice.reissued'])).toEqual([expect.stringMatching(/^invoice: .*reissued.*HISTORY_COVERS/)]);
+    for (const code of ['fulfilment.cancelled', 'sales_return.cancelled', 'goods_receipt.corrected']) {
+      expect(movedKinds([...served, code])).toEqual([expect.stringMatching(/more than one event/)]);
+    }
+    expect(movedKinds(served.filter((code) => code !== 'invoice.voided'))).toHaveLength(1);
+  });
+});

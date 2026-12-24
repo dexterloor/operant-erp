@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/invoices/x' }));
+import type { PageHistory } from '@/app/(app)/HistorySection';
 import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import { INVOICE_CHANGED, NOT_RECORDED } from '@/copy/headings';
 import { RECORD_PAYMENT, REVERSE_PAYMENT, VOID_INVOICE } from '@/copy/sales';
@@ -74,7 +75,7 @@ const statusRefusal = () => refused('invoice.status_transition_is_legal', 'SERVE
 const signedOut = () => new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
 const payBodies = (calls: Recorded[]) => calls.filter((c) => keyOf(c) === 'pay').map((c) => JSON.parse(String(c.body)) as unknown);
 
-const show = (invoice: Invoice, may: { canPay?: boolean } = {}) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid {...may} />);
+const show = (invoice: Invoice, may: { canPay?: boolean; history?: PageHistory | null } = {}) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid {...may} />);
 const h1 = () => screen.getByRole('heading', { level: 1, hidden: true });
 const spoken = () => h1().closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!.textContent;
 const since = () => document.querySelector('[data-payment-reversed]')?.textContent ?? null;
@@ -607,6 +608,81 @@ describe('After a payment, a void or a credit', () => {
     retry.release(json(200, credited(5)));
     await pause();
     expect(noteText()).toBe(RECORD_PAYMENT.creditedInFull('INV-000001'));
+  });
+});
+
+describe('With a History on the page, the warning also says where to see who to ask', () => {
+  const WHO = 'To see who to ask, go to History at the end of this page.';
+  const WHO_FROM_WINDOW = 'To see who to ask, close this window, then go to History at the end of the page.';
+  const history = (kind: 'ok' | 'server-error' | 'forbidden'): PageHistory => ({
+    subject: { type: 'invoice', id: ID },
+    load: kind === 'ok' ? { kind, items: [], nextCursor: null, previousCursor: null } : { kind },
+    readId: 'read-1',
+    viewerId: 'me',
+  });
+  /** How many paragraphs say exactly this, on the page and in a window. */
+  const times = (text: string) => [...document.querySelectorAll('p')].filter((p) => p.textContent === text).length;
+
+  // Plants: speak only the first sentence → red; use the page's sentence in the window → red.
+  it.each(['ok', 'server-error'] as const)('a lost press, Go back (History %s): on the page, spoken and in the next window, once each', async (kind) => {
+    serve({ pay: [lost], invoice: [unpaid(5), unpaid(7), unpaid(7)] });
+    show(unpaid(5), { history: history(kind) });
+    const u = userEvent.setup();
+    await lostThenBack(u);
+    expect([since(), spoken()]).toEqual([SINCE, `${SINCE} ${WHO}`]);
+    expect(times(WHO)).toBe(1);
+    await openPay(u);
+    expect(paragraphs().filter((p) => p === WHO_FROM_WINDOW)).toHaveLength(1);
+    expect(paragraphs()).not.toContain(WHO);
+    expect(paragraphs().indexOf(WHO_FROM_WINDOW)).toBe(paragraphs().indexOf(SINCE) + 1);
+  });
+
+  // Plant: use the page's sentence in the window → red. The window's own names neither Go back nor Close, so it fits both.
+  it('refused for good in that window, so its button is Close: the sentence still fits', async () => {
+    serve({ pay: [changed()], invoice: [unpaid(7), unpaid(9)] });
+    show(unpaid(5), { history: history('ok') });
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(() => expect(inDialog('Close')).toBeInTheDocument());
+    expect(within(dialog()).queryByRole('button', { name: 'Go back' })).toBeNull();
+    expect(paragraphs()).toContain(WHO_FROM_WINDOW);
+  });
+
+  // Plant: leave it out after the person's own payment → red.
+  it('the person’s own payment, already reversed: said once', async () => {
+    serve({ pay: [json(200, paid(6))], invoice: [unpaid(5), unpaid(8)] });
+    show(unpaid(5), { history: history('ok') });
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(noDialog);
+    expect(spoken()).toBe(`${OWN} ${WHO}`);
+    expect([since(), times(WHO)]).toEqual([SINCE, 1]);
+  });
+
+  // Plant: say it whether or not another payment can be recorded → red.
+  it('and voided since: nothing is left to ask before, so it isn’t said', async () => {
+    serve({ pay: [json(200, paid(6))], invoice: [unpaid(5), voided(9)] });
+    show(unpaid(5), { history: history('ok') });
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(noDialog);
+    expect(spoken()).toBe(RECORD_PAYMENT.ownReversedOnly('INV-000001'));
+    expect(times(WHO)).toBe(0);
+  });
+
+  // Plants: say it with no History → red (none); say it when the History was refused → red (refused).
+  it.each([['none', null], ['refused', history('forbidden')]] as const)('a History the person can’t see (%s): today’s sentences, and no pointer', async (_, value) => {
+    serve({ pay: [lost], invoice: [unpaid(5), unpaid(7), unpaid(7)] });
+    show(unpaid(5), { history: value });
+    const u = userEvent.setup();
+    await lostThenBack(u);
+    expect([since(), spoken()]).toEqual([SINCE, SINCE]);
+    await openPay(u);
+    expect(paragraphs()).toContain(SINCE);
+    expect([times(WHO), times(WHO_FROM_WINDOW)]).toEqual([0, 0]);
   });
 });
 

@@ -106,9 +106,9 @@ describe('/admin/settings — the gate and the settings read (T-8)', () => {
     const el = await open();
     expect(s.operations).toEqual(['GetSettings']);
     expect(el.type).toBe(SettingsPage);
-    expect(el.props).toEqual({ settings: SETTINGS, canEdit: false, history: null, viewerId: 'p1' });
+    expect(el.props).toEqual({ settings: SETTINGS, canEdit: false, history: null });
     s.codes = [VIEW, EDIT];
-    expect((await open()).props).toEqual({ settings: SETTINGS, canEdit: true, history: null, viewerId: 'p1' });
+    expect((await open()).props).toEqual({ settings: SETTINGS, canEdit: true, history: null });
   });
 
   it('a 403 is denied; a 401 goes to sign-in, returning here', async () => {
@@ -127,12 +127,13 @@ describe('/admin/settings — the gate and the settings read (T-8)', () => {
 });
 
 describe('/admin/settings — reading the workspace’s History', () => {
+  // Plant: leave the viewer's id out of the value → red.
   it.each([[[VIEW, HISTORY]], [[VIEW, EDIT, HISTORY]]])('%j: read once, after the settings, by kind and with no id', async (codes) => {
     s.codes = codes;
     const el = await open();
     expect(s.operations).toEqual(['GetSettings', 'ListAuditRecords']);
     expect(s.queries[1]).toBe('subject_type=tenant_settings');
-    expect(el.props).toMatchObject({ viewerId: 'p1', history: { subject: { type: 'tenant_settings', id: null }, load: { kind: 'ok', items: [] } } });
+    expect(el.props).toMatchObject({ history: { subject: { type: 'tenant_settings', id: null }, load: { kind: 'ok', items: [] }, viewerId: 'p1' } });
   });
 
   it('without its permission nothing is asked and the page is given none, even for a reader of the whole Audit log', async () => {
@@ -236,7 +237,7 @@ describe('/admin/settings — after a save (T-10)', () => {
   it('settings served again (the refresh) replace what the page holds', () => {
     const page = (name: string) => (
       <TooltipProvider>
-        <SettingsPage settings={{ ...SETTINGS, display_name: name }} canEdit={false} history={null} viewerId="p1" />
+        <SettingsPage settings={{ ...SETTINGS, display_name: name }} canEdit={false} history={null} />
       </TooltipProvider>
     );
     const { rerender } = render(page('Acme Two'));

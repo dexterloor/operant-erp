@@ -24,13 +24,11 @@ export function SettingsPage({
   settings: served,
   canEdit,
   history,
-  viewerId,
 }: {
   settings: Settings;
   canEdit: boolean;
   /** Null for a viewer who may not read it: the page then says nothing about it. */
   history: PageHistory | null;
-  viewerId: string;
 }) {
   const router = useRouter();
   const caller = useApiCaller();
@@ -93,7 +91,7 @@ export function SettingsPage({
         </dd>
       </dl>
       {canEdit ? null : <p>{SETTINGS.readOnly}</p>}
-      {history !== null ? <HistorySection history={history} recordRead="GetSettings" viewerId={viewerId} /> : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetSettings" /> : null}
     </section>
   );
 }

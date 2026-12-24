@@ -54,13 +54,13 @@ const served = (n: number) =>
   }) as AuditRecord;
 const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
 let reads = 0;
-const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'tenant_settings', id: null }, load, readId: `read-${(reads += 1)}` });
+const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'tenant_settings', id: null }, load, readId: `read-${(reads += 1)}`, viewerId: VIEWER_ID });
 
 const settingsNamed = (display_name: string) => ({ display_name, workspace: 'acme', default_currency_code: 'PHP' });
 const ui = (history: PageHistory | null, { canEdit = false, name = 'Acme' } = {}) => (
   <TooltipProvider delayDuration={0}>
     <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-      <SettingsPage settings={settingsNamed(name)} canEdit={canEdit} history={history} viewerId={VIEWER_ID} />
+      <SettingsPage settings={settingsNamed(name)} canEdit={canEdit} history={history} />
     </BffProvider>
   </TooltipProvider>
 );

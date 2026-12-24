@@ -118,11 +118,13 @@ export type RecordHistoryLoad =
   | { readonly kind: 'ok'; readonly items: HistoryRow[]; readonly nextCursor: string | null; readonly previousCursor: string | null }
   | { readonly kind: ReadFailure };
 
-/** A History as the server read it for a page. `readId` differs on every read, so a second failure is told from the first. */
+/** A History as it was read for a page. `readId` differs on every read, so a second failure is told from the first. */
 export interface RecordHistory<T extends string = string> {
   readonly subject: HistorySubject<T>;
   readonly load: RecordHistoryLoad;
   readonly readId: string;
+  /** The signed-in person's id, for "(you)". It keeps this name: the invoice files may not write it (R16-5), and their tests look for it. */
+  readonly viewerId: string;
 }
 
 /**

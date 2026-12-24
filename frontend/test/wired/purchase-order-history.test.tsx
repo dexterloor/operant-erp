@@ -65,7 +65,7 @@ const row = (n: number, event_type: string, who = ADA): HistoryRow => ({
   subject_id: OID,
 });
 let reads = 0;
-const historyOf = (...items: HistoryRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}` });
+const historyOf = (...items: HistoryRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}`, viewerId: VIEWER_ID });
 
 /** The buyer's page, with every action a draft offers. */
 const ui = (over: Partial<PurchaseOrderPageProps> = {}) => (
@@ -123,6 +123,12 @@ describe('/purchase-orders/[id] — the History section', () => {
   it('a viewer who may not read it sees no section', () => {
     render(ui({ history: null }));
     expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+  });
+
+  // Plant: the section doesn't take the id from the History value → red.
+  it('the viewer’s own row says "(you)"', () => {
+    render(ui({ order: ORDERED, history: historyOf(row(5, 'purchase_order.placed', { id: VIEWER_ID, display_name: 'Me Myself' })) }));
+    expect(within(history()).getByRole('row', { name: /Approved a purchase order Me Myself \(you\)$/ })).toBeInTheDocument();
   });
 
   it('it names who approved the order, who needn’t be who raised it', () => {

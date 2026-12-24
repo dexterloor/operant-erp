@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, HISTORY, HISTORY_COVERS } from '@/copy/audit';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { loadRecordHistory, type HistoryRow, type RecordHistory } from '@/lib/audit/load';
-import type { PageRequest, Read } from '@/lib/bff/reads';
+import { loadRecordHistory, type HistoryRow, type RecordHistory, type RecordHistoryLoad } from '@/lib/audit/load';
+import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
+import { readOf, type PageRequest, type Read } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { formatDateTime } from '@/lib/format/dates';
 import { ArchivableList, type Column, type Paging } from './ArchivableList';
-import { useViewerTimeZone } from './BffProvider';
+import { useApiCaller, useViewerTimeZone } from './BffProvider';
 import styles from './History.module.css';
 import listStyles from './Lists.module.css';
 
@@ -20,8 +21,12 @@ export interface HistorySectionProps {
   history: PageHistory;
   /** The operation that reads the record itself: a History also needs its permission. */
   recordRead: string;
-  /** The signed-in person's id: their own rows read "(you)". */
-  viewerId: string;
+  /**
+   * What this record's events change, as the page shows it now (an invoice: its version). Each time it changes, the section reads its
+   * own first page again. For a page that reads its record in the browser and never refreshes. Absent: the section reads nothing by
+   * itself.
+   */
+  asOf?: string;
 }
 
 const labelOf = (operation: string): string => {
@@ -63,20 +68,52 @@ function historyColumns(timeZone: string, viewerId: string): Column<HistoryRow>[
 }
 
 /**
+ * The History to show: the server's, or a newer one read here because `asOf` changed. Changes are counted, not compared with the last
+ * value read: a record can come back to a value it had, with new events. Only the newest read counts, and a new value from the server
+ * comes before any of them. A failure is shown like any other read's. Signed out, nothing changes: the transport has left the page.
+ * Once refused it asks no more: each refusal is written to the trail against the person.
+ */
+function useShownHistory(given: PageHistory, asOf: string | undefined, refused: boolean): PageHistory {
+  const caller = useApiCaller();
+  const [own, setOwn] = useState<{ readonly given: string; readonly history: PageHistory } | null>(null);
+  const [change, setChange] = useState({ asOf, n: 0 });
+  if (change.asOf !== asOf) setChange({ asOf, n: change.n + 1 });
+  const readAgain = useEffectEvent((n: number) => {
+    if (refused) return undefined;
+    let dropped = false;
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    void loadRecordHistory(readOf(caller), given.subject, { q: '', cursor: null }, d.signal)
+      .catch((): RecordHistoryLoad => ({ kind: 'server-error' }))
+      .then((load) => {
+        d.cancel();
+        if (dropped || load.kind === 'session-ended') return;
+        setOwn({ given: given.readId, history: { ...given, load, readId: `${given.readId} ${n}` } });
+      });
+    return () => {
+      dropped = true;
+      d.cancel();
+    };
+  });
+  useEffect(() => (change.n === 0 ? undefined : readAgain(change.n)), [change.n]);
+  return own !== null && own.given === given.readId ? own.history : given;
+}
+
+/**
  * A record page's History: its recorded events, newest first as served, paged inside the page, with no search and no Archived view.
  * What it lists and leaves out stands above the rows, or above the empty sentence. When the first read failed there is only the
  * heading, the error and Retry. When it starts afresh it takes focus only if the reader was inside it: the button they were on may be
- * gone, so its heading has it. It also starts afresh when it was showing that the permission was lost and the server has read it since.
+ * gone, so its heading has it. It also starts afresh when it was showing that the permission was lost and it has been read since.
  */
-export function HistorySection(props: HistorySectionProps) {
-  const { readId } = props.history;
+export function HistorySection({ history: given, recordRead, asOf }: HistorySectionProps) {
   const [refused, setRefused] = useState(false);
+  const history = useShownHistory(given, asOf, refused);
+  const { readId } = history;
   const [run, setRun] = useState({ readId, n: 0 });
   if (run.readId !== readId) {
     setRun({ readId, n: refused ? run.n + 1 : run.n });
     setRefused(false);
   }
-  const key = `${keyOf(props.history)} ${run.n}`;
+  const key = `${keyOf(history)} ${run.n}`;
   const box = useRef<HTMLDivElement>(null);
   const readerInside = useRef(false);
   const onRefused = useCallback(() => setRefused(true), []);
@@ -90,7 +127,7 @@ export function HistorySection(props: HistorySectionProps) {
   }, [key]);
   return (
     <div ref={box}>
-      <HistoryList key={key} {...props} onRefused={onRefused} onLeaving={onLeaving} />
+      <HistoryList key={key} history={history} recordRead={recordRead} onRefused={onRefused} onLeaving={onLeaving} />
     </div>
   );
 }
@@ -102,7 +139,7 @@ function Refused({ onShown, children }: { onShown: () => void; children: ReactNo
 }
 
 /** `onLeaving` is called as this list is taken away, while its elements are still on the page. */
-function HistoryList({ history: { subject, load: initial }, recordRead, viewerId, onRefused, onLeaving }: HistorySectionProps & { onRefused: () => void; onLeaving: () => void }) {
+function HistoryList({ history: { subject, load: initial, viewerId }, recordRead, onRefused, onLeaving }: Omit<HistorySectionProps, 'asOf'> & { onRefused: () => void; onLeaving: () => void }) {
   useLayoutEffect(() => onLeaving, [onLeaving]);
   const timeZone = useViewerTimeZone();
   const headingId = useId();

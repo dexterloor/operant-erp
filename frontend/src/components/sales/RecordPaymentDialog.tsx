@@ -32,6 +32,8 @@ export interface RecordPaymentDialogProps {
   amountChanged?: boolean;
   /** FE-R46: a payment was recorded and reversed since the page was loaded; said under the amount. */
   reversedSince?: boolean;
+  /** The page has a History: after `reversedSince`, where to see who to ask. */
+  seeHistory?: boolean;
   /**
    * The page's Record payment run, told whether the pay-past box is ticked (the page sends the ids of the list it holds, or
    * `{}`); never throws past here (a throw is a lost answer, `unreachable`).
@@ -87,14 +89,14 @@ interface Notice {
  * only `too-many` carries the heading (a failed read knows nothing about the shipment's returns: commit RED L-3). A
  * refusal the page marks `untick` clears the box. While the read is in flight the confirm shows its pending state.
  *
- * FE-R46: `reversedSince` adds one sentence to the body, before what recording does. It warns; it asks for nothing more.
+ * FE-R46: `reversedSince` adds one sentence to the body, before what recording does, and `seeHistory` a second. It warns; it asks for nothing more.
  */
-export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amountChanged = false, reversedSince = false, run, payCode, onClose, fallbackFocusRef, onPayStarted, returns = { kind: 'off' }, canCreditFirst = false, canOpenReturn = false, timeZone = 'UTC' }: RecordPaymentDialogProps) {
+export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amountChanged = false, reversedSince = false, seeHistory = false, run, payCode, onClose, fallbackFocusRef, onPayStarted, returns = { kind: 'off' }, canCreditFirst = false, canOpenReturn = false, timeZone = 'UTC' }: RecordPaymentDialogProps) {
   const back = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const gen = useRef(0);
   // Taken once, when the dialog opens: a re-read committed under it must not rewrite what the person read.
-  const [opened] = useState(() => ({ number: invoiceNumber, code: customer.code, name: customer.name, amount: amountDue, changed: amountChanged, reversed: reversedSince }));
+  const [opened] = useState(() => ({ number: invoiceNumber, code: customer.code, name: customer.name, amount: amountDue, changed: amountChanged, reversed: reversedSince, seeHistory }));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [final, setFinal] = useState(false);
@@ -176,6 +178,7 @@ export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amount
           <p>{RECORD_PAYMENT.summaryAmount(opened.amount)}</p>
           {opened.changed ? <p>{RECORD_PAYMENT.amountChanged}</p> : null}
           {opened.reversed ? <p>{RECORD_PAYMENT.reversedSince(opened.number)}</p> : null}
+          {opened.reversed && opened.seeHistory ? <p>{RECORD_PAYMENT.seeWhoReversedFromWindow}</p> : null}
           <p>{RECORD_PAYMENT.body}</p>
           <p>{RECORD_PAYMENT.bodyWhen}</p>
           <p>{RECORD_PAYMENT.bodyRecord}</p>

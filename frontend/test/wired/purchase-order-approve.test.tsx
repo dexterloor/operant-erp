@@ -978,7 +978,7 @@ describe('Approve — pressed again after an answer was lost', () => {
   ])('on a page with a History, %s: it says where to see who approved it', async (_, refusal, now, sentence) => {
     stubFetch([LOST(), refusal(), json(200, now), LINES_REPLY()]);
     const u = userEvent.setup();
-    show({ history: { subject: { type: 'purchase_order', id: DRAFT.id }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: 'read-1' } });
+    show({ history: { subject: { type: 'purchase_order', id: DRAFT.id }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: 'read-1', viewerId: VIEWER_ID } });
     await loseTheAnswer(u);
     await pressAgain(u);
     await expectApproved(sentence);
@@ -991,7 +991,7 @@ describe('Approve — pressed again after an answer was lost', () => {
   ])('on a page whose History was %s', async (_, kind, sentence) => {
     stubFetch([LOST(), REPEAT(), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
-    show({ history: { subject: { type: 'purchase_order', id: DRAFT.id }, load: { kind }, readId: 'read-1' } });
+    show({ history: { subject: { type: 'purchase_order', id: DRAFT.id }, load: { kind }, readId: 'read-1', viewerId: VIEWER_ID } });
     await loseTheAnswer(u);
     await pressAgain(u);
     await expectApproved(sentence);

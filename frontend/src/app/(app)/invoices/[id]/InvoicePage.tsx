@@ -22,13 +22,14 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, paidAndReversedBetween, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceEventsKey, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, paidAndReversedBetween, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import listStyles from '../../Lists.module.css';
 import styles from '../Invoices.module.css';
 import { CreditNotesSection } from './CreditNotesSection';
@@ -70,6 +71,8 @@ export interface InvoicePageProps {
   canListReturns?: boolean;
   /** F-3e exit 1: may use IssueCreditNote (computed on the server); with `canOpenReturn`, each listed return offers *Credit {ret} first*. */
   canIssueCredit?: boolean;
+  /** The invoice's History as the server read it; null for a viewer who may not read it, and the page then says nothing about it. */
+  history?: PageHistory | null;
 }
 
 type Op = 'pay' | 'reverse' | 'void';
@@ -101,7 +104,7 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * Invoices F-2c (D-8 as replaced by Revision 1 R-3, D-11, D-12, R-5, FA-2; R16-5; UX keys 83, 84): **Record payment** (a
  * PayInvoice holder; the committed invoice Not due yet / Overdue, not credited in full) and **Reverse payment** (a
  * ReverseInvoicePayment holder; the committed invoice Paid) in the header, each shown by the served state only and opening its
- * dialog. Who recorded a payment is never compared here: no viewer id reaches this page (R16-5); the recorder rule answers
+ * dialog. Who recorded a payment is never compared here: this page never reads the viewer's id (R16-5); the recorder rule answers
  * after the click. The page holds the committed invoice (the props are the first render's only) under the stamp rule — a
  * reading requested earlier than what is shown is dropped — and **one lost press per operation** (`lostPress`, `LostPress`):
  * kept until an answer or a reading settles it. Only the pressed operation's own turns its status refusal into a success. After
@@ -141,8 +144,12 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * its notes, and speaks it once no window is open (`tellReversal`); each Record payment window opened after that says it too. It is
  * forgotten once the invoice is read paid or void, or the page is loaded again. A lost payment press sent at another version than
  * the one now read unpaid can't land any more: once a reading asked for after the press finds that, nothing later is announced as it.
+ * With a History, the warning also says where to see who to ask.
+ *
+ * The History section reads itself again when a payment, a reversal or a void is seen (`invoiceEventsKey`), also behind an open
+ * window. The page never refreshes: a failed refresh would replace it, with an open window and what was typed there.
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false, history = null }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -316,19 +323,21 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     tell(behind || press.noted ? sentences.join(' ') : credit, [...sentences, RECORD_PAYMENT.afterUnpaidList, ...whoPaid()].join(' '));
     return true;
   };
-  /** FE-R46: the sentence the person hasn't been told yet, now taken as told; none if they can't record a payment anyway. */
+  /** Where to see who reversed a payment. Not when the History was refused. */
+  const seeHistory = history !== null && history.load.kind !== 'forbidden';
+  /** FE-R46: what the person hasn't been told yet, now taken as told; nothing if they can't record a payment anyway. */
   const untoldReversal = (): string[] => {
     if (reversal.current !== 'untold' || !canPay || !offersRecordPayment(committed.current)) return [];
     reversal.current = 'told';
-    return [RECORD_PAYMENT.reversedSince(initial.invoice_number)];
+    return [RECORD_PAYMENT.reversedSince(initial.invoice_number), ...(seeHistory ? [RECORD_PAYMENT.seeWhoReversed] : [])];
   };
   /** Speaks it after a reading or a close, unless a window is open: closing that one speaks it. */
   const tellReversal = () => {
     if (actingNow.current !== null) return;
-    const [sentence] = untoldReversal();
-    if (sentence === undefined) return;
+    const undone = untoldReversal();
+    if (undone.length === 0) return;
     if (focusWasLost()) h1.current?.focus();
-    announce(sentence);
+    announce(undone.join(' '));
   };
   /** FE-R32: why no Record payment dialog opens on this reading. */
   const notPayable = (now: Invoice): string => {
@@ -625,7 +634,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         setReversedSince(true);
       }
       const own = again ? RECORD_PAYMENT.ownReversed(initial.invoice_number) : RECORD_PAYMENT.ownReversedOnly(initial.invoice_number);
-      announce((ownGone ? [own, ...(note === null ? [] : [note])] : [...said.current, ...undone]).join(' '));
+      announce((ownGone ? [own, ...(again && seeHistory ? [RECORD_PAYMENT.seeWhoReversed] : []), ...(note === null ? [] : [note])] : [...said.current, ...undone]).join(' '));
       return;
     }
     // Even a failed reading leaves what an earlier one found. Signed out, nothing is said.
@@ -678,6 +687,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           amountDue={renderMoney(invoice.amount_due, invoice.currency_code)}
           amountChanged={amountChanged}
           reversedSince={reversedSince}
+          seeHistory={seeHistory}
           run={payRun}
           payCode={gateCode('PayInvoice')}
           onClose={(o) => void closeAction(o)}
@@ -744,10 +754,12 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           <p key={sentence}>{sentence}</p>
         ))}
         {reversedSince && showPay ? <p data-payment-reversed="">{RECORD_PAYMENT.reversedSince(invoice.invoice_number)}</p> : null}
+        {reversedSince && showPay && seeHistory ? <p>{RECORD_PAYMENT.seeWhoReversed}</p> : null}
         {actionNote !== null ? <p data-action-note="">{actionNote}</p> : null}
       </div>
       <InvoiceLinesSection invoice={invoice} initial={initialLines} canOpenItem={canOpenItem} creditedColumns={credited} />
       {notesShown !== undefined ? <CreditNotesSection key={notes.gen} invoiceId={id} invoiceNumber={invoice.invoice_number} initial={notesShown} canOpenCreditNote={canOpenCreditNote} canOpenReturn={canOpenReturn} /> : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetInvoice" asOf={invoiceEventsKey(invoice)} /> : null}
     </section>
   );
 }

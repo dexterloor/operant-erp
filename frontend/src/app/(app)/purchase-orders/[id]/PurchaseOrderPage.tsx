@@ -935,7 +935,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         />
       ) : null}
       {receipts !== null && s !== 'draft' && !archived && !deletedHere ? <ReceiptsSection orderId={order.id} orderNumber={order.order_number} initial={receipts} canOpenReceipt={canOpenReceipt} cancelled={s === 'cancelled'} /> : null}
-      {history !== null ? <HistorySection history={history} recordRead="GetPurchaseOrder" viewerId={viewerId} /> : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetPurchaseOrder" /> : null}
       {deleting ? (
         <DeleteDialog
           copy={{

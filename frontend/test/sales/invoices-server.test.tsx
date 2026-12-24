@@ -196,10 +196,10 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
   });
 
   // N-2. Plant: restore the item join for a GetItem holder → red.
-  it('22 a viewer who may open items: GetInvoice, the lines and the credit notes, no item read; canOpenItem is true', async () => {
+  it('22 a viewer who may open items: GetInvoice, the lines, the credit notes and the History, no item read; canOpenItem is true', async () => {
     const el = await invoicePage(VIEWER());
     expect(el.type).toBe(InvoicePage);
-    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes', 'ListAuditRecords']);
     expect(props(el).canOpenItem).toBe(true);
     expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES });
   });
@@ -208,7 +208,7 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
   it('23 finance (no GetItem): the same reads and the same lines, units included; canOpenItem is false', async () => {
     const el = await invoicePage(FINANCE());
     // Credit family F-3c moved this pin: the Credit notes section's ListCreditNotes is read with the lines (D-13).
-    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes']);
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes', 'ListAuditRecords']);
     expect(props(el).canOpenItem).toBe(false);
     expect(props(el).lines).toEqual({ kind: 'ok', lines: LINES });
   });
@@ -232,6 +232,39 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
     expect(screen.queryByRole('columnheader', { name: 'Quantity' })).toBeNull();
     expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).toContain('Total');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeInTheDocument();
+  });
+
+  // Plants: read the History before the lines → red; drop its redirect → red (below); skip its permission check → red (below).
+  it('its History is read once, last, for this invoice', async () => {
+    v.answer = (op, params) => (op === 'ListAuditRecords' ? { kind: 'ok', body: { items: [], next_cursor: null, previous_cursor: null } } : defaultAnswer(op, params));
+    const el = await invoicePage(FINANCE());
+    expect(ops()).toEqual(['GetInvoice', 'ListInvoiceLines', 'ListCreditNotes', 'ListAuditRecords']);
+    expect(v.recorded.at(-1)!.query).toBe(`subject_type=invoice&subject_id=${INVOICE}`);
+    expect(props(el).history).toEqual({ subject: { type: 'invoice', id: INVOICE }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: expect.any(String), viewerId: 'viewer' });
+  });
+
+  it('without the History permission nothing is asked for and the page is given none, even for a reader of the whole Audit log', async () => {
+    const el = await invoicePage([...VIEWER().filter((code) => code !== 'audit_log.view_record'), 'audit_log.view']);
+    expect(ops()).not.toContain('ListAuditRecords');
+    expect(props(el).history).toBeNull();
+  });
+
+  it('a History 401 → the session-ended notice; any other failure leaves the invoice usable', async () => {
+    const history = (kind: Exclude<Answer['kind'], 'ok'>) => {
+      v.answer = (op, params) => (op === 'ListAuditRecords' ? { kind } : defaultAnswer(op, params));
+    };
+    history('session-ended');
+    const e = await caught(invoicePage(VIEWER()));
+    expect(e).toBeInstanceOf(Redirected);
+    expect((e as Redirected).to).toContain(encodeURIComponent(`/invoices/${INVOICE}`));
+    for (const kind of ['forbidden', 'server-error', 'unreachable', 'not-found'] as const) {
+      history(kind);
+      const el = await invoicePage(FINANCE());
+      expect(props(el).history, kind).toMatchObject({ load: { kind } });
+      const { unmount } = renderWired(el);
+      expect(screen.getByRole('button', { name: 'Record payment' })).toBeEnabled();
+      unmount();
+    }
   });
 
   it('the title is the invoice number for a viewer passing INVOICE_GATES, the list heading otherwise', async () => {
@@ -299,7 +332,8 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
     // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
     // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'invoice', 'lines']);
+    // `history` is the invoice's History, whose value holds the viewer's id for "(you)" (R16-5 as amended).
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'history', 'invoice', 'lines']);
   });
 });
 

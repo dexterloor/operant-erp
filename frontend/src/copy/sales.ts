@@ -1130,13 +1130,17 @@ export const RECORD_PAYMENT = {
   bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
   after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
   afterUnpaidList: "It's no longer in the Unpaid list.",
-  // FE-R46. `reversedSince`: on the page, in the window and spoken; it can't say who, because nothing served does. `ownReversed`:
+  // FE-R46. `reversedSince`: on the page, in the window and spoken; it doesn't say who: the History does. `ownReversed`:
   // spoken when the payment this person just recorded is read back already reversed, instead of `after` or `afterAnyway` (so the
   // returns left uncredited aren't named: the payment is gone), `afterUnpaidList` and `reversedSince`.
   reversedSince: (number: string) => `A payment on ${number} was recorded and then reversed since this page was loaded. Check why before you record another one.`,
   ownReversed: (number: string) => `The payment you recorded for ${number} has since been reversed. Check why before you record another one.`,
   // The same when no other payment can be recorded: voided, or credited in full (UX to confirm).
   ownReversedOnly: (number: string) => `The payment you recorded for ${number} has since been reversed.`,
+  // After `reversedSince` or `ownReversed` when the page has a History (UX to confirm). It shows who, never why. The window's button
+  // is Go back or, once its answer is final, Close: "close this window" fits both.
+  seeWhoReversed: 'To see who to ask, go to History at the end of this page.',
+  seeWhoReversedFromWindow: 'To see who to ask, close this window, then go to History at the end of the page.',
   // FE-R32 (fe-r32-amount-due-ux.md). `checking` is spoken while the invoice is read again before the dialog opens; `amountChanged`
   // goes directly under `summaryAmount`; `creditedSince` is shown and spoken after a payment; `nothingToRecord` when no dialog opens.
   checking: 'Checking the amount due…',

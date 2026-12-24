@@ -64,6 +64,7 @@ const open = async () => {
   expect(isValidElement(el)).toBe(true);
   return el as ReactElement<{ history: { subject: unknown; load: unknown; readId: string } | null }>;
 };
+const viewer = (codes: readonly string[]) => ({ id: 'viewer', permissionCodes: codes });
 const operations = () => v.reads.map(([operation]) => operation);
 
 describe('/purchase-orders/[id] — reading the order’s History', () => {
@@ -79,7 +80,7 @@ describe('/purchase-orders/[id] — reading the order’s History', () => {
     expect(el.type).toBe(PurchaseOrderPage);
     expect(operations().filter((o) => o === 'ListAuditRecords')).toHaveLength(1);
     expect(v.reads.at(-1)).toEqual(['ListAuditRecords', `subject_type=purchase_order&subject_id=${OID}`]);
-    expect(el.props.history).toEqual({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: expect.any(String) });
+    expect(el.props.history).toEqual({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: expect.any(String), viewerId: 'viewer' });
   });
 
   it('without the permission nothing is asked and the page is given none, whatever else is held', async () => {
@@ -112,12 +113,18 @@ describe('/purchase-orders/[id] — reading the order’s History', () => {
     expect(a.props.history!.readId).not.toBe(b.props.history!.readId);
   });
 
+  // Plant: rename the field in the type and everywhere it is used → red. Nothing else would be: the invoice files' tests look for this name.
+  it('the value holds the viewer’s id under the name viewerId', async () => {
+    const value = await recordHistory({ sid: 's' } as never, viewer([VIEW, HISTORY]), { purchase_order: OID });
+    expect(Object.entries(value!), "Keep this name: R16-5's tests find it by name in the invoice files.").toContainEqual(['viewerId', 'viewer']);
+  });
+
   it.each<[string, Record<string, string>]>([
     ['two records', { purchase_order: OID, customer: OID }],
     ['none', {}],
   ])('%s given for one History is a mistake in the page: it throws, whoever is looking, and asks for nothing', async (_, record) => {
     for (const codes of [[VIEW, HISTORY], [VIEW]]) {
-      await expect(recordHistory({ sid: 's' } as never, codes, record)).rejects.toThrow('one record');
+      await expect(recordHistory({ sid: 's' } as never, viewer(codes), record)).rejects.toThrow('one record');
     }
     expect(v.reads).toEqual([]);
   });
@@ -129,15 +136,15 @@ describe('/purchase-orders/[id] — reading the order’s History', () => {
     ['the settings with no value', { tenant_settings: undefined }],
   ])('%s is a mistake in the page too: it throws, whoever is looking, and asks for nothing', async (_, record) => {
     for (const codes of [[VIEW, HISTORY], [VIEW]]) {
-      await expect(recordHistory({ sid: 's' } as never, codes, record as never)).rejects.toThrow('Only the workspace’s own History has no id.');
+      await expect(recordHistory({ sid: 's' } as never, viewer(codes), record as never)).rejects.toThrow('Only the workspace’s own History has no id.');
     }
     expect(v.reads).toEqual([]);
   });
 
   it('by type, only the settings go in without an id (held by `npm run typecheck`)', async () => {
     // @ts-expect-error — an order needs its id.
-    await expect(recordHistory({ sid: 's' } as never, [], { purchase_order: null })).rejects.toThrow();
+    await expect(recordHistory({ sid: 's' } as never, viewer([]), { purchase_order: null })).rejects.toThrow();
     // @ts-expect-error — the settings have none.
-    await expect(recordHistory({ sid: 's' } as never, [], { tenant_settings: OID })).rejects.toThrow();
+    await expect(recordHistory({ sid: 's' } as never, viewer([]), { tenant_settings: OID })).rejects.toThrow();
   });
 });
