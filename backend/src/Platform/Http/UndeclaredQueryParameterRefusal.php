@@ -31,10 +31,17 @@ use Symfony\Component\HttpFoundation\Request;
  * is no second list: an operation declares a `QueryParameter` and that name is
  * accepted, on the day it is declared. Names compare exactly — `?Limit=` is not
  * `?limit=`, and a client that sends it is told so rather than silently served
- * the default. The names are PHP's parsed query keys (`$request->query->all()`),
- * which is what the list providers read: `?a[]=1` is the parameter `a`, `?a=` is
- * the parameter `a` with an empty value, and PHP's own mangling applies (`?a.b=`
- * arrives as `a_b` and is refused under that name).
+ * the default. `?a[]=1` is the parameter `a`, and `?a=` is the parameter `a` with
+ * an empty value.
+ *
+ * **A name is compared as it was sent, not as PHP parsed it** (2026-12-23). PHP turns
+ * a dot, a space or an unclosed `[` in a name into `_`, drops leading spaces and cuts a
+ * name at a NUL byte, so `?subject.id=x` reaches the providers as `subject_id`; the
+ * framework's value validation reads the raw query string and sees no `subject_id` at
+ * all. Until then such a name passed as the declared one with its value never
+ * validated: a malformed id was an uncaught exception instead of a 422. PHP's parsed
+ * keys are still compared when every raw name is declared, because PHP also makes
+ * names of its own (`limit[` becomes `limit_`).
  *
  * ---------------------------------------------------------------------------
  * Order — where the list providers already refused, measured before moving it
@@ -75,7 +82,9 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * **Shape:** `ApiProblem::validationFailed` with one `{pointer: "?<name>", code:
  * undeclared_parameter, message}` per undeclared name, in the order the query
- * string carries them — exactly what the list providers returned.
+ * string carries them — exactly what the list providers returned. At most
+ * {@see self::MAXIMUM_REPORTED} are reported, so a long URL cannot ask for a body many
+ * times its size; names only PHP makes are reported when every raw name is declared.
  *
  * Only this application's operations are subject, and **not its error
  * operations**: an error operation (`ApiProblem`'s `_api_problem`, and the
@@ -95,6 +104,9 @@ final readonly class UndeclaredQueryParameterRefusal implements ProviderInterfac
     public const PRIORITY = 400;
 
     public const CODE = 'undeclared_parameter';
+
+    /** How many undeclared names one refusal reports. */
+    public const MAXIMUM_REPORTED = 100;
 
     /**
      * @param ProviderInterface<object> $inner
@@ -126,7 +138,8 @@ final readonly class UndeclaredQueryParameterRefusal implements ProviderInterfac
             $declared[] = (string) ($parameter->getKey() ?? $key);
         }
 
-        $undeclared = array_values(array_diff(array_map(strval(...), array_keys($request->query->all())), $declared));
+        $undeclared = array_values(array_diff(self::namesAsSent($request), $declared))
+            ?: array_values(array_diff(array_map(strval(...), array_keys($request->query->all())), $declared));
 
         if ([] === $undeclared) {
             return;
@@ -140,7 +153,27 @@ final readonly class UndeclaredQueryParameterRefusal implements ProviderInterfac
                 'code' => self::CODE,
                 'message' => \sprintf('This operation declares no query parameter named "%s".', $name),
             ],
-            $undeclared,
+            \array_slice($undeclared, 0, self::MAXIMUM_REPORTED),
         ));
+    }
+
+    /**
+     * The parameter names of the raw query string, decoded, each once, without their `[…]` part. A pair with no name
+     * (`?=1`) is the empty name, so it is refused: PHP counts it towards `max_input_vars` and the framework's parser does
+     * not, so enough of them make the two read different values.
+     *
+     * @return list<string>
+     */
+    private static function namesAsSent(Request $request): array
+    {
+        $names = [];
+        foreach (explode('&', (string) $request->server->get('QUERY_STRING', '')) as $pair) {
+            $name = explode('[', urldecode(explode('=', $pair, 2)[0]), 2)[0];
+            if ('' !== $name || str_starts_with($pair, '=')) {
+                $names[$name] = $name;
+            }
+        }
+
+        return array_map(strval(...), array_values($names));
     }
 }

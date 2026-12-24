@@ -48,10 +48,9 @@ final class RecordHistorySubjects
         // History is read under `supplier_product.view`, never the supplier's code (design D-C0-1). A removed entry's History
         // stays readable by id (G-52's precedent).
         'supplier_product' => 'supplier_product.view',
-        // G7b (2026-10-22): `tenant_settings.updated` is BUSINESS, so the domain derivation forces this entry. The Settings
-        // singleton serves no id and `ListAuditRecords` requires one, so only a caller who already has the id from a rename
-        // row's `subject_id` (owner / admin, through `ListAuditLogEntries`) can open this History; a viewer cannot (final RED
-        // F-M4, `RESIDUAL_GAPS.md` G-62 open 1). The read code is the singleton's own (`GetSettings`).
+        // G7b (2026-10-22): `tenant_settings.updated` is BUSINESS, so the domain derivation forces this entry. The read code is
+        // the singleton's own (`GetSettings`). The singleton serves no id, so this is the one type a caller may ask for without
+        // one ({@see self::ONE_PER_WORKSPACE}, `RESIDUAL_GAPS.md` G-62 closing work 1, 2026-12-23).
         'tenant_settings' => 'tenant_settings.view',
         'warehouse' => 'warehouse.view',
     ];
@@ -66,6 +65,19 @@ final class RecordHistorySubjects
         'goods_receipt', 'inventory_item', 'invoice', 'purchase_order', 'role', 'sales_order', 'sales_return', 'stock_movement',
         'storage_location', 'supplier', 'supplier_product', 'tenant_settings', 'warehouse'];
 
+    /**
+     * **The types a workspace has at most one row of**, so a History may be asked for by type alone (`SECURITY_MODEL.md` PC-11
+     * and E-5 as amended 2026-12-23, `RESIDUAL_GAPS.md` G-62 closing work 1). Written here and derived everywhere else: the
+     * provider lets `subject_id` be left out for these, the reader refuses a null id for every other type, and
+     * `AuditRecordReadTest::everyTypeAskedForWithoutAnIdHasOneRowPerWorkspace` holds each to a `UNIQUE (tenant_id)` in the database.
+     *
+     * Without an id the read returns every row of the type in the caller's workspace (row-level security bounds it); it does not
+     * look the id up. For rows the app writes that is the same History.
+     *
+     * @var list<string>
+     */
+    public const ONE_PER_WORKSPACE = ['tenant_settings'];
+
     /** Not instantiable: a map, not a service. */
     private function __construct()
     {
@@ -75,5 +87,11 @@ final class RecordHistorySubjects
     public static function readCodeOf(string $subjectType): ?string
     {
         return self::READ_CODES[$subjectType] ?? null;
+    }
+
+    /** Whether `$subjectType`'s History may be asked for without an id ({@see self::ONE_PER_WORKSPACE}). */
+    public static function isOnePerWorkspace(string $subjectType): bool
+    {
+        return \in_array($subjectType, self::ONE_PER_WORKSPACE, true);
     }
 }

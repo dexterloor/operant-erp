@@ -111,7 +111,7 @@ trait ListOperationFixtures
 
     /** @var array<string, string> route => why its scope is a pair, not a choice */
     private const PAIRED_SCOPE_ROUTES = [
-        '/audit-log/records' => 'ListAuditRecords: subject_type and subject_id together name ONE record (E-5); neither alone is a History.',
+        '/audit-log/records' => 'ListAuditRecords: subject_type and subject_id together name ONE record (E-5); neither alone is a History (tenant_settings alone is: a workspace has one, `AuditRecordReadTest`).',
     ];
 
     /** @return list<string> the parameter names the operation declares */

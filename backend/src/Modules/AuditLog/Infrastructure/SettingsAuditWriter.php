@@ -24,9 +24,9 @@ use Symfony\Component\Uid\Uuid;
  * accepted keeping it (`settings-g62-sec.md` R3-1, `settings-g62-po.md`). Not money.
  *
  * **Business** under PC-11 (4a) (confirmed by `SEC` 2026-12-18), so there is **no `$ipAddress`** and no `permission_code`.
- * Subject `('tenant_settings', id)` — the singleton's row id, which no operation serves: `owner` and `admin` see the rows
- * through `ListAuditLogEntries` and can open the History by a row's `subject_id`; a `viewer` has no way to ask for it
- * (`RESIDUAL_GAPS.md` G-62, open 1).
+ * Subject `('tenant_settings', id)` — the singleton's row id, which no operation serves: `owner` and `admin` see the
+ * rows through `ListAuditLogEntries`; any holder of `tenant_settings.view` and `audit_log.view_record`, a `viewer` included, can
+ * ask `ListAuditRecords` for this type without an id (2026-12-23, `RESIDUAL_GAPS.md` G-62 closing work 1).
  *
  * @see \App\SharedKernel\ValueObject\AuditEvent::TENANT_SETTINGS_UPDATED
  */

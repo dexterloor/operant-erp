@@ -11,6 +11,7 @@ use App\Modules\AuditLog\ApiResource\AuditRecordResource;
 use App\Modules\AuditLog\Application\AuditRecordAccess;
 use App\Modules\AuditLog\Application\AuditRecordCriteria;
 use App\Modules\AuditLog\Application\AuditRecordReader;
+use App\Modules\AuditLog\Application\RecordHistorySubjects;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,9 +21,10 @@ use Symfony\Component\Uid\Uuid;
  * `ListAuditRecords`. **Order of refusals** (design §3.2): the gate has already refused a caller without
  * `audit_log.view_record` (E-1), and `UndeclaredQueryParameterRefusal` anything undeclared; the declared schema has refused
  * a `subject_type` outside `RecordHistorySubjects::TYPES` and a malformed `subject_id`. What is left, in order:
- *  1. **422** — `subject_type` / `subject_id` missing (`required`, each on its own pointer), `limit`, the cursors;
+ *  1. **422** — `subject_type` / `subject_id` missing (`required`, each on its own pointer; `subject_id` may be left out, but
+ *     not sent empty, for a type a workspace has one row of: `RecordHistorySubjects::ONE_PER_WORKSPACE`), `limit`, the cursors;
  *  2. **403** — the caller lacks the subject's own read code (E-5, {@see AuditRecordAccess}: one E-3 row on the query's
- *     pair, the gate's body) — before any `audit_log` read, outside any transaction;
+ *     pair (null without an id), the gate's body) — before any `audit_log` read, outside any transaction;
  *  3. **200** — the page.
  *
  * @implements ProviderInterface<AuditRecordCollection>
@@ -62,10 +64,17 @@ final readonly class AuditRecordCollectionProvider implements ProviderInterface
         $errors = [];
 
         // Placeholder copy (`UX` owns it, TO CONFIRM).
-        foreach (['subject_type', 'subject_id'] as $name) {
-            if (!isset($query[$name]) || !\is_string($query[$name]) || '' === $query[$name]) {
-                $errors[] = AuditListParameters::error($name, 'required', $name.' is required: a History is the history of one record.');
-            }
+        $type = self::sent($query, 'subject_type');
+        if (null === $type) {
+            $errors[] = AuditListParameters::error('subject_type', 'required', 'subject_type is required: say which kind of record\'s history you want.');
+        }
+        $id = self::sent($query, 'subject_id');
+        $mayLeaveIdOut = null !== $type && RecordHistorySubjects::isOnePerWorkspace($type) && !\array_key_exists('subject_id', $query);
+        if (null === $id && !$mayLeaveIdOut) {
+            $errors[] = AuditListParameters::error('subject_id', 'required', \sprintf(
+                'subject_id is required: send the id of the record whose history you want. It can be left out only when subject_type is %s.',
+                implode(' or ', RecordHistorySubjects::ONE_PER_WORKSPACE),
+            ));
         }
 
         $limit = AuditListParameters::limit($query, $errors);
@@ -77,11 +86,23 @@ final readonly class AuditRecordCollectionProvider implements ProviderInterface
 
         // Both are already schema-valid (the enum, `format: uuid`): no second, unreachable branch here (CD-5).
         return new AuditRecordCriteria(
-            subjectType: (string) $query['subject_type'],
-            subjectId: Uuid::fromString((string) $query['subject_id'])->toRfc4122(),
+            subjectType: (string) $type,
+            subjectId: null === $id ? null : Uuid::fromString($id)->toRfc4122(),
             limit: $limit,
             after: $after,
             before: $before,
         );
+    }
+
+    /**
+     * The parameter's value, or null when it was left out, sent empty, or isn't a string.
+     *
+     * @param array<string, mixed> $query
+     */
+    private static function sent(array $query, string $name): ?string
+    {
+        $value = $query[$name] ?? null;
+
+        return \is_string($value) && '' !== $value ? $value : null;
     }
 }

@@ -20,7 +20,9 @@ use App\Platform\Security\Identity;
  *   subject, so the 403 is the same for a real id and an invented one.
  * - **The denial row** names `permission_code` = the subject's read code, and `(subject_type, subject_id)` = the query's
  *   pair — caller-supplied and unresolved, as every gate denial's id is (E-1/E-3a). It goes through
- *   {@see DenialAuditWriter::record()} exactly as `PermissionGate` calls it, so E-3a's cap applies unchanged.
+ *   {@see DenialAuditWriter::record()} exactly as `PermissionGate` calls it, so E-3a's cap applies unchanged. A request with
+ *   no id (`RecordHistorySubjects::ONE_PER_WORKSPACE`) records a null pair, as every denial that names no row does; the
+ *   missing code is still recorded.
  * - **Never inside `TenantContext::run()`**: the caller (the provider) calls this before the reader opens one, so no
  *   exception crosses a transaction (`LockTimeDenial`'s `EntityManagerClosed` trap; mutation N10).
  * - **Code-level, not row-level** (H-3 (ii), the judge's ruling under the owner's delegation): no openability check. A
@@ -37,7 +39,7 @@ final readonly class AuditRecordAccess
     }
 
     /** @throws ApiProblem a 403 naming the subject's read code, after one E-3 row */
-    public function refuseUnlessTheSubjectIsReadable(Identity $identity, ?string $ipAddress, string $subjectType, string $subjectId): void
+    public function refuseUnlessTheSubjectIsReadable(Identity $identity, ?string $ipAddress, string $subjectType, ?string $subjectId): void
     {
         $code = RecordHistorySubjects::readCodeOf($subjectType)
             ?? throw new \LogicException(\sprintf('"%s" is not a History subject; the declared enum should have refused it.', $subjectType));

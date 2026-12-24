@@ -15,7 +15,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * `audit_log.view_record`). The caller's subject code has already been checked ({@see AuditRecordAccess}, E-5).
  *
  * **Bounded to ONE subject** — `subject_type = ? AND subject_id = ?::uuid`, both halves (a uuid alone would leak across
- * types: mutation N7) — and **only allowlisted events**: the `IN` list is built from
+ * types: mutation N7). The one exception is a type a workspace has a single row of
+ * ({@see RecordHistorySubjects::ONE_PER_WORKSPACE}): with no id the statement leaves the `subject_id` half out and row-level
+ * security bounds it to the workspace; a null id for any other type is a `LogicException`, never a whole type's rows. And
+ * **only allowlisted events**: the `IN` list is built from
  * {@see AuditEvent::isReadableAsRecordHistory()} at runtime and bound as parameters — the method, never a typed copy of
  * `BUSINESS` and never an exclusion (`NOT IN` / `NOT LIKE` / `<> ALL`; PC-11's own warning, mutation N3's source scan). As a
  * second, independent layer every fetched row is checked against the method again before it is mapped: a miss means the
@@ -31,7 +34,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * audit-order trigger, `Version20261022004000`) — newest first, `(occurred_at, id)` as one row
  * comparison, the page cut from `audit_log` alone, then `LEFT JOIN app_user` for the live name. Served by
  * `audit_log_tenant_subject_occurred_id_idx (tenant_id, subject_type, subject_id, occurred_at, id)` (C2's migration,
- * `Version20261021000200`), so a tie group pages without a sort; the allowlist is a `Filter`, discarding only security
+ * `Version20261021000200`), so a tie group pages without a sort (without an id this
+ * index gives the rows but not their order: a few are sorted, and for many the planner walks `audit_log_tenant_occurred_id_idx`
+ * instead; measured 2026-12-23); the allowlist is a `Filter`, discarding only security
  * rows on this subject (denials, capped per actor/code/day by E-3a). Runs as `erp_app` inside {@see TenantContext::run()}.
  * The same caveats as the trail: SQL as `erp_app` can forge a row (A-3), and a forward walk can miss a late commit (L-8).
  *
@@ -87,16 +92,24 @@ final readonly class AuditRecordReader
      * The one statement a `ListAuditRecords` page runs — public so `SchemaQueryPlanTest` explains THIS statement.
      *
      * @return array{string, list<mixed>}
+     *
+     * @throws \LogicException for a null id on a type that isn't one per workspace
      */
     public static function listStatement(AuditRecordCriteria $criteria): array
     {
+        if (null === $criteria->subjectId && !RecordHistorySubjects::isOnePerWorkspace($criteria->subjectType)) {
+            throw new \LogicException(\sprintf('A "%s" History was asked for without a subject id; only a type a workspace has one row of may leave it out (RecordHistorySubjects::ONE_PER_WORKSPACE).', $criteria->subjectType));
+        }
+
         $admitted = self::admittedEvents();
-        $where = [
-            'a.subject_type = ?',
-            'a.subject_id = ?::uuid',
-            'a.event_type IN ('.implode(', ', array_fill(0, \count($admitted), '?')).')',
-        ];
-        $parameters = [$criteria->subjectType, $criteria->subjectId, ...$admitted];
+        $where = ['a.subject_type = ?'];
+        $parameters = [$criteria->subjectType];
+        if (null !== $criteria->subjectId) {
+            $where[] = 'a.subject_id = ?::uuid';
+            $parameters[] = $criteria->subjectId;
+        }
+        $where[] = 'a.event_type IN ('.implode(', ', array_fill(0, \count($admitted), '?')).')';
+        $parameters = [...$parameters, ...$admitted];
 
         $descending = !$criteria->isBackwards();
         $cursor = $criteria->after ?? $criteria->before;

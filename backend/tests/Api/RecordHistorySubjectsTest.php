@@ -144,6 +144,26 @@ final class RecordHistorySubjectsTest extends KernelTestCase
         self::assertFalse(PermissionCatalogue::has('customer_contact.view'), 'Control: the naive code must not exist, or this pin proves nothing.');
     }
 
+    /**
+     * **The one type that may be asked for without an id** (`SECURITY_MODEL.md` PC-11 / E-5 as amended 2026-12-23,
+     * `RESIDUAL_GAPS.md` G-62). Typed here on purpose: adding a type widens E-5's bound, and that is `SEC`'s decision, not an
+     * edit to a list. The published description must name every such type.
+     */
+    #[Test]
+    public function onlyTheWorkspacesSettingsMayBeAskedForWithoutAnId(): void
+    {
+        self::bootKernel();
+
+        self::assertSame(['tenant_settings'], RecordHistorySubjects::ONE_PER_WORKSPACE);
+        self::assertSame(['tenant_settings'], array_values(array_filter(RecordHistorySubjects::TYPES, RecordHistorySubjects::isOnePerWorkspace(...))));
+
+        $operation = TransactionBoundaryTest::contractOperations()['ListAuditRecords'] ?? self::fail('ListAuditRecords is not in the registry.');
+        $description = (string) $operation->getParameters()?->get('subject_id', \ApiPlatform\Metadata\QueryParameter::class)?->getDescription();
+        foreach (RecordHistorySubjects::ONE_PER_WORKSPACE as $type) {
+            self::assertStringContainsString('`'.$type.'`', $description, 'subject_id\'s description does not say it can be left out for '.$type.'.');
+        }
+    }
+
     /** `?subject_type`'s declared enum is the map's keys (PHP refuses a call in an attribute, so it is a constant). */
     #[Test]
     public function theDeclaredEnumIsTheMapsKeys(): void
