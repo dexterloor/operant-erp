@@ -7,6 +7,7 @@ import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadAddresses, loadContacts, loadCustomer } from '@/lib/customers/load';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
+import { recordHistory } from '../../recordHistory';
 import { CustomersDenied } from '../CustomerStates';
 import { CustomerPage } from './CustomerPage';
 
@@ -17,7 +18,8 @@ import { CustomerPage } from './CustomerPage';
 // Restore customer in the archived banner). `canDelete` = DeleteCustomer's codes (C-6: Delete customer on a live customer). The Contacts and Addresses sections are each read and rendered
 // only for a viewer holding their read's codes (ListCustomerContacts', ListCustomerAddresses'; A-20): for anyone else the
 // section is absent and not fetched. A 401 on either read → the session-ended notice; any other failure is the section's own
-// state. `documents` = which registers the viewer may open (each list's own codes): links only, no read. 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5 (`not-found.tsx`); any other failure
+// state. The customer's History is read LAST, after both sections, and only for a holder of its own permission (`recordHistory`); its
+// failures are treated the same way. `documents` = which registers the viewer may open (each list's own codes): links only, no read. 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5 (`not-found.tsx`); any other failure
 // throws to the error page.
 export const dynamic = 'force-dynamic';
 
@@ -60,5 +62,8 @@ export default async function Page({ params }: Params) {
     addresses = await loadAddresses(serverRead(session), id);
     if (addresses.kind === 'session-ended') redirect(back);
   }
-  return <CustomerPage customer={first.customer} canEdit={viewerMay('UpdateCustomer', codes)} canAddContact={viewerMay('CreateCustomerContact', codes)} canEditContact={viewerMay('UpdateCustomerContact', codes)} canRemoveContact={viewerMay('DeleteCustomerContact', codes)} canAddAddress={viewerMay('CreateCustomerAddress', codes)} canEditAddress={viewerMay('UpdateCustomerAddress', codes)} canRemoveAddress={viewerMay('DeleteCustomerAddress', codes)} canRestore={viewerMay('RestoreCustomer', codes)} canDelete={viewerMay('DeleteCustomer', codes)} contacts={contacts} addresses={addresses} documents={{ salesOrders: viewerMay('ListSalesOrders', codes), invoices: viewerMay('ListInvoices', codes), creditNotes: viewerMay('ListCreditNotes', codes) }} />;
+  const { session } = await currentViewer(back);
+  const history = await recordHistory(session, viewer, { customer: id });
+  if (history?.load.kind === 'session-ended') redirect(back);
+  return <CustomerPage customer={first.customer} canEdit={viewerMay('UpdateCustomer', codes)} canAddContact={viewerMay('CreateCustomerContact', codes)} canEditContact={viewerMay('UpdateCustomerContact', codes)} canRemoveContact={viewerMay('DeleteCustomerContact', codes)} canAddAddress={viewerMay('CreateCustomerAddress', codes)} canEditAddress={viewerMay('UpdateCustomerAddress', codes)} canRemoveAddress={viewerMay('DeleteCustomerAddress', codes)} canRestore={viewerMay('RestoreCustomer', codes)} canDelete={viewerMay('DeleteCustomer', codes)} contacts={contacts} addresses={addresses} history={history} documents={{ salesOrders: viewerMay('ListSalesOrders', codes), invoices: viewerMay('ListInvoices', codes), creditNotes: viewerMay('ListCreditNotes', codes) }} />;
 }

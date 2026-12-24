@@ -42,10 +42,16 @@ describe('audit log T-2 — the event sentences and the contract hold the same c
   });
 });
 
-/** The events of each kind of record that has a History, or will (credit notes), and of those that need none: they can only ever have one. */
+/**
+ * The events of each kind of record that has a History, and of those that need none: they can only ever have one. A customer's contacts
+ * and addresses are in its History and have no sentence of their own: the customer's covers them, so it is the one to read again.
+ */
 const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   invoice: ['issued', 'paid', 'payment_reversed', 'voided'],
   credit_note: ['issued', 'return_decided'],
+  customer: ['created', 'deleted', 'restored', 'updated'],
+  customer_address: ['created', 'deleted', 'updated'],
+  customer_contact: ['created', 'deleted', 'updated'],
   purchase_order: ['cancelled', 'deleted', 'placed', 'restored'],
   tenant_settings: ['updated'],
   fulfilment: ['created'],
@@ -53,7 +59,7 @@ const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   goods_receipt: ['created'],
 };
 const ONE_EVENT = ['fulfilment', 'sales_return', 'goods_receipt'];
-/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these seven. */
+/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these ten. */
 const movedKinds = (codes: readonly string[]): string[] =>
   Object.entries(EVENTS_OF).flatMap(([kind, events]) => {
     const now = codes.filter((code) => code.startsWith(`${kind}.`)).map((code) => code.slice(kind.length + 1)).sort();
@@ -64,7 +70,7 @@ const movedKinds = (codes: readonly string[]): string[] =>
   });
 
 describe('what each record’s History can hold', () => {
-  // Plants (the contract): add `fulfilment.cancelled`, `invoice.reissued` or `goods_receipt.corrected` → red, one each.
+  // Plants (the contract): add `fulfilment.cancelled`, `invoice.reissued`, `goods_receipt.corrected` or `customer_contact.restored` → red, one each.
   it('is what its sentence, or its missing section, was written for', () => {
     const moved = movedKinds(served);
     expect(moved, moved.join('\n')).toEqual([]);
@@ -72,6 +78,7 @@ describe('what each record’s History can hold', () => {
 
   it('planted controls: a new event asks for the sentence again, or for a History; a removed one is seen too', () => {
     expect(movedKinds([...served, 'invoice.reissued'])).toEqual([expect.stringMatching(/^invoice: .*reissued.*HISTORY_COVERS/)]);
+    expect(movedKinds([...served, 'customer_contact.restored'])).toEqual([expect.stringMatching(/^customer_contact: .*restored.*HISTORY_COVERS/)]);
     for (const code of ['fulfilment.cancelled', 'sales_return.cancelled', 'goods_receipt.corrected']) {
       expect(movedKinds([...served, code])).toEqual([expect.stringMatching(/more than one event/)]);
     }

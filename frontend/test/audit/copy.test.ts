@@ -81,6 +81,13 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  // Plant: drop the third sentence → red (the page's Documents links would leave a reader to take its orders for listed).
+  it('the customer’s note says whose changes it holds, removed contacts and addresses too, and what it leaves out', () => {
+    expect(HISTORY_COVERS.customer).toBe(
+      "This shows recorded changes to this customer and to its contacts and addresses, including ones since removed, and who made them. It doesn't say which contact or address, or what was changed. Orders, invoices and credit notes aren't listed. Choosing a new primary contact can add a row for the previous one too.",
+    );
+  });
+
   it('people are shown by today’s name, said on every History', () => {
     expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
   });

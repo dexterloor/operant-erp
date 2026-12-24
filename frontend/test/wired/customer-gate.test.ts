@@ -1,9 +1,10 @@
 import { isValidElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { ReadFailure } from '@/lib/bff/reads';
 
 // Customers C-1 (customers-plan.md Revision 0 §8 C-1 test 6 under Revision 1 — FINAL R1-6; the supplier-gate.test.ts
 // shape), as moved deliberately by C-2a: the customer page takes the customer, `canEdit` (UpdateCustomer's codes — the
-// editor, C-2a) and its two sections' first reads and nothing else, so no Restore, Delete, Add, Edit or Remove can be
+// editor, C-2a), its two sections' first reads and its History's, and nothing else, so no Restore, Delete, Add, Edit or Remove can be
 // offered — and its gate is GetCustomer's. Each section is read on the server only for a holder of its read's codes (A-20). The list page: its gate, the address's view
 // (`?archived=true` kept on reload, never a cursor or a search), and 401 / 403 / 404 / a non-record id.
 
@@ -13,7 +14,7 @@ const fixed = vi.hoisted(() => ({
   contacts: { kind: 'ok', contacts: [{ id: 'c1000000-0000-4000-8000-000000000003', name: 'Contact 3', email: null, phone: null, is_primary: true }, { id: 'c1000000-0000-4000-8000-000000000001', name: 'Contact 1', email: 'c1@example.com', phone: null, is_primary: false }] },
   addresses: { kind: 'ok', addresses: [{ id: 'a1000000-0000-4000-8000-000000000002', kind: 'shipping', line: '2 New St', city: 'Leeds', postal_code: 'LS1', country_code: 'GB' }, { id: 'a1000000-0000-4000-8000-000000000001', kind: 'billing', line: '1 Old St', city: 'York', postal_code: 'YO1', country_code: 'GB' }] },
 }));
-const v = vi.hoisted(() => ({ codes: [] as string[], listCalls: [] as unknown[][], childCalls: [] as unknown[][], customer: 'ok' as 'ok' | 'not-found' | 'session-ended' | 'forbidden', list: 'ok' as 'ok' | 'session-ended' | 'forbidden', contacts: 'ok' as 'ok' | 'session-ended' | 'server-error', addresses: 'ok' as 'ok' | 'session-ended' | 'server-error' }));
+const v = vi.hoisted(() => ({ codes: [] as string[], listCalls: [] as unknown[][], childCalls: [] as unknown[][], customer: 'ok' as 'ok' | 'not-found' | 'session-ended' | 'forbidden', list: 'ok' as 'ok' | 'session-ended' | 'forbidden', contacts: 'ok' as 'ok' | 'session-ended' | 'server-error', addresses: 'ok' as 'ok' | 'session-ended' | 'server-error', history: 'ok' as 'ok' | ReadFailure }));
 vi.mock('@/app/(app)/currentViewer', async (actual) => ({
   ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
   currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'v', permissionCodes: v.codes } }),
@@ -52,6 +53,15 @@ vi.mock('@/lib/customers/load', () => ({
   },
 }));
 
+// The History's loader, recorded with the sections' reads, so their order shows. `recordHistory`, which checks the permission, is real.
+vi.mock('@/lib/audit/load', async (actual) => ({
+  ...(await actual<typeof import('@/lib/audit/load')>()),
+  loadRecordHistory: async (...args: unknown[]) => {
+    v.childCalls.push(['history', ...args]);
+    return v.history === 'ok' ? { kind: 'ok', items: [], nextCursor: null, previousCursor: null } : { kind: v.history };
+  },
+}));
+
 const { default: Page, generateMetadata } = await import('@/app/(app)/customers/[id]/page');
 const { default: ListPage, metadata } = await import('@/app/(app)/customers/page');
 const { CustomersDenied } = await import('@/app/(app)/customers/CustomerStates');
@@ -63,6 +73,7 @@ async function render(codes: string[]): Promise<ReactElement> {
   v.customer = 'ok';
   v.contacts = 'ok';
   v.addresses = 'ok';
+  v.history = 'ok';
   v.childCalls = [];
   const el = await Page({ params: Promise.resolve({ id: CUSTOMER.id }) });
   expect(isValidElement(el)).toBe(true);
@@ -88,14 +99,14 @@ describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCu
     // Commit RED L-4: two seats that tell UpdateCustomer apart from DeleteCustomer and CreateCustomer.
     ['customer.view + customer.edit only: the editor', ['customer.view', 'customer.edit'], true],
     ['customer.view + create + delete, no edit: read-only', ['customer.view', 'customer.create', 'customer.delete'], false],
-  ] as const)('%s, handed the customer, canEdit and its two sections\' first reads and nothing else', async (_, codes, canEdit) => {
+  ] as const)('%s, handed the customer, canEdit, its two sections\' first reads and its History, and nothing else', async (_, codes, canEdit) => {
     const el = await render([...codes]);
     expect(el.type).toBe(CustomerPage);
     // Customers C-4a (customers-plan-c4c5.md Revision 1 R1-0 F-8): `canAddContact` and `canEditContact` join, in the fixed order;
     // C-4b inserts `canRemoveContact` after them; C-5a inserts `canAddAddress` and `canEditAddress` after it;
     // C-5b inserts `canRemoveAddress` after `canEditAddress`; C-2b inserts `canRestore` (RestoreCustomer's codes) after it;
-    // C-6 inserts `canDelete` (DeleteCustomer's codes) after `canRestore` (the supplier page's order).
-    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'canDelete', 'contacts', 'addresses', 'documents']);
+    // C-6 inserts `canDelete` (DeleteCustomer's codes) after `canRestore` (the supplier page's order); `history` stands after `addresses`.
+    expect(Object.keys(el.props as object)).toEqual(['customer', 'canEdit', 'canAddContact', 'canEditContact', 'canRemoveContact', 'canAddAddress', 'canEditAddress', 'canRemoveAddress', 'canRestore', 'canDelete', 'contacts', 'addresses', 'history', 'documents']);
     const props = el.props as Record<string, unknown>;
     expect(props.canEdit).toBe(canEdit);
     // Every contact write needs customer.edit today, as UpdateCustomer does.
@@ -201,6 +212,48 @@ describe('/customers/[id] — gated on GetCustomer; the editor only for UpdateCu
     expect((await generateMetadata({ params: Promise.resolve({ id: CUSTOMER.id }) })).title).toBe('NORTH — Northwind Retail');
     v.codes = [];
     expect((await generateMetadata({ params: Promise.resolve({ id: CUSTOMER.id }) })).title).toBe('Customers');
+  });
+});
+
+describe('/customers/[id] — reading the customer’s History', () => {
+  const HISTORY = 'audit_log.view_record';
+  const historyOf = (el: ReactElement) => (el.props as { history: { subject: unknown; load: unknown; viewerId: string } | null }).history;
+
+  // Plant: read it before the contacts and addresses → red.
+  it('for a holder of its permission: read once, last, for this customer and from the first page', async () => {
+    const el = await render(['customer.view', HISTORY]);
+    expect(v.childCalls).toEqual([
+      ['contacts', 'read', CUSTOMER.id],
+      ['addresses', 'read', CUSTOMER.id],
+      ['history', 'read', { type: 'customer', id: CUSTOMER.id }, { q: '', cursor: null }],
+    ]);
+    expect(historyOf(el)).toEqual({ subject: { type: 'customer', id: CUSTOMER.id }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: expect.any(String), viewerId: 'v' });
+  });
+
+  it('without it, whatever else is held: null, and nothing is asked', async () => {
+    const el = await render(['customer.view', 'customer.edit', 'customer.delete', 'audit_log.view']);
+    expect(historyOf(el)).toBeNull();
+    expect(v.childCalls.map((c) => c[0])).toEqual(['contacts', 'addresses']);
+  });
+
+  it('without customer.view nothing is read, whoever may read a History', async () => {
+    expect((await render([HISTORY])).type).toBe(CustomersDenied);
+    expect(v.childCalls).toEqual([]);
+  });
+
+  // Plant: no redirect → red.
+  it('a 401 → the session-ended notice for this address', async () => {
+    await render(['customer.view', HISTORY]);
+    v.history = 'session-ended';
+    await expect(Page({ params: Promise.resolve({ id: CUSTOMER.id }) })).rejects.toThrow(encodeURIComponent(`/customers/${CUSTOMER.id}`));
+  });
+
+  it.each(['forbidden', 'server-error', 'unreachable', 'not-found'] as const)('%s doesn’t take the customer away: the section shows it', async (kind) => {
+    await render(['customer.view', HISTORY]);
+    v.history = kind;
+    const el = (await Page({ params: Promise.resolve({ id: CUSTOMER.id }) })) as ReactElement;
+    expect(el.type).toBe(CustomerPage);
+    expect(historyOf(el)!.load).toEqual({ kind });
   });
 });
 

@@ -4843,7 +4843,7 @@ describe('architecture — G-89: the frontend twin’s failure message is the ba
 // A record's History is read only by the shared files (R31-1), which check the permission before asking and keep former names off
 // the page. Any other file that names the operation or its path is red: the server's read takes its id as a string, the browser's is
 // also listed in the client wiring list. Comments count (fail-closed). A page that shows a History through the shared files adds no
-// line here: HISTORY_USERS below is the check on those pages (G-62, and G-53 and G-55 for customers and suppliers).
+// line here: HISTORY_USERS below is the check on those pages (G-62, and G-55 for suppliers).
 // ---------------------------------------------------------------------------------------------------------------------
 const HISTORY_OPERATION_TOKEN = /\bListAuditRecords\b/;
 const HISTORY_PATH_TOKEN = /(?:\/api\/v1|\/bff\/api)\/audit-log\/records(?![-A-Za-z0-9_])/;
@@ -4872,8 +4872,8 @@ const HISTORY_MESSAGE =
   'A file names ListAuditRecords, or its path, outside the shared History.\n' +
   '  1. Use app/(app)/recordHistory.ts and HistorySection.tsx: they check the permission before asking, and they keep former\n' +
   '     names off the page.\n' +
-  '  2. On a customer page read docs/RESIDUAL_GAPS.md G-53 first, and on a supplier page G-55. Also read F1-R6, F2-R6 and\n' +
-  '     F3-R9 in docs/design/frontend-residuals.md.\n' +
+  '  2. On a supplier page read docs/RESIDUAL_GAPS.md G-55 first. Also read F1-R6, F2-R6 and F3-R9 in\n' +
+  '     docs/design/frontend-residuals.md.\n' +
   '  3. If you add another shared loader, add it to HISTORY_HOMES in the same change, and to what historyUserBreaches looks for.\n' +
   'Move HISTORY_PIN only for a new shared file.';
 
@@ -4884,14 +4884,14 @@ const HISTORY_SETTINGS_FILES: readonly string[] = ['src/app/(app)/admin/settings
 const HISTORY_ORDER_FILES: readonly string[] = ['src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx', 'src/app/(app)/purchase-orders/[id]/page.tsx'];
 const HISTORY_INVOICE_FILES: readonly string[] = ['src/app/(app)/invoices/[id]/InvoicePage.tsx', 'src/app/(app)/invoices/[id]/page.tsx'];
 const HISTORY_CREDIT_NOTE_FILES: readonly string[] = ['src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/credit-notes/[id]/page.tsx'];
+const HISTORY_CUSTOMER_FILES: readonly string[] = ['src/app/(app)/customers/[id]/CustomerPage.tsx', 'src/app/(app)/customers/[id]/page.tsx'];
 /** The files that show a record's History. */
-const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES, ...HISTORY_CREDIT_NOTE_FILES];
+const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES, ...HISTORY_CREDIT_NOTE_FILES, ...HISTORY_CUSTOMER_FILES];
 /**
  * Pages and kinds of record that may not have a History yet, listed or not. A line goes only in the commit that brings its backend
- * read. A customer's History worded as another kind of record, on a page outside its folder, isn't seen.
+ * read. A supplier's History worded as another kind of record, on a page outside its folder, isn't seen.
  */
 const HISTORY_HELD: readonly { readonly folder: string; readonly kinds: readonly string[]; readonly gap: string }[] = [
-  { folder: `${APP_ROOT}/customers`, kinds: ['customer', 'customer_contact', 'customer_address'], gap: 'Read G-53 first: old records hold erased contact names.' },
   { folder: `${APP_ROOT}/suppliers`, kinds: ['supplier', 'supplier_product'], gap: 'Read G-55 first.' },
 ];
 /** The held kinds that `copy/audit.ts` has a sentence for, each with its gap. */
@@ -4922,7 +4922,7 @@ function historyUserBreaches(files: readonly SourceFile[], listed: readonly stri
   ];
 }
 
-describe('architecture — a record’s History is read only by the shared files, and shown only on the named pages (G-62, G-53, G-55)', () => {
+describe('architecture — a record’s History is read only by the shared files, and shown only on the named pages (G-62, G-55)', () => {
   it('planted controls: each form trips, and the neighbours do not', () => {
     const source = (text: string, file = 'lib/settings/load.ts') => historyTriggers({ [file]: text }, []);
     const named = ['src/lib/settings/load.ts names ListAuditRecords outside src/generated/'];
@@ -4968,24 +4968,23 @@ describe('architecture — a record’s History is read only by the shared files
     for (const source of [reader, "import { HistorySection } from '@/app/(app)/HistorySection';", "import type { PageHistory } from '@/app/(app)/HistorySection';", "import { loadRecordHistory } from '@/lib/audit/load';"]) {
       expect(breaches([page('items/[id]'), source]), source).toEqual([expect.stringMatching(/^src\/app\/\(app\)\/items\/\[id\]\/page\.tsx shows a History.*G-62/)]);
     }
-    expect(breaches([page('customers/[id]'), reader])).toEqual([expect.stringMatching(/G-53.*G-62/)]);
     expect(breaches([page('suppliers/[id]'), reader])).toEqual([expect.stringMatching(/G-55.*G-62/)]);
     // Once the workspace's own page shows one, G-62 is no longer in the way; the gap still is.
-    expect(breaches([page('admin/settings'), reader], [page('customers/[id]'), reader])).toEqual([
+    expect(breaches([page('admin/settings'), reader], [page('suppliers/[id]'), reader])).toEqual([
       expect.not.stringContaining('G-62'),
-      expect.stringMatching(/G-53(?!.*G-62)/),
+      expect.stringMatching(/G-55(?!.*G-62)/),
     ]);
     // A held page is red even when it is listed and the settings page shows one: listing it doesn't settle its gap.
     const listedBesideSettings = (file: string) => {
       const files = [file, page('admin/settings')];
       return historyUserBreaches(files.map((f) => ({ file: f, source: reader })), files);
     };
-    expect(listedBesideSettings(page('customers/[id]'))).toEqual([expect.stringMatching(/^src\/app\/\(app\)\/customers\/\[id\]\/page\.tsx shows a History\..*G-53(?!.*G-62)/)]);
     expect(listedBesideSettings(page('suppliers/[id]'))).toEqual([expect.stringMatching(/^src\/app\/\(app\)\/suppliers\/\[id\]\/page\.tsx shows a History\..*G-55(?!.*G-62)/)]);
+    // The customer page is held back no longer: listed beside the settings page, it is an ordinary one.
+    expect(listedBesideSettings(page('customers/[id]'))).toEqual([]);
     // So is a held kind of record, wherever its page is.
-    expect(heldKinds(['purchase_order', 'customer', 'customer_address', 'supplier_product', 'tenant_settings'])).toEqual([
-      expect.stringMatching(/has customer,.*G-53/),
-      expect.stringMatching(/has customer_address,.*G-53/),
+    expect(heldKinds(['purchase_order', 'customer', 'supplier', 'supplier_product', 'tenant_settings'])).toEqual([
+      expect.stringMatching(/has supplier,.*G-55/),
       expect.stringMatching(/has supplier_product,.*G-55/),
     ]);
     // Listing a page doesn't make up for the settings page having no History. The purchase order's pages are no exception.

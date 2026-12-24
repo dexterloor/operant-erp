@@ -237,6 +237,10 @@ export const HISTORY_COVERS = {
   // UX to confirm. Only a credit note made without a return has a History; the reason stands in the page's own facts.
   credit_note:
     "This shows when this credit note was issued, when a decision about returned goods was recorded or undone, and who recorded each. Which return it was, and what was decided, aren't shown.",
+  // UX to confirm. It covers the contacts' and addresses' events too: they have no sentence of their own. It doesn't say the list is
+  // complete: some addresses added in October 2026 may have no event.
+  customer:
+    "This shows recorded changes to this customer and to its contacts and addresses, including ones since removed, and who made them. It doesn't say which contact or address, or what was changed. Orders, invoices and credit notes aren't listed. Choosing a new primary contact can add a row for the previous one too.",
 } as const satisfies Readonly<Record<string, string>>;
 
 /** A record's own History, on its page. The columns and the paging are the audit log's. */

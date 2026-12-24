@@ -23,8 +23,9 @@ export interface HistorySectionProps {
   recordRead: string;
   /**
    * What this record's events change, as the page shows it now (an invoice: its version). Each time it changes, the section reads its
-   * own first page again. For a page that reads its record in the browser and never refreshes. Absent: the section reads nothing by
-   * itself.
+   * own first page again. For a page that learns of a change in the browser without refreshing. A page that also refreshes must
+   * change it when a new `history` arrives after such a change (`CustomerPage`): that one is always taken, even when it was read
+   * earlier. Absent: the section reads nothing by itself.
    */
   asOf?: string;
 }
@@ -71,7 +72,8 @@ function historyColumns(timeZone: string, viewerId: string): Column<HistoryRow>[
  * The History to show: the server's, or a newer one read here because `asOf` changed. Changes are counted, not compared with the last
  * value read: a record can come back to a value it had, with new events. Only the newest read counts, and a new value from the server
  * comes before any of them. A failure is shown like any other read's. Signed out, nothing changes: the transport has left the page.
- * Once refused it asks no more: each refusal is written to the trail against the person.
+ * Once refused it asks no more: each refusal is written to the trail against the person. A refused value from the server counts at
+ * once, before the list has said so.
  */
 function useShownHistory(given: PageHistory, asOf: string | undefined, refused: boolean): PageHistory {
   const caller = useApiCaller();
@@ -79,7 +81,7 @@ function useShownHistory(given: PageHistory, asOf: string | undefined, refused: 
   const [change, setChange] = useState({ asOf, n: 0 });
   if (change.asOf !== asOf) setChange({ asOf, n: change.n + 1 });
   const readAgain = useEffectEvent((n: number) => {
-    if (refused) return undefined;
+    if (refused || given.load.kind === 'forbidden') return undefined;
     let dropped = false;
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     void loadRecordHistory(readOf(caller), given.subject, { q: '', cursor: null }, d.signal)

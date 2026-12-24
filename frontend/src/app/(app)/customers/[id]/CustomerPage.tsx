@@ -3,7 +3,6 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
@@ -23,7 +22,9 @@ import type { CustomerChange, RestoreCustomerResult, SharedName } from '@/lib/cu
 import { customerDelete, customerRestore, customerRestoreResend, customerSave } from '@/lib/customers/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import { useCommittedState } from '../../useCommittedState';
+import { useStateRefresh } from '../../useStateRefresh';
 import listStyles from '../../Lists.module.css';
 import styles from '../Customers.module.css';
 import { CustomerNotFound, CustomersDenied } from '../CustomerStates';
@@ -55,6 +56,8 @@ export interface CustomerPageProps {
   contacts?: ContactsLoad | null;
   /** `ListCustomerAddresses` on first render, or null when the viewer does not hold its codes: then absent, not fetched (A-20). */
   addresses?: AddressesLoad | null;
+  /** The customer's History with its contacts' and addresses', as the server read it, or null for a viewer who may not read it: then absent. */
+  history?: PageHistory | null;
   /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this customer. None: no block. */
   documents?: { readonly salesOrders: boolean; readonly invoices: boolean; readonly creditNotes: boolean };
 }
@@ -73,13 +76,19 @@ type Cause = 'unreachable' | 'server-error';
  * committed first (FE-R7). A failed re-read → the region error (focus on its heading), Retry re-reads; 403 → ST-4b; 404 →
  * ST-5. The four `customer` columns nothing writes (G-36) are not served and are never shown. Below the fields: the
  * Contacts section (Add and Edit contact from C-4a, Remove from C-4b), then the Addresses section (`customers-c1-ux-copy.md` R1-5 L-4; Add and Edit address from C-5a, Remove from C-5b), each
- * for a holder of its read's codes. The page owns the one status region, in the DOM from first render and empty; every
+ * for a holder of its read's codes, then, last on the page, its History, live or archived. The page's own status region is in the DOM
+ * from first render and empty (History's list brings a second one, for its paging, after the page's in the DOM); every
  * write to it goes through `announce`, which counts it (the page write counter, R1-5; ARCH K-9: one counter for the whole
  * page, both sections included), and a late correction is written through `replaceIfCurrent` only while the write it
  * corrects is still the region's last. A section Retry's count goes through `announceCount`: it is not spoken once the page
  * has said a sentence since the press (FE-R17). After a save's message is on screen the router cache is refreshed once. A contact
  * or address write whose answer says the customer may be stale has the page re-read it (`onParentStale`, stamped, through `commit` /
  * `failed`; it moves no focus); a re-read that commits an archived customer refreshes the router cache (ARCH K9-2).
+ *
+ * **History** is read by the server, so it is read again with every refresh of the router cache. `useStateRefresh` makes the ones no
+ * handler makes: a refused Save or a Retry that finds the customer archived, or live again. A contact or address write refreshes
+ * nothing, so it is counted (`onMayHaveChanged`) and the section reads itself again. Known limit: after a Save or a Restore whose
+ * answer was lost, the fields and the History both stay as they were until another action or a reload.
  *
  * **Delete customer** (C-6: `c6-delete-takeover-final-red.md` > `c6-delete-takeover-design.md` Revision 1 — FINAL R1-1…R1-2;
  * copy `DELETE_CUSTOMER`; the `SupplierPage` S-7 shape, FE-D1) on a live customer for a DeleteCustomer holder: the shared
@@ -94,9 +103,8 @@ type Cause = 'unreachable' | 'server-error';
  * region error over the delete (a 403 / 404 swap is still shown); a refusal banner already showing is cleared by the 204.
  * Known limit (the supplier page's): an own delete whose answer was lost (interrupted) raises no 204 floor.
  */
-export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null, documents }: CustomerPageProps) {
+export function CustomerPage({ customer: initial, canEdit = false, canRestore = false, canDelete = false, canAddContact = false, canEditContact = false, canRemoveContact = false, canAddAddress = false, canEditAddress = false, canRemoveAddress = false, contacts = null, addresses = null, history = null, documents }: CustomerPageProps) {
   const caller = useApiCaller();
-  const router = useRouter();
   const documentsHeading = useId();
   const timeZone = useViewerTimeZone();
   // The page write counter (customers-plan.md Revision 1 — FINAL R1-5; the `SupplierPage` shape): every write to this page's
@@ -145,6 +153,17 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
   // C-6 (the supplier page's 4.6 RED M-1): a 204 here is a fact that outranks a stale snapshot. If the re-read after it
   // failed, the customer is still treated as archived for the actions until a commit that is not dropped says otherwise.
   const [deletedHere, setDeletedHere] = useState(false);
+  // Delete's dialog closed and the customer is being read again, or that reading failed: true until the next reading is committed
+  // (Retry's too). A refresh sent while the API can't answer would replace a readable customer with an error page.
+  const [awaitingReading, setAwaitingReading] = useState(false);
+  // Archived or live again by any path: what only the server reads (History) is read again. Every `router.refresh()` below goes
+  // through it, so a handler's own refresh is not followed by a second one.
+  const router = useStateRefresh(String(customer.archived_at), deleting || awaitingReading);
+  // How many times a contact or address may have changed here. Counted, not compared: two writes are two readings.
+  const [partsWritten, setPartsWritten] = useState(0);
+  const onMayHaveChanged = useCallback(() => setPartsWritten((n) => n + 1), []);
+  // A History from a refresh may have been read before the last contact or address write, and the section always takes it: read again then.
+  const historyAsOf = history === null || partsWritten === 0 ? '0' : `${partsWritten} ${history.readId}`;
   const staleHeading = useRef<HTMLHeadingElement>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   const id = initial.id;
@@ -189,6 +208,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
       committedArchived.current = c.archived_at !== null;
       setDeletedHere(false);
       setRereadError(null);
+      setAwaitingReading(false);
       // Live by any path (a Retry): the stale Save's sentence describes nothing on screen.
       if (c.archived_at === null) setStaleRefusal(null);
       await setCustomer(c);
@@ -283,7 +303,10 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
     d.cancel();
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
-      if (r.customer.archived_at === null) return;
+      if (r.customer.archived_at === null) {
+        setAwaitingReading(false);
+        return;
+      }
       await commit(r.customer, mine);
       h1.current?.focus();
       router.refresh();
@@ -411,6 +434,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           replaceIfCurrent={replaceIfCurrent}
           announceCount={announceCount}
           onParentStale={() => void onParentStale()}
+          onMayHaveChanged={onMayHaveChanged}
         />
       ) : null}
       {addresses !== null ? (
@@ -426,8 +450,10 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           replaceIfCurrent={replaceIfCurrent}
           announceCount={announceCount}
           onParentStale={() => void onParentStale()}
+          onMayHaveChanged={onMayHaveChanged}
         />
       ) : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetCustomer" asOf={historyAsOf} /> : null}
       {/* No `deletePresses`: the sections' Add opens without a read (the supplier's D-2 does not apply, final RED L-3). */}
       {deleting ? (
         <DeleteDialog
@@ -443,7 +469,11 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           run={remove}
           onDeleteStarted={() => void announce('')}
           deleteCode={gateCode('DeleteCustomer')}
-          onClose={(o) => void closeDelete(o)}
+          onClose={(o) => {
+            // Before the close is committed, so that the refresh never runs between the close and the reading that follows it.
+            if (o.reread && !o.deleted) flushSync(() => setAwaitingReading(true));
+            void closeDelete(o);
+          }}
           fallbackFocusRef={h1}
         />
       ) : null}

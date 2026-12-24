@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditRecord } from '@/lib/api/audit';
-import { loadRecordHistory, ONE_PER_WORKSPACE, type AnyHistorySubject, type AuditRow, type HistoryRow, type HistorySubject } from '@/lib/audit/load';
+import { HISTORY_PARTS, loadRecordHistory, ONE_PER_WORKSPACE, type AnyHistorySubject, type AuditRow, type HistoryRow, type HistorySubject } from '@/lib/audit/load';
 import type { Read, ReadFailure, ReadRequest } from '@/lib/bff/reads';
 
 // A record's History: what its loader asks for, and what it lets through.
@@ -111,6 +111,68 @@ describe('a record’s History — the loader', () => {
 
   it.each<ReadFailure>(['unreachable', 'server-error', 'forbidden', 'not-found', 'session-ended'])('passes a failed read through as it came: %s', async (kind) => {
     expect(await loadRecordHistory(async () => ({ kind }), ORDER, FIRST)).toEqual({ kind });
+  });
+});
+
+describe('a customer’s History — asked for with its contacts and addresses', () => {
+  const CUSTOMER = { type: 'customer', id: 'd1b2c3d4-0000-4000-8000-0000000000c1' } as const;
+  const PART = 'd1b2c3d4-0000-4000-8000-0000000000c2';
+  const own = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer.updated', subject_type: 'customer', subject_id: CUSTOMER.id, ...over });
+  const contact = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer_contact.deleted', subject_type: 'customer_contact', subject_id: PART, ...over });
+  const address = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer_address.created', subject_type: 'customer_address', subject_id: OTHER, ...over });
+  const queries = async (subject: AnyHistorySubject) => {
+    const sent: string[] = [];
+    const read: Read = async (_, request) => {
+      sent.push(request!.query!.toString());
+      return { kind: 'ok', body: body([]) };
+    };
+    await loadRecordHistory(read, subject, FIRST);
+    await loadRecordHistory(read, subject, { q: '', cursor: { after: 'n1' } });
+    await loadRecordHistory(read, subject, { q: '', cursor: { before: 'p1' } });
+    return sent;
+  };
+
+  // Plants: send it on the first page only → red; never send it → red.
+  it('the first page, a page back and a page forward each ask for the parts too', async () => {
+    const named = `subject_type=customer&subject_id=${CUSTOMER.id}&include_parts=true`;
+    expect(await queries(CUSTOMER)).toEqual([named, `after=n1&${named}`, `before=p1&${named}`]);
+  });
+
+  // Plant: send it for every kind → red. The server refuses it for a kind without parts.
+  it.each<[string, AnyHistorySubject]>([
+    ...['purchase_order', 'invoice', 'credit_note', 'customer_contact', 'customer_address', 'supplier'].map((type): [string, AnyHistorySubject] => [type, { type, id: OTHER }]),
+    ['the workspace', WORKSPACE],
+  ])('%s: no request asks for parts', async (_, subject) => {
+    for (const query of await queries(subject)) expect(query).not.toContain('include_parts');
+  });
+
+  it('its own rows, and its contacts’ and addresses’ whatever their id, are listed as served', async () => {
+    const r = await loadRecordHistory(answering(body([contact(), address(), contact({ subject_id: OTHER }), own()])), CUSTOMER, FIRST);
+    expect(r.kind === 'ok' && r.items.map((row) => [row.subject_type, row.subject_id])).toEqual([
+      ['customer_contact', PART],
+      ['customer_address', OTHER],
+      ['customer_contact', OTHER],
+      ['customer', CUSTOMER.id],
+    ]);
+  });
+
+  // Another customer's contact can't be told from this one's here: a row doesn't say whose it is. Only the server checks that.
+  // Plant: accept a part's kind for any record → red (the order's).
+  it.each<[string, AnyHistorySubject, AuditRecord]>([
+    ['another customer’s own row', CUSTOMER, own({ subject_id: OTHER })],
+    ['an invoice’s row', CUSTOMER, record({ event_type: 'invoice.paid', subject_type: 'invoice', subject_id: CUSTOMER.id })],
+    ['a contact’s row with no id', CUSTOMER, contact({ subject_id: null as never })],
+    ['a row with no kind', CUSTOMER, own({ subject_type: null as never })],
+    ['a contact’s row in a purchase order’s History', ORDER, contact()],
+    ['a contact’s row with the order’s own id', ORDER, contact({ subject_id: ORDER.id })],
+  ])('%s fails the whole page', async (_, subject, row) => {
+    const good = subject === ORDER ? record() : own();
+    expect(await loadRecordHistory(answering(body([good])), subject, FIRST)).toMatchObject({ kind: 'ok' });
+    expect(await loadRecordHistory(answering(body([good, row])), subject, FIRST)).toEqual({ kind: 'server-error' });
+  });
+
+  it('the kinds accepted are the ones the parameter is sent for: a customer’s contacts and addresses', () => {
+    expect(HISTORY_PARTS).toEqual({ customer: ['customer_contact', 'customer_address'] });
   });
 });
 

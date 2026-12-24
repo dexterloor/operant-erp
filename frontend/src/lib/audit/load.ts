@@ -107,6 +107,12 @@ export async function loadAuditLog(read: Read, page: PageRequest, signal?: Abort
  */
 export const ONE_PER_WORKSPACE = 'tenant_settings';
 
+/**
+ * The kinds of record whose History also holds that of their parts, removed ones included (G-53). It decides both what is asked for
+ * and which rows are accepted. test/contract/historyParts.test.ts holds it to the server's own list.
+ */
+export const HISTORY_PARTS: Readonly<Record<string, readonly string[]>> = { customer: ['customer_contact', 'customer_address'] };
+
 /** The record a History is about. Only the workspace's own has no id. */
 export type HistorySubject<T extends string = string> = T extends typeof ONE_PER_WORKSPACE ? { readonly type: T; readonly id: null } : { readonly type: T; readonly id: string };
 
@@ -128,20 +134,27 @@ export interface RecordHistory<T extends string = string> {
 }
 
 /**
- * `ListAuditRecords`: one page of one record's History, newest first as served. Both parts of the subject go with every request (the
- * workspace's own has only its kind), and besides them at most one cursor. As in the log, one malformed row fails the whole page; so does a row about another record.
+ * `ListAuditRecords`: one page of one record's History, newest first as served. The record's kind and id go with every request (the
+ * workspace's own has only its kind), and besides them at most one cursor and, for a kind in `HISTORY_PARTS` only, `include_parts`: the
+ * server refuses it for any other. As in the log, one malformed row fails the whole page; so does a row about another record. A part's
+ * row is accepted with any id: it doesn't say whose part it is, so only the server can tell another customer's contact.
  */
 export async function loadRecordHistory(read: Read, subject: AnyHistorySubject, page: PageRequest, signal?: AbortSignal): Promise<RecordHistoryLoad> {
   const query = pageQuery(false, page);
   query.set('subject_type', subject.type);
   if (subject.id !== null) query.set('subject_id', subject.id);
+  const parts = HISTORY_PARTS[subject.type] ?? [];
+  if (parts.length > 0) query.set('include_parts', 'true');
   const a = await read('ListAuditRecords', { query, signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown } | null;
   const items = body?.items;
   const byKindAlone = subject.type === ONE_PER_WORKSPACE && subject.id === null;
   const isRecord = (x: unknown): x is AuditRecord =>
-    isServedRow(x) && x.subject_type === subject.type && typeof x.subject_id === 'string' && (byKindAlone || x.subject_id === subject.id);
+    isServedRow(x) &&
+    typeof x.subject_type === 'string' &&
+    typeof x.subject_id === 'string' &&
+    (parts.includes(x.subject_type) || (x.subject_type === subject.type && (byKindAlone || x.subject_id === subject.id)));
   if (!Array.isArray(items) || !items.every(isRecord) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor)) {
     return { kind: 'server-error' };
   }

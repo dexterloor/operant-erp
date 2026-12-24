@@ -56,6 +56,11 @@ export interface AddressesSectionProps {
    * `customer.is_archived` answer whatever the re-read said, and after a 404 on Add.
    */
   onParentStale: () => void;
+  /**
+   * Called as a closed dialog makes this section read its rows again: after a write, and after a refused or lost answer too, since
+   * the addresses may have changed. Not after a Cancel with nothing sent, nor on Retry. The page then reads its History again.
+   */
+  onMayHaveChanged: () => void;
 }
 
 type Reread = { kind: 'ok'; addresses: CustomerAddress[] } | { kind: 'superseded' } | { kind: ReadFailure };
@@ -107,7 +112,7 @@ const isStale = (k: Reread['kind']) => k === 'unreachable' || k === 'server-erro
  * The stamp rule (the catalogue's): every read of this section takes a number when it is sent; an answer older than the
  * reading on screen is dropped, so an earlier read answered late (a Retry in flight under a write) never undoes a later one.
  */
-export function AddressesSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, announceCount, onParentStale }: AddressesSectionProps) {
+export function AddressesSection({ customerId, initial, customerArchived, customerCode, canAdd, canEdit, canRemove, announce, replaceIfCurrent, announceCount, onParentStale, onMayHaveChanged }: AddressesSectionProps) {
   const caller = useApiCaller();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -188,6 +193,7 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
     const said = created !== null ? announce(ADD_ADDRESS.afterComposed(created.kind, created.line, { stale: false })) : null;
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.
@@ -204,6 +210,7 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
     const said = saved !== null ? announce(EDIT_ADDRESS.afterComposed(saved.kind, saved.line, { stale: false })) : null;
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.
@@ -248,6 +255,7 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
     }
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.
