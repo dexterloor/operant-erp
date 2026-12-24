@@ -89,6 +89,9 @@ export const isSalesOrderLine = (x: unknown): x is SalesOrderLine =>
   typeof x.unit_of_measure_code === 'string' &&
   isNullableString(x.archived_at);
 
+/** What `ListSalesOrders` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const salesOrdersQuery = (archived: boolean, page: PageRequest, segment?: SalesOrderSegment, fixed?: CustomerFilter) => pageQuery(archived, page, segment, fixed);
+
 /**
  * `ListSalesOrders`: one page of a live segment (`status=<segment>`), or of the Archived view (`archived=true`), for a
  * search and a cursor. Every live read is given its segment by the list core (and the first one by the page), so the
@@ -96,7 +99,7 @@ export const isSalesOrderLine = (x: unknown): x is SalesOrderLine =>
  * one customer's filter: a register opened for one customer passes it to every read, or it would show everyone's orders.
  */
 export async function loadSalesOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: SalesOrderSegment, fixed?: CustomerFilter): Promise<SalesOrdersLoad> {
-  const a = await read('ListSalesOrders', { query: pageQuery(archived, page, segment, fixed), signal });
+  const a = await read('ListSalesOrders', { query: salesOrdersQuery(archived, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

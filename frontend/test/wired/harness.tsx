@@ -113,6 +113,14 @@ export function stubFetch(replies: Reply[]): Recorded[] {
   return calls;
 }
 
+/** csv-export-sec.md S-2: outside the five registers, no sales page has a control that saves or prints a file. */
+export function expectNoFileControl() {
+  const controls = [...screen.queryAllByRole('button'), ...screen.queryAllByRole('link')];
+  const name = (el: HTMLElement) => el.getAttribute('aria-label') ?? el.textContent ?? '';
+  expect(controls.map(name).filter((n) => /\b(export|download|print)\b/i.test(n))).toEqual([]);
+  expect(document.querySelector('a[download]')).toBeNull();
+}
+
 export function testCaller(): ApiCaller {
   return createApiCaller({
     sid: SID,

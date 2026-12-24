@@ -8,7 +8,7 @@ import { ReturnsSection } from '@/app/(app)/fulfilments/[id]/ReturnsSection';
 import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
 import { SalesReturnsList } from '@/app/(app)/sales-returns/SalesReturnsList';
 import type { SalesReturn } from '@/lib/api/sales';
-import { json, page as wirePage, renderWired, shownText, stubFetch } from './harness';
+import { expectNoFileControl, json, page as wirePage, renderWired, shownText, stubFetch } from './harness';
 
 // Credit family F-3a, the client halves (f3-fe-lead-design.md D-4, D-5, R-3, FP-10, RA-1, D-9; §9 tests 12, 13′, 16, 18, 19, 21,
 // 22; UX keys 89, 91–94). Every fixture is a shape the server can serve (R-9). Each test names its plant.
@@ -163,6 +163,11 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
 });
 
 describe('/sales-returns/[id] — the return page in the browser (tests 13′, 18, 19, 21, FP-10, RA-1)', () => {
+  it('S-2 (csv-export-sec.md): no control exports, downloads or prints', () => {
+    returnPage(R);
+    expectNoFileControl();
+  });
+
   // Plants: show the name alone → red; always link it → red; draw the fact when it isn't served → red.
   it('the customer by code and name is the first fact; a link only with canOpenCustomer; no such fact when an older API served none', () => {
     const facts = () => [...document.querySelectorAll('dt')].map((d) => d.textContent);

@@ -14,7 +14,7 @@ import type { HistoryRow } from '@/lib/audit/load';
 import { formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { toInvoiceCreditNoteRow } from '@/lib/sales/creditNotes';
-import { json, page as wirePage, renderWired, shownText, stubFetch, TZ, VIEWER_ID } from './harness';
+import { expectNoFileControl, json, page as wirePage, renderWired, shownText, stubFetch, TZ, VIEWER_ID } from './harness';
 
 // Credit family F-3c, the client halves (f3-fe-lead-design.md D-11, D-12, D-13, R-7; §9 tests 32–36; UX keys 90, 93 R1, 97 R1,
 // 98, 99 R1). Every fixture is a shape the server can serve (R-9). Each test names its plant.
@@ -134,6 +134,11 @@ const creditNotePage = (c: CreditNote, canOpenItem = true, over: Partial<Paramet
   renderWired(<CreditNotePage creditNote={c} canOpenItem={canOpenItem} canOpenInvoice canOpenReturn {...over} />);
 
 describe('/credit-notes/[id] — the credit-note page in the browser (test 33)', () => {
+  it('S-2 (csv-export-sec.md): no control exports, downloads or prints', () => {
+    renderWired(<CreditNotePage creditNote={C} canOpenItem canOpenInvoice canOpenReturn />);
+    expectNoFileControl();
+  });
+
   it('the facts: number as h1, invoice and return links, reason, issued by, total through renderMoney; the effect and read-only notes', () => {
     creditNotePage(C);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('CN-000001');

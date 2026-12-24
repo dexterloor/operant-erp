@@ -8,7 +8,7 @@ import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, SHIPMENTS_FOR_ORDER } from '@/
 import type { Fulfilment, SalesOrder } from '@/lib/api/sales';
 import { formatDateTime } from '@/lib/format/dates';
 import { toShipmentRow, type ShipmentsLoad } from '@/lib/sales/shipments';
-import { json, page, problem, renderWired, stubFetch, textsOf, TZ, VIEWER_ID, type Recorded } from './harness';
+import { expectNoFileControl, json, page, problem, renderWired, stubFetch, textsOf, TZ, VIEWER_ID, type Recorded } from './harness';
 
 // Shipments F-1b, the sales order page's Shipments section (f1-fe-lead-design.md D-6, D-7, Revision 1 — FINAL R-7 tests 41–44
 // and 42′; f1-ux-copy.md Revision 1 — FINAL key 71; b4-architecture.md Revision 15 R15-1; the purchasing Receipts section's
@@ -81,6 +81,11 @@ function sectionRequests(calls: readonly Recorded[]) {
 }
 
 describe('/sales-orders/[id] — the Shipments section (Shipments F-1b, UX key 71)', () => {
+  it('S-2 (csv-export-sec.md): no control exports, downloads or prints', () => {
+    show({ shipments: ok([shipment(1)]), canOpenShipment: true });
+    expectNoFileControl();
+  });
+
   // Test 42 / 42′. Plant: `withOrder: true` in the section → red (a Sales order column).
   it('42 — under "Shipments for {number}" after Lines: Shipment · Shipped · Shipped by · Lines from the shared columns; the shipment links to its page for a SHIPMENT_GATES holder', () => {
     show({ shipments: ok([shipment(2), shipment(1, { lines: [line(1)] })]), canOpenShipment: true });

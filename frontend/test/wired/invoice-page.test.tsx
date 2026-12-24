@@ -8,7 +8,7 @@ import type { Invoice, InvoiceLine } from '@/lib/api/sales';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import type { InvoiceLinesLoad } from '@/lib/sales/invoices';
-import { json, page, renderWired, shownText, stubFetch, textsOf, TZ } from './harness';
+import { expectNoFileControl, json, page, renderWired, shownText, stubFetch, textsOf, TZ } from './harness';
 
 // Invoices F-2a, the invoice page's client half (f2-fe-lead-design.md D-4, D-5 as revised, FA-3; §9 tests 21′, 22, 23, 24,
 // 26, 27, 14b; UX keys 77, 80). h1 = the number with its status label beside it; the facts (Customer, Shipment, Issued, Due,
@@ -65,6 +65,11 @@ const rows = () => [...document.querySelectorAll('tbody tr')] as HTMLElement[];
 const linesSection = () => screen.getByRole('heading', { level: 2, name: 'Lines' }).closest('section')!;
 
 describe('/invoices/[id] — the invoice page (UX key 80)', () => {
+  it('S-2 (csv-export-sec.md): no control exports, downloads or prints', () => {
+    show({ canVoid: true });
+    expectNoFileControl();
+  });
+
   it('21 h1 is the number, the status label beside it; Customer · Shipment · Issued · Due · Total · Amount due; the read-only note; no button', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'INV-000001' })).toBeInTheDocument();

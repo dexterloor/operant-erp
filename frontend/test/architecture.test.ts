@@ -725,8 +725,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // not counted).
   // Role proposals added: app/(app)/admin/users/role-proposals/{page,RoleProposalsList,RoleProposalsStates}.tsx.
   // CSV export added: app/(app)/goods-receipts/receiptColumns.tsx (a receipt row's columns, out of the register's file, so the
-  // order page's section doesn't bring the register's Export CSV with it).
-  'src/app': 190, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // order page's section doesn't bring the register's Export CSV with it), then app/(app)/fulfilments/shipmentColumns.tsx (the
+  // same, for a shipment row).
+  'src/app': 191, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2761,8 +2762,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     expect(files).toEqual(expect.arrayContaining(['src/lib/overview/load.ts', 'src/app/(app)/overview/OverviewView.tsx', 'src/app/(app)/overview/SuggestionsTable.tsx'].map((file) => expect.objectContaining({ file }))));
     // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
     // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (8 → 10; the move's preview is string arithmetic only).
-    // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4);
+    // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1, last).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4 + 1);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2842,6 +2843,11 @@ const EXPORT_LISTS: readonly string[] = [
   'src/app/(app)/purchase-orders/PurchaseOrdersList.tsx',
   'src/app/(app)/goods-receipts/GoodsReceiptsList.tsx',
   'src/app/(app)/stock-movements/StockMovementsList.tsx',
+  'src/app/(app)/sales-orders/SalesOrdersList.tsx',
+  'src/app/(app)/fulfilments/ShipmentsList.tsx',
+  'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+  'src/app/(app)/invoices/InvoicesList.tsx',
+  'src/app/(app)/credit-notes/CreditNotesList.tsx',
 ];
 /** The one import the family allow-lists below admit beyond their folders: a named list file and the export button's folder. */
 const admitsExportButton = (file: string, target: string) => under(target, EXPORT_COMPONENTS_DIR) && EXPORT_LISTS.includes(file);
@@ -2911,6 +2917,29 @@ describe('architecture — CSV export: the two folders, and the lists that may s
     for (const source of ['// a Blob', "const j = 'CreateExport';", 'const u = URL.createObjectURL;', 'export const e = () => <a href="/x" download>Rows</a>;']) {
       expect(exportTermViolations([{ file: 'src/app/(app)/items/ItemsList.tsx', source }]), source).toHaveLength(1);
     }
+  });
+
+  it('S-2 (csv-export-sec.md): no other copy names a control Export, Download or Print, and only the export button and two lists read its words', () => {
+    // A control's words come from src/copy (the literal rule), so a second such control would need a string here.
+    const FILE_CONTROL = /^\s*(?:export|download|print)\b/i;
+    const words = (sf: SourceFile): string[] => {
+      const out: string[] = [];
+      const visit = (node: ts.Node) => {
+        if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && FILE_CONTROL.test(node.text)) out.push(node.text);
+        ts.forEachChild(node, visit);
+      };
+      visit(parse(sf));
+      return out;
+    };
+    const files = walk('src');
+    const copy = files.filter((f) => under(f.file, 'src/copy'));
+    expect(copy.filter((f) => words(f).length > 0).map((f) => [f.file, words(f)])).toEqual([['src/copy/exports.ts', ['Export CSV']]]);
+    expect(words({ file: 'src/copy/sales.ts', source: "export const X = { print: 'Print this invoice' };" })).toEqual(['Print this invoice']);
+    expect(files.filter((f) => specifiersOf(f).some((s) => targetOf(f.file, s) === 'src/copy/exports')).map((f) => f.file)).toEqual([
+      'src/app/(app)/stock-movements/StockMovementsList.tsx',
+      'src/app/(app)/warehouses/WarehousesList.tsx',
+      'src/components/exports/ExportButton.tsx',
+    ]);
   });
 
   it('S-5: one route carries a file, the generic proxy; an export file holds nothing between presses', () => {
@@ -3057,7 +3086,7 @@ function crossFolderEdges(files: readonly SourceFile[]): string[] {
 const CROSS_FOLDER_EDGES: readonly string[] = [
   'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx -> src/app/(app)/purchase-orders/PurchaseOrders.module.css',
   'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx -> src/app/(app)/goods-receipts/receiptColumns',
-  'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx -> src/app/(app)/fulfilments/ShipmentsList',
+  'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx -> src/app/(app)/fulfilments/shipmentColumns',
 ];
 
 function routeFolderViolations(files: readonly SourceFile[]): Violation[] {
@@ -6438,7 +6467,7 @@ function salesFamilyViolations(files: readonly SourceFile[]): Violation[] {
         continue;
       }
       let ok = true;
-      if (parts[0] === 'src' && parts[1] === 'components') ok = (SALES_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (SALES_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '') || admitsExportButton(sf.file, t);
       else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (SALES_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
       else if (parts[0] === 'src' && parts[1] === 'lib') ok = (SALES_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
       if (!ok) out.push({ file: sf.file, detail: `a sales file imports another family's components or lib (R14-1): '${spec}'` });
@@ -6478,7 +6507,7 @@ function bffSalesViolations(files: readonly SourceFile[]): string[] {
 const ARRIVAL_TARGET_FILE = 'src/app/(app)/arrivalTarget.ts';
 /** The R12-6 cache scan and the R12-8 export scan run over every sales file and the arrival carrier. */
 const isSalesSurface = (f: string) => isSalesFile(f) || f === ARRIVAL_TARGET_FILE;
-function salesClosureTermViolations(files: readonly SourceFile[], terms: readonly (readonly [string, RegExp])[]): string[] {
+function salesClosureTermViolations(files: readonly SourceFile[], terms: readonly (readonly [string, RegExp])[], allowed: (root: string, reached: string, term: string) => boolean = () => false): string[] {
   const byFile = new Map(files.map((f) => [f.file, f] as const));
   // Per call: the answer depends on `terms`; never hoist it or key it across calls. Within one call a path is one object
   // (byFile), so a file reached from several surfaces is matched against the terms once.
@@ -6496,21 +6525,38 @@ function salesClosureTermViolations(files: readonly SourceFile[], terms: readonl
   for (const sf of files.filter((f) => isSalesSurface(f.file))) {
     for (const f of [sf.file, ...reachableFrom(files, sf)]) {
       if (under(f, 'src/generated')) continue;
-      for (const name of hits(f)) out.add(`${sf.file} reaches ${f}: ${name}`);
+      for (const name of hits(f)) if (!allowed(sf.file, f, name)) out.add(`${sf.file} reaches ${f}: ${name}`);
     }
   }
   return [...out].sort();
 }
 /** R12-8's export terms over the sales closure, plus SEC C-3a's print-to-file (final RED L-3's widened term). */
 const SALES_EXPORT_TEXT_TERMS: readonly (readonly [string, RegExp])[] = [...STOCK_EXPORT_TEXT_TERMS, ['print', /\b(?:window|globalThis|self)\s*\.\s*print\b|(?<![.\w])print\s*\(/]];
+/**
+ * csv-export-sec.md S-1: the five registers' page and list files, the only sales files that may reach an export term, and only
+ * inside the two export folders. Each stays a root of the scan: one that names a term itself is red. `print` is allowed nowhere.
+ */
+const SALES_REGISTER_FILES: readonly string[] = [
+  'src/app/(app)/credit-notes/CreditNotesList.tsx',
+  'src/app/(app)/credit-notes/page.tsx',
+  'src/app/(app)/fulfilments/ShipmentsList.tsx',
+  'src/app/(app)/fulfilments/page.tsx',
+  'src/app/(app)/invoices/InvoicesList.tsx',
+  'src/app/(app)/invoices/page.tsx',
+  'src/app/(app)/sales-orders/SalesOrdersList.tsx',
+  'src/app/(app)/sales-orders/page.tsx',
+  'src/app/(app)/sales-returns/SalesReturnsList.tsx',
+  'src/app/(app)/sales-returns/page.tsx',
+];
+const registerMayReach = (root: string, reached: string, term: string) => SALES_REGISTER_FILES.includes(root) && isExportFile(reached) && term !== 'print';
 function salesExportViolations(files: readonly SourceFile[]): string[] {
   const byFile = new Map(files.map((f) => [f.file, f] as const));
-  const out = new Set(salesClosureTermViolations(files, SALES_EXPORT_TEXT_TERMS));
+  const out = new Set(salesClosureTermViolations(files, SALES_EXPORT_TEXT_TERMS, registerMayReach));
   for (const sf of files.filter((f) => isSalesSurface(f.file))) {
     for (const f of [sf.file, ...reachableFrom(files, sf)]) {
       const target = byFile.get(f);
       if (target === undefined || under(f, 'src/generated')) continue;
-      for (const term of downloadTerms(target)) out.add(`${sf.file} reaches ${f}: ${term}`);
+      for (const term of downloadTerms(target)) if (!registerMayReach(sf.file, f, term)) out.add(`${sf.file} reaches ${f}: ${term}`);
     }
   }
   return [...out].sort();
@@ -6707,6 +6753,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/[id]/return/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/return/page.tsx',
       'src/app/(app)/fulfilments/page.tsx',
+      // CSV export: a shipment row's columns, out of the register's file.
+      'src/app/(app)/fulfilments/shipmentColumns.tsx',
       // Invoices F-2a (R16-1 as proposed): the register and the invoice page.
       'src/app/(app)/invoices/InvoiceStates.tsx',
       'src/app/(app)/invoices/InvoicesList.tsx',
@@ -6812,8 +6860,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(copyViolations([{ file: 'src/components/sales/Y.tsx', source: "import { RECEIVE } from '@/copy/purchasing';" }]).map((v) => v.file)).toEqual(['src/components/sales/Y.tsx']);
     expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { FulfilPage } from '../sales-orders/[id]/fulfil/FulfilPage';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
     // Shipments F-1b test 45′ (R15-1 (c)): `pick-queue` stays outside every ROUTE_FAMILIES entry, so importing the shipments
-    // list from it is red, as is the shipments folder importing the queue (F-1a test 5, below).
-    expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { shipmentColumns } from '../fulfilments/ShipmentsList';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
+    // columns from it is red, as is the shipments folder importing the queue (F-1a test 5, below).
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/pick-queue/W.tsx', source: "import { shipmentColumns } from '../fulfilments/shipmentColumns';" }]).map((v) => v.file)).toContain('src/app/(app)/pick-queue/W.tsx');
     // Green: a route file importing the server transport (reads.ts) and the shared components.
     expect(salesFamilyViolations([{ file: 'src/app/(app)/pick-queue/Ok.tsx', source: "import { serverRead } from '@/lib/bff/server/reads';\nimport { Button } from '@/components/ui/Button';\nimport { loadPickQueue } from '@/lib/sales/load';" }])).toEqual([]);
     // Shipments F-1a test 5: `fulfilments/` is a sales route dir and a sales copy group; each plant is red with its check.
@@ -6873,7 +6921,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(salesClosureTermViolations(hop, STOCK_CACHE_TERMS)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts reaches src/lib/format/memo.ts: unstable_cache']));
   });
 
-  it('export, download and print (R12-8 extended, SEC C-3a, final RED L-3): none on the real tree; each plant red, directly or one hop away', () => {
+  it('export, download and print (R12-8 extended, SEC C-3a, final RED L-3): only the five registers reach a file, and nothing prints; each plant red, directly or one hop away', () => {
     const real = walk('src');
     expect(salesExportViolations(real)).toEqual([]);
     const list = real.find((f) => f.file === 'src/app/(app)/pick-queue/PickQueueList.tsx')!;
@@ -6885,6 +6933,56 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(salesExportViolations(hop)).toEqual(expect.arrayContaining(['src/lib/sales/load.ts reaches src/lib/format/printer.ts: print']));
     // A method named print on another object, and the word in prose, are not the term.
     expect(salesExportViolations([...real, { file: list.file, source: `${list.source}\n// print this page\nexport const z = (d: { print: () => void }) => d.print();` }])).toEqual([]);
+  });
+
+  it('S-1 (csv-export-sec.md): ten named files reach the export folders and name no term; every other sales file is red', { timeout: 60_000 }, () => {
+    const real = walk('src');
+    const at = (file: string) => real.find((f) => f.file === file)!;
+    const plus = (file: string, extra: string) => [...real.filter((f) => f.file !== file), { file, source: `${real.find((f) => f.file === file)?.source ?? ''}\n${extra}` }];
+    const red = (files: readonly SourceFile[], file: string) => salesExportViolations(files).filter((v) => v.startsWith(`${file} `));
+    // Exactly the ten, each a real sales file that is still a root of the scan and really reaches the button: none is idle.
+    expect(SALES_REGISTER_FILES).toHaveLength(10);
+    for (const f of SALES_REGISTER_FILES) {
+      expect(isSalesSurface(f), f).toBe(true);
+      expect([...reachableFrom(real, at(f))], f).toContain('src/lib/exports/save.ts');
+    }
+    // …and no other sales surface reaches either folder.
+    expect(real.filter((f) => isSalesSurface(f.file) && !SALES_REGISTER_FILES.includes(f.file) && [...reachableFrom(real, f)].some(isExportFile)).map((f) => f.file)).toEqual([]);
+    // Without the allowance the ten are red, so the rule is not vacuous.
+    expect(new Set(salesClosureTermViolations(real, SALES_EXPORT_TEXT_TERMS).map((v) => v.split(' reaches ')[0]))).toEqual(new Set(SALES_REGISTER_FILES));
+
+    // A register that names a term itself, or prints.
+    const register = 'src/app/(app)/invoices/InvoicesList.tsx';
+    for (const plant of ['// a Blob', "export const j = 'CreateExport';", 'export const u = URL.createObjectURL;', 'export const e = () => <a href="/x" download>Rows</a>;', 'export const p = () => window.print();']) {
+      expect(red(plus(register, plant), register).length, plant).toBeGreaterThan(0);
+    }
+    expect(red(plus('src/app/(app)/invoices/page.tsx', 'export const p = () => window.print();'), 'src/app/(app)/invoices/page.tsx').length).toBeGreaterThan(0);
+    // Printing from inside an export folder is no way round it: the registers reach it.
+    expect(red(plus('src/lib/exports/save.ts', 'export const p = () => window.print();'), register)).toEqual([`${register} reaches src/lib/exports/save.ts: print`]);
+
+    // The button from any other sales file: the pick queue, the fulfil page, a record page, the shared components, the lib,
+    // and an eleventh file in a register's own folder.
+    const button = "import { ExportButton } from '@/components/exports/ExportButton';\nexport const B = ExportButton;";
+    for (const file of [
+      'src/app/(app)/pick-queue/PickQueueList.tsx',
+      'src/app/(app)/pick-queue/page.tsx',
+      'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx',
+      'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx',
+      'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx',
+      'src/app/(app)/sales-returns/[id]/ReturnPage.tsx',
+      'src/app/(app)/invoices/[id]/InvoicePage.tsx',
+      'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx',
+      'src/components/sales/FulfilForm.tsx',
+      'src/lib/sales/results.ts',
+      'src/app/(app)/invoices/Eleventh.tsx',
+    ]) {
+      const tree = plus(file, button);
+      expect(red(tree, file).length, file).toBeGreaterThan(0);
+      expect(salesFamilyViolations(tree).map((v) => v.file), file).toEqual([file]);
+      expect(exportImportViolations(tree).map((v) => v.split(': ')[0]), file).toEqual([file]);
+    }
+    // Reaching the button through a register is no way round it either.
+    expect(red(plus('src/app/(app)/invoices/Eleventh.tsx', "import { InvoicesList } from './InvoicesList';"), 'src/app/(app)/invoices/Eleventh.tsx').length).toBeGreaterThan(0);
   });
 
   it('the scan caches answer per file object, never per path, and the per-call term cache never crosses term sets', () => {
@@ -7027,7 +7125,7 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     expect(fulfilFormOwed([...real, { file: 'src/lib/sales/wired.ts', source: "// CreateFulfilment" }, { file: FULFIL_FORM_FILE, source: '// CreateFulfilment' }])).toBe(false);
   });
 
-  it('R15-3: no shipment surface reaches the money helper (13 surfaces); a direct import, a component hop and a two-hop are each red', () => {
+  it('R15-3: no shipment surface reaches the money helper (14 surfaces); a direct import, a component hop and a two-hop are each red', () => {
     const real = walk('src');
     // F-1a: the six files of src/app/(app)/fulfilments and lib/sales/shipments.ts. Shipments F-1b (test 45′) moved this pin:
     // the order page's Shipments section joins (R15-3, F-1b half).
@@ -7046,10 +7144,12 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/app/(app)/fulfilments/[id]/return/not-found.tsx',
       'src/app/(app)/fulfilments/[id]/return/page.tsx',
       'src/app/(app)/fulfilments/page.tsx',
+      // CSV export moved this pin: a shipment row's columns, out of the register's file (13 → 14).
+      'src/app/(app)/fulfilments/shipmentColumns.tsx',
       SHIPMENTS_SECTION_FILE,
       SHIPMENTS_LIB_FILE,
     ]);
-    expect(SHIPMENT_SURFACES(real).length).toBe(13);
+    expect(SHIPMENT_SURFACES(real).length).toBe(14);
     expect(moneyOnShipment(real)).toEqual([]);
     // Shipments F-1b test 45′: `renderMoney` imported in the section is red, for the section alone (nothing imports it but the
     // order page, which is not a shipment surface).
@@ -7537,7 +7637,7 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
     // Plant: an invoices file importing from purchase-orders/ (another family's route folder) is red.
     expect(routeFolderViolations([...real, { file: 'src/app/(app)/invoices/X.tsx', source: "import { PurchaseOrdersList } from '../purchase-orders/PurchaseOrdersList';" }]).map((v) => v.file)).toContain('src/app/(app)/invoices/X.tsx');
     // Plant: invoices/ and fulfilments/ form no family, so importing the shipments list from invoices/ is red.
-    expect(routeFolderViolations([...real, { file: 'src/app/(app)/invoices/Y.tsx', source: "import { shipmentColumns } from '../fulfilments/ShipmentsList';" }]).map((v) => v.file)).toContain('src/app/(app)/invoices/Y.tsx');
+    expect(routeFolderViolations([...real, { file: 'src/app/(app)/invoices/Y.tsx', source: "import { shipmentColumns } from '../fulfilments/shipmentColumns';" }]).map((v) => v.file)).toContain('src/app/(app)/invoices/Y.tsx');
     // Plants: another family's lib, the BFF client and another family's copy, each red with its own check.
     expect(salesFamilyViolations([{ file: 'src/app/(app)/invoices/Z.tsx', source: "import { loadReceipts } from '@/lib/purchasing/load';" }]).map((v) => v.file)).toEqual(['src/app/(app)/invoices/Z.tsx']);
     expect(salesFamilyViolations([{ file: 'src/app/(app)/invoices/page.tsx', source: "import { apiFetch } from '@/lib/bff/server/apiClient';" }]).map((v) => v.file)).toEqual(['src/app/(app)/invoices/page.tsx']);
@@ -7767,6 +7867,7 @@ describe('architecture — credit family F-3c: the family, the credit-note money
 // R17-3 (c)). ARCH's draft also admitted lib/sales/wired.ts for R17-4's re-read; as built, Issue credit note's re-read goes
 // through returns.ts `loadReturnCreditNotes` (money-free), so wired.ts is NOT admitted: stricter than the draft (TO CONFIRM ARCH).
 // The reader list is literal; it is re-derived when creditNotes.ts gains an export (the export list is pinned beside it).
+// `creditNotesQuery` (CSV export) is not a reader: it builds the address of the read and returns no row, so it stays outside.
 // Stated limit: a re-export (`export … from`) or a dynamic `import()` evades the scan (none today; review check).
 const CREDIT_NOTE_FULL_ROW_READERS = ['readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'loadInvoiceCreditNotes', 'toInvoiceCreditNoteRow'] as const;
 const CREDIT_NOTE_READER_HOMES = (file: string): boolean => file.startsWith('src/app/(app)/credit-notes/') || file.startsWith('src/app/(app)/invoices/[id]/') || file === 'src/lib/sales/returns.ts';
@@ -7793,7 +7894,7 @@ describe('architecture — credit family F-3d: R17-2 importer pin (the full-row 
     const lib = walk('src/lib/sales').find((f) => f.file === 'src/lib/sales/creditNotes.ts')!;
     const exported = [...lib.source.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
     // Re-derive CREDIT_NOTE_FULL_ROW_READERS when this list moves.
-    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
+    expect(exported).toEqual(['CREDIT_NOTES_LIST_GATE', 'CREDIT_NOTE_GATES', 'CREDIT_REASONS', 'creditReasonKey', 'isCreditNote', 'readCreditNotesPage', 'creditNotesQuery', 'loadCreditNotes', 'loadCreditNote', 'toInvoiceCreditNoteRow', 'loadInvoiceCreditNotes']);
     expect(creditNoteReaderOffenders(walk('src'))).toEqual([]);
     // The homes really import them (no vacuous pass).
     expect(walk('src').filter((f) => CREDIT_NOTE_READER_HOMES(f.file) && creditNoteReaderImports(f).length > 0).length).toBeGreaterThanOrEqual(3);

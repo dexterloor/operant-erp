@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { CUSTOMER_SALES_ORDERS, SALES_ORDERS_LIST, SALES_ORDERS_PAGING, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
@@ -9,9 +10,9 @@ import { isSalesOrderSegment, SALES_ORDER_SEGMENTS, type SalesOrder, type SalesO
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
-import { customerFilter, loadSalesOrders, type CustomerFilter, type CustomerParty, type SalesOrdersLoad } from '@/lib/sales/orders';
+import { customerFilter, loadSalesOrders, salesOrdersQuery, type CustomerFilter, type CustomerParty, type SalesOrdersLoad } from '@/lib/sales/orders';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
-import { useViewerTimeZone } from '../BffProvider';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
 import { useFilteredAddress } from '../useSegmentAddress';
 import listStyles from '../Lists.module.css';
@@ -150,6 +151,7 @@ export function SalesOrdersList({ initial, initialArchived = false, initialSegme
   const wholeHeader = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = emptyFor(canCreate, party);
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const date = (value: string | null, none: string) => (value !== null ? <DateTime value={value} form="date" timeZone={timeZone} /> : none);
   const order: Column<SalesOrder> = {
     header: SALES_ORDERS_LIST.order,
@@ -192,6 +194,7 @@ export function SalesOrdersList({ initial, initialArchived = false, initialSegme
       columns={columns}
       copy={copy}
       header={party !== undefined ? showAll : wholeHeader}
+      tools={({ ready, archived, q, segment }) => <ExportButton caller={caller} list="ListSalesOrders" query={salesOrdersQuery(archived, { q, cursor: null }, archived ? undefined : segmentOf(segment), fixed)} ready={ready} />}
       empty={empty}
       archivedView={party !== undefined ? undefined : ARCHIVED_VIEW}
       // R10-1: a live segment's caption (its served order) is rendered through `notice`; Archived has the table's caption.

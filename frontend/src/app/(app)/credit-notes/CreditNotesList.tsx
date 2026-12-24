@@ -2,16 +2,17 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { CREDIT_NOTES_LIST, CREDIT_NOTES_PAGING, CUSTOMER_CREDIT_NOTES, creditReasonLabel, salesCustomerRef } from '@/copy/sales';
 import type { CreditNote } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
-import { loadCreditNotes, type CreditNotesLoad } from '@/lib/sales/creditNotes';
+import { creditNotesQuery, loadCreditNotes, type CreditNotesLoad } from '@/lib/sales/creditNotes';
 import { customerFilter, type CustomerFilter, type CustomerParty } from '@/lib/sales/orders';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
-import { useViewerTimeZone } from '../BffProvider';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Paging } from '../ArchivableList';
 import listStyles from '../Lists.module.css';
 import { CreditNotesDenied } from './CreditNoteStates';
@@ -93,9 +94,11 @@ export interface CreditNotesListProps {
 /** `/credit-notes` (UX key 97 R1): Credit note · Customer · Invoice · Return · Reason · Issued · Total, each from served fields; dates DT-1. */
 export function CreditNotesList({ initial, canOpenCreditNote, canOpenCustomer, canOpenInvoice, canOpenReturn, canListReturns, party }: CreditNotesListProps) {
   const customerId = party?.id;
-  const load = useMemo(() => loadWith(customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
+  const fixed = useMemo(() => (customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
+  const load = useMemo(() => loadWith(fixed), [fixed]);
   const showAll = () => <Link href="/credit-notes">{CUSTOMER_CREDIT_NOTES.showAll}</Link>;
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const columns: Column<CreditNote>[] = [
     {
       header: CREDIT_NOTES_LIST.creditNote,
@@ -140,6 +143,7 @@ export function CreditNotesList({ initial, canOpenCreditNote, canOpenCustomer, c
         shown: (n, q) => (party !== undefined ? CUSTOMER_CREDIT_NOTES.shown(n, q, party.customer) : CREDIT_NOTES_LIST.shown(n, q)),
       }}
       header={party !== undefined ? showAll : undefined}
+      tools={({ ready, q }) => <ExportButton caller={caller} list="ListCreditNotes" query={creditNotesQuery({ q, cursor: null }, fixed)} ready={ready} />}
       empty={creditNotesEmpty(canListReturns, party)}
       notice={() => <p className={listStyles.muted}>{CREDIT_NOTES_LIST.caption}</p>}
       denied={<CreditNotesDenied />}

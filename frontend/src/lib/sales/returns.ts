@@ -166,14 +166,19 @@ async function readReturnsPage(read: Read, query: URLSearchParams, signal: Abort
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
+/** What `ListSalesReturns` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export function returnsQuery(page: PageRequest, view: ReturnView): URLSearchParams {
+  const v = RETURN_VIEWS.find((x) => x.key === view);
+  return pageQuery(false, page, undefined, v === undefined || v.filter === null ? undefined : { name: v.filter, value: v.value });
+}
+
 /**
  * `ListSalesReturns`: one page of one view for a search and a cursor, its query built only by `pageQuery(false, page,
  * undefined, filter)` with the view's one filter and its value as the fixed one, or none for *All*. Never `sort` (the server's one
  * order: newest number first), never `limit`, at most one cursor, `q` only when not empty.
  */
 export async function loadReturns(read: Read, page: PageRequest, signal: AbortSignal | undefined, view: ReturnView): Promise<ReturnsLoad> {
-  const v = RETURN_VIEWS.find((x) => x.key === view);
-  return readReturnsPage(read, pageQuery(false, page, undefined, v === undefined || v.filter === null ? undefined : { name: v.filter, value: v.value }), signal);
+  return readReturnsPage(read, returnsQuery(page, view), signal);
 }
 
 /** `GetSalesReturn`: the return page's one document read. */
