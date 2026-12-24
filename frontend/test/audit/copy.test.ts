@@ -61,6 +61,12 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  it('the workspace’s note says that neither name is shown, nor who set the workspace up', () => {
+    expect(HISTORY_COVERS.tenant_settings).toBe(
+      "This shows recorded changes to the workspace's display name, and who made them. The old and new names aren't shown, and setting up the workspace isn't listed.",
+    );
+  });
+
   it('people are shown by today’s name, said on every History', () => {
     expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
   });

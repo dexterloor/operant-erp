@@ -229,6 +229,8 @@ export function auditPageShown(n: number, newest: string, oldest: string, senten
 export const HISTORY_COVERS = {
   purchase_order:
     "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+  tenant_settings:
+    "This shows recorded changes to the workspace's display name, and who made them. The old and new names aren't shown, and setting up the workspace isn't listed.",
 } as const satisfies Readonly<Record<string, string>>;
 
 /** A record's own History, on its page. The columns and the paging are the audit log's. */

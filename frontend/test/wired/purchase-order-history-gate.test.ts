@@ -121,4 +121,23 @@ describe('/purchase-orders/[id] — reading the order’s History', () => {
     }
     expect(v.reads).toEqual([]);
   });
+
+  it.each([
+    ['an order with a null id', { purchase_order: null }],
+    ['an order with no id', { purchase_order: undefined }],
+    ['the settings with an id', { tenant_settings: OID }],
+    ['the settings with no value', { tenant_settings: undefined }],
+  ])('%s is a mistake in the page too: it throws, whoever is looking, and asks for nothing', async (_, record) => {
+    for (const codes of [[VIEW, HISTORY], [VIEW]]) {
+      await expect(recordHistory({ sid: 's' } as never, codes, record as never)).rejects.toThrow('Only the workspace’s own History has no id.');
+    }
+    expect(v.reads).toEqual([]);
+  });
+
+  it('by type, only the settings go in without an id (held by `npm run typecheck`)', async () => {
+    // @ts-expect-error — an order needs its id.
+    await expect(recordHistory({ sid: 's' } as never, [], { purchase_order: null })).rejects.toThrow();
+    // @ts-expect-error — the settings have none.
+    await expect(recordHistory({ sid: 's' } as never, [], { tenant_settings: OID })).rejects.toThrow();
+  });
 });

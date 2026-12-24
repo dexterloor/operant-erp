@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditRecord } from '@/lib/api/audit';
-import { loadRecordHistory, type AuditRow, type HistoryRow } from '@/lib/audit/load';
+import { loadRecordHistory, ONE_PER_WORKSPACE, type AnyHistorySubject, type AuditRow, type HistoryRow, type HistorySubject } from '@/lib/audit/load';
 import type { Read, ReadFailure, ReadRequest } from '@/lib/bff/reads';
 
 // A record's History: what its loader asks for, and what it lets through.
@@ -19,6 +19,8 @@ const record = (over: Partial<AuditRecord> = {}): AuditRecord => ({
   ...over,
 });
 const body = (items: unknown, over: Record<string, unknown> = {}) => ({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
+const WORKSPACE = { type: ONE_PER_WORKSPACE, id: null } as const;
+const rename = (over: Partial<AuditRecord> = {}) => record({ event_type: 'tenant_settings.updated', subject_type: ONE_PER_WORKSPACE, subject_id: OTHER, ...over });
 const answering = (b: unknown): Read => async () => ({ kind: 'ok', body: b });
 const FIRST = { q: '', cursor: null } as const;
 
@@ -109,5 +111,48 @@ describe('a record’s History — the loader', () => {
 
   it.each<ReadFailure>(['unreachable', 'server-error', 'forbidden', 'not-found', 'session-ended'])('passes a failed read through as it came: %s', async (kind) => {
     expect(await loadRecordHistory(async () => ({ kind }), ORDER, FIRST)).toEqual({ kind });
+  });
+});
+
+describe('the workspace’s own History — asked for by kind alone', () => {
+  it('every request names the kind and holds no id, not even an empty one, with at most one cursor', async () => {
+    const queries: string[] = [];
+    const read: Read = async (_, request) => {
+      queries.push(request!.query!.toString());
+      return { kind: 'ok', body: body([]) };
+    };
+    await loadRecordHistory(read, WORKSPACE, FIRST);
+    await loadRecordHistory(read, WORKSPACE, { q: '', cursor: { after: 'n1' } });
+    await loadRecordHistory(read, WORKSPACE, { q: '', cursor: { before: 'p1' } });
+    expect(queries).toEqual(['subject_type=tenant_settings', 'after=n1&subject_type=tenant_settings', 'before=p1&subject_type=tenant_settings']);
+  });
+
+  it('rows of the kind are listed whatever id they carry', async () => {
+    const r = await loadRecordHistory(answering(body([rename(), rename({ subject_id: ORDER.id })])), WORKSPACE, FIRST);
+    expect(r.kind === 'ok' && r.items.map((row) => row.subject_id)).toEqual([OTHER, ORDER.id]);
+  });
+
+  it.each([
+    ['another kind of record', record()],
+    ['the kind and no id', rename({ subject_id: null as never })],
+    ['no record', rename({ subject_type: null as never, subject_id: null as never })],
+  ])('a row about %s fails the whole page', async (_, row) => {
+    expect(await loadRecordHistory(answering(body([rename(), row])), WORKSPACE, FIRST)).toEqual({ kind: 'server-error' });
+  });
+
+  it('any other kind forced through without its id shows no row', async () => {
+    const forced = { type: ORDER.type, id: null } as unknown as AnyHistorySubject;
+    expect(await loadRecordHistory(answering(body([record()])), forced, FIRST)).toEqual({ kind: 'server-error' });
+    expect(await loadRecordHistory(answering(body([record({ subject_id: null as never })])), forced, FIRST)).toEqual({ kind: 'server-error' });
+  });
+
+  it('by type, only the workspace’s own has no id (held by `npm run typecheck`)', () => {
+    const noId = { type: 'purchase_order' as const, id: null };
+    const withId = { type: ONE_PER_WORKSPACE, id: 'x' } as const;
+    // @ts-expect-error — a purchase order's History needs its id.
+    const order: HistorySubject<'purchase_order'> = noId;
+    // @ts-expect-error — the workspace's own has none.
+    const workspace: HistorySubject<'tenant_settings'> = withId;
+    expect([order, workspace]).toHaveLength(2);
   });
 });

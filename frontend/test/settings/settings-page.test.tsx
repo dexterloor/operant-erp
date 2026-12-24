@@ -12,11 +12,16 @@ import type { Read, ReadAnswer } from '@/lib/bff/reads';
 const SETTINGS = { display_name: 'Acme Trading Ltd', workspace: 'acme', default_currency_code: 'PHP' };
 const VIEW = 'tenant_settings.view';
 const EDIT = 'tenant_settings.edit';
+const HISTORY = 'audit_log.view_record';
+const NO_EVENTS = { items: [], next_cursor: null, previous_cursor: null, tenant_has_rows: true };
 const v = vi.hoisted(() => {
   const state = {
     codes: [] as string[],
     operations: [] as string[],
+    /** Each read's query, in the same order. */
+    queries: [] as (string | undefined)[],
     answer: { kind: 'server-error' } as unknown,
+    historyAnswer: { kind: 'server-error' } as unknown,
     calls: [] as unknown[][],
     saveAnswer: { kind: 'server-error' } as unknown,
     /** The live region's text at each router.refresh(). */
@@ -44,9 +49,10 @@ vi.mock('@/app/(app)/currentViewer', async (actual) => ({
   currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'p1', permissionCodes: v.state.codes } }),
 }));
 vi.mock('@/lib/bff/server/reads', () => ({
-  serverRead: (): Read => async (operation) => {
+  serverRead: (): Read => async (operation, request) => {
     v.state.operations.push(operation);
-    return v.state.answer as ReadAnswer;
+    v.state.queries.push(request?.query?.toString());
+    return (operation === 'ListAuditRecords' ? v.state.historyAnswer : v.state.answer) as ReadAnswer;
   },
 }));
 vi.mock('@/app/(app)/BffProvider', () => ({ useApiCaller: () => v.caller }));
@@ -61,6 +67,8 @@ const s = v.state;
 beforeEach(() => {
   s.codes = [VIEW];
   s.operations = [];
+  s.queries = [];
+  s.historyAnswer = { kind: 'ok', body: NO_EVENTS };
   s.answer = { kind: 'ok', body: SETTINGS };
   s.calls = [];
   s.saveAnswer = { kind: 'server-error' };
@@ -76,7 +84,7 @@ const show = async () => render(<TooltipProvider delayDuration={0}>{await open()
 /** The value shown for a label in the read-only list. */
 const valueOf = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
 
-describe('/admin/settings — the gate and the one read (T-8)', () => {
+describe('/admin/settings — the gate and the settings read (T-8)', () => {
   it('its title is Settings', () => {
     expect(metadata.title).toBe('Settings');
   });
@@ -94,13 +102,13 @@ describe('/admin/settings — the gate and the one read (T-8)', () => {
     expect(screen.getByText('View workspace settings')).toBeInTheDocument();
   });
 
-  it('with it, exactly one read; the page gets the settings and may edit only with tenant_settings.edit', async () => {
+  it('with it and without the history permission, exactly one read; the page gets the settings and may edit only with tenant_settings.edit', async () => {
     const el = await open();
     expect(s.operations).toEqual(['GetSettings']);
     expect(el.type).toBe(SettingsPage);
-    expect(el.props).toEqual({ settings: SETTINGS, canEdit: false });
+    expect(el.props).toEqual({ settings: SETTINGS, canEdit: false, history: null, viewerId: 'p1' });
     s.codes = [VIEW, EDIT];
-    expect((await open()).props).toEqual({ settings: SETTINGS, canEdit: true });
+    expect((await open()).props).toEqual({ settings: SETTINGS, canEdit: true, history: null, viewerId: 'p1' });
   });
 
   it('a 403 is denied; a 401 goes to sign-in, returning here', async () => {
@@ -115,6 +123,46 @@ describe('/admin/settings — the gate and the one read (T-8)', () => {
   it.each(['server-error', 'not-found', 'unreachable'])('%s throws to the shared page error', async (kind) => {
     s.answer = { kind };
     await expect(Page()).rejects.toThrow('The workspace settings could not be read.');
+  });
+});
+
+describe('/admin/settings — reading the workspace’s History', () => {
+  it.each([[[VIEW, HISTORY]], [[VIEW, EDIT, HISTORY]]])('%j: read once, after the settings, by kind and with no id', async (codes) => {
+    s.codes = codes;
+    const el = await open();
+    expect(s.operations).toEqual(['GetSettings', 'ListAuditRecords']);
+    expect(s.queries[1]).toBe('subject_type=tenant_settings');
+    expect(el.props).toMatchObject({ viewerId: 'p1', history: { subject: { type: 'tenant_settings', id: null }, load: { kind: 'ok', items: [] } } });
+  });
+
+  it('without its permission nothing is asked and the page is given none, even for a reader of the whole Audit log', async () => {
+    s.codes = [VIEW, EDIT, 'audit_log.view'];
+    expect((await open()).props.history).toBeNull();
+    expect(s.operations).toEqual(['GetSettings']);
+  });
+
+  it('without the settings’ permission nothing is read; nor is the History when the settings are refused', async () => {
+    s.codes = [HISTORY];
+    expect((await open()).type).toBe(SettingsDenied);
+    expect(s.operations).toEqual([]);
+    s.codes = [VIEW, HISTORY];
+    s.answer = { kind: 'forbidden' };
+    expect((await open()).type).toBe(SettingsDenied);
+    expect(s.operations).toEqual(['GetSettings']);
+  });
+
+  it('a session that ends on this read goes to sign-in, returning here', async () => {
+    s.codes = [VIEW, HISTORY];
+    s.historyAnswer = { kind: 'session-ended' };
+    await expect(Page()).rejects.toThrow(`redirect ${sessionEndedPath('/admin/settings')}`);
+  });
+
+  it.each(['forbidden', 'server-error', 'unreachable', 'not-found'])('%s doesn’t take the settings away: the section shows it', async (kind) => {
+    s.codes = [VIEW, EDIT, HISTORY];
+    s.historyAnswer = { kind };
+    const el = await open();
+    expect(el.type).toBe(SettingsPage);
+    expect(el.props).toMatchObject({ settings: SETTINGS, canEdit: true, history: { load: { kind } } });
   });
 });
 
@@ -188,7 +236,7 @@ describe('/admin/settings — after a save (T-10)', () => {
   it('settings served again (the refresh) replace what the page holds', () => {
     const page = (name: string) => (
       <TooltipProvider>
-        <SettingsPage settings={{ ...SETTINGS, display_name: name }} canEdit={false} />
+        <SettingsPage settings={{ ...SETTINGS, display_name: name }} canEdit={false} history={null} viewerId="p1" />
       </TooltipProvider>
     );
     const { rerender } = render(page('Acme Two'));
