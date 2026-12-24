@@ -1135,6 +1135,8 @@ export const RECORD_PAYMENT = {
   // returns left uncredited aren't named: the payment is gone), `afterUnpaidList` and `reversedSince`.
   reversedSince: (number: string) => `A payment on ${number} was recorded and then reversed since this page was loaded. Check why before you record another one.`,
   ownReversed: (number: string) => `The payment you recorded for ${number} has since been reversed. Check why before you record another one.`,
+  // The same when no other payment can be recorded: voided, or credited in full (UX to confirm).
+  ownReversedOnly: (number: string) => `The payment you recorded for ${number} has since been reversed.`,
   // FE-R32 (fe-r32-amount-due-ux.md). `checking` is spoken while the invoice is read again before the dialog opens; `amountChanged`
   // goes directly under `summaryAmount`; `creditedSince` is shown and spoken after a payment; `nothingToRecord` when no dialog opens.
   checking: 'Checking the amount due…',

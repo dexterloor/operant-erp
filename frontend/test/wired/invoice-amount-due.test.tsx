@@ -369,14 +369,14 @@ describe('A credit issued while the window is open is said after the payment', (
   });
 
   // Plants: compare `amount_due` (0 once paid) → red; T-12's: compare the reading after the payment → red.
-  it.each<[string, Invoice]>([
-    ['T-8 no credit', paid()],
-    ['T-12 the payment was reversed and a credit issued before the page read again', LESS],
-  ])('%s: no credit sentence', async (_, after) => {
+  it.each<[string, Invoice, string]>([
+    ['T-8 no credit', paid(), AFTER],
+    ['T-12 the payment was reversed and a credit issued before the page read again', LESS, 'The payment you recorded for INV-000001 has since been reversed. Check why before you record another one.'],
+  ])('%s: no credit sentence', async (_, after, sentence) => {
     serve({ invoice: [json(200, UNPAID), json(200, after)], pay: [json(200, paid())] });
     show();
     await pay(userEvent.setup());
-    await waitFor(() => expect(spoken()).toBe(AFTER));
+    await waitFor(() => expect(spoken()).toBe(sentence));
     expect(noteText()).toBeNull();
   });
 

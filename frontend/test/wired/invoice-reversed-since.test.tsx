@@ -277,6 +277,38 @@ describe('What is not somebody undoing a payment unseen', () => {
     expect(paragraphs()).not.toContain(SINCE);
   });
 
+  // Plants: drop `ownReversal()` after a 200, after a repeat found done, or in `settleLost` → red, one each (s97-merge-red.md L-1,
+  // history-slice3-red.md M-2).
+  it.each([['answered', 'press'], ['its answer lost, pressed again', 'again'], ['its answer lost, Keep payment', 'keep']] as const)('a lost payment, found only behind Reverse payment’s window, then reversed there by the same person (%s): only its own sentences', async (_, how) => {
+    const [opening, early, second] = [held(), held(), held()];
+    // Read: Record payment (fails, so Retry shows), Record payment again (opens the window), Retry (paid, asked for before the
+    // press), Go back (fails), Retry again (paid, behind the Reverse window), the reversal's own, the next window's.
+    serve({ pay: [lost], reverse: how === 'press' ? [json(200, unpaid(7))] : [lost, statusRefusal()], invoice: [json(500, {}), opening.reply, early.reply, json(500, {}), second.reply, unpaid(7), unpaid(7)] });
+    show(unpaid(5));
+    const u = userEvent.setup();
+    await u.click(header('Record payment'));
+    await openWithRetryBehind(u, opening, 5);
+    await pressLost(u);
+    early.release(json(200, paid(6)));
+    await pause();
+    await dismiss(u, 'Go back');
+    await u.click(await screen.findByRole('button', { name: 'Retry' }));
+    await openOther(u, 'Reverse payment');
+    second.release(json(200, paid(6)));
+    await waitFor(() => expect(noteText()).toContain(RECORD_PAYMENT.after('INV-000001')));
+    await u.click(inDialog('Reverse payment'));
+    if (how !== 'press') {
+      await waitFor(() => expect(paragraphs()).toContain(REVERSE_PAYMENT.interrupted('INV-000001')));
+      await u.click(inDialog(how === 'again' ? 'Reverse payment' : REVERSE_PAYMENT.cancel));
+    }
+    await waitFor(noDialog);
+    await pause();
+    expect(spoken()).toBe(`${REVERSE_PAYMENT.after('INV-000001')} ${REVERSE_PAYMENT.afterVoid}`);
+    expect(since()).toBeNull();
+    await openPay(u);
+    expect(paragraphs()).not.toContain(SINCE);
+  });
+
   // Plant: take a missing version for 0 → red (the mixed ones).
   it.each<[string, Invoice, Invoice]>([
     ['at all', unpaid(), unpaid()],
@@ -437,6 +469,39 @@ describe('After a payment, a void or a credit', () => {
     await waitFor(noDialog);
     const credit = RECORD_PAYMENT.creditedSince('INV-000001');
     expect([spoken(), noteText(), since()]).toEqual([`${OWN} ${credit}`, credit, SINCE]);
+  });
+
+  // Plants: ask whether a reversal is still untold, not the invoice → red, all; take only an unpaid invoice for reversed → red, the
+  // void; say "record another one" always → red, the last two; don't warn on the page too → red, the first.
+  it.each<[string, Invoice, Invoice, boolean]>([
+    ['the API serves no version', unpaid(), unpaid(), true],
+    ['it is credited in full by then', unpaid(5), credited(8), false],
+    ['it is void by then', unpaid(5), voided(9), false],
+  ])('the person’s own payment is read back reversed, and %s: "it’s now paid" is not said', async (_, before, after, again) => {
+    serve({ pay: [json(200, { ...paid(6), amount_credited: after.amount_credited })], invoice: [before, after, after] });
+    show(before);
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(noDialog);
+    // A credit issued meanwhile is still said (FE-R32).
+    const credit = after.credited_in_full ? ` ${RECORD_PAYMENT.creditedSince('INV-000001')}` : '';
+    expect(spoken()).toBe(`${again ? OWN : 'The payment you recorded for INV-000001 has since been reversed.'}${credit}`);
+    expect(since()).toBe(again ? SINCE : null);
+    if (!again) return;
+    await openPay(u);
+    expect(paragraphs()).toContain(SINCE);
+  });
+
+  // Plant (`invoicePay`): commit nothing when the read after a payment fails → red.
+  it('the read after the person’s own payment fails: it is still paid, and nothing says it was reversed', async () => {
+    serve({ pay: [json(200, paid(6))], invoice: [unpaid(5), json(500, {})] });
+    show(unpaid(5));
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(noDialog);
+    expect(spoken()).toBe(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`);
   });
 
   // Plant: show it whatever the invoice's status → red.

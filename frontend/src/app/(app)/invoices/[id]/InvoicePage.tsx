@@ -260,6 +260,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     if (next !== null) openings.current += 1;
     setActing(next);
   };
+  /** A reversal by this person isn't reported back to them. The invoice was shown paid before it, so there is no other to report. */
+  const ownReversal = () => {
+    reversal.current = 'none';
+    setReversedSince(false);
+  };
   /** Another action pressed (Reverse payment, Void invoice): what the page said about the last one goes. */
   const openOther = (next: 'reverse' | 'void') => {
     setActionNote(null);
@@ -299,6 +304,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       tell(anotherPayment(), anotherPayment());
       return true;
     }
+    if (op === 'reverse') ownReversal();
     if (op !== 'pay') {
       const sentence = (op === 'reverse' ? reversed : voided).join(' ');
       tell(behind || press.noted ? sentence : null, sentence);
@@ -412,6 +418,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     switch (r.kind) {
       case 'done':
         said.current = success;
+        if (op === 'reverse') ownReversal();
         return { kind: 'done' };
       case 'status': {
         const reading = r.reading;
@@ -420,6 +427,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         if (TARGETS[op].includes(reading)) {
           if (prior) {
             said.current = success;
+            if (op === 'reverse') ownReversal();
             return { kind: 'done' };
           }
           return { kind: 'refused', message: op === 'pay' ? RECORD_PAYMENT.alreadyPaid(number) : REVERSE_PAYMENT.alreadyReversed(number), final: true };
@@ -608,9 +616,16 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
       h1.current?.focus();
       const undone = untoldReversal();
       // The payment just recorded is already reversed: neither "it's now paid" nor the Unpaid list's sentence would be true, and
-      // the page's own sentence would sound like a second payment.
-      const sentences = paying && undone.length > 0 ? [RECORD_PAYMENT.ownReversed(initial.invoice_number), ...(note === null ? [] : [note])] : [...said.current, ...undone];
-      announce(sentences.join(' '));
+      // the page's own sentence would sound like a second payment. Asked of the invoice, as `undone` misses some: no version
+      // served, credited in full or voided by now, or read as paid in between. The page and the next window then warn as well.
+      const ownGone = paying && committed.current.status !== 'paid';
+      const again = offersRecordPayment(committed.current);
+      if (ownGone && again) {
+        reversal.current = 'told';
+        setReversedSince(true);
+      }
+      const own = again ? RECORD_PAYMENT.ownReversed(initial.invoice_number) : RECORD_PAYMENT.ownReversedOnly(initial.invoice_number);
+      announce((ownGone ? [own, ...(note === null ? [] : [note])] : [...said.current, ...undone]).join(' '));
       return;
     }
     // Even a failed reading leaves what an earlier one found. Signed out, nothing is said.
