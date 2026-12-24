@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { PERSON } from '@/copy/people';
@@ -8,8 +9,8 @@ import { CHECKLIST } from '@/copy/permissionLabels';
 import { ROLES_LIST } from '@/copy/roles';
 import type { Role } from '@/lib/api/roles';
 import type { Read } from '@/lib/bff/reads';
-import { loadRoles, type RolesLoad } from '@/lib/permissions/load';
-import { useViewerTimeZone } from '../../BffProvider';
+import { loadRoles, rolesQuery, type RolesLoad } from '@/lib/permissions/load';
+import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { ArchivableList, ArchivedToggle, searchEmptyStates, type Column, type HeaderView, type ListLoad } from '../../ArchivableList';
 import { useArchivedAddress } from '../../useArchivedAddress';
 import { RolesDenied } from './RoleStates';
@@ -37,6 +38,7 @@ const createHeader = ({ archived, busy, switchTo, viewControlRef }: HeaderView) 
  */
 export function RolesList({ initial, initialArchived = false, canCreate = false }: { initial: RolesLoad; initialArchived?: boolean; canCreate?: boolean }) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const name: Column<Role> = {
     header: ROLES_LIST.name,
@@ -67,6 +69,7 @@ export function RolesList({ initial, initialArchived = false, canCreate = false 
       columns={columns}
       copy={ROLES_LIST}
       header={canCreate ? createHeader : undefined}
+      tools={({ ready, archived, q }) => <ExportButton caller={caller} list="ListRoles" query={rolesQuery(archived, q)} ready={ready} />}
       empty={EMPTY}
       archivedView={ARCHIVED_VIEW}
       denied={<RolesDenied />}

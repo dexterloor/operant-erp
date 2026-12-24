@@ -16,11 +16,20 @@ const itemsOf = (body: unknown): unknown[] | null => {
   return Array.isArray(items) ? items : null;
 };
 
-/** `ListRoles`: the live view, or the Archived one (`archived=true`). Bounded: the whole view in one answer. */
-export async function loadRoles(read: Read, archived: boolean, signal?: AbortSignal): Promise<RolesLoad> {
+/**
+ * What `ListRoles` sends: the one place its query is built, for the rows and for the view's file (csv-export-design.md §3). The
+ * rows are read whole and searched in the browser, so only the file sends `q`, and only when there is one.
+ */
+export function rolesQuery(archived: boolean, q = ''): URLSearchParams {
   const query = new URLSearchParams();
   if (archived) query.set('archived', 'true');
-  const a = await read('ListRoles', { query, signal });
+  if (q !== '') query.set('q', q);
+  return query;
+}
+
+/** `ListRoles`: the live view, or the Archived one (`archived=true`). Bounded: the whole view in one answer. */
+export async function loadRoles(read: Read, archived: boolean, signal?: AbortSignal): Promise<RolesLoad> {
+  const a = await read('ListRoles', { query: rolesQuery(archived), signal });
   if (a.kind !== 'ok') return a;
   const items = itemsOf(a.body);
   return items && items.every(isRole) ? { kind: 'ok', roles: items } : { kind: 'server-error' };

@@ -2,13 +2,15 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
+import { EXPORT_LIST } from '@/copy/exports';
 import { WAREHOUSES_LIST } from '@/copy/warehouses';
 import type { Warehouse } from '@/lib/api/warehouses';
 import type { Read } from '@/lib/bff/reads';
-import { loadWarehouses, type WarehousesLoad } from '@/lib/warehouses/load';
-import { useViewerTimeZone } from '../BffProvider';
+import { loadWarehouses, warehousesQuery, type WarehousesLoad } from '@/lib/warehouses/load';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type ListLoad } from '../ArchivableList';
 import { useArchivedAddress } from '../useArchivedAddress';
 import { WarehousesDenied } from './WarehouseStates';
@@ -93,6 +95,7 @@ function archivedHeader({ busy, loaded, switchTo, viewControlRef }: Pick<HeaderV
 /** `/warehouses` (B-1, B-2): Code · Name · Country live; + Archived on archived. The code is the row's link (B-1 Row). */
 export function WarehousesList({ initial, initialArchived = false, canCreate = false }: { initial: WarehousesLoad; initialArchived?: boolean; canCreate?: boolean }) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
@@ -114,6 +117,11 @@ export function WarehousesList({ initial, initialArchived = false, canCreate = f
       columns={columns}
       copy={WAREHOUSES_LIST}
       header={header}
+      // The rows match a code or a name in the browser; the server matches a code only. A searched file would differ from the
+      // rows on screen, so there is none until the two agree (csv-export-red.md M-5).
+      tools={({ ready, archived, q }) => (
+        <ExportButton caller={caller} list="ListWarehouses" query={warehousesQuery(archived)} ready={ready} unavailableReason={q !== '' ? EXPORT_LIST.clearSearchFirst : undefined} narrowHint={EXPORT_LIST.cantNarrow} />
+      )}
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       denied={<WarehousesDenied />}

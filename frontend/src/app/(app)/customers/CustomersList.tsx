@@ -2,14 +2,15 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { CUSTOMERS_LIST, CUSTOMERS_PAGING } from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
-import { loadCustomers, type CustomersLoad } from '@/lib/customers/load';
-import { useViewerTimeZone } from '../BffProvider';
+import { customersQuery, loadCustomers, type CustomersLoad } from '@/lib/customers/load';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
 import { useArchivedAddress } from '../useArchivedAddress';
 import listStyles from '../Lists.module.css';
@@ -115,6 +116,7 @@ export function CustomersList({ initial, initialArchived = false, canCreate = fa
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const name: Column<Customer> = { header: CUSTOMERS_LIST.name, cell: (c) => <Link href={`/customers/${c.id}`}>{c.name}</Link> };
   const code: Column<Customer> = { header: CUSTOMERS_LIST.code, cell: (c) => c.code };
@@ -139,6 +141,7 @@ export function CustomersList({ initial, initialArchived = false, canCreate = fa
       columns={columns}
       copy={CUSTOMERS_LIST}
       header={header}
+      tools={({ ready, archived, q }) => <ExportButton caller={caller} list="ListCustomers" query={customersQuery(archived, { q, cursor: null })} ready={ready} />}
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{CUSTOMERS_LIST.footer(rows.length)}</p> : null)}

@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { DateTime } from '@/components/ui/DateTime';
+import { EXPORT_LIST } from '@/copy/exports';
 import { reasonWords, STOCK_MOVEMENT_SOURCE, STOCK_MOVEMENTS_FILTER, STOCK_MOVEMENTS_LIST, STOCK_MOVEMENTS_PAGING } from '@/copy/stock';
 import { quantitySpoken } from '@/copy/units';
 import type { StockMovement, StockMovementItemReference } from '@/lib/api/stock';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDateTime } from '@/lib/format/dates';
 import { renderSignedQuantity } from '@/lib/format/quantity';
-import { loadMovements, type MovementsFilter, type MovementsLoad } from '@/lib/stock/load';
+import { loadMovements, movementsQuery, type MovementsFilter, type MovementsLoad } from '@/lib/stock/load';
 import { sourceOf, type SourceGates } from '@/lib/stock/source';
-import { useViewerTimeZone } from '../BffProvider';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Paging } from '../ArchivableList';
 import listStyles from '../Lists.module.css';
 import { StockMovementsDenied } from './StockMovementStates';
@@ -105,6 +107,7 @@ const filterLine = (itemName: StockMovementsListProps['itemName']) => (itemName 
  */
 export function StockMovementsList({ initial, itemId, itemName, gates, canOpenItem, canListOrders }: StockMovementsListProps) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const fixed: MovementsFilter | undefined = itemId !== null ? { name: 'inventory_item_id', value: itemId } : undefined;
   const load = async (read: Read, _archived: boolean, page: PageRequest, signal: AbortSignal) => asPaged(await loadMovements(read, page, signal, fixed));
   const filtered = (sentence: string) => (itemId !== null ? `${sentence} ${filterLine(itemName)}` : sentence);
@@ -139,6 +142,7 @@ export function StockMovementsList({ initial, itemId, itemName, gates, canOpenIt
       search={false}
       columns={() => movementColumns({ timeZone, gates, canOpenItem })}
       copy={{ heading: STOCK_MOVEMENTS_LIST.heading, archived: '', loadFailed: STOCK_MOVEMENTS_LIST.loadFailed, shown: (n) => filtered(STOCK_MOVEMENTS_LIST.shown(n)) }}
+      tools={({ ready, q }) => <ExportButton caller={caller} list="ListStockMovements" query={movementsQuery({ q, cursor: null }, fixed)} ready={ready} caution={EXPORT_LIST.locationCodesOnly} narrowHint={itemId === null && canOpenItem ? EXPORT_LIST.narrowByItem : EXPORT_LIST.cantNarrow} />}
       empty={empty}
       notice={() => (
         <>

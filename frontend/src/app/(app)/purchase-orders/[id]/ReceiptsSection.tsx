@@ -9,7 +9,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { loadReceipts, type ReceiptsLoad } from '@/lib/purchasing/load';
 import { ArchivableList, type EmptyState, type PagedLoad, type Paging } from '../../ArchivableList';
 import { useViewerTimeZone } from '../../BffProvider';
-import { receiptColumns } from '../../goods-receipts/GoodsReceiptsList';
+import { receiptColumns } from '../../goods-receipts/receiptColumns';
 import listStyles from '../../Lists.module.css';
 
 export interface ReceiptsSectionProps {

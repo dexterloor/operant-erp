@@ -724,7 +724,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // A record's History (Revision 31) added: app/(app)/{HistorySection.tsx, recordHistory.ts, useStateRefresh.ts} (History.module.css is
   // not counted).
   // Role proposals added: app/(app)/admin/users/role-proposals/{page,RoleProposalsList,RoleProposalsStates}.tsx.
-  'src/app': 189, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // CSV export added: app/(app)/goods-receipts/receiptColumns.tsx (a receipt row's columns, out of the register's file, so the
+  // order page's section doesn't bring the register's Export CSV with it).
+  'src/app': 190, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2759,7 +2761,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     expect(files).toEqual(expect.arrayContaining(['src/lib/overview/load.ts', 'src/app/(app)/overview/OverviewView.tsx', 'src/app/(app)/overview/SuggestionsTable.tsx'].map((file) => expect.objectContaining({ file }))));
     // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
     // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (8 → 10; the move's preview is string arithmetic only).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 6 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4);
+    // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -2829,7 +2832,17 @@ const EXPORT_COMPONENTS_DIR = 'src/components/exports';
 const EXPORT_LIB_DIR = 'src/lib/exports';
 const isExportFile = (f: string) => under(f, EXPORT_COMPONENTS_DIR) || under(f, EXPORT_LIB_DIR);
 /** The list files that show Export CSV, each a deliberate edit. */
-const EXPORT_LISTS: readonly string[] = [];
+const EXPORT_LISTS: readonly string[] = [
+  'src/app/(app)/items/ItemsList.tsx',
+  'src/app/(app)/customers/CustomersList.tsx',
+  'src/app/(app)/suppliers/SuppliersList.tsx',
+  'src/app/(app)/warehouses/WarehousesList.tsx',
+  'src/app/(app)/admin/users/UsersList.tsx',
+  'src/app/(app)/admin/roles/RolesList.tsx',
+  'src/app/(app)/purchase-orders/PurchaseOrdersList.tsx',
+  'src/app/(app)/goods-receipts/GoodsReceiptsList.tsx',
+  'src/app/(app)/stock-movements/StockMovementsList.tsx',
+];
 /** The one import the family allow-lists below admit beyond their folders: a named list file and the export button's folder. */
 const admitsExportButton = (file: string, target: string) => under(target, EXPORT_COMPONENTS_DIR) && EXPORT_LISTS.includes(file);
 /** What an export file may import: the two folders themselves, the BFF, the shared controls and the shared words. */
@@ -2952,7 +2965,7 @@ function receiptsFamilyViolations(files: readonly SourceFile[]): Violation[] {
 }
 
 describe('architecture — goods receipts GR-1: R10-2, the receipt pages stay inside the purchasing family', () => {
-  it('the real receipt folder (6 files) imports only purchasing and shared components/lib', () => {
+  it('the real receipt folder (7 files) imports only purchasing and shared components/lib', () => {
     const files = walk(RECEIPTS_ROUTE_DIR);
     expect(files.map((f) => f.file)).toEqual([
       'src/app/(app)/goods-receipts/GoodsReceiptStates.tsx',
@@ -2961,6 +2974,7 @@ describe('architecture — goods receipts GR-1: R10-2, the receipt pages stay in
       'src/app/(app)/goods-receipts/[id]/not-found.tsx',
       'src/app/(app)/goods-receipts/[id]/page.tsx',
       'src/app/(app)/goods-receipts/page.tsx',
+      'src/app/(app)/goods-receipts/receiptColumns.tsx',
     ]);
     // Positive control: the check sees the folder's real family and shared imports and accepts them (not an empty domain).
     const targets = files.flatMap((f) => specifiersOf(f).map((s) => targetOf(f.file, s)));
@@ -3042,7 +3056,7 @@ function crossFolderEdges(files: readonly SourceFile[]): string[] {
  */
 const CROSS_FOLDER_EDGES: readonly string[] = [
   'src/app/(app)/goods-receipts/[id]/GoodsReceiptPage.tsx -> src/app/(app)/purchase-orders/PurchaseOrders.module.css',
-  'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx -> src/app/(app)/goods-receipts/GoodsReceiptsList',
+  'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx -> src/app/(app)/goods-receipts/receiptColumns',
   'src/app/(app)/sales-orders/[id]/ShipmentsSection.tsx -> src/app/(app)/fulfilments/ShipmentsList',
 ];
 
@@ -3094,7 +3108,7 @@ describe('architecture — R10-2: route folders import only their own family’s
       { file: 'src/app/(app)/goods-receipts/B.tsx', source: "import { ItemsList } from '../items';" }, // a barrel import of another family (gr-1b-red M-1)
       // Allowed: own family both ways, own folder, (app)-root modules, other roots.
       { file: 'src/app/(app)/goods-receipts/Ok.tsx', source: "import s from '../purchase-orders/PurchaseOrders.module.css';\nimport { ArchivableList } from '../ArchivableList';\nimport { GoodsReceiptsDenied } from './GoodsReceiptStates';\nimport { loadReceipts } from '@/lib/purchasing/load';" },
-      { file: 'src/app/(app)/purchase-orders/[id]/Ok2.tsx', source: "import { receiptColumns } from '../../goods-receipts/GoodsReceiptsList';" },
+      { file: 'src/app/(app)/purchase-orders/[id]/Ok2.tsx', source: "import { receiptColumns } from '../../goods-receipts/receiptColumns';" },
     ];
     expect(routeFolderViolations(planted).map((v) => v.file)).toEqual([
       'src/app/(app)/goods-receipts/F.tsx',
@@ -3255,13 +3269,15 @@ function reachableFrom(files: readonly SourceFile[], from: SourceFile): Set<stri
 const moneyOnReceipts = (files: readonly SourceFile[]) => RECEIPT_SURFACES(files).filter((f) => reachableFrom(files, f).has(MONEY)).map((f) => f.file);
 
 describe('architecture — goods receipts GR-1: no money reachable from any receipt surface', () => {
-  it('no receipt surface reaches lib/format/money through any chain of imports (10 surfaces)', () => {
+  it('no receipt surface reaches lib/format/money through any chain of imports (11 surfaces)', () => {
     const files = walk('src'); // the closure leaves src/app
-    expect(RECEIPT_SURFACES(files).length).toBe(10);
+    expect(RECEIPT_SURFACES(files).length).toBe(11);
     expect(moneyOnReceipts(files)).toEqual([]);
     // Positive controls on real files: the closure is not empty, and it really follows chains.
     const section = files.find((f) => f.file === 'src/app/(app)/purchase-orders/[id]/ReceiptsSection.tsx')!;
-    expect([...reachableFrom(files, section)]).toEqual(expect.arrayContaining(['src/app/(app)/goods-receipts/GoodsReceiptsList.tsx', 'src/lib/purchasing/load.ts', 'src/app/(app)/ArchivableList.tsx']));
+    expect([...reachableFrom(files, section)]).toEqual(expect.arrayContaining(['src/app/(app)/goods-receipts/receiptColumns.tsx', 'src/lib/purchasing/load.ts', 'src/app/(app)/ArchivableList.tsx']));
+    // CSV export: the section shows an order's receipts, not a list with a file, so it must not reach the export folders.
+    expect([...reachableFrom(files, section)].filter(isExportFile)).toEqual([]);
     const orderPage = files.find((f) => f.file === 'src/app/(app)/purchase-orders/[id]/page.tsx')!;
     expect(specifiersOf(orderPage).map((s) => targetOf(orderPage.file, s))).not.toContain('src/lib/format/money'); // not a direct import…
     expect(reachableFrom(files, orderPage).has(MONEY)).toBe(true); // …yet reached (page → PurchaseOrderPage → money)
@@ -5505,7 +5521,7 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       ['sales-orders', 'fulfilments'],
     ]);
     const planted: SourceFile[] = [
-      { file: 'src/app/(app)/stock-movements/E.tsx', source: "import { receiptColumns } from '../goods-receipts/GoodsReceiptsList';" },
+      { file: 'src/app/(app)/stock-movements/E.tsx', source: "import { receiptColumns } from '../goods-receipts/receiptColumns';" },
       { file: 'src/app/(app)/stock-movements/[id]/F.tsx', source: "import styles from '../../purchase-orders/PurchaseOrders.module.css';" },
       { file: 'src/app/(app)/stock-movements/[id]/Ok.tsx', source: "import styles from '../StockMovements.module.css';\nimport { StockMovementsDenied } from '../StockMovementStates';\nimport { ArchivableList } from '../../ArchivableList';" },
     ];

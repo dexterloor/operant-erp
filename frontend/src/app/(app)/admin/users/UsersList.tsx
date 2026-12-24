@@ -2,14 +2,15 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { DateTime } from '@/components/ui/DateTime';
 import { PERSON, USERS_LIST } from '@/copy/people';
 import { ROLE_PROPOSALS } from '@/copy/roles';
 import type { User } from '@/lib/api/users';
 import type { Read } from '@/lib/bff/reads';
 import { formatList } from '@/lib/format/lists';
-import { loadUsers, type UsersLoad } from '@/lib/people/load';
-import { useViewerTimeZone } from '../../BffProvider';
+import { loadUsers, usersQuery, type UsersLoad } from '@/lib/people/load';
+import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { ArchivableList, ArchivedToggle, searchEmptyStates, type Column, type HeaderView, type ListLoad } from '../../ArchivableList';
 import { useArchivedAddress } from '../../useArchivedAddress';
 import styles from '../../Lists.module.css';
@@ -65,6 +66,7 @@ export interface UsersListProps {
 export function UsersList({ initial, initialArchived = false, viewerId, canCreate = false, canSeeProposals = false }: UsersListProps) {
   const header = useMemo(() => (canCreate || canSeeProposals ? headerFor(canCreate, canSeeProposals) : undefined), [canCreate, canSeeProposals]);
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const columns = (archived: boolean): Column<User>[] => [
     { header: USERS_LIST.name, cell: (u) => <Link href={`/admin/users/${u.id}`}>{u.id === viewerId ? PERSON.ownName(u.display_name) : u.display_name}</Link> },
@@ -100,6 +102,7 @@ export function UsersList({ initial, initialArchived = false, viewerId, canCreat
       columns={columns}
       copy={USERS_LIST}
       header={header}
+      tools={({ ready, archived, q }) => <ExportButton caller={caller} list="ListUsers" query={usersQuery(archived, q)} ready={ready} />}
       empty={EMPTY}
       archivedView={ARCHIVED_VIEW}
       denied={<PeopleDenied />}

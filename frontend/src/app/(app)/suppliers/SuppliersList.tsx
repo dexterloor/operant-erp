@@ -2,14 +2,15 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { SUPPLIERS_LIST, SUPPLIERS_PAGING } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
-import { loadSuppliers, type SuppliersLoad } from '@/lib/suppliers/load';
-import { useViewerTimeZone } from '../BffProvider';
+import { loadSuppliers, suppliersQuery, type SuppliersLoad } from '@/lib/suppliers/load';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
 import { useArchivedAddress } from '../useArchivedAddress';
 import listStyles from '../Lists.module.css';
@@ -114,6 +115,7 @@ export function SuppliersList({ initial, initialArchived = false, canCreate = fa
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const name: Column<Supplier> = { header: SUPPLIERS_LIST.name, cell: (s) => <Link href={`/suppliers/${s.id}`}>{s.name}</Link> };
   const code: Column<Supplier> = { header: SUPPLIERS_LIST.code, cell: (s) => s.code };
@@ -138,6 +140,7 @@ export function SuppliersList({ initial, initialArchived = false, canCreate = fa
       columns={columns}
       copy={SUPPLIERS_LIST}
       header={header}
+      tools={({ ready, archived, q }) => <ExportButton caller={caller} list="ListSuppliers" query={suppliersQuery(archived, { q, cursor: null })} ready={ready} />}
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{SUPPLIERS_LIST.footer(rows.length)}</p> : null)}

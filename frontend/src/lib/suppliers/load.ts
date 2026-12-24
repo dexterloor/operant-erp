@@ -30,13 +30,16 @@ export const isSupplier = (x: unknown): x is Supplier =>
   Number.isInteger(x.payment_terms_days) &&
   (x.archived_at === null || typeof x.archived_at === 'string');
 
+/** What `ListSuppliers` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const suppliersQuery = (archived: boolean, page: PageRequest) => pageQuery(archived, page);
+
 /**
  * `ListSuppliers`: one page of the live view, or of the Archived one (`archived=true`), for a search and a cursor.
  * `tenant_has_rows` is served on every answer but meaningful only on an empty one (A-17 item 5; the core reads it only
  * then); an answer without it is treated as malformed, as for items.
  */
 export async function loadSuppliers(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal): Promise<SuppliersLoad> {
-  const a = await read('ListSuppliers', { query: pageQuery(archived, page), signal });
+  const a = await read('ListSuppliers', { query: suppliersQuery(archived, page), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

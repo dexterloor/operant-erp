@@ -79,6 +79,9 @@ export const isPurchaseOrderLine = (x: unknown): x is PurchaseOrderLine =>
   typeof x.unit_cost === 'string' &&
   isNullableString(x.archived_at);
 
+/** What `ListPurchaseOrders` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const purchaseOrdersQuery = (archived: boolean, page: PageRequest, segment?: PurchaseOrderSegment, fixed?: SupplierFilter) => pageQuery(archived, page, segment, fixed);
+
 /**
  * `ListPurchaseOrders`: one page of a live segment (`status=<segment>`), or of the Archived view (`archived=true`), for a
  * search and a cursor. Every live read is given its segment by the list core (and the first one by the page), so the
@@ -87,7 +90,7 @@ export const isPurchaseOrderLine = (x: unknown): x is PurchaseOrderLine =>
  * the one supplier a filtered register is for; it is never sent with `archived=true`, which the server refuses.
  */
 export async function loadPurchaseOrders(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal, segment?: PurchaseOrderSegment, fixed?: SupplierFilter): Promise<PurchaseOrdersLoad> {
-  const a = await read('ListPurchaseOrders', { query: pageQuery(archived, page, segment, fixed), signal });
+  const a = await read('ListPurchaseOrders', { query: purchaseOrdersQuery(archived, page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;
@@ -182,6 +185,9 @@ export const isGoodsReceipt = (x: unknown): x is GoodsReceipt =>
   Array.isArray(x.lines) &&
   x.lines.every(isReceiptLine);
 
+/** What `ListGoodsReceipts` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const receiptsQuery = (page: PageRequest, fixed?: ReceiptsFilter) => pageQuery(false, page, undefined, fixed);
+
 /**
  * `ListGoodsReceipts` (GR-1): one page for a search and a cursor, its query built only by `pageQuery(false, page,
  * undefined, fixed)` (final RED L-7; Revision 10 R10-3: a receipt has no Archived view, so `archived` is never sent; R10-4:
@@ -190,7 +196,7 @@ export const isGoodsReceipt = (x: unknown): x is GoodsReceipt =>
  * order's receipts newest received first (`GoodsReceiptReader`). `tenant_has_rows` is required, as for the other lists.
  */
 export async function loadReceipts(read: Read, page: PageRequest, signal?: AbortSignal, fixed?: ReceiptsFilter): Promise<ReceiptsLoad> {
-  const a = await read('ListGoodsReceipts', { query: pageQuery(false, page, undefined, fixed), signal });
+  const a = await read('ListGoodsReceipts', { query: receiptsQuery(page, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

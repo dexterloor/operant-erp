@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { PURCHASE_ORDERS_LIST, PURCHASE_ORDERS_PAGING, statusLabel, SUPPLIER_PURCHASE_ORDERS } from '@/copy/purchasing';
@@ -9,8 +10,8 @@ import { isPurchaseOrderSegment, PURCHASE_ORDER_SEGMENTS, type PurchaseOrder, ty
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
-import { loadPurchaseOrders, supplierFilter, type PurchaseOrdersLoad, type SupplierFilter, type SupplierParty } from '@/lib/purchasing/load';
-import { useViewerTimeZone } from '../BffProvider';
+import { loadPurchaseOrders, purchaseOrdersQuery, supplierFilter, type PurchaseOrdersLoad, type SupplierFilter, type SupplierParty } from '@/lib/purchasing/load';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
 import { useFilteredAddress } from '../useSegmentAddress';
 import listStyles from '../Lists.module.css';
@@ -129,6 +130,7 @@ export function pagingFor(timeZone: string, party?: SupplierParty): Paging<Purch
  */
 export function PurchaseOrdersList({ initial, initialArchived = false, initialSegment = DEFAULT_SEGMENT, canCreate = false, party }: { initial: PurchaseOrdersLoad; initialArchived?: boolean; initialSegment?: PurchaseOrderSegment; canCreate?: boolean; party?: SupplierParty }) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const supplierId = party?.id;
   const fixed = useMemo(() => (supplierId !== undefined ? supplierFilter(supplierId) : undefined), [supplierId]);
   const load = useMemo(() => loadWith(fixed), [fixed]);
@@ -173,6 +175,7 @@ export function PurchaseOrdersList({ initial, initialArchived = false, initialSe
       columns={columns}
       copy={copy}
       header={party !== undefined ? showAll : wholeHeader}
+      tools={({ ready, archived, q, segment }) => <ExportButton caller={caller} list="ListPurchaseOrders" query={purchaseOrdersQuery(archived, { q, cursor: null }, archived ? undefined : segmentOf(segment), fixed)} ready={ready} />}
       empty={empty}
       archivedView={party !== undefined ? undefined : ARCHIVED_VIEW}
       // R10-1: a live segment's caption (its served order) is rendered through `notice`; Archived has the table's caption.
