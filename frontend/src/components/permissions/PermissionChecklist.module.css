@@ -41,13 +41,20 @@
 /* The Save bar (.dirtyBar) sticks over the boxes, and on New role over Name and Description (.createFields): one that takes
    the focus scrolls clear of it. The sum is the bar at three rows (a narrow phone has two; larger text makes a third), its
    distance from the edge, and the focus ring. Going backwards, it scrolls clear of the header (as in Stock.module.css).
-   On a role's page the bar can't reach the details form (.details): WebKit needs both margins to clear the header there. */
+   On a role's page the bar can't reach the details form (.details); its margins are for the header. */
 .groups input,
 .createFields input,
 .details input,
 .details button {
   scroll-margin-block-start: calc(var(--size-topbar) + var(--space-4));
   scroll-margin-block-end: calc(3 * var(--size-control-md) + 4 * var(--space-4) + 2px + var(--space-5) + var(--size-focus-ring) + var(--size-focus-offset));
+}
+
+/* WebKit ignores a scroll margin on a text field that is already in the window, so while one of a role's two fields has the focus
+   the page itself keeps clear of the header. Never on the page for good: every press in the top bar would then move the page
+   (after-1224-red.md M-3, tried in the three engines). One step more than the margin: WebKit stops the field 10px short. */
+html:has(.details input:focus) {
+  scroll-padding-block-start: calc(var(--size-topbar) + 2 * var(--space-4));
 }
 
 .group {

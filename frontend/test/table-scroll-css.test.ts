@@ -157,6 +157,13 @@ describe('FE-R35, FE-R39 — a long SKU or warehouse name doesn’t widen a page
     for (const selector of ['.groups input', '.createFields input', '.details input', '.details button']) expect(valueOf(css, selector, 'scroll-margin-block-start', null), selector).toBe('calc(var(--size-topbar) + var(--space-4))');
   });
 
+  it('FE-R72: only while a role’s own field has the focus does the page keep clear of the header; for good, every press in the top bar would move it', () => {
+    const files = readdirSync(path.join(ROOT, 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css'));
+    expect(files.length).toBeGreaterThan(20);
+    const found = files.flatMap((f) => [...read(`src/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*(scroll-padding[a-z-]*:[^;]+);/g)].map((m) => `${f} ${m[1]!.trim()} ${m[2]}`));
+    expect(found).toEqual(['components/permissions/PermissionChecklist.module.css html:has(.details input:focus) scroll-padding-block-start: calc(var(--size-topbar) + 2 * var(--space-4))']);
+  });
+
   it('FE-R39: the choice in the Move and count windows is clipped across, not down, with room for the focus ring', () => {
     const css = read('src/app/(app)/stock/Stock.module.css');
     expect(valueOf(css, '.choiceArea', 'overflow-x', null)).toBe('clip');
