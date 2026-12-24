@@ -17,7 +17,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * **Bounded to ONE subject** — `subject_type = ? AND subject_id = ?::uuid`, both halves (a uuid alone would leak across
  * types: mutation N7). The one exception is a type a workspace has a single row of
  * ({@see RecordHistorySubjects::ONE_PER_WORKSPACE}): with no id the statement leaves the `subject_id` half out and row-level
- * security bounds it to the workspace; a null id for any other type is a `LogicException`, never a whole type's rows. And
+ * security bounds it to the workspace; a null id for any other type is a `LogicException`, never a whole type's rows. With
+ * `includeParts` the bound is the record and its parts ({@see RecordHistorySubjects::PARTS}, {@see self::statementWithParts()}).
+ * Every fetched row is checked against that bound before it is mapped ({@see self::view()}). And
  * **only allowlisted events**: the `IN` list is built from
  * {@see AuditEvent::isReadableAsRecordHistory()} at runtime and bound as parameters — the method, never a typed copy of
  * `BUSINESS` and never an exclusion (`NOT IN` / `NOT LIKE` / `<> ALL`; PC-11's own warning, mutation N3's source scan). As a
@@ -38,7 +40,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * index gives the rows but not their order: a few are sorted, and for many the planner walks `audit_log_tenant_occurred_id_idx`
  * instead; measured 2026-12-23); the allowlist is a `Filter`, discarding only security
  * rows on this subject (denials, capped per actor/code/day by E-3a). Runs as `erp_app` inside {@see TenantContext::run()}.
- * The same caveats as the trail: SQL as `erp_app` can forge a row (A-3), and a forward walk can miss a late commit (L-8).
+ * The same caveats as the trail: SQL as `erp_app` can forge a row (A-3), and a forward walk can miss a late commit (L-8);
+ * with parts, also a late commit on a different part from the one last read.
  *
  * An unknown id, another workspace's id, and a real id with no allowlisted event are the same empty page (never a 404).
  */
@@ -68,7 +71,7 @@ final readonly class AuditRecordReader
             [$next, $previous] = AuditLogEntryReader::pageCursors($criteria->isBackwards(), null !== $criteria->after, $rows, $hasMore);
 
             return new AuditRecordPage(
-                items: array_map(self::view(...), $rows),
+                items: array_map(static fn (array $row): AuditRecordView => self::view($row, $criteria), $rows),
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty (design §9: unfiltered, `SEC` TO CONFIRM).
@@ -99,6 +102,9 @@ final readonly class AuditRecordReader
     {
         if (null === $criteria->subjectId && !RecordHistorySubjects::isOnePerWorkspace($criteria->subjectType)) {
             throw new \LogicException(\sprintf('A "%s" History was asked for without a subject id; only a type a workspace has one row of may leave it out (RecordHistorySubjects::ONE_PER_WORKSPACE).', $criteria->subjectType));
+        }
+        if ($criteria->includeParts) {
+            return self::statementWithParts($criteria);
         }
 
         $admitted = self::admittedEvents();
@@ -131,6 +137,53 @@ final readonly class AuditRecordReader
         return [$sql, $parameters];
     }
 
+    /**
+     * The record's rows and its parts', one page. Each subject gives at most `limit + 1` rows, so the cursor and the direction are
+     * inside that part: outside it, a subject with more rows would lose some. A removed part's type is the map's literal, never the
+     * audit row's, and its row must have that type.
+     *
+     * @return array{string, list<mixed>}
+     */
+    private static function statementWithParts(AuditRecordCriteria $criteria): array
+    {
+        $record = $criteria->subjectType;
+        $id = $criteria->subjectId;
+
+        $subjects = [\sprintf("SELECT '%s'::text AS subject_type, ?::uuid AS subject_id", $record)];
+        $parameters = [$id];
+        foreach (RecordHistorySubjects::partsOf($record) as $part => [$column, $deleted]) {
+            $subjects[] = \sprintf("SELECT '%1\$s', p.id FROM %1\$s p WHERE p.%2\$s = ?::uuid", $part, $column);
+            $subjects[] = \sprintf("SELECT '%1\$s', d.subject_id FROM audit_log d WHERE d.event_type = '%2\$s' AND d.subject_type = '%1\$s' AND d.metadata->>'%3\$s' = ?", $part, $deleted, $column);
+            $parameters[] = $id;
+            $parameters[] = $id;
+        }
+
+        $admitted = self::admittedEvents();
+        $where = 'a.subject_type = f.subject_type AND a.subject_id = f.subject_id AND a.event_type IN ('
+            .implode(', ', array_fill(0, \count($admitted), '?')).')';
+        $parameters = [...$parameters, ...$admitted];
+
+        $descending = !$criteria->isBackwards();
+        $cursor = $criteria->after ?? $criteria->before;
+        if (null !== $cursor) {
+            $where .= \sprintf(' AND (a.occurred_at, a.id) %s (?::timestamptz, ?::uuid)', $descending ? '<' : '>');
+            $parameters[] = $cursor->sortKey;
+            $parameters[] = $cursor->id;
+        }
+
+        $direction = $descending ? 'DESC' : 'ASC';
+        $order = \sprintf(' ORDER BY a.occurred_at %s, a.id %s', $direction, $direction);
+        $parameters[] = $criteria->limit + 1;
+        $parameters[] = $criteria->limit + 1;
+
+        return [self::SELECT
+            .' FROM (SELECT h.* FROM ('.implode(' UNION ', $subjects).') f'
+            .' CROSS JOIN LATERAL (SELECT '.self::RECORD_COLUMNS.' FROM audit_log a WHERE '.$where.$order.' LIMIT ?) h'
+            .\sprintf(' ORDER BY h.occurred_at %s, h.id %s LIMIT ?) a ', $direction, $direction)
+            .self::JOINS
+            .$order, $parameters];
+    }
+
     private const SELECT = <<<'SQL'
         SELECT a.id, a.occurred_at, a.event_type, a.actor_user_id, u.display_name AS actor_display_name, a.actor_label,
                a.subject_type, a.subject_id
@@ -142,11 +195,17 @@ final readonly class AuditRecordReader
     private const JOINS = 'LEFT JOIN app_user u ON u.tenant_id = a.tenant_id AND u.id = a.actor_user_id';
 
     /** @param array<string, mixed> $row */
-    private static function view(array $row): AuditRecordView
+    private static function view(array $row, AuditRecordCriteria $criteria): AuditRecordView
     {
         $eventType = (string) $row['event_type'];
         if (!AuditEvent::isReadableAsRecordHistory($eventType)) {
             throw new \LogicException(\sprintf('audit_log %s (%s) reached a History page although PC-11\'s allowlist does not admit it: the statement and AuditEvent::isReadableAsRecordHistory() disagree.', (string) $row['id'], $eventType));
+        }
+        $type = (string) $row['subject_type'];
+        $isTheRecord = $type === $criteria->subjectType && (null === $criteria->subjectId || (string) $row['subject_id'] === $criteria->subjectId);
+        $isItsPart = $criteria->includeParts && isset(RecordHistorySubjects::partsOf($criteria->subjectType)[$type]);
+        if (!$isTheRecord && !$isItsPart) {
+            throw new \LogicException(\sprintf('audit_log %s is about another record than the History asked for (%s).', (string) $row['id'], $type));
         }
         $hasActor = null !== $row['actor_user_id'];
 

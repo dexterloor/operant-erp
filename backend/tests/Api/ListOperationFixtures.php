@@ -591,18 +591,20 @@ trait ListOperationFixtures
             },
             'ListAuditRecords' => function (): array {
                 // Audit reads C2. The path CARRIES its required PAIR (`subject_type` + `subject_id`; {@see self::PAIRED_SCOPE_ROUTES}),
-                // so consumers merge onto it. N `purchase_order.cancelled` rows on ONE purchase order id (no FK on
-                // `subject_id`), each at its own whole second, by owner INSERT. One view, newest first (no `sort`).
-                $order = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
+                // so consumers merge onto it. N `customer.updated` rows on ONE customer and one `customer_contact.updated` row on
+                // its contact, each at its own whole second, by owner INSERT. Two views, both newest first (no `sort`): the
+                // customer's own rows, and with `include_parts` (G-53) the contact's as well, which is the newest.
+                $customer = $this->seedCustomer(self::TENANT_A, 'Envelope History');
+                $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
 
-                return ['/audit-log/records?subject_type=purchase_order&subject_id='.$order, function (int $rows) use ($order): array {
-                    for ($i = 1; $i <= $rows; ++$i) {
+                return ['/audit-log/records?subject_type=customer&subject_id='.$customer, function (int $rows) use ($customer, $contact): array {
+                    foreach ([...array_fill(1, $rows, ['customer', $customer]), $rows + 1 => ['customer_contact', $contact]] as $i => [$type, $subject]) {
                         $this->insertAsOwnerForTenant(self::TENANT_A,
-                            "INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, occurred_at) VALUES (?::uuid, ?::uuid, 'purchase_order.cancelled', 'Envelope History', 'purchase_order', ?::uuid, '2026-02-01 00:00:00+00'::timestamptz + ?::int * interval '1 second')",
-                            [\Symfony\Component\Uid\Uuid::v4()->toRfc4122(), self::TENANT_A, $order, $i]);
+                            "INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, occurred_at) VALUES (?::uuid, ?::uuid, ?, 'Envelope History', ?, ?::uuid, '2026-02-01 00:00:00+00'::timestamptz + ?::int * interval '1 second')",
+                            [\Symfony\Component\Uid\Uuid::v4()->toRfc4122(), self::TENANT_A, $type.'.updated', $type, $subject, $i]);
                     }
 
-                    return ['filter' => ['subject_type' => 'purchase_order', 'subject_id' => $order], 'search' => null, 'views' => ['']];
+                    return ['filter' => ['subject_type' => 'customer', 'subject_id' => $customer, 'include_parts' => 'true'], 'search' => null, 'views' => ['', 'include_parts=true']];
                 }];
             },
             'ListCustomerAddresses' => function (): array {

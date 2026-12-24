@@ -22,7 +22,8 @@ use Symfony\Component\Uid\Uuid;
  * `audit_log.view_record` (E-1), and `UndeclaredQueryParameterRefusal` anything undeclared; the declared schema has refused
  * a `subject_type` outside `RecordHistorySubjects::TYPES` and a malformed `subject_id`. What is left, in order:
  *  1. **422** — `subject_type` / `subject_id` missing (`required`, each on its own pointer; `subject_id` may be left out, but
- *     not sent empty, for a type a workspace has one row of: `RecordHistorySubjects::ONE_PER_WORKSPACE`), `limit`, the cursors;
+ *     not sent empty, for a type a workspace has one row of: `RecordHistorySubjects::ONE_PER_WORKSPACE`), `include_parts` (not a
+ *     boolean, or true for a type without parts), `limit`, the cursors;
  *  2. **403** — the caller lacks the subject's own read code (E-5, {@see AuditRecordAccess}: one E-3 row on the query's
  *     pair (null without an id), the gate's body) — before any `audit_log` read, outside any transaction;
  *  3. **200** — the page.
@@ -77,6 +78,23 @@ final readonly class AuditRecordCollectionProvider implements ProviderInterface
             ));
         }
 
+        $includeParts = false;
+        if (isset($query['include_parts'])) {
+            $includeParts = match ($query['include_parts']) {
+                'true', '1' => true,
+                'false', '0' => false,
+                default => null,
+            };
+            if (null === $includeParts) {
+                $errors[] = AuditListParameters::error('include_parts', 'not_a_boolean', 'include_parts must be true or false.');
+            } elseif ($includeParts && null !== $type && [] === RecordHistorySubjects::partsOf($type)) {
+                $errors[] = AuditListParameters::error('include_parts', 'no_parts', \sprintf(
+                    'include_parts can be true only when subject_type is %s.',
+                    implode(' or ', array_keys(RecordHistorySubjects::PARTS)),
+                ));
+            }
+        }
+
         $limit = AuditListParameters::limit($query, $errors);
         [$after, $before] = AuditListParameters::cursors($query, $errors);
 
@@ -91,6 +109,7 @@ final readonly class AuditRecordCollectionProvider implements ProviderInterface
             limit: $limit,
             after: $after,
             before: $before,
+            includeParts: true === $includeParts,
         );
     }
 

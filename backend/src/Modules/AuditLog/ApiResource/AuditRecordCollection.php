@@ -21,13 +21,13 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  *
  * **PC-11's colleague-readable half — one record's History** (L-7): gated `audit_log.view_record` (E-1), then the
  * subject's own read code through PC-9's map (E-5, `AuditRecordAccess`), bounded to one `(subject_type, subject_id)` (or, for
- * `tenant_settings`, to the workspace's rows of that type, at most one record: `RecordHistorySubjects::ONE_PER_WORKSPACE`), and
- * admitting only `AuditEvent::isReadableAsRecordHistory()` events. **Code-level** (H-3 (ii)): a deleted record's History
+ * `tenant_settings`, to the workspace's rows of that type, at most one record: `RecordHistorySubjects::ONE_PER_WORKSPACE`; or,
+ * when `include_parts` is sent, to that record and its parts: `RecordHistorySubjects::PARTS`), and admitting only `AuditEvent::isReadableAsRecordHistory()` events. **Code-level** (H-3 (ii)): a deleted record's History
  * is served by id to its type's code holders (`RESIDUAL_GAPS.md` G-52).
  *
  * **Parameters:** `subject_type` and `subject_id`, **both required** (`subject_id` may be left out for `tenant_settings` only) — refused in the provider AFTER the gate (the
  * `ListStockLevels` precedent: a non-holder sending nothing gets the gate's 403, never a 422; mutation N9), so the schema
- * does not mark them `required`; `limit`; `after`│`before`. `subject_type`'s enum is `RecordHistorySubjects::TYPES`.
+ * does not mark them `required`; `include_parts` (false unless sent; true only for a type with parts); `limit`; `after`│`before`. `subject_type`'s enum is `RecordHistorySubjects::TYPES`.
  * **No `sort`**: one order, newest first, `occurred_at DESC, id DESC`.
  */
 #[ApiResource(
@@ -40,12 +40,16 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             provider: AuditRecordCollectionProvider::class,
             parameters: [
                 'subject_type' => new QueryParameter(
-                    description: 'Required. The kind of record whose history to list, one of the listed values. You also need that kind of record\'s read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first.',
+                    description: 'Required. The kind of record whose history to list, one of the listed values. You also need that kind of record\'s read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first. A customer\'s history leaves out its contacts and addresses unless you set `include_parts`.',
                     schema: ['type' => 'string', 'enum' => RecordHistorySubjects::TYPES],
                 ),
                 'subject_id' => new QueryParameter(
                     description: 'The record\'s id. Required, except when `subject_type` is `tenant_settings`: a workspace has at most one settings record, so you can leave the id out and get that record\'s history. For any other kind, leaving it out is refused 422 `required`; sending it empty is refused for every kind. An id this workspace has no history for (unknown, another workspace\'s, or a record with no listed event) is an empty page, never a 404.',
                     schema: ['type' => 'string', 'format' => 'uuid'],
+                ),
+                'include_parts' => new QueryParameter(
+                    description: 'Set to true to include the history of the record\'s parts in the same list. Only `customer` has parts: its contacts and addresses, including deleted ones. Each row\'s `subject_type` and `subject_id` say which record it is about. For any other kind, true is refused 422 `no_parts`.',
+                    schema: ['type' => 'boolean', 'default' => false],
                 ),
                 'limit' => new QueryParameter(
                     description: 'How many rows to return: 50 if not sent, at most 200.',

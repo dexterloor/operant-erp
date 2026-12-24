@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\AuditLog\Application;
 
+use App\SharedKernel\ValueObject\AuditEvent;
+
 /**
  * **Which tables have a History, and which read code opens it** — `ListAuditRecords`' `subject_type` domain and the E-5
  * second check's map (audit reads C2; `docs/session13/audit-reads-design.md` §4.1 and R1.5; final RED M-4, L-3, L-10).
@@ -78,6 +80,23 @@ final class RecordHistorySubjects
      */
     public const ONE_PER_WORKSPACE = ['tenant_settings'];
 
+    /**
+     * **The kinds of record that belong to another and can be read with it** (`?include_parts=true`; `SECURITY_MODEL.md` PC-11 and
+     * E-5, `RESIDUAL_GAPS.md` G-53). Record type => part type => [the part's column holding the record's id, the part's deletion event].
+     * The deletion event's `metadata` carries the record's id under the same name as the column.
+     *
+     * A part must be read under its record's own code: no second permission is checked. A part with its own code needs that check in
+     * `AuditRecordAccess` first (G-55). Adding a kind is `SEC`'s and `ARCH`'s decision (`ARCHITECTURE.md` §5.2).
+     *
+     * @var array<string, array<string, array{string, string}>>
+     */
+    public const PARTS = [
+        'customer' => [
+            'customer_address' => ['customer_id', AuditEvent::CUSTOMER_ADDRESS_DELETED],
+            'customer_contact' => ['customer_id', AuditEvent::CUSTOMER_CONTACT_DELETED],
+        ],
+    ];
+
     /** Not instantiable: a map, not a service. */
     private function __construct()
     {
@@ -93,5 +112,11 @@ final class RecordHistorySubjects
     public static function isOnePerWorkspace(string $subjectType): bool
     {
         return \in_array($subjectType, self::ONE_PER_WORKSPACE, true);
+    }
+
+    /** @return array<string, array{string, string}> empty when the type has no parts */
+    public static function partsOf(string $subjectType): array
+    {
+        return self::PARTS[$subjectType] ?? [];
     }
 }

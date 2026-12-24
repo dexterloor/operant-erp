@@ -35,7 +35,9 @@ use Symfony\Component\Uid\Uuid;
  *    G-52 trigger (a)); a deleted draft order's History is its deletion row only (N18; G-52 trigger (b)); an archived
  *    customer's History is served;
  *  - **the workspace's own History** (`RESIDUAL_GAPS.md` G-62 closing work 1, 2026-12-23): `tenant_settings`, and no other type,
- *    may be asked for without `subject_id`; bounded to the caller's workspace, read under `tenant_settings.view`.
+ *    may be asked for without `subject_id`; bounded to the caller's workspace, read under `tenant_settings.view`;
+ *  - **a customer's History with its parts** (`RESIDUAL_GAPS.md` G-53, `include_parts=true`): its contacts' and addresses' events,
+ *    removed ones included, and nobody else's; paged across subjects both ways; never without the parameter.
  */
 final class AuditRecordReadTest extends PurchaseOrderTestCase
 {
@@ -44,6 +46,9 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
 
     /** The reader's own page statement — `FROM (SELECT … FROM audit_log a WHERE a.subject_type` — never the bare table name. */
     private const READER_SHAPE = '/FROM \\(SELECT a\\.id[^)]* FROM audit_log a WHERE a\\.subject_type = /';
+
+    /** The parts statement, which `READER_SHAPE` does not match: each subject's rows are cut inside a `LATERAL`. */
+    private const PARTS_SHAPE = '/CROSS JOIN LATERAL \\(SELECT a\\.id/';
 
     private const VIEW_RECORD = 'audit_log.view_record';
 
@@ -242,6 +247,16 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         $admitted = array_values(array_filter(AuditEvent::ALL, AuditEvent::isReadableAsRecordHistory(...)));
         self::assertSame($admitted, \array_slice($parameters, 2, \count($admitted)), 'The bound IN list is not the method\'s answer over the catalogue.');
         self::assertSame(AuditEvent::BUSINESS, $admitted, 'Control: the method and BUSINESS disagree, so the comparison above is about the wrong set.');
+
+        // The statement with parts (G-53): the record's id, then a live and a removed id per part, then the same bound list.
+        [$sql, $parameters] = AuditRecordReader::listStatement(new AuditRecordCriteria('customer', Uuid::v4()->toRfc4122(), includeParts: true));
+        foreach (['/NOT\s+IN\b/i', '/NOT\s+LIKE\b/i', '/<>\s*ALL\b/i', '/!=\s*ALL\b/i'] as $exclusion) {
+            self::assertDoesNotMatchRegularExpression($exclusion, $sql, 'The statement with parts excludes rather than admits.');
+        }
+        self::assertStringContainsString('a.event_type IN (', $sql);
+        self::assertSame($admitted, \array_slice($parameters, 1 + 2 * \count(RecordHistorySubjects::partsOf('customer')), \count($admitted)),
+            'The bound IN list of the statement with parts is not the method\'s answer over the catalogue.');
+        self::assertSame(substr_count($sql, '?'), \count($parameters), 'The placeholders and the bound values disagree.');
     }
 
     /**
@@ -649,7 +664,373 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         self::assertSame([], array_values(array_diff(RecordHistorySubjects::ONE_PER_WORKSPACE, $unique)));
     }
 
+    /**
+     * **A customer's History with its parts (G-53)**, over HTTP: a contact and an address are added, changed and removed, another
+     * of each is kept, and a `viewer` who asks with `include_parts=true` gets every event, newest first, each naming its record.
+     */
+    #[Test]
+    public function aCustomersHistoryWithItsPartsHoldsTheRemovedOnesToo(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A, 'Family Customer');
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+        $expected = [];
+        $this->send('PATCH', '/customers/'.$customer, ['name' => 'Family Customer Ltd']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $expected[] = [AuditEvent::CUSTOMER_UPDATED, 'customer', $customer];
+        foreach ([
+            'contacts' => ['customer_contact', ['name' => 'Ada', 'email' => 'ada@example.test', 'phone' => null, 'is_primary' => false], ['name' => 'Ada King']],
+            'addresses' => ['customer_address', ['kind' => 'shipping', 'line' => '1 High Street', 'city' => 'London', 'postal_code' => 'EC2R 8AH', 'country_code' => 'GB'], ['city' => 'Leeds']],
+        ] as $path => [$type, $body, $change]) {
+            $ids = [];
+            foreach ([0, 1] as $_) {
+                $this->send('POST', '/customers/'.$customer.'/'.$path, $body, [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+                self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+                $ids[] = (string) $this->json()['id'];
+                $expected[] = [$type.'.created', $type, end($ids)];
+            }
+            $this->send('PATCH', '/customers/'.$customer.'/'.$path.'/'.$ids[0], $change);
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $expected[] = [$type.'.updated', $type, $ids[0]];
+            $this->send('DELETE', '/customers/'.$customer.'/'.$path.'/'.$ids[0]);
+            self::assertSame(204, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            $expected[] = [$type.'.deleted', $type, $ids[0]];
+        }
+
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::VIEWER));
+        $this->history($customer);
+
+        self::assertSame(array_reverse($expected), array_map(
+            static fn (array $i): array => [$i['event_type'], $i['subject_type'], $i['subject_id']], $this->json()['items']));
+    }
+
+    /** Without `include_parts`, and with it false, only the customer's own rows: the shipped answer. */
+    #[Test]
+    public function withoutTheParameterTheHistoryIsTheCustomersOwn(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
+        $own = $this->entry(AuditEvent::CUSTOMER_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer', $customer);
+        $parts = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-02 00:00:00+00', null, 'system', 'customer_contact', $contact);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        foreach (['', '&include_parts=false', '&include_parts=0'] as $sent) {
+            self::assertSame([$own], $this->history($customer, $sent), 'Sent: "'.$sent.'"');
+        }
+        foreach (['&include_parts=true', '&include_parts=1'] as $sent) {
+            self::assertSame([$parts, $own], $this->history($customer, $sent), 'Control, sent: "'.$sent.'"');
+        }
+    }
+
+    /**
+     * Another customer's parts, live and removed, never appear; `.deleted` rows whose metadata names no customer, or something
+     * that isn't an id, neither appear nor fail the page; and an id sent in upper case still finds the removed part.
+     */
+    #[Test]
+    public function anotherCustomersPartsNeverAppear(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A, 'Mine');
+        $other = $this->seedCustomer(self::TENANT_A, 'Theirs');
+        $removed = Uuid::v4()->toRfc4122();
+        $gone = $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-05 00:00:00+00', null, 'system', 'customer_contact', $removed, $this->of($customer));
+        $live = $this->entry(AuditEvent::CUSTOMER_ADDRESS_UPDATED, '2026-03-04 00:00:00+00', null, 'system', 'customer_address', $this->seedCustomerAddress(self::TENANT_A, $customer));
+
+        $this->entry(AuditEvent::CUSTOMER_UPDATED, '2026-03-06 00:00:00+00', null, 'system', 'customer', $other);
+        $this->entry(AuditEvent::CUSTOMER_ADDRESS_UPDATED, '2026-03-06 00:00:00+00', null, 'system', 'customer_address', $this->seedCustomerAddress(self::TENANT_A, $other));
+        $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-06 00:00:00+00', null, 'system', 'customer_contact', $this->seedCustomerContact(self::TENANT_A, $other));
+        foreach ([$this->of($other), '{}', '{"customer_id":"x"}'] as $metadata) {
+            $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-07 00:00:00+00', null, 'system', 'customer_contact', Uuid::v4()->toRfc4122(), $metadata);
+            $this->entry(AuditEvent::CUSTOMER_ADDRESS_DELETED, '2026-03-07 00:00:00+00', null, 'system', 'customer_address', Uuid::v4()->toRfc4122(), $metadata);
+        }
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$gone, $live], $this->history($customer));
+        self::assertSame([$gone, $live], $this->history(strtoupper($customer)), 'The id in upper case names the same customer.');
+    }
+
+    /** Another workspace's customer is an empty page, and its audit rows cannot put a part on this workspace's customer. */
+    #[Test]
+    public function partsStopAtTheWorkspace(): void
+    {
+        $mine = $this->seedCustomer(self::TENANT_A, 'Mine');
+        $theirs = $this->seedCustomer(self::TENANT_B, 'Theirs');
+        $live = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact',
+            $this->seedCustomerContact(self::TENANT_B, $theirs), tenant: self::TENANT_B);
+        $gone = $this->entry(AuditEvent::CUSTOMER_ADDRESS_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'customer_address',
+            Uuid::v4()->toRfc4122(), $this->of($theirs), tenant: self::TENANT_B);
+        $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-03 00:00:00+00', null, 'system', 'customer_contact',
+            Uuid::v4()->toRfc4122(), $this->of($mine), tenant: self::TENANT_B);
+
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+        self::assertSame([], $this->history($theirs), 'Another workspace\'s History was served.');
+        self::assertSame([], $this->history($mine), 'Another workspace\'s row put a part on this customer.');
+
+        $this->actAs(self::TENANT_B, [self::VIEW_RECORD, 'customer.view']);
+        self::assertSame([$gone, $live], $this->history($theirs), 'Control: the rows are not readable even in their own workspace.');
+    }
+
+    /** Seven rows over four subjects, five of them at one instant, walked both ways at two page sizes: each row once, one order. */
+    #[Test]
+    public function aTieGroupAcrossPartsIsWalkedInBothDirections(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
+        $address = $this->seedCustomerAddress(self::TENANT_A, $customer);
+        $removed = Uuid::v4()->toRfc4122();
+        $tie = '2026-04-01 12:00:00+00';
+        $tied = [
+            $this->entry(AuditEvent::CUSTOMER_UPDATED, $tie, null, 'system', 'customer', $customer),
+            $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, $tie, null, 'system', 'customer_contact', $contact),
+            $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, $tie, null, 'system', 'customer_contact', $contact),
+            $this->entry(AuditEvent::CUSTOMER_ADDRESS_UPDATED, $tie, null, 'system', 'customer_address', $address),
+            $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, $tie, null, 'system', 'customer_contact', $removed),
+        ];
+        rsort($tied, \SORT_STRING);
+        $newest = $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-04-02 12:00:00+00', null, 'system', 'customer_contact', $removed, $this->of($customer));
+        $oldest = $this->entry(AuditEvent::CUSTOMER_ADDRESS_CREATED, '2026-03-31 12:00:00+00', null, 'system', 'customer_address', $address);
+        $expected = [$newest, ...$tied, $oldest];
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        foreach ([1, 2] as $limit) {
+            self::assertSame([$expected, $expected], $this->walk($customer, $limit), 'limit='.$limit);
+        }
+    }
+
+    /** One contact with far more rows than a page, other subjects' rows between them: the cursor must bound EACH subject's rows. */
+    #[Test]
+    public function aPartWithManyRowsIsPagedToItsEndAndBack(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
+        $rows = [];
+        for ($i = 1; $i <= 9; ++$i) {
+            $rows[] = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, \sprintf('2026-04-%02d 12:00:00+00', $i), null, 'system', 'customer_contact', $contact);
+            if (0 === $i % 3) {
+                $rows[] = $this->entry(AuditEvent::CUSTOMER_UPDATED, \sprintf('2026-04-%02d 18:00:00+00', $i), null, 'system', 'customer', $customer);
+            }
+        }
+        $expected = array_reverse($rows);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$expected, $expected], $this->walk($customer, 2));
+    }
+
+    /** A contact that is in its table and also has a `.deleted` row (only SQL can do that) is one subject, listed once. */
+    #[Test]
+    public function aPartFoundBothWaysIsListedOnce(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
+        $updated = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact', $contact);
+        $deleted = $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'customer_contact', $contact, $this->of($customer));
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$deleted, $updated], $this->history($customer));
+    }
+
+    /** `include_parts=true` for a type without parts is 422 `no_parts`; a value that is not a boolean is 422 `not_a_boolean`. */
+    #[Test]
+    public function partsAreRefusedForATypeThatHasNone(): void
+    {
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::OWNER));
+        $id = Uuid::v4()->toRfc4122();
+
+        foreach (['purchase_order&subject_id='.$id, 'supplier&subject_id='.$id, 'tenant_settings'] as $scope) {
+            $this->send('GET', '/audit-log/records?subject_type='.$scope.'&include_parts=true');
+            self::assertSame(422, $this->httpStatus(), $scope.': '.$this->client()->getResponse()->getContent());
+            self::assertSame([['pointer' => '?include_parts', 'code' => 'no_parts']], $this->errorCodes(), $scope);
+        }
+        $this->send('GET', '/audit-log/records?subject_type=customer&subject_id='.$id.'&include_parts=maybe');
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([['pointer' => '?include_parts', 'code' => 'not_a_boolean']], $this->errorCodes());
+
+        $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$id.'&include_parts=false');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+    }
+
+    /** E-5 with parts: without `customer.view`, 403 naming it, one denial row on the customer, and no History statement runs. */
+    #[Test]
+    public function aCallerWithoutTheCustomersCodeIsRefusedBeforeThePartsAreRead(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $row = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact', $this->seedCustomerContact(self::TENANT_A, $customer));
+        $path = '/audit-log/records?subject_type=customer&subject_id='.$customer.'&include_parts=true';
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'purchase_order.view']);
+        $recorder = self::getContainer()->get('test.sql_recorder.app');
+        \assert($recorder instanceof SqlRecorder);
+
+        $recorder->start();
+        foreach ([1, 2] as $_) {
+            $this->send('GET', $path);
+            self::assertSame(403, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            self::assertStringContainsString('customer.view', (string) $this->client()->getResponse()->getContent());
+        }
+        $recorder->stop();
+        self::assertSame([], $recorder->matching(self::PARTS_SHAPE), 'The parts were read for a caller E-5 refused.');
+        self::assertSame([], $recorder->matching(self::READER_SHAPE));
+
+        $denials = $this->auditRowsOf(AuditEvent::AUTHZ_PERMISSION_DENIED);
+        self::assertCount(1, $denials);
+        self::assertSame(['customer.view', 'customer', $customer, $this->actorId],
+            [$denials[0]['permission_code'], $denials[0]['subject_type'], $denials[0]['subject_id'], $denials[0]['actor_user_id']]);
+
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+        $recorder->start();
+        self::assertSame([$row], $this->history($customer));
+        $recorder->stop();
+        self::assertNotSame([], $recorder->matching(self::PARTS_SHAPE), 'Control: the parts statement is not recognised by its shape.');
+    }
+
+    /** The allowlist holds for a part's rows as it does for the record's: a denial naming a contact never appears. */
+    #[Test]
+    public function aDenialAboutAPartNeverAppears(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->seedCustomerContact(self::TENANT_A, $customer);
+        $updated = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact', $contact);
+        $this->entry(AuditEvent::AUTHZ_PERMISSION_DENIED, '2026-03-02 00:00:00+00', null, 'system', 'customer_contact', $contact);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$updated], $this->history($customer));
+    }
+
+    /** An archived customer's contacts and addresses still show: History is code-level (H-3 (ii)). */
+    #[Test]
+    public function anArchivedCustomersPartsStillShow(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $contact = $this->entry(AuditEvent::CUSTOMER_CONTACT_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact', $this->seedCustomerContact(self::TENANT_A, $customer));
+        $address = $this->entry(AuditEvent::CUSTOMER_ADDRESS_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'customer_address', Uuid::v4()->toRfc4122(), $this->of($customer));
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE customer SET deleted_at = now() WHERE id = ?::uuid', [$customer]);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$address, $contact], $this->history($customer));
+    }
+
+    /** `metadata.customer_id` selects a removed part's rows and is never served: the row has the same seven members. */
+    #[Test]
+    public function aPartsRowIsServedWithoutItsMetadata(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $row = $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-01 00:00:00+00', null, 'system', 'customer_contact', Uuid::v4()->toRfc4122(), $this->of($customer));
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$row], $this->history($customer));
+        self::assertSame(self::PINNED_RECORD_FIELDS, array_keys($this->json()['items'][0]));
+        self::assertStringNotContainsString($customer, (string) $this->client()->getResponse()->getContent(), 'metadata leaked onto the History.');
+    }
+
+    /**
+     * A `.deleted` row that names another kind of record (only SQL can plant one) does not bring that record's History in. Two
+     * things in the statement each stop it: the part's type is the map's literal, and the row must have that type.
+     */
+    #[Test]
+    public function aPlantedRemovalCannotBringInAnotherKindOfRecord(): void
+    {
+        $customer = $this->seedCustomer(self::TENANT_A);
+        $own = $this->entry(AuditEvent::CUSTOMER_UPDATED, '2026-03-01 00:00:00+00', null, 'system', 'customer', $customer);
+        $invoice = Uuid::v4()->toRfc4122();
+        $this->entry(AuditEvent::CUSTOMER_CONTACT_DELETED, '2026-03-02 00:00:00+00', null, 'system', 'invoice', $invoice, $this->of($customer));
+        $this->entry(AuditEvent::INVOICE_ISSUED, '2026-03-03 00:00:00+00', null, 'system', 'invoice', $invoice);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'customer.view']);
+
+        self::assertSame([$own], $this->history($customer));
+    }
+
+    /** The row check behind the statement: a row about anything but the record asked for, or its parts when asked, is refused. */
+    #[Test]
+    public function aRowAboutAnotherRecordIsNeverMapped(): void
+    {
+        $view = new \ReflectionMethod(AuditRecordReader::class, 'view');
+        $id = Uuid::v4()->toRfc4122();
+        $row = static fn (string $event, string $type, string $subject): array => ['id' => Uuid::v4()->toRfc4122(), 'occurred_at' => '2026-03-01 00:00:00+00',
+            'event_type' => $event, 'actor_user_id' => null, 'actor_display_name' => null, 'actor_label' => 'system', 'subject_type' => $type, 'subject_id' => $subject];
+        $alone = new AuditRecordCriteria('customer', $id);
+        $withParts = new AuditRecordCriteria('customer', $id, includeParts: true);
+        $part = $row(AuditEvent::CUSTOMER_CONTACT_UPDATED, 'customer_contact', Uuid::v4()->toRfc4122());
+
+        foreach ([
+            'another type' => [$row(AuditEvent::INVOICE_ISSUED, 'invoice', $id), $withParts],
+            'the same type, another id' => [$row(AuditEvent::CUSTOMER_UPDATED, 'customer', Uuid::v4()->toRfc4122()), $withParts],
+            'a part nobody asked for' => [$part, $alone],
+        ] as $case => [$fetched, $criteria]) {
+            try {
+                $view->invoke(null, $fetched, $criteria);
+                self::fail($case.' was mapped onto the History.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('is about another record than the History asked for', $e->getMessage(), $case);
+            }
+        }
+        foreach ([
+            [$row(AuditEvent::CUSTOMER_UPDATED, 'customer', $id), $alone],
+            [$part, $withParts],
+            [$row(AuditEvent::TENANT_SETTINGS_UPDATED, 'tenant_settings', $id), new AuditRecordCriteria('tenant_settings', null)],
+        ] as [$fetched, $criteria]) {
+            self::assertSame($fetched['id'], $view->invoke(null, $fetched, $criteria)->id);
+        }
+    }
+
+    /** `RecordHistorySubjects::PARTS` is a claim about the schema: each part's table has a foreign key to its record on that column. */
+    #[Test]
+    public function everyPartsColumnIsItsForeignKeyToTheRecord(): void
+    {
+        $keys = $this->fetchAsOwnerForTenant(self::TENANT_A, <<<'SQL'
+            SELECT c.conrelid::regclass::text AS part, c.confrelid::regclass::text AS record, a.attname AS col
+            FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+            WHERE c.contype = 'f' AND a.attname <> 'tenant_id'
+            SQL, []);
+        $columns = static fn (string $part, string $record): array => array_column(array_filter($keys, static fn (array $k): bool => $part === $k['part'] && $record === $k['record']), 'col');
+
+        self::assertSame([], $columns('customer_contact', 'supplier'), 'Control: the lookup finds a key that does not exist.');
+        $checked = 0;
+        foreach (RecordHistorySubjects::PARTS as $record => $parts) {
+            foreach ($parts as $part => [$column]) {
+                self::assertContains($column, $columns($part, $record), \sprintf('%s has no foreign key to %s on %s.', $part, $record, $column));
+                ++$checked;
+            }
+        }
+        self::assertGreaterThan(0, $checked);
+    }
+
     // -----------------------------------------------------------------------
+
+    /**
+     * One page of a customer's History, with its parts unless `$sent` says otherwise.
+     *
+     * @return list<string> the rows' ids, in order
+     */
+    private function history(string $customer, string $sent = '&include_parts=true'): array
+    {
+        $this->send('GET', '/audit-log/records?subject_type=customer&subject_id='.$customer.$sent);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        return array_column($this->json()['items'], 'id');
+    }
+
+    /**
+     * A customer's History with its parts, walked to the last page and back to the first.
+     *
+     * @return array{list<string>, list<string>} the ids seen forwards, and backwards
+     */
+    private function walk(string $customer, int $limit): array
+    {
+        $sent = '&include_parts=true&limit='.$limit;
+        $forward = $this->history($customer, $sent);
+        for ($pages = 0; null !== ($cursor = $this->json()['next_cursor']) && $pages < 20; ++$pages) {
+            $forward = [...$forward, ...$this->history($customer, $sent.'&after='.urlencode($cursor))];
+        }
+        $backward = array_column($this->json()['items'], 'id');
+        for ($pages = 0; null !== ($cursor = $this->json()['previous_cursor']) && $pages < 20; ++$pages) {
+            $backward = [...$this->history($customer, $sent.'&before='.urlencode($cursor)), ...$backward];
+        }
+
+        return [$forward, $backward];
+    }
+
+    /** The metadata a contact's or an address's `.deleted` event carries. */
+    private function of(string $customer): string
+    {
+        return json_encode(['customer_id' => $customer], \JSON_THROW_ON_ERROR);
+    }
 
     private function settingsOf(string $tenant): string
     {

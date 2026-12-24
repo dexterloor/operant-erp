@@ -5841,7 +5841,7 @@
                 "parameters": [
                     {
                         "deprecated": false,
-                        "description": "Required. The kind of record whose history to list, one of the listed values. You also need that kind of record's read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first.",
+                        "description": "Required. The kind of record whose history to list, one of the listed values. You also need that kind of record's read permission (for example `invoice.view` for `credit_note`); without it the answer is 403 naming that permission. Leaving it out is refused 422 `required`, but only after the check for `audit_log.view_record`: a caller without it is told 403 first. A customer's history leaves out its contacts and addresses unless you set `include_parts`.",
                         "explode": true,
                         "in": "query",
                         "name": "subject_type",
@@ -5882,6 +5882,19 @@
                         "schema": {
                             "format": "uuid",
                             "type": "string"
+                        },
+                        "style": "form"
+                    },
+                    {
+                        "deprecated": false,
+                        "description": "Set to true to include the history of the record's parts in the same list. Only `customer` has parts: its contacts and addresses, including deleted ones. Each row's `subject_type` and `subject_id` say which record it is about. For any other kind, true is refused 422 `no_parts`.",
+                        "explode": true,
+                        "in": "query",
+                        "name": "include_parts",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "type": "boolean"
                         },
                         "style": "form"
                     },

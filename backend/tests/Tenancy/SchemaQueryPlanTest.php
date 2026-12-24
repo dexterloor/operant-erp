@@ -8,6 +8,7 @@ use App\Modules\AuditLog\Application\AuditLogEntryReader;
 use App\Modules\AuditLog\Application\AuditLogListCriteria;
 use App\Modules\AuditLog\Application\AuditRecordCriteria;
 use App\Modules\AuditLog\Application\AuditRecordReader;
+use App\Modules\AuditLog\Application\RecordHistorySubjects;
 use App\Modules\Customers\Application\CustomerListCriteria;
 use App\Modules\Customers\Application\CustomerReader;
 use App\Modules\Customers\Application\CustomerWriter;
@@ -1137,6 +1138,75 @@ final class SchemaQueryPlanTest extends TenancyTestCase
         $plan = $this->planWith([], $sql, $parameters);
         self::assertMatchesRegularExpression('/Index Cond:[^\n]*subject_type[^\n]*subject_id/', $plan, "The subject bound is not an index condition:\n$plan");
         self::assertMatchesRegularExpression('/Filter:[^\n]*event_type = ANY/', $plan, "The allowlist is expected as a Filter on the index scan (design §5.3):\n$plan");
+    }
+
+    /**
+     * `/audit-log/records?include_parts=true` — **a customer's History with its contacts and addresses** (`RESIDUAL_GAPS.md`
+     * G-53): each subject's rows are read along the subject index with the cursor inside its index condition, and the removed
+     * parts are found along the event index, so no step reads the trail from end to end. Explained as planned and with each other
+     * join strategy forced. {@see self::assertAuditTieScan()} is not reused: it expects one scan with `loops=1`, and here there is
+     * one per subject. The removed branch may be an index scan or a bitmap scan, so only the index's name is asserted.
+     *
+     * Its world is seeded here, after `seedWorld()`, whose row counts are asserted: one customer with 3 live and 2 removed parts
+     * of each kind, 5 events on every part, and other customers' updates and removals around them. What many removals cost is
+     * G-113, and is not asserted.
+     */
+    #[Test]
+    public function aCustomersHistoryWithItsPartsIsReadAlongTheIndexes(): void
+    {
+        $this->seedWorld();
+        $customer = '0198a5d0-0000-4000-8000-000000000053';
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            "INSERT INTO customer (id, tenant_id, code, name, country_code, currency_code) VALUES (?::uuid, ?::uuid, 'C-PARTS', 'Parts Customer', 'GB', 'EUR')",
+            [$customer, self::TENANT_A]);
+        $key = "encode(sha256(gen_random_uuid()::text::bytea), 'hex')";
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            "INSERT INTO customer_contact (id, tenant_id, customer_id, name, is_primary, idempotency_key, request_digest)
+             SELECT gen_random_uuid(), ?::uuid, ?::uuid, 'Contact ' || g, false, $key, $key FROM generate_series(1, 3) g", [self::TENANT_A, $customer]);
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            "INSERT INTO customer_address (id, tenant_id, customer_id, kind, address_line, city, postal_code, country_code, idempotency_key, request_digest)
+             SELECT gen_random_uuid(), ?::uuid, ?::uuid, 'shipping', g || ' High Street', 'London', 'EC2R 8AH', 'GB', $key, $key FROM generate_series(1, 3) g", [self::TENANT_A, $customer]);
+        foreach (RecordHistorySubjects::partsOf('customer') as $part => [, $deleted]) {
+            // 5 events on each live part; 4 and then the removal on each removed one.
+            $this->insertAsOwnerForTenant(self::TENANT_A, <<<SQL
+                INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, metadata, occurred_at)
+                SELECT gen_random_uuid(), p.tenant_id, CASE WHEN p.gone AND g = 5 THEN '$deleted' ELSE '$part.updated' END, 'system', '$part', p.id,
+                       CASE WHEN p.gone AND g = 5 THEN jsonb_build_object('customer_id', p.customer_id) ELSE '{}'::jsonb END,
+                       '2025-08-01 00:00:00+00'::timestamptz + g * interval '1 hour'
+                FROM (SELECT id, tenant_id, customer_id, false AS gone FROM $part WHERE customer_id = ?::uuid
+                      UNION ALL SELECT gen_random_uuid(), ?::uuid, ?::uuid, true FROM generate_series(1, 2)) p, generate_series(1, 5) g
+                SQL, [$customer, self::TENANT_A, $customer]);
+            // Everyone else's: 2,000 updates and 100 removals.
+            $this->insertAsOwnerForTenant(self::TENANT_A, <<<SQL
+                INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, metadata, occurred_at)
+                SELECT gen_random_uuid(), ?::uuid, CASE WHEN g > 2000 THEN '$deleted' ELSE '$part.updated' END, 'system', '$part', gen_random_uuid(),
+                       CASE WHEN g > 2000 THEN jsonb_build_object('customer_id', gen_random_uuid()) ELSE '{}'::jsonb END,
+                       '2025-08-02 00:00:00+00'::timestamptz - g * interval '1 minute'
+                FROM generate_series(1, 2100) g
+                SQL, [self::TENANT_A]);
+        }
+        $this->owner()->executeStatement('ANALYZE audit_log, customer_contact, customer_address');
+
+        // The cursor sits in the middle of this customer's 50 rows.
+        $rows = $this->tenantContext()->run(self::TENANT_A, fn (): array => $this->app()->fetchAllAssociative(
+            ...AuditRecordReader::listStatement(new AuditRecordCriteria('customer', $customer, limit: AuditLogListCriteria::MAXIMUM_LIMIT, includeParts: true))));
+        self::assertCount(50, $rows, 'The customer\'s parts were not seeded as described, so the plan would be over something else.');
+        $criteria = new AuditRecordCriteria('customer', $customer, after: new Cursor((string) $rows[24]['occurred_at'], (string) $rows[24]['id']), includeParts: true);
+        [$sql, $parameters] = AuditRecordReader::listStatement($criteria);
+
+        $subject = 'audit_log_tenant_subject_occurred_id_idx';
+        foreach ([
+            'as planned' => [],
+            'merge join forced' => ['enable_nestloop' => 'off', 'enable_hashjoin' => 'off'],
+            'hash join forced' => ['enable_nestloop' => 'off', 'enable_mergejoin' => 'off'],
+        ] as $strategy => $settings) {
+            $plan = $this->planWith($settings, $sql, $parameters);
+            $this->assertPlanOn('audit_log', 'AuditLog — a customer\'s History with its parts ('.$strategy.')', $plan, $subject);
+            self::assertMatchesRegularExpression('/ using '.$subject.' on audit_log[^\n]*\n\s*Index Cond:[^\n]*ROW\((?:\w+\.)?occurred_at, (?:\w+\.)?id\) < ROW\(/', $plan,
+                "[$strategy] The cursor is not an index condition of each subject's own scan:\n$plan");
+            self::assertStringContainsString('audit_log_tenant_event_occurred_id_idx', $plan,
+                "[$strategy] The removed parts are not found along the event index:\n$plan");
+        }
     }
 
     /**
