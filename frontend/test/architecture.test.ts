@@ -233,6 +233,9 @@ const LITERAL_SCAN_DIRS = [
   'src/lib/settings',
   // Audit log: the page's one read and the record table.
   'src/lib/audit',
+  // CSV export: the button, its request and the save.
+  'src/lib/exports',
+  'src/components/exports',
   'src/components/sales',
   'src/components/roles',
   'src/components/permissions',
@@ -305,6 +308,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
     'tenant_settings.edit',
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
+  // CSV export (csv-export-code-red.md M-2): too many rows, `EXPORT_REFUSAL`, compared in lib/exports/request.ts only.
+  'src/lib/api/exports.ts': ['export.too_many_rows'],
   // Edit person (edit-person-rename-design.md D-8) and the account switch (person-switch-design.md R19-3): `UpdateUser`'s
   // archived rule, `PERSON_SAVE_REFUSAL`, compared in lib/people/wired.ts only, by `renamePerson` and `switchPerson`. ARCH TO
   // CONFIRM this home (the customers family's precedent).
@@ -429,7 +434,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Overview O-1 added: copy/overview.ts.
   // Workspace settings added: copy/settings.ts.
   // Audit log added: copy/audit.ts.
-  'src/copy': 20,
+  // CSV export added: copy/exports.ts.
+  'src/copy': 21,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -464,7 +470,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Audit log added: lib/api/audit.ts and lib/audit/{load,subject}.ts. Its filters added: lib/audit/filter.ts.
   // New role added: lib/permissions/roleName.ts.
   // Role proposals added: lib/roles/owner.ts.
-  'src/lib': 114,
+  // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
+  'src/lib': 117,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -514,12 +521,16 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
   // Roles: components/permissions/RoleDetailsForm.tsx added.
-  'src/components': 105,
+  // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
+  'src/components': 106,
+  'src/components/exports': 1,
+  'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
-  'src/lib/api': 16,
+  // CSV export added: lib/api/exports.ts.
+  'src/lib/api': 17,
   // Role proposals added: lib/roles/owner.ts.
   'src/lib/roles': 12,
   // New role added: lib/permissions/roleName.ts.
@@ -1334,6 +1345,8 @@ const NETWORK_SCAN_DIRS = [
   'src/components/customers',
   // Sales S-1b (Revision 8 R8-3 completeness; R14-6): the Ship form, props-only (its call is the page's, through lib/sales).
   'src/components/sales',
+  // CSV export: props-only as the rest; its one call goes through the caller it is given.
+  'src/components/exports',
   'src/components/auth',
   'src/components/shell',
   'src/components/states',
@@ -1551,6 +1564,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/settings',
   // Audit log: the record table names bulk types as unquoted keys, never as literals.
   'src/lib/audit',
+  // CSV export (G-3): six of the resources a file is asked for under are bulk keys, so none may be typed.
+  'src/lib/exports',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',
@@ -2803,6 +2818,104 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+// CSV export on lists (csv-export-design.md Revision 1; csv-export-red.md M-1, L-3; csv-export-sec.md S-1, S-5, L-2). The
+// two export folders are the only source outside src/generated/ that names the export operation, a Blob or an object URL, or
+// that saves a file; comments count. The button is imported by exactly the list files named below, never by a family, so
+// `/stock` can't reach it through the allowance its movement neighbour has. A list imports the button alone: lib/exports is
+// the button's own. Both folders import no family: a list hands its filters in as props.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const EXPORT_COMPONENTS_DIR = 'src/components/exports';
+const EXPORT_LIB_DIR = 'src/lib/exports';
+const isExportFile = (f: string) => under(f, EXPORT_COMPONENTS_DIR) || under(f, EXPORT_LIB_DIR);
+/** The list files that show Export CSV, each a deliberate edit. */
+const EXPORT_LISTS: readonly string[] = [];
+/** The one import the family allow-lists below admit beyond their folders: a named list file and the export button's folder. */
+const admitsExportButton = (file: string, target: string) => under(target, EXPORT_COMPONENTS_DIR) && EXPORT_LISTS.includes(file);
+/** What an export file may import: the two folders themselves, the BFF, the shared controls and the shared words. */
+const EXPORT_MAY_IMPORT = {
+  [EXPORT_COMPONENTS_DIR]: [EXPORT_COMPONENTS_DIR, EXPORT_LIB_DIR, 'src/lib/bff', 'src/components/ui', 'src/copy/exports'],
+  [EXPORT_LIB_DIR]: [EXPORT_LIB_DIR, 'src/lib/bff', 'src/lib/api/exports'],
+} as const;
+
+function exportImportViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (under(sf.file, 'src/generated')) continue;
+    for (const spec of specifiersOf(sf)) {
+      const t = targetOf(sf.file, spec);
+      if (isExportFile(sf.file)) {
+        const may: readonly string[] = EXPORT_MAY_IMPORT[under(sf.file, EXPORT_LIB_DIR) ? EXPORT_LIB_DIR : EXPORT_COMPONENTS_DIR];
+        if (!t.startsWith('pkg:') && !(may.some((d) => under(t, d)) && !under(t, BFF_SERVER_DIR))) out.push(`${sf.file}: an export file imports only the shared folders: '${spec}'`);
+      } else if (under(t, EXPORT_LIB_DIR)) out.push(`${sf.file}: only the export button imports lib/exports: '${spec}'`);
+      else if (under(t, EXPORT_COMPONENTS_DIR) && !admitsExportButton(sf.file, t)) out.push(`${sf.file}: not one of the lists that show Export CSV: '${spec}'`);
+    }
+  }
+  return out;
+}
+
+/** A file outside the two folders that names an export term or carries a download form. */
+function exportTermViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (under(sf.file, 'src/generated') || isExportFile(sf.file)) continue;
+    for (const [name, pattern] of STOCK_EXPORT_TEXT_TERMS) if (pattern.test(sf.source)) out.push(`${sf.file}: ${name}`);
+    for (const term of downloadTerms(sf)) out.push(`${sf.file}: ${term}`);
+  }
+  return out;
+}
+
+describe('architecture — CSV export: the two folders, and the lists that may show the button', () => {
+  it('the real tree: the three files, imported by the named lists and nobody else; no family inside; no term outside', () => {
+    const files = walk('src');
+    expect(files.filter((f) => isExportFile(f.file)).map((f) => f.file)).toEqual(['src/components/exports/ExportButton.tsx', 'src/lib/exports/request.ts', 'src/lib/exports/save.ts']);
+    expect(exportImportViolations(files)).toEqual([]);
+    expect(exportTermViolations(files)).toEqual([]);
+    // A named list that no longer shows the button is a stale entry, and red.
+    const importers = files.filter((f) => !isExportFile(f.file) && specifiersOf(f).some((s) => under(targetOf(f.file, s), EXPORT_COMPONENTS_DIR))).map((f) => f.file);
+    expect(importers.sort()).toEqual([...EXPORT_LISTS].sort());
+    // Positive control: the terms are really there to be found, in the one file that saves.
+    const save = files.find((f) => f.file === 'src/lib/exports/save.ts')!;
+    expect(exportTermViolations([{ ...save, file: 'src/lib/format/save.ts' }])).toEqual(['src/lib/format/save.ts: createObjectURL', 'src/lib/format/save.ts: Blob', 'src/lib/format/save.ts: an assignment to .download']);
+  });
+
+  it('planted controls: the button from /stock, lib/stock or any unnamed file, lib/exports from a list, and a family in an export file are red', () => {
+    const button = "import { ExportButton } from '@/components/exports/ExportButton';";
+    const refused = ['src/app/(app)/stock/StockLevelsView.tsx', 'src/lib/stock/levels.ts', 'src/app/(app)/stock-movements/[id]/StockMovementPage.tsx', 'src/app/(app)/ArchivableList.tsx', 'src/components/records/X.tsx'];
+    expect(exportImportViolations(refused.map((file) => ({ file, source: button }))).map((v) => v.split(':')[0])).toEqual(refused);
+    // The stock family's own list refuses it too, so neither rule stands alone.
+    expect(stockFamilyViolations([{ file: refused[0]!, source: button }, { file: refused[1]!, source: button }, { file: refused[2]!, source: button }]).map((v) => v.file)).toEqual(refused.slice(0, 3));
+    for (const [file, source] of [
+      ['src/app/(app)/items/ItemsList.tsx', "import { requestExport } from '@/lib/exports/request';"],
+      ['src/lib/items/load.ts', "import { saveFile } from '../exports/save';"],
+      ['src/components/exports/X.tsx', "import { itemsQuery } from '@/lib/items/load';"],
+      ['src/lib/exports/x.ts', "import type { Item } from '../api/items';"],
+      ['src/lib/exports/y.ts', "import { apiFetch } from '../bff/server/apiClient';"],
+      ['src/components/exports/Y.tsx', "import { ITEMS_LIST } from '@/copy/items';"],
+    ] as const) {
+      expect(exportImportViolations([{ file, source }]), `${file}: ${source}`).toHaveLength(1);
+    }
+    for (const source of ['// a Blob', "const j = 'CreateExport';", 'const u = URL.createObjectURL;', 'export const e = () => <a href="/x" download>Rows</a>;']) {
+      expect(exportTermViolations([{ file: 'src/app/(app)/items/ItemsList.tsx', source }]), source).toHaveLength(1);
+    }
+  });
+
+  it('S-5: one route carries a file, the generic proxy; an export file holds nothing between presses', () => {
+    const files = walk('src');
+    const routes = files.filter((f) => under(f.file, 'src/app') && /\/route\.ts$/.test(f.file));
+    expect(routes.length).toBeGreaterThan(3);
+    expect(routes.filter((f) => /export(s|ed)?\b/i.test(path.posix.dirname(f.file))).map((f) => f.file)).toEqual([]);
+    const held = (sf: SourceFile): string[] => [
+      ...STORAGE_TERMS.filter(([, p]) => p.test(sf.source)).map(([name]) => name),
+      ...topLevelNews(sf).map((n) => `new ${n.ctor}`),
+      ...parse(sf).statements.flatMap((st) => (ts.isVariableStatement(st) && !(st.declarationList.flags & ts.NodeFlags.Const) ? ['a top-level let or var'] : [])),
+    ];
+    for (const f of files.filter((x) => isExportFile(x.file))) expect(held(f), f.file).toEqual([]);
+    for (const source of ['let last: ArrayBuffer | null = null;', 'const files = new Map();', "sessionStorage.setItem('file', '');"]) expect(held({ file: 'src/lib/exports/save.ts', source }), source).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Goods receipts GR-1 — Revision 10 R10-2: the receipt pages import no other family's components or lib
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -2829,7 +2942,7 @@ function receiptsFamilyViolations(files: readonly SourceFile[]): Violation[] {
       const t = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '');
       const parts = t.split('/');
       let ok = true;
-      if (parts[0] === 'src' && parts[1] === 'components') ok = (RECEIPTS_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (RECEIPTS_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '') || admitsExportButton(sf.file, t);
       else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (RECEIPTS_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
       else if (parts[0] === 'src' && parts[1] === 'lib') ok = (RECEIPTS_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
       if (!ok) out.push({ file: sf.file, detail: `a goods-receipts page imports another family's components or lib (R10-2): '${spec}'` });
@@ -3001,7 +3114,8 @@ describe('architecture — R10-2: route folders import only their own family’s
 // Scope: `src/app/(app)` and `src/components`; `(auth)`, `(dev)` and the `src/app` root files are outside it; `src/lib` imports no copy (A-6).
 const COPY_DIR = 'src/copy';
 // Credit family F-3b (Revision 17 R17-7): the family-free location kind labels join the shared copy.
-const SHARED_COPY: readonly string[] = ['headings', 'shell', 'permissionLabels', 'units', 'kinds'];
+// CSV export: fourteen lists in many copy groups say the same words.
+const SHARED_COPY: readonly string[] = ['headings', 'shell', 'permissionLabels', 'units', 'kinds', 'exports'];
 const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   items: ['items'], warehouses: ['warehouses'], suppliers: ['suppliers'], purchasing: ['purchasing'],
   account: ['password'], admin: ['people', 'roles', 'sod', 'bulk'],
@@ -5274,7 +5388,7 @@ function stockFamilyViolations(files: readonly SourceFile[]): Violation[] {
       const t = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '');
       const parts = t.split('/');
       let ok = true;
-      if (parts[0] === 'src' && parts[1] === 'components') ok = (STOCK_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
+      if (parts[0] === 'src' && parts[1] === 'components') ok = (STOCK_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '') || admitsExportButton(sf.file, t);
       else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (STOCK_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
       else if (parts[0] === 'src' && parts[1] === 'lib') ok = (STOCK_MAY_IMPORT.lib as readonly string[]).includes(parts[2] ?? '');
       if (!ok) out.push({ file: sf.file, detail: `a stock file imports another family's components or lib (R11-1): '${spec}'` });

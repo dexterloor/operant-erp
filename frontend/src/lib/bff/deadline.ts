@@ -233,6 +233,11 @@ export const ACTION_DEADLINES_MS = {
   stockMove: 30_000,
   /** Save display name (workspace settings): the request alone; the page refreshes itself after it. */
   settingsSave: 30_000,
+  /**
+   * Export a list to a file: the request alone. Above the BFF's own 60 s for a file, so a slow one ends with the BFF's
+   * answer and not with the browser's.
+   */
+  listExport: 65_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

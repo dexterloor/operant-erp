@@ -1,7 +1,7 @@
-import { bffFetch } from './transport';
+import { bffFetch, bffFetchBytes } from './transport';
 import { bffPathFor } from './paths';
 import { classify, type ApiFailure } from './problem';
-import { operation, type SurfaceOperation } from './surface';
+import { operation, type FileOperationId, type SurfaceOperation } from './surface';
 import { sessionEndedHref } from '../session';
 
 // The ONE caller for /bff/api/* (b3b-design.md §6.1, §6.3, §7). It builds the path with bffPath, sends X-ERP-Session on
@@ -13,8 +13,19 @@ import { sessionEndedHref } from '../session';
 //   (copy RED M-3). A 409 in the document that reload produced → the fixed page (R2-4). A success clears the marker.
 // Rule I-1: an operation that requires an Idempotency-Key and gets none throws in development and tests; in production
 // it sends nothing and resolves `server-error`. A key is sent only when the operation requires one. No automatic retry.
+// `file` is the same call for an operation that answers with a file: the same headers and session handling, and the bytes
+// as they arrived. It reads two of the BFF's own problems before `classify`, which knows only `server-error` for a 5xx.
 
 export type ApiResult = { kind: 'ok'; status: number; body: unknown } | ApiFailure;
+
+/**
+ * A file's answer. `too-large`: the BFF stopped reading a file over its limit. `no-answer`: the file didn't arrive in time,
+ * or nothing answered at all.
+ */
+export type FileResult = { kind: 'ok'; bytes: ArrayBuffer; headers: Headers } | { kind: 'too-large' } | { kind: 'no-answer' } | Exclude<ApiFailure, { kind: 'unreachable' }>;
+
+const FILE_TOO_LARGE = 'urn:erp:bff:file-too-large';
+const UPSTREAM_TIMEOUT = 'urn:erp:bff:upstream-timeout';
 
 export interface CallOptions {
   readonly idempotencyKey?: string;
@@ -47,6 +58,8 @@ export const SESSION_CHANGED_MARKER = 'erp.session-changed-reload';
 export interface ApiCaller {
   call(operationId: string, params?: Readonly<Record<string, string>>, body?: unknown, options?: CallOptions): Promise<ApiResult>;
   operation(op: SurfaceOperation, params?: Readonly<Record<string, string>>, body?: unknown, options?: CallOptions): Promise<ApiResult>;
+  /** An operation that answers with a file. Any other operation doesn't compile, and throws. */
+  file(operationId: FileOperationId, params: Readonly<Record<string, string>>, body: unknown, options?: Pick<CallOptions, 'signal'>): Promise<FileResult>;
 }
 
 export function createApiCaller(deps: CallerDeps): ApiCaller {
@@ -65,12 +78,7 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
       return { kind: 'server-error' };
     }
     const path = bffPathFor(op, params) + (options.query && [...options.query.keys()].length ? `?${new URLSearchParams(options.query).toString()}` : '');
-    const headers: Record<string, string> = { accept: 'application/json', 'x-erp-session': deps.sid };
-    if (op.method !== 'GET') headers['content-type'] = 'application/json';
-    if (op.idempotencyKeyRequired && options.idempotencyKey) headers['idempotency-key'] = options.idempotencyKey;
-    const init: RequestInit = { method: op.method, headers };
-    if (op.method !== 'GET' && body !== undefined) init.body = JSON.stringify(body);
-    const out = await bffFetch(path, init, options.signal);
+    const out = await bffFetch(path, requestInit(op, 'application/json', body, options.idempotencyKey), options.signal);
     if (!out.ok) return { kind: 'unreachable' };
     const r = out.response;
     if (r.status >= 200 && r.status < 300) {
@@ -83,6 +91,39 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
         return { kind: 'server-error' };
       }
     }
+    return failure(op, r);
+  }
+
+  function requestInit(op: SurfaceOperation, accept: string, body: unknown, idempotencyKey?: string): RequestInit {
+    const headers: Record<string, string> = { accept, 'x-erp-session': deps.sid };
+    if (op.method !== 'GET') headers['content-type'] = 'application/json';
+    if (op.idempotencyKeyRequired && idempotencyKey) headers['idempotency-key'] = idempotencyKey;
+    const init: RequestInit = { method: op.method, headers };
+    if (op.method !== 'GET' && body !== undefined) init.body = JSON.stringify(body);
+    return init;
+  }
+
+  async function file(operationId: FileOperationId, params: Readonly<Record<string, string>>, body: unknown, options: Pick<CallOptions, 'signal'> = {}): Promise<FileResult> {
+    const op = operation(operationId);
+    if (op.produces === undefined) throw new Error(`${op.method} ${op.template} doesn't answer with a file.`);
+    if (ended || reloading || fixed) return { kind: 'session-ended' };
+    const out = await bffFetchBytes(bffPathFor(op, params), requestInit(op, `${op.produces}, application/problem+json`, body), options.signal);
+    if (!out.ok) return { kind: 'no-answer' };
+    const r = out.response;
+    if (r.status >= 200 && r.status < 300) {
+      deps.storage.delete(SESSION_CHANGED_MARKER);
+      // A 2xx of any other type isn't the file: nothing of it may be saved.
+      if (mediaType(r) !== op.produces) return { kind: 'server-error' };
+      return { kind: 'ok', bytes: out.bytes, headers: r.headers };
+    }
+    const type = await problemType(r.clone());
+    if (r.status === 502 && type === FILE_TOO_LARGE) return { kind: 'too-large' };
+    if (r.status === 504 && type === UPSTREAM_TIMEOUT) return { kind: 'no-answer' };
+    return failure(op, r);
+  }
+
+  /** A non-2xx answer as its result, after the session handling. */
+  async function failure(op: SurfaceOperation, r: Response): Promise<Exclude<ApiFailure, { kind: 'unreachable' }>> {
     const c = await classify(r);
     if (c.kind === 'session-ended-navigate') {
       if (!ended) {
@@ -114,5 +155,20 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
   return {
     call: (operationId, params, body, options) => run(operation(operationId), params, body, options),
     operation: run,
+    file,
   };
+}
+
+const mediaType = (r: Response) => (r.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+
+/** The problem `type` of a non-2xx answer, or null when it isn't a problem. */
+async function problemType(r: Response): Promise<string | null> {
+  if (mediaType(r) !== 'application/problem+json') return null;
+  try {
+    const body: unknown = await r.json();
+    const type = body && typeof body === 'object' ? (body as { type?: unknown }).type : null;
+    return typeof type === 'string' ? type : null;
+  } catch {
+    return null;
+  }
 }

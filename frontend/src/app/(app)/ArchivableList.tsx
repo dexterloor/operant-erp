@@ -186,6 +186,20 @@ export interface ArchivableListHandle {
   reread(): Promise<RereadResult>;
 }
 
+/**
+ * What `tools` may read: the view whose rows are on screen, never the one still being read. `q` is the search those rows
+ * answer (a paged list's sent search; a whole-view list's box, which filters them as it is typed in). `ready` is false
+ * until a view has loaded and while it has no rows; an empty page past the end of a view that has rows is still ready.
+ */
+export interface ToolsView {
+  readonly archived: boolean;
+  /** The live segment on screen; none in Archived, none without `segments`. */
+  readonly segment: string | undefined;
+  readonly q: string;
+  readonly ready: boolean;
+  readonly busy: boolean;
+}
+
 interface BaseProps<T> {
   /** A whole-view list: one answer is the whole view. */
   paging?: undefined;
@@ -205,6 +219,8 @@ interface BaseProps<T> {
   /** The id of the heading `header` renders (section use): labels the list and is the focus target with no `h1` (FE-R3 H-2). */
   headingId?: string;
   empty: EmptyState;
+  /** Controls that act on the view on screen, after the header's own and the search box. */
+  tools?: (view: ToolsView) => ReactNode;
   archivedView: ArchivedView;
   /**
    * One line above the rows, per view (ST-9b). `listBannerUp`: the list's own refetch banner is up (a failed switch or
@@ -392,7 +408,7 @@ interface Loaded<T> {
  * does neither: its count is never announced (M-2), and a failed reread raises no banner.
  */
 export function ArchivableList<T extends { id: string; archived_at?: string | null }>(props: ArchivableListProps<T> | PagedListProps<T>) {
-  const { initial, onViewLoaded, columns, copy, header, headingId, empty, archivedView, notice, footer, controller, denied } = props;
+  const { initial, onViewLoaded, columns, copy, header, headingId, empty, tools, archivedView, notice, footer, controller, denied } = props;
   /** Revision 10 R10-3: a paged list without `archivedView` has no Archived view at all — it always opens, and stays, live. */
   const hasArchivedView = archivedView !== undefined;
   const initialArchived = hasArchivedView ? (props.initialArchived ?? false) : false;
@@ -720,6 +736,10 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   const headingText = typeof copy.heading === 'function' ? (segments !== null ? copy.heading(archived, segment) : copy.heading(archived)) : copy.heading;
   const searchLabel = searchCopy ? (typeof searchCopy.label === 'function' ? searchCopy.label(archived) : searchCopy.label) : '';
   const struck = archived && archivedView?.rows === 'struck' ? styles.struck : undefined;
+  // The search the rows on screen answer. A paged list's rows answer the search they were read with (the SENT search, R14-2:
+  // `shown.page.q` is what the read sent, never the box's typed text); a whole-view list's are filtered by the live box.
+  const shownQ = paging !== null ? (shown?.page.q ?? '') : q;
+  const ready = shown !== null && (shown.endOfList || rows.length > 0);
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -771,6 +791,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
               </label>
             </SearchGroup>
           ) : null}
+          {tools ? <Slot render={tools} v={{ archived, segment, q: shownQ, ready, busy }} /> : null}
         </div>
       ) : null}
       {firstError ? (
@@ -785,9 +806,8 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
               <EndOfList copy={segments !== null ? paging.noMore(shown.archived, shown.segment) : paging.noMore(shown.archived)} headingRef={endHeading} onFirstPage={() => void fetchView(shown.archived, 'top', { q: settledQ.current, cursor: null }, shown.segment)} />
             ) : rows.length === 0 ? (
               // The empty state on screen follows the live query; the announcement, the settled one (FE-R4 keeps this split).
-              // A paged list's rows answer the search they were read with, so its empty state follows that one (the SENT
-              // search, R14-2: `shown.page.q` is what the read sent, never the box's typed text).
-              <EmptyBlock empty={empty} segmented={segments !== null} v={{ archived: shown.archived, q: paging !== null ? shown.page.q : q, tenantHasRows: shown.tenantHasRows, busy, switchTo, clearSearch, ...segmentControls }} />
+              // A paged list's follows the search its rows were read with (`shownQ`).
+              <EmptyBlock empty={empty} segmented={segments !== null} v={{ archived: shown.archived, q: shownQ, tenantHasRows: shown.tenantHasRows, busy, switchTo, clearSearch, ...segmentControls }} />
             ) : (
               <TableScroll {...(headingText !== null ? { label: headingText } : { labelledBy: headingId! })}>
                 <table className={styles.table}>

@@ -1,9 +1,9 @@
 // The ONE reader of the generated client projection (b4-architecture.md Revision 5 A-7, guard G-2). Everything the
 // browser knows about the API's shape — which operations are wired, their templates and gates, the bulk resources and
-// cap, the served field names — comes through here, never typed by hand (G-3 refuses a typed bulk key or cap).
-import { BULK, BULK_MAX_IDS, CLIENT_OPERATIONS, WIRE_ENUMS, WIRE_FIELDS, type BulkResource, type SurfaceOperation, type SurfacePermission } from '@/generated/api-surface.client';
+// cap, the lists a file can be made from, the served field names — comes through here, never typed by hand (G-3 refuses a typed bulk key or cap).
+import { BULK, BULK_MAX_IDS, CLIENT_OPERATIONS, EXPORTS, WIRE_ENUMS, WIRE_FIELDS, type BulkResource, type SurfaceOperation, type SurfacePermission } from '@/generated/api-surface.client';
 
-export type { BulkResource, SurfaceOperation, SurfacePermission } from '@/generated/api-surface.client';
+export type { BulkResource, FileOperationId, SurfaceOperation, SurfacePermission } from '@/generated/api-surface.client';
 
 /** A wired operation. An operation that is not wired is a programming error, so it throws rather than returning nothing. */
 export function operation(operationId: string): SurfaceOperation {
@@ -27,6 +27,14 @@ export function bulkFor(resource: string): BulkResource {
 /** The most ids one bulk request may carry. */
 export function bulkMaxIds(): number {
   return BULK_MAX_IDS;
+}
+
+/** A list operation whose rows can be exported. A misspelt or unlisted operation doesn't compile. */
+export type ExportList = keyof typeof EXPORTS;
+
+/** The resource a list's file is asked for under. */
+export function exportResource(list: ExportList): string {
+  return EXPORTS[list];
 }
 
 /** The names of the schemas a hand-written lib/api type mirrors. */

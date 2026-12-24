@@ -121,6 +121,9 @@ function scripted(script: Record<string, Answer[]>) {
     operation() {
       throw new Error('not used');
     },
+    file() {
+      throw new Error('not used');
+    },
   };
   return { caller, ops, keys, paths, sent, queries };
 }
