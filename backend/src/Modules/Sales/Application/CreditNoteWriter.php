@@ -128,6 +128,29 @@ final readonly class CreditNoteWriter
     /** The other line's position in the request, counted from one (BK-50 S-33, `UX` TO CONFIRM). */
     public const DUPLICATE_LINE = 'Line %d of this request already credits this shipped line. Put the whole quantity on one line instead.';
 
+    // BK-74: an order line that shipped from more than one location. Every figure below is one shipped line's, so each
+    // sentence says which line of the request it is about. No location is named: an invoice is served without them.
+
+    public const PART_PAST_ITS_BILL = 'Order line %d shipped from more than one location, and line %d of this request credits only one of them. That part was billed %s and %s of it has already been credited, so %s more cannot be credited against it.';
+
+    public const PART_IN_A_WAITING_RETURNS_ROOM = 'Order line %d shipped from more than one location, and line %d of this request credits only one of them. That part was billed %s; %s has been credited and %s came back on %s, still waiting. If the units you mean are the returned ones, credit the return instead. Otherwise adjust at most %s there, naming the return.';
+
+    public const PART_FULL_WHILE_A_RETURN_WAITS = 'Order line %d shipped from more than one location, and line %d of this request credits only one of them. Nothing on that part can be adjusted while %s waits; if these are the returned units, credit the return.';
+
+    public const PART_PAST_ITS_RETURN = 'This return brought back goods of order line %d that shipped from more than one location, and line %d of this request credits only one of them. There, %s came back and %s has already been credited%s, so %s more cannot be credited against it.';
+
+    /** Follows a credit without a return, only while {@see self::anotherPartHasRoom()}. */
+    public const CREDIT_ANOTHER_LOCATION = ' Another location this order line shipped from still has room. If the units you mean left from there, credit its shipped line instead.';
+
+    public const AT_MOST_THERE = ' At most %s can be credited there.';
+
+    public const NOTHING_MORE_THERE = ' Nothing more can be credited there.';
+
+    /** Follows a credit for a return. Conditional: the returned goods may be among the units already credited. */
+    public const OWNER_CAN_CREDIT_ANOTHER_LOCATION = ' If none of the returned goods were credited before, an owner can credit more without a return, on a shipped line from another location.';
+
+    public const RETURN_HAS_UNITS_FROM_ANOTHER_LOCATION = ' This return still has units to credit on that order line from another location.';
+
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
@@ -371,12 +394,14 @@ final readonly class CreditNoteWriter
         }
 
         // 7.
-        foreach ($lines as $line) {
+        foreach ($lines as $index => $line) {
             $row = $shipped[$line['fulfilmentLine']];
             if (1 === bccomp(bcadd((string) $row['credited'], $line['quantity'], 6), (string) $row['billed'], 6)) {
                 throw ApiProblem::businessRuleViolated(
                     'credit_note.quantity_within_billed',
-                    \sprintf('Order line %d was billed %s on this invoice and %s has already been credited, so %s more cannot be credited against it.',
+                    [] !== self::otherParts($shipped, $line['fulfilmentLine'])
+                        ? self::pastThePartsBill($shipped, $lines, $index, $returnLines[$line['fulfilmentLine']] ?? null)
+                        : \sprintf('Order line %d was billed %s on this invoice and %s has already been credited, so %s more cannot be credited against it.',
                         (int) $row['line_number'],
                         QuantityRendering::render((string) $row['billed']),
                         QuantityRendering::render((string) $row['credited']),
@@ -388,14 +413,26 @@ final readonly class CreditNoteWriter
                 // G-29 / G-30 part 3 (design §2.3): units recorded as ALREADY CREDITED by an adjustment (`same`) leave the
                 // return line's room through the one named term, `sameOnReturnLine`.
                 if (1 === bccomp(bcadd(bcadd((string) $returned['credited'], (string) $returned['same'], 6), $line['quantity'], 6), (string) $returned['quantity'], 6)) {
+                    $sameClause = $this->sameClause($em, (string) $returned['id'], (string) $returned['same'], $identity);
+                    // This return's other lines on the order line; the shipment's other parts say nothing about it.
+                    $elsewhere = array_intersect_key(self::otherParts($shipped, $line['fulfilmentLine']), $returnLines);
                     throw ApiProblem::businessRuleViolated(
                         'credit_note.quantity_within_returned',
-                        \sprintf('This return took back %s of order line %d and %s of it has already been credited%s, so %s more cannot be credited against it.',
-                            QuantityRendering::render((string) $returned['quantity']),
-                            (int) $row['line_number'],
-                            QuantityRendering::render((string) $returned['credited']),
-                            $this->sameClause($em, (string) $returned['id'], (string) $returned['same'], $identity),
-                            QuantityRendering::render($line['quantity'])),
+                        [] !== $elsewhere
+                            ? \sprintf(self::PART_PAST_ITS_RETURN,
+                                (int) $row['line_number'],
+                                $index + 1,
+                                QuantityRendering::render((string) $returned['quantity']),
+                                QuantityRendering::render((string) $returned['credited']),
+                                $sameClause,
+                                QuantityRendering::render($line['quantity']))
+                                .(self::returnHasUnitsElsewhere($elsewhere, $returnLines, $lines) ? self::RETURN_HAS_UNITS_FROM_ANOTHER_LOCATION : '')
+                            : \sprintf('This return took back %s of order line %d and %s of it has already been credited%s, so %s more cannot be credited against it.',
+                                QuantityRendering::render((string) $returned['quantity']),
+                                (int) $row['line_number'],
+                                QuantityRendering::render((string) $returned['credited']),
+                                $sameClause,
+                                QuantityRendering::render($line['quantity'])),
                     );
                 }
             }
@@ -532,6 +569,113 @@ final readonly class CreditNoteWriter
     }
 
     /**
+     * The order line's other shipped lines in this shipment, by id: what it shipped from other locations.
+     *
+     * @param array<string, array<string, mixed>> $shipped
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function otherParts(array $shipped, string $part): array
+    {
+        $orderLine = $shipped[$part]['sales_order_line_id'];
+
+        return array_filter($shipped, static fn (array $row, string $id): bool => $id !== $part && $orderLine === $row['sales_order_line_id'], \ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * What a credit without a return may still take on a shipped line.
+     *
+     * @param array<string, mixed> $row a row of `$shipped`
+     */
+    private static function roomOf(array $row): string
+    {
+        return bcsub(bcsub((string) $row['billed'], (string) $row['credited'], 6), (string) $row['pending'], 6);
+    }
+
+    /**
+     * Whether a credit without a return would find room on another part. `$lines` is what this request itself credits
+     * without a return, taken off first. A credit FOR a return passes none: the units it credits are already in `pending`.
+     *
+     * @param array<string, array<string, mixed>>                  $shipped
+     * @param list<array{fulfilmentLine: string, quantity: string}> $lines
+     */
+    private static function anotherPartHasRoom(array $shipped, string $part, array $lines): bool
+    {
+        if (1 !== bccomp((string) $shipped[$part]['unit_price'], '0', 4)) {
+            return false; // Nothing is credited on a free line (step 8), wherever it shipped from.
+        }
+        foreach (self::otherParts($shipped, $part) as $id => $row) {
+            if (1 === bccomp(self::roomOf($row), self::requestedOn($lines, $id), 6)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param list<array{fulfilmentLine: string, quantity: string}> $lines */
+    private static function requestedOn(array $lines, string $part): string
+    {
+        return array_column($lines, 'quantity', 'fulfilmentLine')[$part] ?? '0';
+    }
+
+    /**
+     * Whether this return can still be credited on one of `$elsewhere`, its other lines of the order line: units open on
+     * the return line AND left on that part's bill, after this request.
+     *
+     * @param array<string, array<string, mixed>>                  $elsewhere
+     * @param array<string, array<string, mixed>>                  $returnLines
+     * @param list<array{fulfilmentLine: string, quantity: string}> $lines
+     */
+    private static function returnHasUnitsElsewhere(array $elsewhere, array $returnLines, array $lines): bool
+    {
+        foreach ($elsewhere as $id => $row) {
+            if (1 === bccomp((string) $row['unit_price'], '0', 4) && 1 === bccomp(self::creditableForTheReturn($row, $returnLines[$id]), self::requestedOn($lines, $id), 6)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The smaller of what the part's bill leaves and what the return line leaves.
+     *
+     * @param array<string, mixed> $row      a row of `$shipped`
+     * @param array<string, mixed> $returned the return's line on it
+     */
+    private static function creditableForTheReturn(array $row, array $returned): string
+    {
+        $onTheBill = bcsub((string) $row['billed'], (string) $row['credited'], 6);
+        $onTheReturn = bcsub(bcsub((string) $returned['quantity'], (string) $returned['credited'], 6), (string) $returned['same'], 6);
+
+        return 1 === bccomp($onTheBill, $onTheReturn, 6) ? $onTheReturn : $onTheBill;
+    }
+
+    /**
+     * `quantity_within_billed` for one part of several. `$returned` is the return's line when the credit is for a return.
+     *
+     * @param array<string, array<string, mixed>>                  $shipped
+     * @param list<array{fulfilmentLine: string, quantity: string}> $lines
+     * @param array<string, mixed>|null                            $returned
+     */
+    private static function pastThePartsBill(array $shipped, array $lines, int $index, ?array $returned): string
+    {
+        $part = $lines[$index]['fulfilmentLine'];
+        $row = $shipped[$part];
+        $detail = \sprintf(self::PART_PAST_ITS_BILL, (int) $row['line_number'], $index + 1, QuantityRendering::render((string) $row['billed']),
+            QuantityRendering::render((string) $row['credited']), QuantityRendering::render($lines[$index]['quantity']));
+        if (null === $returned) {
+            return $detail.(self::anotherPartHasRoom($shipped, $part, $lines) ? self::CREDIT_ANOTHER_LOCATION : '');
+        }
+        $left = self::creditableForTheReturn($row, $returned);
+
+        return $detail
+            .(1 === bccomp($left, '0', 6) ? \sprintf(self::AT_MOST_THERE, QuantityRendering::render($left)) : self::NOTHING_MORE_THERE)
+            .(self::anotherPartHasRoom($shipped, $part, []) ? self::OWNER_CAN_CREDIT_ANOTHER_LOCATION : '');
+    }
+
+    /**
      * **Step 8c** (design §4.1): refuse 409 `credit_note.adjustment_decision_owed` while a return line this credit takes has
      * an undecided pair with an adjustment. The copy is neutral unless the PAIR is arithmetically impossible
      * (`provenOverlap > 0`, J-1), then it says how many units are proven the same (FR-4). Adjustment numbers are an
@@ -592,7 +736,7 @@ final readonly class CreditNoteWriter
      */
     private function refuseTheRoomOfAPendingReturn(EntityManagerInterface $em, string $invoiceId, array $lines, array $shipped, Identity $identity): void
     {
-        foreach ($lines as $line) {
+        foreach ($lines as $index => $line) {
             $row = $shipped[$line['fulfilmentLine']];
             $need = bcadd(bcadd((string) $row['credited'], (string) $row['pending'], 6), $line['quantity'], 6);
             if (1 !== bccomp($need, (string) $row['billed'], 6)) {
@@ -616,7 +760,9 @@ final readonly class CreditNoteWriter
                 }
             }
             $hasError = [] !== array_filter($pendingLines, static fn (array $r): bool => SalesReturnWriter::RECORDED_IN_ERROR === $r['reason']);
-            $room = bcsub(bcsub((string) $row['billed'], (string) $row['credited'], 6), (string) $row['pending'], 6);
+            $room = self::roomOf($row);
+            $split = [] !== self::otherParts($shipped, $line['fulfilmentLine']);
+            $hint = self::anotherPartHasRoom($shipped, $line['fulfilmentLine'], $lines) ? self::CREDIT_ANOTHER_LOCATION : '';
 
             if (null !== $impossible) {
                 $retOf = $identity->holds('sales_return.view') ? (string) $impossible['sales_return_number'] : 'a return';
@@ -632,7 +778,13 @@ final readonly class CreditNoteWriter
                     array_filter($pendingLines, static fn (array $r): bool => SalesReturnWriter::RECORDED_IN_ERROR === $r['reason']))));
                 $detail = \sprintf('Credit %s first.', $identity->holds('sales_return.view') ? implode(', ', $errors) : 'the return');
             } elseif (1 !== bccomp($room, '0', 6)) {
-                $detail = \sprintf('Nothing on this line can be adjusted while %s waits; if these are the returned units, credit the return.', $ret);
+                $detail = $split
+                    ? \sprintf(self::PART_FULL_WHILE_A_RETURN_WAITS, (int) $row['line_number'], $index + 1, $ret).$hint
+                    : \sprintf('Nothing on this line can be adjusted while %s waits; if these are the returned units, credit the return.', $ret);
+            } elseif ($split) {
+                $detail = \sprintf(self::PART_IN_A_WAITING_RETURNS_ROOM,
+                    (int) $row['line_number'], $index + 1, QuantityRendering::render((string) $row['billed']), QuantityRendering::render((string) $row['credited']),
+                    QuantityRendering::render((string) $row['pending']), $ret, QuantityRendering::render($room)).$hint;
             } else {
                 $detail = \sprintf('Order line %d was billed %s; %s has been credited and %s came back on %s, still waiting. If the units you mean are the returned ones, credit the return instead. Otherwise adjust at most %s, naming the return.',
                     (int) $row['line_number'], QuantityRendering::render((string) $row['billed']), QuantityRendering::render((string) $row['credited']),
@@ -700,11 +852,17 @@ final readonly class CreditNoteWriter
             if ($identity->holds('sales_return.view')) {
                 $clauses = [];
                 foreach ($unnamed as $rows) {
-                    $open = '0';
+                    $open = [];
                     foreach ($rows as $r) {
-                        $open = bcadd($open, (string) $r['open_return_line'], 6);
+                        $open[(int) $r['line_number']] = bcadd($open[(int) $r['line_number']] ?? '0', (string) $r['open_return_line'], 6);
                     }
-                    $clauses[] = \sprintf('%s brought back %s of order line %d, not yet credited', (string) $rows[0]['sales_return_number'], QuantityRendering::render($open), (int) $rows[0]['line_number']);
+                    $figures = [];
+                    foreach ($open as $lineNumber => $quantity) {
+                        $figures[] = \sprintf('%s of order line %d', QuantityRendering::render($quantity), $lineNumber);
+                    }
+                    $last = array_pop($figures);
+                    $clauses[] = \sprintf('%s brought back %s, not yet credited', (string) $rows[0]['sales_return_number'],
+                        [] === $figures ? $last : implode(', ', $figures).' and '.$last);
                 }
                 $detail = implode('; ', $clauses).'. If those are the units you mean, credit the return instead. If you are crediting other units, name the return to confirm they are different: '
                     .implode(', ', array_map(static fn (array $rows): string => $rows[0]['return_id'].' ('.$rows[0]['sales_return_number'].')', $unnamed)).'.';

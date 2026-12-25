@@ -103,6 +103,12 @@ final readonly class SalesReturnWriter
     /** BK-60's sentence with BK-50's last clause. The request's line position, counted from one; "of this request" so it is not read as an order line number. */
     public const ERROR_RETURNS_TO_ITS_LOCATION = 'A shipment recorded in error goes back to the location it was taken from. Line %d of this request left from a different location: use that location, or leave it out.';
 
+    /** BK-74: an order line that shipped from more than one location; the figures are one shipped line's. */
+    public const PART_PAST_ITS_SHIPMENT = 'Order line %d shipped from more than one location on this shipment, and line %d of this request returns only one of them. That part shipped %s and %s has already come back, so %s more cannot be returned against it.';
+
+    /** Follows it only while another location's goods are still out after this request. */
+    public const RETURN_ANOTHER_LOCATION = ' Goods from another location are still out. If these left from there, return them against its shipped line instead.';
+
     private const CLOCK_SKEW_SECONDS = 60;
 
     private const IDEMPOTENCY_INDEX = 'sales_return_idem_unique';
@@ -223,7 +229,7 @@ final readonly class SalesReturnWriter
         // 5. The shipped lines of THIS fulfilment, each with what has already come back against it -- under the lock.
         $shipped = [];
         foreach ($connection->fetchAllAssociative(<<<'SQL'
-            SELECT fl.id, fl.quantity, fl.storage_location_id, sol.inventory_item_id, sol.line_number,
+            SELECT fl.id, fl.quantity, fl.storage_location_id, sol.inventory_item_id, sol.line_number, sol.id::text AS sales_order_line_id,
                    COALESCE((SELECT SUM(srl.quantity) FROM sales_return_line srl WHERE srl.fulfilment_line_id = fl.id), 0)::numeric(19,6) AS returned
               FROM fulfilment_line fl
               JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
@@ -249,13 +255,13 @@ final readonly class SalesReturnWriter
                 'Goods cannot come back before they were shipped. Check the return date.',
             );
         }
-        foreach ($lines as $line) {
+        foreach ($lines as $index => $line) {
             $row = $shipped[$line['fulfilmentLine']];
             $after = bcadd((string) $row['returned'], $line['quantity'], 6);
             if (1 === bccomp($after, (string) $row['quantity'], 6)) {
                 throw ApiProblem::businessRuleViolated(
                     'sales_return.quantity_within_shipped',
-                    \sprintf('Order line %d shipped %s on this shipment and %s has already come back, so %s more cannot be returned against it.',
+                    self::pastThePartsShipment($shipped, $lines, $index) ?? \sprintf('Order line %d shipped %s on this shipment and %s has already come back, so %s more cannot be returned against it.',
                         (int) $row['line_number'],
                         QuantityRendering::render((string) $row['quantity']),
                         QuantityRendering::render((string) $row['returned']),
@@ -396,6 +402,32 @@ final readonly class SalesReturnWriter
         }
 
         return $codes;
+    }
+
+    /**
+     * `quantity_within_shipped` for one part of an order line that shipped from several locations; null when it shipped from one.
+     *
+     * @param array<string, array<string, mixed>>                                $shipped
+     * @param list<array{fulfilmentLine: string, quantity: string, bin: ?string}> $lines
+     */
+    private static function pastThePartsShipment(array $shipped, array $lines, int $index): ?string
+    {
+        $part = $lines[$index]['fulfilmentLine'];
+        $row = $shipped[$part];
+        $others = array_filter($shipped, static fn (array $other, string $id): bool => $id !== $part && $row['sales_order_line_id'] === $other['sales_order_line_id'], \ARRAY_FILTER_USE_BOTH);
+        if ([] === $others) {
+            return null;
+        }
+        $requested = array_column($lines, 'quantity', 'fulfilmentLine');
+        $stillOut = false;
+        foreach ($others as $id => $other) {
+            $out = bcsub(bcsub((string) $other['quantity'], (string) $other['returned'], 6), $requested[$id] ?? '0', 6);
+            $stillOut = $stillOut || 1 === bccomp($out, '0', 6);
+        }
+
+        return \sprintf(self::PART_PAST_ITS_SHIPMENT, (int) $row['line_number'], $index + 1, QuantityRendering::render((string) $row['quantity']),
+            QuantityRendering::render((string) $row['returned']), QuantityRendering::render($lines[$index]['quantity']))
+            .($stillOut ? self::RETURN_ANOTHER_LOCATION : '');
     }
 
     /**

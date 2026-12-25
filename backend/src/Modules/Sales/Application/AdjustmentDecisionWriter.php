@@ -62,6 +62,17 @@ final readonly class AdjustmentDecisionWriter
     /** Public: `CreateAdjustmentDecisionInput::$kind` serves it as its `enum` (BK-15). */
     public const KINDS = [self::SAME, self::DISTINCT, self::REVERSAL];
 
+    /** BK-74: the credit note may hold another line on the same order line, so the figure is said of the chosen one. */
+    public const PAST_THE_CREDIT_LINE = 'The line you chose on %s has %s units that are not yet matched to a return, so %s cannot be recorded as those units.';
+
+    /**
+     * BK-74: a listed credit is later than the adjustment's note, not later than the decision being undone, so nothing here
+     * says when. It may also hold a live match with that note, so only its UNMATCHED units are spoken of.
+     */
+    public const REVERSAL_UNMASKS_A_CREDITED_RETURN = 'On order line %d, %s %s also credited for units that weren\'t matched to %s. Undoing this could pay for the same goods twice. '
+        .'If %s brought back different goods, name %s in acknowledged_return_ids to confirm. If you cannot, the total credited is not over; '
+        .'it may be short by up to %s units, and the product cannot repair that without paying twice.';
+
     /** numeric(19,6): `CreditNoteWriter::QUANTITY`'s rule. */
     private const QUANTITY = '/\A\d{1,13}(\.\d{1,6})?\z/';
 
@@ -267,7 +278,7 @@ final readonly class AdjustmentDecisionWriter
             }
             if (1 === bccomp($q, $pair['open_adjustment_line'], 6)) {
                 throw ApiProblem::businessRuleViolated('adjustment_decision.within_adjusted', \sprintf(
-                    '%s credited %s units of this order line that are not yet matched to a return, so %s cannot be recorded as those units.',
+                    self::PAST_THE_CREDIT_LINE,
                     (string) $cnl['credit_note_number'], QuantityRendering::render($pair['open_adjustment_line']), QuantityRendering::render($q)));
             }
             if ($pair['live_distinct']) {
@@ -415,12 +426,11 @@ final readonly class AdjustmentDecisionWriter
         $unnamed = array_values(array_filter($listed, static fn (array $row): bool => !\in_array($row['sales_return_id'], $request['acknowledged'], true)));
         if ([] !== $unnamed) {
             $returns = array_values(array_unique(array_map(static fn (array $row): string => (string) $row['sales_return_number'], $unnamed)));
-            $shown = $identity->holds('sales_return.view') ? implode(', ', $returns) : 'a return';
+            $named = $identity->holds('sales_return.view');
+            $shown = $named ? implode(', ', $returns) : 'a return';
             throw ApiProblem::businessRuleViolated('adjustment_decision.reversal_unmasks_a_credited_return', \sprintf(
-                'Since this was recorded, %s on order line %d was credited without being matched to %s. Undoing it could pay for the same goods twice. '
-                .'If %s brought back different goods, name %s in acknowledged_return_ids to confirm. If you cannot, the total credited is not over; '
-                .'it may be short by up to %s units, and the product cannot repair that without paying twice.',
-                $shown, (int) $unnamed[0]['line_number'], (string) $target['credit_note_number'], $shown,
+                self::REVERSAL_UNMASKS_A_CREDITED_RETURN,
+                (int) $unnamed[0]['line_number'], $shown, $named && \count($returns) > 1 ? 'were' : 'was', (string) $target['credit_note_number'], $shown,
                 1 === \count($returns) ? 'it' : 'each', QuantityRendering::render((string) $target['quantity']),
             ));
         }
