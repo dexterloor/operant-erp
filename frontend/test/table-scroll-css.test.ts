@@ -291,11 +291,14 @@ describe('the build check, run as `postbuild` runs it', () => {
     expect(run({ 'a.css': BUILT, 'b.css': LISTS_BUILT })).toMatchObject({ status: 0, out: expect.stringContaining('2 stylesheets, 1 competing rules compared') });
   });
 
-  it('exits 1 with no build, no stylesheet, no stacked rules (M16) and nothing to compare', () => {
-    expect(run(null)).toMatchObject({ status: 1, err: expect.stringContaining('run next build first') });
-    expect(run({ 'a.js': '' })).toMatchObject({ status: 1, err: expect.stringContaining('no stylesheets') });
-    expect(run({ 'a.css': LISTS_BUILT })).toMatchObject({ status: 1, err: expect.stringContaining('Stacked rules missing') });
-    expect(run({ 'a.css': BUILT })).toMatchObject({ status: 1, err: expect.stringContaining('Nothing to compare') });
+  // One run each: every run starts a process of its own, and four in one test passed the time limit on a busy machine.
+  it.each<[string, Record<string, string> | null, string]>([
+    ['no build', null, 'run next build first'],
+    ['no stylesheet', { 'a.js': '' }, 'no stylesheets'],
+    ['no stacked rules (M16)', { 'a.css': LISTS_BUILT }, 'Stacked rules missing'],
+    ['nothing to compare', { 'a.css': BUILT }, 'Nothing to compare'],
+  ])('exits 1 with %s', (_name, files, why) => {
+    expect(run(files)).toMatchObject({ status: 1, err: expect.stringContaining(why) });
   });
 
   it('`postbuild` runs it, after the fixture check', () => {

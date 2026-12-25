@@ -86,7 +86,7 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'sales_return.view': { label: 'View sales returns' },
   'sales_return.create': { label: 'Record sales returns' },
   'credit_note.issue': { label: 'Issue credit notes for returns' },
-  'credit_note.adjust': { label: 'Issue credit notes without a return', help: 'Gives money back to a customer when no goods come back.' },
+  'credit_note.adjust': { label: 'Issue credit notes without a return', help: 'Lowers what a customer owes when no goods come back.' },
   'app_user.view': { label: 'View people' },
   'app_user.create': { label: 'Add people' },
   'app_user.edit': { label: 'Rename people and switch their accounts off and on (switching off takes away all their roles)' },

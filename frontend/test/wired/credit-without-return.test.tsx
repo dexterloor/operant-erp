@@ -711,6 +711,16 @@ describe('refusals and lost answers', () => {
     }
   });
 
+  // Plant: look for a decision among the settled ones too → red. The first return is settled on the part being credited, and owes its
+  // decision on the other part, so deciding it frees nothing here.
+  it('a return whose decision is about another part is not named while another takes the room', async () => {
+    const elsewhere = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), retLine('r2', PART_B, 1)], { adjustment_decision_owed: true });
+    serve({ press: [refused('credit_note.adjustment_within_pending_returns', 'x')], returns: [list([elsewhere, servedReturn(RET2, 'RET-000002', [retLine('r3', PART_A, 1)])])] });
+    await ready();
+    await send();
+    said('Not credited', `${room('RET-000002')}${ROWS}`);
+  });
+
   // Plant: the same sentence for everyone → red.
   it.each(['credit_note.has_no_pending_return', 'credit_note.adjustment_within_pending_returns'])('%s, for who can’t list returns: ask someone who can, and nothing is read', async (rule) => {
     const calls = serve({ press: [refused(rule, 'x')] });

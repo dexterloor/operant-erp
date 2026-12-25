@@ -354,9 +354,10 @@ function CreditForm({ invoice, form, canOpenCreditNote, canOpenShipment, canOpen
         const waiting = load !== null && load.kind === 'ok' ? returnsOnShippedLines(load.items, shippedLines) : [];
         // Listed ones can be settled already, so those still owed a credit on these lines are looked at first.
         const owed = waiting.filter((x) => x.lines.some((l) => l.demanded && shippedLines.has(l.shippedLineId)));
-        const decide = owed.find((x) => x.decisionOwed) ?? waiting.find((x) => x.decisionOwed);
+        const from = owed.length > 0 ? owed : waiting;
+        const decide = from.find((x) => x.decisionOwed);
         const inError = owed.find((x) => x.inError);
-        const first = owed[0] ?? waiting[0];
+        const first = from[0];
         const text =
           decide !== undefined
             ? CREDIT_WITHOUT_RETURN.decideFirst(decide.number)

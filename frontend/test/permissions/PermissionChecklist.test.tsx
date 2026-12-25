@@ -76,7 +76,7 @@ describe('PermissionChecklist — groups, labels, counts', () => {
 
   it('the three help lines are always shown under their box; Edit workspace settings is enabled', () => {
     render(<ChecklistHarness role={CUSTOM_ROLE} />);
-    expect(box('Issue credit notes without a return')).toHaveAccessibleDescription(expect.stringContaining('Gives money back to a customer when no goods come back.'));
+    expect(box('Issue credit notes without a return')).toHaveAccessibleDescription(expect.stringContaining('Lowers what a customer owes when no goods come back.'));
     expect(box('Give and take away roles')).toHaveAccessibleDescription(
       'Lets them give any built-in role except owner, even one with more access than they have. A role with owner-level permissions takes effect only once an owner confirms it.',
     );
