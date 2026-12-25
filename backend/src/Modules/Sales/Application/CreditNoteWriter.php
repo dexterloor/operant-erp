@@ -344,7 +344,7 @@ final readonly class CreditNoteWriter
         // invoice has credited on it, and its price — under the lock.
         $shipped = [];
         foreach ($connection->fetchAllAssociative(\sprintf(<<<'SQL'
-            SELECT fl.id, sol.line_number, sol.unit_price,
+            SELECT fl.id, sol.id::text AS sales_order_line_id, sol.line_number, sol.unit_price,
                    %1$s::numeric(19,6) AS billed,
                    round(%1$s * sol.unit_price, 4) AS billed_amount,
                    %2$s AS credited,
@@ -446,8 +446,8 @@ final readonly class CreditNoteWriter
         }
 
         // 8c (IssueCreditNote only; design §4.1). After 8b, so every shipped refusal keeps its answer: a return line this
-        // credit takes that has an UNDECIDED pair with an adjustment on the same shipped line is refused until the pair is
-        // decided (`same`, by finance; `distinct`, by an owner). Decisions are written only under this invoice lock.
+        // credit takes that has an UNDECIDED pair with an adjustment on the same order line in the shipment is refused until
+        // the pair is decided (`same`, by finance; `distinct`, by an owner). Decisions are written only under this invoice lock.
         if (null !== $salesReturnId) {
             $this->refuseUndecidedPairs($em, $invoiceId, array_map(
                 static fn (array $line): string => (string) $returnLines[$line['fulfilmentLine']]['id'],
@@ -496,30 +496,34 @@ final readonly class CreditNoteWriter
             reason: $reason,
         );
 
-        // 12. (the adjust path): one `distinct` row per (open return line on an adjusted line of a NAMED pending return, new
-        // adjustment line), the caller recording it (the owner marker was checked at step 11); each writes its event.
+        // 12. (the adjust path): one `distinct` row per (open return line of a NAMED return, new adjustment line on its
+        // order line in the shipment), the caller recording it (the owner marker was checked at step 11); each writes its event.
         foreach ($named as $row) {
-            $adjustmentLine = $newLines[$row['fulfilment_line_id']];
-            $round = (int) $connection->fetchOne(SalesReturnReader::decisionRoundSql(), [$adjustmentLine, $row['return_line_id']]);
-            $decision = Uuid::v4()->toRfc4122();
-            $connection->executeStatement(<<<'SQL'
-                INSERT INTO adjustment_decision
-                    (id, tenant_id, sales_return_line_id, credit_note_line_id, kind, quantity, reverses_id, decision_round,
-                     recorded_by_user_id, idempotency_key, request_digest)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'distinct', NULL, NULL, ?::smallint, ?::uuid, NULL, NULL)
-                SQL, [$decision, $identity->tenantId, $row['return_line_id'], $adjustmentLine, $round, $identity->userId]);
-            $this->audit->recordReturnDecided(
-                tenantId: $identity->tenantId,
-                actorUserId: $identity->userId,
-                actorLabel: $identity->actorLabel,
-                creditNoteId: $id,
-                decisionId: $decision,
-                kind: 'distinct',
-                salesReturnLineId: (string) $row['return_line_id'],
-                creditNoteLineId: $adjustmentLine,
-                quantity: null,
-                reversesDecisionId: null,
-            );
+            foreach ($newLines as $fulfilmentLine => $adjustmentLine) {
+                if ((string) $shipped[$fulfilmentLine]['sales_order_line_id'] !== $row['sales_order_line_id']) {
+                    continue;
+                }
+                $round = (int) $connection->fetchOne(SalesReturnReader::decisionRoundSql(), [$adjustmentLine, $row['return_line_id']]);
+                $decision = Uuid::v4()->toRfc4122();
+                $connection->executeStatement(<<<'SQL'
+                    INSERT INTO adjustment_decision
+                        (id, tenant_id, sales_return_line_id, credit_note_line_id, kind, quantity, reverses_id, decision_round,
+                         recorded_by_user_id, idempotency_key, request_digest)
+                    VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'distinct', NULL, NULL, ?::smallint, ?::uuid, NULL, NULL)
+                    SQL, [$decision, $identity->tenantId, $row['return_line_id'], $adjustmentLine, $round, $identity->userId]);
+                $this->audit->recordReturnDecided(
+                    tenantId: $identity->tenantId,
+                    actorUserId: $identity->userId,
+                    actorLabel: $identity->actorLabel,
+                    creditNoteId: $id,
+                    decisionId: $decision,
+                    kind: 'distinct',
+                    salesReturnLineId: (string) $row['return_line_id'],
+                    creditNoteLineId: $adjustmentLine,
+                    quantity: null,
+                    reversesDecisionId: null,
+                );
+            }
         }
 
         // 13.
@@ -563,10 +567,12 @@ final readonly class CreditNoteWriter
                     $lineNumber, QuantityRendering::render((string) $impossible['proven_overlap']), QuantityRendering::render((string) $impossible['open_return_line']),
                     (string) $impossible['credit_note_number'], QuantityRendering::render((string) $impossible['proven_overlap']));
             } else {
-                $open = '0';
+                // One credit line can meet two lines of this return (BK-71); its units are counted once.
+                $openByLine = [];
                 foreach ($group as $pair) {
-                    $open = bcadd($open, (string) $pair['open_adjustment_line'], 6);
+                    $openByLine[(string) $pair['credit_note_line_id']] = (string) $pair['open_adjustment_line'];
                 }
+                $open = array_reduce($openByLine, static fn (string $sum, string $quantity): string => bcadd($sum, $quantity, 6), '0');
                 $sentences[] = \sprintf('Order line %d also has %s credited without a return (%s). Before crediting this return, record whether its goods are those units: if they are, record that they were already credited; if they are other goods, an owner must record that.',
                     $lineNumber, QuantityRendering::render($open), implode(', ', array_values(array_unique(array_map(static fn (array $pair): string => (string) $pair['credit_note_number'], $group)))));
             }
@@ -638,17 +644,18 @@ final readonly class CreditNoteWriter
     }
 
     /**
-     * **Step 11** (design §4.2): every return stamped for credit against this invoice with open units on an adjusted line
-     * must be NAMED (`acknowledged_return_ids`), else 409 `credit_note.has_no_pending_return`; naming one is a `distinct`
-     * assertion, so it needs the owner marker (409 `adjustment_decision.distinct_needs_the_owner`), and a `recorded_in_error`
-     * return cannot be named (409 `credit_note.error_return_cannot_be_acknowledged`, `PayInvoice`'s guard mirrored). An id
-     * that is no return of this invoice's shipment is 422 on its pointer; a named return that is no longer pending is
-     * ignored (stale). Return numbers and ids go only to a `sales_return.view` holder.
+     * **Step 11** (design §4.2): every return stamped for credit against this invoice with open units on an adjusted order
+     * line, whichever location of the shipment it is recorded on, that can still be credited there must be NAMED
+     * (`acknowledged_return_ids`), else 409 `credit_note.has_no_pending_return`; naming one is a `distinct` assertion, so
+     * it needs the owner marker (409 `adjustment_decision.distinct_needs_the_owner`), and a `recorded_in_error` return
+     * cannot be named (409 `credit_note.error_return_cannot_be_acknowledged`, `PayInvoice`'s guard mirrored). An id that
+     * is no return of this invoice's shipment is 422 on its pointer; a named return that is no longer pending is ignored
+     * (stale). Return numbers and ids go only to a `sales_return.view` holder.
      *
      * @param list<array{fulfilmentLine: string, quantity: string}> $lines
      * @param list<string>                                         $acknowledged
      *
-     * @return list<array{return_line_id: string, fulfilment_line_id: string}> the open return lines to record `distinct` for
+     * @return list<array{return_line_id: string, sales_order_line_id: string}> the open return lines to record `distinct` for
      */
     private function acknowledgedPendingReturns(EntityManagerInterface $em, string $invoiceId, string $fulfilmentId, array $lines, array $acknowledged, Identity $identity): array
     {
@@ -669,7 +676,7 @@ final readonly class CreditNoteWriter
         }
 
         $pending = $connection->fetchAllAssociative(
-            SalesReturnReader::pendingReturnLinesSql(),
+            SalesReturnReader::returnsToNameSql(),
             [$invoiceId, '{'.implode(',', array_map(static fn (array $line): string => $line['fulfilmentLine'], $lines)).'}'],
         );
         $byReturn = [];
@@ -722,7 +729,7 @@ final readonly class CreditNoteWriter
         $rows = [];
         foreach ($effective as $returnRows) {
             foreach ($returnRows as $r) {
-                $rows[] = ['return_line_id' => (string) $r['return_line_id'], 'fulfilment_line_id' => (string) $r['fulfilment_line_id']];
+                $rows[] = ['return_line_id' => (string) $r['return_line_id'], 'sales_order_line_id' => (string) $r['sales_order_line_id']];
             }
         }
 

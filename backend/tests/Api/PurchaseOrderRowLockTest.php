@@ -71,6 +71,7 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
 {
     use InvoiceFixtures;
     use CreditNoteFixtures;
+    use SplitShipmentFixtures;
 
     /** Only a failing run reaches it; see the holder script. */
     private const HOLDER_DEADLINE_SECONDS = 10.0;
@@ -2136,6 +2137,35 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
         $this->assertTheHolderWasWaitedOnAndCommitted($holder);
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertTrue($this->json()['adjustment_decision_owed'], 'The return recorded after an adjustment is a decision\'s to make.');
+    }
+
+    /**
+     * **The same, with the return on ANOTHER location of the order line** (BK-71): A holds the order lock and records 2 back
+     * on the second part. The real credit of the first part waits, then must name that return. Mutation: drop the order lock
+     * from the adjust path → it never waits.
+     */
+    #[Test]
+    public function aReturnOnAnotherPartOfTheOrderLineMakesTheCreditWaitAndNameIt(): void
+    {
+        $i = $this->split('RACE-SPLIT');
+        $returnId = Uuid::v4()->toRfc4122();
+        $this->actAsRole(DefaultRoles::OWNER);
+        $holder = $this->raceAgainstAHolder($i['order'], before: [
+            [<<<'SQL'
+                INSERT INTO sales_return (id, tenant_id, fulfilment_id, invoice_id, sales_return_number, reason, returned_at,
+                                          recorded_by_user_id, deducts, idempotency_key, request_digest)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'RET-900001', 'other', now(), ?::uuid, false,
+                        encode(sha256(gen_random_uuid()::text::bytea), 'hex'), encode(sha256(gen_random_uuid()::text::bytea), 'hex'))
+                SQL, [$returnId, self::TENANT_A, $i['fulfilment'], $i['invoice'], (string) $this->actorId]],
+            ['INSERT INTO sales_return_line (id, tenant_id, sales_return_id, fulfilment_line_id, storage_location_id, quantity) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 2)',
+                [Uuid::v4()->toRfc4122(), self::TENANT_A, $returnId, $i['lines'][1], $i['bins'][1]]],
+        ], request: fn () => $this->send('POST', '/invoices/'.$i['invoice'].'/credit-note-adjustments', [
+            'reason' => 'short_shipped', 'lines' => [['fulfilment_line_id' => $i['lines'][0], 'quantity' => '2']],
+        ], ['Idempotency-Key' => Uuid::v4()->toRfc4122()]), table: 'sales_order');
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame([409, 'credit_note.has_no_pending_return'], [$this->httpStatus(), $this->json()['rule'] ?? null], (string) $this->client()->getResponse()->getContent());
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM credit_note'));
     }
 
     /**

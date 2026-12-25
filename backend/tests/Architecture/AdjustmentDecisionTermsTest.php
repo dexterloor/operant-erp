@@ -104,8 +104,44 @@ final class AdjustmentDecisionTermsTest extends TestCase
             .'behaviour test the day it is written and drifts after: read it through SalesReturnReader::creditTerms() and room().');
     }
 
+    /**
+     * **"The same order line in the same shipment" has one definition** (BK-71): `SalesReturnReader::partOfOrderLine()`. The
+     * pattern is two shipped lines compared by their order line, under any aliases or placeholders. A second copy that is
+     * right today passes every behaviour test, and drifts after.
+     */
+    #[Test]
+    public function thePartsOfAnOrderLineAreDefinedOnce(): void
+    {
+        self::assertSame(1, self::partComparisons('<?php $sql = "a.sales_order_line_id = b.sales_order_line_id";'), 'A planted copy was not matched.');
+        self::assertSame(1, self::partComparisons('<?php $sql = "%1$s.sales_order_line_id=%2$s.sales_order_line_id";'), 'A planted copy with placeholders was not matched.');
+        self::assertSame(0, self::partComparisons('<?php /** a.sales_order_line_id = b.sales_order_line_id */ $sql = "sol.id = fl.sales_order_line_id";'), 'An allowed shape was matched.');
+
+        $holders = [];
+        foreach (PhpSourceScan::phpFilesUnder(\dirname(__DIR__, 2).'/src') as $path) {
+            $copies = self::partComparisons((string) file_get_contents($path));
+            if ($copies > 0) {
+                $holders[basename($path)] = $copies;
+            }
+        }
+        ksort($holders);
+
+        self::assertSame(['SalesReturnReader.php' => 1], $holders,
+            'Shipped lines are compared by order line outside SalesReturnReader::partOfOrderLine(). Use that definition: it also '
+            .'holds the shipment, without which two shipments of one order line would be compared.');
+    }
+
+    private static function partComparisons(string $php): int
+    {
+        return (int) preg_match_all('/\bsales_order_line_id\s*=\s*[^\s.]+\.sales_order_line_id\b/i', self::withoutComments($php));
+    }
+
     /** The number of `LEAST(` calls in `$php` with comments and docblocks removed. */
     private static function leastCalls(string $php): int
+    {
+        return (int) preg_match_all('/\bLEAST\s*\(/i', self::withoutComments($php));
+    }
+
+    private static function withoutComments(string $php): string
     {
         $code = '';
         foreach (token_get_all($php) as $token) {
@@ -118,6 +154,6 @@ final class AdjustmentDecisionTermsTest extends TestCase
             }
         }
 
-        return (int) preg_match_all('/\bLEAST\s*\(/i', $code);
+        return $code;
     }
 }

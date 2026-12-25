@@ -466,8 +466,29 @@ final readonly class SalesReturnReader
     }
 
     /**
+     * **THE definition of "the same order line in the same shipment"** (BK-71): shipped line `$part` is `$fl`, or what the
+     * same order line shipped from another location in that shipment. Goods and credits are compared over these parts;
+     * billing, room and rounding stay per shipped line.
+     */
+    public static function partOfOrderLine(string $part, string $fl): string
+    {
+        return \sprintf('(%1$s.tenant_id = %2$s.tenant_id AND %1$s.fulfilment_id = %2$s.fulfilment_id AND %1$s.sales_order_line_id = %2$s.sales_order_line_id)', $part, $fl);
+    }
+
+    /** Return line `$rl` and credit-note line `$cnl` are on one order line of one shipment. */
+    public static function onOneOrderLine(string $rl, string $cnl): string
+    {
+        return \sprintf(<<<'SQL'
+            EXISTS (SELECT 1 FROM fulfilment_line opa JOIN fulfilment_line opb ON %3$s
+                     WHERE opa.tenant_id = %1$s.tenant_id AND opa.id = %1$s.fulfilment_line_id
+                       AND opb.id = %2$s.fulfilment_line_id)
+            SQL, $rl, $cnl, self::partOfOrderLine('opb', 'opa'));
+    }
+
+    /**
      * **`undecidedPair(rl, cnl)`** (J-13): `$cnl` is a line of an ADJUSTMENT (no return) on invoice `$live`, on `$rl`'s
-     * shipped line; both have open units; and no live `distinct` decides the pair. The adjustment filter is in this
+     * order line in the shipment, whichever location each shipped from (BK-71); both have open units; and no live
+     * `distinct` decides the pair. The adjustment filter is in this
      * term's own text, so a return credit's line never forms a pair (test 22, M21).
      */
     public static function undecidedPair(string $rl, string $cnl, string $live): string
@@ -476,21 +497,24 @@ final readonly class SalesReturnReader
             (EXISTS (SELECT 1 FROM credit_note upn
                       WHERE upn.tenant_id = %2$s.tenant_id AND upn.id = %2$s.credit_note_id
                         AND upn.sales_return_id IS NULL AND upn.invoice_id = %3$s.id)
-             AND %1$s.fulfilment_line_id = %2$s.fulfilment_line_id
+             AND %7$s
              AND %4$s > 0
              AND %5$s > 0
              AND NOT %6$s)
-            SQL, $rl, $cnl, $live, self::openOnReturnLine($rl), self::openOnAdjustmentLine($cnl), self::liveDistinctOnPair($rl, $cnl));
+            SQL, $rl, $cnl, $live, self::openOnReturnLine($rl), self::openOnAdjustmentLine($cnl), self::liveDistinctOnPair($rl, $cnl),
+            self::onOneOrderLine($rl, $cnl));
     }
 
-    /** Return line `$rl` has an undecided pair with some adjustment line on invoice `$live`. */
+    /** Return line `$rl` has an undecided pair with some adjustment line on invoice `$live`: read from its order line's parts. */
     public static function hasUndecidedPair(string $rl, string $live): string
     {
         return \sprintf(<<<'SQL'
-            EXISTS (SELECT 1 FROM credit_note_line hup
-                     WHERE hup.tenant_id = %1$s.tenant_id AND hup.fulfilment_line_id = %1$s.fulfilment_line_id
+            EXISTS (SELECT 1 FROM fulfilment_line hfl
+                      JOIN fulfilment_line hpt ON %3$s
+                      JOIN credit_note_line hup ON hup.tenant_id = hpt.tenant_id AND hup.fulfilment_line_id = hpt.id
+                     WHERE hfl.tenant_id = %1$s.tenant_id AND hfl.id = %1$s.fulfilment_line_id
                        AND %2$s)
-            SQL, $rl, self::undecidedPair($rl, 'hup', $live));
+            SQL, $rl, self::undecidedPair($rl, 'hup', $live), self::partOfOrderLine('hpt', 'hfl'));
     }
 
     /**
@@ -512,32 +536,41 @@ final readonly class SalesReturnReader
         return \sprintf('(%1$s.quantity - %2$s)', $fl, self::returnedBeforeIssue($fl));
     }
 
-    /** `creditedByReturns(l, live)`: Σ return-credit quantities on shipped line `$fl` on invoice `$live`. */
+    /** `billed` over every part of `$fl`'s order line in the shipment: the figure the overlap proof needs. */
+    public static function billedOnOrderLine(string $fl): string
+    {
+        return \sprintf('(SELECT COALESCE(SUM(%s), 0::numeric(19,6)) FROM fulfilment_line bpt WHERE %s)',
+            self::billed('bpt'), self::partOfOrderLine('bpt', $fl));
+    }
+
+    /** `creditedByReturns(l, live)`: Σ return-credit quantities on `$fl`'s order line in the shipment, on invoice `$live`. */
     public static function creditedByReturns(string $fl, string $live): string
     {
         return \sprintf(<<<'SQL'
             COALESCE((SELECT SUM(cbr.quantity) FROM credit_note_line cbr
                         JOIN credit_note cbrn ON cbrn.tenant_id = cbr.tenant_id AND cbrn.id = cbr.credit_note_id
-                       WHERE cbr.tenant_id = %1$s.tenant_id AND cbr.fulfilment_line_id = %1$s.id
+                       WHERE cbr.tenant_id = %1$s.tenant_id AND cbr.fulfilment_line_id IN (SELECT cpt.id FROM fulfilment_line cpt WHERE %3$s)
                          AND cbrn.invoice_id = %2$s.id AND cbrn.sales_return_id IS NOT NULL), 0::numeric(19,6))
-            SQL, $fl, $live);
+            SQL, $fl, $live, self::partOfOrderLine('cpt', $fl));
     }
 
-    /** `sameOnLine(l, live)`: Σ live `same` quantities whose adjustment line is on `$fl` and on `$live`. */
+    /** `sameOnLine(l, live)`: Σ live `same` quantities whose adjustment line is on `$fl`'s order line in the shipment and on `$live`. */
     public static function sameOnLine(string $fl, string $live): string
     {
         return \sprintf(<<<'SQL'
             COALESCE((SELECT SUM(sol2.quantity) FROM adjustment_decision sol2
                         JOIN credit_note_line soll ON soll.tenant_id = sol2.tenant_id AND soll.id = sol2.credit_note_line_id
                         JOIN credit_note soln ON soln.tenant_id = soll.tenant_id AND soln.id = soll.credit_note_id
-                       WHERE sol2.tenant_id = %1$s.tenant_id AND sol2.kind = 'same' AND soll.fulfilment_line_id = %1$s.id
+                       WHERE sol2.tenant_id = %1$s.tenant_id AND sol2.kind = 'same'
+                         AND soll.fulfilment_line_id IN (SELECT spt.id FROM fulfilment_line spt WHERE %4$s)
                          AND soln.invoice_id = %2$s.id AND %3$s), 0::numeric(19,6))
-            SQL, $fl, $live, self::live('sol2', 'sol2x'));
+            SQL, $fl, $live, self::live('sol2', 'sol2x'), self::partOfOrderLine('spt', $fl));
     }
 
     /**
      * **`provenOverlap(rl, cnl)`** (FR-4) = `GREATEST(creditedByReturns(l) + sameOnLine(l) + openOnReturnLine(rl) +
-     * openOnAdjustmentLine(cnl) − billed(l), 0)`, `l` = shipped line `$fl`. `distinctIsImpossible` is `provenOverlap > 0`
+     * openOnAdjustmentLine(cnl) − billedOnOrderLine(l), 0)`, `l` = shipped line `$fl`'s whole order line in the shipment (BK-71):
+     * one location's figures prove nothing, because a clerk may record goods on another. `distinctIsImpossible` is `provenOverlap > 0`
      * (one copy: {@see self::distinctIsImpossible()}). The proof that an overlap of at least this many units exists is
      * design §4.4, given that the earlier records were true.
      */
@@ -545,7 +578,7 @@ final readonly class SalesReturnReader
     {
         return \sprintf('GREATEST(%1$s + %2$s + %3$s + %4$s - %5$s, 0::numeric(19,6))',
             self::creditedByReturns($fl, $live), self::sameOnLine($fl, $live), self::openOnReturnLine($rl),
-            self::openOnAdjustmentLine($cnl), self::billed($fl));
+            self::openOnAdjustmentLine($cnl), self::billedOnOrderLine($fl));
     }
 
     /** `distinctIsImpossible(rl, cnl)` (J-1): the arithmetic proves overlap, so a `distinct` would be false. */
@@ -629,21 +662,24 @@ final readonly class SalesReturnReader
               JOIN invoice live ON live.tenant_id = rl.tenant_id AND live.id = ?::uuid
               JOIN fulfilment_line fl ON fl.tenant_id = rl.tenant_id AND fl.id = rl.fulfilment_line_id
               JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
-              JOIN credit_note_line cnl ON cnl.tenant_id = rl.tenant_id AND cnl.fulfilment_line_id = rl.fulfilment_line_id
+              JOIN fulfilment_line apt ON %5$s
+              JOIN credit_note_line cnl ON cnl.tenant_id = apt.tenant_id AND cnl.fulfilment_line_id = apt.id
               JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id
              WHERE rl.id = ANY (?::uuid[]) AND %4$s
-             ORDER BY sol.line_number, r.sales_return_number, cn.credit_note_number
+             ORDER BY sol.line_number, r.sales_return_number, cn.credit_note_number, cnl.id, rl.id
             SQL,
             self::openOnReturnLine('rl'),
             self::openOnAdjustmentLine('cnl'),
             self::provenOverlap('rl', 'cnl', 'fl', 'live'),
             self::undecidedPair('rl', 'cnl', 'live'),
+            self::partOfOrderLine('apt', 'fl'),
         );
     }
 
     /**
-     * **The pending return lines on the shipped lines `= ANY (?::uuid[])` of invoice `?`** (§4.2 steps 10–12): every return
-     * line stamped for credit against the invoice that still has open units, with its return's number and reason.
+     * **The pending return lines on the shipped lines `= ANY (?::uuid[])` of invoice `?`** (§4.2 step 10, whose room
+     * is per shipped line): every return line stamped for credit against the invoice that still has open units, with its
+     * return's number and reason. Step 11 asks {@see self::returnsToNameSql()} instead.
      */
     public static function pendingReturnLinesSql(): string
     {
@@ -658,6 +694,30 @@ final readonly class SalesReturnReader
              WHERE rl.fulfilment_line_id = ANY (?::uuid[]) AND %1$s > 0 AND %2$s
              ORDER BY sol.line_number, r.sales_return_number, rl.id
             SQL, self::openOnReturnLine('rl'), self::stampedForCredit());
+    }
+
+    /**
+     * The return lines an adjustment on invoice `?`'s shipped lines `= ANY (?::uuid[])` must name (§4.2 step 11): on any part
+     * of the same order line in the shipment, stamped for credit, open, and still able to credit money on their own part. One
+     * with no room left there can never be credited, so there is nothing to confirm.
+     */
+    public static function returnsToNameSql(): string
+    {
+        return \sprintf(<<<'SQL'
+            SELECT r.id::text AS return_id, r.sales_return_number, r.reason, rl.id::text AS return_line_id,
+                   sol.id::text AS sales_order_line_id, sol.line_number, %1$s::numeric(19,6) AS open_return_line
+              FROM sales_return_line rl
+              JOIN sales_return r ON r.tenant_id = rl.tenant_id AND r.id = rl.sales_return_id
+              JOIN invoice live ON live.tenant_id = rl.tenant_id AND live.id = ?::uuid
+              JOIN fulfilment_line fl ON fl.tenant_id = rl.tenant_id AND fl.id = rl.fulfilment_line_id
+              JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
+              %2$s
+             WHERE rl.fulfilment_line_id IN (SELECT npt.id FROM fulfilment_line apt JOIN fulfilment_line npt ON %3$s
+                                              WHERE apt.id = ANY (?::uuid[]))
+               AND %1$s > 0 AND %4$s AND %5$s
+             ORDER BY sol.line_number, r.sales_return_number, rl.id
+            SQL, self::openOnReturnLine('rl'), self::creditTerms('rl', 'fl', 'live', 'lt'), self::partOfOrderLine('npt', 'apt'),
+            self::stampedForCredit(), self::lineCreditsMoney('sol', 'lt'));
     }
 
     /**

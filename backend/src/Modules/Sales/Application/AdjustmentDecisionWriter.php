@@ -231,16 +231,17 @@ final readonly class AdjustmentDecisionWriter
         $adjustmentLine = (string) $request['adjustmentLine'];
 
         // 6. The two lines, under the lock.
-        $rl = $connection->fetchAssociative('SELECT rl.id, rl.fulfilment_line_id FROM sales_return_line rl WHERE rl.id = ?::uuid AND rl.sales_return_id = ?::uuid', [$returnLine, $returnId]);
+        $rl = $connection->fetchAssociative('SELECT rl.id FROM sales_return_line rl WHERE rl.id = ?::uuid AND rl.sales_return_id = ?::uuid', [$returnLine, $returnId]);
         if (false === $rl) {
             throw ApiProblem::validationFailed([['pointer' => '/sales_return_line_id', 'code' => 'not_on_the_return',
                 'message' => 'No line of this return has this id.']]);
         }
-        $cnl = $connection->fetchAssociative(<<<'SQL'
-            SELECT cnl.id, cnl.fulfilment_line_id, cn.id AS credit_note_id, cn.credit_note_number, cn.sales_return_id, cn.invoice_id
+        $cnl = $connection->fetchAssociative(\sprintf(<<<'SQL'
+            SELECT cnl.id, cn.id AS credit_note_id, cn.credit_note_number, cn.sales_return_id, cn.invoice_id, %s AS one_order_line
               FROM credit_note_line cnl JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id
+              JOIN sales_return_line rl ON rl.tenant_id = cnl.tenant_id AND rl.id = ?::uuid
              WHERE cnl.id = ?::uuid
-            SQL, [$adjustmentLine]);
+            SQL, SalesReturnReader::onOneOrderLine('rl', 'cnl')), [$returnLine, $adjustmentLine]);
         if (false === $cnl || $invoiceId !== (string) $cnl['invoice_id']) {
             throw ApiProblem::validationFailed([['pointer' => '/credit_note_line_id', 'code' => 'unknown_reference',
                 'message' => 'No line of a credit note on this return\'s invoice has this id.']]);
@@ -249,7 +250,7 @@ final readonly class AdjustmentDecisionWriter
             throw ApiProblem::validationFailed([['pointer' => '/credit_note_line_id', 'code' => 'not_an_adjustment',
                 'message' => 'This line belongs to a credit note for a return. A decision is about a credit made without a return.']]);
         }
-        if ((string) $rl['fulfilment_line_id'] !== (string) $cnl['fulfilment_line_id']) {
+        if (true !== (bool) $cnl['one_order_line']) {
             throw ApiProblem::validationFailed([['pointer' => '/credit_note_line_id', 'code' => 'not_the_same_shipped_line',
                 'message' => 'This adjustment credited a different order line from the one this return line brought back.']]);
         }
@@ -390,11 +391,11 @@ final readonly class AdjustmentDecisionWriter
                 'quantity' => null, 'reverses' => (string) $cascaded['id']];
         }
 
-        // RED d1d4 F-1 / final RED R-1, R-3: the unmasking list. Every return line on the adjustment's shipped line,
-        // OTHER than the reversed line itself, holding a return credit on this invoice on a credit note NUMBERED AFTER the
+        // RED d1d4 F-1 / final RED R-1, R-3: the unmasking list. Every return line on the adjustment's order line
+        // in the shipment, OTHER than the reversed line itself, holding a return credit on this invoice on a credit note NUMBERED AFTER the
         // adjustment's note (numbers are minted under this lock, so their order is the serialisation order;
         // `created_at` is the transaction's start and is not). A live `same` with the adjustment does not exclude a line.
-        $listed = $connection->fetchAllAssociative(<<<'SQL'
+        $listed = $connection->fetchAllAssociative(\sprintf(<<<'SQL'
             SELECT DISTINCT rl.id, r.id::text AS sales_return_id, r.sales_return_number, sol.line_number
               FROM credit_note_line ccl
               JOIN credit_note ccn ON ccn.tenant_id = ccl.tenant_id AND ccn.id = ccl.credit_note_id
@@ -402,13 +403,14 @@ final readonly class AdjustmentDecisionWriter
               JOIN sales_return r ON r.tenant_id = rl.tenant_id AND r.id = rl.sales_return_id
               JOIN fulfilment_line fl ON fl.tenant_id = rl.tenant_id AND fl.id = rl.fulfilment_line_id
               JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
-             WHERE ccl.fulfilment_line_id = ?::uuid
+              JOIN fulfilment_line adj ON adj.tenant_id = ccl.tenant_id AND adj.id = ?::uuid
+             WHERE %s
                AND ccn.invoice_id = ?::uuid
                AND ccn.sales_return_id IS NOT NULL
                AND ccn.credit_note_number > ?
                AND rl.id <> ?::uuid
              ORDER BY r.sales_return_number, rl.id
-            SQL, [$target['fulfilment_line_id'], $invoiceId, $target['credit_note_number'], $target['sales_return_line_id']]);
+            SQL, SalesReturnReader::partOfOrderLine('fl', 'adj')), [$target['fulfilment_line_id'], $invoiceId, $target['credit_note_number'], $target['sales_return_line_id']]);
 
         $unnamed = array_values(array_filter($listed, static fn (array $row): bool => !\in_array($row['sales_return_id'], $request['acknowledged'], true)));
         if ([] !== $unnamed) {
@@ -475,7 +477,7 @@ final readonly class AdjustmentDecisionWriter
             SalesReturnReader::openOnAdjustmentLine('cnl'),
             SalesReturnReader::creditedByReturns('fl', 'live'),
             SalesReturnReader::sameOnLine('fl', 'live'),
-            SalesReturnReader::billed('fl'),
+            SalesReturnReader::billedOnOrderLine('fl'),
             SalesReturnReader::provenOverlap('rl', 'cnl', 'fl', 'live'),
             SalesReturnReader::liveDistinctOnPair('rl', 'cnl'),
             SalesReturnReader::decisionRound('rl', 'cnl'),

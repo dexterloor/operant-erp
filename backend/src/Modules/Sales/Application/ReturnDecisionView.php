@@ -14,9 +14,9 @@ use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
  * ONLY to an `invoice.view` holder, in every one of the four credit-note responses including both credit writes' 201
  * (J-8; `SEC` S-7: a hold-test field under PC-17, not PC-15). `sales_return {id, sales_return_number}` matches the shipped
  * `CreditNote.sales_return` reference. `id` and `reverses_decision_id` as on {@see AdjustmentDecisionView}. **No
- * `sales_return_line_id`** (design §5 listed one): API-23b forbids a bare `_id`, a return line has no display field, and
- * the line is already determined — one return line per shipped line per return (`sales_return_line_once_per_line`), and
- * this credit-note line names one shipped line.
+ * `sales_return_line_id`** (design §5 listed one): API-23b forbids a bare `_id` and a return line has no display field.
+ * One return can have two lines against one credit line; each decision's `id` tells them apart, and the return's
+ * `adjustment_decisions[]` shows which line.
  */
 final readonly class ReturnDecisionView
 {
