@@ -117,6 +117,36 @@ final class SplitRefusalSentencesTest extends PurchaseOrderTestCase
         $this->assertSays(self::BILLED, 'Order line 1 shipped from more than one location, and line 1 of this request credits only one of them. That part was billed 5 and '.$credited.' of it has already been credited, so '.$asked.' more cannot be credited against it.'.$left.self::OWNER_CAN_CREDIT);
     }
 
+    /** One of B's 2 returned units is recorded as already credited, so the return leaves 1 where the bill leaves 2. */
+    #[Test]
+    public function atMostLeavesOutTheUnitsRecordedAsAlreadyCredited(): void
+    {
+        $i = $this->split('RS-22');
+        $c = $this->creditWithoutReturn($i, [[1, '3']]);
+        $r = $this->returned($i, [[1, '2']]);
+        $this->same($i, $r, 1, $c, 1, '1');
+        $this->assertAccepted(200);
+
+        $this->credit($i, $r, [[1, '3']]);
+        $this->assertSays(self::BILLED, 'Order line 1 shipped from more than one location, and line 1 of this request credits only one of them. That part was billed 5 and 3 of it has already been credited, so 3 more cannot be credited against it. At most 1 can be credited there.'.self::OWNER_CAN_CREDIT);
+    }
+
+    /** One of B's 2 returned units is credited for the return, so the return leaves 1 where the bill leaves 2. */
+    #[Test]
+    public function atMostLeavesOutTheUnitsAlreadyCreditedForTheReturn(): void
+    {
+        $i = $this->split('RS-23');
+        $c = $this->creditWithoutReturn($i, [[1, '2']]);
+        $r = $this->returned($i, [[1, '2']]);
+        $this->different($i, $r, 1, $c, 1);
+        $this->assertAccepted(200);
+        $this->credit($i, $r, [[1, '1']]);
+        $this->assertAccepted(201);
+
+        $this->credit($i, $r, [[1, '3']]);
+        $this->assertSays(self::BILLED, 'Order line 1 shipped from more than one location, and line 1 of this request credits only one of them. That part was billed 5 and 3 of it has already been credited, so 3 more cannot be credited against it. At most 1 can be credited there.'.self::OWNER_CAN_CREDIT);
+    }
+
     #[Test]
     public function aCreditForAReturnIsPointedNowhereWhenNoLocationHasRoom(): void
     {
@@ -210,6 +240,20 @@ final class SplitRefusalSentencesTest extends PurchaseOrderTestCase
         $this->assertSays(self::RETURNED, $says(1).self::RETURN_HAS_MORE);
         $this->credit($i, $r, [[0, '2'], [1, '2']]);
         $this->assertSays(self::RETURNED, $says(2));
+    }
+
+    /** Units recorded as already credited are named with the credit note they were credited on. */
+    #[Test]
+    public function aCreditPastOneOfTheReturnsPartsNamesTheCreditItsUnitsWereMatchedTo(): void
+    {
+        $i = $this->split('RS-24');
+        $c = $this->creditWithoutReturn($i, [[1, '1']]);
+        $r = $this->returned($i, [[0, '2'], [1, '2']]);
+        $this->same($i, $r, 1, $c, 1, '1');
+        $this->assertAccepted(200);
+
+        $this->credit($i, $r, [[1, '2']]);
+        $this->assertSays(self::RETURNED, 'This return brought back goods of order line 1 that shipped from more than one location, and line 1 of this request credits only one of them. There, 2 came back and 0 has already been credited and 1 were recorded as already credited without a return ('.$this->noteNumber($c).'), so 2 more cannot be credited against it.'.self::RETURN_HAS_MORE);
     }
 
     /** A's 2 returned units are open, but A's bill is used up: sending the caller there would only be refused again. */
