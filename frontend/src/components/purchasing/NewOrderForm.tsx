@@ -282,7 +282,10 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     const missing: FieldErrors<CreateOrderField> = {};
     if (chosen === null) missing.supplier_id = NEW_PURCHASE_ORDER.supplierRequired;
     if (warehouseId === '') missing.warehouse_id = NEW_PURCHASE_ORDER.warehouseRequired;
-    if (dateRef.current?.validity.badInput) missing.expected_at = EXPECTED_DATE.notWhole;
+    // Read from the field itself: Enter can arrive before the key event that would have said so.
+    const bad = dateRef.current?.validity.badInput ?? false;
+    setHalf(bad);
+    if (bad) missing.expected_at = EXPECTED_DATE.notWhole;
     else if (day !== '' && !isWorkingDay(day)) missing.expected_at = EXPECTED_DATE.year;
     const first = CREATE_ORDER_FIELDS.find((f) => missing[f] !== undefined);
     if (chosen === null || first !== undefined) {

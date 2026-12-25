@@ -116,6 +116,7 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
   const selectRef = useRef<HTMLSelectElement>(null);
   const warehouseErrorRef = useRef<HTMLParagraphElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
+  const inDate = useRef(false);
   const gen = useRef(0);
 
   // A new served order is what the fields now edit — but each follows it only when its own SERVED value changed (the
@@ -150,7 +151,7 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
   }, [focusTarget]);
   // A new date field replaced the one someone was in: the focus goes with it.
   useLayoutEffect(() => {
-    if (dateKey > 0 && document.activeElement === document.body) dateRef.current?.focus();
+    if (dateKey > 0 && inDate.current && document.activeElement === document.body) dateRef.current?.focus();
   }, [dateKey]);
   const focusTo = (to: Target) => {
     gen.current += 1;
@@ -283,14 +284,17 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
-    const dateError = dateRef.current?.validity.badInput ? EXPECTED_DATE.notWhole : badYear ? EXPECTED_DATE.year : undefined;
+    // Read from the field itself: Enter can arrive before the key event that would have said so.
+    const bad = dateRef.current?.validity.badInput ?? false;
+    setHalf(bad);
+    const dateError = bad ? EXPECTED_DATE.notWhole : badYear ? EXPECTED_DATE.year : undefined;
     if (dateError !== undefined) {
       setNotice(null);
       setFieldErrors({ expected_at: dateError });
       focusTo('expected_at');
       return;
     }
-    if (nothing) return;
+    if (Object.keys(changes).length === 0) return;
     onSaveStarted?.();
     setBusy(true);
     const at = { warehouseId, day };
@@ -390,6 +394,9 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
         half={half}
         served={servedDay}
         error={fieldErrors.expected_at}
+        onInside={(inside) => {
+          inDate.current = inside;
+        }}
         onRead={(d, h) => {
           if (d === day && h === half) return;
           setDay(d);

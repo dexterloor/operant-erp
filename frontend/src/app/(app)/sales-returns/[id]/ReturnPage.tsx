@@ -177,7 +177,7 @@ export function ReturnPage({ salesReturn: served, canOpenItem, canOpenCustomer =
  * goods, each with Record decision for a `canDecide` viewer; an older API, or a viewer without `invoice.view`, gets
  * `decisionOwedReason` alone. `noteBlockedUndecided` sits beneath it when the invoice is also paid: that doesn't stop a decision. Invoice already paid: `noteBlocked`, which names no invoice and links none (RA-1, RA-2: the stamp need not be
  * the paid live invoice). Credit owed: `noteOwed` on `credit_target`. Set against the bill: `noteDeducts`. Otherwise
- * `noteNone`. Credit owed adds Issue credit note for a `canIssueCredit` viewer (aria-disabled with UX's reason when nothing is
+ * `noteNone`. Credit owed adds Issue credit note where it is offered (`issueState`; aria-disabled with UX's reason when nothing is
  * left to credit), else `noteOwedPassive` (BN-2); decision owed adds the aria-disabled Issue described by the note (FP-10).
  */
 function CreditNote({ salesReturn: r, creditKey, offer, onIssue, canDecide, onDecide }: { salesReturn: SalesReturn; creditKey: ReturnCreditKey; offer: IssueState; onIssue: () => void; canDecide: boolean; onDecide: (row: UndecidedRow) => void }) {

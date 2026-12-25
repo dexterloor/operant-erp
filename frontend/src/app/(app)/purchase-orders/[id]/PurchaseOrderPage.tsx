@@ -132,7 +132,7 @@ const expectedDayOf = (at: string | null): string | null => (at === null ? null 
  * The order page (purchase-orders-plan.md §2.2, §4 PO-1 and PO-2; UX B-3 / R1-B `PURCHASE_ORDER_PAGE`, B-13
  * `RESTORE_ORDER`, R1a-1 rows 1–2). Read-only for a live order of any status: the title `{number} — {supplier}`, the
  * status badge, and the facts — Supplier (a link for a GetSupplier holder), Deliver to (the warehouse; a link for a
- * GetWarehouse holder), Currency, Expected delivery (DT-3, or *Not set*), Ordered on (once ordered, DT-3), Raised by
+ * GetWarehouse holder), Currency, Expected delivery (a day in UTC, no time, or *Not set*), Ordered on (once ordered, DT-3), Raised by
  * (`created_by.display_name`; *"{name} (you)"* when it is the viewer, display only — it pre-empts nothing, ST-4f; *Not
  * recorded* when null) and Total (`renderMoney`, the order's currency). Then the status's note (a live draft: "This is a
  * draft."; ordered / partly received: the PO-1 `orderedNote` and `noSupplierContact`; received / cancelled: `closedNote`)
@@ -150,7 +150,7 @@ const expectedDayOf = (at: string | null): string | null => (at === null ? null 
  * the page speaks *"{number} was created as a draft."* once, in that region, after `RouteFocus` has moved focus to its h1.
  *
  * From PO-4a a live draft's header is its editor (`components/purchasing/OrderHeaderForm`) when the server gave `edit`
- * (UpdatePurchaseOrder and ListWarehouses): Supplier and Currency as text, Deliver to as a select, **Save**. A Save press
+ * (UpdatePurchaseOrder and ListWarehouses): Supplier and Currency as text, Deliver to as a select, Expected delivery as a date field, **Save**. A Save press
  * empties the page's region (30d2edb), a saved answer says *"{number} was saved."* there, and the router cache is refreshed
  * once. A refused Save whose re-read found the order no longer an editable draft commits that reading (the editor goes in
  * the same mount: read-only, or the deleted banner with Restore) and the page shows the sentence under **Not saved**, its

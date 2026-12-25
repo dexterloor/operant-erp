@@ -78,9 +78,8 @@ export const PURCHASE_ORDERS_LIST = {
   expected: 'Expected',
   total: 'Total',
   deletedOn: 'Deleted on',
-  /** `notOrdered` · `notSet` (cells): a word, never a dash, so a screen reader says something. */
+  /** `notOrdered` (cells): a word, never a dash, so a screen reader says something. */
   notOrdered: 'Not ordered',
-  notSet: 'Not set',
   /**
    * `caption(segment)` (R1-B, X-10): each live segment's served order, rendered above its rows (the live caption goes
    * through the list's `notice`, Revision 10 R10-1). Archived: `archivedCaption`, the table's own caption.
@@ -201,7 +200,7 @@ export const PURCHASE_ORDER_PAGE = {
   orderedOn: 'Ordered on',
   raisedBy: 'Raised by',
   total: 'Total',
-  /** An expected date not set: the list's cell word (`notSet`). */
+  /** An expected date not set, here and in the list's cells: a word, never a dash. */
   notSet: 'Not set',
   /** `raisedByYou(name)` (display only; it pre-empts nothing, ST-4f) · `raisedByUnknown` (`created_by` null). */
   raisedByYou: (name: string) => `${name} (you)`,
@@ -547,7 +546,8 @@ export const EXPECTED_DATE = {
   label: 'Expected delivery (optional)',
   none: 'Not set.',
   chosen: (day: string) => `${day}.`,
-  notYet: 'Not a full date yet.',
+  /** Half a date, or a day that doesn't exist. */
+  notYet: 'Not a date yet.',
   wrongYear: "The year isn't from 2000 to 2099.",
   hint: "One date for the whole order. It can't be changed once the order is approved.",
   /** Half a date, or a day that doesn't exist (30 February). */

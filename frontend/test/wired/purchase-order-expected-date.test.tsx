@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -6,8 +7,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => '/p
 import { NewPurchaseOrderPage } from '@/app/(app)/purchase-orders/new/NewPurchaseOrderPage';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import { PurchaseOrdersList } from '@/app/(app)/purchase-orders/PurchaseOrdersList';
-import type { PurchaseOrder } from '@/lib/api/purchasing';
+import { OrderHeaderForm } from '@/components/purchasing/OrderHeaderForm';
+import { TooltipProvider } from '@/components/ui/Tooltip';
+import type { PurchaseOrder, UpdatePurchaseOrderInput } from '@/lib/api/purchasing';
 import type { LinesLoad, WarehouseChoice } from '@/lib/purchasing/load';
+import type { SaveOrderResult } from '@/lib/purchasing/results';
 import { VIEWER_ID, held, json, page, problem, renderWired, stubFetch } from './harness';
 
 // Expected delivery (docs/design/expected-date-design.md Revision 1): a calendar day, stored as noon UTC, set on New purchase order
@@ -109,7 +113,7 @@ describe('a draft: Expected delivery', () => {
     const calls = stubFetch([]);
     show();
     half();
-    says('Not a full date yet.');
+    says('Not a date yet.');
     expect(button('Save')).not.toHaveAccessibleDescription('Nothing to save.');
     expect(button('Approve')).toHaveAccessibleDescription("Save or undo your changes to this order's details before approving.");
     await userEvent.click(button('Save'));
@@ -186,6 +190,126 @@ describe('a draft: Expected delivery', () => {
   });
 });
 
+/** The form alone, so that what is served, and when Save answers, are the test's to choose. */
+describe('a draft: the two fields together', () => {
+  const at = (day: string | null, over: Partial<PurchaseOrder> = {}): PurchaseOrder => ({ ...DRAFT, expected_at: day === null ? null : NOON(day), ...over });
+  const IN_W2 = { warehouse: { id: W2.id, name: W2.name } };
+  const form = (first: PurchaseOrder) => {
+    const reports: boolean[] = [];
+    let answer!: (r: SaveOrderResult) => void;
+    const save = vi.fn((_: UpdatePurchaseOrderInput) => new Promise<SaveOrderResult>((res) => (answer = res)));
+    const heading = createRef<HTMLHeadingElement>();
+    const ui = (order: PurchaseOrder) => (
+      <TooltipProvider>
+        <h1 tabIndex={-1} ref={heading}>
+          PO-000001
+        </h1>
+        <OrderHeaderForm order={order} warehouses={{ kind: 'ok', warehouses: [W1, W2] }} reloadWarehouses={async () => ({ kind: 'unreachable' })} save={save} editCode={null} warehousesViewCode={null} supplier={null} deliverTo="" announce={() => {}} fallbackFocusRef={heading} onSaved={() => {}} onRefusedStale={() => {}} onDirtyChange={(d) => reports.push(d)} />
+      </TooltipProvider>
+    );
+    const v = render(ui(first));
+    /** Save's own order of events: the re-read order is shown while the press is still out, then it answers. */
+    const answered = async (order: PurchaseOrder) => {
+      v.rerender(ui(order));
+      await act(async () => answer({ kind: 'saved', order, sentAsOf: 1 }));
+    };
+    return { reports, save, heading, serve: (order: PurchaseOrder) => v.rerender(ui(order)), answered };
+  };
+  const last = (reports: boolean[]) => reports[reports.length - 1];
+
+  it('a changed date still counts after Deliver to is changed and put back', async () => {
+    const f = form(at('2026-12-28'));
+    pick('2026-12-30');
+    await userEvent.selectOptions(deliverTo(), W2.id);
+    f.reports.length = 0;
+    await userEvent.selectOptions(deliverTo(), W1.id);
+    expect(f.reports).not.toContain(false);
+    pick('2026-12-28');
+    expect(last(f.reports)).toBe(false);
+  });
+
+  it('a newly served day is taken, with its error gone; the same day served again leaves the typed one', async () => {
+    const f = form(at('2026-12-28'));
+    pick('0002-12-28');
+    await userEvent.click(button('Save'));
+    says(YEAR);
+    f.serve(at('2026-12-28', { total_amount: '5.0000' }));
+    expect(date()).toHaveValue('0002-12-28');
+    f.serve(at('2027-02-01'));
+    expect(date()).toHaveValue('2027-02-01');
+    expect(date()).not.toHaveAccessibleDescription(expect.stringContaining(YEAR));
+  });
+
+  it('a half date is replaced by a newly served day: a new field, with the focus only if the old one had it', () => {
+    const f = form(at(null));
+    const old = date();
+    old.focus();
+    half();
+    f.serve(at('2027-02-01'));
+    expect(date()).not.toBe(old);
+    expect(date()).toHaveValue('2027-02-01');
+    expect(date()).toHaveFocus();
+    says('1 Feb 2027.');
+    half();
+    act(() => date().blur());
+    f.serve(at('2027-02-02'));
+    expect(date()).toHaveValue('2027-02-02');
+    expect(document.body).toHaveFocus();
+  });
+
+  it('half a date typed after pressing Save on a cleared one is kept, in the same field, with the focus', async () => {
+    const f = form(at('2026-12-28'));
+    pick('');
+    await userEvent.click(button('Save'));
+    expect(f.save).toHaveBeenCalledWith({ expected_at: null });
+    const field = date();
+    field.focus();
+    half();
+    await f.answered(at(null));
+    expect(date()).toBe(field);
+    expect(field).toHaveFocus();
+    says('Not a date yet.');
+    expect(last(f.reports)).toBe(true);
+  });
+
+  it('a warehouse changed after pressing Save is kept, with the focus; one left alone follows, and the focus goes to the heading', async () => {
+    const f = form(at(null));
+    await userEvent.selectOptions(deliverTo(), W2.id);
+    await userEvent.click(button('Save'));
+    await userEvent.selectOptions(deliverTo(), W1.id);
+    deliverTo().focus();
+    await f.answered(at(null, IN_W2));
+    expect(deliverTo()).toHaveValue(W1.id);
+    expect(deliverTo()).toHaveFocus();
+    await userEvent.click(button('Save'));
+    expect(f.save).toHaveBeenLastCalledWith({ warehouse_id: W1.id });
+    await f.answered(at(null));
+    expect(f.heading.current).toHaveFocus();
+  });
+
+  it('leaving the field reads it too', () => {
+    form(at(null));
+    Object.defineProperty(date(), 'validity', { configurable: true, value: { badInput: true } });
+    act(() => date().focus());
+    act(() => date().blur());
+    says('Not a date yet.');
+  });
+
+  it('Enter before the key that would have said so: half a date is refused and stays refused; a cleared one sends nothing', async () => {
+    const f = form(at(null));
+    Object.defineProperty(date(), 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.submit(date().form!);
+    says(NOT_WHOLE);
+    says('Not a date yet.');
+    fireEvent.keyUp(date(), { key: '2' });
+    says(NOT_WHOLE);
+    Object.defineProperty(date(), 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.submit(date().form!);
+    expect(f.save).not.toHaveBeenCalled();
+    says('Not set.');
+  });
+});
+
 describe('Expected delivery elsewhere', () => {
   it('an approved order shows the day under Order, with no time and no field', () => {
     show({ order: { ...DATED, status: 'ordered', ordered_at: '2026-12-01T09:00:00Z' } });
@@ -235,8 +359,11 @@ describe('/purchase-orders/new: Expected delivery', () => {
   it('half a date, or a year outside 2000 to 2099, sends nothing, and is said together with what is missing', async () => {
     const calls = stubFetch([json(200, page([SUPPLIER]))]);
     open();
-    half();
+    Object.defineProperty(date(), 'validity', { configurable: true, value: { badInput: true } });
     await create();
+    says(NOT_WHOLE);
+    says('Not a date yet.');
+    fireEvent.keyUp(date(), { key: '2' });
     says(NOT_WHOLE);
     expect(screen.getByText('Choose a supplier.')).toBeInTheDocument();
     expect(date()).not.toHaveFocus();
