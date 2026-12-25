@@ -44,6 +44,7 @@ final class CreditFamilyReasonSchemaTest extends ApiTestCase
     private const SITES = [
         'SalesReturn' => 'enum',
         'SalesReturn.CreateSalesReturnInput' => 'enum',
+        'SalesReturn/properties/lines/items/properties/undecided_adjustments/items' => 'enum',
         'CreditNote' => 'enum',
         'CreditNote.IssueCreditNoteInput' => 'enum',
         'CreditNote.IssueAdjustmentCreditNoteInput' => 'enum',

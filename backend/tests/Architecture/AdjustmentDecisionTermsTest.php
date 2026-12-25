@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Sales\Application\SalesReturnReader;
 use App\Tests\Support\PhpSourceScan;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -128,6 +129,19 @@ final class AdjustmentDecisionTermsTest extends TestCase
         self::assertSame(['SalesReturnReader.php' => 1], $holders,
             'Shipped lines are compared by order line outside SalesReturnReader::partOfOrderLine(). Use that definition: it also '
             .'holds the shipment, without which two shipments of one order line would be compared.');
+    }
+
+    /**
+     * **The undecided pairs are looked up in the order they are written** (BK-70). Two `OFFSET 0` steps keep the planner from
+     * joining every shipped line of the workspace to its parts before it reads the return lines: a page of 200 took 454 ms
+     * without them. The rows are the same either way, so no behaviour test can notice that one is gone.
+     */
+    #[Test]
+    public function theUndecidedPairsKeepTheirTwoSteps(): void
+    {
+        self::assertSame(2, substr_count(SalesReturnReader::undecidedPairsSql(), 'OFFSET 0'),
+            'A step of the undecided pairs lost its `OFFSET 0`. The answer stays right and a large page gets slow: measure '
+            .'before changing it (SalesReturnReader::pairsSql()).');
     }
 
     private static function partComparisons(string $php): int

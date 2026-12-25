@@ -26,6 +26,12 @@
     "CreateAdjustmentDecision $.lines[].quantity_credited": [
         6
     ],
+    "CreateAdjustmentDecision $.lines[].undecided_adjustments[].quantity_at_least": [
+        6
+    ],
+    "CreateAdjustmentDecision $.lines[].undecided_adjustments[].quantity_at_most": [
+        6
+    ],
     "CreateFulfilment $.lines[].quantity": [
         6
     ],
@@ -312,6 +318,12 @@
         6
     ],
     "ListSalesReturns $.items[].lines[].quantity_credited": [
+        6
+    ],
+    "ListSalesReturns $.items[].lines[].undecided_adjustments[].quantity_at_least": [
+        6
+    ],
+    "ListSalesReturns $.items[].lines[].undecided_adjustments[].quantity_at_most": [
         6
     ],
     "ListStockLevels $.items[].qty_on_hand": [

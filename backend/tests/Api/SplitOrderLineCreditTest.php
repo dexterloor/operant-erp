@@ -8,7 +8,6 @@ use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\SharedKernel\ValueObject\AuditEvent;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * **One order line shipped from several locations** (BK-71; `RESIDUAL_GAPS.md` G-114). A return and a credit without a
@@ -24,6 +23,7 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
     use InvoiceFixtures;
     use CreditFixtures;
     use CreditNoteFixtures;
+    use SplitCreditActions;
     use SplitShipmentFixtures;
 
     private const OWED = 'credit_note.adjustment_decision_owed';
@@ -309,7 +309,11 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
     // What is never compared.
     // ---------------------------------------------------------------------------------------------------------------
 
-    /** Two shipments of one order line, both invoiced: a credit in the first asks nothing of a return in the second. */
+    /**
+     * Two shipments of one order line, both invoiced: a credit in the first asks nothing of a return in the second. The
+     * invoice also keeps these apart; `aReturnOnAnUninvoicedShipmentOfTheOrderLineIsNotAskedFor` and
+     * `anotherShipmentOfTheOrderLineDoesNotHideAnOverlap` prove the shipment does.
+     */
     #[Test]
     public function twoShipmentsOfOneOrderLineAreNeverCompared(): void
     {
@@ -382,6 +386,37 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
         self::assertSame('40.0000', $this->credited());
     }
 
+    /** A named return waiting on both parts, one part credited: `distinct` for each of its two lines. */
+    #[Test]
+    public function aNamedReturnOnBothPartsIsRecordedAsDifferentOnEachOfItsLines(): void
+    {
+        $i = $this->split('SP-29');
+        $this->actAsRole(DefaultRoles::OWNER);
+        $r = $this->returned($i, [[0, '2'], [1, '2']]);
+
+        $this->adjust($i, [[0, '1']], [$r]);
+        $this->assertAccepted(201);
+        $credit = $this->creditLine((string) $this->json()['id'], $i, 0);
+        $expected = [$this->returnLine($r, $i, 0), $this->returnLine($r, $i, 1)];
+        sort($expected);
+        self::assertSame($expected, $this->returnLinesDifferentFrom($credit));
+        self::assertFalse($this->owed($r));
+    }
+
+    /** B has no room beside the waiting return, and the refusal names the credit on A that may be the same goods. */
+    #[Test]
+    public function aRefusalForRoomNamesTheCreditOnTheOtherPart(): void
+    {
+        $i = $this->split('SP-30');
+        $c = $this->creditWithoutReturn($i, [[0, '2']]);
+        $number = $this->idOf('SELECT credit_note_number AS id FROM credit_note WHERE id = ?::uuid', [$c]);
+        $r = $this->returned($i, [[1, '5']]);
+
+        $this->adjust($i, [[1, '1']], [$r]);
+        $this->assertRefused('credit_note.adjustment_within_pending_returns');
+        self::assertStringContainsString($this->returnNumber($r).' may have brought back units '.$number.' already credited.', $this->detail());
+    }
+
     /** A return on both parts meets one credit twice; its units are counted once. */
     #[Test]
     public function aCreditMetByTwoReturnLinesIsCountedOnceInTheText(): void
@@ -430,6 +465,7 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
         self::assertStringContainsString($this->returnNumber($other), $this->detail());
         $this->undo($r, $same, [$other]);
         $this->assertAccepted(200);
+        self::assertSame([$this->returnLine($other, $i, 1)], $this->returnLinesDifferentFrom($this->creditLine($c, $i, 0)));
     }
 
     /** The return's own other part was credited since: it is listed too. Only the decided LINE is left out. */
@@ -450,6 +486,7 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
         self::assertStringContainsString($this->returnNumber($r), $this->detail());
         $this->undo($r, $same, [$r]);
         $this->assertAccepted(200);
+        self::assertSame([$this->returnLine($r, $i, 1)], $this->returnLinesDifferentFrom($this->creditLine($c, $i, 0)));
     }
 
     /**
@@ -618,128 +655,16 @@ final class SplitOrderLineCreditTest extends PurchaseOrderTestCase
         return [$i, $this->returned($i, [[1, '2']]), $c];
     }
 
-    /** `IssueAdjustmentCreditNote` as the current actor. @param list<array{0: int, 1: string}> $lines `[part, quantity]` */
-    private function adjust(array $i, array $lines, ?array $named = null): void
+    /** @return list<string> the return lines recorded as different goods from credit line `$credit`, by id */
+    private function returnLinesDifferentFrom(string $credit): array
     {
-        $this->send('POST', '/invoices/'.$i['invoice'].'/credit-note-adjustments', ['reason' => 'damaged_goods_kept', 'lines' => array_map(
-            static fn (array $l): array => ['fulfilment_line_id' => $i['lines'][$l[0]], 'quantity' => $l[1]], $lines,
-        )] + (null === $named ? [] : ['acknowledged_return_ids' => $named]), ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
-    }
-
-    /** An accepted credit without a return, by an owner; returns the credit note's id. */
-    private function creditWithoutReturn(array $i, array $lines): string
-    {
-        $this->actAsRole(DefaultRoles::OWNER);
-        $this->adjust($i, $lines);
-        $this->assertAccepted(201);
-
-        return (string) $this->json()['id'];
-    }
-
-    /** A return as the current actor, each line back to the location it shipped from. @param list<array{0: int, 1: string}> $lines */
-    private function returned(array $i, array $lines, string $reason = 'other'): string
-    {
-        $this->send('POST', '/fulfilments/'.$i['fulfilment'].'/sales-returns', ['reason' => $reason, 'lines' => array_map(
-            static fn (array $l): array => ['fulfilment_line_id' => $i['lines'][$l[0]], 'quantity' => $l[1], 'storage_location_id' => $i['bins'][$l[0]]], $lines,
-        )], ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
-        $this->assertAccepted(201);
-
-        return (string) $this->json()['id'];
-    }
-
-    private function same(array $i, string $return, int $returnedOn, string $note, int $creditedOn, string $quantity): void
-    {
-        $this->decide($return, ['kind' => 'same', 'quantity' => $quantity, 'sales_return_line_id' => $this->returnLine($return, $i, $returnedOn),
-            'credit_note_line_id' => $this->creditLine($note, $i, $creditedOn)]);
-    }
-
-    private function different(array $i, string $return, int $returnedOn, string $note, int $creditedOn, ?array $creditOn = null): void
-    {
-        $this->decide($return, ['kind' => 'distinct', 'sales_return_line_id' => $this->returnLine($return, $i, $returnedOn),
-            'credit_note_line_id' => $this->creditLine($note, $creditOn ?? $i, $creditedOn)]);
-    }
-
-    private function undo(string $return, string $decision, array $named = []): void
-    {
-        $this->decide($return, ['kind' => 'reversal', 'reverses_decision_id' => $decision] + ([] === $named ? [] : ['acknowledged_return_ids' => $named]));
-    }
-
-    private function decide(string $return, array $body): void
-    {
-        $this->send('POST', '/sales-returns/'.$return.'/adjustment-decisions', $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
-    }
-
-    private function assertAccepted(int $status): void
-    {
-        self::assertSame($status, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-    }
-
-    private function assertRefused(string $rule): void
-    {
-        self::assertSame([409, $rule], [$this->httpStatus(), $this->json()['rule'] ?? null], (string) $this->client()->getResponse()->getContent());
+        return array_column($this->fetchAsOwnerForTenant(self::TENANT_A,
+            "SELECT sales_return_line_id::text AS line FROM adjustment_decision WHERE kind = 'distinct' AND credit_note_line_id = ?::uuid ORDER BY 1", [$credit]), 'line');
     }
 
     private function assertAtLeast(string $units, string $rule): void
     {
         $this->assertRefused($rule);
         self::assertStringContainsString('at least '.$units.' of these', $this->detail());
-    }
-
-    private function detail(): string
-    {
-        return (string) $this->json()['detail'];
-    }
-
-    /** Leaves the response of `GetSalesReturn` in place. */
-    private function owed(string $return): bool
-    {
-        $this->send('GET', '/sales-returns/'.$return);
-        $this->assertAccepted(200);
-
-        return $this->json()['adjustment_decision_owed'];
-    }
-
-    /** @return list<string> */
-    private function owedQueue(): array
-    {
-        $this->send('GET', '/sales-returns?adjustment_decision_owed=true');
-        $this->assertAccepted(200);
-
-        return array_column($this->json()['items'], 'id');
-    }
-
-    /** Everything credited, over every invoice of the test. */
-    private function credited(): string
-    {
-        return (string) $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT COALESCE(sum(total_amount), 0)::text AS total FROM credit_note')[0]['total'];
-    }
-
-    private function returnLine(string $return, array $i, int $part): string
-    {
-        return $this->idOf('SELECT id::text AS id FROM sales_return_line WHERE sales_return_id = ?::uuid AND fulfilment_line_id = ?::uuid', [$return, $i['lines'][$part]]);
-    }
-
-    private function creditLine(string $note, array $i, int $part): string
-    {
-        return $this->idOf('SELECT id::text AS id FROM credit_note_line WHERE credit_note_id = ?::uuid AND fulfilment_line_id = ?::uuid', [$note, $i['lines'][$part]]);
-    }
-
-    private function decisionOn(string $return, string $kind): string
-    {
-        return $this->idOf('SELECT ad.id::text AS id FROM adjustment_decision ad JOIN sales_return_line rl ON rl.id = ad.sales_return_line_id WHERE rl.sales_return_id = ?::uuid AND ad.kind = ?', [$return, $kind]);
-    }
-
-    private function returnNumber(string $return): string
-    {
-        return $this->idOf('SELECT sales_return_number AS id FROM sales_return WHERE id = ?::uuid', [$return]);
-    }
-
-    /** @param list<string> $parameters */
-    private function idOf(string $sql, array $parameters): string
-    {
-        $rows = $this->fetchAsOwnerForTenant(self::TENANT_A, $sql, $parameters);
-        self::assertCount(1, $rows, 'Fixture: expected one row.');
-
-        return (string) $rows[0]['id'];
     }
 }

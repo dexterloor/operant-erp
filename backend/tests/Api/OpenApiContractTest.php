@@ -1112,7 +1112,7 @@ final class OpenApiContractTest extends ApiTestCase
         ['failures' => $failures, 'visited' => $visited, 'followed' => $followed, 'withoutComponent' => $withoutComponent] = $this->walkSpec($spec);
 
         self::assertSame(self::RESOURCES_WITHOUT_A_COMPONENT, $withoutComponent, 'The resources that serve no component.');
-        foreach (['User.roles', 'CurrentUser.roles', 'PickList.lines[].candidate_bins', 'SalesReturn.lines[].adjustment_decisions', 'CreditNote.lines[].return_decisions'] as $path) {
+        foreach (['User.roles', 'CurrentUser.roles', 'PickList.lines[].candidate_bins', 'SalesReturn.lines[].adjustment_decisions', 'SalesReturn.lines[].undecided_adjustments', 'CreditNote.lines[].return_decisions'] as $path) {
             self::assertContains($path, $visited, 'Anti-vacuity: '.$path.' was walked.');
         }
 

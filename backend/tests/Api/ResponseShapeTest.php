@@ -129,9 +129,13 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      * element is a ROW (its own `id`, written by `CreateAdjustmentDecision`), not a reference; its `credit_note` /
      * `sales_return` / `recorded_by` members are references and are walked as such.
      *
+     * `undecided_adjustments[]` on a return line (BK-70) isn't a list of decisions: each element is a CREDIT NOTE LINE still
+     * to be compared with the return line, so its `id` is that line's, as `CreditNote.lines[].id` is. Its `credit_note` and
+     * `shipped_from` are references and are walked as such.
+     *
      * @var list<string>
      */
-    private const SERVED_CHILD_COLLECTIONS = ['adjustment_decisions', 'return_decisions'];
+    private const SERVED_CHILD_COLLECTIONS = ['adjustment_decisions', 'return_decisions', 'undecided_adjustments'];
 
     /**
      * **Lists of VALUES whose `id` is not a table row's** (roles slice 4 C0, 2026-10-07): `Permission.sod_rows[]` is

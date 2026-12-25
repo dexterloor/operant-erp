@@ -541,7 +541,7 @@ final readonly class CreditNoteWriter
      */
     private function refuseUndecidedPairs(EntityManagerInterface $em, string $invoiceId, array $returnLineIds, Identity $identity): void
     {
-        $pairs = $em->getConnection()->fetchAllAssociative(SalesReturnReader::undecidedPairsSql(), [$invoiceId, '{'.implode(',', $returnLineIds).'}']);
+        $pairs = $em->getConnection()->fetchAllAssociative(SalesReturnReader::undecidedPairsSql(), ['{'.implode(',', $returnLineIds).'}', $invoiceId]);
         if ([] === $pairs) {
             return;
         }
@@ -606,7 +606,7 @@ final readonly class CreditNoteWriter
             $numbers = $identity->holds('invoice.view');
             $pairs = [] === $pendingLines ? [] : $connection->fetchAllAssociative(
                 SalesReturnReader::undecidedPairsSql(),
-                [$invoiceId, '{'.implode(',', array_map(static fn (array $r): string => (string) $r['return_line_id'], $pendingLines)).'}'],
+                ['{'.implode(',', array_map(static fn (array $r): string => (string) $r['return_line_id'], $pendingLines)).'}', $invoiceId],
             );
             $impossible = null;
             foreach ($pairs as $pair) {

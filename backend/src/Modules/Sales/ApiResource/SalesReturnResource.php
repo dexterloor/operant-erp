@@ -14,6 +14,7 @@ use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Modules\Sales\ApiResource\State\CreateAdjustmentDecisionProcessor;
 use App\Modules\Sales\ApiResource\State\CreateSalesReturnProcessor;
 use App\Modules\Sales\ApiResource\State\SalesReturnProvider;
+use App\Modules\Sales\Application\CreditNoteWriter;
 use App\Modules\Sales\Application\FulfilmentRef;
 use App\Modules\Sales\Application\InvoiceNumberRef;
 use App\Modules\Sales\Application\SalesActorRef;
@@ -154,11 +155,15 @@ final class SalesReturnResource
         ]],
         'quantity_credited' => ['type' => 'string'],
         'quantity_covered_by_adjustment' => ['type' => 'string'],
-        'adjustment_decisions' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['id', 'credit_note', 'kind', 'quantity', 'reverses_decision_id', 'recorded_by', 'recorded_at'], 'properties' => [
+        'adjustment_decisions' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['id', 'credit_note', 'shipped_from', 'kind', 'quantity', 'reverses_decision_id', 'recorded_by', 'recorded_at'], 'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'credit_note' => ['type' => 'object', 'required' => ['id', 'credit_note_number'], 'properties' => [
                 'id' => ['type' => 'string', 'format' => 'uuid'],
                 'credit_note_number' => ['type' => 'string'],
+            ]],
+            'shipped_from' => ['type' => 'object', 'required' => ['id', 'code'], 'properties' => [
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'code' => ['type' => 'string'],
             ]],
             'kind' => ['type' => 'string'],
             'quantity' => ['type' => ['string', 'null']],
@@ -171,6 +176,21 @@ final class SalesReturnResource
         ]]],
         // BK-58: an `invoice.view` holder's alone, absent otherwise — so optional, never null (BK-18 R18-c).
         'quantity_creditable' => ['type' => 'string'],
+        // BK-70: an `invoice.view` holder's alone, absent otherwise, so optional and never null.
+        'undecided_adjustments' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['id', 'credit_note', 'reason', 'shipped_from', 'quantity_at_most', 'quantity_at_least'], 'properties' => [
+            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'credit_note' => ['type' => 'object', 'required' => ['id', 'credit_note_number'], 'properties' => [
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'credit_note_number' => ['type' => 'string'],
+            ]],
+            'reason' => ['type' => 'string', 'enum' => CreditNoteWriter::ADJUST_REASONS],
+            'shipped_from' => ['type' => 'object', 'required' => ['id', 'code'], 'properties' => [
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'code' => ['type' => 'string'],
+            ]],
+            'quantity_at_most' => ['type' => 'string'],
+            'quantity_at_least' => ['type' => 'string'],
+        ]]],
     ]];
 
     /**

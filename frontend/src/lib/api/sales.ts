@@ -638,8 +638,23 @@ export interface SalesReturnShipmentLine {
 }
 
 /**
- * One return line (`SalesReturn.lines[]`). `quantity_creditable`, `quantity_covered_by_adjustment` and `adjustment_decisions`
- * are served to `invoice.view` holders only, so they are optional here; no page renders the last two (F3-R1).
+ * One credit given without a return that a return line still has to be decided against (`undecided_adjustments[]`, BK-70):
+ * one per credit note line. `id` is the credit note line's, sent as `credit_note_line_id`; `shipped_from` is the location the
+ * credited units left from.
+ */
+export interface UndecidedAdjustment {
+  id: string;
+  credit_note: { id: string; credit_note_number: string };
+  reason: string;
+  shipped_from: { id: string; code: string };
+  quantity_at_most: string;
+  quantity_at_least: string;
+}
+
+/**
+ * One return line (`SalesReturn.lines[]`). `quantity_creditable`, `quantity_covered_by_adjustment`, `adjustment_decisions` and
+ * `undecided_adjustments` are served to `invoice.view` holders only, so they are optional here; no page renders the last
+ * three (F3-R1).
  */
 export interface SalesReturnLine {
   id: string;
@@ -657,6 +672,8 @@ export interface SalesReturnLine {
   quantity_creditable?: string;
   quantity_covered_by_adjustment?: string;
   adjustment_decisions?: unknown[];
+  /** Empty when the line owes no decision (BK-70). */
+  undecided_adjustments?: UndecidedAdjustment[];
 }
 
 /**

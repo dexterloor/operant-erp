@@ -182,7 +182,7 @@ final class AdjustmentDecisionTest extends PurchaseOrderTestCase
             'Decided units are served apart from quantity_credited, at scale 6 (J-9: WireScaleTest never sees them).');
         self::assertCount(1, $line['adjustment_decisions']);
         $decision = $line['adjustment_decisions'][0];
-        self::assertSame(['id', 'credit_note', 'kind', 'quantity', 'reverses_decision_id', 'recorded_by', 'recorded_at'], array_keys($decision));
+        self::assertSame(['id', 'credit_note', 'shipped_from', 'kind', 'quantity', 'reverses_decision_id', 'recorded_by', 'recorded_at'], array_keys($decision));
         self::assertSame([$cn, 'same', '2.000000', null, ['id' => $finance, 'display_name' => 'Fixture Actor']],
             [$decision['credit_note']['id'], $decision['kind'], $decision['quantity'], $decision['reverses_decision_id'], $decision['recorded_by']]);
         self::assertFalse($decided['adjustment_decision_owed']);

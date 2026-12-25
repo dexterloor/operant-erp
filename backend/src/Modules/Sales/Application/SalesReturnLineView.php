@@ -61,6 +61,16 @@ final readonly class SalesReturnLineView
         #[SerializedName('quantity_creditable')]
         #[Context([AbstractObjectNormalizer::SKIP_NULL_VALUES => true])]
         public ?string $quantityCreditable = null,
+        /**
+         * BK-70: the credits without a return that this line still has to be compared with ({@see UndecidedAdjustmentView}),
+         * by credit note number, then id; empty when it owes no decision. **Absent — not null, not empty — for a caller
+         * without `invoice.view`.**
+         *
+         * @var list<UndecidedAdjustmentView>|null
+         */
+        #[SerializedName('undecided_adjustments')]
+        #[Context([AbstractObjectNormalizer::SKIP_NULL_VALUES => true])]
+        public ?array $undecidedAdjustments = null,
     ) {
     }
 }

@@ -1069,6 +1069,9 @@ One field defect.
 | `lines[].adjustment_decisions[].recorded_by.display_name` | string | yes | no |  |  |
 | `lines[].adjustment_decisions[].recorded_by.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].adjustment_decisions[].reverses_decision_id` | string (`uuid`) | yes | yes |  |  |
+| `lines[].adjustment_decisions[].shipped_from` | object | yes | no |  |  |
+| `lines[].adjustment_decisions[].shipped_from.code` | string | yes | no |  |  |
+| `lines[].adjustment_decisions[].shipped_from.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].fulfilment_line` | object | yes | no |  |  |
 | `lines[].fulfilment_line.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].fulfilment_line.inventory_item` | object | yes | no |  |  |
@@ -1093,6 +1096,17 @@ One field defect.
 | `lines[].storage_location` | object | yes | no |  |  |
 | `lines[].storage_location.code` | string | yes | no |  |  |
 | `lines[].storage_location.id` | string (`uuid`) | yes | no |  |  |
+| `lines[].undecided_adjustments` | array of object | no | no |  |  |
+| `lines[].undecided_adjustments[].credit_note` | object | yes | no |  |  |
+| `lines[].undecided_adjustments[].credit_note.credit_note_number` | string | yes | no |  |  |
+| `lines[].undecided_adjustments[].credit_note.id` | string (`uuid`) | yes | no |  |  |
+| `lines[].undecided_adjustments[].id` | string (`uuid`) | yes | no |  |  |
+| `lines[].undecided_adjustments[].quantity_at_least` | string | yes | no |  |  |
+| `lines[].undecided_adjustments[].quantity_at_most` | string | yes | no |  |  |
+| `lines[].undecided_adjustments[].reason` | string: `damaged_goods_kept`, `short_shipped` | yes | no |  |  |
+| `lines[].undecided_adjustments[].shipped_from` | object | yes | no |  |  |
+| `lines[].undecided_adjustments[].shipped_from.code` | string | yes | no |  |  |
+| `lines[].undecided_adjustments[].shipped_from.id` | string (`uuid`) | yes | no |  |  |
 | `lines[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `reason` | string: `damaged_in_transit`, `wrong_item_shipped`, `defective`, `no_longer_wanted`, `other`, `recorded_in_error` | yes | no |  |  |
 | `recorded_by` | object | yes | no |  |  |

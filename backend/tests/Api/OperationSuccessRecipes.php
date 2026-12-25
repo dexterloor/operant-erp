@@ -476,7 +476,8 @@ trait OperationSuccessRecipes
             }],
             // G-29 / G-30 part 3 C1 (design T-7): an invoice, an adjustment and a return stamped for credit, all through the API,
             // then a `same` decision -- by a principal holding everything, so `invoice.view` too: the decision members
-            // (`quantity_covered_by_adjustment`, `adjustment_decisions[].quantity`) are in the 200 and the walkers see them.
+            // (`quantity_covered_by_adjustment`, `adjustment_decisions[].quantity`) are in the 200 and the walkers see them. Half
+            // of the units is decided, so the rest is served in `undecided_adjustments[]`.
             'CreateAdjustmentDecision' => [fn (): array => $stockedSalesWorkspace('SO-247000'), function (array $c) use ($raiseConfirmAndFulfil, $key): array {
                 $raiseConfirmAndFulfil($c);
                 $fulfilment = (string) $this->client()->getResponse()->headers->get('Location');
@@ -492,9 +493,9 @@ trait OperationSuccessRecipes
                 ]], $key());
                 $return = (string) $this->json()['id'];
                 $this->send('POST', '/sales-returns/'.$return.'/adjustment-decisions', ['kind' => 'same',
-                    'sales_return_line_id' => $this->json()['lines'][0]['id'], 'credit_note_line_id' => $adjustmentLine, 'quantity' => '0.5'], $key());
+                    'sales_return_line_id' => $this->json()['lines'][0]['id'], 'credit_note_line_id' => $adjustmentLine, 'quantity' => '0.25'], $key());
 
-                return [200, 'create, confirm, fulfil, invoice, adjust part, return it, then record it as already credited'];
+                return [200, 'create, confirm, fulfil, invoice, adjust part, return it, then record half of it as already credited'];
             }],
             // Sales step 7 R3: the register, read after a return the API recorded, by a holder of everything.
             'ListSalesReturns' => [fn (): array => $stockedSalesWorkspace('SO-240000'), function (array $c) use ($raiseConfirmAndFulfil, $key): array {

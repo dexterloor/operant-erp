@@ -24,7 +24,7 @@ use Symfony\Component\Uid\Uuid;
  * cell holding the lines.
  *
  * The line-level members the List hides from a caller without `invoice.view` (`quantity_covered_by_adjustment`,
- * `adjustment_decisions` on a return line; final RED M-5) are present in the export for an `invoice.view` holder and ABSENT
+ * `adjustment_decisions` and `undecided_adjustments` on a return line; final RED M-5) are present in the export for an `invoice.view` holder and ABSENT
  * from it for `warehouse_operator` (who holds `sales_return.view` only), whose export still equals that caller's List.
  * *Mutation (run, `g6-c1-progress.md`):* the renderer writes every array cell as `[]` → no exported row holds a line → red.
  */
@@ -49,7 +49,7 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         ]], ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
         self::assertSame(201, $this->httpStatus(), 'Fixture: the receipt. '.(string) $this->client()->getResponse()->getContent());
 
-        // A shipment and its invoice, an owner's adjustment of 3, a return of 2 of that line, and finance's `same` 2.
+        // A shipment and its invoice, an owner's adjustment of 3, a return of 2 of that line, and finance's `same` 1 (so 1 is still owed).
         $shipment = $this->invoicedShipment('EXL-1', [['10', '10.0000', '10']]);
         $this->actAsRole(DefaultRoles::OWNER);
         $this->send('POST', '/invoices/'.$shipment['invoice'].'/credit-note-adjustments', [
@@ -62,7 +62,7 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         $returnLine = (string) $this->json()['lines'][0]['id'];
         $this->actAsRole(DefaultRoles::FINANCE);
         $this->send('POST', '/sales-returns/'.$return.'/adjustment-decisions',
-            ['kind' => 'same', 'sales_return_line_id' => $returnLine, 'credit_note_line_id' => $adjustmentLine, 'quantity' => '2'],
+            ['kind' => 'same', 'sales_return_line_id' => $returnLine, 'credit_note_line_id' => $adjustmentLine, 'quantity' => '1'],
             ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
         self::assertSame(200, $this->httpStatus(), 'Fixture: the decision. '.(string) $this->client()->getResponse()->getContent());
 
@@ -77,7 +77,8 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         self::assertStringContainsString('"unit_of_measure_code":"', implode('', $this->linesCells('fulfilment')), 'The shipment lines are exported without the unit.');
         $returnLines = implode('', $this->linesCells('sales_return'));
         self::assertStringContainsString('"adjustment_decisions":[{', $returnLines, 'An invoice.view holder is not served the return line\'s decision.');
-        self::assertStringContainsString('"quantity_covered_by_adjustment":"2.000000"', $returnLines);
+        self::assertStringContainsString('"quantity_covered_by_adjustment":"1.000000"', $returnLines);
+        self::assertStringContainsString('"undecided_adjustments":[{', $returnLines, 'An invoice.view holder is not exported what the return line still has to be compared with.');
         // BK-58: `quantity_creditable` rides the List's lines for an invoice.view holder; BK-57: both families' lines carry the unit.
         self::assertStringContainsString('"quantity_creditable":"', $returnLines, 'An invoice.view holder is not exported the return line\'s creditable quantity.');
         self::assertStringContainsString('"unit_of_measure_code":"', $returnLines, 'The return lines are exported without the unit.');
@@ -91,6 +92,7 @@ final class ExportNestedLinesTest extends PurchaseOrderTestCase
         $returnLines = implode('', $this->linesCells('sales_return'));
         self::assertStringContainsString('"id":', $returnLines, 'Probe: the lines cell holds no line, so nothing is shown absent.');
         self::assertStringNotContainsString('adjustment_decisions', $returnLines, 'A caller without invoice.view was exported a decision.');
+        self::assertStringNotContainsString('undecided_adjustments', $returnLines, 'A caller without invoice.view was exported an undecided credit.');
         self::assertStringNotContainsString('quantity_covered_by_adjustment', $returnLines);
         self::assertStringNotContainsString('quantity_creditable', $returnLines, 'A caller without invoice.view was exported quantity_creditable (SEC S-6).');
         self::assertStringContainsString('"unit_of_measure_code":"', $returnLines, 'BK-57: the unit is sales_return.view\'s, so the warehouse export carries it.');

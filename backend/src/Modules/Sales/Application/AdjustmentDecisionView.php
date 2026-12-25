@@ -16,6 +16,8 @@ use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
  * - `id`: the decision's own id — what a reversal names in `reverses_decision_id` (D2 (b)). *(Not in design §5's member
  *   list, which predates the ruling on D2; without it no client could address a reversal. Recorded as a deviation.)*
  * - `credit_note`: the ADJUSTMENT the decision is about, `{id, credit_note_number}`.
+ * - `shipped_from`: the location the credited units left from; a reversal row carries its target's (BK-70). One credit note
+ *   can credit two locations of one order line, so two rows can be alike but for this and their `id`.
  * - `kind`: `same` (with `quantity`), `distinct`, or `reversal` (with `reverses_decision_id`). The list is the history,
  *   append-only: a reversed row stays, and the reversal row says which row it undid.
  * - `recorded_by`: PC-11 (4a), ruled by `SEC` 2026-10-05 (`g29-g30-sec.md` §5), owner informed — `{id, display_name}`
@@ -27,6 +29,8 @@ final readonly class AdjustmentDecisionView
         public string $id,
         #[SerializedName('credit_note')]
         public CreditNoteNumberRef $creditNote,
+        #[SerializedName('shipped_from')]
+        public SalesLocationRef $shippedFrom,
         public string $kind,
         /** Served as `null` for `distinct` and `reversal`: the parent member's SKIP_NULL context must not reach it. */
         #[Context([AbstractObjectNormalizer::SKIP_NULL_VALUES => false])]

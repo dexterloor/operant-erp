@@ -1384,7 +1384,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.customer': ['code', 'id', 'name'],
   'SalesReturn.fulfilment': ['fulfilment_number', 'id'],
   'SalesReturn.invoice': ['id', 'invoice_number'],
-  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_creditable', 'quantity_credited', 'storage_location', 'unit_of_measure_code'],
+  'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_creditable', 'quantity_credited', 'storage_location', 'undecided_adjustments', 'unit_of_measure_code'],
   'SalesReturn.lines[].fulfilment_line': ['id', 'inventory_item', 'sales_order_line', 'storage_location'],
   'SalesReturn.lines[].storage_location': ['code', 'id'],
   'SalesReturn.recorded_by': ['display_name', 'id'],

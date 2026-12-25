@@ -114,14 +114,14 @@ final readonly class SalesReturnReader
         $invoiceReader = $this->invoiceReader();
         $lines = $connection->fetchAllAssociative(self::linesSql($invoiceReader).' WHERE srl.sales_return_id = ?::uuid'.self::LINES_ORDER, [$id]);
 
-        return $this->view($row, $lines, $this->decisionsByLine($em, $lines, $invoiceReader), $invoiceReader);
+        return $this->view($row, $lines, $this->decisionsByLine($em, $lines, $invoiceReader), $this->undecidedByLine($em, [$row], $lines, $invoiceReader), $invoiceReader);
     }
 
     /**
      * Whether the caller holds `invoice.view` — the ONE source of the boolean each read computes once and passes to
-     * `linesSql()`, `decisionsByLine()` and `view()` (`SEC` C-1, `docs/session13/bk57-sec.md` §3). Every member withheld
-     * from a non-holder (`credit_blocked_by_payment`, `adjustment_decision_owed`, the decision members and
-     * `quantity_creditable`) keys on it; a second `holds()` call would be a second test of one fact.
+     * `linesSql()`, `decisionsByLine()`, `undecidedByLine()` and `view()` (`SEC` C-1, `docs/session13/bk57-sec.md` §3). Every
+     * member withheld from a non-holder (`credit_blocked_by_payment`, `adjustment_decision_owed`, the decision members,
+     * `undecided_adjustments` and `quantity_creditable`) keys on it; a second `holds()` call would be a second test of one fact.
      */
     private function invoiceReader(): bool
     {
@@ -150,11 +150,59 @@ final readonly class SalesReturnReader
             $byLine[(string) $d['sales_return_line_id']][] = new AdjustmentDecisionView(
                 id: (string) $d['id'],
                 creditNote: new CreditNoteNumberRef((string) $d['credit_note_id'], (string) $d['credit_note_number']),
+                shippedFrom: new SalesLocationRef((string) $d['shipped_from_id'], (string) $d['shipped_from_code']),
                 kind: (string) $d['kind'],
                 quantity: null === $d['quantity'] ? null : (string) $d['quantity'],
                 reversesDecisionId: null === $d['reverses_id'] ? null : (string) $d['reverses_id'],
                 recordedBy: new SalesActorRef((string) $d['recorded_by_id'], (string) $d['recorded_by_display_name']),
                 recordedAt: (string) SalesOrderRow::timestamp($d['created_at']),
+            );
+        }
+
+        return $byLine;
+    }
+
+    /**
+     * `undecided_adjustments[]` per return line (BK-70), for an `invoice.view` holder only; `null` — the member absent — for
+     * anyone else, and no statement is run. Nor is one run unless a header of this read says `adjustment_decision_owed`.
+     *
+     * @param list<array<string, mixed>> $rows  the headers
+     * @param list<array<string, mixed>> $lines every line of them
+     *
+     * @return array<string, list<UndecidedAdjustmentView>>|null
+     */
+    private function undecidedByLine(EntityManagerInterface $em, array $rows, array $lines, bool $invoiceReader): ?array
+    {
+        if (!$invoiceReader) {
+            return null;
+        }
+        $owing = [];
+        foreach ($rows as $row) {
+            if ((bool) $row['adjustment_decision_owed']) {
+                $owing[(string) $row['id']] = true;
+            }
+        }
+        $ids = [];
+        foreach ($lines as $line) {
+            if (isset($owing[(string) $line['sales_return_id']])) {
+                $ids[] = (string) $line['id'];
+            }
+        }
+        $byLine = [];
+        if ([] === $ids) {
+            return $byLine;
+        }
+        // Row by row: an export asks for the lines of every owing return at once (G-115).
+        foreach ($em->getConnection()->iterateAssociative(self::servedPairsSql(), ['{'.implode(',', $ids).'}']) as $pair) {
+            $onReturn = (string) $pair['open_return_line'];
+            $onCredit = (string) $pair['open_adjustment_line'];
+            $byLine[(string) $pair['return_line_id']][] = new UndecidedAdjustmentView(
+                id: (string) $pair['credit_note_line_id'],
+                creditNote: new CreditNoteNumberRef((string) $pair['credit_note_id'], (string) $pair['credit_note_number']),
+                reason: (string) $pair['reason'],
+                shippedFrom: new SalesLocationRef((string) $pair['shipped_from_id'], (string) $pair['shipped_from_code']),
+                quantityAtMost: bccomp($onReturn, $onCredit, 6) <= 0 ? $onReturn : $onCredit,
+                quantityAtLeast: (string) $pair['proven_overlap'],
             );
         }
 
@@ -245,6 +293,7 @@ final readonly class SalesReturnReader
                 }
             }
             $decisions = $this->decisionsByLine($em, $allLines, $invoiceReader);
+            $undecided = $this->undecidedByLine($em, $rows, $allLines, $invoiceReader);
 
             $next = $previous = null;
             if ([] !== $rows) {
@@ -257,7 +306,7 @@ final readonly class SalesReturnReader
             }
 
             return new SalesReturnPage(
-                items: array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions, $invoiceReader), $rows),
+                items: array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions, $undecided, $invoiceReader), $rows),
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
@@ -652,27 +701,56 @@ final readonly class SalesReturnReader
      */
     public static function undecidedPairsSql(): string
     {
+        return self::pairsSql('live.id = ?::uuid');
+    }
+
+    /**
+     * The same pairs for the read (BK-70): of the return lines `= ANY (?::uuid[])` of returns that OWE a decision, each
+     * against its own shipment's live invoice, with what `undecided_adjustments[]` serves beside them. The caller passes only
+     * lines of returns whose header says `adjustment_decision_owed`: that flag holds the stamp check, so it isn't repeated here.
+     */
+    private static function servedPairsSql(): string
+    {
+        return self::pairsSql(
+            \sprintf("live.fulfilment_id = r.fulfilment_id AND live.status <> '%s'", Invoice::STATUS_VOID),
+            ",\n       cn.id::text AS credit_note_id, cn.reason, asl.id::text AS shipped_from_id, asl.code AS shipped_from_code",
+            "\n  JOIN storage_location asl ON asl.tenant_id = apt.tenant_id AND asl.id = apt.storage_location_id",
+        );
+    }
+
+    /**
+     * The one text of both: `$live` picks the invoice, `$columns` and `$joins` are what a caller adds.
+     *
+     * `OFFSET 0` keeps two steps where they are written: the return lines first, and the parts looked up from a shipped
+     * line. Without it the planner joins every shipped line of the workspace to its parts first, because it expects a
+     * handful of rows from that join (BK-70: 454 ms for a page of 200). So the line ids are the first parameter.
+     */
+    private static function pairsSql(string $live, string $columns = '', string $joins = ''): string
+    {
         return \sprintf(<<<'SQL'
             SELECT r.id::text AS return_id, r.sales_return_number, rl.id::text AS return_line_id, cn.credit_note_number,
                    cnl.id::text AS credit_note_line_id, sol.line_number,
                    %1$s::numeric(19,6) AS open_return_line, %2$s::numeric(19,6) AS open_adjustment_line,
-                   %3$s::numeric(19,6) AS proven_overlap
-              FROM sales_return_line rl
+                   %3$s::numeric(19,6) AS proven_overlap%7$s
+              FROM (SELECT * FROM sales_return_line WHERE id = ANY (?::uuid[]) OFFSET 0) rl
               JOIN sales_return r ON r.tenant_id = rl.tenant_id AND r.id = rl.sales_return_id
-              JOIN invoice live ON live.tenant_id = rl.tenant_id AND live.id = ?::uuid
+              JOIN invoice live ON live.tenant_id = rl.tenant_id AND %6$s
               JOIN fulfilment_line fl ON fl.tenant_id = rl.tenant_id AND fl.id = rl.fulfilment_line_id
               JOIN sales_order_line sol ON sol.tenant_id = fl.tenant_id AND sol.id = fl.sales_order_line_id
-              JOIN fulfilment_line apt ON %5$s
+              CROSS JOIN LATERAL (SELECT p1.* FROM fulfilment_line p1 WHERE %5$s OFFSET 0) apt
               JOIN credit_note_line cnl ON cnl.tenant_id = apt.tenant_id AND cnl.fulfilment_line_id = apt.id
-              JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id
-             WHERE rl.id = ANY (?::uuid[]) AND %4$s
+              JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id%8$s
+             WHERE %4$s
              ORDER BY sol.line_number, r.sales_return_number, cn.credit_note_number, cnl.id, rl.id
             SQL,
             self::openOnReturnLine('rl'),
             self::openOnAdjustmentLine('cnl'),
             self::provenOverlap('rl', 'cnl', 'fl', 'live'),
             self::undecidedPair('rl', 'cnl', 'live'),
-            self::partOfOrderLine('apt', 'fl'),
+            self::partOfOrderLine('p1', 'fl'),
+            $live,
+            $columns,
+            $joins,
         );
     }
 
@@ -731,17 +809,21 @@ final readonly class SalesReturnReader
     }
 
     /**
-     * Every decision on the return lines `= ANY (?::uuid[])`, oldest first, with the adjustment's number and the recorder
-     * — `adjustment_decisions[]` (design §5). One copy; `invoice.view` holders only.
+     * Every decision on the return lines `= ANY (?::uuid[])`, oldest first, with the adjustment's number, the location the
+     * credited units left from (BK-70; an archived one too, so no decision disappears) and the recorder —
+     * `adjustment_decisions[]` (design §5). One copy; `invoice.view` holders only.
      */
     public static function decisionsOnReturnLinesSql(): string
     {
         return <<<'SQL'
             SELECT ad.id, ad.sales_return_line_id, ad.kind, ad.quantity, ad.reverses_id, ad.created_at,
-                   cn.id AS credit_note_id, cn.credit_note_number, u.id AS recorded_by_id, u.display_name AS recorded_by_display_name
+                   cn.id AS credit_note_id, cn.credit_note_number, asl.id AS shipped_from_id, asl.code AS shipped_from_code,
+                   u.id AS recorded_by_id, u.display_name AS recorded_by_display_name
               FROM adjustment_decision ad
               JOIN credit_note_line cnl ON cnl.tenant_id = ad.tenant_id AND cnl.id = ad.credit_note_line_id
               JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id
+              JOIN fulfilment_line afl ON afl.tenant_id = cnl.tenant_id AND afl.id = cnl.fulfilment_line_id
+              JOIN storage_location asl ON asl.tenant_id = afl.tenant_id AND asl.id = afl.storage_location_id
               JOIN app_user u ON u.tenant_id = ad.tenant_id AND u.id = ad.recorded_by_user_id
              WHERE ad.sales_return_line_id = ANY (?::uuid[])
              ORDER BY ad.created_at, ad.id
@@ -828,9 +910,10 @@ final readonly class SalesReturnReader
      * @param array<string, mixed>                               $row
      * @param list<array<string, mixed>>                         $lines
      * @param array<string, list<AdjustmentDecisionView>>|null   $decisions null: the caller lacks `invoice.view`
+     * @param array<string, list<UndecidedAdjustmentView>>|null  $undecided null: the same
      * @param bool                                               $invoiceReader the read's ONE `invoice.view` boolean (`SEC` C-1)
      */
-    private function view(array $row, array $lines, ?array $decisions, bool $invoiceReader): SalesReturnView
+    private function view(array $row, array $lines, ?array $decisions, ?array $undecided, bool $invoiceReader): SalesReturnView
     {
         $creditable = (bool) $row['creditable'];
 
@@ -863,6 +946,8 @@ final readonly class SalesReturnReader
                 adjustmentDecisions: $invoiceReader ? ($decisions[(string) $line['id']] ?? []) : null,
                 // BK-58 (`SEC` S-6): the creditable quantity is an `invoice.view` holder's alone, absent otherwise.
                 quantityCreditable: $invoiceReader ? (string) $line['quantity_creditable'] : null,
+                // BK-70: and so is what the line still has to be compared with; `[]` says it owes nothing.
+                undecidedAdjustments: $invoiceReader ? ($undecided[(string) $line['id']] ?? []) : null,
             ), $lines),
             customer: new SalesCustomerRef((string) $row['customer_id'], (string) $row['customer_code'], (string) $row['customer_name']),
             // M4-1: the field that names payment as the cause is an `invoice.view` holder's alone.

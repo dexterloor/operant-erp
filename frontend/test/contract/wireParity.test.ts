@@ -233,7 +233,7 @@ const MIRRORED: Record<string, string[]> = {
   'SalesReturn.invoice': keysOf<NonNullable<SalesReturn['invoice']>>()({ id: true, invoice_number: true }),
   'SalesReturn.credit_target': keysOf<NonNullable<SalesReturn['credit_target']>>()({ id: true, invoice_number: true }),
   'SalesReturn.recorded_by': keysOf<SalesReturn['recorded_by']>()({ id: true, display_name: true }),
-  'SalesReturn.lines[]': keysOf<SalesReturnLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, storage_location: true, quantity_credited: true, unit_of_measure_code: true, quantity_creditable: true, quantity_covered_by_adjustment: true, adjustment_decisions: true }),
+  'SalesReturn.lines[]': keysOf<SalesReturnLine>()({ id: true, fulfilment_line: true, inventory_item: true, quantity: true, storage_location: true, quantity_credited: true, unit_of_measure_code: true, quantity_creditable: true, quantity_covered_by_adjustment: true, adjustment_decisions: true, undecided_adjustments: true }),
   'SalesReturn.lines[].fulfilment_line': keysOf<SalesReturnShipmentLine>()({ id: true, sales_order_line: true, inventory_item: true, storage_location: true }),
   'SalesReturn.lines[].storage_location': keysOf<SalesReturnLine['storage_location']>()({ id: true, code: true }),
   'SalesReturn.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

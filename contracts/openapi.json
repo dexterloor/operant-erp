@@ -4234,11 +4234,28 @@
                                                     "string",
                                                     "null"
                                                 ]
+                                            },
+                                            "shipped_from": {
+                                                "properties": {
+                                                    "code": {
+                                                        "type": "string"
+                                                    },
+                                                    "id": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "code"
+                                                ],
+                                                "type": "object"
                                             }
                                         },
                                         "required": [
                                             "id",
                                             "credit_note",
+                                            "shipped_from",
                                             "kind",
                                             "quantity",
                                             "reverses_decision_id",
@@ -4367,6 +4384,71 @@
                                         "code"
                                     ],
                                     "type": "object"
+                                },
+                                "undecided_adjustments": {
+                                    "items": {
+                                        "properties": {
+                                            "credit_note": {
+                                                "properties": {
+                                                    "credit_note_number": {
+                                                        "type": "string"
+                                                    },
+                                                    "id": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "credit_note_number"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "id": {
+                                                "format": "uuid",
+                                                "type": "string"
+                                            },
+                                            "quantity_at_least": {
+                                                "type": "string"
+                                            },
+                                            "quantity_at_most": {
+                                                "type": "string"
+                                            },
+                                            "reason": {
+                                                "enum": [
+                                                    "damaged_goods_kept",
+                                                    "short_shipped"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "shipped_from": {
+                                                "properties": {
+                                                    "code": {
+                                                        "type": "string"
+                                                    },
+                                                    "id": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "code"
+                                                ],
+                                                "type": "object"
+                                            }
+                                        },
+                                        "required": [
+                                            "id",
+                                            "credit_note",
+                                            "reason",
+                                            "shipped_from",
+                                            "quantity_at_most",
+                                            "quantity_at_least"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "type": "array"
                                 },
                                 "unit_of_measure_code": {
                                     "enum": [
