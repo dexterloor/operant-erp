@@ -127,6 +127,14 @@ describe('F-3b test 25′ — the rows, the select and the fallback', () => {
     expect(calls).toHaveLength(0);
   });
 
+  // Plant: a `span` for the explanation → red.
+  it('each reason is explained on its own line, not run on from its name', () => {
+    show();
+    const reasons = screen.getAllByRole('radio');
+    expect(reasons.length).toBeGreaterThan(1);
+    for (const r of reasons) expect(document.getElementById(r.getAttribute('aria-describedby')!)!.tagName).toBe('P');
+  });
+
   it('recorded_in_error keeps the select and adds FC-3’s hint', async () => {
     show();
     await reason('Shipment recorded by mistake');

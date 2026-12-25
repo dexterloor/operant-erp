@@ -70,9 +70,9 @@ export function RecordReturnForm({ headingId, lines, bins, reason, reasonError, 
           <div key={r}>
             <input type="radio" id={i === 0 ? RETURN_REASON_FIRST_ID : `return-reason-${r}`} name="reason" value={r} checked={reason === r} aria-describedby={`return-reason-${r}-hint`} onChange={() => onReason(r)} />
             <label htmlFor={i === 0 ? RETURN_REASON_FIRST_ID : `return-reason-${r}`}>{SALES_RETURN_REASON[r].label}</label>
-            <span id={`return-reason-${r}-hint`} className={styles.hint}>
+            <p id={`return-reason-${r}-hint`} className={styles.hint}>
               {SALES_RETURN_REASON_HINT[r]}
-            </span>
+            </p>
           </div>
         ))}
         {reasonError ? (
