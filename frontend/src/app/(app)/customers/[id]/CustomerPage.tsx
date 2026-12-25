@@ -22,7 +22,7 @@ import type { CustomerChange, RestoreCustomerResult, SharedName } from '@/lib/cu
 import { customerDelete, customerRestore, customerRestoreResend, customerSave } from '@/lib/customers/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
-import { HistorySection, type PageHistory } from '../../HistorySection';
+import { HistorySection, useHistoryAsOf, type PageHistory } from '../../HistorySection';
 import { useCommittedState } from '../../useCommittedState';
 import { useStateRefresh } from '../../useStateRefresh';
 import listStyles from '../../Lists.module.css';
@@ -159,11 +159,8 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
   // Archived or live again by any path: what only the server reads (History) is read again. Every `router.refresh()` below goes
   // through it, so a handler's own refresh is not followed by a second one.
   const router = useStateRefresh(String(customer.archived_at), deleting || awaitingReading);
-  // How many times a contact or address may have changed here. Counted, not compared: two writes are two readings.
-  const [partsWritten, setPartsWritten] = useState(0);
-  const onMayHaveChanged = useCallback(() => setPartsWritten((n) => n + 1), []);
-  // A History from a refresh may have been read before the last contact or address write, and the section always takes it: read again then.
-  const historyAsOf = history === null || partsWritten === 0 ? '0' : `${partsWritten} ${history.readId}`;
+  // A contact or address write refreshes nothing: it is counted, and the History reads itself again.
+  const { asOf: historyAsOf, onMayHaveChanged } = useHistoryAsOf(history);
   const staleHeading = useRef<HTMLHeadingElement>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   const id = initial.id;

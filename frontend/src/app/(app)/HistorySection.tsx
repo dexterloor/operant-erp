@@ -23,11 +23,21 @@ export interface HistorySectionProps {
   recordRead: string;
   /**
    * What this record's events change, as the page shows it now (an invoice: its version). Each time it changes, the section reads its
-   * own first page again. For a page that learns of a change in the browser without refreshing. A page that also refreshes must
-   * change it when a new `history` arrives after such a change (`CustomerPage`): that one is always taken, even when it was read
-   * earlier. Absent: the section reads nothing by itself.
+   * own first page again. For a page that learns of a change in the browser without refreshing. A page that also refreshes takes
+   * it from `useHistoryAsOf`. Absent: the section reads nothing by itself.
    */
   asOf?: string;
+}
+
+/**
+ * `asOf` for a page that also refreshes from the server, and whose record has parts that are written without a refresh. The page calls
+ * `onMayHaveChanged` whenever a part may have changed. Changes are counted, not compared: two writes are two readings. A History from
+ * a refresh may have been read before the last such write, and the section always takes it, so it is then read again.
+ */
+export function useHistoryAsOf(history: PageHistory | null): { readonly asOf: string; readonly onMayHaveChanged: () => void } {
+  const [written, setWritten] = useState(0);
+  const onMayHaveChanged = useCallback(() => setWritten((n) => n + 1), []);
+  return { asOf: history === null || written === 0 ? '0' : `${written} ${history.readId}`, onMayHaveChanged };
 }
 
 const labelOf = (operation: string): string => {
