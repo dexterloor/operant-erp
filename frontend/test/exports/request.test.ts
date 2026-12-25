@@ -43,7 +43,7 @@ describe('requestExport', () => {
     ['a path', 'attachment; filename="../x.csv"'],
     ['another type', 'attachment; filename="x.html"'],
   ])('a file name that is not a plain CSV one (%s) falls back to the resource', async (_n, disposition) => {
-    stubFetch([new Response('id\r\n', { status: 200, headers: { 'content-type': 'text/csv', ...(disposition === undefined ? {} : { 'content-disposition': disposition }) } })]);
+    stubFetch([new Response('id\r\n', { status: 200, headers: { 'content-type': 'text/csv', 'x-file-bytes': '4', ...(disposition === undefined ? {} : { 'content-disposition': disposition }) } })]);
     expect(await requestExport(testCaller(), 'ListItems', new URLSearchParams())).toMatchObject({ kind: 'ok', fileName: 'inventory_item.csv' });
   });
 });

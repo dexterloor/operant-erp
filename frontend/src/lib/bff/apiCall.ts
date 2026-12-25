@@ -24,6 +24,8 @@ export type ApiResult = { kind: 'ok'; status: number; body: unknown } | ApiFailu
  */
 export type FileResult = { kind: 'ok'; bytes: ArrayBuffer; headers: Headers } | { kind: 'too-large' } | { kind: 'no-answer' } | Exclude<ApiFailure, { kind: 'unreachable' }>;
 
+/** The file's size as the API stated it, passed on by the BFF (server/apiProxy.ts). */
+const FILE_BYTES = 'x-file-bytes';
 const FILE_TOO_LARGE = 'urn:erp:bff:file-too-large';
 const UPSTREAM_TIMEOUT = 'urn:erp:bff:upstream-timeout';
 
@@ -114,6 +116,8 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
       deps.storage.delete(SESSION_CHANGED_MARKER);
       // A 2xx of any other type isn't the file: nothing of it may be saved.
       if (mediaType(r) !== op.produces) return { kind: 'server-error' };
+      // Nor is one of another size than the API stated, or of no stated size: a damaged file arrives as a 200 too.
+      if (r.headers.get(FILE_BYTES) !== String(out.bytes.byteLength)) return { kind: 'server-error' };
       return { kind: 'ok', bytes: out.bytes, headers: r.headers };
     }
     const type = await problemType(r.clone());

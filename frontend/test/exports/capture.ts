@@ -50,5 +50,12 @@ export function bytesOf(file: Blob): Promise<number[]> {
  */
 export const CSV_BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, 0x69, 0x64, 0x0d, 0x0a, 0xc3, 0xa9, 0xff, 0x0d, 0x0a]);
 
-export const csv = (fileName = 'customer-20261225.csv', bytes: Uint8Array<ArrayBuffer> = CSV_BYTES) =>
-  new Response(bytes, { status: 200, headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${fileName}"` } });
+const file = (fileName: string, bytes: Uint8Array<ArrayBuffer>, size: Record<string, string>) =>
+  new Response(bytes, { status: 200, headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${fileName}"`, ...size } });
+
+/** The file as the web app's server hands it to the browser. */
+export const csv = (fileName = 'customer-20261225.csv', bytes: Uint8Array<ArrayBuffer> = CSV_BYTES) => file(fileName, bytes, { 'x-file-bytes': String(bytes.byteLength) });
+
+/** The file as the API sends it. `stated`: the length it claims; null for an API that states none. */
+export const apiCsv = (fileName = 'customer-20261225.csv', bytes: Uint8Array<ArrayBuffer> = CSV_BYTES, stated: number | null = bytes.byteLength) =>
+  file(fileName, bytes, stated === null ? {} : { 'content-length': String(stated) });

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SID, problem, testCaller } from '../wired/harness';
-import { CSV_BYTES, bytesOf, captureSaves, csv } from './capture';
+import { CSV_BYTES, apiCsv, bytesOf, captureSaves } from './capture';
 
 // From the API's answer, through the real proxy, to the words on screen (csv-export-red.md M-4; csv-export-sec.md S-4, S-5).
 // One `fetch` stands for both hops: a /bff/ path is handed to the proxy, anything else is the API. Only the session cookie's
@@ -62,7 +62,7 @@ const says = (words: string) => waitFor(() => expect(screen.getByRole('status').
 
 describe('Export CSV, end to end', () => {
   it('the saved bytes are the bytes the API sent; the relayed answer is never stored and never sniffed (S-4, S-5)', async () => {
-    const calls = throughTheProxy(async () => csv('customer-20261225.csv'));
+    const calls = throughTheProxy(async () => apiCsv('customer-20261225.csv'));
     show();
     press();
     await says('Saved customer-20261225.csv.');
@@ -72,6 +72,9 @@ describe('Export CSV, end to end', () => {
     expect(new Headers(calls[0]!.init.headers).get('accept')).toBe('text/csv, application/problem+json');
     expect(JSON.parse(new TextDecoder().decode(calls[0]!.init.body as Uint8Array))).toEqual({ resource: 'customer', filters: { q: 'Acme' } });
     expect(relayed).toHaveLength(1);
+    // Uncompressed, so the length the API states is the file's own; the browser gets it under another name.
+    expect(new Headers(calls[0]!.init.headers).get('accept-encoding')).toBe('identity');
+    expect(relayed[0]!.headers.get('x-file-bytes')).toBe(String(CSV_BYTES.byteLength));
     expect(relayed[0]!.headers.get('cache-control')).toBe('no-store, private');
     expect(relayed[0]!.headers.get('x-content-type-options')).toBe('nosniff');
     expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
@@ -80,7 +83,7 @@ describe('Export CSV, end to end', () => {
   it('a file over 32 MiB says it is too large, and one over the 8 MiB of every other answer is saved', async () => {
     expect(API_FILE_MAX_BYTES).toBe(32 * 1024 * 1024);
     let size = API_FILE_MAX_BYTES + 1;
-    throughTheProxy(async () => csv('customer-1.csv', new Uint8Array(size)));
+    throughTheProxy(async () => apiCsv('customer-1.csv', new Uint8Array(size)));
     show();
     press();
     await says('This file is too large to export. Narrow the filters and try again.');
@@ -89,6 +92,19 @@ describe('Export CSV, end to end', () => {
     press();
     await says('Saved customer-1.csv.');
     expect(saves.saved[0]!.file.size).toBe(size);
+  });
+
+  it.each([
+    ['shorter than the API stated', () => apiCsv('customer-1.csv', CSV_BYTES, CSV_BYTES.byteLength + 1)],
+    ['longer: an error text after the last row', () => apiCsv('customer-1.csv', CSV_BYTES, CSV_BYTES.byteLength - 1)],
+    ['of no stated size: an API from before it sent one', () => apiCsv('customer-1.csv', CSV_BYTES, null)],
+    ['not a CSV at all, its size right', () => new Response('<b>Fatal</b>', { headers: { 'content-type': 'text/html', 'content-length': '12' } })],
+  ])('a file %s is not saved, and the page says so', async (_n, reply) => {
+    throughTheProxy(async () => reply());
+    show();
+    press();
+    await says('Something went wrong and no file was saved. Try again.');
+    expect(saves.createObjectURL).not.toHaveBeenCalled();
   });
 
   it('an API that has not answered after 60 s says no file came', async () => {

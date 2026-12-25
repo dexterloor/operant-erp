@@ -6,7 +6,7 @@ import { bffFetchBytes } from '@/lib/bff/transport';
 // session handling is `call`'s own; the bytes are never decoded; two of the BFF's problems are told apart from a plain 5xx.
 
 const BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0xff]);
-const file = (type = 'text/csv; charset=utf-8', status = 200) => new Response(BYTES, { status, headers: { 'content-type': type, 'content-disposition': 'attachment; filename="role-1.csv"' } });
+const file = (type = 'text/csv; charset=utf-8', status = 200) => new Response(BYTES, { status, headers: { 'content-type': type, 'content-disposition': 'attachment; filename="role-1.csv"', 'x-file-bytes': String(BYTES.byteLength) } });
 const problem = (status: number, type: string, extra: object = {}) => new Response(JSON.stringify({ type, status, ...extra }), { status, headers: { 'content-type': 'application/problem+json' } });
 
 const deps = (storage = new Map<string, string>()) => ({ sid: 'sid-1', navigate: vi.fn(), reload: vi.fn(), onFixedError: vi.fn(), here: () => '/admin/roles?archived=true', storage, development: true });
@@ -41,6 +41,20 @@ describe('ApiCaller.file', () => {
   it.each(['application/json', 'text/html', 'text/csv-schema', ''])('a 200 of type "%s" is not the file: server-error, no bytes', async (type) => {
     answer(() => file(type));
     expect(await ask()).toEqual({ kind: 'server-error' });
+  });
+
+  // The stated size is compared with the bytes that arrived: a damaged file is a 200 of the right type (BK-73).
+  const NAME = new TextEncoder().encode('é,日本\r\n');
+  it.each([
+    ['exact', BYTES, '5', 'ok'],
+    ['exact, in bytes: a file whose letters take more than one', NAME, '11', 'ok'],
+    ['its number of characters, not bytes', NAME, '6', 'server-error'],
+    ['shorter than stated', BYTES, '6', 'server-error'],
+    ['longer than stated', BYTES, '4', 'server-error'],
+    ['no stated size', BYTES, null, 'server-error'],
+  ] as const)('the size of the file: %s', async (_n, bytes, stated, kind) => {
+    answer(() => new Response(bytes, { headers: { 'content-type': 'text/csv', ...(stated === null ? {} : { 'x-file-bytes': stated }) } }));
+    expect((await ask()).kind).toBe(kind);
   });
 
   it.each([

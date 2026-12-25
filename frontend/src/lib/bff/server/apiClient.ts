@@ -16,7 +16,9 @@ import { serverOperation } from './surface';
 //   body after the limit has gone. A timeout at either stage answers 504 urn:erp:bff:upstream-timeout. Never retries.
 //   A body over API_RESPONSE_MAX_BYTES, or a status a Response cannot carry (1xx), answers 502 urn:erp:bff:server-error; a
 //   file over API_FILE_MAX_BYTES answers 502 urn:erp:bff:file-too-large, so the screen can say why.
-// - Sends only Accept (JSON, or the operation's own file type), Content-Type, Idempotency-Key and, when a token is given, Authorization. `cache: 'no-store'`.
+// - Asks for a file uncompressed: its Content-Length then counts the file's own bytes (fetch unpacks a compressed body and leaves
+//   the header as it was).
+// - Sends only Accept (JSON, or the operation's own file type), Accept-Encoding for a file, Content-Type, Idempotency-Key and, when a token is given, Authorization. `cache: 'no-store'`.
 
 export const API_TIMEOUT_MS = 15_000;
 /** The largest upstream body the BFF buffers, for an operation that doesn't answer with a file. */
@@ -98,6 +100,7 @@ export async function apiFetch(operationId: string, call: ApiCall = {}): Promise
   const url = apiUrl(operationId, call.params ?? {}, call.query);
   const isFile = op.produces !== undefined;
   const headers = new Headers({ accept: isFile ? `${op.produces}, application/problem+json` : 'application/json' });
+  if (isFile) headers.set('accept-encoding', 'identity');
   if (call.token !== undefined) headers.set('authorization', `Bearer ${call.token}`);
   if (call.idempotencyKey !== undefined) headers.set('idempotency-key', call.idempotencyKey);
   let body: BodyInit | undefined;
