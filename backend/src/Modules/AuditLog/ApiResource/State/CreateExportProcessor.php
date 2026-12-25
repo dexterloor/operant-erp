@@ -21,8 +21,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * `resource` is the one it was resolved from: a body read two ways is a 500, never an export under a code nobody checked
  * (`ExportContractTest::aBodyReadTwoWaysIsAServerErrorNotAnExport` plants a mismatched attribute).
  *
- * The CSV is rendered by {@see ExportRunner} after the tenancy transaction commits, into a temporary stream; this class
- * only hands that finished stream to the client, so no byte leaves before rendering completed (L-6).
+ * The CSV is rendered by {@see ExportRunner} after the tenancy transaction commits, into a temporary file; this class only
+ * hands that finished file to the client, so no byte leaves before rendering completed (L-6). It goes out in small pieces
+ * and with its exact `Content-Length`, so a client can tell a cut or lengthened file from a whole one (BK-73).
  *
  * @implements ProcessorInterface<CreateExportInput, StreamedResponse>
  */
@@ -53,13 +54,21 @@ final readonly class CreateExportProcessor implements ProcessorInterface
         }
 
         $export = $this->runner->run($resource, $data->filters, $data->sort, $this->identities->authenticated(), $request->getClientIp());
-        $stream = $export['stream'];
+        $file = $export['file'];
 
-        return new StreamedResponse(static function () use ($stream): void {
-            fpassthru($stream);
-            fclose($stream);
+        return new StreamedResponse(static function () use ($file): void {
+            foreach ($file->pieces() as $piece) {
+                echo $piece;
+                // An output buffer without a size (`output_buffering = On`) would collect the whole file again.
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            }
+            $file->close();
         }, 200, [
             'Content-Type' => self::CONTENT_TYPE,
+            'Content-Length' => (string) $file->bytes(),
             'Content-Disposition' => \sprintf('attachment; filename="%s"', self::filename($resource)),
         ]);
     }

@@ -23,18 +23,14 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * number its decimal text, a decimal the wire string unchanged (API-23c), a timestamp the wire RFC 3339 string, an array
  * (or an object under a leaf the metadata calls scalar) one cell of compact JSON. Then {@see CsvCell::render()}.
  *
- * **Memory and timing (M-7, L-6):** rows are normalized and written ONE AT A TIME into a `php://temp` stream that spills to
- * disk past 2 MiB, each released after it is written; nothing leaves before rendering completes, so a render failure is
- * still a 500. UTF-8 with a BOM (Excel's encoding hint; delegated to `UX`), CRLF line ends (RFC 4180).
+ * **Memory and timing (M-7, L-6):** rows are normalized and written ONE AT A TIME into a {@see TemporaryFile}, each released
+ * after it is written; nothing leaves before rendering completes, so a render failure is still a 500. UTF-8 with a BOM (Excel's encoding hint; delegated to `UX`), CRLF line ends (RFC 4180).
  */
 final readonly class CsvExportRenderer
 {
     public const BOM = "\u{FEFF}";
 
     public const LINE_END = "\r\n";
-
-    /** Bytes `php://temp` keeps in memory before it spills to a temporary file. */
-    public const MEMORY_BYTES = 2 * 1024 * 1024;
 
     public function __construct(
         private ClassMetadataFactoryInterface $metadata,
@@ -58,17 +54,13 @@ final readonly class CsvExportRenderer
      * @param class-string $rowClass
      * @param list<object> $rows     emptied as it is rendered: each row is released once written
      *
-     * @return resource a readable stream, rewound, holding the whole file
+     * @return TemporaryFile the whole file
      */
-    public function render(string $rowClass, array &$rows)
+    public function render(string $rowClass, array &$rows): TemporaryFile
     {
         $header = $this->header($rowClass);
-        $stream = fopen('php://temp/maxmemory:'.self::MEMORY_BYTES, 'w+b');
-        if (false === $stream) {
-            throw new \RuntimeException('The export could not open its temporary stream.');
-        }
-
-        fwrite($stream, self::BOM.self::line($header));
+        $file = new TemporaryFile();
+        $file->write(self::BOM.self::line($header));
 
         foreach (array_keys($rows) as $index) {
             $row = $rows[$index];
@@ -77,18 +69,19 @@ final readonly class CsvExportRenderer
                 throw new \LogicException(\sprintf('An export of %s rows was handed a %s.', $rowClass, get_debug_type($row)));
             }
 
-            $normalized = $this->normalizer->normalize($row, 'json');
+            // A constant `iri`: API Platform puts each resource's own IRI into the context, the serializer's cache key is
+            // made from the context, and so it would keep one cache entry per row until the request ends. Those entries
+            // also stop PHP from reusing the memory the rows gave back (BK-73). Plain JSON never serves the IRI.
+            $normalized = $this->normalizer->normalize($row, 'json', ['iri' => '']);
             unset($row);
             if (!\is_array($normalized)) {
                 throw new \LogicException(\sprintf('A %s row did not normalize to an object.', $rowClass));
             }
 
-            fwrite($stream, self::line(array_map(static fn (string $path): string => self::cell($normalized, $path), $header)));
+            $file->write(self::line(array_map(static fn (string $path): string => self::cell($normalized, $path), $header)));
         }
 
-        rewind($stream);
-
-        return $stream;
+        return $file;
     }
 
     /**

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\AuditLog\Application\ExportSources;
+use App\Modules\Warehouses\ApiResource\WarehouseResource;
 use App\Platform\Http\Export\CsvExportRenderer;
 use App\Tests\Support\ExportRowFixture;
 use App\Tests\Support\ExportRowFixtureRef;
 use App\Tests\Support\GeneratedSpec;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * **The export's columns (G6-C0; design Response H-2; final RED M-5).**
@@ -21,6 +23,8 @@ use PHPUnit\Framework\Attributes\Test;
  * - `everyRowHasExactlyTheHeadersColumns` — rendered row WIDTH (never the normalized key set): a null reference and a key
  *   the serializer omits (`SKIP_NULL_VALUES`, the `SalesReturnResource` shape) both render as empty cells, so every row is
  *   as wide as the header. *Mutation:* derive the header from the first row → the null reference shortens it → red.
+ * - `renderingKeepsNothingOfARowItHasWritten` (BK-73). *Mutation:* the constant `iri` dropped from the renderer's context →
+ *   the serializer keeps one cache entry per row → red.
  * - BK-48 (owner ruling Q-1(iii), 2026-12-02; notices N-1/N-4): the sets compared above are sorted, so the ORDER of the
  *   sales order and invoice headers' customer columns is pinned separately, and since BK-53 and BK-68 the shipment's, the
  *   return's and the credit note's too — `customer.id`, `customer.code`, `customer.name`, adjacent, in the serializer's (property) order. The new column shifts every later column one place.
@@ -69,6 +73,22 @@ final class ExportCsvTest extends ApiTestCase
     }
 
     #[Test]
+    public function renderingKeepsNothingOfARowItHasWritten(): void
+    {
+        $rows = static fn (int $n): array => array_map(static fn (int $i): WarehouseResource => new WarehouseResource(
+            Uuid::v4()->toRfc4122(), 'WH-'.$i, 'Warehouse '.$i, 'PH', null), range(1, $n));
+
+        // The first rows fill the caches that are kept once per class.
+        $first = $rows(50);
+        $this->renderer()->render(WarehouseResource::class, $first)->close();
+
+        $many = $rows(4000);
+        $before = memory_get_usage();
+        $this->renderer()->render(WarehouseResource::class, $many)->close();
+        self::assertLessThan(256 * 1024, memory_get_usage() - $before, 'Rendering kept something for every row.');
+    }
+
+    #[Test]
     public function everyRowHasExactlyTheHeadersColumns(): void
     {
         $header = $this->renderer()->header(ExportRowFixture::class);
@@ -78,9 +98,10 @@ final class ExportCsvTest extends ApiTestCase
             new ExportRowFixture('1', 'Has everything', new ExportRowFixtureRef('r1', 'Ref one'), 'shown', ['a', 'b'], 2, true),
             new ExportRowFixture('2', 'Null reference, withheld absent', null, null, [], 0, false),
         ];
-        $stream = $this->renderer()->render(ExportRowFixture::class, $rows);
-        $csv = (string) stream_get_contents($stream);
-        fclose($stream);
+        $file = $this->renderer()->render(ExportRowFixture::class, $rows);
+        $csv = implode('', iterator_to_array($file->pieces(), false));
+        self::assertSame(\strlen($csv), $file->bytes());
+        $file->close();
 
         self::assertSame([], $rows, 'The renderer must release each row once written.');
         self::assertStringStartsWith(CsvExportRenderer::BOM, $csv);
@@ -125,9 +146,10 @@ final class ExportCsvTest extends ApiTestCase
 
         $read = $this->tenantContext()->run(self::TENANT_A, static fn (): \App\Platform\Http\Export\ExportedRows => ($source->prepare([], 1000))());
         $rows = $read->rows;
-        $stream = $this->renderer()->render($source->rowClass(), $rows);
-        $csv = (string) stream_get_contents($stream);
-        fclose($stream);
+        $file = $this->renderer()->render($source->rowClass(), $rows);
+        $csv = implode('', iterator_to_array($file->pieces(), false));
+        self::assertSame(\strlen($csv), $file->bytes());
+        $file->close();
         $handle = fopen('php://memory', 'w+b');
         \assert(false !== $handle);
         fwrite($handle, substr($csv, \strlen(CsvExportRenderer::BOM)));

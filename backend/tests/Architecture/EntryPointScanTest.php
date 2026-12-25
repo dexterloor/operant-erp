@@ -29,7 +29,9 @@ use PHPUnit\Framework\TestCase;
  * The rules
  * ---------------------------------------------------------------------------
  * 1. `public/` holds exactly one PHP-bearing file, `index.php` (an include chain through any other file is refused by existing).
- * 2. `App\Kernel` / `Kernel::class` is referenced only by `public/index.php`, `bin/console` and `src/Kernel.php`.
+ * 2. `App\Kernel` / `Kernel::class` is referenced only by `public/index.php`, `bin/console`, `src/Kernel.php` and
+ *    `tests/Support/export_under_limit.php`: `ExportMemoryTest`'s child, which runs one request in a process at the shipped
+ *    memory limit. It reads the same environment as the suite and serves nobody.
  * 3. `extends Kernel` / `extends BaseKernel` appears only in `src/Kernel.php`.
  * 4. The runtime (`autoload_runtime`, `SymfonyRuntime`, `GenericRuntime`, `frankenphp_handle_request`) is referenced only by
  *    `public/index.php` and `bin/console`.
@@ -66,7 +68,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class EntryPointScanTest extends TestCase
 {
-    private const KERNEL_REFERENCE_FILES = ['public/index.php', 'bin/console'];
+    private const KERNEL_REFERENCE_FILES = ['public/index.php', 'bin/console', 'tests/Support/export_under_limit.php'];
 
     private const KERNEL_SUBCLASS_FILES = ['src/Kernel.php'];
 

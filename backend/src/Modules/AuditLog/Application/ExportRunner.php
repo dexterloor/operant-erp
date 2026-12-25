@@ -9,6 +9,7 @@ use App\Platform\Http\Export\CsvExportRenderer;
 use App\Platform\Http\Export\ExportSource;
 use App\Platform\Http\Export\ExportedRows;
 use App\Platform\Http\Export\ListDeclarations;
+use App\Platform\Http\Export\TemporaryFile;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Http\UndeclaredQueryParameterRefusal;
 use App\Platform\Security\Identity;
@@ -33,7 +34,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *    transaction), then — unless the view is over the cap — the `data.export.completed` row with `row_count` = the rows the
  *    file will hold, BEFORE COMMIT (§4.4.5; the writer refuses outside a transaction). An over-cap view writes no row and
  *    is refused only AFTER the transaction has closed, so the refusal never closes the entity manager mid-transaction.
- * 4. **Render after commit** (P-7), one row at a time into `php://temp` (M-7, L-6), from rows that are plain objects built
+ * 4. **Render after commit** (P-7), one row at a time into a temporary file (M-7, L-6), from rows that are plain objects built
  *    from SQL inside the transaction — never ORM entities or proxies (`ExportContractTest::noExportedRowCanLazyLoadAfterCommit`).
  *
  * **The cap** is `app.export.row_cap` (10,000 in every environment but `test`, which lowers it so a fixture need not seed
@@ -65,7 +66,7 @@ final readonly class ExportRunner
     }
 
     /**
-     * @return array{stream: resource, row_count: int}
+     * @return array{file: TemporaryFile, row_count: int}
      */
     public function run(string $resource, mixed $filters, ?string $sort, Identity $caller, ?string $ipAddress): array
     {
@@ -114,7 +115,7 @@ final readonly class ExportRunner
         $count = \count($rows);
         unset($exported);
 
-        return ['stream' => $this->renderer->render($source->rowClass(), $rows), 'row_count' => $count];
+        return ['file' => $this->renderer->render($source->rowClass(), $rows), 'row_count' => $count];
     }
 
     /**
