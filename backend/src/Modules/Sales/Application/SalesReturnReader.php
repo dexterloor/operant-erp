@@ -262,6 +262,8 @@ final readonly class SalesReturnReader
      *
      * **It runs without JIT** ({@see self::WITHOUT_JIT}): Postgres would compile the header read and every batch's lines read
      * afresh, which takes longer than running them. The setting changes speed, not results, and ends with the transaction.
+     * The whole database runs without JIT (BK-75, `Version20261226000100`); this keeps the export right where that setting is
+     * missing, such as a restored copy or a connection older than the migration.
      *
      * @return array{iterable<SalesReturnView>, bool} the documents in the list's order (none when there are
      *         more than `limit`), and whether there are more

@@ -22,10 +22,10 @@ use PHPUnit\Framework\Attributes\Test;
  * for the first batch only → red for returns and credit notes; the undecided credits read for the first batch only → red for
  * returns.
  *
- * **Returns are also read without JIT,** the other three families and the List are not: the statement sent and its place
- * here, the server's own answer in {@see self::returnsAreReadWithoutJitUntilTheTransactionEnds}. *Mutations:* the statement
- * removed → red in both; without `LOCAL` → red after the transaction; after the headers → red, order; moved into
- * `headers()` → red, the List.
+ * **The returns export also switches JIT off for itself,** the other three families and the List rely on the database's
+ * setting (BK-75, `DatabaseJitTest`): the statement sent and its place here, the server's own answer in
+ * {@see self::returnsAreReadWithoutJitUntilTheTransactionEnds}. *Mutations:* the statement removed → red in both; without
+ * `LOCAL` → red after the transaction; after the headers → red, order; moved into `headers()` → red, the List.
  */
 final class ExportBatchBoundaryTest extends PurchaseOrderTestCase
 {
@@ -137,8 +137,10 @@ final class ExportBatchBoundaryTest extends PurchaseOrderTestCase
         \assert($reader instanceof SalesReturnReader && $tenants instanceof TenantContext);
         $jit = fn (): mixed => $this->em()->getConnection()->fetchOne("SELECT current_setting('jit')");
 
-        self::assertSame('on', $jit(), 'The server\'s default changed, this test proves nothing.');
         try {
+            // As on a database without BK-75's setting: the export must not depend on it.
+            $this->em()->getConnection()->executeStatement('SET jit = on');
+            self::assertSame('on', $jit(), 'JIT was not switched on first, so this test proves nothing.');
             $this->recorder()->start();
             $seen = $tenants->run(self::TENANT_A, static function () use ($reader, $jit): array {
                 [$documents, $hasMore] = $reader->each(new SalesReturnListCriteria(limit: 100));
@@ -154,7 +156,7 @@ final class ExportBatchBoundaryTest extends PurchaseOrderTestCase
 
             self::assertCount(3, $this->recorder()->matching(self::linesRead('sales_return')), 'Fixture: the lines were not read in three batches.');
             self::assertSame(['off', 'off', 'off'], $seen);
-            self::assertSame('on', $jit(), 'The setting outlived the transaction.');
+            self::assertSame('on', $jit(), 'The export\'s own setting outlived the transaction.');
         } finally {
             // The pooler keeps the connection: a setting that leaked would reach the tests that follow.
             $this->em()->getConnection()->executeStatement('RESET jit');
@@ -178,7 +180,7 @@ final class ExportBatchBoundaryTest extends PurchaseOrderTestCase
         $this->recorder()->start();
         $items = $this->listAll($path, ['limit' => '2']);
         $this->recorder()->stop();
-        self::assertSame([], $this->recorder()->matching(self::JIT), $resource.': the List\'s own pages keep the server\'s setting.');
+        self::assertSame([], $this->recorder()->matching(self::JIT), $resource.': the List\'s own pages leave JIT to the database\'s setting.');
         self::assertSame($lines, array_map(static fn (array $item): int => \count($item['lines']), $items), $resource.': the fixture\'s documents are not in the order the batches need.');
         $expected = CsvExportRenderer::BOM.CsvExportRenderer::line($header).implode('', array_map(
             static fn (array $item): string => CsvExportRenderer::line(array_map(static fn (string $leaf): string => CsvExportRenderer::cell($item, $leaf), $header)), $items));
