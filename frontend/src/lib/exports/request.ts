@@ -22,6 +22,8 @@ export async function requestExport(caller: ApiCaller, list: ExportList, query: 
   const resource = exportResource(list);
   const r = await caller.file('CreateExport', {}, { resource, filters }, { signal });
   if (r.kind === 'refused' && OVER_LIMIT.includes(r.rule) && r.message !== '') return { kind: 'over-limit', message: r.message };
+  // A view this person may no longer see (returns by invoice, once `invoice.view` is gone): trying again can't work.
+  if (r.kind === 'refused' && r.violations !== undefined && r.violations.length > 0 && r.violations.every((v) => v.code === 'not_permitted')) return { kind: 'forbidden' };
   if (r.kind !== 'ok') return r;
   return { kind: 'ok', bytes: r.bytes, fileName: fileNameOf(r.headers) ?? `${resource}.csv` };
 }
