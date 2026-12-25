@@ -48,6 +48,13 @@ parameters:
     # a fixture need not seed 10,001 rows; `ExportCapTest` pins this production value.
     app.export.row_cap: 10000
 
+    # BK-73 (2026-12-25): how many document lines an export reads at once (`ExportBatches`), and how many bytes its rows may
+    # take in their temporary file, as PHP writes them, before the view is refused as too large (96 MiB). Both are PROPOSALS
+    # pending `PO`/`DATA`. The web app takes files up to 32 MiB, which is about 60 MiB of rows, so 96 leaves half as much
+    # again; a larger view is refused here, for the web app too. `ExportCapTest` pins both.
+    app.export.line_batch: 5000
+    app.export.spool_byte_cap: 100663296
+
     # Mail-C1: the reset mail's sender and the link base -- worker settings (`.env.worker`); declared empty so the web
     # kernel, which never sends, compiles without them. The handler refuses an empty value at its first send.
     env(APP_PUBLIC_URL): ''
@@ -723,6 +730,9 @@ when@test:
         # from 10 to 100: `ListPermissions` exports the global catalogue (64 codes today), which a tenant cannot shrink, so
         # under 10 it could only ever be refused; `ExportCapTest::theTestCapLetsTheGlobalCatalogueExport` holds it above.
         app.export.row_cap: 100
+
+        # BK-73: four lines at a time, so a small fixture crosses the edges of a batch (`ExportBatchBoundaryTest`).
+        app.export.line_batch: 4
 
         # Mail-C1: the suite has no `.env.worker`; the mailer is `null://null` (mailer.yaml when@test).
         app.mail.from: 'no-reply@erp.local'

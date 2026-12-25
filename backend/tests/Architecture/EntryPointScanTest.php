@@ -113,7 +113,7 @@ final class EntryPointScanTest extends TestCase
     }
 
     #[Test]
-    public function onlyTheTwoEntryPointsAndTheKernelReferenceTheKernel(): void
+    public function onlyTheListedFilesReferenceTheKernel(): void
     {
         // `src/Kernel.php` may reference itself; it declares `class Kernel` in `namespace App` and today does not.
         $this->assertRuleMatchesExactly(self::KERNEL_REFERENCE_FILES, static fn (array $tokens): bool => self::referencesTheKernel($tokens), 'App\\'.'Kernel reference', ['src/Kernel.php']);

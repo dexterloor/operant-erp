@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Purchasing\Application;
 
+use App\Platform\Http\Export\ExportBatches;
 use App\Platform\Http\Pagination\Cursor;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
@@ -55,6 +56,7 @@ final readonly class GoodsReceiptReader
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
+        private ExportBatches $batches,
     ) {
     }
 
@@ -95,40 +97,105 @@ final readonly class GoodsReceiptReader
     public function list(GoodsReceiptListCriteria $criteria): GoodsReceiptPage
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): GoodsReceiptPage {
-            $connection = $em->getConnection();
-            [$sql, $parameters] = self::listStatement($criteria);
-
-            // One row more than the page answers "is there another page" without a COUNT (TB-2b).
-            $rows = $connection->fetchAllAssociative($sql, $parameters);
-            $hasMore = \count($rows) > $criteria->limit;
-            if ($hasMore) {
-                array_splice($rows, $criteria->limit);
-            }
-            if ($criteria->isBackwards()) {
-                $rows = array_reverse($rows);
-            }
-
-            $linesByReceipt = [];
-            if ([] !== $rows) {
-                $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
-                foreach ($connection->fetchAllAssociative(
-                    self::LINES_SQL.' WHERE grl.goods_receipt_id = ANY (?::uuid[])'.self::LINES_ORDER,
-                    ['{'.implode(',', $ids).'}'],
-                ) as $line) {
-                    $linesByReceipt[(string) $line['goods_receipt_id']][] = $line;
-                }
-            }
+            [$rows, $hasMore] = self::headers($em, $criteria);
+            $views = $this->views($em, $rows);
 
             [$next, $previous] = self::cursors($criteria, $rows, $hasMore);
 
             return new GoodsReceiptPage(
-                items: array_map(static fn (array $row): GoodsReceiptView => self::view($row, $linesByReceipt[(string) $row['id']] ?? []), $rows),
+                items: $views,
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
-                tenantHasRows: [] === $rows ? (bool) $connection->fetchOne('SELECT EXISTS (SELECT 1 FROM goods_receipt)') : true,
+                tenantHasRows: [] === $rows ? (bool) $em->getConnection()->fetchOne('SELECT EXISTS (SELECT 1 FROM goods_receipt)') : true,
             );
         });
+    }
+
+    /**
+     * `CreateExport`'s read of the same view (BK-73): the headers in the list's ONE statement, at most `limit` of them, then
+     * each document as the list serves it, the lines read in batches ({@see ExportBatches}) as the caller walks the result.
+     * So a view with many lines is never held whole. Walk it once, inside the transaction that asked for it.
+     *
+     * The lines are read in later statements than the headers, each its own snapshot, as on the list's page but further
+     * apart (`RESIDUAL_GAPS.md` G-67). A document and its lines are written together and never change, so the count read
+     * first cannot miss a line.
+     *
+     * @return array{iterable<GoodsReceiptView>, bool} the documents in the list's order (none when there are
+     *         more than `limit`), and whether there are more
+     */
+    public function each(GoodsReceiptListCriteria $criteria): array
+    {
+        [$rows, $hasMore] = $this->tenants->run($this->tenant->tenantId(), static fn (EntityManagerInterface $em): array => self::headers($em, $criteria));
+
+        return [$hasMore ? [] : $this->inBatches($rows), $hasMore];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return \Generator<GoodsReceiptView>
+     */
+    private function inBatches(array $rows): \Generator
+    {
+        if ([] === $rows) {
+            return;
+        }
+        $tenantId = $this->tenant->tenantId();
+        $lines = $this->tenants->run($tenantId, static fn (EntityManagerInterface $em): array => $em->getConnection()->fetchAllKeyValue(
+            self::LINE_COUNTS,
+            ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+        ));
+
+        foreach ($this->batches->of($rows, array_map(intval(...), $lines)) as $batch) {
+            yield from $this->tenants->run($tenantId, fn (EntityManagerInterface $em): array => $this->views($em, $batch));
+        }
+    }
+
+    /**
+     * The view's headers, one statement: at most `limit`, in the list's order, and whether there are more.
+     *
+     * @return array{list<array<string, mixed>>, bool}
+     */
+    private static function headers(EntityManagerInterface $em, GoodsReceiptListCriteria $criteria): array
+    {
+        $connection = $em->getConnection();
+        [$sql, $parameters] = self::listStatement($criteria);
+
+        // One row more than the page answers "is there another page" without a COUNT (TB-2b).
+        $rows = $connection->fetchAllAssociative($sql, $parameters);
+        $hasMore = \count($rows) > $criteria->limit;
+        if ($hasMore) {
+            array_splice($rows, $criteria->limit);
+        }
+        if ($criteria->isBackwards()) {
+            $rows = array_reverse($rows);
+        }
+
+        return [$rows, $hasMore];
+    }
+
+    /**
+     * The documents of these headers, everything that hangs on their lines read for all of them at once.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<GoodsReceiptView>
+     */
+    private function views(EntityManagerInterface $em, array $rows): array
+    {
+        $linesByReceipt = [];
+        if ([] !== $rows) {
+            $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+            foreach ($em->getConnection()->fetchAllAssociative(
+                self::LINES_SQL.' WHERE grl.goods_receipt_id = ANY (?::uuid[])'.self::LINES_ORDER,
+                ['{'.implode(',', $ids).'}'],
+            ) as $line) {
+                $linesByReceipt[(string) $line['goods_receipt_id']][] = $line;
+            }
+        }
+
+        return array_map(static fn (array $row): GoodsReceiptView => self::view($row, $linesByReceipt[(string) $row['id']] ?? []), $rows);
     }
 
     /**
@@ -209,6 +276,9 @@ final readonly class GoodsReceiptReader
         SQL;
 
     private const HEADER_SQL = self::HEADER_SELECT.' FROM goods_receipt gr '.self::HEADER_JOINS;
+
+    /** How many lines each document has, read before the lines themselves (BK-73). */
+    private const LINE_COUNTS = 'SELECT goods_receipt_id, count(*) FROM goods_receipt_line WHERE goods_receipt_id = ANY (?::uuid[]) GROUP BY goods_receipt_id';
 
     private const LINES_SQL = <<<'SQL'
         SELECT grl.id, grl.goods_receipt_id, grl.purchase_order_line_id, grl.quantity_received,

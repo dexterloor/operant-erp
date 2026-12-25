@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sales\Application;
 
 use App\Modules\Sales\Infrastructure\Entity\Invoice;
+use App\Platform\Http\Export\ExportBatches;
 use App\Platform\Http\Pagination\Cursor;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
@@ -85,6 +86,7 @@ final readonly class SalesReturnReader
         private TenantContext $tenants,
         private CurrentTenant $tenant,
         private RequestIdentity $identities,
+        private ExportBatches $batches,
     ) {
     }
 
@@ -192,7 +194,7 @@ final readonly class SalesReturnReader
         if ([] === $ids) {
             return $byLine;
         }
-        // Row by row: an export asks for the lines of every owing return at once (G-115).
+        // Row by row: an export asks for the lines of a whole batch at once, and nothing limits a line's credits (G-115).
         foreach ($em->getConnection()->iterateAssociative(self::servedPairsSql(), ['{'.implode(',', $ids).'}']) as $pair) {
             $onReturn = (string) $pair['open_return_line'];
             $onCredit = (string) $pair['open_adjustment_line'];
@@ -224,76 +226,10 @@ final readonly class SalesReturnReader
     public function list(SalesReturnListCriteria $criteria): SalesReturnPage
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): SalesReturnPage {
-            $connection = $em->getConnection();
             // `SEC` C-1: one boolean for every invoice.view-only member of this read.
             $invoiceReader = $this->invoiceReader();
-            // One statement, `GetSalesReturn`'s header, with the filters in its own WHERE: the derived ones are the very
-            // expressions the SELECT list serves (`creditable()`, `blockedByPayment()`), never a second copy.
-            $where = [];
-            $parameters = [];
-
-            if (null !== $criteria->fulfilmentId) {
-                $where[] = 'r.fulfilment_id = ?::uuid';
-                $parameters[] = $criteria->fulfilmentId;
-            }
-            if (null !== $criteria->invoiceId) {
-                $where[] = 'r.invoice_id = ?::uuid';
-                $parameters[] = $criteria->invoiceId;
-            }
-            foreach ([[self::creditable(), $criteria->creditable], ['r.deducts', $criteria->deducts],
-                [self::blockedByPayment(), $criteria->creditBlockedByPayment],
-                [self::adjustmentDecisionOwed(), $criteria->adjustmentDecisionOwed]] as [$expression, $value]) {
-                if (null !== $value) {
-                    $where[] = '('.$expression.') IS '.($value ? 'TRUE' : 'FALSE');
-                }
-            }
-            // (s-iii), the owner's review list (design §5): returns carrying a live `same`, optionally decided since.
-            if ($criteria->adjustmentDecidedSame) {
-                $where[] = self::hasLiveSame(null !== $criteria->decidedSince);
-                if (null !== $criteria->decidedSince) {
-                    $parameters[] = $criteria->decidedSince;
-                }
-            }
-            if (null !== $criteria->search) {
-                $where[] = 'r.sales_return_number LIKE ?';
-                $parameters[] = addcslashes($criteria->search, '%_\\').'%';
-            }
-            $cursor = $criteria->after ?? $criteria->before;
-            if (null !== $cursor) {
-                // API-18: (sort key, id) as ONE row comparison; newest first, so forward continues BELOW the cursor.
-                $where[] = \sprintf('(r.sales_return_number, r.id) %s (?, ?::uuid)', $criteria->isBackwards() ? '>' : '<');
-                $parameters[] = $cursor->sortKey;
-                $parameters[] = $cursor->id;
-            }
-
-            $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
-            $sql = self::headerSql()
-                .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
-                .\sprintf(' ORDER BY r.sales_return_number %s, r.id %s LIMIT ?', $direction, $direction);
-            $parameters[] = $criteria->limit + 1;
-
-            $rows = $connection->fetchAllAssociative($sql, $parameters);
-            $hasMore = \count($rows) > $criteria->limit;
-            if ($hasMore) {
-                array_splice($rows, $criteria->limit);
-            }
-            if ($criteria->isBackwards()) {
-                $rows = array_reverse($rows);
-            }
-
-            $linesByReturn = [];
-            $allLines = [];
-            if ([] !== $rows) {
-                foreach ($connection->fetchAllAssociative(
-                    self::linesSql($invoiceReader).' WHERE srl.sales_return_id = ANY (?::uuid[])'.self::LINES_ORDER,
-                    ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
-                ) as $line) {
-                    $linesByReturn[(string) $line['sales_return_id']][] = $line;
-                    $allLines[] = $line;
-                }
-            }
-            $decisions = $this->decisionsByLine($em, $allLines, $invoiceReader);
-            $undecided = $this->undecidedByLine($em, $rows, $allLines, $invoiceReader);
+            [$rows, $hasMore] = self::headers($em, $criteria);
+            $views = $this->views($em, $rows, $invoiceReader);
 
             $next = $previous = null;
             if ([] !== $rows) {
@@ -306,13 +242,153 @@ final readonly class SalesReturnReader
             }
 
             return new SalesReturnPage(
-                items: array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions, $undecided, $invoiceReader), $rows),
+                items: $views,
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
-                tenantHasRows: [] === $rows ? (bool) $connection->fetchOne('SELECT EXISTS (SELECT 1 FROM sales_return)') : true,
+                tenantHasRows: [] === $rows ? (bool) $em->getConnection()->fetchOne('SELECT EXISTS (SELECT 1 FROM sales_return)') : true,
             );
         });
+    }
+
+    /**
+     * `CreateExport`'s read of the same view (BK-73): the headers in the list's ONE statement, at most `limit` of them, then
+     * each document as the list serves it, the lines read in batches ({@see ExportBatches}) as the caller walks the result.
+     * So a view with many lines is never held whole. Walk it once, inside the transaction that asked for it.
+     *
+     * The lines are read in later statements than the headers, each its own snapshot, as on the list's page but further
+     * apart (`RESIDUAL_GAPS.md` G-67). A document and its lines are written together and never change, so the count read
+     * first cannot miss a line.
+     *
+     * **It runs without JIT** ({@see self::WITHOUT_JIT}): Postgres would compile the header read and every batch's lines read
+     * afresh, which takes longer than running them. The setting changes speed, not results, and ends with the transaction.
+     *
+     * @return array{iterable<SalesReturnView>, bool} the documents in the list's order (none when there are
+     *         more than `limit`), and whether there are more
+     */
+    public function each(SalesReturnListCriteria $criteria): array
+    {
+        [$rows, $hasMore] = $this->tenants->run($this->tenant->tenantId(), static function (EntityManagerInterface $em) use ($criteria): array {
+            $em->getConnection()->executeStatement(self::WITHOUT_JIT);
+
+            return self::headers($em, $criteria);
+        });
+
+        return [$hasMore ? [] : $this->inBatches($rows), $hasMore];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return \Generator<SalesReturnView>
+     */
+    private function inBatches(array $rows): \Generator
+    {
+        if ([] === $rows) {
+            return;
+        }
+        // `SEC` C-1: one boolean for every invoice.view-only member of this read, the same for every batch.
+        $invoiceReader = $this->invoiceReader();
+        $tenantId = $this->tenant->tenantId();
+        $lines = $this->tenants->run($tenantId, static fn (EntityManagerInterface $em): array => $em->getConnection()->fetchAllKeyValue(
+            self::LINE_COUNTS,
+            ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+        ));
+
+        foreach ($this->batches->of($rows, array_map(intval(...), $lines)) as $batch) {
+            yield from $this->tenants->run($tenantId, fn (EntityManagerInterface $em): array => $this->views($em, $batch, $invoiceReader));
+        }
+    }
+
+    /**
+     * The view's headers, one statement: at most `limit`, in the list's order, and whether there are more.
+     *
+     * @return array{list<array<string, mixed>>, bool}
+     */
+    private static function headers(EntityManagerInterface $em, SalesReturnListCriteria $criteria): array
+    {
+        $connection = $em->getConnection();
+        // One statement, `GetSalesReturn`'s header, with the filters in its own WHERE: the derived ones are the very
+        // expressions the SELECT list serves (`creditable()`, `blockedByPayment()`), never a second copy.
+        $where = [];
+        $parameters = [];
+
+        if (null !== $criteria->fulfilmentId) {
+            $where[] = 'r.fulfilment_id = ?::uuid';
+            $parameters[] = $criteria->fulfilmentId;
+        }
+        if (null !== $criteria->invoiceId) {
+            $where[] = 'r.invoice_id = ?::uuid';
+            $parameters[] = $criteria->invoiceId;
+        }
+        foreach ([[self::creditable(), $criteria->creditable], ['r.deducts', $criteria->deducts],
+            [self::blockedByPayment(), $criteria->creditBlockedByPayment],
+            [self::adjustmentDecisionOwed(), $criteria->adjustmentDecisionOwed]] as [$expression, $value]) {
+            if (null !== $value) {
+                $where[] = '('.$expression.') IS '.($value ? 'TRUE' : 'FALSE');
+            }
+        }
+        // (s-iii), the owner's review list (design §5): returns carrying a live `same`, optionally decided since.
+        if ($criteria->adjustmentDecidedSame) {
+            $where[] = self::hasLiveSame(null !== $criteria->decidedSince);
+            if (null !== $criteria->decidedSince) {
+                $parameters[] = $criteria->decidedSince;
+            }
+        }
+        if (null !== $criteria->search) {
+            $where[] = 'r.sales_return_number LIKE ?';
+            $parameters[] = addcslashes($criteria->search, '%_\\').'%';
+        }
+        $cursor = $criteria->after ?? $criteria->before;
+        if (null !== $cursor) {
+            // API-18: (sort key, id) as ONE row comparison; newest first, so forward continues BELOW the cursor.
+            $where[] = \sprintf('(r.sales_return_number, r.id) %s (?, ?::uuid)', $criteria->isBackwards() ? '>' : '<');
+            $parameters[] = $cursor->sortKey;
+            $parameters[] = $cursor->id;
+        }
+
+        $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
+        $sql = self::headerSql()
+            .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
+            .\sprintf(' ORDER BY r.sales_return_number %s, r.id %s LIMIT ?', $direction, $direction);
+        $parameters[] = $criteria->limit + 1;
+
+        $rows = $connection->fetchAllAssociative($sql, $parameters);
+        $hasMore = \count($rows) > $criteria->limit;
+        if ($hasMore) {
+            array_splice($rows, $criteria->limit);
+        }
+        if ($criteria->isBackwards()) {
+            $rows = array_reverse($rows);
+        }
+
+        return [$rows, $hasMore];
+    }
+
+    /**
+     * The documents of these headers, everything that hangs on their lines read for all of them at once.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<SalesReturnView>
+     */
+    private function views(EntityManagerInterface $em, array $rows, bool $invoiceReader): array
+    {
+        $linesByReturn = [];
+        $allLines = [];
+        if ([] !== $rows) {
+            foreach ($em->getConnection()->fetchAllAssociative(
+                self::linesSql($invoiceReader).' WHERE srl.sales_return_id = ANY (?::uuid[])'.self::LINES_ORDER,
+                ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+            ) as $line) {
+                $linesByReturn[(string) $line['sales_return_id']][] = $line;
+                $allLines[] = $line;
+            }
+        }
+        $decisions = $this->decisionsByLine($em, $allLines, $invoiceReader);
+        $undecided = $this->undecidedByLine($em, $rows, $allLines, $invoiceReader);
+
+        return array_map(fn (array $row): SalesReturnView => $this->view($row, $linesByReturn[(string) $row['id']] ?? [], $decisions, $undecided, $invoiceReader), $rows);
     }
 
     /**
@@ -903,6 +979,12 @@ final readonly class SalesReturnReader
         SQL, Invoice::STATUS_VOID, self::creditTerms('srl', 'fl', 'live', 'lt')) : '',
         );
     }
+
+    /** `LOCAL`: it ends with the transaction, so under PgBouncer's transaction pooling no later request inherits it. */
+    private const WITHOUT_JIT = 'SET LOCAL jit = off';
+
+    /** How many lines each document has, read before the lines themselves (BK-73). */
+    private const LINE_COUNTS = 'SELECT sales_return_id, count(*) FROM sales_return_line WHERE sales_return_id = ANY (?::uuid[]) GROUP BY sales_return_id';
 
     private const LINES_ORDER = ' ORDER BY sol.line_number, fl.storage_location_id, srl.id';
 

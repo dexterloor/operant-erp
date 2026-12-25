@@ -14,8 +14,8 @@ use App\Platform\Http\Export\ExportedRows;
  * `CreateExport`'s `goods_receipt` source: `ListGoodsReceipts`' current view (G6-C1).
  *
  * The parse is the list's own ({@see GoodsReceiptCollectionProvider::criteriaFrom()}) with the cap as the page size;
- * the read is the list's reader, one first page of `cap` rows whose `next_cursor` says whether the view holds more (the
- * `LIMIT cap + 1` row, design §6.4). `purchase_order_id` and `q`, and the order's view by receipt time, are the list's.
+ * the read is the list's reader ({@see GoodsReceiptReader::each()}): at most `cap` rows, and whether the view holds more
+ * (the `LIMIT cap + 1` row, design §6.4), the lines read in batches as the rows are walked (BK-73). `purchase_order_id` and `q`, and the order's view by receipt time, are the list's.
  */
 final readonly class GoodsReceiptExportSource implements ExportSource
 {
@@ -48,9 +48,13 @@ final readonly class GoodsReceiptExportSource implements ExportSource
         $criteria = GoodsReceiptCollectionProvider::criteriaFrom($filters, $cap);
 
         return function () use ($criteria): ExportedRows {
-            $page = $this->reader->list($criteria);
+            [$views, $overCap] = $this->reader->each($criteria);
 
-            return new ExportedRows(array_values(array_map(GoodsReceiptResource::fromView(...), $page->items)), null !== $page->nextCursor);
+            return new ExportedRows((static function () use ($views): \Generator {
+                foreach ($views as $view) {
+                    yield GoodsReceiptResource::fromView($view);
+                }
+            })(), $overCap);
         };
     }
 }

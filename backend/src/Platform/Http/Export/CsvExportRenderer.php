@@ -23,8 +23,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * number its decimal text, a decimal the wire string unchanged (API-23c), a timestamp the wire RFC 3339 string, an array
  * (or an object under a leaf the metadata calls scalar) one cell of compact JSON. Then {@see CsvCell::render()}.
  *
- * **Memory and timing (M-7, L-6):** rows are normalized and written ONE AT A TIME into a {@see TemporaryFile}, each released
- * after it is written; nothing leaves before rendering completes, so a render failure is still a 500. UTF-8 with a BOM (Excel's encoding hint; delegated to `UX`), CRLF line ends (RFC 4180).
+ * **Memory and timing (M-7, L-6):** rows are taken, normalized and written ONE AT A TIME into a {@see TemporaryFile}, and
+ * none is kept; nothing leaves before rendering completes, so a render failure is still a 500. UTF-8 with a BOM (Excel's encoding hint; delegated to `UX`), CRLF line ends (RFC 4180).
  */
 final readonly class CsvExportRenderer
 {
@@ -51,20 +51,18 @@ final readonly class CsvExportRenderer
     }
 
     /**
-     * @param class-string $rowClass
-     * @param list<object> $rows     emptied as it is rendered: each row is released once written
+     * @param class-string     $rowClass
+     * @param iterable<object> $rows     walked once; from a generator, the rows are never held together
      *
      * @return TemporaryFile the whole file
      */
-    public function render(string $rowClass, array &$rows): TemporaryFile
+    public function render(string $rowClass, iterable $rows): TemporaryFile
     {
         $header = $this->header($rowClass);
         $file = new TemporaryFile();
         $file->write(self::BOM.self::line($header));
 
-        foreach (array_keys($rows) as $index) {
-            $row = $rows[$index];
-            unset($rows[$index]);
+        foreach ($rows as $row) {
             if (!$row instanceof $rowClass) {
                 throw new \LogicException(\sprintf('An export of %s rows was handed a %s.', $rowClass, get_debug_type($row)));
             }

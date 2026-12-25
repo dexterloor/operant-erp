@@ -7,6 +7,7 @@ namespace App\Modules\AuditLog\Application;
 use App\Modules\AuditLog\Infrastructure\ExportAuditWriter;
 use App\Platform\Http\Export\CsvExportRenderer;
 use App\Platform\Http\Export\ExportSource;
+use App\Platform\Http\Export\ExportSpool;
 use App\Platform\Http\Export\ExportedRows;
 use App\Platform\Http\Export\ListDeclarations;
 use App\Platform\Http\Export\TemporaryFile;
@@ -30,21 +31,32 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * 2. **The List's own parse** ({@see ExportSource::prepare()}): validation, legal sorts per view and caller-conditional
  *    refusals are the list's BY CONSTRUCTION (TB-7). Its `?name` pointers are rewritten to `/filters/name` (`/sort` for
  *    `?sort`). Steps 1–2 happen before the tenancy transaction opens.
- * 3. **One tenancy transaction, one statement, one snapshot:** the source's read (`LIMIT cap + 1`; the reader joins this
- *    transaction), then — unless the view is over the cap — the `data.export.completed` row with `row_count` = the rows the
- *    file will hold, BEFORE COMMIT (§4.4.5; the writer refuses outside a transaction). An over-cap view writes no row and
- *    is refused only AFTER the transaction has closed, so the refusal never closes the entity manager mid-transaction.
- * 4. **Render after commit** (P-7), one row at a time into a temporary file (M-7, L-6), from rows that are plain objects built
- *    from SQL inside the transaction — never ORM entities or proxies (`ExportContractTest::noExportedRowCanLazyLoadAfterCommit`).
+ * 3. **One tenancy transaction:** the source's read (the reader joins this transaction). One statement (`LIMIT cap + 1`), so
+ *    one snapshot, decides which rows the view holds and whether it is over the cap; a family with lines reads them in later
+ *    statements, in batches ({@see \App\Platform\Http\Export\ExportBatches}, BK-73; `RESIDUAL_GAPS.md` G-67). Each finished
+ *    row goes to an {@see ExportSpool}, a temporary file, and leaves memory. Then the `data.export.completed` row, with
+ *    `row_count` = the rows the file will hold, BEFORE COMMIT (§4.4.5; the writer refuses outside a transaction). A view over
+ *    the cap, or whose rows pass the size limit, writes no row and is refused only AFTER the transaction has closed, so the
+ *    refusal never closes the entity manager mid-transaction.
+ * 4. **Render after commit** (P-7): the rows are read back one at a time and rendered into a second temporary file (M-7, L-6).
+ *    They are plain objects built from SQL inside the transaction, never ORM entities or proxies
+ *    (`ExportContractTest::noExportedRowCanLazyLoadAfterCommit`).
  *
  * **The cap** is `app.export.row_cap` (10,000 in every environment but `test`, which lowers it so a fixture need not seed
  * 10,001 rows; `ExportCapTest` pins the production value). It is a PROPOSAL: the measurement at 10,000 rows is in
  * `docs/session13/g6-c0-progress.md`, and `PO`/`DATA` set the final figure. Over it → 409 `business-rule-violated`, rule
  * {@see self::TOO_MANY_ROWS}.
+ *
+ * **The size limit** is `app.export.spool_byte_cap` (96 MiB of rows as PHP writes them), also a PROPOSAL for `PO`/`DATA`. It
+ * bounds time and disk, not memory: without it, 10,000 documents of 200 lines would be gigabytes. Over it → 409
+ * `business-rule-violated`, rule {@see self::TOO_LARGE}. A view between about 60 and 96 MiB of rows is built, and the web app
+ * then refuses its file (32 MiB of CSV).
  */
 final readonly class ExportRunner
 {
     public const TOO_MANY_ROWS = 'export.too_many_rows';
+
+    public const TOO_LARGE = 'export.too_large';
 
     public function __construct(
         private ExportSources $sources,
@@ -54,9 +66,14 @@ final readonly class ExportRunner
         private CsvExportRenderer $renderer,
         #[Autowire('%app.export.row_cap%')]
         private int $cap,
+        #[Autowire('%app.export.spool_byte_cap%')]
+        private int $byteCap,
     ) {
         if ($cap < 1) {
             throw new \LogicException('The export row cap must be at least 1.');
+        }
+        if ($byteCap < 1) {
+            throw new \LogicException('The export size limit must be at least 1 byte.');
         }
     }
 
@@ -82,13 +99,24 @@ final readonly class ExportRunner
         }
 
         $recorded = $this->recordedFilters($source, $filters);
-        $exported = $this->tenants->run($caller->tenantId, function () use ($read, $caller, $resource, $recorded, $sort, $ipAddress): ExportedRows {
-            $rows = $read();
-            if (!$rows instanceof ExportedRows) {
-                throw new \LogicException(\sprintf('The export source for "%s" did not return ExportedRows.', $resource));
-            }
+        $spool = new ExportSpool();
+        try {
+            $refusal = $this->tenants->run($caller->tenantId, function () use ($read, $spool, $caller, $resource, $recorded, $sort, $ipAddress): ?string {
+                $exported = $read();
+                if (!$exported instanceof ExportedRows) {
+                    throw new \LogicException(\sprintf('The export source for "%s" did not return ExportedRows.', $resource));
+                }
+                if ($exported->overCap) {
+                    return self::TOO_MANY_ROWS;
+                }
 
-            if (!$rows->overCap) {
+                foreach ($exported->rows as $row) {
+                    $spool->add($row);
+                    if ($spool->bytes() > $this->byteCap) {
+                        return self::TOO_LARGE;
+                    }
+                }
+
                 $this->audit->recordCompleted(
                     tenantId: $caller->tenantId,
                     actorUserId: $caller->userId,
@@ -96,26 +124,29 @@ final readonly class ExportRunner
                     resource: $resource,
                     filters: $recorded,
                     sort: $sort,
-                    rowCount: \count($rows->rows),
+                    rowCount: $spool->count(),
                     ipAddress: $ipAddress,
                 );
+
+                return null;
+            });
+
+            if (null !== $refusal) {
+                throw $this->refused($refusal);
             }
 
-            return $rows;
-        });
-
-        if ($exported->overCap) {
-            throw ApiProblem::businessRuleViolated(self::TOO_MANY_ROWS, \sprintf(
-                'This view has more than %s rows. Narrow the filters and export again.',
-                number_format($this->cap),
-            ));
+            return ['file' => $this->renderer->render($source->rowClass(), $spool->rows()), 'row_count' => $spool->count()];
+        } finally {
+            $spool->close();
         }
+    }
 
-        $rows = $exported->rows;
-        $count = \count($rows);
-        unset($exported);
-
-        return ['file' => $this->renderer->render($source->rowClass(), $rows), 'row_count' => $count];
+    private function refused(string $rule): ApiProblem
+    {
+        return ApiProblem::businessRuleViolated($rule, match ($rule) {
+            self::TOO_MANY_ROWS => \sprintf('This view has more than %s rows. Narrow the filters and export again.', number_format($this->cap)),
+            self::TOO_LARGE => 'This view is too large for one file. Narrow the filters and export again.',
+        });
     }
 
     /**

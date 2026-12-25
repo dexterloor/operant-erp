@@ -75,16 +75,18 @@ final class ExportCsvTest extends ApiTestCase
     #[Test]
     public function renderingKeepsNothingOfARowItHasWritten(): void
     {
-        $rows = static fn (int $n): array => array_map(static fn (int $i): WarehouseResource => new WarehouseResource(
-            Uuid::v4()->toRfc4122(), 'WH-'.$i, 'Warehouse '.$i, 'PH', null), range(1, $n));
+        // A generator, so that no row exists yet when the memory in use is read.
+        $rows = static function (int $n): \Generator {
+            for ($i = 1; $i <= $n; ++$i) {
+                yield new WarehouseResource(Uuid::v4()->toRfc4122(), 'WH-'.$i, 'Warehouse '.$i, 'PH', null);
+            }
+        };
 
         // The first rows fill the caches that are kept once per class.
-        $first = $rows(50);
-        $this->renderer()->render(WarehouseResource::class, $first)->close();
+        $this->renderer()->render(WarehouseResource::class, $rows(50))->close();
 
-        $many = $rows(4000);
         $before = memory_get_usage();
-        $this->renderer()->render(WarehouseResource::class, $many)->close();
+        $this->renderer()->render(WarehouseResource::class, $rows(4000))->close();
         self::assertLessThan(256 * 1024, memory_get_usage() - $before, 'Rendering kept something for every row.');
     }
 
@@ -103,7 +105,6 @@ final class ExportCsvTest extends ApiTestCase
         self::assertSame(\strlen($csv), $file->bytes());
         $file->close();
 
-        self::assertSame([], $rows, 'The renderer must release each row once written.');
         self::assertStringStartsWith(CsvExportRenderer::BOM, $csv);
 
         $handle = fopen('php://memory', 'w+b');

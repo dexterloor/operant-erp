@@ -59,6 +59,7 @@ final class TemporaryFileTest extends TestCase
         $said = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
         proc_close($child);
 
-        self::assertSame('The export could not write its temporary file.', $said);
+        self::assertStringStartsWith('The export could not write its temporary file. ', $said);
+        self::assertStringContainsString('File too large', $said, 'The reason is lost.');
     }
 }

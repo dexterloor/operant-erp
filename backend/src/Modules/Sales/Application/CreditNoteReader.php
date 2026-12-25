@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Sales\Application;
 
+use App\Platform\Http\Export\ExportBatches;
 use App\Platform\Http\Pagination\Cursor;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
@@ -27,6 +28,7 @@ final readonly class CreditNoteReader
         private TenantContext $tenants,
         private CurrentTenant $tenant,
         private RequestIdentity $identities,
+        private ExportBatches $batches,
     ) {
     }
 
@@ -101,56 +103,8 @@ final readonly class CreditNoteReader
     public function list(CreditNoteListCriteria $criteria): CreditNotePage
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): CreditNotePage {
-            $connection = $em->getConnection();
-            $where = [];
-            $parameters = [];
-
-            foreach ([['cn.invoice_id', $criteria->invoiceId], ['inv.customer_id', $criteria->customerId],
-                ['cn.sales_return_id', $criteria->salesReturnId]] as [$column, $value]) {
-                if (null !== $value) {
-                    $where[] = $column.' = ?::uuid';
-                    $parameters[] = $value;
-                }
-            }
-            if (null !== $criteria->search) {
-                $where[] = 'cn.credit_note_number LIKE ?';
-                $parameters[] = addcslashes($criteria->search, '%_\\').'%';
-            }
-            $cursor = $criteria->after ?? $criteria->before;
-            if (null !== $cursor) {
-                // API-18: (sort key, id) as ONE row comparison; newest first, so forward continues BELOW the cursor.
-                $where[] = \sprintf('(cn.credit_note_number, cn.id) %s (?, ?::uuid)', $criteria->isBackwards() ? '>' : '<');
-                $parameters[] = $cursor->sortKey;
-                $parameters[] = $cursor->id;
-            }
-
-            $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
-            $sql = self::HEADER
-                .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
-                .\sprintf(' ORDER BY cn.credit_note_number %s, cn.id %s LIMIT ?', $direction, $direction);
-            $parameters[] = $criteria->limit + 1;
-
-            $rows = $connection->fetchAllAssociative($sql, $parameters);
-            $hasMore = \count($rows) > $criteria->limit;
-            if ($hasMore) {
-                array_splice($rows, $criteria->limit);
-            }
-            if ($criteria->isBackwards()) {
-                $rows = array_reverse($rows);
-            }
-
-            $linesByNote = [];
-            $allLines = [];
-            if ([] !== $rows) {
-                foreach ($connection->fetchAllAssociative(
-                    self::LINES.' WHERE cnl.credit_note_id = ANY (?::uuid[])'.self::LINES_ORDER,
-                    ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
-                ) as $line) {
-                    $linesByNote[(string) $line['credit_note_id']][] = $line;
-                    $allLines[] = $line;
-                }
-            }
-            $decisions = $this->decisionsByLine($em, $allLines);
+            [$rows, $hasMore] = self::headers($em, $criteria);
+            $views = $this->views($em, $rows);
 
             $next = $previous = null;
             if ([] !== $rows) {
@@ -163,13 +117,126 @@ final readonly class CreditNoteReader
             }
 
             return new CreditNotePage(
-                items: array_map(static fn (array $row): CreditNoteView => self::view($row, $linesByNote[(string) $row['id']] ?? [], $decisions), $rows),
+                items: $views,
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
-                tenantHasRows: [] === $rows ? (bool) $connection->fetchOne('SELECT EXISTS (SELECT 1 FROM credit_note)') : true,
+                tenantHasRows: [] === $rows ? (bool) $em->getConnection()->fetchOne('SELECT EXISTS (SELECT 1 FROM credit_note)') : true,
             );
         });
+    }
+
+    /**
+     * `CreateExport`'s read of the same view (BK-73): the headers in the list's ONE statement, at most `limit` of them, then
+     * each document as the list serves it, the lines read in batches ({@see ExportBatches}) as the caller walks the result.
+     * So a view with many lines is never held whole. Walk it once, inside the transaction that asked for it.
+     *
+     * The lines are read in later statements than the headers, each its own snapshot, as on the list's page but further
+     * apart (`RESIDUAL_GAPS.md` G-67). A document and its lines are written together and never change, so the count read
+     * first cannot miss a line.
+     *
+     * @return array{iterable<CreditNoteView>, bool} the documents in the list's order (none when there are
+     *         more than `limit`), and whether there are more
+     */
+    public function each(CreditNoteListCriteria $criteria): array
+    {
+        [$rows, $hasMore] = $this->tenants->run($this->tenant->tenantId(), static fn (EntityManagerInterface $em): array => self::headers($em, $criteria));
+
+        return [$hasMore ? [] : $this->inBatches($rows), $hasMore];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return \Generator<CreditNoteView>
+     */
+    private function inBatches(array $rows): \Generator
+    {
+        if ([] === $rows) {
+            return;
+        }
+        $tenantId = $this->tenant->tenantId();
+        $lines = $this->tenants->run($tenantId, static fn (EntityManagerInterface $em): array => $em->getConnection()->fetchAllKeyValue(
+            self::LINE_COUNTS,
+            ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+        ));
+
+        foreach ($this->batches->of($rows, array_map(intval(...), $lines)) as $batch) {
+            yield from $this->tenants->run($tenantId, fn (EntityManagerInterface $em): array => $this->views($em, $batch));
+        }
+    }
+
+    /**
+     * The view's headers, one statement: at most `limit`, in the list's order, and whether there are more.
+     *
+     * @return array{list<array<string, mixed>>, bool}
+     */
+    private static function headers(EntityManagerInterface $em, CreditNoteListCriteria $criteria): array
+    {
+        $connection = $em->getConnection();
+        $where = [];
+        $parameters = [];
+
+        foreach ([['cn.invoice_id', $criteria->invoiceId], ['inv.customer_id', $criteria->customerId],
+            ['cn.sales_return_id', $criteria->salesReturnId]] as [$column, $value]) {
+            if (null !== $value) {
+                $where[] = $column.' = ?::uuid';
+                $parameters[] = $value;
+            }
+        }
+        if (null !== $criteria->search) {
+            $where[] = 'cn.credit_note_number LIKE ?';
+            $parameters[] = addcslashes($criteria->search, '%_\\').'%';
+        }
+        $cursor = $criteria->after ?? $criteria->before;
+        if (null !== $cursor) {
+            // API-18: (sort key, id) as ONE row comparison; newest first, so forward continues BELOW the cursor.
+            $where[] = \sprintf('(cn.credit_note_number, cn.id) %s (?, ?::uuid)', $criteria->isBackwards() ? '>' : '<');
+            $parameters[] = $cursor->sortKey;
+            $parameters[] = $cursor->id;
+        }
+
+        $direction = $criteria->isBackwards() ? 'ASC' : 'DESC';
+        $sql = self::HEADER
+            .([] === $where ? '' : ' WHERE '.implode(' AND ', $where))
+            .\sprintf(' ORDER BY cn.credit_note_number %s, cn.id %s LIMIT ?', $direction, $direction);
+        $parameters[] = $criteria->limit + 1;
+
+        $rows = $connection->fetchAllAssociative($sql, $parameters);
+        $hasMore = \count($rows) > $criteria->limit;
+        if ($hasMore) {
+            array_splice($rows, $criteria->limit);
+        }
+        if ($criteria->isBackwards()) {
+            $rows = array_reverse($rows);
+        }
+
+        return [$rows, $hasMore];
+    }
+
+    /**
+     * The documents of these headers, everything that hangs on their lines read for all of them at once.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<CreditNoteView>
+     */
+    private function views(EntityManagerInterface $em, array $rows): array
+    {
+        $linesByNote = [];
+        $allLines = [];
+        if ([] !== $rows) {
+            foreach ($em->getConnection()->fetchAllAssociative(
+                self::LINES.' WHERE cnl.credit_note_id = ANY (?::uuid[])'.self::LINES_ORDER,
+                ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+            ) as $line) {
+                $linesByNote[(string) $line['credit_note_id']][] = $line;
+                $allLines[] = $line;
+            }
+        }
+        $decisions = $this->decisionsByLine($em, $allLines);
+
+        return array_map(static fn (array $row): CreditNoteView => self::view($row, $linesByNote[(string) $row['id']] ?? [], $decisions), $rows);
     }
 
     public const HEADER = <<<'SQL'
@@ -184,6 +251,9 @@ final readonly class CreditNoteReader
           JOIN app_user u ON u.tenant_id = cn.tenant_id AND u.id = cn.issued_by_user_id
           LEFT JOIN sales_return sr ON sr.tenant_id = cn.tenant_id AND sr.id = cn.sales_return_id
         SQL;
+
+    /** How many lines each document has, read before the lines themselves (BK-73). */
+    private const LINE_COUNTS = 'SELECT credit_note_id, count(*) FROM credit_note_line WHERE credit_note_id = ANY (?::uuid[]) GROUP BY credit_note_id';
 
     public const LINES = <<<'SQL'
         SELECT cnl.id, cnl.credit_note_id, cnl.quantity, cnl.amount,

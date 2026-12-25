@@ -5,21 +5,23 @@ declare(strict_types=1);
 namespace App\Platform\Http\Export;
 
 /**
- * What an {@see ExportSource}'s read returns: at most `cap` hydrated row objects, and whether the view held more.
+ * What an {@see ExportSource}'s read returns: at most `cap` hydrated row objects (all at once, or read in
+ * batches as they are walked: BK-73), and whether the view held more.
  *
- * `$overCap` comes from the same statement as the rows (`LIMIT cap + 1`), so "more than the cap" and "these rows" are one
- * snapshot's answer (`g5-g6-bulk-export-design.md` §6.4). An over-cap view exports nothing (409 `export.too_many_rows`).
+ * `$overCap` comes from the same statement as the rows, or as their headers (`LIMIT cap + 1`), so "more than the cap" and
+ * "these rows" are one snapshot's answer (`g5-g6-bulk-export-design.md` §6.4). An over-cap view exports nothing (409 `export.too_many_rows`).
  */
 final readonly class ExportedRows
 {
     /**
-     * @param list<object> $rows
+     * @param iterable<object> $rows in the List's order. A generator reads as it is walked, so it is walked once, inside the
+     *                               transaction that made it; over the cap it holds nothing
      */
     public function __construct(
-        public array $rows,
+        public iterable $rows,
         public bool $overCap,
     ) {
-        if (!array_is_list($rows)) {
+        if (\is_array($rows) && !array_is_list($rows)) {
             throw new \LogicException('An export reads rows in the List\'s order, so they are a list.');
         }
     }

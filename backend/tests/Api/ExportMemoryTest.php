@@ -13,19 +13,22 @@ use PHPUnit\Framework\Attributes\Test;
  * **A large export arrives whole at the shipped memory limit (BK-73).** The suite itself runs at 512 MB, so the export runs
  * in a child process at 128 MB (`tests/Support/export_under_limit.php`). What arrives is compared with the List's own pages.
  *
- * **The margin, measured 2026-12-25:** 100 receipts of 250 lines with a 1,500-character item name make a file of 45 MiB, and
- * building it reserves 108 MiB. Sending it in pieces adds 0.2 MiB, so it fits with 20 MiB to spare. Sending it as one piece
- * needs a second copy, about 153 MiB in all, 25 too many. If the first figure grows past the limit, lower LINES. The
- * receipts have more lines than the API's own 200, because the suite's row cap allows only 100 of them.
+ * **The size, measured 2026-12-25:** 100 receipts of 350 lines with a 1,500-character item name make a file of 63 MiB.
+ * Building it reserves 34 MiB, and sending it in pieces adds 0.2. Read whole, as before the batches, the same view runs out
+ * of the 128 MB. The receipts have more lines than the API's own 200, because the suite's row cap allows only 100 of them.
+ * The suite reads four lines at a time, so each receipt is a batch; 5,000 was measured by hand (`RESIDUAL_GAPS.md` G-115).
  *
- * *Mutations:* `fpassthru()` for the pieces → red; the per-piece `ob_flush()` dropped → red; `Content-Length` dropped, or
- * wrong by one → red.
+ * *Mutations:* all lines read in one batch → red; the rows kept in memory beside the temporary file → red; `fpassthru()` for
+ * the pieces → red; the per-piece `ob_flush()` dropped → red; `Content-Length` dropped, or wrong by one → red.
  */
 final class ExportMemoryTest extends PurchaseOrderTestCase
 {
     private const RECEIPTS = 100;
 
-    private const LINES = 250;
+    private const LINES = 350;
+
+    /** The most memory building may reserve, in bytes: 96 MiB of the 128 (BK-73). */
+    private const BUILDING = 96 * 1024 * 1024;
 
     /** Characters in the item's name, repeated on every line. */
     private const NAME = 1500;
@@ -77,6 +80,7 @@ final class ExportMemoryTest extends PurchaseOrderTestCase
             self::assertSame(hash_file('sha256', $expected), hash_file('sha256', $sent), 'What arrived is not the list, byte for byte.'.$told);
             self::assertSame([0, 200], [$exit, $seen['status']], $told);
             self::assertSame((string) filesize($expected), $seen['length'], 'Content-Length is not the size of the file.'.$told);
+            self::assertLessThan(self::BUILDING, $seen['built'], \sprintf('Building the file reserved %.0f MiB.', $seen['built'] / 1048576).$told);
             self::assertLessThan(1024 * 1024, $seen['sending'], 'Sending held more than a small piece of the file.'.$told);
         } finally {
             array_map(unlink(...), $files);

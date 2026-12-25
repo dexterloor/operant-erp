@@ -29,7 +29,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  *   `ApiProblem` whose pointers name query parameters (`?name`), and the export rewrites them to `/filters/name`.
  *   The returned read is called INSIDE the export's one tenancy transaction (the reader joins it), returns the List's row
  *   objects fully hydrated, and reports whether the view holds more than `$cap` rows — in the same statement (`LIMIT
- *   cap + 1`), under one snapshot (§6.4).
+ *   cap + 1`), under one snapshot (§6.4). A family with lines returns them as a generator that reads the lines in batches
+ *   as it is walked (BK-73), still inside that transaction.
  */
 #[AutoconfigureTag(self::TAG)]
 interface ExportSource

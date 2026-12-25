@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Sales\Application;
 
+use App\Platform\Http\Export\ExportBatches;
 use App\Platform\Http\Pagination\Cursor;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
@@ -45,6 +46,7 @@ final readonly class FulfilmentReader
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
+        private ExportBatches $batches,
     ) {
     }
 
@@ -84,40 +86,105 @@ final readonly class FulfilmentReader
     public function list(FulfilmentListCriteria $criteria): FulfilmentPage
     {
         return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($criteria): FulfilmentPage {
-            $connection = $em->getConnection();
-            [$sql, $parameters] = self::listStatement($criteria);
-
-            // One row more than the page answers "is there another page" without a COUNT (TB-2b).
-            $rows = $connection->fetchAllAssociative($sql, $parameters);
-            $hasMore = \count($rows) > $criteria->limit;
-            if ($hasMore) {
-                array_splice($rows, $criteria->limit);
-            }
-            if ($criteria->isBackwards()) {
-                $rows = array_reverse($rows);
-            }
-
-            $linesByFulfilment = [];
-            if ([] !== $rows) {
-                $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
-                foreach ($connection->fetchAllAssociative(
-                    self::LINES_SQL.' WHERE fl.fulfilment_id = ANY (?::uuid[])'.self::LINES_ORDER,
-                    ['{'.implode(',', $ids).'}'],
-                ) as $line) {
-                    $linesByFulfilment[(string) $line['fulfilment_id']][] = $line;
-                }
-            }
+            [$rows, $hasMore] = self::headers($em, $criteria);
+            $views = $this->views($em, $rows);
 
             [$next, $previous] = self::cursors($criteria, $criteria->sort(), $rows, $hasMore);
 
             return new FulfilmentPage(
-                items: array_map(static fn (array $row): FulfilmentView => self::view($row, $linesByFulfilment[(string) $row['id']] ?? []), $rows),
+                items: $views,
                 nextCursor: $next,
                 previousCursor: $previous,
                 // API-22: an EXISTS probe with no filter, only when the page is empty.
-                tenantHasRows: [] === $rows ? (bool) $connection->fetchOne('SELECT EXISTS (SELECT 1 FROM fulfilment)') : true,
+                tenantHasRows: [] === $rows ? (bool) $em->getConnection()->fetchOne('SELECT EXISTS (SELECT 1 FROM fulfilment)') : true,
             );
         });
+    }
+
+    /**
+     * `CreateExport`'s read of the same view (BK-73): the headers in the list's ONE statement, at most `limit` of them, then
+     * each document as the list serves it, the lines read in batches ({@see ExportBatches}) as the caller walks the result.
+     * So a view with many lines is never held whole. Walk it once, inside the transaction that asked for it.
+     *
+     * The lines are read in later statements than the headers, each its own snapshot, as on the list's page but further
+     * apart (`RESIDUAL_GAPS.md` G-67). A document and its lines are written together and never change, so the count read
+     * first cannot miss a line.
+     *
+     * @return array{iterable<FulfilmentView>, bool} the documents in the list's order (none when there are
+     *         more than `limit`), and whether there are more
+     */
+    public function each(FulfilmentListCriteria $criteria): array
+    {
+        [$rows, $hasMore] = $this->tenants->run($this->tenant->tenantId(), static fn (EntityManagerInterface $em): array => self::headers($em, $criteria));
+
+        return [$hasMore ? [] : $this->inBatches($rows), $hasMore];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return \Generator<FulfilmentView>
+     */
+    private function inBatches(array $rows): \Generator
+    {
+        if ([] === $rows) {
+            return;
+        }
+        $tenantId = $this->tenant->tenantId();
+        $lines = $this->tenants->run($tenantId, static fn (EntityManagerInterface $em): array => $em->getConnection()->fetchAllKeyValue(
+            self::LINE_COUNTS,
+            ['{'.implode(',', array_map(static fn (array $row): string => (string) $row['id'], $rows)).'}'],
+        ));
+
+        foreach ($this->batches->of($rows, array_map(intval(...), $lines)) as $batch) {
+            yield from $this->tenants->run($tenantId, fn (EntityManagerInterface $em): array => $this->views($em, $batch));
+        }
+    }
+
+    /**
+     * The view's headers, one statement: at most `limit`, in the list's order, and whether there are more.
+     *
+     * @return array{list<array<string, mixed>>, bool}
+     */
+    private static function headers(EntityManagerInterface $em, FulfilmentListCriteria $criteria): array
+    {
+        $connection = $em->getConnection();
+        [$sql, $parameters] = self::listStatement($criteria);
+
+        // One row more than the page answers "is there another page" without a COUNT (TB-2b).
+        $rows = $connection->fetchAllAssociative($sql, $parameters);
+        $hasMore = \count($rows) > $criteria->limit;
+        if ($hasMore) {
+            array_splice($rows, $criteria->limit);
+        }
+        if ($criteria->isBackwards()) {
+            $rows = array_reverse($rows);
+        }
+
+        return [$rows, $hasMore];
+    }
+
+    /**
+     * The documents of these headers, everything that hangs on their lines read for all of them at once.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<FulfilmentView>
+     */
+    private function views(EntityManagerInterface $em, array $rows): array
+    {
+        $linesByFulfilment = [];
+        if ([] !== $rows) {
+            $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+            foreach ($em->getConnection()->fetchAllAssociative(
+                self::LINES_SQL.' WHERE fl.fulfilment_id = ANY (?::uuid[])'.self::LINES_ORDER,
+                ['{'.implode(',', $ids).'}'],
+            ) as $line) {
+                $linesByFulfilment[(string) $line['fulfilment_id']][] = $line;
+            }
+        }
+
+        return array_map(static fn (array $row): FulfilmentView => self::view($row, $linesByFulfilment[(string) $row['id']] ?? []), $rows);
     }
 
     /**
@@ -190,6 +257,9 @@ final readonly class FulfilmentReader
         SQL;
 
     private const HEADER_SQL = self::HEADER_SELECT.' FROM fulfilment f '.self::HEADER_JOINS;
+
+    /** How many lines each document has, read before the lines themselves (BK-73). */
+    private const LINE_COUNTS = 'SELECT fulfilment_id, count(*) FROM fulfilment_line WHERE fulfilment_id = ANY (?::uuid[]) GROUP BY fulfilment_id';
 
     private const LINES_SQL = <<<'SQL'
         SELECT fl.id, fl.fulfilment_id, fl.quantity, sol.id AS sales_order_line_id, sol.line_number,

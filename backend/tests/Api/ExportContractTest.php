@@ -212,6 +212,9 @@ final class ExportContractTest extends PurchaseOrderTestCase
      */
     private const NO_TENANT_WRITTEN_TEXT = ['permission'];
 
+    /** The families whose documents have lines, read in batches ({@see ExportBatchBoundaryTest}). */
+    private const WITH_LINES = ['credit_note', 'fulfilment', 'goods_receipt', 'sales_return'];
+
     /** @return iterable<string, array{string, string}> */
     public static function families(): iterable
     {
@@ -428,14 +431,15 @@ final class ExportContractTest extends PurchaseOrderTestCase
     /**
      * The cap replaces the List's page size, exactly, for every source (paged or bounded): read through `prepare()` with a
      * cap far above any List's `MAXIMUM_LIMIT` (so the parse must not bound it — `g6-c1-red.md` L-4), then with the view's
-     * exact size (not over) and one less (over, holding the cap's rows). *Mutation:* a provider's `$limit ??=` → `$limit =`
+     * exact size (not over) and one less (over, holding the cap's rows; none for a family with lines, which reads no lines
+     * for a view it refuses, BK-73). *Mutation:* a provider's `$limit ??=` → `$limit =`
      * (the default page size wins) → the first read is over → red; a bounded reader's `$limit + 1` → `$limit` → the read
      * one under the size is not over → red. Read before any request, while the non-HTTP identity `actAs()` set is current.
      */
     private function assertTheCapReplacesThePageSize(ExportSource $source): void
     {
         $read = fn (int $cap): \App\Platform\Http\Export\ExportedRows => $this->tenantContext()->run(self::TENANT_A,
-            static fn (): \App\Platform\Http\Export\ExportedRows => ($source->prepare([], $cap))());
+            static fn (): \App\Platform\Http\Export\ExportedRows => self::allRead(($source->prepare([], $cap))()));
 
         $whole = $read(10000);
         self::assertFalse($whole->overCap, $source->resource().': a cap of 10,000 is over a fixture-sized view, so the parse bounded the cap.');
@@ -445,7 +449,14 @@ final class ExportContractTest extends PurchaseOrderTestCase
         $at = $read($size);
         self::assertSame([false, $size], [$at->overCap, \count($at->rows)], $source->resource().': a cap equal to the view is over, or short.');
         $under = $read($size - 1);
-        self::assertSame([true, $size - 1], [$under->overCap, \count($under->rows)], $source->resource().': a cap one under the view is not over.');
+        $kept = \in_array($source->resource(), self::WITH_LINES, true) ? 0 : $size - 1;
+        self::assertSame([true, $kept], [$under->overCap, \count($under->rows)], $source->resource().': a cap one under the view is not over.');
+    }
+
+    /** What the runner does inside the transaction: a generator's rows are read before it closes. */
+    private static function allRead(\App\Platform\Http\Export\ExportedRows $read): \App\Platform\Http\Export\ExportedRows
+    {
+        return new \App\Platform\Http\Export\ExportedRows(iterator_to_array($read->rows, false), $read->overCap);
     }
 
     /**
@@ -557,9 +568,9 @@ final class ExportContractTest extends PurchaseOrderTestCase
         $checked = 0;
         foreach ($this->sources()->all() as $resource => $source) {
             self::assertTrue($metadata->isTransient($source->rowClass()), $resource.': its row class is ORM-mapped and could lazy-load after commit.');
-            $rows = $this->tenantContext()->run(self::TENANT_A, fn (): \App\Platform\Http\Export\ExportedRows => ($source->prepare(
+            $rows = $this->tenantContext()->run(self::TENANT_A, fn (): \App\Platform\Http\Export\ExportedRows => self::allRead(($source->prepare(
                 'stock_level' === $resource ? ['storage_location_id' => $bin] : [], 100,
-            ))());
+            ))()));
             foreach ($rows->rows as $row) {
                 self::assertNotInstanceOf(\Doctrine\Persistence\Proxy::class, $row, $resource.': a row is a Doctrine proxy.');
                 self::assertTrue($metadata->isTransient($row::class), $resource.': a row is an ORM entity.');

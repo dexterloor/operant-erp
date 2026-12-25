@@ -35,8 +35,10 @@ final class TemporaryFile
 
     public function write(string $bytes): void
     {
+        error_clear_last();
         if (\strlen($bytes) !== @fwrite($this->stream, $bytes)) {
-            throw new \RuntimeException('The export could not write its temporary file.');
+            // The reason (a full disk, no temporary directory) is PHP's; it reaches the log, never the caller.
+            throw new \RuntimeException(rtrim('The export could not write its temporary file. '.(error_get_last()['message'] ?? '')));
         }
         $this->bytes += \strlen($bytes);
     }
@@ -45,6 +47,23 @@ final class TemporaryFile
     public function bytes(): int
     {
         return $this->bytes;
+    }
+
+    /** Back to the start, to {@see self::read()} what was written. */
+    public function rewind(): void
+    {
+        rewind($this->stream);
+    }
+
+    /** The next `$length` bytes, all of them: a shorter read is an exception. */
+    public function read(int $length): string
+    {
+        $bytes = stream_get_contents($this->stream, $length);
+        if (false === $bytes || \strlen($bytes) !== $length) {
+            throw new \RuntimeException('The export could not read its temporary file back.');
+        }
+
+        return $bytes;
     }
 
     /**
@@ -66,8 +85,11 @@ final class TemporaryFile
         }
     }
 
+    /** Deletes the file. Safe to call twice. */
     public function close(): void
     {
-        fclose($this->stream);
+        if (\is_resource($this->stream)) {
+            fclose($this->stream);
+        }
     }
 }
