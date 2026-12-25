@@ -517,4 +517,15 @@ describe('/customers/[id] — the page turns archived, or live again, without an
     await settle();
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
+
+  // Plant: leave the hold in place after a live answer → red. The customer was restored meanwhile, and the page still shows it archived.
+  it('the same, and that reading finds it live: one refresh', async () => {
+    const reading = held();
+    await closeAfterBoth(userEvent.setup(), reading);
+    expect(nav.refresh).not.toHaveBeenCalled();
+    reading.release(json(200, LIVE));
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
 });

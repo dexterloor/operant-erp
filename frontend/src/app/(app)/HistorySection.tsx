@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, HISTORY, HISTORY_COVERS } from '@/copy/audit';
+import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { loadRecordHistory, type HistoryRow, type RecordHistory, type RecordHistoryLoad } from '@/lib/audit/load';
+import { asksForParts, loadRecordHistory, partsOperationOf, type HistoryRow, type RecordHistory, type RecordHistoryLoad } from '@/lib/audit/load';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type PageRequest, type Read } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
@@ -45,9 +45,21 @@ const labelOf = (operation: string): string => {
   return (code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? '';
 };
 
+/** The permission of its own that this kind's parts need, as it is shown to people, or null. */
+const partsLabelOf = (type: string): string | null => {
+  const operation = partsOperationOf(type);
+  return operation === null ? null : labelOf(operation);
+};
+
+/** What this History lists and leaves out. Without its parts it says so: a short list must not look whole. */
+const coversOf = (subject: PageHistory['subject']): string => {
+  const alone = HISTORY_COVERS_ALONE[subject.type];
+  return alone === undefined || asksForParts(subject) ? HISTORY_COVERS[subject.type] : alone(partsLabelOf(subject.type) ?? '');
+};
+
 /**
  * What the list is started afresh for: a new newest event, or any failure. An answer with the same newest event leaves the list, and
- * the reader's place in it, alone. A failure is told by its read, not its kind: a second one like the first must still be shown.
+ * the reader's place in it, alone, unless parts are now asked for and weren't, or the reverse (the section's `key`). A failure is told by its read, not its kind: a second one like the first must still be shown.
  */
 const keyOf = ({ load, readId }: PageHistory): string => (load.kind === 'ok' ? (load.items[0]?.id ?? 'empty') : readId);
 
@@ -125,7 +137,8 @@ export function HistorySection({ history: given, recordRead, asOf }: HistorySect
     setRun({ readId, n: refused ? run.n + 1 : run.n });
     setRefused(false);
   }
-  const key = `${keyOf(history)} ${run.n}`;
+  // Parts gained or lost start it afresh too, even with the same newest event: the rows must follow what is said above them.
+  const key = `${keyOf(history)} ${asksForParts(history.subject)} ${run.n}`;
   const box = useRef<HTMLDivElement>(null);
   const readerInside = useRef(false);
   const onRefused = useCallback(() => setRefused(true), []);
@@ -177,7 +190,7 @@ function HistoryList({ history: { subject, load: initial, viewerId }, recordRead
       headingId={headingId}
       header={() => heading}
       notice={() =>
-        [AUDIT_LOG.newestFirst(timeZone), HISTORY_COVERS[subject.type], HISTORY.namesNow].map((sentence) => (
+        [AUDIT_LOG.newestFirst(timeZone), coversOf(subject), HISTORY.namesNow].map((sentence) => (
           <p key={sentence} className={listStyles.muted}>
             {sentence}
           </p>
@@ -187,7 +200,7 @@ function HistoryList({ history: { subject, load: initial, viewerId }, recordRead
       denied={
         <Refused onShown={onRefused}>
           {heading}
-          <p>{HISTORY.denied(labelOf('ListAuditRecords'), labelOf(recordRead))}</p>
+          <p>{HISTORY.denied(labelOf('ListAuditRecords'), labelOf(recordRead), asksForParts(subject) ? partsLabelOf(subject.type) : null)}</p>
         </Refused>
       }
     />

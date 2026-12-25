@@ -237,11 +237,24 @@ export const HISTORY_COVERS = {
   // UX to confirm. Only a credit note made without a return has a History; the reason stands in the page's own facts.
   credit_note:
     "This shows when this credit note was issued, when a decision about returned goods was recorded or undone, and who recorded each. Which return it was, and what was decided, aren't shown.",
-  // UX to confirm. It covers the contacts' and addresses' events too: they have no sentence of their own. It doesn't say the list is
+  // UX confirmed. It covers the contacts' and addresses' events too: they have no sentence of their own. It doesn't say the list is
   // complete: some addresses added in October 2026 may have no event.
   customer:
     "This shows recorded changes to this customer and to its contacts and addresses, including ones since removed, and who made them. It doesn't say which contact or address, or what was changed. Orders, invoices and credit notes aren't listed. Choosing a new primary contact can add a row for the previous one too.",
+  // UX confirmed, with the sentence below. This one is for a viewer who may see the catalogue. "Recorded": changes to entries made
+  // from 12 to 22 October 2026 have no event.
+  supplier:
+    "This shows recorded changes to this supplier and to its catalogue, including entries since removed, and who made them. It doesn't say which item, or what was changed. Purchase orders aren't listed.",
 } as const satisfies Readonly<Record<string, string>>;
+
+/**
+ * The sentence of a kind whose parts need a permission of their own, for a viewer without it. It is the same whatever the record holds:
+ * "supplier catalogues", never "its catalogue", so it can't suggest that this supplier has one.
+ */
+export const HISTORY_COVERS_ALONE: Readonly<Partial<Record<keyof typeof HISTORY_COVERS, (permission: string) => string>>> = {
+  supplier: (permission) =>
+    `This shows recorded changes to this supplier, and who made them. It doesn't say what was changed. Changes to supplier catalogues aren't shown here: to see those you need the "${permission}" permission. Purchase orders aren't listed.`,
+};
 
 /** A record's own History, on its page. The columns and the paging are the audit log's. */
 export const HISTORY = {
@@ -252,6 +265,12 @@ export const HISTORY = {
   namesNow: 'People are shown by the name they have now.',
   empty: 'Nothing is recorded here yet.',
   loadFailed: "This history couldn't be loaded.",
-  /** Either permission may be the one that was lost: the answer doesn't say which. */
-  denied: (history: string, record: string) => `You can't see this history any more. It needs the "${history}" and "${record}" permissions.`,
+  /**
+   * Any of the permissions may be the one that was lost: the answer doesn't say which. `parts` is named only when they were asked for.
+   * If only that one went, a reload shows the shorter History.
+   */
+  denied: (history: string, record: string, parts: string | null = null) =>
+    parts === null
+      ? `You can't see this history any more. It needs the "${history}" and "${record}" permissions.`
+      : `You can't see this history any more. It needs the "${history}", "${record}" and "${parts}" permissions. Reload the page to see what you still can.`,
 } as const;

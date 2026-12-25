@@ -108,16 +108,31 @@ export async function loadAuditLog(read: Read, page: PageRequest, signal?: Abort
 export const ONE_PER_WORKSPACE = 'tenant_settings';
 
 /**
- * The kinds of record whose History also holds that of their parts, removed ones included (G-53). It decides both what is asked for
- * and which rows are accepted. test/contract/historyParts.test.ts holds it to the server's own list.
+ * The kinds of record whose History can also hold that of their parts, removed ones included (G-53, G-55). It names the parts;
+ * `asksForParts` decides whether they are asked for and accepted. test/contract/historyParts.test.ts holds it to the server's own list.
  */
-export const HISTORY_PARTS: Readonly<Record<string, readonly string[]>> = { customer: ['customer_contact', 'customer_address'] };
+export const HISTORY_PARTS: Readonly<Record<string, readonly string[]>> = { customer: ['customer_contact', 'customer_address'], supplier: ['supplier_product'] };
 
-/** The record a History is about. Only the workspace's own has no id. */
-export type HistorySubject<T extends string = string> = T extends typeof ONE_PER_WORKSPACE ? { readonly type: T; readonly id: null } : { readonly type: T; readonly id: string };
+/** The kinds whose parts need a permission of their own, and the operation that has it (G-55). The same test holds it to the server's. */
+export const PARTS_OPERATION = { supplier: 'ListSupplierProducts' } as const;
+type KindWithGatedParts = keyof typeof PARTS_OPERATION;
+
+/** That operation for any kind of record, or null. */
+export const partsOperationOf = (type: string): string | null => (Object.hasOwn(PARTS_OPERATION, type) ? PARTS_OPERATION[type as KindWithGatedParts] : null);
+
+/** The record a History is about. Only the workspace's own has no id. `withParts`: the viewer may read its parts too. */
+export type HistorySubject<T extends string = string> = T extends typeof ONE_PER_WORKSPACE
+  ? { readonly type: T; readonly id: null }
+  : T extends KindWithGatedParts
+    ? { readonly type: T; readonly id: string; readonly withParts: boolean }
+    : { readonly type: T; readonly id: string };
 
 /** Any record's, or the workspace's own. */
-export type AnyHistorySubject = HistorySubject | HistorySubject<typeof ONE_PER_WORKSPACE>;
+export type AnyHistorySubject = HistorySubject | HistorySubject<typeof ONE_PER_WORKSPACE> | HistorySubject<KindWithGatedParts>;
+
+/** Whether this History is asked for with its parts, and may hold their rows. A flag that is missing means no. */
+export const asksForParts = (subject: AnyHistorySubject): boolean =>
+  (HISTORY_PARTS[subject.type] ?? []).length > 0 && (partsOperationOf(subject.type) === null || ('withParts' in subject && subject.withParts === true));
 
 /** One page of a record's History, structurally a `PagedLoad<HistoryRow>`. It has no `tenantHasRows`: that is about the whole workspace. */
 export type RecordHistoryLoad =
@@ -135,15 +150,15 @@ export interface RecordHistory<T extends string = string> {
 
 /**
  * `ListAuditRecords`: one page of one record's History, newest first as served. The record's kind and id go with every request (the
- * workspace's own has only its kind), and besides them at most one cursor and, for a kind in `HISTORY_PARTS` only, `include_parts`: the
- * server refuses it for any other. As in the log, one malformed row fails the whole page; so does a row about another record. A part's
- * row is accepted with any id: it doesn't say whose part it is, so only the server can tell another customer's contact.
+ * workspace's own has only its kind), and besides them at most one cursor and, only when `asksForParts` says so, `include_parts`: the
+ * server refuses it for a kind without parts, and for a viewer who may not read them. As in the log, one malformed row fails the whole page; so does a row about another record. A part's
+ * row is accepted with any id: it doesn't say whose part it is, so only the server can tell another customer's contact, or another supplier's entry.
  */
 export async function loadRecordHistory(read: Read, subject: AnyHistorySubject, page: PageRequest, signal?: AbortSignal): Promise<RecordHistoryLoad> {
   const query = pageQuery(false, page);
   query.set('subject_type', subject.type);
   if (subject.id !== null) query.set('subject_id', subject.id);
-  const parts = HISTORY_PARTS[subject.type] ?? [];
+  const parts = asksForParts(subject) ? (HISTORY_PARTS[subject.type] ?? []) : [];
   if (parts.length > 0) query.set('include_parts', 'true');
   const a = await read('ListAuditRecords', { query, signal });
   if (a.kind !== 'ok') return a;

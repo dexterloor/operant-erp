@@ -23,6 +23,18 @@ const WORKSPACE = { type: ONE_PER_WORKSPACE, id: null } as const;
 const rename = (over: Partial<AuditRecord> = {}) => record({ event_type: 'tenant_settings.updated', subject_type: ONE_PER_WORKSPACE, subject_id: OTHER, ...over });
 const answering = (b: unknown): Read => async () => ({ kind: 'ok', body: b });
 const FIRST = { q: '', cursor: null } as const;
+/** What the first page, a page back and a page forward send. */
+const queries = async (subject: AnyHistorySubject) => {
+  const sent: string[] = [];
+  const read: Read = async (_, request) => {
+    sent.push(request!.query!.toString());
+    return { kind: 'ok', body: body([]) };
+  };
+  await loadRecordHistory(read, subject, FIRST);
+  await loadRecordHistory(read, subject, { q: '', cursor: { after: 'n1' } });
+  await loadRecordHistory(read, subject, { q: '', cursor: { before: 'p1' } });
+  return sent;
+};
 
 describe('a record’s History — the loader', () => {
   it('a page is its rows and its two cursors, and nothing the API might add', async () => {
@@ -120,17 +132,6 @@ describe('a customer’s History — asked for with its contacts and addresses',
   const own = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer.updated', subject_type: 'customer', subject_id: CUSTOMER.id, ...over });
   const contact = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer_contact.deleted', subject_type: 'customer_contact', subject_id: PART, ...over });
   const address = (over: Partial<AuditRecord> = {}) => record({ event_type: 'customer_address.created', subject_type: 'customer_address', subject_id: OTHER, ...over });
-  const queries = async (subject: AnyHistorySubject) => {
-    const sent: string[] = [];
-    const read: Read = async (_, request) => {
-      sent.push(request!.query!.toString());
-      return { kind: 'ok', body: body([]) };
-    };
-    await loadRecordHistory(read, subject, FIRST);
-    await loadRecordHistory(read, subject, { q: '', cursor: { after: 'n1' } });
-    await loadRecordHistory(read, subject, { q: '', cursor: { before: 'p1' } });
-    return sent;
-  };
 
   // Plants: send it on the first page only → red; never send it → red.
   it('the first page, a page back and a page forward each ask for the parts too', async () => {
@@ -171,8 +172,51 @@ describe('a customer’s History — asked for with its contacts and addresses',
     expect(await loadRecordHistory(answering(body([good, row])), subject, FIRST)).toEqual({ kind: 'server-error' });
   });
 
-  it('the kinds accepted are the ones the parameter is sent for: a customer’s contacts and addresses', () => {
-    expect(HISTORY_PARTS).toEqual({ customer: ['customer_contact', 'customer_address'] });
+  it('the kinds accepted are the ones the parameter is sent for: a customer’s contacts and addresses, a supplier’s entries', () => {
+    expect(HISTORY_PARTS).toEqual({ customer: ['customer_contact', 'customer_address'], supplier: ['supplier_product'] });
+  });
+});
+
+describe('a supplier’s History — asked for with its catalogue only for a viewer who may see it', () => {
+  const ID = 'd1b2c3d4-0000-4000-8000-0000000000d1';
+  const WITH = { type: 'supplier', id: ID, withParts: true } as const;
+  const WITHOUT = { ...WITH, withParts: false } as const;
+  const own = (over: Partial<AuditRecord> = {}) => record({ event_type: 'supplier.updated', subject_type: 'supplier', subject_id: ID, ...over });
+  const entry = (over: Partial<AuditRecord> = {}) => record({ event_type: 'supplier_product.updated', subject_type: 'supplier_product', subject_id: OTHER, ...over });
+  const named = `subject_type=supplier&subject_id=${ID}`;
+
+  // Plant: send it on the first page only → red.
+  it('with it, the first page, a page back and a page forward each ask for the entries too', async () => {
+    expect(await queries(WITH)).toEqual([named, `after=n1&${named}`, `before=p1&${named}`].map((query) => `${query}&include_parts=true`));
+  });
+
+  // Plant: refuse only a `false` flag → red (no flag).
+  it.each<[string, AnyHistorySubject]>([
+    ['without it', WITHOUT],
+    ['with no flag at all', { type: 'supplier', id: ID }],
+  ])('%s, no request asks for them, and an entry’s row fails the page', async (_, subject) => {
+    expect(await queries(subject)).toEqual([named, `after=n1&${named}`, `before=p1&${named}`]);
+    expect(await loadRecordHistory(answering(body([own()])), subject, FIRST)).toMatchObject({ kind: 'ok' });
+    expect(await loadRecordHistory(answering(body([own(), entry()])), subject, FIRST)).toEqual({ kind: 'server-error' });
+  });
+
+  it('with it, an entry’s row is accepted whatever its id; another supplier’s own row fails the page', async () => {
+    const r = await loadRecordHistory(answering(body([entry(), own(), entry({ subject_id: ORDER.id })])), WITH, FIRST);
+    expect(r.kind === 'ok' && r.items.map((row) => row.subject_type)).toEqual(['supplier_product', 'supplier', 'supplier_product']);
+    expect(await loadRecordHistory(answering(body([own({ subject_id: OTHER })])), WITH, FIRST)).toEqual({ kind: 'server-error' });
+  });
+
+  // Plant (`historyRowOf`): pass the served row through → red. A cost must not reach the page's data, even if the API came to send one.
+  it('a cost the API might add to an entry’s row is dropped here', async () => {
+    const r = await loadRecordHistory(answering(body([{ ...entry(), metadata: { unit_cost: '12.3400' } }])), WITH, FIRST);
+    expect(r).toMatchObject({ kind: 'ok', items: [{ event_type: 'supplier_product.updated' }] });
+    expect(JSON.stringify(r)).not.toMatch(/metadata|12\.3400/);
+  });
+
+  it('by type, a supplier’s History must say whether its parts are asked for (held by `npm run typecheck`)', () => {
+    // @ts-expect-error — `withParts` is missing.
+    const supplier: HistorySubject<'supplier'> = { type: 'supplier', id: 'x' };
+    expect(supplier.withParts).toBeUndefined();
   });
 });
 

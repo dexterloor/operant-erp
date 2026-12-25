@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { ReadFailure } from '@/lib/bff/reads';
 
 // Suppliers S-1 (suppliers-plan.md §R1-4 S-1 tests 3, 11 and 14 over Revision 0 §2.1, §2.2): the supplier page offers its
 // editor only to an `UpdateSupplier` holder and Restore supplier only to a `RestoreSupplier` holder, each told apart from
@@ -7,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 // with the viewer's codes as the only input. The list page: its gate, the address's view (`?archived=true` kept on
 // reload, never a cursor or a search), and 401 / 403 / 404 / a non-record id.
 
-const v = vi.hoisted(() => ({ byOperation: null as ((operation: string) => boolean) | null, codes: [] as string[], listCalls: [] as unknown[][], supplier: 'ok' as 'ok' | 'not-found' | 'session-ended' | 'forbidden', list: 'ok' as 'ok' | 'session-ended' | 'forbidden', catalogueReads: 0, catalogue: 'ok' as 'ok' | 'session-ended' | 'forbidden' }));
+const v = vi.hoisted(() => ({ byOperation: null as ((operation: string) => boolean) | null, codes: [] as string[], listCalls: [] as unknown[][], supplier: 'ok' as 'ok' | 'not-found' | 'session-ended' | 'forbidden', list: 'ok' as 'ok' | 'session-ended' | 'forbidden', catalogueReads: 0, catalogue: 'ok' as 'ok' | 'session-ended' | 'forbidden', history: 'ok' as 'ok' | ReadFailure, reads: [] as unknown[][] }));
 vi.mock('@/app/(app)/currentViewer', async (actual) => ({
   ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
   currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'v', permissionCodes: v.codes } }),
@@ -32,12 +33,22 @@ const SUPPLIER = { id: '6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e', code: 'ACME', nam
 vi.mock('@/lib/suppliers/load', () => ({
   loadCatalogue: async () => {
     v.catalogueReads += 1;
+    v.reads.push(['catalogue']);
     return v.catalogue === 'ok' ? { kind: 'ok', entries: [], nextCursor: null } : { kind: v.catalogue };
   },
   loadSupplier: async () => (v.supplier === 'ok' ? { kind: 'ok', supplier: SUPPLIER } : { kind: v.supplier }),
   loadSuppliers: async (...args: unknown[]) => {
     v.listCalls.push(args);
     return v.list === 'ok' ? { kind: 'ok', items: [], nextCursor: null, previousCursor: null, tenantHasRows: false } : { kind: v.list };
+  },
+}));
+
+// The History's loader, recorded after the catalogue's read, so their order shows. `recordHistory`, which checks the permissions, is real.
+vi.mock('@/lib/audit/load', async (actual) => ({
+  ...(await actual<typeof import('@/lib/audit/load')>()),
+  loadRecordHistory: async (...args: unknown[]) => {
+    v.reads.push(['history', ...args]);
+    return v.history === 'ok' ? { kind: 'ok', items: [], nextCursor: null, previousCursor: null } : { kind: v.history };
   },
 }));
 
@@ -50,6 +61,8 @@ const { SupplierPage } = await import('@/app/(app)/suppliers/[id]/SupplierPage')
 async function render(codes: string[]): Promise<ReactElement> {
   v.codes = codes;
   v.supplier = 'ok';
+  v.history = 'ok';
+  v.reads = [];
   const el = await Page({ params: Promise.resolve({ id: SUPPLIER.id }) });
   expect(isValidElement(el)).toBe(true);
   return el as ReactElement;
@@ -232,6 +245,61 @@ describe('/suppliers/[id] — the catalogue section is gated on ListSupplierProd
     const el = (await Page({ params: Promise.resolve({ id: SUPPLIER.id }) })) as ReactElement;
     expect((el.props as { catalogue: Cat }).catalogue).toMatchObject({ initial: { kind: 'forbidden' } });
     v.catalogue = 'ok';
+  });
+});
+
+describe('/suppliers/[id] — reading the supplier’s History', () => {
+  const HISTORY = 'audit_log.view_record';
+  const historyOf = (el: ReactElement) => (el.props as { history: { subject: unknown; load: unknown } | null }).history;
+  const asked = (withParts: boolean) => ['history', 'read', { type: 'supplier', id: SUPPLIER.id, withParts }, { q: '', cursor: null }];
+
+  // Plants: read it before the catalogue → red; always ask with the catalogue → red (the next test).
+  it('for someone who may see the catalogue: read once, last, with the catalogue’s changes', async () => {
+    const el = await render(['supplier.view', 'supplier_product.view', HISTORY]);
+    expect(v.reads).toEqual([['catalogue'], asked(true)]);
+    expect(historyOf(el)).toMatchObject({ subject: { type: 'supplier', id: SUPPLIER.id, withParts: true }, load: { kind: 'ok' } });
+  });
+
+  it('for someone who may not: read once, without them, and the catalogue isn’t read', async () => {
+    await render(['supplier.view', 'supplier_product.edit', HISTORY]);
+    expect(v.reads).toEqual([asked(false)]);
+  });
+
+  it('the catalogue’s changes follow ListSupplierProducts, not another operation of the catalogue', async () => {
+    try {
+      for (const [operation, withParts] of [['UpdateSupplierProduct', false], ['ListSupplierProducts', true]] as const) {
+        v.byOperation = (op) => op === 'GetSupplier' || op === 'ListAuditRecords' || op === operation;
+        await render([]);
+        expect(v.reads.at(-1)).toEqual(asked(withParts));
+      }
+    } finally {
+      v.byOperation = null;
+    }
+  });
+
+  it('without the History permission, whatever else is held: null, and nothing is asked', async () => {
+    expect(historyOf(await render(['supplier.view', 'supplier.edit', 'supplier_product.view', 'audit_log.view']))).toBeNull();
+    expect(v.reads).toEqual([['catalogue']]);
+  });
+
+  it('without supplier.view nothing is read, whoever may read a History', async () => {
+    expect((await render(['supplier_product.view', HISTORY])).type).toBe(SuppliersDenied);
+    expect(v.reads).toEqual([]);
+  });
+
+  // Plant: no redirect → red.
+  it('a 401 → the session-ended notice for this address', async () => {
+    await render(['supplier.view', HISTORY]);
+    v.history = 'session-ended';
+    await expect(Page({ params: Promise.resolve({ id: SUPPLIER.id }) })).rejects.toThrow(encodeURIComponent(`/suppliers/${SUPPLIER.id}`));
+  });
+
+  it.each(['forbidden', 'server-error', 'unreachable', 'not-found'] as const)('%s doesn’t take the supplier away: the section shows it', async (kind) => {
+    await render(['supplier.view', HISTORY]);
+    v.history = kind;
+    const el = (await Page({ params: Promise.resolve({ id: SUPPLIER.id }) })) as ReactElement;
+    expect(el.type).toBe(SupplierPage);
+    expect(historyOf(el)!.load).toEqual({ kind });
   });
 });
 

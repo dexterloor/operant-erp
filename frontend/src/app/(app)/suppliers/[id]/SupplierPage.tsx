@@ -3,7 +3,6 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { SupplierForm } from '@/components/suppliers/SupplierForm';
 import styles from '@/components/suppliers/Suppliers.module.css';
@@ -24,7 +23,9 @@ import type { SupplierChange } from '@/lib/suppliers/results';
 import { supplierDelete, supplierRestore, supplierSave } from '@/lib/suppliers/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, useHistoryAsOf, type PageHistory } from '../../HistorySection';
 import { useCommittedState } from '../../useCommittedState';
+import { useStateRefresh } from '../../useStateRefresh';
 import { SupplierNotFound, SuppliersDenied } from '../SupplierStates';
 import { CatalogueSection } from './CatalogueSection';
 import listStyles from '../../Lists.module.css';
@@ -44,6 +45,8 @@ export interface SupplierPageProps {
    * CreateSupplierProduct's and ListItems' together (S-5); `canRemove` = DeleteSupplierProduct's (S-6).
    */
   catalogue?: { initial: CatalogueLoad; canOpenItem: boolean; canEdit: boolean; canAdd?: boolean; canRemove?: boolean } | null;
+  /** The supplier's History, with its catalogue's for a viewer who may see that, or null for a viewer who may not read it: then absent. */
+  history?: PageHistory | null;
   /** Which registers the viewer may open (each list's codes, from the contract): a link to each, filtered to this supplier. None: no block. */
   documents?: { readonly purchaseOrders: boolean };
 }
@@ -64,8 +67,13 @@ type Cause = 'unreachable' | 'server-error';
  * ST-4b; 404 → ST-5. After a create (S-2) the page speaks *"{code} was created."* once, in its region. The catalogue
  * section (S-3; Edit from S-4) follows the editor for a ListSupplierProducts holder, its archived-parent note and its
  * actions following the supplier on screen; an entry write refused because the supplier was archived meanwhile has the
- * page re-read the supplier (`onParentStale`, final RED M-3). No History. After a save's or restore's message is on screen
- * the router cache is refreshed once.
+ * page re-read the supplier (`onParentStale`, final RED M-3). After a save's or restore's message is on screen
+ * the router cache is refreshed once. Last on the page, live or archived, stands its History, whose list brings a second status region.
+ *
+ * **History** is read by the server, so it is read again with every refresh of the router cache. `useStateRefresh` makes the ones no
+ * handler makes: a refused Save or a Retry that finds the supplier archived, or live again. A catalogue write refreshes nothing, so it
+ * is counted (`onMayHaveChanged`) and the section reads itself again. Known limit: after a Save or a Restore whose answer was lost,
+ * the fields and the History both stay as they were until another action or a reload.
  *
  * **Delete supplier** (S-7, suppliers-plan.md Revision 1 — FINAL §R1-4 S-7 = Revision 0 S-6 + M-3; UX S-7; the `ItemPage`
  * shape, FE-D1) on a live supplier for a DeleteSupplier holder: the shared danger dialog. After a 204 the page stays and
@@ -79,10 +87,9 @@ type Cause = 'unreachable' | 'server-error';
  * still shown); a refusal banner already showing is cleared by the 204. Known limit: an own delete whose answer was lost
  * (interrupted) raises no 204 floor, so a Save sent before it still speaks or shows as before.
  */
-export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, catalogue = null, documents }: SupplierPageProps) {
+export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, catalogue = null, history = null, documents }: SupplierPageProps) {
   const documentsHeading = useId();
   const caller = useApiCaller();
-  const router = useRouter();
   const timeZone = useViewerTimeZone();
   // Final RED M-5 (the FE-R8 location half, `WarehousePage.tsx` precedent; s3-fer8-final-red.md F-3): from S-4 every write
   // to this page's region goes through `announce`, which counts it and returns the count — the arrival message, the
@@ -117,6 +124,14 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
   // 4.6 RED M-1 (the item and warehouse pages): a 204 here is a fact that outranks a stale snapshot. If the re-read after
   // it failed, the supplier is still treated as archived for the actions until a commit that is not dropped says otherwise.
   const [deletedHere, setDeletedHere] = useState(false);
+  // Delete's dialog closed and the supplier is being read again, or that reading failed: true until the next reading is committed
+  // (Retry's too). A refresh sent while the API can't answer would replace a readable supplier with an error page.
+  const [awaitingReading, setAwaitingReading] = useState(false);
+  // Archived or live again by any path: what only the server reads (History) is read again. Every `router.refresh()` below goes
+  // through it, so a handler's own refresh is not followed by a second one.
+  const router = useStateRefresh(String(supplier.archived_at), deleting || awaitingReading);
+  // A catalogue write refreshes nothing: it is counted, and the History reads itself again.
+  const { asOf: historyAsOf, onMayHaveChanged } = useHistoryAsOf(history);
   // D-2 (lesson 5): the number of Delete supplier presses. The catalogue section's Add press reads before it opens its
   // dialog; a Delete supplier press while that read is out supersedes it (the later press wins, suppliers-s5-red.md M-1).
   const [deletePresses, setDeletePresses] = useState(0);
@@ -174,6 +189,7 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
       committedArchived.current = s.archived_at !== null;
       setDeletedHere(false);
       setRereadError(null);
+      setAwaitingReading(false);
       // Live by any path (a restore, an already-live re-read, a Retry): the stale Save's sentence describes nothing on screen.
       if (s.archived_at === null) setStaleRefusal(null);
       await setSupplier(s);
@@ -268,7 +284,10 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
     d.cancel();
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
-      if (r.supplier.archived_at === null) return;
+      if (r.supplier.archived_at === null) {
+        setAwaitingReading(false);
+        return;
+      }
       await commit(r.supplier, mine);
       h1.current?.focus();
       router.refresh();
@@ -387,8 +406,10 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
           announce={announce}
           replaceIfCurrent={replaceIfCurrent}
           onParentStale={() => void onParentStale()}
+          onMayHaveChanged={onMayHaveChanged}
         />
       ) : null}
+      {history !== null ? <HistorySection history={history} recordRead="GetSupplier" asOf={historyAsOf} /> : null}
       {deleting ? (
         <DeleteDialog
           copy={{
@@ -403,7 +424,11 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
           run={remove}
           onDeleteStarted={() => announce('')}
           deleteCode={gateCode('DeleteSupplier')}
-          onClose={(o) => void closeDelete(o)}
+          onClose={(o) => {
+            // Before the close is committed, so that the refresh never runs between the close and the reading that follows it.
+            if (o.reread && !o.deleted) flushSync(() => setAwaitingReading(true));
+            void closeDelete(o);
+          }}
           fallbackFocusRef={h1}
         />
       ) : null}

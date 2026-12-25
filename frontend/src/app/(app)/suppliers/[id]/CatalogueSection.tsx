@@ -61,6 +61,11 @@ export interface CatalogueSectionProps {
    */
   onParentStale: () => void;
   /**
+   * Called as a closed dialog makes this section read its rows again: after a write, and after a refused or lost answer too, since
+   * the entries may have changed. Not after a Cancel with nothing sent, nor on Retry. The page then reads its History again.
+   */
+  onMayHaveChanged: () => void;
+  /**
    * S-7 D-2 (lesson 5): the number of Delete supplier presses on the page so far (default 0). Add to catalogue reads its
    * first page before it opens its dialog, so the page's Delete supplier can be pressed while that read is out: the later
    * press wins (suppliers-s5-red.md M-1, as a row's Edit or Remove) — Add stops loading at once and the late answer opens
@@ -119,7 +124,7 @@ const CHOICES_HEADING_ID = 'catalogue-item-choices-heading';
  * against the Retry press's own (counted) clear, so a Save or Restore answered while the Retry was in flight keeps its
  * sentence (S-3 RED L-3). When the Retry brings an empty catalogue, the sentence spoken is `empty` (S-3 RED L-2).
  */
-export function CatalogueSection({ supplierId, initial, supplierArchived, canOpenItem, canEdit, canAdd, canRemove, supplierCode, supplierCurrency, announce, replaceIfCurrent, onParentStale, deletePresses = 0 }: CatalogueSectionProps) {
+export function CatalogueSection({ supplierId, initial, supplierArchived, canOpenItem, canEdit, canAdd, canRemove, supplierCode, supplierCurrency, announce, replaceIfCurrent, onParentStale, onMayHaveChanged, deletePresses = 0 }: CatalogueSectionProps) {
   const caller = useApiCaller();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -231,6 +236,7 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
     const said = saved !== null ? announce(EDIT_CATALOGUE_ITEM.saved(saved.inventory_item.sku)) : null;
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.
@@ -310,6 +316,7 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
     }
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.
@@ -343,6 +350,7 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
     }
     if (parentStale) onParentStale();
     if (!again) return;
+    onMayHaveChanged();
     const r = await reread(false);
     // fe-r8-location-red L-1: what follows reads only this re-read's own answer, with nothing awaited between `reread()`
     // and the correction.

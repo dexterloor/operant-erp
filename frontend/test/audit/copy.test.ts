@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord, HISTORY, HISTORY_COVERS } from '@/copy/audit';
+import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
+import { PARTS_OPERATION } from '@/lib/audit/load';
 
 // Audit log T-3 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md M-2, M-3, L-3).
 
@@ -88,12 +89,33 @@ describe('a record’s History — its words', () => {
     );
   });
 
+  it('the supplier’s note says it holds the catalogue’s changes, removed entries too, and what it leaves out', () => {
+    expect(HISTORY_COVERS.supplier).toBe(
+      "This shows recorded changes to this supplier and to its catalogue, including entries since removed, and who made them. It doesn't say which item, or what was changed. Purchase orders aren't listed.",
+    );
+  });
+
+  it('without the catalogue it says what isn’t shown and which permission shows it, and nothing about this supplier’s catalogue', () => {
+    const words = HISTORY_COVERS_ALONE.supplier!('View supplier catalogues');
+    expect(words).toBe(
+      'This shows recorded changes to this supplier, and who made them. It doesn\'t say what was changed. Changes to supplier catalogues aren\'t shown here: to see those you need the "View supplier catalogues" permission. Purchase orders aren\'t listed.',
+    );
+    expect(words).not.toMatch(/its catalogue/i);
+    // A kind without this sentence would show a short list under the full one.
+    expect(Object.keys(HISTORY_COVERS_ALONE).sort()).toEqual(Object.keys(PARTS_OPERATION).sort());
+  });
+
+  it('a lost permission: both it may have been, or all three with a reload when parts were asked for', () => {
+    expect(HISTORY.denied('A', 'B')).toBe('You can\'t see this history any more. It needs the "A" and "B" permissions.');
+    expect(HISTORY.denied('A', 'B', 'C')).toBe('You can\'t see this history any more. It needs the "A", "B" and "C" permissions. Reload the page to see what you still can.');
+  });
+
   it('people are shown by today’s name, said on every History', () => {
     expect(HISTORY.namesNow).toBe('People are shown by the name they have now.');
   });
 
   it('nothing in it says the record hasn’t changed or that the list is complete', () => {
-    const words = [HISTORY.heading, HISTORY.empty, HISTORY.loadFailed, HISTORY.namesNow, ...Object.values(HISTORY_COVERS)].join(' ');
+    const words = [HISTORY.heading, HISTORY.empty, HISTORY.loadFailed, HISTORY.namesNow, ...Object.values(HISTORY_COVERS), ...Object.values(HISTORY_COVERS_ALONE).map((words) => words('A'))].join(' ');
     expect(words).toContain('Nothing is recorded here yet.');
     expect(words).not.toMatch(/no changes|nothing has happened|full history|complete|every change|all changes/i);
   });

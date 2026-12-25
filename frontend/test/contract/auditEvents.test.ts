@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
-import { AUDIT_EVENT_GROUPS } from '@/copy/audit';
-import { EMAIL_LABELLED } from '@/lib/audit/load';
+import { AUDIT_EVENT_GROUPS, HISTORY_COVERS } from '@/copy/audit';
+import { EMAIL_LABELLED, HISTORY_PARTS } from '@/lib/audit/load';
 
 // Audit log T-2 (audit-log-design.md Revision 1; R22-2): every kind of event the API can serve has a sentence, and no sentence is
 // for a code it can't serve. The list is read from the contract by operation and parameter name; its length is not pinned.
@@ -44,7 +44,8 @@ describe('audit log T-2 — the event sentences and the contract hold the same c
 
 /**
  * The events of each kind of record that has a History, and of those that need none: they can only ever have one. A customer's contacts
- * and addresses are in its History and have no sentence of their own: the customer's covers them, so it is the one to read again.
+ * and addresses, and a supplier's catalogue entries, are in its History and have no sentence of their own: the customer's or the
+ * supplier's covers them, so it is the one to read again.
  */
 const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   invoice: ['issued', 'paid', 'payment_reversed', 'voided'],
@@ -52,6 +53,8 @@ const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   customer: ['created', 'deleted', 'restored', 'updated'],
   customer_address: ['created', 'deleted', 'updated'],
   customer_contact: ['created', 'deleted', 'updated'],
+  supplier: ['created', 'deleted', 'restored', 'updated'],
+  supplier_product: ['created', 'deleted', 'updated'],
   purchase_order: ['cancelled', 'deleted', 'placed', 'restored'],
   tenant_settings: ['updated'],
   fulfilment: ['created'],
@@ -59,7 +62,7 @@ const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   goods_receipt: ['created'],
 };
 const ONE_EVENT = ['fulfilment', 'sales_return', 'goods_receipt'];
-/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these ten. */
+/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these twelve. */
 const movedKinds = (codes: readonly string[]): string[] =>
   Object.entries(EVENTS_OF).flatMap(([kind, events]) => {
     const now = codes.filter((code) => code.startsWith(`${kind}.`)).map((code) => code.slice(kind.length + 1)).sort();
@@ -70,15 +73,21 @@ const movedKinds = (codes: readonly string[]): string[] =>
   });
 
 describe('what each record’s History can hold', () => {
-  // Plants (the contract): add `fulfilment.cancelled`, `invoice.reissued`, `goods_receipt.corrected` or `customer_contact.restored` → red, one each.
+  // Plants (the contract): add `fulfilment.cancelled`, `invoice.reissued`, `goods_receipt.corrected`, `customer_contact.restored` or `supplier_product.restored` → red, one each.
   it('is what its sentence, or its missing section, was written for', () => {
     const moved = movedKinds(served);
     expect(moved, moved.join('\n')).toEqual([]);
   });
 
+  // Plant (`EVENTS_OF`): drop `supplier_product` → red.
+  it('every kind with a sentence, and every part a History can hold, is watched here', () => {
+    expect([...Object.keys(HISTORY_COVERS), ...Object.values(HISTORY_PARTS).flat()].filter((kind) => !(kind in EVENTS_OF))).toEqual([]);
+  });
+
   it('planted controls: a new event asks for the sentence again, or for a History; a removed one is seen too', () => {
     expect(movedKinds([...served, 'invoice.reissued'])).toEqual([expect.stringMatching(/^invoice: .*reissued.*HISTORY_COVERS/)]);
     expect(movedKinds([...served, 'customer_contact.restored'])).toEqual([expect.stringMatching(/^customer_contact: .*restored.*HISTORY_COVERS/)]);
+    expect(movedKinds([...served, 'supplier_product.restored'])).toEqual([expect.stringMatching(/^supplier_product: .*restored.*HISTORY_COVERS/)]);
     for (const code of ['fulfilment.cancelled', 'sales_return.cancelled', 'goods_receipt.corrected']) {
       expect(movedKinds([...served, code])).toEqual([expect.stringMatching(/more than one event/)]);
     }
