@@ -639,6 +639,8 @@ export interface PendingReturnLine {
   readonly shippedLineId: string;
   /** The return's own credit would still pay for this line, so the server asks about the return. False for a settled line, or an unpriced one. */
   readonly demanded: boolean;
+  /** Someone still has to record whether these goods are ones already credited without a return. */
+  readonly undecided: boolean;
 }
 /** A return with goods that may not be credited yet, cut to what the credit page needs. `lines` holds only the lines still open. */
 export interface PendingReturn {
@@ -646,6 +648,7 @@ export interface PendingReturn {
   readonly number: string;
   /** The shipment was recorded by mistake: it must be credited first, and can't be confirmed as different goods. */
   readonly inError: boolean;
+  /** Some line of it needs a decision, open or not (each line's own answer is `undecided`). */
   readonly decisionOwed: boolean;
   readonly lines: readonly PendingReturnLine[];
 }
@@ -670,7 +673,7 @@ export async function loadPendingReturns(read: Read, fulfilmentId: string, signa
         number: r.sales_return_number,
         inError: r.reason === 'recorded_in_error',
         decisionOwed: r.adjustment_decision_owed === true,
-        lines: open.map((l) => ({ orderLineId: l.fulfilment_line.sales_order_line.id, shippedLineId: l.fulfilment_line.id, demanded: l.quantity_creditable === undefined || !isAllZeros(l.quantity_creditable) })),
+        lines: open.map((l) => ({ orderLineId: l.fulfilment_line.sales_order_line.id, shippedLineId: l.fulfilment_line.id, demanded: l.quantity_creditable === undefined || !isAllZeros(l.quantity_creditable), undecided: (l.undecided_adjustments ?? []).length > 0 })),
       },
     ];
   });

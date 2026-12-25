@@ -352,12 +352,12 @@ function CreditForm({ invoice, form, canOpenCreditNote, canOpenShipment, canOpen
         // A line's room is counted on that shipped line alone, so only its own returns can be what takes it.
         const shippedLines = new Set(sent.map((l) => l.fulfilment_line.id));
         const waiting = load !== null && load.kind === 'ok' ? returnsOnShippedLines(load.items, shippedLines) : [];
-        // Listed ones can be settled already, so those still owed a credit on these lines are looked at first.
+        // Only a return still owed a credit on one of these lines can take its room, and only a decision about such a line can free any.
+        // A settled one can still be listed. It is never named, because nothing done on it would help.
         const owed = waiting.filter((x) => x.lines.some((l) => l.demanded && shippedLines.has(l.shippedLineId)));
-        const from = owed.length > 0 ? owed : waiting;
-        const decide = from.find((x) => x.decisionOwed);
+        const decide = owed.find((x) => x.lines.some((l) => l.undecided && shippedLines.has(l.shippedLineId)));
         const inError = owed.find((x) => x.inError);
-        const first = from[0];
+        const first = owed[0];
         const text =
           decide !== undefined
             ? CREDIT_WITHOUT_RETURN.decideFirst(decide.number)

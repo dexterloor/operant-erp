@@ -79,6 +79,10 @@ const retLine = (id: string, shippedLine: string, orderLine: number, over: Parti
 });
 /** Five came back, three credited and two recorded as already credited: settled, though neither figure is the whole. */
 const SETTLED = { quantity: '5.000000', quantity_credited: '3.000000', quantity_covered_by_adjustment: '2.000000', quantity_creditable: '0.000000' };
+/** A line that still needs a decision: a credit without a return may cover its goods. */
+const UNDECIDED: Partial<SalesReturnLine> = {
+  undecided_adjustments: [{ id: 'cnl-1', credit_note: { id: CN9, credit_note_number: 'CN-000009' }, reason: 'short_shipped', shipped_from: { id: 'loc-1', code: 'A-01' }, quantity_at_most: '1.000000', quantity_at_least: '0.000000' }],
+};
 const servedReturn = (id: string, number: string, lines: SalesReturnLine[], over: Partial<SalesReturn> = {}): SalesReturn => ({
   id,
   sales_return_number: number,
@@ -95,7 +99,7 @@ const servedReturn = (id: string, number: string, lines: SalesReturnLine[], over
   lines,
   ...over,
 });
-const pending = (id: string, number: string, over: Partial<PendingReturn> = {}): PendingReturn => ({ id, number, inError: false, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: true }], ...over });
+const pending = (id: string, number: string, over: Partial<PendingReturn> = {}): PendingReturn => ({ id, number, inError: false, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: true, undecided: false }], ...over });
 
 const list = (items: unknown[], next: string | null = null) => json(200, { items, next_cursor: next, previous_cursor: null, tenant_has_rows: true });
 const linesNow = (lines: InvoiceLine[] = LINES) => list(lines);
@@ -321,7 +325,7 @@ describe('the returns on these lines', () => {
   // 5. Plant: match on the shipped line → red.
   it('5 a return on another part of the order line is listed with a box, and its id is sent when ticked', async () => {
     const calls = serve({ press: [created()] });
-    await ready(withReturns(pending(RET1, 'RET-000001', { lines: [{ orderLineId: 'sol-1', shippedLineId: PART_B, demanded: true }] })));
+    await ready(withReturns(pending(RET1, 'RET-000001', { lines: [{ orderLineId: 'sol-1', shippedLineId: PART_B, demanded: true, undecided: false }] })));
     const section = screen.getByRole('region', { name: 'Check these returns first' });
     expect(within(section).getByText("RET-000001 brought back goods from an order line you're crediting, and they may not all be credited yet. If those are the goods you mean, credit the return instead.")).toBeInTheDocument();
     expect(within(section).getByRole('link', { name: 'Go to RET-000001' })).toHaveAttribute('href', `/sales-returns/${RET1}`);
@@ -336,7 +340,7 @@ describe('the returns on these lines', () => {
   // 7. Plant: require every box → red (nothing would be sent).
   it('7 one box per return; only ticked ids are sent; an unticked, settled return does not stop the credit', async () => {
     const calls = serve({ press: [created()] });
-    await ready(withReturns(pending(RET1, 'RET-000001', { lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: true }, { orderLineId: 'sol-1', shippedLineId: PART_B, demanded: true }] }), pending(RET2, 'RET-000002')));
+    await ready(withReturns(pending(RET1, 'RET-000001', { lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: true, undecided: false }, { orderLineId: 'sol-1', shippedLineId: PART_B, demanded: true, undecided: false }] }), pending(RET2, 'RET-000002')));
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
     expect(paragraphs().filter((p) => p === "Tick a return only if you're sure. If you're wrong, the customer can be credited twice for the same goods. A tick is your confirmation, and is recorded where one is needed. It doesn't credit the return.")).toHaveLength(1);
     await userEvent.click(box('RET-000002')!);
@@ -599,7 +603,7 @@ describe('refusals and lost answers', () => {
 
   // 15. Plants: one text for all → red; look at the whole order line → red (the other part's return doesn't take this one's room).
   it.each<[string, Reply, string]>([
-    ['one needs a decision', list([waiting(), servedReturn(RET2, 'RET-000002', [retLine('r2', PART_A, 1)], { adjustment_decision_owed: true })]), "Some goods on RET-000002 may be units already credited without a return. Someone needs to record whether they are, on that return's page. That may leave more to credit here."],
+    ['one needs a decision', list([waiting(), servedReturn(RET2, 'RET-000002', [retLine('r2', PART_A, 1, UNDECIDED)], { adjustment_decision_owed: true })]), "Some goods on RET-000002 may be units already credited without a return. Someone needs to record whether they are, on that return's page. That may leave more to credit here."],
     ['one was recorded by mistake', list([waiting(), servedReturn(RET2, 'RET-000002', [retLine('r2', PART_A, 1)], { reason: 'recorded_in_error' })]), "RET-000002 says this shipment was recorded by mistake. Credit RET-000002 before crediting anything else on its order lines."],
     ['an ordinary one', list([waiting()]), `${room('RET-000001')}${ROWS}`],
     ['one on the other part only', list([waiting({}, PART_B)]), NOT_LOADED],
@@ -697,7 +701,7 @@ describe('refusals and lost answers', () => {
   it('a settled return is never named while another is owed a credit, and one recorded by mistake no longer says to credit it first', async () => {
     const mistake = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED)], { reason: 'recorded_in_error' });
     const owed = servedReturn(RET2, 'RET-000002', [retLine('r2', PART_A, 1)]);
-    const shown = withReturns(pending(RET1, 'RET-000001', { inError: true, lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: false }] }), pending(RET2, 'RET-000002'));
+    const shown = withReturns(pending(RET1, 'RET-000001', { inError: true, lines: [{ orderLineId: 'sol-1', shippedLineId: PART_A, demanded: false, undecided: false }] }), pending(RET2, 'RET-000002'));
     for (const [rule, text] of [['credit_note.has_no_pending_return', tick('RET-000002')], ['credit_note.adjustment_within_pending_returns', `${room('RET-000002')}${ROWS}`]] as const) {
       serve({ press: [refused(rule, 'x')], returns: [list([mistake, owed])] });
       const { unmount } = await ready(shown);
@@ -714,11 +718,33 @@ describe('refusals and lost answers', () => {
   // Plant: look for a decision among the settled ones too → red. The first return is settled on the part being credited, and owes its
   // decision on the other part, so deciding it frees nothing here.
   it('a return whose decision is about another part is not named while another takes the room', async () => {
-    const elsewhere = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), retLine('r2', PART_B, 1)], { adjustment_decision_owed: true });
+    const elsewhere = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), retLine('r2', PART_B, 1, UNDECIDED)], { adjustment_decision_owed: true });
     serve({ press: [refused('credit_note.adjustment_within_pending_returns', 'x')], returns: [list([elsewhere, servedReturn(RET2, 'RET-000002', [retLine('r3', PART_A, 1)])])] });
     await ready();
     await send();
     said('Not credited', `${room('RET-000002')}${ROWS}`);
+  });
+
+  // Plants: go by the whole return's flag → red; look for the mistake first → red in the second case.
+  it.each([
+    ['on another part is passed over for one recorded by mistake', PART_B, 'RET-000002 says this shipment was recorded by mistake. Credit RET-000002 before crediting anything else on its order lines.'],
+    ["on this part comes before one recorded by mistake", PART_A, "Some goods on RET-000001 may be units already credited without a return. Someone needs to record whether they are, on that return's page. That may leave more to credit here."],
+  ])('a return owed a credit here, whose decision is %s', async (_name, undecidedPart, text) => {
+    const both = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, undecidedPart === PART_A ? UNDECIDED : {}), retLine('r2', PART_B, 1, undecidedPart === PART_B ? UNDECIDED : {})], { adjustment_decision_owed: true });
+    const mistake = servedReturn(RET2, 'RET-000002', [retLine('r3', PART_A, 1)], { reason: 'recorded_in_error' });
+    serve({ press: [refused('credit_note.adjustment_within_pending_returns', 'x')], returns: [list([both, mistake])] });
+    await ready();
+    await send();
+    said('Not credited', text);
+  });
+
+  // Plant: fall back to the settled ones → red.
+  it('when only a settled return is listed, it is not named: the one that takes the room could not be shown', async () => {
+    const settled = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), retLine('r2', PART_B, 1, UNDECIDED)], { adjustment_decision_owed: true });
+    serve({ press: [refused('credit_note.adjustment_within_pending_returns', 'x')], returns: [list([settled])] });
+    await ready();
+    await send();
+    said('Not credited', NOT_LOADED);
   });
 
   // Plant: the same sentence for everyone → red.

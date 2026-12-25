@@ -291,7 +291,7 @@ describe('the build check, run as `postbuild` runs it', () => {
     expect(run({ 'a.css': BUILT, 'b.css': LISTS_BUILT })).toMatchObject({ status: 0, out: expect.stringContaining('2 stylesheets, 1 competing rules compared') });
   });
 
-  // One run each: every run starts a process of its own, and four in one test passed the time limit on a busy machine.
+  // One run each: every run starts a process of its own, and four in one test took longer than the time limit on a busy machine.
   it.each<[string, Record<string, string> | null, string]>([
     ['no build', null, 'run next build first'],
     ['no stylesheet', { 'a.js': '' }, 'no stylesheets'],

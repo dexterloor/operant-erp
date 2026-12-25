@@ -106,10 +106,10 @@ describe('the returns that may still be waiting', () => {
       kind: 'ok',
       complete: true,
       items: [
-        { id: 'part', number: 'RET-part', inError: false, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: 'fl-a', demanded: true }] },
-        { id: 'mixed', number: 'RET-mixed', inError: false, decisionOwed: true, lines: [{ orderLineId: 'sol-2', shippedLineId: 'fl-c', demanded: true }] },
-        { id: 'wrong', number: 'RET-wrong', inError: true, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: 'fl-b', demanded: true }] },
-        { id: 'settled', number: 'RET-settled', inError: true, decisionOwed: false, lines: [{ orderLineId: 'sol-3', shippedLineId: 'fl-d', demanded: false }] },
+        { id: 'part', number: 'RET-part', inError: false, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: 'fl-a', demanded: true, undecided: false }] },
+        { id: 'mixed', number: 'RET-mixed', inError: false, decisionOwed: true, lines: [{ orderLineId: 'sol-2', shippedLineId: 'fl-c', demanded: true, undecided: false }] },
+        { id: 'wrong', number: 'RET-wrong', inError: true, decisionOwed: false, lines: [{ orderLineId: 'sol-1', shippedLineId: 'fl-b', demanded: true, undecided: false }] },
+        { id: 'settled', number: 'RET-settled', inError: true, decisionOwed: false, lines: [{ orderLineId: 'sol-3', shippedLineId: 'fl-d', demanded: false, undecided: false }] },
       ],
     });
     if (result.kind !== 'ok') throw new Error('unreachable');
