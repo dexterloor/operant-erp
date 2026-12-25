@@ -16,6 +16,7 @@ final readonly class RoleGrantProposalListCriteria
     public function __construct(
         public int $limit,
         public ?string $status = null,
+        public ?bool $expired = null,
         public ?string $userId = null,
         public ?string $roleId = null,
         public ?Cursor $after = null,

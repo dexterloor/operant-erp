@@ -70,6 +70,16 @@ final readonly class RoleGrantProposalCollectionProvider implements ProviderInte
             }
         }
 
+        $expired = null;
+        if (isset($query['expired'])) {
+            $raw = $query['expired'];
+            if ('true' !== $raw && 'false' !== $raw) {
+                $errors[] = self::error('expired', 'not_a_boolean', 'expired must be true or false.');
+            } else {
+                $expired = 'true' === $raw;
+            }
+        }
+
         $ids = [];
         foreach (['user', 'role'] as $name) {
             $ids[$name] = null;
@@ -96,6 +106,7 @@ final readonly class RoleGrantProposalCollectionProvider implements ProviderInte
         return new RoleGrantProposalListCriteria(
             limit: $limit,
             status: $status,
+            expired: $expired,
             userId: $ids['user'],
             roleId: $ids['role'],
             after: $after,

@@ -172,18 +172,39 @@ final class RoleGrantProposalDecisionTest extends ApiTestCase
 
     /**
      * **Q-5 (a): an owner may reject a proposal naming them** — the only way a sole owner named as a subject can clear it
-     * (nobody can confirm it, E-15a). Confirming it stays forbidden (`RoleGrantProposalConfirmTest`).
+     * (nobody can confirm it, E-15a). Confirming it stays forbidden (`RoleGrantProposalConfirmTest`). It is recorded like any
+     * other rejection, with the owner as both actor and subject, and gives them no role.
      */
     #[Test]
     public function anOwnerMayRejectARoleProposedForThemselves(): void
     {
         $owner = $this->principal(DefaultRoles::OWNER);
-        $id = $this->seedPendingProposal($owner, $this->systemRole(DefaultRoles::FINANCE), $this->principal(DefaultRoles::ADMIN));
+        $role = $this->systemRole(DefaultRoles::FINANCE);
+        $proposer = $this->principal(DefaultRoles::ADMIN);
+        $id = $this->seedPendingProposal($owner, $role, $proposer);
         $this->actAsUser(self::TENANT_A, $owner);
 
         $this->reject($id);
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('rejected', $this->json()['status']);
+
+        self::assertSame([[
+            'event_type' => AuditEvent::ROLE_ASSIGNMENT_REJECTED,
+            'actor' => $owner,
+            'subject_type' => 'app_user',
+            'subject' => $owner,
+            'keys' => '["proposal_id", "proposed_by_user_id", "role_id"]',
+            'proposal_id' => $id,
+            'proposed_by' => $proposer,
+            'role_id' => $role,
+        ]], $this->fetchAsOwnerForTenant(self::TENANT_A, <<<'SQL'
+            SELECT event_type, actor_user_id::text AS actor, subject_type, subject_id::text AS subject,
+                   (SELECT jsonb_agg(k ORDER BY k)::text FROM jsonb_object_keys(metadata) k) AS keys,
+                   metadata->>? AS proposal_id, metadata->>? AS proposed_by, metadata->>? AS role_id
+              FROM audit_log WHERE event_type LIKE 'role.%'
+            SQL, [RoleEventMetadata::PROPOSAL_ID, RoleEventMetadata::PROPOSED_BY_USER_ID, RoleEventMetadata::ROLE_ID]));
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM user_role WHERE user_id = ?::uuid AND role_id = ?::uuid', [$owner, $role]), 'A rejected role was given.');
     }
 
     /**

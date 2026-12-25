@@ -19,9 +19,10 @@ use Symfony\Component\Uid\Uuid;
  * for or by a removed user, or for an archived role, stays listed and gettable, or nobody could find it to reject or
  * withdraw it. The display name of a removed actor is shown as stored (the house `created_by` precedent, M-17).
  *
- * **`is_expired` is derived for display only** — `status = 'pending' AND expires_at <= now()` (R-13, *"shown as
- * expired"*). It is the one use of `now()` in E-15e and it decides nothing; every decision compares `expires_at` with the
- * post-lock `clock_timestamp()` (§5.2.6).
+ * **`is_expired` is derived for reading only** — `status = 'pending' AND expires_at <= now()` (R-13, *"shown as
+ * expired"*). It is the one use of `now()` in E-15e. It is served and, since BK-72, it filters the list, both through
+ * {@see self::IS_EXPIRED} in one statement, so no row is served with the value the filter left out. It decides no write:
+ * every decision compares `expires_at` with the post-lock `clock_timestamp()` (§5.2.6).
  *
  * **The keyset cursor carries `proposed_at` as PostgreSQL renders it** (`DATA` §1.4; `PurchaseOrderReader`'s precedent)
  * and is cast back in ONE row comparison `(proposed_at, id)`, so two proposals in one millisecond are neither skipped
@@ -34,9 +35,12 @@ use Symfony\Component\Uid\Uuid;
  */
 final readonly class RoleGrantProposalReader
 {
+    /** Never null: both columns are NOT NULL. A decided proposal is not expired, a lapsed one included. */
+    private const IS_EXPIRED = "(rgp.status = 'pending' AND rgp.expires_at <= now())";
+
     private const SELECT = <<<'SQL'
         SELECT rgp.id, rgp.permission_codes::text AS permission_codes, rgp.status,
-               (rgp.status = 'pending' AND rgp.expires_at <= now()) AS is_expired,
+        SQL.' '.self::IS_EXPIRED.' AS is_expired, '.<<<'SQL'
                rgp.proposed_at, rgp.proposed_at::text AS proposed_at_key, rgp.expires_at, rgp.decided_at,
                rgp.reason, rgp.lapse_reason,
                s.id AS user_id, s.display_name AS user_display_name,
@@ -71,8 +75,9 @@ final readonly class RoleGrantProposalReader
     }
 
     /**
-     * Newest first, `(proposed_at, id)` descending; filters `status`, `user`, `role` (an unknown uuid is an empty page,
-     * never a 404). API-22: `tenant_has_rows` is probed only on an empty page, with no filter predicate.
+     * Newest first, `(proposed_at, id)` descending; filters `status`, `expired`, `user`, `role`, all of which must hold (an
+     * unknown uuid is an empty page, never a 404). `expired` is applied before the page is cut, so the cursors count only
+     * the rows it keeps; each page reads its own `now()`. API-22: `tenant_has_rows` is probed only on an empty page, with no filter predicate.
      */
     public function list(RoleGrantProposalListCriteria $criteria): RoleGrantProposalPage
     {
@@ -84,6 +89,9 @@ final readonly class RoleGrantProposalReader
             if (null !== $criteria->status) {
                 $where[] = 'rgp.status = ?';
                 $parameters[] = $criteria->status;
+            }
+            if (null !== $criteria->expired) {
+                $where[] = $criteria->expired ? self::IS_EXPIRED : 'NOT '.self::IS_EXPIRED;
             }
             foreach ([['rgp.user_id', $criteria->userId], ['rgp.role_id', $criteria->roleId]] as [$column, $value]) {
                 if (null !== $value) {

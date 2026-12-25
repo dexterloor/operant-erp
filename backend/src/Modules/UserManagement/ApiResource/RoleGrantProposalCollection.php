@@ -33,6 +33,10 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
                     description: 'Only the proposals with one `status`. An expired proposal is still `pending`; that it has expired is shown as `is_expired`.',
                     schema: ['type' => 'string', 'enum' => RoleGrantProposalCollectionProvider::STATUSES],
                 ),
+                'expired' => new QueryParameter(
+                    description: '`true`: only the proposals whose `is_expired` is true: still `pending`, but past `expires_at`. `false`: all the others, decided ones included. For pending proposals that have not expired, send `status=pending` with `expired=false`. An expired one can no longer be confirmed, but it can still be rejected or cancelled.',
+                    schema: ['type' => 'string', 'enum' => ['true', 'false']],
+                ),
                 'user' => new QueryParameter(
                     description: 'Only the proposals whose `user` is one person. A person this workspace cannot see matches nothing: the answer is an empty page, never a 404.',
                     schema: ['type' => 'string', 'format' => 'uuid'],

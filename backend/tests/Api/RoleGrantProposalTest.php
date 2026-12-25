@@ -9,6 +9,7 @@ use App\SharedKernel\ValueObject\AuditEvent;
 use App\SharedKernel\ValueObject\RoleEventMetadata;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -587,6 +588,82 @@ final class RoleGrantProposalTest extends ApiTestCase
         }
     }
 
+    /**
+     * **`expired=false` is filtered before the page is cut** (BK-72): the hidden proposal lies between the third live one
+     * and the decided ones, so a page of three must still say there is more, and a walk of single rows meets each row once
+     * in both directions. Decided proposals are not expired, the one that LAPSED because it expired included.
+     */
+    #[Test]
+    public function theLiveAndDecidedProposalsArePagedWithoutTheExpiredOne(): void
+    {
+        ['shown' => $shown] = $this->proposalsOfEveryAge();
+        self::assertCount(5, $shown);
+
+        $this->assertListed('expired=false&limit=3', \array_slice($shown, 0, 3), false);
+        self::assertNotNull($this->json()['next_cursor'], 'The page of three hid that more follow.');
+        $this->assertListed('expired=false&limit=3&after='.$this->json()['next_cursor'], \array_slice($shown, 3), false);
+        self::assertNull($this->json()['next_cursor']);
+
+        $this->assertListed('expired=false&limit=1', [$shown[0]], false);
+        self::assertNull($this->json()['previous_cursor']);
+        $forward = [$shown[0]];
+        while (null !== ($next = $this->json()['next_cursor']) && \count($forward) < 10) {
+            $this->send('GET', '/role-grant-proposals?expired=false&limit=1&after='.$next);
+            $forward = [...$forward, ...array_column($this->json()['items'], 'id')];
+        }
+        self::assertSame($shown, $forward, 'The walk forward skipped, repeated or showed a hidden proposal.');
+        $back = [$shown[4]];
+        while (null !== ($previous = $this->json()['previous_cursor']) && \count($back) < 10) {
+            $this->send('GET', '/role-grant-proposals?expired=false&limit=1&before='.$previous);
+            $back = [...$back, ...array_column($this->json()['items'], 'id')];
+        }
+        self::assertSame(array_reverse($shown), $back, 'The walk back skipped, repeated or showed a hidden proposal.');
+    }
+
+    /** `expired=true` is the one past its window and still pending; not sent, the list is what it always was. */
+    #[Test]
+    public function onlyTheExpiredProposalOrAllOfThemAreListed(): void
+    {
+        ['shown' => $shown, 'expired' => $expired] = $this->proposalsOfEveryAge();
+
+        $this->assertListed('expired=true', [$expired], true);
+        $this->send('GET', '/role-grant-proposals');
+        self::assertSame([...\array_slice($shown, 0, 3), $expired, ...\array_slice($shown, 3)], array_column($this->json()['items'], 'id'));
+        self::assertSame([false, false, false, true, false, false], array_column($this->json()['items'], 'is_expired'));
+    }
+
+    /** With another filter both must hold; a pair no proposal can satisfy is an empty page, not an error. */
+    #[Test]
+    public function theExpiredFilterCombinesWithTheOthers(): void
+    {
+        ['shown' => $shown, 'expired' => $expired, 'role' => $role, 'expiredUser' => $user] = $this->proposalsOfEveryAge();
+
+        $this->assertListed('status=pending&expired=false', \array_slice($shown, 0, 3), false);
+        $this->assertListed('status=pending&expired=true', [$expired], true);
+        foreach (['status=rejected&expired=true', 'status=lapsed&expired=true', 'expired=false&user='.$user] as $nothing) {
+            $this->assertListed($nothing, [], true);
+            self::assertTrue($this->json()['tenant_has_rows'], $nothing);
+        }
+        $this->assertListed('expired=true&user='.$user, [$expired], true);
+        $this->assertListed('expired=false&role='.$role, $shown, false);
+    }
+
+    /** Only `true` and `false`, spelled so: anything else is refused before the list is read, an empty value included. */
+    #[Test]
+    #[TestWith(['expired=yes'])]
+    #[TestWith(['expired=1'])]
+    #[TestWith(['expired=TRUE'])]
+    #[TestWith(['expired='])]
+    #[TestWith(['expired[]=true'])]
+    public function anExpiredFilterThatIsNeitherTrueNorFalseIsRefused(string $query): void
+    {
+        $this->actAsUser(self::TENANT_A, $this->principal(DefaultRoles::ADMIN));
+
+        $this->send('GET', '/role-grant-proposals?'.$query);
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([['?expired', 'invalid_parameter']], array_map(static fn (array $e): array => [$e['pointer'], $e['code']], $this->json()['errors']));
+    }
+
     /** An empty workspace: an empty page, `tenant_has_rows` false. */
     #[Test]
     public function anEmptyListSaysTheWorkspaceHasNone(): void
@@ -618,6 +695,43 @@ final class RoleGrantProposalTest extends ApiTestCase
     }
 
     // -----------------------------------------------------------------------
+
+    /**
+     * Six proposals of one role for six people: live at 1, 2 and 3 hours, one 360 hours old (past its 336-hour window,
+     * still pending), and two of 400 hours, rejected and lapsed. `shown` is the five that are not expired, newest first by
+     * `(proposed_at, id)`. The actor is the proposer.
+     *
+     * @return array{shown: list<string>, expired: string, role: string, expiredUser: string}
+     */
+    private function proposalsOfEveryAge(): array
+    {
+        $role = $this->systemRole(DefaultRoles::FINANCE);
+        $proposer = $this->principal(DefaultRoles::ADMIN);
+        foreach ([1, 2, 3] as $hours) {
+            $this->seedPendingProposal($this->seedPrincipal(self::TENANT_A, []), $role, $proposer, ageHours: $hours);
+        }
+        $expiredUser = $this->seedPrincipal(self::TENANT_A, []);
+        $expired = $this->seedPendingProposal($expiredUser, $role, $proposer, ageHours: 360);
+        $this->seedDecidedProposal('rejected', $this->seedPrincipal(self::TENANT_A, []), $role, $proposer, $this->principal(DefaultRoles::OWNER));
+        $this->seedDecidedProposal('lapsed', $this->seedPrincipal(self::TENANT_A, []), $role, $proposer, null);
+        $this->actAsUser(self::TENANT_A, $proposer);
+
+        return [
+            'shown' => array_values(array_diff(array_reverse(array_column($this->proposalRows(), 'id')), [$expired])),
+            'expired' => $expired,
+            'role' => $role,
+            'expiredUser' => $expiredUser,
+        ];
+    }
+
+    /** The page holds exactly `$ids`, in order, and every row says of itself what the filter asked for. @param list<string> $ids */
+    private function assertListed(string $query, array $ids, bool $expired): void
+    {
+        $this->send('GET', '/role-grant-proposals?'.$query);
+        self::assertSame(200, $this->httpStatus(), $query.': '.$this->client()->getResponse()->getContent());
+        self::assertSame($ids, array_column($this->json()['items'], 'id'), $query);
+        self::assertSame(array_fill(0, \count($ids), $expired), array_column($this->json()['items'], 'is_expired'), $query);
+    }
 
     private function roleRows(): int
     {

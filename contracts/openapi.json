@@ -12632,6 +12632,22 @@
                     },
                     {
                         "deprecated": false,
+                        "description": "`true`: only the proposals whose `is_expired` is true: still `pending`, but past `expires_at`. `false`: all the others, decided ones included. For pending proposals that have not expired, send `status=pending` with `expired=false`. An expired one can no longer be confirmed, but it can still be rejected or cancelled.",
+                        "explode": true,
+                        "in": "query",
+                        "name": "expired",
+                        "required": false,
+                        "schema": {
+                            "enum": [
+                                "true",
+                                "false"
+                            ],
+                            "type": "string"
+                        },
+                        "style": "form"
+                    },
+                    {
+                        "deprecated": false,
                         "description": "Only the proposals whose `user` is one person. A person this workspace cannot see matches nothing: the answer is an empty page, never a 404.",
                         "explode": true,
                         "in": "query",
