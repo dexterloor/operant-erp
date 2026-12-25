@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceLine, SalesActorReference } from '../api/sales';
+import type { Invoice, InvoiceLine, IssueAdjustmentCreditNoteInput, SalesActorReference } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import type { CustomerFilter } from './orders';
 
@@ -402,3 +402,70 @@ export type VoidInvoiceDialogResult =
   | { readonly kind: 'session-ended' }
   | { readonly kind: 'unreachable' }
   | { readonly kind: 'server-error' };
+
+// ---- Credit without a return, on its own page under the invoice. Quantities are sent as typed and compared as served text; nothing
+// is added up, and no amount is read here.
+
+/** The credit page's gate set, in order: the write, then the two reads it can't do without. The invoice page's link needs the first. */
+export const CREDIT_WITHOUT_RETURN_GATES = ['IssueAdjustmentCreditNote', 'GetInvoice', 'ListInvoiceLines'] as const;
+
+/** The two reasons, in the order the page offers them. */
+export const ADJUSTMENT_REASONS = ['short_shipped', 'damaged_goods_kept'] as const;
+export type AdjustmentReason = (typeof ADJUSTMENT_REASONS)[number];
+
+/**
+ * The body: only the lines with a quantity typed, in the invoice's order, each naming its own shipped line, so two parts of one order line
+ * stay two lines. `ticked` is left out when no return was confirmed.
+ */
+export function adjustmentCreditBody(reason: AdjustmentReason, lines: readonly InvoiceLine[], entries: ReadonlyMap<string, string>, ticked: readonly string[]): IssueAdjustmentCreditNoteInput {
+  const sent = lines.flatMap((l) => {
+    const quantity = (entries.get(l.id) ?? '').trim();
+    return quantity === '' ? [] : [{ fulfilment_line_id: l.fulfilment_line.id, quantity }];
+  });
+  return ticked.length === 0 ? { reason, lines: sent } : { reason, lines: sent, acknowledged_return_ids: [...ticked] };
+}
+
+/** The lines whose order line was shipped in several parts, one per location: the only ones a location is needed to tell apart. */
+export const linesInParts = (lines: readonly InvoiceLine[]): readonly InvoiceLine[] => {
+  const orderLine = (l: InvoiceLine) => l.fulfilment_line.sales_order_line.id;
+  return lines.filter((l) => lines.some((x) => x !== l && orderLine(x) === orderLine(l)));
+};
+
+/** Whether the invoice was credited between two readings of its lines: some line's served credited quantity is another text now. */
+export const creditedBetween = (shown: readonly InvoiceLine[], now: readonly InvoiceLine[]): boolean =>
+  shown.length !== now.length || now.some((l) => shown.find((s) => s.id === l.id)?.quantity_credited !== l.quantity_credited);
+
+/**
+ * What crediting without a return answers, chosen by rule or pointer, never by the served text. `issued` is the 201 cut to the note's id
+ * and number. `earlier-issued`: an earlier press with this key was issued with another body. `quantity`: the sent lines whose quantity was
+ * refused, as the text of their place in the request. `pending`: a waiting return needs the line's room. `not-ticked`: a waiting return
+ * wasn't confirmed as different goods. `earlierNotIssued`: the server refused only after it had looked for a credit note under this key and
+ * found none, so no earlier press with the key was issued.
+ */
+export type AdjustmentCreditResult = { readonly earlierNotIssued?: true } & (
+  | { readonly kind: 'issued'; readonly id: string; readonly creditNoteNumber: string }
+  | { readonly kind: 'served'; readonly message: string }
+  | { readonly kind: 'quantity'; readonly sentIndexes: readonly string[] }
+  | {
+      readonly kind:
+        | 'earlier-issued'
+        | 'paid'
+        | 'voided'
+        | 'payment-reversed'
+        | 'over-billed'
+        | 'free-line'
+        | 'no-amount'
+        | 'pending'
+        | 'not-ticked'
+        | 'distinct-owner'
+        | 'changed'
+        | 'refused'
+        | 'forbidden'
+        | 'session-ended'
+        | 'unreachable'
+        | 'server-error';
+    }
+);
+
+/** The action: one per page instance (the page creates it in a `useState` initializer), so one key is held until it is used up. */
+export type AdjustmentCreditAction = (body: IssueAdjustmentCreditNoteInput) => Promise<AdjustmentCreditResult>;

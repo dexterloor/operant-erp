@@ -615,6 +615,37 @@ export const CREDIT_NOTE_ISSUE_REFUSAL = {
   numberRace: 'credit_note.credit_note_number_is_unique_per_workspace',
 } as const;
 
+/**
+ * `IssueAdjustmentCreditNote`'s body (`CreditNote.IssueAdjustmentCreditNoteInput`): a credit without a return. Only the shipped lines
+ * with a quantity typed, as typed. `acknowledged_return_ids` holds the returns whose goods were confirmed to be different; it is
+ * left out when there are none.
+ */
+export interface IssueAdjustmentCreditNoteInput {
+  reason: 'damaged_goods_kept' | 'short_shipped';
+  lines: IssueCreditNoteLineInput[];
+  acknowledged_return_ids?: string[];
+}
+
+/**
+ * The `IssueAdjustmentCreditNote` refusal rules the credit page branches on, by rule and never by the served text. Only the two
+ * numbering rules and contention show their served sentence. `errorReturnTicked` can't be caused from the page, which offers no box for
+ * a return recorded by mistake.
+ */
+export const ADJUSTMENT_CREDIT_REFUSAL = {
+  notPaid: 'invoice.is_not_paid',
+  notVoid: 'invoice.is_not_void',
+  notPaymentReversed: 'invoice.is_not_payment_reversed',
+  withinBilled: 'credit_note.quantity_within_billed',
+  lineIsCreditable: 'credit_note.line_is_creditable',
+  amountIsPositive: 'credit_note.amount_is_positive',
+  withinPendingReturns: 'credit_note.adjustment_within_pending_returns',
+  noPendingReturn: 'credit_note.has_no_pending_return',
+  errorReturnTicked: 'credit_note.error_return_cannot_be_acknowledged',
+  distinctNeedsTheOwner: 'adjustment_decision.distinct_needs_the_owner',
+  numbersExhausted: 'credit_note.number_series_is_exhausted',
+  numberRace: 'credit_note.credit_note_number_is_unique_per_workspace',
+} as const;
+
 /** `ListCreditNotes`' answer: one page of credit notes. */
 export interface CreditNoteCollection {
   items: CreditNote[];

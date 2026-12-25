@@ -110,3 +110,13 @@ export async function loadShipment(read: Read, id: string, signal?: AbortSignal)
   if (a.kind !== 'ok') return a;
   return isFulfilment(a.body) ? { kind: 'ok', fulfilment: a.body } : { kind: 'server-error' };
 }
+
+/**
+ * The code of the location each of these shipped lines went out from, by the shipped line's id: nothing else of the shipment crosses to
+ * the browser. Null when the shipment couldn't be read, whatever the reason. A line without a code is left out.
+ */
+export async function loadShippedFrom(read: Read, fulfilmentId: string, shippedLineIds: ReadonlySet<string>): Promise<Readonly<Record<string, string>> | null> {
+  const a = await loadShipment(read, fulfilmentId).catch(() => null);
+  if (a === null || a.kind !== 'ok') return null;
+  return Object.fromEntries(a.fulfilment.lines.filter((l) => shippedLineIds.has(l.id) && l.storage_location.code !== '').map((l) => [l.id, l.storage_location.code]));
+}

@@ -59,6 +59,7 @@
   "GetSupplier",
   "GetUser",
   "GetWarehouse",
+  "IssueAdjustmentCreditNote",
   "IssueCreditNote",
   "IssueInvoice",
   "ListAuditLogEntries",

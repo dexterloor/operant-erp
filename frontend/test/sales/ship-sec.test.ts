@@ -51,7 +51,7 @@ const functionText = (source: string, name: string) => functionOf(source, name).
  * exact import list (`SHIP_IMPORTS`) deliberately. The scan reads comments as well as code, so no operation-id-shaped word
  * may sit in a comment of wired.ts outside the cuts.
  */
-const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend'] as const;
+const ORDER_ACTION_CUTS = ['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend', 'adjustmentCreditIssue'] as const;
 /** Each order action, to exactly the operation and input names it spells (the F-1 (a)/(b) pins below, gathered; S-4b0). */
 const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   salesOrderCreate: ['CreateSalesOrder', 'CreateSalesOrderInput'],
@@ -91,6 +91,8 @@ const CUT_PINS: Readonly<Record<string, readonly string[]>> = {
   creditNoteIssue: ['IssueCreditNote', 'IssueCreditNoteInput'],
   // Return decisions: Record and Undo decision share one action, pinned to its write and its body type. It reads nothing again.
   adjustmentDecisionSend: ['CreateAdjustmentDecision', 'CreateAdjustmentDecisionInput'],
+  // Credit without a return: its write and its body type. It reads nothing: the page does every reading, before the press and after it.
+  adjustmentCreditIssue: ['IssueAdjustmentCreditNote', 'IssueAdjustmentCreditNoteInput'],
 };
 /**
  * S-5a carry (s5b-commit-red.md "Check of 276194d" L-6): every order action cut named in `source` outside the cuts. No code of
@@ -112,11 +114,12 @@ const cutsNamedOutside = (source: string): string[] => ORDER_ACTION_CUTS.filter(
 // Credit family F-3e: `PayInvoiceInput` (the re-pinned `invoicePay` cut's body type) joins them.
 // BK-66: `ConfirmSalesOrderInput` (the re-pinned `salesOrderConfirm` cut's body type) joins them.
 // Return decisions: `CreateAdjustmentDecisionInput` (the `adjustmentDecisionSend` cut's body type) joins them.
+// Credit without a return: `IssueAdjustmentCreditNoteInput` (the `adjustmentCreditIssue` cut's body type) joins them.
 function outsideCreate(source: string): string {
   const cuts = ORDER_ACTION_CUTS.map((name) => functionOf(source, name)).sort((a, b) => b.getFullStart() - a.getFullStart());
   let rest = source;
   for (const fn of cuts) rest = rest.slice(0, fn.getFullStart()) + rest.slice(fn.getEnd());
-  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|ConfirmSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput|PayInvoiceInput|CreateAdjustmentDecisionInput)\b/g, ''));
+  return rest.replace(/^import [^\n]*$/gm, (line) => line.replace(/\btype (?:CreateSalesOrderInput|UpdateSalesOrderInput|CreateSalesOrderLineInput|UpdateSalesOrderLineInput|CancelSalesOrderInput|ConfirmSalesOrderInput|VoidInvoiceInput|CreateSalesReturnInput|IssueCreditNoteInput|PayInvoiceInput|CreateAdjustmentDecisionInput|IssueAdjustmentCreditNoteInput)\b/g, ''));
 }
 /** `source` with every import declaration removed by its syntax span (code sharing a line with an import stays scanned; S-4a SEC C-1). */
 function withoutImports(source: string): string {
@@ -403,19 +406,22 @@ const SHIP_IMPORTS: Readonly<Record<(typeof SHIP_FILES)[number], readonly string
   // Return decisions, moved on purpose: the refusal constant (used by one module-level table of codes), the body type and, from
   // lib/sales/returns.ts, the action/result types and `isSalesReturn` (the 200 body check), used only inside the new
   // `adjustmentDecisionSend` cut. No new reader.
+  // Credit without a return, moved on purpose: the refusal constant (used by one module-level table of codes and one list), the body
+  // type and, from lib/sales/invoices.ts, the action/result types, used only inside the new `adjustmentCreditIssue` cut and by that
+  // table's type. No new reader.
   'lib/sales/wired.ts': [
     "import type { ApiCaller } from '../bff/apiCall'",
     "import type { Refused, Violation } from '../results'",
     "import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline'",
-    "import { ADJUSTMENT_DECISION_REFUSAL, CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateAdjustmentDecisionInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
+    "import { ADJUSTMENT_CREDIT_REFUSAL, ADJUSTMENT_DECISION_REFUSAL, CREDIT_NOTE_ISSUE_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateAdjustmentDecisionInput, type CreateFulfilmentInput, type CreateSalesOrderInput, type CreateSalesOrderLineInput, type CreateSalesReturnInput, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, type Invoice, type IssueAdjustmentCreditNoteInput, type IssueCreditNoteInput, type PayInvoiceInput, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales'",
     "import { PLATFORM_REFUSAL } from '../api/problems'",
     "import { isRecordId } from '../bff/paths'",
     "import { loadPickList } from './load'",
     "import { type AddSalesLineAction, type AddSalesLineResult, type FulfilAction, type FulfilResult, NEW_ORDER_FIELDS, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, ORDER_HEADER_FIELDS, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineDeleteAction, type SalesLineDeleteResult, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult, isConfirmTarget, isZeroQuantity } from './results'",
+    "import { type AdjustmentCreditAction, type AdjustmentCreditResult, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad, isInvoice, loadInvoice, loadShipmentInvoices } from './invoices'",
     "import { type AdjustmentDecisionAction, type AdjustmentDecisionResult, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad, isSalesReturn, loadReturnCreditNotes, loadShipmentReturns } from './returns'",
     "import { type DeletedOrderLinesLoad, type OrderLinesLoad, isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines } from './orders'",
     "import { type HeldKey, heldKey } from '../bff/heldKey'",
-    "import { type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad, isInvoice, loadInvoice, loadShipmentInvoices } from './invoices'",
     "import { type ReadFailure, readOf } from '../bff/reads'",
   ],
   'components/sales/FulfilForm.tsx': [
@@ -559,7 +565,8 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     // Credit family F-3b moved it again: Record return (`salesReturnCreate`, on the record page) joined, with its pin.
     // Credit family F-3d moved it again (R17-6, 15 → 16): Issue credit note (`creditNoteIssue`, on the return page) joined, with its pin.
     // Return decisions moved it again (16 → 17): `adjustmentDecisionSend`, on the return page, joined, with its pin.
-    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend']);
+    // Credit without a return moved it again (17 → 18): `adjustmentCreditIssue`, on the credit page, joined, with its pin.
+    expect([...ORDER_ACTION_CUTS], message).toEqual(['salesOrderCreate', 'salesOrderSave', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend', 'adjustmentCreditIssue']);
     // S-6a T-A21 / S-6b T-B22 (R1-3, RED L-2): the Restore and Delete cuts speak only in their family's outcome types, never the
     // shared result types.
     for (const cut of ['salesOrderRestore', 'salesOrderDelete']) {
@@ -572,7 +579,7 @@ describe('S-4b0 — FE-R19 in part: the Ship files reach readers only by the nam
     const further = `${wired}\nexport function salesOrderLineArchive(caller: ApiCaller) { return caller.call('DeleteSalesOrderLine', {}, {}, {}); }`;
     expect(cutPinDefects([...ORDER_ACTION_CUTS, 'salesOrderLineArchive'], CUT_PINS, further)).toEqual(['salesOrderLineArchive: no pin']);
     expect(cutPinDefects(ORDER_ACTION_CUTS, CUT_PINS, plantInto(wired, 'salesOrderSave', "void read('GetSalesOrder', {});"))).toEqual(['salesOrderSave: names GetSalesOrder, UpdateSalesOrder, UpdateSalesOrderInput; pinned UpdateSalesOrder, UpdateSalesOrderInput']);
-    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
+    expect(cutPinDefects(['salesOrderCreate', 'salesOrderLineCreate', 'salesOrderLineSave', 'salesOrderLineDelete', 'salesOrderLineRestore', 'salesOrderCancel', 'salesOrderConfirm', 'salesOrderRestore', 'salesOrderDelete', 'invoiceIssue', 'invoicePay', 'invoiceReverse', 'invoiceVoid', 'salesReturnCreate', 'creditNoteIssue', 'adjustmentDecisionSend', 'adjustmentCreditIssue'], CUT_PINS, wired)).toEqual(['salesOrderSave: pinned but not cut']);
   });
 });
 

@@ -625,6 +625,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['warehouse.view'],
     },
   },
+  IssueAdjustmentCreditNote: {
+    method: 'POST',
+    template: '/api/v1/invoices/{id}/credit-note-adjustments',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['credit_note.adjust'],
+    },
+  },
   IssueCreditNote: {
     method: 'POST',
     template: '/api/v1/invoices/{id}/credit-notes',
@@ -1326,6 +1336,8 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'AuditRecord.actor': ['display_name', 'id'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   CreditNote: ['credit_note_number', 'currency_code', 'customer', 'id', 'invoice', 'issued_at', 'issued_by', 'lines', 'reason', 'sales_return', 'total_amount'],
+  'CreditNote.IssueAdjustmentCreditNoteInput': ['acknowledged_return_ids', 'lines', 'reason'],
+  'CreditNote.IssueAdjustmentCreditNoteInput.lines[]': ['fulfilment_line_id', 'quantity'],
   'CreditNote.IssueCreditNoteInput': ['lines', 'reason', 'sales_return_id'],
   'CreditNote.IssueCreditNoteInput.lines[]': ['fulfilment_line_id', 'quantity'],
   'CreditNote.customer': ['code', 'id', 'name'],
@@ -1472,6 +1484,9 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   CreditNote: {
     reason: ['goods_returned', 'damaged_goods_kept', 'short_shipped'],
+  },
+  'CreditNote.IssueAdjustmentCreditNoteInput': {
+    reason: ['damaged_goods_kept', 'short_shipped'],
   },
   'CreditNote.IssueCreditNoteInput': {
     reason: ['goods_returned'],

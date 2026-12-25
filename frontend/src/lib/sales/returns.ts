@@ -630,3 +630,58 @@ export async function loadPayPastReturns(read: Read, fulfilmentId: string, signa
   if (a.nextCursor !== null) return { kind: 'too-many' };
   return { kind: 'ok', items: a.items.map((r) => ({ id: r.id, number: r.sales_return_number, reason: r.reason, returnedAt: r.returned_at, decisionOwed: r.adjustment_decision_owed === true })) };
 }
+
+// ---- Credit without a return: the shipment's returns that may still be owed a credit, so that nobody credits the same goods twice.
+
+/** Where one line of a waiting return came from: its order line, and the part of it that was shipped. */
+export interface PendingReturnLine {
+  readonly orderLineId: string;
+  readonly shippedLineId: string;
+  /** The return's own credit would still pay for this line, so the server asks about the return. False for a settled line, or an unpriced one. */
+  readonly demanded: boolean;
+}
+/** A return with goods that may not be credited yet, cut to what the credit page needs. `lines` holds only the lines still open. */
+export interface PendingReturn {
+  readonly id: string;
+  readonly number: string;
+  /** The shipment was recorded by mistake: it must be credited first, and can't be confirmed as different goods. */
+  readonly inError: boolean;
+  readonly decisionOwed: boolean;
+  readonly lines: readonly PendingReturnLine[];
+}
+/** `complete` is false when the shipment has more returns than one page holds. */
+export type PendingReturnsLoad = { readonly kind: 'ok'; readonly items: readonly PendingReturn[]; readonly complete: boolean } | { readonly kind: ReadFailure };
+
+/**
+ * `ListSalesReturns?fulfilment_id=&limit=200`: every return of the shipment that isn't set against the bill, with a line whose quantity
+ * is neither all credited nor all recorded as already credited. The figures are compared as served text. It isn't narrowed to
+ * `creditable=true`, which would leave out some that the server still counts. It may name one too many, which the server ignores.
+ */
+export async function loadPendingReturns(read: Read, fulfilmentId: string, signal?: AbortSignal): Promise<PendingReturnsLoad> {
+  const a = await readReturnsPage(read, new URLSearchParams({ fulfilment_id: fulfilmentId, limit: String(PAY_PAST_LIMIT) }), signal);
+  if (a.kind !== 'ok') return a;
+  const items = a.items.flatMap((r): PendingReturn[] => {
+    if (r.deducts) return [];
+    const open = r.lines.filter((l) => l.quantity !== l.quantity_credited && l.quantity !== l.quantity_covered_by_adjustment);
+    if (open.length === 0) return [];
+    return [
+      {
+        id: r.id,
+        number: r.sales_return_number,
+        inError: r.reason === 'recorded_in_error',
+        decisionOwed: r.adjustment_decision_owed === true,
+        lines: open.map((l) => ({ orderLineId: l.fulfilment_line.sales_order_line.id, shippedLineId: l.fulfilment_line.id, demanded: l.quantity_creditable === undefined || !isAllZeros(l.quantity_creditable) })),
+      },
+    ];
+  });
+  return { kind: 'ok', items, complete: a.nextCursor === null };
+}
+
+/** Recorded by mistake, and still owed its credit: it goes before any other credit on its order lines. */
+export const comesFirst = (r: PendingReturn): boolean => r.inError && r.lines.some((l) => l.demanded);
+
+/** The waiting returns with goods from any of these order lines, whichever part of the line they were shipped in. */
+export const returnsOnOrderLines = (returns: readonly PendingReturn[], orderLineIds: ReadonlySet<string>): readonly PendingReturn[] => returns.filter((r) => r.lines.some((l) => orderLineIds.has(l.orderLineId)));
+
+/** The waiting returns with goods from exactly these shipped lines: the ones that take up a line's room. */
+export const returnsOnShippedLines = (returns: readonly PendingReturn[], shippedLineIds: ReadonlySet<string>): readonly PendingReturn[] => returns.filter((r) => r.lines.some((l) => shippedLineIds.has(l.shippedLineId)));

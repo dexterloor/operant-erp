@@ -1,12 +1,12 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { ADJUSTMENT_DECISION_REFUSAL, CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateAdjustmentDecisionInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { ADJUSTMENT_CREDIT_REFUSAL, ADJUSTMENT_DECISION_REFUSAL, CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateAdjustmentDecisionInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type IssueAdjustmentCreditNoteInput, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
 import { isRecordId } from '../bff/paths';
 import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
-import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
+import { isInvoice, loadInvoice, loadShipmentInvoices, type AdjustmentCreditAction, type AdjustmentCreditResult, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList } from './load';
 import { isSalesReturn, loadReturnCreditNotes, loadShipmentReturns, type AdjustmentDecisionAction, type AdjustmentDecisionResult, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad } from './returns';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, type DeletedOrderLinesLoad, type OrderLinesLoad } from './orders';
@@ -1594,6 +1594,92 @@ export function adjustmentDecisionSend(caller: ApiCaller, salesReturnId: string,
           if (r.violations !== undefined && r.violations.length > 0) return { kind: r.violations.every((v) => v.pointer === '/quantity') ? 'quantity' : 'changed' };
           if (r.rule === PLATFORM_REFUSAL.contention) return r.message !== '' ? { kind: 'served', message: r.message } : { kind: 'refused' };
           return { kind: DECISION_RULES[r.rule] ?? 'refused' };
+        case 'not-found':
+          return { kind: 'changed' };
+        case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Credit without a return ----
+
+/** What each refusal rule of a credit without a return means to its page. */
+const ADJUSTMENT_CREDIT_RULES: Readonly<Record<string, Exclude<AdjustmentCreditResult['kind'], 'issued' | 'served' | 'quantity'>>> = {
+  [ADJUSTMENT_CREDIT_REFUSAL.notPaid]: 'paid',
+  [ADJUSTMENT_CREDIT_REFUSAL.notVoid]: 'voided',
+  [ADJUSTMENT_CREDIT_REFUSAL.notPaymentReversed]: 'payment-reversed',
+  [ADJUSTMENT_CREDIT_REFUSAL.withinBilled]: 'over-billed',
+  [ADJUSTMENT_CREDIT_REFUSAL.lineIsCreditable]: 'free-line',
+  [ADJUSTMENT_CREDIT_REFUSAL.amountIsPositive]: 'no-amount',
+  [ADJUSTMENT_CREDIT_REFUSAL.withinPendingReturns]: 'pending',
+  [ADJUSTMENT_CREDIT_REFUSAL.noPendingReturn]: 'not-ticked',
+  // The page offers no box for such a return, so this means that something changed.
+  [ADJUSTMENT_CREDIT_REFUSAL.errorReturnTicked]: 'changed',
+  [ADJUSTMENT_CREDIT_REFUSAL.distinctNeedsTheOwner]: 'distinct-owner',
+};
+/** The refusals whose served sentence is shown. */
+const ADJUSTMENT_CREDIT_SERVED: readonly string[] = [ADJUSTMENT_CREDIT_REFUSAL.numbersExhausted, ADJUSTMENT_CREDIT_REFUSAL.numberRace, PLATFORM_REFUSAL.contention];
+/** A 422 pointer naming a sent line's quantity. */
+const CREDIT_QUANTITY_POINTER = /^\/lines\/(\d+)\/quantity$/;
+/** A 422 pointer naming an id the page took from served data: a shipped line, or a ticked return. */
+const CREDIT_ID_POINTER = /^\/(?:lines\/\d+\/fulfilment_line_id|acknowledged_return_ids(?:\/\d+)?)$/;
+/** The code of an id that the server looked up and didn't find. Every other 422 is about the body's shape. */
+const CREDIT_ID_NOT_FOUND = 'unknown_reference';
+
+/**
+ * Credits an invoice without a return, under one held Idempotency-Key per page. The key is taken before the send, and used up only by a
+ * well-formed 201 or a 409 `idempotency-key-conflict`. The server replays a same-key, same-body press, so pressing again after a lost
+ * answer can't credit twice. It looks for that key's credit note after it has checked the body's shape and before its rules, so a refusal
+ * by one of its rules, or an id it couldn't find, is marked `earlierNotIssued`. Nothing else is: contention can come before that look, and
+ * the number race, a missing invoice and an unknown rule are left unmarked. The 201 is cut to the note's id and number. The page does every
+ * reading, before the press and after it.
+ */
+export function adjustmentCreditIssue(caller: ApiCaller, invoiceId: string, newKey: () => string = () => crypto.randomUUID()): AdjustmentCreditAction {
+  const held = heldKey(newKey);
+  return async (body: IssueAdjustmentCreditNoteInput): Promise<AdjustmentCreditResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.adjustmentCredit);
+    try {
+      let r;
+      try {
+        r = await caller.call('IssueAdjustmentCreditNote', { id: invoiceId }, body, { signal: deadline.signal, idempotencyKey: held.key() });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok':
+          if (!isIssuedNote(r.body)) return { kind: 'server-error' };
+          held.consumed();
+          return { kind: 'issued', id: r.body.id, creditNoteNumber: r.body.credit_note_number };
+        case 'refused': {
+          if (r.problem === 'idempotency-key-conflict') {
+            held.consumed();
+            return { kind: 'earlier-issued' };
+          }
+          if (r.violations !== undefined && r.violations.length > 0) {
+            if (r.violations.some((v) => CREDIT_ID_POINTER.test(v.pointer)))
+              return r.violations.every((v) => v.code === CREDIT_ID_NOT_FOUND) ? { kind: 'changed', earlierNotIssued: true } : { kind: 'changed' };
+            const sentIndexes = r.violations.flatMap((v) => {
+              const m = CREDIT_QUANTITY_POINTER.exec(v.pointer);
+              return m === null ? [] : [m[1]!];
+            });
+            return sentIndexes.length > 0 ? { kind: 'quantity', sentIndexes } : { kind: 'refused' };
+          }
+          if (ADJUSTMENT_CREDIT_SERVED.includes(r.rule)) {
+            const said: AdjustmentCreditResult = r.message !== '' ? { kind: 'served', message: r.message } : { kind: 'refused' };
+            return r.rule === ADJUSTMENT_CREDIT_REFUSAL.numbersExhausted ? { ...said, earlierNotIssued: true } : said;
+          }
+          const kind = ADJUSTMENT_CREDIT_RULES[r.rule];
+          return kind === undefined ? { kind: 'refused' } : { kind, earlierNotIssued: true };
+        }
         case 'not-found':
           return { kind: 'changed' };
         case 'forbidden':
