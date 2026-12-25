@@ -1160,6 +1160,8 @@ export const RECORD_PAYMENT = {
   returnsWaitingRoute: "Usually each is credited first; then the payment is recorded for what's still due.",
   returnsWaitingRoutePassive: "Usually someone allowed to issue credit notes credits each one first; then the payment is recorded for what's still due.",
   creditFirst: (ret: string) => `Credit ${ret} first`,
+  /** Instead of `creditFirst` while a decision is owed: crediting that return would be refused. */
+  decideFirst: (ret: string) => `Record a decision on ${ret} first`,
   waitingAnywayIntro: 'Record the payment now only if the customer has paid the full amount anyway, for example because they were sent a replacement for the goods that came back:',
   payPastLabel: (rets: string) => `Record the payment without crediting ${rets}`,
   waitingConsequence: (invoice: string) => `After this, these returns can be credited only if this payment is reversed, by someone other than you, and after that reversal only an owner can void ${invoice}.`,
@@ -1388,7 +1390,7 @@ export const SALES_RETURNS_LIST = {
   heading: 'Returns',
   resourcePlural: 'returns',
   viewsName: 'Show',
-  viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid' } as Readonly<Record<string, string>>,
+  viewLabels: { all: 'All returns', creditable: 'Credit owed', deducts: 'Set against the bill', blocked: 'Invoice already paid', decision: 'Decision needed', matched: 'Recorded as already credited' } as Readonly<Record<string, string>>,
   caption: 'Newest return first',
   returnCol: 'Return',
   customer: 'Customer',
@@ -1412,6 +1414,10 @@ export const SALES_RETURNS_LIST = {
   emptyCreditable: 'No return is waiting for a credit note.',
   emptyDeducts: 'No return has been set against a bill.',
   emptyBlocked: 'No return is waiting because its invoice was already paid.',
+  emptyDecision: 'No return is waiting for a decision.',
+  emptyMatched: 'No return has goods recorded as already credited.',
+  /** Above that view's list. "Can": a return credited later may already have paid for the goods, and then nobody is short. */
+  matchedNote: "Check that these are right. A wrong one can leave the customer short of credit. Only an owner can undo one, on the return's page.",
   loadFailed: "The list of returns couldn't be loaded.",
 } as const;
 
@@ -1438,22 +1444,142 @@ export const SALES_RETURN_PAGE = {
   credit: 'Credit',
   noInvoice: 'Not invoiced when this was recorded',
   readOnlyNote: "A return can't be changed or deleted.",
-  /** RF-3 / FP-10: the credit note whenever `adjustment_decision_owed` is true, whether or not Issue is rendered. */
+  /** RF-3 / FP-10: the note while a decision is owed and the server doesn't say which goods it is about. */
   decisionOwedReason: (ret: string) =>
-    `Before ${ret} can be credited, someone needs to record whether its goods are units already credited without a return. Someone who issues credit notes can record that they are; only an owner can record that they're different goods. Neither can be done in the web app yet.`,
+    `Before ${ret} can be credited, someone needs to record whether its goods are units already credited without a return. Someone who issues credit notes can record that they are; only an owner can record that they're different goods.`,
   /** RF-3 / RA-1: names no invoice and links none (the paid live invoice is not served while `credit_target` is null). */
   noteBlocked: "A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.",
+  /** Instead of `noteBlocked` while a decision is owed: whether a credit is owed isn't known yet. */
+  noteBlockedUndecided: "The shipment's invoice has already been paid, so this return can't be credited now. The decision can still be recorded.",
   noteOwed: (invoice: string) => `A credit note is owed for this return, on ${invoice}.`,
   noteOwedPassive: 'Someone allowed to issue credit notes needs to issue it.',
   noteDeducts: "It's set against the shipment's invoice, so it doesn't need a credit note.",
   noteNone: 'No credit note can be issued for this return now.',
+  /** Beside `noteNone`, when some units on the return are recorded as already credited without a return. */
+  coveredNote: "Units recorded as already credited aren't credited again.",
   linesHeading: 'Lines',
   orderLine: 'Order line',
   item: 'Item',
   quantity: 'Came back',
   putBackInto: 'Put back into',
   credited: 'Credited',
+  covered: 'Already credited without a return',
   itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+} as const;
+
+// ---- Deciding whether goods that came back are units already credited without a return, and undoing a decision. No amount
+// anywhere. Quantities go through `SpokenQuantity`: a sentence with one is written as the words before and after it. `from` is
+// where the returned goods shipped from; `creditFrom` is where the credited units did, null when it's the same place.
+
+/** What was decided, keyed by the served `kind`. */
+export const ADJUSTMENT_DECISION_KIND: Readonly<Record<'same' | 'distinct' | 'reversal', { label: string }>> = {
+  same: { label: 'Already credited' },
+  distinct: { label: 'All different' },
+  reversal: { label: 'Undone' },
+};
+/** A decision's words; any other served string is shown as served. */
+export const decisionKindLabel = (served: string) => (Object.hasOwn(ADJUSTMENT_DECISION_KIND, served) ? ADJUSTMENT_DECISION_KIND[served as keyof typeof ADJUSTMENT_DECISION_KIND].label : served);
+
+/** The owed decisions under the credit note, and the Decisions section. */
+export const RETURN_DECISIONS = {
+  owed: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Someone needs to record whether they are.`,
+  row: (line: number, item: string, from: string, cn: string, creditFrom: string | null) =>
+    creditFrom === null ? `Order line ${line}, ${item}, shipped from ${from}: may be units ${cn} credited.` : `Order line ${line}, ${item}, shipped from ${from}: may be units ${cn} credited, which were recorded as shipped from ${creditFrom}.`,
+  record: 'Record decision',
+  recordName: (line: number, from: string, cn: string, creditFrom: string | null) => `Record decision: order line ${line}, shipped from ${from}, ${cn}${creditFrom === null ? '' : `, credited units from ${creditFrom}`}`,
+  passive: "Someone who issues credit notes can record that they are. Only an owner can record that they're different goods.",
+  reload: 'Reload the page to see what to record.',
+  heading: 'Decisions',
+  onlyOwnerUndoes: 'Only an owner can undo a decision.',
+  orderLine: 'Order line',
+  what: 'Decision',
+  quantity: 'Quantity',
+  creditNote: 'Credit note',
+  shippedFrom: 'Shipped from',
+  shippedFromBoth: (from: string, creditFrom: string) => `${from}; credited units from ${creditFrom}`,
+  recordedBy: 'Recorded by',
+  recordedAt: 'Recorded',
+  /** A decision that something has undone. */
+  undone: (what: string) => `${what} (undone)`,
+  /** An undoing: these words around what it undid ("Undone: Already credited, 2 KG, recorded 6 Mar 2026, 22:00"). */
+  undidBefore: 'Undone: ',
+  undidAt: ', recorded ',
+  undoColumn: 'Undo',
+  undo: 'Undo decision',
+  /** `quantity` is ready to be read out ("2 kilograms"), or null for a decision with none. `recorded` tells two decisions alike apart. */
+  undoName: (line: number, from: string, what: string, quantity: string | null, cn: string, creditFrom: string | null, recorded: string) =>
+    `Undo decision: order line ${line}, shipped from ${from}, ${what}${quantity === null ? '' : ` ${quantity}`}, ${cn}${creditFrom === null ? '' : `, credited units from ${creditFrom}`}, recorded ${recorded}`,
+} as const;
+
+/** The Record decision dialog. Refusals sit under NOT_RECORDED. */
+export const RECORD_DECISION = {
+  title: (line: number, ret: string, from: string) => `Order line ${line} on ${ret}, shipped from ${from}: are these goods units already credited?`,
+  body: (cn: string, reason: string) => `${cn} credited units on this order line without a return (${reason}). Record whether the goods that came back are those same units.`,
+  /** Under the body when the two locations differ, so nobody takes that for proof of different goods. */
+  otherLocation: (creditFrom: string) => `The credited units were recorded as shipped from ${creditFrom}. That alone doesn't make them different goods: the return or the credit may name the wrong location.`,
+  atLeastBefore: (cn: string) => `Going by what's recorded so far, ${cn} already credited at least `,
+  atLeastAfter: ' of these goods.',
+  legend: 'Were these goods already credited?',
+  same: 'Already credited',
+  sameHint: (cn: string) => `Some or all of these goods are units ${cn} credited. Those won't be credited again.`,
+  howMany: 'Quantity already credited',
+  /** The unit stands beside the field, which reads it out with this. */
+  atMost: (quantity: string) => `At most ${quantity}.`,
+  distinct: 'All different',
+  distinctHint: (cn: string) => `None of the goods still undecided here are units ${cn} credited, so ${cn} no longer stops them being credited. If that's wrong, the customer can be credited twice for the same goods. Only an owner can record this.`,
+  notPossibleBefore: 'Not possible yet. Record at least ',
+  notPossibleAfter: ' as already credited first.',
+  someOnly: 'If only some were already credited, record those first. Then decide the rest.',
+  closing: "Record only what you know. Until this is decided, this order line can't be credited, and this page holds back the rest of the return too. Only an owner can undo a decision.",
+  cancel: 'Go back',
+  close: 'Close',
+  confirm: 'Record decision',
+  choiceRequired: 'Choose whether these goods were already credited.',
+  quantityRequired: 'Enter the quantity already credited.',
+  quantityInvalid: 'Enter a number greater than 0, like 2 or 2.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.',
+  recorded: (line: number) => `Your decision for order line ${line} was recorded.`,
+  recordedMeanwhile: (line: number) => `A decision is now recorded for order line ${line}.`,
+  earlierRecorded: "Your earlier attempt was recorded, so this one wasn't. Check the decisions on this page before you try again.",
+  cantTell: "We can't tell whether your decision was recorded. Press Record decision again: it won't be recorded twice.",
+  overBefore: "That's more than is still undecided here. Enter ",
+  overAfter: ' or less.',
+  overUnread: "That's more than is still undecided here. Close this and reload the page to see what's left.",
+  distinctOwner: (ret: string) => `Only an owner can record that these are different goods. Ask an owner to open ${ret}. If some are units already credited, you can record that yourself.`,
+  distinctImpossible: "Going by what's recorded so far, these goods can't all be different: the shipment's invoice doesn't bill enough units on this order line. Record the ones already credited first, then decide the rest. If an earlier “All different” on this order line was wrong, undo that instead. It may be on another return from this shipment.",
+  alreadyDecided: (cn: string) => `These goods are already recorded as different from ${cn}'s units. An owner can undo that if it was wrong.`,
+  nothingToDecide: (cn: string) => `There's no longer anything to decide between these goods and ${cn}. Close this to see what's recorded on this return.`,
+  notCredited: (ret: string) => `No invoice credits ${ret} now, so decisions about it can't be recorded or undone.`,
+  voided: (ret: string) => `The invoice for ${ret} was voided, so decisions about this return can't be recorded or undone.`,
+  changed: (ret: string) => `${ret} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
+} as const;
+
+/** The Undo decision dialog. Refusals sit under NOT_UNDONE; those it shares with the other dialog come from there. */
+export const UNDO_DECISION = {
+  title: 'Undo this decision?',
+  which: (line: number, ret: string, from: string, cn: string, creditFrom: string | null) => `Order line ${line} on ${ret}, shipped from ${from}, and ${cn}${creditFrom === null ? '' : `'s units from ${creditFrom}`}: `,
+  always: "The decision stays on record, with your undoing after it. An undoing can't be undone, but the decision can be recorded again.",
+  same: (cn: string) => `These goods will need deciding again. Any “All different” decision about these goods, or about the same units from ${cn}, is undone too, on this return or another.`,
+  sameNoTarget: 'Undoing it may not let these goods be credited: the invoice may be paid, or everything billed for them may already be credited.',
+  distinct: "If these goods haven't been credited since, they may need deciding again. If they have, undoing this doesn't take that credit back.",
+  cancel: 'Keep decision',
+  close: 'Close',
+  confirm: 'Undo decision',
+  undone: 'The decision was undone.',
+  undoneMeanwhile: 'The decision now shows as undone.',
+  cantTell: "We can't tell whether the decision was undone. Press Undo decision again: it won't be undone twice.",
+  owner: (ret: string) => `Only an owner can undo a decision. Ask an owner to open ${ret}.`,
+  already: 'This decision has already been undone.',
+  impossible: "This can't be undone: the shipment's invoice doesn't bill enough units on this order line for the goods on the returns you ticked to be different. The decision stays.",
+  checkBelow: 'Other goods on this order line came back and were credited. Check them below.',
+  creditedSince: 'Other goods credited on the same order line. Undoing the decision could pay for the same goods twice.',
+  different: (ret: string, cn: string) => `The goods from this order line on ${ret} are different from the units ${cn} credited.`,
+  /** The other part of the return whose decision is being undone. */
+  differentOwn: (ret: string, from: string, cn: string) => `The other goods from this order line on ${ret}, shipped from ${from}, are different from the units ${cn} credited.`,
+  tickOnlyIfSure: "Tick a return only if you're sure. Goods already recorded as “Already credited” don't count. A tick is your confirmation, and is recorded where one is needed.",
+  cantConfirmBefore: "If you can't confirm, keep the decision. Keeping it doesn't pay for anything twice, but the customer may be short of credit for up to ",
+  cantConfirmAfter: ". That can't be put right here without the risk of paying twice.",
+  stillNeedsConfirming: "A return that isn't ticked still needs confirming. Tick it only if you're sure, or keep the decision.",
+  notAllShown: "The other goods credited on this order line couldn't all be shown, so this can't be undone here now.",
 } as const;
 
 /**
@@ -1487,7 +1613,7 @@ export const ISSUE_CREDIT_NOTE = {
   paidNoCredit: (invoice: string) => `${invoice} has been paid, so it can't be credited.`,
   goToInvoice: (invoice: string) => `Go to ${invoice}`,
   /** R1-1: `credit_note.adjustment_decision_owed` (race), never the served sentence. */
-  decisionOwed: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.`,
+  decisionOwed: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Before it can be credited, someone needs to record whether they are. Close this to see what to record.`,
   /** R-29 and the 422 rows: the house sentence. */
   changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
 } as const;

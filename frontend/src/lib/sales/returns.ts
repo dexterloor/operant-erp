@@ -1,4 +1,4 @@
-import type { CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, IssueCreditNoteInput, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine } from '../api/sales';
+import type { AdjustmentDecision, CreateAdjustmentDecisionInput, CreateSalesReturnInput, CreateSalesReturnLineInput, FulfilmentLine, IssueCreditNoteInput, ReturnBin, ReturnWarehouse, SalesReturn, SalesReturnLine, UndecidedAdjustment } from '../api/sales';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 import { readCreditNotesPage } from './creditNotes';
 
@@ -52,19 +52,24 @@ export function returnCreditKey(r: { adjustment_decision_owed?: boolean; deducts
 
 /**
  * D-4: the register's views (R10-1, a segment control over non-exclusive filters; no sentence may say a return is in exactly
- * one view), each one served boolean filter sent as `true`, or none for *All* (the default). The decision filters are out (§1).
+ * one view), each one served filter with its own value, or none for *All* (the default). `matched` is the owner's review list: the
+ * returns with a decision *Already credited* that hasn't been undone.
  */
 export const RETURN_VIEWS = [
   { key: 'all', filter: null },
-  { key: 'creditable', filter: 'creditable' },
-  { key: 'deducts', filter: 'deducts' },
-  { key: 'blocked', filter: 'credit_blocked_by_payment' },
+  { key: 'creditable', filter: 'creditable', value: 'true' },
+  { key: 'deducts', filter: 'deducts', value: 'true' },
+  { key: 'blocked', filter: 'credit_blocked_by_payment', value: 'true' },
+  { key: 'decision', filter: 'adjustment_decision_owed', value: 'true' },
+  { key: 'matched', filter: 'adjustment_decided', value: 'same' },
 ] as const;
 export type ReturnView = (typeof RETURN_VIEWS)[number]['key'];
 export const isReturnView = (s: unknown): s is ReturnView => typeof s === 'string' && RETURN_VIEWS.some((v) => v.key === s);
 
-/** The views a viewer is offered: *Invoice already paid* only when the server page computed `viewerMay('ListInvoices')`. */
-export const returnViewsFor = (canSeePaymentBlock: boolean) => RETURN_VIEWS.filter((v) => v.key !== 'blocked' || canSeePaymentBlock);
+/** The views whose filter the server refuses without `invoice.view`. */
+const INVOICE_VIEWS: readonly ReturnView[] = ['blocked', 'decision', 'matched'];
+/** The views a viewer is offered: *Invoice already paid*, *Decision needed* and *Recorded as already credited* only when the server page computed `viewerMay('ListInvoices')`. */
+export const returnViewsFor = (canSeePaymentBlock: boolean) => RETURN_VIEWS.filter((v) => canSeePaymentBlock || !INVOICE_VIEWS.includes(v.key));
 
 /**
  * The view the register's address names (`?status=`, the shared segment address `useSegmentAddress` writes), or *All*; a view
@@ -82,6 +87,28 @@ const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'strin
 const isCustomer = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string';
 const isOptionalBool = (x: unknown): boolean => x === undefined || typeof x === 'boolean';
 
+const isUndecided = (x: unknown): x is UndecidedAdjustment =>
+  isObject(x) &&
+  typeof x.id === 'string' &&
+  isRef(x.credit_note, 'credit_note_number') &&
+  typeof x.reason === 'string' &&
+  isRef(x.shipped_from, 'code') &&
+  typeof x.quantity_at_most === 'string' &&
+  typeof x.quantity_at_least === 'string';
+
+const isDecision = (x: unknown): x is AdjustmentDecision =>
+  isObject(x) &&
+  typeof x.id === 'string' &&
+  isRef(x.credit_note, 'credit_note_number') &&
+  (x.shipped_from === undefined || isRef(x.shipped_from, 'code')) &&
+  typeof x.kind === 'string' &&
+  (x.quantity === null || typeof x.quantity === 'string') &&
+  (x.reverses_decision_id === null || typeof x.reverses_decision_id === 'string') &&
+  isRef(x.recorded_by, 'display_name') &&
+  typeof x.recorded_at === 'string';
+
+const isOptionalListOf = (x: unknown, each: (y: unknown) => boolean): boolean => x === undefined || (Array.isArray(x) && x.every(each));
+
 const isReturnLine = (x: unknown): x is SalesReturnLine =>
   isObject(x) &&
   typeof x.id === 'string' &&
@@ -97,7 +124,11 @@ const isReturnLine = (x: unknown): x is SalesReturnLine =>
   // The line's own unit (BK-57; R27-1): a line without it fails the read.
   typeof x.unit_of_measure_code === 'string' &&
   // BK-58: served to invoice.view holders only, so optional.
-  (x.quantity_creditable === undefined || typeof x.quantity_creditable === 'string');
+  (x.quantity_creditable === undefined || typeof x.quantity_creditable === 'string') &&
+  (x.quantity_covered_by_adjustment === undefined || typeof x.quantity_covered_by_adjustment === 'string') &&
+  // Served, each must be whole: a decision made from half a row could credit the same goods twice.
+  isOptionalListOf(x.adjustment_decisions, isDecision) &&
+  isOptionalListOf(x.undecided_adjustments, isUndecided);
 
 /** The served return, every member the pages read checked (quantities as strings, QR-1). */
 export const isSalesReturn = (x: unknown): x is SalesReturn =>
@@ -137,12 +168,12 @@ async function readReturnsPage(read: Read, query: URLSearchParams, signal: Abort
 
 /**
  * `ListSalesReturns`: one page of one view for a search and a cursor, its query built only by `pageQuery(false, page,
- * undefined, filter)` with the view's one filter as the fixed one (`=true`), or none for *All*. Never `sort` (the server's one
+ * undefined, filter)` with the view's one filter and its value as the fixed one, or none for *All*. Never `sort` (the server's one
  * order: newest number first), never `limit`, at most one cursor, `q` only when not empty.
  */
 export async function loadReturns(read: Read, page: PageRequest, signal: AbortSignal | undefined, view: ReturnView): Promise<ReturnsLoad> {
-  const filter = RETURN_VIEWS.find((v) => v.key === view)?.filter ?? null;
-  return readReturnsPage(read, pageQuery(false, page, undefined, filter === null ? undefined : { name: filter, value: 'true' }), signal);
+  const v = RETURN_VIEWS.find((x) => x.key === view);
+  return readReturnsPage(read, pageQuery(false, page, undefined, v === undefined || v.filter === null ? undefined : { name: v.filter, value: v.value }), signal);
 }
 
 /** `GetSalesReturn`: the return page's one document read. */
@@ -374,6 +405,163 @@ export type IssueCreditDialogResult =
 
 /** The Issue credit note action: one per return page instance (created in a `useState` initializer, R17-5). */
 export type CreditNoteIssueAction = (invoiceId: string, body: IssueCreditNoteInput) => Promise<CreditNoteIssueResult>;
+
+// ---- Decide and Undo on the return page: are the goods that came back units already credited without a return? Quantities are
+// compared as served text, never worked out here.
+
+/** A return line as the decision rows name it. `location` is where the returned goods shipped from. */
+interface DecidedLine {
+  readonly lineId: string;
+  readonly orderLineId: string;
+  readonly lineNumber: number;
+  readonly sku: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly location: { readonly id: string; readonly code: string };
+}
+/** One decision that is owed: a return line and one credit that may already cover it. */
+export interface UndecidedRow extends DecidedLine {
+  readonly entry: UndecidedAdjustment;
+}
+/**
+ * One recorded decision. `undoable`: it isn't an undoing and nothing has undone it. `undone`: something has. `undoes`: for an
+ * undoing, the decision it undid, which the server keeps on the same line; null when it isn't there.
+ */
+export interface DecisionRow extends DecidedLine {
+  readonly decision: AdjustmentDecision;
+  readonly undoable: boolean;
+  readonly undone: boolean;
+  readonly undoes: AdjustmentDecision | null;
+}
+
+const decidedLine = (l: SalesReturnLine): DecidedLine => ({
+  lineId: l.id,
+  orderLineId: l.fulfilment_line.sales_order_line.id,
+  lineNumber: l.fulfilment_line.sales_order_line.line_number,
+  sku: l.inventory_item.sku,
+  name: l.inventory_item.name,
+  unit: l.unit_of_measure_code,
+  location: l.fulfilment_line.storage_location,
+});
+
+/** Every decision owed, in served order; null when the server doesn't say which (an older API, or no `invoice.view`). */
+export function undecidedRows(r: SalesReturn): readonly UndecidedRow[] | null {
+  if (r.lines.every((l) => l.undecided_adjustments === undefined)) return null;
+  return r.lines.flatMap((l) => (l.undecided_adjustments ?? []).map((entry) => ({ ...decidedLine(l), entry })));
+}
+
+/** The same owed decision in a return read again, or undefined when nothing is left to decide on it. */
+export const sameUndecided = (r: SalesReturn, row: UndecidedRow): UndecidedRow | undefined => undecidedRows(r)?.find((x) => x.lineId === row.lineId && x.entry.id === row.entry.id);
+
+/** Every recorded decision, line by line in served order. */
+export function decisionRows(r: SalesReturn): readonly DecisionRow[] {
+  const byId = new Map(r.lines.flatMap((l) => (l.adjustment_decisions ?? []).map((d) => [d.id, d] as const)));
+  const undone = new Set(r.lines.flatMap((l) => (l.adjustment_decisions ?? []).flatMap((d) => (d.reverses_decision_id === null ? [] : [d.reverses_decision_id]))));
+  return r.lines.flatMap((l) => (l.adjustment_decisions ?? []).map((decision) => ({ ...decidedLine(l), decision, undoable: (decision.kind === 'same' || decision.kind === 'distinct') && !undone.has(decision.id), undone: undone.has(decision.id), undoes: decision.reverses_decision_id === null ? null : (byId.get(decision.reverses_decision_id) ?? null) })));
+}
+
+/** The ids of the decisions on one line: what a lost answer is compared with. */
+export const decisionIdsOn = (r: SalesReturn, lineId: string): readonly string[] => (r.lines.find((l) => l.id === lineId)?.adjustment_decisions ?? []).map((d) => d.id);
+
+/**
+ * Whether a decision like the one just sent is on the row's line and wasn't when the dialog opened (`before`): the same kind, about
+ * the same credit note and, when served, the same credited units' location. A replayed answer holds none, and a colleague's
+ * decision about another credit is no answer to this press.
+ */
+export const decisionLanded = (now: SalesReturn, row: UndecidedRow, kind: DecisionChoice['kind'], before: readonly string[]): boolean =>
+  (now.lines.find((l) => l.id === row.lineId)?.adjustment_decisions ?? []).some(
+    (d) => !before.includes(d.id) && d.kind === kind && d.credit_note.id === row.entry.credit_note.id && (d.shipped_from === undefined || d.shipped_from.id === row.entry.shipped_from.id),
+  );
+
+/** Whether some units on the line are recorded as already credited without a return. */
+export const isCovered = (l: SalesReturnLine): boolean => l.quantity_covered_by_adjustment !== undefined && l.quantity_covered_by_adjustment !== NOTHING_CREDITABLE;
+
+/** `All different` is ruled out when the served figures already prove that some units are the same. Zero promises nothing. */
+export const distinctIsRuledOut = (entry: UndecidedAdjustment): boolean => entry.quantity_at_least !== NOTHING_CREDITABLE;
+
+/** What the person chose in the Record decision dialog. */
+export type DecisionChoice = { readonly kind: 'same'; readonly quantity: string } | { readonly kind: 'distinct' };
+
+/** The body for one choice: `same` with the typed quantity, `distinct` with none. */
+export const decisionBody = (row: UndecidedRow, choice: DecisionChoice): CreateAdjustmentDecisionInput =>
+  choice.kind === 'same'
+    ? { kind: 'same', sales_return_line_id: row.lineId, credit_note_line_id: row.entry.id, quantity: choice.quantity }
+    : { kind: 'distinct', sales_return_line_id: row.lineId, credit_note_line_id: row.entry.id };
+
+/**
+ * A return with other goods credited on the same order line. `own`: this return's other part, so its box names the `locations`
+ * those goods shipped from.
+ */
+export interface CreditedReturn {
+  readonly id: string;
+  readonly number: string;
+  readonly own: boolean;
+  readonly locations: readonly string[];
+}
+export type CreditedReturnsLoad = { readonly kind: 'ok'; readonly items: readonly CreditedReturn[] } | { readonly kind: 'too-many' } | { readonly kind: ReadFailure };
+
+/**
+ * `ListSalesReturns?fulfilment_id=&limit=200`: every return of the shipment with a line, other than the one whose decision is
+ * being undone, on the same order line with something credited. It may name one too many, which the server ignores. A
+ * `next_cursor` fails closed as `too-many`.
+ */
+export async function loadCreditedReturns(read: Read, r: SalesReturn, undoing: DecisionRow, signal?: AbortSignal): Promise<CreditedReturnsLoad> {
+  const a = await readReturnsPage(read, new URLSearchParams({ fulfilment_id: r.fulfilment.id, limit: String(PAY_PAST_LIMIT) }), signal);
+  if (a.kind !== 'ok') return a;
+  if (a.nextCursor !== null) return { kind: 'too-many' };
+  const items = a.items.flatMap((x) => {
+    const credited = x.lines.filter((l) => l.id !== undoing.lineId && l.fulfilment_line.sales_order_line.id === undoing.orderLineId && l.quantity_credited !== NOTHING_CREDITABLE);
+    if (credited.length === 0) return [];
+    return [{ id: x.id, number: x.sales_return_number, own: x.id === r.id, locations: [...new Set(credited.map((l) => l.fulfilment_line.storage_location.code))] }];
+  });
+  return { kind: 'ok', items };
+}
+
+/**
+ * What recording or undoing a decision answers, chosen by rule or pointer, never by the served text. `recorded` carries the
+ * return as it now reads. `earlier-recorded`: an earlier press with this key was recorded with another body.
+ */
+export type AdjustmentDecisionResult =
+  | { readonly kind: 'recorded'; readonly salesReturn: SalesReturn }
+  | { readonly kind: 'served'; readonly message: string }
+  | {
+      readonly kind:
+        | 'earlier-recorded'
+        | 'quantity'
+        | 'over'
+        | 'distinct-owner'
+        | 'distinct-impossible'
+        | 'already-decided'
+        | 'nothing-to-decide'
+        | 'not-credited'
+        | 'voided'
+        | 'undo-owner'
+        | 'already-undone'
+        | 'credited-since'
+        | 'changed'
+        | 'refused'
+        | 'forbidden'
+        | 'session-ended'
+        | 'unreachable'
+        | 'server-error';
+    };
+
+/** The action behind both dialogs: one per dialog and page instance, so each holds its own key. */
+export type AdjustmentDecisionAction = (body: CreateAdjustmentDecisionInput) => Promise<AdjustmentDecisionResult>;
+
+/**
+ * What the page tells either dialog. `done`: it closes and the page says what happened. `refused`: the page's sentence, `final`
+ * leaving only the closing button. `over`: more than is open, with the new most. `quantity`: under the field. `confirm`: the
+ * returns with goods credited after the credit note, to tick; `unlisted`: they couldn't all be shown. `lost`: the button stays.
+ */
+export type DecisionDialogResult =
+  | { readonly kind: 'done' | 'quantity' | 'unlisted' | 'session-ended' }
+  /** `unknown`: an earlier press of the same decision lost its answer, so it may have landed. */
+  | { readonly kind: 'forbidden'; readonly unknown: boolean }
+  | { readonly kind: 'refused'; readonly message: string; readonly final: boolean }
+  | { readonly kind: 'over'; readonly atMost: string }
+  | { readonly kind: 'confirm'; readonly returns: readonly CreditedReturn[] }
+  | { readonly kind: 'lost'; readonly cause: 'unreachable' | 'server-error'; readonly message: string };
 
 // ---- The return page's Credit notes section (Credit family F-3c; R-7; R17-3 (c)): a row crosses with number, reason and issue
 // date only. No amount or currency is rendered on, or passed as a prop to, a return surface (N-F3-2, R17-3). The section's own

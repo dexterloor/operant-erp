@@ -12,9 +12,9 @@ import { SalesReturnsList } from './SalesReturnsList';
 
 // `/sales-returns`: the returns register (Credit family F-3a, f3-fe-lead-design.md D-4; UX key 92). The gate is the
 // contract's (`ListSalesReturns`, `sales_return.view`), checked here before any read; the first read is page 1 of the
-// addressed view (`?status=`, else All), run by the pure loader over the server transport. The *Invoice already paid* view is
-// offered only when `ListInvoices` passes (the `invoice.view` proxy); an address naming it for anyone else reads All, never a
-// 422. 401 → the session-ended notice; 403 → ST-4b; any other failure renders the list's region error with Retry. The links
+// addressed view (`?status=`, else All), run by the pure loader over the server transport. The *Invoice already paid*,
+// *Decision needed* and *Recorded as already credited* views are offered only when `ListInvoices` passes (the `invoice.view` proxy); an address naming one for
+// anyone else reads All, never a 422. 401 → the session-ended notice; 403 → ST-4b; any other failure renders the list's region error with Retry. The links
 // are computed here; no role name reaches the client. Money-free (R17-3).
 export const dynamic = 'force-dynamic';
 

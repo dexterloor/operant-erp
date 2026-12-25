@@ -578,6 +578,15 @@ describe('Credit family F-3c test 2 — the credit-note reads are wired on invoi
 // commit and gated on credit_note.issue; the return page renders it only with ListInvoices too (the invoice.view proxy, because
 // the body needs quantity_creditable, served under invoice.view only). Plant: drop IssueCreditNote from client-ops → red.
 describe('Credit family F-3d — IssueCreditNote is wired on credit_note.issue', () => {
+  // Return decisions: the same gate, and each press needs a key.
+  it('CreateAdjustmentDecision answers viewerMay and gateCode on credit_note.issue', () => {
+    expect(OPS).toContain('CreateAdjustmentDecision');
+    expect(isWired('CreateAdjustmentDecision')).toBe(true);
+    expect(gateCode('CreateAdjustmentDecision')).toBe('credit_note.issue');
+    expect(viewerMay('CreateAdjustmentDecision', ['credit_note.issue'])).toBe(true);
+    expect(viewerMay('CreateAdjustmentDecision', ['invoice.view', 'sales_return.view'])).toBe(false);
+  });
+
   const OPS: readonly string[] = JSON.parse(readFileSync(join(__dirname, '../../scripts/api-surface.client-ops.json'), 'utf8')) as string[];
   it('IssueCreditNote answers viewerMay and gateCode', () => {
     expect(OPS).toContain('IssueCreditNote');

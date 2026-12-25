@@ -236,6 +236,10 @@ describe('F-3e test 47 — the dialog block: the list, exit 1, the one required 
     const rows = within(block()!).getAllByRole('listitem');
     expect(rows[0]!.textContent).toContain(DECISION);
     expect(rows[1]!.textContent).not.toContain('A decision is still owed');
+    // Crediting a return that is owed a decision would be refused, so its link says what comes first. Plant: always creditFirst → red.
+    expect(within(rows[0]!).getByRole('link', { name: 'Record a decision on RET-000004 first' }).getAttribute('href')).toBe(`/sales-returns/${R4}`);
+    expect(within(rows[0]!).queryByRole('link', { name: 'Credit RET-000004 first' })).toBeNull();
+    expect(within(rows[1]!).getByRole('link', { name: 'Credit RET-000007 first' }).getAttribute('href')).toBe(`/sales-returns/${R7}`);
   });
 
   it('no list (nothing creditable): no block, no box, and Record payment sends `{}` (F-2c test 43 unchanged)', async () => {
@@ -404,6 +408,7 @@ describe('F-3e — key 103 as UX wrote it (Revision 1)', () => {
     expect([RECORD_PAYMENT.returnsWaitingRoute, RECORD_PAYMENT.returnsWaitingRoutePassive, RECORD_PAYMENT.waitingAnywayIntro, RECORD_PAYMENT.waitingConsequence('INV-000001')]).toEqual([ROUTE, ROUTE_PASSIVE, INTRO, CONSEQUENCE]);
     expect(RECORD_PAYMENT.payPastLabel('RET-000004 and RET-000007')).toBe(LABEL_TWO);
     expect([RECORD_PAYMENT.tickRequired, RECORD_PAYMENT.tooMany, RECORD_PAYMENT.returnsLoadFailed, RECORD_PAYMENT.returnsChanged]).toEqual([TICK_REQUIRED, TOO_MANY, LOAD_FAILED, CHANGED]);
+    expect(RECORD_PAYMENT.decideFirst('RET-000004')).toBe('Record a decision on RET-000004 first');
     expect([RECORD_PAYMENT.creditFirst('RET-000004'), RECORD_PAYMENT.waitingError('RET-000004'), RECORD_PAYMENT.confirmAnyway]).toEqual(['Credit RET-000004 first', ERROR_NAMED, 'Record payment anyway']);
     expect(RECORD_PAYMENT.afterAnyway('INV-000001', 'RET-000004 and RET-000007', 2)).toBe("Payment recorded for INV-000001: it's now paid. RET-000004 and RET-000007 stay uncredited.");
     expect(RECORD_PAYMENT.afterAnyway('INV-000001', 'RET-000004', 1)).toBe("Payment recorded for INV-000001: it's now paid. RET-000004 stays uncredited.");

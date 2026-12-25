@@ -82,7 +82,7 @@ interface Notice {
  * Credit family F-3e (f3-fe-lead-design.md §4.14 D-14 as replaced by R-10, 49′; UX key 103 Revision 1; RECONCILE R-16): when
  * the page read creditable returns on open, a block follows the body: the heading, how many are waiting, the ordinary route
  * (*credit each first*; the passive form without exit 1), each return (its number, a link only with RETURN_GATES; its date; its
- * reason, never filtered: R16-5 (a)) and, when a decision is owed on it, UX's `waitingDecision`, with exit 1 *Credit {ret} first* for an IssueCreditNote holder, then exit 2: the lead-in,
+ * reason, never filtered: R16-5 (a)) and, when a decision is owed on it, UX's `waitingDecision`, with exit 1 *Credit {ret} first* (*Record a decision on {ret} first* while that decision is owed) for an IssueCreditNote holder, then exit 2: the lead-in,
  * ONE required box whose label names every listed return, and the consequence. Until the box is ticked the confirm is
  * aria-disabled with `tickRequired` as its visible reason; ticked, it reads *Record payment anyway* and the page sends every
  * listed id. An incomplete list (`too-many`) or a failed read shows its sentence and no box, and the confirm sends `{}`;
@@ -200,7 +200,7 @@ export function RecordPaymentDialog({ invoiceNumber, customer, amountDue, amount
                     {canCreditFirst ? (
                       <>
                         {' '}
-                        <Link href={`/sales-returns/${r.id}`}>{RECORD_PAYMENT.creditFirst(r.number)}</Link>
+                        <Link href={`/sales-returns/${r.id}`}>{r.decisionOwed ? RECORD_PAYMENT.decideFirst(r.number) : RECORD_PAYMENT.creditFirst(r.number)}</Link>
                       </>
                     ) : null}
                     {r.decisionOwed ? <p>{RECORD_PAYMENT.waitingDecision(r.number)}</p> : null}

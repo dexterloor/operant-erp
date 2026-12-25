@@ -66,18 +66,26 @@ describe('test 3 — the reason list equals the served input enum', () => {
 
 describe('test 4 — the register’s views each send one served filter', () => {
   const params = op('ListSalesReturns').parameters!;
-  it('each view names a served boolean parameter with the value true; the decision filters are not used (plant: a view sending adjustment_decision_owed → red)', () => {
-    expect(RETURN_VIEWS.map((v) => v.key)).toEqual(['all', 'creditable', 'deducts', 'blocked']);
+  // `adjustment_decided` was forbidden here until 2026-12-25. Owner ruling D1b lets finance record "Already credited" alone, with a
+  // review list for the owner (s1225b-ship-red.md, H-1), and `matched` is that list. `decided_since` stays unused: a date would
+  // need its instruction to start each review a little before the last one.
+  it('each view names a served parameter and one of its served values; Recorded as already credited sends same, and decided_since is not used (plant: send true → red)', () => {
+    expect(RETURN_VIEWS.map((v) => v.key)).toEqual(['all', 'creditable', 'deducts', 'blocked', 'decision', 'matched']);
     for (const v of RETURN_VIEWS) {
       if (v.filter === null) continue;
       expect(params.map((p) => p.name)).toContain(v.filter);
-      expect(['adjustment_decision_owed', 'adjustment_decided', 'decided_since']).not.toContain(v.filter);
+      expect(params.find((p) => p.name === v.filter)!.schema!.enum, v.key).toContain(v.value);
+      expect(v.filter).not.toBe('decided_since');
     }
-    expect(RETURN_VIEWS.map((v) => v.filter)).toEqual([null, 'creditable', 'deducts', 'credit_blocked_by_payment']);
+    expect(RETURN_VIEWS.map((v) => (v.filter === null ? null : `${v.filter}=${v.value}`))).toEqual([null, 'creditable=true', 'deducts=true', 'credit_blocked_by_payment=true', 'adjustment_decision_owed=true', 'adjustment_decided=same']);
   });
-  it('the payment view is offered only to an invoice.view holder; an address naming it for anyone else falls back to All (test 11’s pure half)', () => {
+  it('the payment and both decision views are offered only to an invoice.view holder; an address naming one for anyone else falls back to All (test 11’s pure half)', () => {
     expect(returnViewsFor(false).map((v) => v.key)).toEqual(['all', 'creditable', 'deducts']);
-    expect(returnViewsFor(true).map((v) => v.key)).toEqual(['all', 'creditable', 'deducts', 'blocked']);
+    expect(returnViewsFor(true).map((v) => v.key)).toEqual(['all', 'creditable', 'deducts', 'blocked', 'decision', 'matched']);
+    expect(addressedReturnView({ status: 'matched' }, false)).toBe('all');
+    expect(addressedReturnView({ status: 'matched' }, true)).toBe('matched');
+    expect(addressedReturnView({ status: 'decision' }, false)).toBe('all');
+    expect(addressedReturnView({ status: 'decision' }, true)).toBe('decision');
     expect(addressedReturnView({ status: 'blocked' }, false)).toBe('all');
     expect(addressedReturnView({ status: 'blocked' }, true)).toBe('blocked');
     expect(addressedReturnView({ status: 'creditable' }, false)).toBe('creditable');
@@ -127,9 +135,11 @@ describe('the loaders', () => {
     const r = recorder(page([aReturn()]));
     await loadReturns(r.read, { q: 'RET-0001', cursor: { after: 'c1' } }, undefined, 'creditable');
     await loadReturns(r.read, { q: '', cursor: null }, undefined, 'all');
+    await loadReturns(r.read, { q: 'RET-0001', cursor: { after: 'c1' } }, undefined, 'matched');
     expect(r.calls.map((c) => [c.operation, c.request?.query?.toString()])).toEqual([
       ['ListSalesReturns', 'creditable=true&q=RET-0001&after=c1'],
       ['ListSalesReturns', ''],
+      ['ListSalesReturns', 'adjustment_decided=same&q=RET-0001&after=c1'],
     ]);
   });
   it('a malformed page is a server error', async () => {

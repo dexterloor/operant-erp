@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/sales-returns' }));
+const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, refresh: vi.fn() }), usePathname: () => '/sales-returns' }));
 import { SEARCH_SETTLE_MS } from '@/app/(app)/ArchivableList';
 import { ReturnsSection } from '@/app/(app)/fulfilments/[id]/ReturnsSection';
 import { ReturnPage } from '@/app/(app)/sales-returns/[id]/ReturnPage';
@@ -14,6 +15,7 @@ import { json, page as wirePage, renderWired, shownText, stubFetch } from './har
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  nav.replace.mockClear();
 });
 
 const ITEM_A = 'c1b2c3d4-0000-4000-8000-000000000001';
@@ -44,6 +46,8 @@ const R: SalesReturn = {
     },
   ],
 };
+/** The same return with nothing decided. */
+const PLAIN: SalesReturn = { ...R, lines: [{ ...R.lines[0]!, quantity_covered_by_adjustment: '0.000000', adjustment_decisions: [] }] };
 const page = (items: SalesReturn[]) => ({ kind: 'ok' as const, items, nextCursor: null, previousCursor: null, tenantHasRows: true });
 const list = (over: Partial<Parameters<typeof SalesReturnsList>[0]> = {}) =>
   renderWired(<SalesReturnsList initial={page([R])} canSeePaymentBlock={false} canOpenReturn canOpenCustomer canOpenShipment canListShipments {...over} />);
@@ -51,14 +55,14 @@ const returnPage = (r: SalesReturn, canOpenItem = true, over: Partial<Parameters
   renderWired(<ReturnPage salesReturn={r} canOpenItem={canOpenItem} canOpenShipment canOpenInvoice {...over} />);
 
 describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16)', () => {
-  it('9 three views without invoice.view, four with; All is the default (plant: offer the payment view to everyone → red)', () => {
-    const views = () => ['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid'].filter((name) => screen.queryByRole('button', { name }) !== null);
+  it('9 three views without invoice.view, six with; All is the default (plant: offer the payment or a decision view to everyone → red)', () => {
+    const views = () => ['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid', 'Decision needed', 'Recorded as already credited'].filter((name) => screen.queryByRole('button', { name }) !== null);
     const { unmount } = list();
     expect(views()).toEqual(['All returns', 'Credit owed', 'Set against the bill']);
     expect(screen.getByRole('button', { name: 'All returns' }).getAttribute('aria-pressed')).toBe('true');
     unmount();
     list({ canSeePaymentBlock: true });
-    expect(views()).toEqual(['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid']);
+    expect(views()).toEqual(['All returns', 'Credit owed', 'Set against the bill', 'Invoice already paid', 'Decision needed', 'Recorded as already credited']);
   });
 
   it('12 the return number links with RETURN_GATES; the shipment number only with SHIPMENT_GATES (plant: link always → red for finance)', () => {
@@ -99,6 +103,8 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
     ['creditable', 'No return in Credit owed has a number starting with “RET-9”.'],
     ['deducts', 'No return in Set against the bill has a number starting with “RET-9”.'],
     ['blocked', 'No return in Invoice already paid has a number starting with “RET-9”.'],
+    ['decision', 'No return in Decision needed has a number starting with “RET-9”.'],
+    ['matched', 'No return in Recorded as already credited has a number starting with “RET-9”.'],
   ] as const)('a search with no match in the view %s names the view, except in All returns', async (initialView, sentence) => {
     const calls = stubFetch([json(200, wirePage([], { tenant_has_rows: true }))]);
     const u = userEvent.setup();
@@ -109,6 +115,29 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
   });
 
   // Plants: show the name alone → red; always link the customer → red; read an absent customer → red.
+  // Plants: leave the note out → red; show it in every view → red; send true → red.
+  it('Recorded as already credited: its address, its note, and the same filter on the next page; the note goes with the view', async () => {
+    const calls = stubFetch([json(200, wirePage([R], { next_cursor: 'c2' })), json(200, wirePage([R], { previous_cursor: 'c1' })), json(200, wirePage([R]))]);
+    const u = userEvent.setup();
+    const NOTE = "Check that these are right. A wrong one can leave the customer short of credit. Only an owner can undo one, on the return's page.";
+    list({ canSeePaymentBlock: true });
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Recorded as already credited' }));
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith('/sales-returns?status=matched', { scroll: false }));
+    await u.click(await screen.findByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls.map((c) => Object.fromEntries(new URL(c.url, 'http://localhost').searchParams))).toEqual([{ adjustment_decided: 'same' }, { adjustment_decided: 'same', after: 'c2' }]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Newer' })).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'All returns' }));
+    await waitFor(() => expect(screen.queryByText(NOTE)).toBeNull());
+  });
+  it('Recorded as already credited with nothing in it says so', () => {
+    list({ initial: page([]), initialView: 'matched', canSeePaymentBlock: true });
+    expect(screen.getByText('No return has goods recorded as already credited.', { selector: 'p' })).toBeInTheDocument();
+  });
+
   it('each row names its customer by code and name, so two with one name differ; a link only with canOpenCustomer; an empty cell when an older API served none', () => {
     const TWIN = { id: 'c5b2c3d4-0000-4000-8000-000000000002', code: 'NW-02', name: 'Northwind' };
     const at = (n: number) => within(screen.getAllByRole('row')[n]!).getAllByRole('cell')[1]!.textContent;
@@ -169,14 +198,14 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
 
   // R27-1. Plants: show Came back or Credited only when canOpenItem → red; always draw the item link → red.
   it('19 the same columns and quantities, each with its unit, with and without GetItem; the item is a link only with it; no note', () => {
-    const { unmount } = returnPage(R);
+    const { unmount } = returnPage(PLAIN);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Put back into']);
     expect(lineCells()[0]!.map(shownText)).toEqual(['4', 'SKU-1 — Bolt', '2.5 EA', '0 EA', 'A-01']);
     expect(itemLinks()).toEqual([`/items/${ITEM_A}`]);
     expect(screen.queryByText(OLD_NOTE)).toBeNull();
     unmount();
     // Finance: no GetItem, no shipment link.
-    returnPage(R, false, { canOpenShipment: false });
+    returnPage(PLAIN, false, { canOpenShipment: false });
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Put back into']);
     expect(lineCells()[0]!.map(shownText)).toEqual(['4', 'SKU-1 — Bolt', '2.5 EA', '0 EA', 'A-01']);
     // The unit is spoken too.
@@ -196,12 +225,18 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
     ]);
   });
 
-  it('21 quantity_covered_by_adjustment and adjustment_decisions are never rendered, even when served (plant: render them → red)', () => {
-    returnPage(R);
-    const text = document.body.textContent ?? '';
-    expect(text).not.toContain('7.75');
-    expect(text).not.toContain('CN-DECISION');
-    expect(text).not.toContain('Decider');
+  // Plants: drop the column → red; drop the section → red; show the section with no decision → red.
+  it('21 units already credited have a column and the decisions a section, only when there are any', () => {
+    const { unmount } = returnPage(R);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order line', 'Item', 'Came back', 'Credited', 'Already credited without a return', 'Put back into', 'Order line', 'Decision', 'Quantity', 'Credit note', 'Shipped from', 'Recorded by', 'Recorded']);
+    expect(shownText(lineCells()[0]![4]!)).toBe('7.75 EA');
+    const decisions = screen.getByRole('heading', { level: 2, name: 'Decisions' }).closest('section')!;
+    // An older API serves no `shipped_from`: the goods' own location shows.
+    expect(within(decisions).getAllByRole('cell').slice(0, 6).map(shownText)).toEqual(['4', 'Already credited', '7.75 EA', 'CN-DECISION', 'A-01', 'Decider']);
+    unmount();
+    returnPage(PLAIN);
+    expect(screen.queryByRole('heading', { name: 'Decisions' })).toBeNull();
+    expect(screen.queryByText('Already credited without a return')).toBeNull();
   });
 
   it('13′ / RA-1 / RA-2: a payment-blocked return shows noteBlocked naming no invoice and linking none, inside the note (FP-13: the facts still show the stamp)', () => {
@@ -215,12 +250,12 @@ describe('/sales-returns/[id] — the return page in the browser (tests 13′, 1
     expect(screen.getByRole('link', { name: 'INV-STAMP' })).toBeTruthy();
   });
 
-  it('FP-10: a decision owed shows decisionOwedReason as the note, and noteBlocked beneath it when also blocked (plant: show the reason only beside Issue → red)', () => {
+  it('FP-10: a decision owed shows decisionOwedReason as the note, and noteBlockedUndecided beneath it when also blocked (plant: show the reason only beside Issue → red)', () => {
     const { container, unmount } = returnPage({ ...R, credit_target: null, credit_blocked_by_payment: true, adjustment_decision_owed: true, deducts: false });
     const notes = [...container.querySelectorAll('[data-credit-note]')].map((n) => n.textContent);
     expect(notes).toHaveLength(2);
     expect(notes[0]).toMatch(/^Before RET-000001 can be credited/);
-    expect(notes[1]).toMatch(/already been paid/);
+    expect(notes[1]).toBe("The shipment's invoice has already been paid, so this return can't be credited now. The decision can still be recorded.");
     unmount();
     const second = returnPage({ ...R, credit_target: null, credit_blocked_by_payment: false, adjustment_decision_owed: true, deducts: false });
     expect([...second.container.querySelectorAll('[data-credit-note]')].map((n) => n.textContent?.slice(0, 30))).toEqual(['Before RET-000001 can be credi']);

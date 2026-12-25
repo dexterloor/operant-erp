@@ -225,6 +225,8 @@ export const ACTION_DEADLINES_MS = {
    * after an `idempotency-key-conflict` or a lost answer, for a viewer who may list them.
    */
   creditNoteIssue: 30_000,
+  /** Record or undo a decision on a return: the request alone; the page reads the return again under `reread`. */
+  adjustmentDecision: 30_000,
   /** Record count (stock ST-3a-1): the request alone; the page reads its rows again after the form closes. */
   stockCount: 30_000,
   /** Move (stock ST-3c-1): the request alone; the page reads its rows again after the dialog closes. */

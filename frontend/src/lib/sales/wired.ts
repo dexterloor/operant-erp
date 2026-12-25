@@ -1,5 +1,5 @@
 import { PLATFORM_REFUSAL } from '../api/problems';
-import { CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
+import { ADJUSTMENT_DECISION_REFUSAL, CREDIT_NOTE_ISSUE_REFUSAL, FULFILMENT_REFUSAL, INVOICE_ISSUE_REFUSAL, INVOICE_PAYMENT_REFUSAL, INVOICE_VOID_REFUSAL, SALES_ORDER_CREATE_REFUSAL, SALES_ORDER_LINE_REFUSAL, SALES_ORDER_REFUSAL, SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, SALES_RETURN_REFUSAL, type CancelSalesOrderInput, type ConfirmSalesOrderInput, type CreateAdjustmentDecisionInput, type CreateFulfilmentInput, type CreateSalesReturnInput, type CreateSalesOrderInput, type IssueCreditNoteInput, type CreateSalesOrderLineInput, type Invoice, type PayInvoiceInput, type SalesOrder, type UpdateSalesOrderInput, type UpdateSalesOrderLineInput, type VoidInvoiceInput } from '../api/sales';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
@@ -8,7 +8,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import type { Refused, Violation } from '../results';
 import { isInvoice, loadInvoice, loadShipmentInvoices, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList } from './load';
-import { loadReturnCreditNotes, loadShipmentReturns, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad } from './returns';
+import { isSalesReturn, loadReturnCreditNotes, loadShipmentReturns, type AdjustmentDecisionAction, type AdjustmentDecisionResult, type CreditNoteIssueAction, type CreditNoteIssueResult, type RecordReturnAction, type RecordReturnResult, type ReturnCreditNotesLoad } from './returns';
 import { isSalesOrder, isSalesOrderLine, loadDeletedSalesOrderLines, loadSalesOrder, loadSalesOrderLines, type DeletedOrderLinesLoad, type OrderLinesLoad } from './orders';
 import { isConfirmTarget, isZeroQuantity, NEW_ORDER_FIELDS, ORDER_HEADER_FIELDS, type AddSalesLineAction, type SalesOrderCancelAction, type SalesOrderCancelResult, type SalesOrderConfirmAction, type SalesOrderConfirmResult, type SalesOrderRestoreAction, type SalesOrderRestoreOutcome, type SalesOrderDeleteAction, type SalesOrderDeleteOutcome, type AddSalesLineResult, type SalesLineDeleteAction, type SalesLineDeleteResult, type FulfilAction, type FulfilResult, type NewOrderField, type NewSalesOrderAction, type NewSalesOrderResult, type OrderHeaderField, type PickListReread, type RefusedHeaderField, type RefusedLineBox, type SalesLineRestoreAction, type SalesLineRestoreResult, type SalesOrderSaveAction, type SalesOrderSaveResult, type SaveSalesLineAction, type SaveSalesLineResult } from './results';
 
@@ -1538,6 +1538,71 @@ export function creditNoteIssue(caller: ApiCaller, salesReturnId: string, reread
           return { kind: r.kind };
         default:
           return { kind: 'server-error', notes: await reread() };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// ---- Decide and Undo on the return page ----
+
+/** What each refusal rule of a decision means to the return page. */
+const DECISION_RULES: Readonly<Record<string, Exclude<AdjustmentDecisionResult['kind'], 'recorded' | 'served'>>> = {
+  [ADJUSTMENT_DECISION_REFUSAL.withinReturned]: 'over',
+  [ADJUSTMENT_DECISION_REFUSAL.withinAdjusted]: 'over',
+  [ADJUSTMENT_DECISION_REFUSAL.distinctNeedsTheOwner]: 'distinct-owner',
+  [ADJUSTMENT_DECISION_REFUSAL.distinctIsImpossible]: 'distinct-impossible',
+  [ADJUSTMENT_DECISION_REFUSAL.alreadyDecided]: 'already-decided',
+  [ADJUSTMENT_DECISION_REFUSAL.nothingToDecide]: 'nothing-to-decide',
+  [ADJUSTMENT_DECISION_REFUSAL.againstThisInvoice]: 'not-credited',
+  [ADJUSTMENT_DECISION_REFUSAL.invoiceVoided]: 'voided',
+  [ADJUSTMENT_DECISION_REFUSAL.reversalNeedsTheOwner]: 'undo-owner',
+  [ADJUSTMENT_DECISION_REFUSAL.alreadyReversed]: 'already-undone',
+  // The page never offers to undo an undoing, so this means the return changed.
+  [ADJUSTMENT_DECISION_REFUSAL.reversesADecision]: 'changed',
+  [ADJUSTMENT_DECISION_REFUSAL.unmasksACreditedReturn]: 'credited-since',
+};
+
+/**
+ * Records or undoes a decision on a return line, under one held Idempotency-Key per action made: the page makes one for each
+ * dialog. The key is taken before the send, and used up only by a well-formed 200 or a 409 `idempotency-key-conflict`. The
+ * server replays a same-key, same-body press, so pressing again after a lost answer can't record twice. A 200 that isn't this
+ * return is a lost answer. The page does the reading again.
+ */
+export function adjustmentDecisionSend(caller: ApiCaller, salesReturnId: string, newKey: () => string = () => crypto.randomUUID()): AdjustmentDecisionAction {
+  const held = heldKey(newKey);
+  return async (body: CreateAdjustmentDecisionInput): Promise<AdjustmentDecisionResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.adjustmentDecision);
+    try {
+      let r;
+      try {
+        r = await caller.call('CreateAdjustmentDecision', { id: salesReturnId }, body, { signal: deadline.signal, idempotencyKey: held.key() });
+      } catch {
+        return { kind: 'unreachable' };
+      }
+      switch (r.kind) {
+        case 'ok':
+          if (!isSalesReturn(r.body) || r.body.id !== salesReturnId) return { kind: 'server-error' };
+          held.consumed();
+          return { kind: 'recorded', salesReturn: r.body };
+        case 'refused':
+          if (r.problem === 'idempotency-key-conflict') {
+            held.consumed();
+            return { kind: 'earlier-recorded' };
+          }
+          if (r.violations !== undefined && r.violations.length > 0) return { kind: r.violations.every((v) => v.pointer === '/quantity') ? 'quantity' : 'changed' };
+          if (r.rule === PLATFORM_REFUSAL.contention) return r.message !== '' ? { kind: 'served', message: r.message } : { kind: 'refused' };
+          return { kind: DECISION_RULES[r.rule] ?? 'refused' };
+        case 'not-found':
+          return { kind: 'changed' };
+        case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return { kind: r.kind };
+        default:
+          return { kind: 'server-error' };
       }
     } finally {
       deadline.cancel();

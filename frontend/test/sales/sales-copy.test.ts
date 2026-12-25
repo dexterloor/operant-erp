@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as SALES from '@/copy/sales';
 import { FULFIL, PICK_QUEUE } from '@/copy/sales';
@@ -253,13 +255,22 @@ describe('Credit family F-3a — the return sentences read as UX wrote them', ()
     expect(SALES.SALES_RETURNS_LIST.heading).toBe('Returns');
     expect(SALES.SALES_RETURNS_LIST.shown(1, '', 'All returns')).toBe('1 return shown in All returns.');
     expect(SALES.SALES_RETURNS_LIST.shown(3, 'RET-1', 'Credit owed')).toBe('3 returns shown in Credit owed. Return number starts with “RET-1”.');
+    expect(SALES.SALES_RETURNS_LIST.viewLabels.matched).toBe('Recorded as already credited');
+    expect(SALES.SALES_RETURNS_LIST.emptyMatched).toBe('No return has goods recorded as already credited.');
+    expect(SALES.SALES_RETURNS_LIST.matchedNote).toBe("Check that these are right. A wrong one can leave the customer short of credit. Only an owner can undo one, on the return's page.");
     expect(SALES.SALES_RETURNS_PAGING.liveRange(2, 'RET-000009', 'RET-000008')).toBe('2 returns shown, newest RET-000009, oldest RET-000008.');
     expect(SALES.SALES_RETURN_PAGE.noteBlocked).toBe("A credit note is owed for this return, but the shipment's invoice has already been paid, so it can't be credited.");
+    expect(SALES.SALES_RETURN_PAGE.noteBlockedUndecided).toBe("The shipment's invoice has already been paid, so this return can't be credited now. The decision can still be recorded.");
     expect(SALES.SALES_RETURN_PAGE.noteOwed('INV-000001')).toBe('A credit note is owed for this return, on INV-000001.');
     expect(SALES.SALES_RETURN_PAGE.noteNone).toBe('No credit note can be issued for this return now.');
     expect(SALES.SALES_RETURN_PAGE.noteDeducts).toBe("It's set against the shipment's invoice, so it doesn't need a credit note.");
     expect(SALES.SALES_RETURN_PAGE.decisionOwedReason('RET-000001')).toMatch(/^Before RET-000001 can be credited, someone needs to record/);
     expect(SALES.RETURNS_FOR_SHIPMENT.liveRange(1, 'RET-000001', 'RET-000001')).toBe('1 return shown, RET-000001.');
+  });
+  it('no shipped sentence sends a decision outside the web app (plant: put the old ending back → red)', () => {
+    const files = readdirSync(join(__dirname, '../../src/copy')).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(10);
+    expect(files.filter((f) => readFileSync(join(__dirname, '../../src/copy', f), 'utf8').includes('in the web app yet'))).toEqual([]);
   });
   it('no return sentence says a return is in exactly one view, or names stock as available', () => {
     const all = strings({ a: SALES.SALES_RETURNS_LIST, b: SALES.SALES_RETURN_PAGE, c: SALES.RETURNS_FOR_SHIPMENT, d: SALES.SALES_RETURN_CREDIT, e: SALES.SALES_RETURN_REASON, f: SALES.SALES_RETURNS_PAGING });
@@ -329,7 +340,7 @@ describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => 
     expect(I.unknownAfterLoss).toBe("We can't tell whether the credit note was issued. Pressing Issue credit note again is safe: it won't be issued twice.");
     expect(I.nothingToCredit('RET-000004')).toBe('Nothing is left to credit on RET-000004. Reload the page to see where it stands.');
     expect(I.goToInvoice('INV-000002')).toBe('Go to INV-000002');
-    expect(I.decisionOwed('RET-000004')).toBe("Some goods on RET-000004 may be units already credited without a return. Before it can be credited, someone needs to record whether they are, and that can't be done in the web app yet.");
+    expect(I.decisionOwed('RET-000004')).toBe("Some goods on RET-000004 may be units already credited without a return. Before it can be credited, someone needs to record whether they are. Close this to see what to record.");
     for (const s of [I.issuedArrival('CN-1', 'INV-1'), I.issuedStayed('CN-1'), I.issuedMeanwhile('CN-1')]) expect(s).not.toMatch(/\d+\.\d|GBP|XTS|£|\$/);
   });
 });

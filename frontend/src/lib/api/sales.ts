@@ -638,9 +638,11 @@ export interface SalesReturnShipmentLine {
 }
 
 /**
- * One credit given without a return that a return line still has to be decided against (`undecided_adjustments[]`, BK-70):
- * one per credit note line. `id` is the credit note line's, sent as `credit_note_line_id`; `shipped_from` is the location the
- * credited units left from.
+ * One credit without a return that may cover goods on a return line, not decided yet (`SalesReturn.lines[].undecided_adjustments[]`).
+ * `id` is the credit note's line: it is what `credit_note_line_id` sends. `shipped_from` is where the credited units left from.
+ * `quantity_at_most` is always above zero: the most that can be recorded as the same goods. The most of two entries is never
+ * added up. `quantity_at_least` is what is proven to be the same for this pair alone: above zero, `distinct` is refused; at
+ * `0.000000` it still can be, because of other pairs.
  */
 export interface UndecidedAdjustment {
   id: string;
@@ -652,9 +654,54 @@ export interface UndecidedAdjustment {
 }
 
 /**
+ * One recorded decision (`SalesReturn.lines[].adjustment_decisions[]`), oldest first. `kind`: `same` (with a quantity),
+ * `distinct`, or `reversal` (names the decision it undoes). `shipped_from`: always
+ * served now; absent only from an older API.
+ */
+export interface AdjustmentDecision {
+  id: string;
+  credit_note: { id: string; credit_note_number: string };
+  shipped_from?: { id: string; code: string };
+  kind: string;
+  quantity: string | null;
+  reverses_decision_id: string | null;
+  recorded_by: SalesActorReference;
+  recorded_at: string;
+}
+
+/**
+ * `CreateAdjustmentDecision`'s body (`SalesReturn.CreateAdjustmentDecisionInput`). `same`: both line ids and the quantity.
+ * `distinct`: both line ids and no quantity. `reversal`: the decision it undoes and the returns somebody confirmed.
+ */
+export interface CreateAdjustmentDecisionInput {
+  kind: 'same' | 'distinct' | 'reversal';
+  sales_return_line_id?: string;
+  credit_note_line_id?: string;
+  quantity?: string;
+  reverses_decision_id?: string;
+  acknowledged_return_ids?: string[];
+}
+
+/** The `CreateAdjustmentDecision` refusal rules the return page branches on. Chosen by rule, never by the served text. */
+export const ADJUSTMENT_DECISION_REFUSAL = {
+  withinReturned: 'adjustment_decision.within_returned',
+  withinAdjusted: 'adjustment_decision.within_adjusted',
+  distinctNeedsTheOwner: 'adjustment_decision.distinct_needs_the_owner',
+  distinctIsImpossible: 'adjustment_decision.distinct_is_impossible',
+  alreadyDecided: 'adjustment_decision.already_decided',
+  nothingToDecide: 'adjustment_decision.nothing_to_decide',
+  againstThisInvoice: 'adjustment_decision.return_is_against_this_invoice',
+  invoiceVoided: 'invoice.is_not_void',
+  reversalNeedsTheOwner: 'adjustment_decision.reversal_needs_the_owner',
+  alreadyReversed: 'adjustment_decision.already_reversed',
+  reversesADecision: 'adjustment_decision.reverses_a_decision',
+  unmasksACreditedReturn: 'adjustment_decision.reversal_unmasks_a_credited_return',
+} as const;
+
+/**
  * One return line (`SalesReturn.lines[]`). `quantity_creditable`, `quantity_covered_by_adjustment`, `adjustment_decisions` and
- * `undecided_adjustments` are served to `invoice.view` holders only, so they are optional here; no page renders the last
- * three (F3-R1).
+ * `undecided_adjustments` are served to `invoice.view` holders only, so they are optional here. `undecided_adjustments` is also
+ * absent from an older API; `[]` means the line owes no decision.
  */
 export interface SalesReturnLine {
   id: string;
@@ -671,8 +718,7 @@ export interface SalesReturnLine {
    */
   quantity_creditable?: string;
   quantity_covered_by_adjustment?: string;
-  adjustment_decisions?: unknown[];
-  /** Empty when the line owes no decision (BK-70). */
+  adjustment_decisions?: AdjustmentDecision[];
   undecided_adjustments?: UndecidedAdjustment[];
 }
 

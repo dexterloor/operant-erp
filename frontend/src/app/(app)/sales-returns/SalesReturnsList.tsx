@@ -16,7 +16,7 @@ import { ReturnsDenied } from './ReturnStates';
 
 // `/sales-returns`'s list (Credit family F-3a, f3-fe-lead-design.md D-4; UX key 92). Paged and searched by the server (R8-1),
 // in views (R10-1, a segment control over non-exclusive served filters: All, the default, then Credit owed, Set against the
-// bill, and Invoice already paid for an `invoice.view` holder only), with no Archived view and no sort control: the server's
+// bill, and for an `invoice.view` holder only Invoice already paid, Decision needed and Recorded as already credited), with no Archived view and no sort control: the server's
 // one order, newest first, named by the caption. The view lives in the address (`useSegmentAddress`). The search is sent
 // trimmed, upper-cased and cut to 20 characters (R14-2 `searchSent`, extended to this list by R17-1). The customer
 // is written as `{code} — {name}`, so namesakes differ (BK-68). No quantity, no money (R17-3).
@@ -70,13 +70,13 @@ export const returnsEmpty =
         actions: canListShipments ? <Link href="/fulfilments">{SALES_RETURNS_LIST.noneYetShipments}</Link> : <p className={listStyles.emptyBody}>{SALES_RETURNS_LIST.noneYetPassive}</p>,
       };
     }
-    return { heading: v === 'creditable' ? SALES_RETURNS_LIST.emptyCreditable : v === 'deducts' ? SALES_RETURNS_LIST.emptyDeducts : SALES_RETURNS_LIST.emptyBlocked };
+    return { heading: v === 'creditable' ? SALES_RETURNS_LIST.emptyCreditable : v === 'deducts' ? SALES_RETURNS_LIST.emptyDeducts : v === 'decision' ? SALES_RETURNS_LIST.emptyDecision : v === 'matched' ? SALES_RETURNS_LIST.emptyMatched : SALES_RETURNS_LIST.emptyBlocked };
   };
 
 export interface SalesReturnsListProps {
   initial: ReturnsLoad;
   initialView?: ReturnView;
-  /** Passes `ListInvoices` (the `invoice.view` proxy, computed on the server): the *Invoice already paid* view is offered only then. */
+  /** Passes `ListInvoices` (the `invoice.view` proxy, computed on the server): the *Invoice already paid*, *Decision needed* and *Recorded as already credited* views are offered only then. */
   canSeePaymentBlock: boolean;
   /** Passes RETURN_GATES: the return number is a link only then. */
   canOpenReturn: boolean;
@@ -129,7 +129,12 @@ export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePa
       columns={() => columns}
       copy={{ heading: SALES_RETURNS_LIST.heading, archived: '', loadFailed: SALES_RETURNS_LIST.loadFailed, shown: (n, q, _archived, segment) => SALES_RETURNS_LIST.shown(n, q, viewLabel(viewOf(segment))) }}
       empty={returnsEmpty(canListShipments)}
-      notice={() => <p className={listStyles.muted}>{SALES_RETURNS_LIST.caption}</p>}
+      notice={(_archived, _bannerUp, segment) => (
+        <>
+          {viewOf(segment) === 'matched' ? <p>{SALES_RETURNS_LIST.matchedNote}</p> : null}
+          <p className={listStyles.muted}>{SALES_RETURNS_LIST.caption}</p>
+        </>
+      )}
       denied={<ReturnsDenied />}
     />
   );

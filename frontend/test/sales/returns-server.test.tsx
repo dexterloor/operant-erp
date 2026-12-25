@@ -140,6 +140,18 @@ describe('/sales-returns — the register’s server half (tests 9, 11, 12, 14, 
     const finance = await register(roleCodes('finance'), { status: 'blocked' });
     expect(v.recorded[0]!.query).toBe('credit_blocked_by_payment=true');
     expect(props(finance)).toMatchObject({ initialView: 'blocked', canSeePaymentBlock: true });
+    v.recorded = [];
+    expect(props(await register(roleCodes('warehouse_operator'), { status: 'decision' })).initialView).toBe('all');
+    expect(v.recorded[0]!.query).toBe('');
+    v.recorded = [];
+    expect(props(await register(roleCodes('finance'), { status: 'decision' })).initialView).toBe('decision');
+    expect(v.recorded[0]!.query).toBe('adjustment_decision_owed=true');
+    v.recorded = [];
+    expect(props(await register(roleCodes('warehouse_operator'), { status: 'matched' })).initialView).toBe('all');
+    expect(v.recorded[0]!.query).toBe('');
+    v.recorded = [];
+    expect(props(await register(roleCodes('finance'), { status: 'matched' })).initialView).toBe('matched');
+    expect(v.recorded[0]!.query).toBe('adjustment_decided=same');
   });
 
   it('12 / 14 links per seat: return number for RETURN_GATES, shipment for SHIPMENT_GATES (plain for finance), Go to shipments for ListFulfilments holders (plants: link always → red for finance)', async () => {
@@ -280,6 +292,8 @@ describe('F-3d — canIssueCredit per default seat', () => {
   const WANT: Readonly<Record<string, boolean>> = { owner: true, admin: false, warehouse_operator: false, sales_rep: false, finance: true, viewer: false };
   it.each(Object.keys(WANT))('%s', async (name) => {
     expect(props(await returnPage(roleCodes(name))).canIssueCredit).toBe(WANT[name]);
+    // The same seats record decisions; what only an owner can record is said in the dialogs.
+    expect(props(await returnPage(roleCodes(name))).canDecide).toBe(WANT[name]);
   });
 
   // FP-12's ListInvoices half (D-6): no default seat witnesses it (every credit_note.issue seat holds invoice.view), so a composed
@@ -287,5 +301,7 @@ describe('F-3d — canIssueCredit per default seat', () => {
   it('a composed seat: credit_note.issue + sales_return.view without invoice.view → false; with invoice.view → true', async () => {
     expect(props(await returnPage(['sales_return.view', 'credit_note.issue'])).canIssueCredit).toBe(false);
     expect(props(await returnPage(['sales_return.view', 'credit_note.issue', 'invoice.view'])).canIssueCredit).toBe(true);
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue'])).canDecide).toBe(false);
+    expect(props(await returnPage(['sales_return.view', 'credit_note.issue', 'invoice.view'])).canDecide).toBe(true);
   });
 });

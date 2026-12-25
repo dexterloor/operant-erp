@@ -160,11 +160,16 @@ const MIRRORED = {
   'SalesReturn.lines[]': ['SalesReturn', 'properties', 'lines', 'items'],
   'SalesReturn.lines[].fulfilment_line': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'fulfilment_line'],
   'SalesReturn.lines[].storage_location': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'storage_location'],
+  // BK-70: the credits a line still has to be compared with, and the decisions recorded on it.
+  'SalesReturn.lines[].undecided_adjustments[]': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'undecided_adjustments', 'items'],
+  'SalesReturn.lines[].adjustment_decisions[]': ['SalesReturn', 'properties', 'lines', 'items', 'properties', 'adjustment_decisions', 'items'],
   // BK-68: the customer on a return, and on a credit note below.
   'SalesReturn.customer': ['SalesReturn', 'properties', 'customer'],
   SalesReturnCollection: ['SalesReturnCollection'],
   'SalesReturn.CreateSalesReturnInput': ['SalesReturn.CreateSalesReturnInput'],
   'SalesReturn.CreateSalesReturnInput.lines[]': ['SalesReturn.CreateSalesReturnInput', 'properties', 'lines', 'items'],
+  // Deciding whether goods that came back are units already credited: the write's body.
+  'SalesReturn.CreateAdjustmentDecisionInput': ['SalesReturn.CreateAdjustmentDecisionInput'],
   // Credit family F-3d (R-6, FP-2): Issue credit note's body.
   'CreditNote.IssueCreditNoteInput': ['CreditNote.IssueCreditNoteInput'],
   'CreditNote.IssueCreditNoteInput.lines[]': ['CreditNote.IssueCreditNoteInput', 'properties', 'lines', 'items'],

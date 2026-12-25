@@ -93,6 +93,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['sales_order.confirm'],
     },
   },
+  CreateAdjustmentDecision: {
+    method: 'POST',
+    template: '/api/v1/sales-returns/{id}/adjustment-decisions',
+    pathParams: ['id'],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['credit_note.issue'],
+    },
+  },
   CreateCustomer: {
     method: 'POST',
     template: '/api/v1/customers',
@@ -1378,6 +1388,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesOrderLine.CreateSalesOrderLineInput': ['inventory_item_id', 'quantity', 'unit_price'],
   'SalesOrderLine.UpdateSalesOrderLineInput.jsonMergePatch': ['quantity', 'unit_price'],
   SalesReturn: ['adjustment_decision_owed', 'created_at', 'credit_blocked_by_payment', 'credit_target', 'customer', 'deducts', 'fulfilment', 'id', 'invoice', 'lines', 'reason', 'recorded_by', 'returned_at', 'sales_return_number'],
+  'SalesReturn.CreateAdjustmentDecisionInput': ['acknowledged_return_ids', 'credit_note_line_id', 'kind', 'quantity', 'reverses_decision_id', 'sales_return_line_id'],
   'SalesReturn.CreateSalesReturnInput': ['lines', 'reason', 'returned_at'],
   'SalesReturn.CreateSalesReturnInput.lines[]': ['fulfilment_line_id', 'quantity', 'storage_location_id'],
   'SalesReturn.credit_target': ['id', 'invoice_number'],
@@ -1385,8 +1396,10 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'SalesReturn.fulfilment': ['fulfilment_number', 'id'],
   'SalesReturn.invoice': ['id', 'invoice_number'],
   'SalesReturn.lines[]': ['adjustment_decisions', 'fulfilment_line', 'id', 'inventory_item', 'quantity', 'quantity_covered_by_adjustment', 'quantity_creditable', 'quantity_credited', 'storage_location', 'undecided_adjustments', 'unit_of_measure_code'],
+  'SalesReturn.lines[].adjustment_decisions[]': ['credit_note', 'id', 'kind', 'quantity', 'recorded_at', 'recorded_by', 'reverses_decision_id', 'shipped_from'],
   'SalesReturn.lines[].fulfilment_line': ['id', 'inventory_item', 'sales_order_line', 'storage_location'],
   'SalesReturn.lines[].storage_location': ['code', 'id'],
+  'SalesReturn.lines[].undecided_adjustments[]': ['credit_note', 'id', 'quantity_at_least', 'quantity_at_most', 'reason', 'shipped_from'],
   'SalesReturn.recorded_by': ['display_name', 'id'],
   SalesReturnCollection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],
   Settings: ['default_currency_code', 'display_name', 'workspace'],
@@ -1490,11 +1503,17 @@ export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonl
   SalesReturn: {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
   },
+  'SalesReturn.CreateAdjustmentDecisionInput': {
+    kind: ['same', 'distinct', 'reversal'],
+  },
   'SalesReturn.CreateSalesReturnInput': {
     reason: ['damaged_in_transit', 'wrong_item_shipped', 'defective', 'no_longer_wanted', 'other', 'recorded_in_error'],
   },
   'SalesReturn.lines[]': {
     unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'SalesReturn.lines[].undecided_adjustments[]': {
+    reason: ['damaged_goods_kept', 'short_shipped'],
   },
   SodRowRef: {
     half: ['preparing', 'controlled'],

@@ -362,7 +362,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // order; compared in lib/sales/wired.ts `invoiceIssue` only (with P1), by code, never by the served text.
   // Invoices F-2d (D-8 as replaced by Revision 1 R-3): Void invoice's three 409 rules, `INVOICE_VOID_REFUSAL` (the status guard,
   // V2-R-17, B′), in source order; compared in lib/sales/wired.ts `invoiceVoid` only (with P1), by code, never by the served text.
-  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.changed_since_read', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'sales_order.item_is_live', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.changed_since_read', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
+  // Deciding whether returned goods are units already credited: twelve 409 rules, `ADJUSTMENT_DECISION_REFUSAL`, in source order;
+  // compared in lib/sales/wired.ts only (with P1), by code, never by the served text.
+  'src/lib/api/sales.ts': ['sales_order_line.is_not_over_fulfilled', 'stock_level.on_hand_covers_the_depletion', 'warehouse.is_live', 'sales_order.is_archived', 'fulfilment.fulfilment_number_is_unique_per_workspace', 'fulfilment.number_series_is_exhausted', 'sales_order.order_number_is_unique_per_workspace', 'sales_order.number_series_is_exhausted', 'sales_order.is_editable_only_while_draft', 'sales_order.is_archived', 'sales_order_line.is_archived', 'sales_order_line.line_number_is_unique_per_order', 'sales_order_line.is_not_archived', 'sales_order_line.line_number_is_taken_by_a_live_line', 'sales_order_line.retry_key_is_held_by_a_live_line', 'sales_order.total_would_exceed_the_limit_on_restore', 'sales_order.status_transition_is_legal', 'sales_order.has_a_live_line', 'sales_order.customer_is_live', 'sales_order.changed_since_read', 'sales_order.is_not_archived', 'sales_order.warehouse_is_live', 'sales_order.retry_key_is_held_by_a_live_order', 'sales_order.line_retry_key_is_held_by_another_order', 'sales_order.line_number_is_taken_on_this_order', 'sales_order.item_is_live', 'invoice.fulfilment_is_not_already_invoiced', 'invoice.payment_terms_are_usable', 'invoice.fulfilment_has_something_to_bill', 'invoice.total_is_not_negative', 'invoice.total_fits', 'invoice.number_series_is_exhausted', 'invoice.invoice_number_is_unique_per_workspace', 'invoice.status_transition_is_legal', 'invoice.has_an_amount_due', 'invoice.has_no_uncredited_return', 'invoice.error_return_cannot_be_acknowledged', 'invoice.paid_after_issue', 'invoice.reverser_is_not_the_recorder', 'invoice.changed_since_read', 'invoice.status_transition_is_legal', 'invoice.is_not_credited', 'invoice.is_not_payment_reversed', 'invoice.is_not_paid', 'invoice.is_not_void', 'credit_note.return_is_against_this_invoice', 'credit_note.quantity_within_returned', 'credit_note.quantity_within_billed', 'credit_note.line_is_creditable', 'credit_note.amount_is_positive', 'credit_note.adjustment_decision_owed', 'credit_note.number_series_is_exhausted', 'credit_note.credit_note_number_is_unique_per_workspace', 'adjustment_decision.within_returned', 'adjustment_decision.within_adjusted', 'adjustment_decision.distinct_needs_the_owner', 'adjustment_decision.distinct_is_impossible', 'adjustment_decision.already_decided', 'adjustment_decision.nothing_to_decide', 'adjustment_decision.return_is_against_this_invoice', 'invoice.is_not_void', 'adjustment_decision.reversal_needs_the_owner', 'adjustment_decision.already_reversed', 'adjustment_decision.reverses_a_decision', 'adjustment_decision.reversal_unmasks_a_credited_return', 'sales_return.quantity_within_shipped', 'sales_return.recorded_in_error_before_invoice', 'sales_return.error_returns_to_its_bin', 'sales_return.origin_bin_is_live', 'warehouse.is_live', 'stock_level.on_hand_fits', 'sales_return.number_series_is_exhausted', 'sales_return.sales_return_number_is_unique_per_workspace', 'stock_level.returned_quantity_fits'],
 };
 
 /** The code-shaped literals a home's top-level declarations hold (the ones `literalViolations` exempts there). */
@@ -504,6 +506,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2d (FA-6) added: components/sales/VoidInvoiceDialog.tsx (Void invoice's reason dialog).
   // Credit family F-3b added: components/sales/RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: components/sales/IssueCreditNoteDialog.tsx (Issue credit note's confirm).
+  // Return decisions added: components/sales/RecordDecisionDialog.tsx and UndoDecisionDialog.tsx.
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.
@@ -511,7 +514,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Wide lists (Revision 24) added: components/ui/TableScroll.tsx (the box every table sits in).
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
   // Roles: components/permissions/RoleDetailsForm.tsx added.
-  'src/components': 103,
+  'src/components': 105,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -578,7 +581,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Invoices F-2d added: VoidInvoiceDialog.tsx (Void invoice's reason dialog).
   // Credit family F-3b added: RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: IssueCreditNoteDialog.tsx (Issue credit note's confirm).
-  'src/components/sales': 13,
+  // Return decisions added: RecordDecisionDialog.tsx and UndoDecisionDialog.tsx.
+  'src/components/sales': 15,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -5125,7 +5129,7 @@ describe('architecture — the twin roster: every backend noFrontend… tripwire
  * (their Idem cell is `unique:…`; the generated surface says `idempotencyKeyRequired: true`). Status-guarded money writes
  * (PayInvoice, ReverseInvoicePayment, VoidInvoice) send no key and are out by construction.
  */
-const STOCK_OR_MONEY_OPERATIONS: readonly string[] = ['CreateGoodsReceipt', 'CreateStockAdjustment', 'CreateStockTransfer', 'CreateFulfilment', 'IssueInvoice', 'IssueCreditNote', 'IssueAdjustmentCreditNote', 'CreateSalesReturn'];
+const STOCK_OR_MONEY_OPERATIONS: readonly string[] = ['CreateGoodsReceipt', 'CreateStockAdjustment', 'CreateStockTransfer', 'CreateFulfilment', 'IssueInvoice', 'IssueCreditNote', 'IssueAdjustmentCreditNote', 'CreateSalesReturn', 'CreateAdjustmentDecision'];
 const HELD_KEY_MODULE = 'src/lib/bff/heldKey';
 /** Files allowed to call `caller.call` with a non-literal operation id. reads.ts: the read transport; it sends no key. */
 const DYNAMIC_CALL_ALLOWED: readonly string[] = ['src/lib/bff/reads.ts'];
@@ -5197,7 +5201,7 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
       expect(entry, `${op} must require an Idempotency-Key to be on this list`).toContain('idempotencyKeyRequired: true');
     }
     // Membership pinned (gr-2-round3-red.md L-1): a removal or an addition is a deliberate edit in two places, never a silent one.
-    expect([...STOCK_OR_MONEY_OPERATIONS].sort()).toEqual(['CreateFulfilment', 'CreateGoodsReceipt', 'CreateSalesReturn', 'CreateStockAdjustment', 'CreateStockTransfer', 'IssueAdjustmentCreditNote', 'IssueCreditNote', 'IssueInvoice']);
+    expect([...STOCK_OR_MONEY_OPERATIONS].sort()).toEqual(['CreateAdjustmentDecision', 'CreateFulfilment', 'CreateGoodsReceipt', 'CreateSalesReturn', 'CreateStockAdjustment', 'CreateStockTransfer', 'IssueAdjustmentCreditNote', 'IssueCreditNote', 'IssueInvoice']);
     const { violations, inspected } = heldKeyViolations(walk('src'));
     // Sales S-1b added the Ship action (R14-6): CreateFulfilment under the page's held key. Invoices F-2b (f2-fe-lead-design.md
     // R-13; b4-architecture.md R16-4) added Issue invoice: IssueInvoice under the shipment page's held key. Credit family F-3b
@@ -5205,7 +5209,8 @@ describe('architecture — GR-2 H-1: a stock- or money-moving create holds its I
     // credit note: IssueCreditNote under the return page's held key (4 → 5). Stock ST-3a-1 added Record count:
     // CreateStockAdjustment under one held key per item and location (5 → 6).
     // Stock ST-3c-1: + Move, whose holder is backed by the pending move's slot (amendment A-1).
-    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote', 'src/lib/stock/wired.ts:CreateStockAdjustment', 'src/lib/stock/wired.ts:CreateStockTransfer']);
+    // Return decisions: + CreateAdjustmentDecision, one call site under a holder per action made (the page makes two).
+    expect(inspected).toEqual(['src/lib/purchasing/wired.ts:CreateGoodsReceipt', 'src/lib/sales/wired.ts:CreateFulfilment', 'src/lib/sales/wired.ts:IssueInvoice', 'src/lib/sales/wired.ts:CreateSalesReturn', 'src/lib/sales/wired.ts:IssueCreditNote', 'src/lib/sales/wired.ts:CreateAdjustmentDecision', 'src/lib/stock/wired.ts:CreateStockAdjustment', 'src/lib/stock/wired.ts:CreateStockTransfer']);
     expect(violations).toEqual([]);
   });
 
@@ -6630,11 +6635,14 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a: the draft order's header editor.
       'src/components/sales/OrderHeaderForm.tsx',
+      // Return decisions: Record decision's and Undo decision's dialogs (props only, money-free).
+      'src/components/sales/RecordDecisionDialog.tsx',
       // Invoices F-2c: Record payment's and Reverse payment's dialogs (props only, no money).
       'src/components/sales/RecordPaymentDialog.tsx',
       // Credit family F-3b: the Record return form (props only, money-free).
       'src/components/sales/RecordReturnForm.tsx',
       'src/components/sales/ReversePaymentDialog.tsx',
+      'src/components/sales/UndoDecisionDialog.tsx',
       // Invoices F-2d: Void invoice's reason dialog (props only, no money).
       'src/components/sales/VoidInvoiceDialog.tsx',
       'src/lib/api/sales.ts',
@@ -8174,7 +8182,7 @@ const BOX_NAMES: Readonly<Record<string, readonly string[]>> = {
   'src/app/(app)/purchase-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
   'src/app/(app)/sales-orders/[id]/LinesSection.tsx': ['labelledBy={headingId}', 'labelledBy={deletedHeadingId}'],
   'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['labelledBy={headingId}'],
-  'src/app/(app)/sales-returns/[id]/ReturnPage.tsx': ['labelledBy={headingId}'],
+  'src/app/(app)/sales-returns/[id]/ReturnPage.tsx': ['labelledBy={headingId}', 'labelledBy={headingId}'],
   'src/app/(app)/stock/StockLevelsView.tsx': ['labelledBy={titleId}', 'labelledBy={titleId}'],
   'src/app/(app)/suppliers/[id]/CatalogueSection.tsx': ['labelledBy={headingId}'],
   'src/components/purchasing/ReceiveForm.tsx': ['labelledBy={headingId}'],
@@ -8219,10 +8227,10 @@ const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map(
 const classedParts = (files: readonly SourceFile[]) => files.flatMap((f) => (tablesOf(f).stacks.length > 0 ? tablesOf(f).classedParts.map((p) => `${f.file}: ${p}`) : []));
 
 describe('architecture — R24-1: every table sits in TableScroll, and the stacked ones are listed', () => {
-  it('all 20 tables are direct children of the box', () => {
+  it('all 21 tables are direct children of the box', () => {
     const files = tableFiles();
     expect(files.some((f) => f.file === TABLE_BOX)).toBe(true);
-    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(20);
+    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(21);
     expect(bareTables(files)).toEqual([]);
   });
 

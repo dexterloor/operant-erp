@@ -6,6 +6,7 @@
   "CancelSalesOrder",
   "ConfirmRoleGrantProposal",
   "ConfirmSalesOrder",
+  "CreateAdjustmentDecision",
   "CreateCustomer",
   "CreateCustomerAddress",
   "CreateCustomerContact",
