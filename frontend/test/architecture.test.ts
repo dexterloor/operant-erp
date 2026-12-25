@@ -1303,8 +1303,21 @@ function clockAndIdentityViolations(files: readonly SourceFile[]): Violation[] {
 }
 
 describe('architecture — no clock in expiry, no identity for Withdraw (RED H-5 items 6–7, step 5)', () => {
-  it('the picker dirs read no clock and compare no proposer / expiry', () => {
-    expect(clockAndIdentityViolations(PICKER_DIRS.flatMap((d) => walk(d)))).toEqual([]);
+  it('the picker dirs read no clock and compare no proposer / expiry, with one exact exception', () => {
+    // The exception (role-requests-final-red.md H-1): it leaves a row out of Overview's line and never decides whether Withdraw is shown.
+    expect(clockAndIdentityViolations(PICKER_DIRS.flatMap((d) => walk(d)))).toEqual([{ file: 'src/lib/roles/owner.ts', detail: 'compares p.proposed_by.id !== viewer.id' }]);
+  });
+
+  it('positive controls: the excepted comparison in another file, and an expiry comparison beside it, are reported', () => {
+    expect(
+      clockAndIdentityViolations([
+        { file: 'src/lib/roles/load.ts', source: 'const a = p.proposed_by.id !== viewer.id;' },
+        { file: 'src/lib/roles/owner.ts', source: 'const b = p.expires_at < x;' },
+      ]),
+    ).toEqual([
+      { file: 'src/lib/roles/load.ts', detail: 'compares p.proposed_by.id !== viewer.id' },
+      { file: 'src/lib/roles/owner.ts', detail: 'compares p.expires_at < x' },
+    ]);
   });
 
   it('positive controls: each shape goes red', () => {
@@ -8106,6 +8119,8 @@ const OVERVIEW_MAY_IMPORT = {
   lib: ['overview', 'bff', 'format'],
   libApi: ['overview'],
 } as const;
+/** R20-1's one exception: this file, this module, for one yes or no. Never the folder. */
+const OVERVIEW_ROLES_EDGE = { file: 'src/app/(app)/overview/page.tsx', target: 'src/lib/roles/owner' } as const;
 const isOverviewFile = (f: string) => under(f, OVERVIEW_ROUTE_DIR) || under(f, OVERVIEW_LIB_DIR) || f === OVERVIEW_API_FILE;
 
 /** R20-1's check: an overview file whose import reaches another family's `components/`, `lib/` or `lib/api/`; `lib/api/overview.ts` importing anything. */
@@ -8118,7 +8133,9 @@ function overviewFamilyViolations(files: readonly SourceFile[]): Violation[] {
         out.push({ file: sf.file, detail: `lib/api/overview.ts imports nothing (C-1 mirrored): '${spec}'` });
         continue;
       }
-      const parts = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '').split('/');
+      const target = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '');
+      if (sf.file === OVERVIEW_ROLES_EDGE.file && target === OVERVIEW_ROLES_EDGE.target) continue;
+      const parts = target.split('/');
       let ok = true;
       if (parts[0] === 'src' && parts[1] === 'components') ok = (OVERVIEW_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
       else if (parts[0] === 'src' && parts[1] === 'lib' && parts[2] === 'api') ok = (OVERVIEW_MAY_IMPORT.libApi as readonly string[]).includes(parts[3] ?? '');
@@ -8143,6 +8160,8 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
     // Positive control: the check sees the real edges (not an empty domain).
     const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
     expect(edges).toContain('src/app/(app)/overview/page.tsx -> src/lib/overview/load');
+    // The exception is in use: a stale one is red.
+    expect(edges).toContain(`${OVERVIEW_ROLES_EDGE.file} -> ${OVERVIEW_ROLES_EDGE.target}`);
     expect(overviewFamilyViolations(files)).toEqual([]);
   });
 
@@ -8163,6 +8182,18 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
       'src/app/(app)/overview/page.tsx',
       'src/lib/api/overview.ts',
     ]);
+  });
+
+  it('planted controls: the one exception is that file and that module, not a second file and not the folder', () => {
+    const owner = "import { ownerProposalsWaiting } from '@/lib/roles/owner';";
+    const red: SourceFile[] = [
+      { file: 'src/app/(app)/overview/OverviewView.tsx', source: owner },
+      { file: 'src/lib/overview/load.ts', source: "import { ownerProposalsWaiting } from '../roles/owner';" },
+      { file: OVERVIEW_ROLES_EDGE.file, source: "import { loadOpenProposals } from '@/lib/roles/load';" },
+      { file: OVERVIEW_ROLES_EDGE.file, source: "import { OWNER_MARKER } from '@/lib/api/roles';" },
+    ];
+    expect(overviewFamilyViolations(red).map((v) => v.file)).toEqual(red.map((f) => f.file));
+    expect(overviewFamilyViolations([{ file: OVERVIEW_ROLES_EDGE.file, source: owner }])).toEqual([]);
   });
 });
 

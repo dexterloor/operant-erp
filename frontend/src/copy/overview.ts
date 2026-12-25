@@ -25,6 +25,9 @@ export const OVERVIEW = {
   /** Shown in both states. */
   countNote: "On hand includes stock already promised on confirmed sales orders. Items whose reorder point and reorder quantity are both 0 aren't counted.",
   summaryFailed: "The number of items to reorder couldn't be loaded.",
+  /** For an owner who manages roles. Never a name or a number, and nothing is said when none are waiting (role-requests-sec.md C5-5). */
+  proposalsWaiting: 'Role proposals are waiting for an owner.',
+  viewProposals: 'View role proposals',
   // The list behind the number (overview-o2-roles.md §2b; UX, and PO where a sentence states a rule).
   listHeading: 'Reorder suggestions',
   /** Describes the Suggested quantity column. */

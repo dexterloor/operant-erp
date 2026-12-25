@@ -4,6 +4,7 @@ import { isValidElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Read, ReadAnswer } from '@/lib/bff/reads';
 import { listBody, suggestion, suggestions } from '../overview/suggestions';
+import { ME, OWNER_CODES, proposal, proposalsPage } from '../roles/openProposals';
 import { renderWired } from './harness';
 
 // Overview O-1 test 5 (overview-design.md Revision 1 §3.2, §5; overview-o1-final-red.md L-5) and Overview O-2 tests 1 to 3
@@ -19,10 +20,14 @@ const v = vi.hoisted(() => ({
   list: { kind: 'server-error' } as unknown,
   listMs: 0,
   clock: 0,
+  /** The role proposals: the answer, one that never comes, or one that throws. */
+  proposals: (async () => ({ kind: 'server-error' })) as () => Promise<unknown>,
+  /** What the number waits for before it answers. */
+  numberAfter: null as Promise<void> | null,
 }));
 vi.mock('@/app/(app)/currentViewer', async (actual) => ({
   ...(await actual<typeof import('@/app/(app)/currentViewer')>()),
-  currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: 'viewer-id-from-the-server', permissionCodes: v.codes } }),
+  currentViewer: async () => ({ session: { sid: 's' }, viewer: { id: ME, permissionCodes: v.codes } }),
 }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
@@ -34,7 +39,11 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/bff/server/reads', () => ({
   serverRead: (): Read => async (operation) => {
     v.operations.push(operation);
-    if (operation !== 'ListReorderSuggestions') return v.answer as ReadAnswer;
+    if (operation === 'ListRoleGrantProposals') return (await v.proposals()) as ReadAnswer;
+    if (operation !== 'ListReorderSuggestions') {
+      if (v.numberAfter !== null) await v.numberAfter;
+      return v.answer as ReadAnswer;
+    }
     v.clock += v.listMs;
     return v.list as ReadAnswer;
   },
@@ -52,6 +61,8 @@ beforeEach(() => {
   v.list = { kind: 'ok', body: listBody(suggestions(3)) };
   v.listMs = 0;
   v.clock = 0;
+  v.proposals = async () => ({ kind: 'server-error' });
+  v.numberAfter = null;
   vi.spyOn(performance, 'now').mockImplementation(() => v.clock);
 });
 afterEach(() => {
@@ -59,7 +70,7 @@ afterEach(() => {
 });
 
 /** What the view gets for a viewer who may only see the number. */
-const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false };
+const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, proposalsWaiting: false };
 const SUMMARY = 'GetReorderSummary';
 const LIST = 'ListReorderSuggestions';
 
@@ -115,7 +126,7 @@ describe('/overview — who gets the list (O-2 test 1)', () => {
     v.codes = LIST_CODES;
     const el = await open();
     expect(el.type).toBe(OverviewView);
-    expect(el.props).toEqual({ initial: { kind: 'list', rows: suggestions(3), tenantHasRows: true }, wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: false });
+    expect(el.props).toEqual({ initial: { kind: 'list', rows: suggestions(3), tenantHasRows: true }, wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: false, proposalsWaiting: false });
     expect(v.operations).toEqual([LIST]);
   });
 
@@ -219,5 +230,100 @@ describe('/overview — the first load when the list fails (O-2 test 3)', () => 
     v.list = { kind: 'server-error' };
     v.answer = { kind: 'forbidden' };
     expect((await open()).type).toBe(OverviewDenied);
+  });
+});
+
+// The line about role proposals (role-requests-b-delta-red.md, Builder's list 6, tests 4 to 8).
+describe('/overview — role proposals waiting for an owner', () => {
+  const PROPOSALS = 'ListRoleGrantProposals';
+  const WAITING = async () => ({ kind: 'ok', body: proposalsPage([proposal()]) });
+  const NEVER = () => new Promise<unknown>(() => {});
+  beforeEach(() => {
+    v.codes = ['forecast.view', ...OWNER_CODES];
+    v.proposals = WAITING;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // 4 and 10. Plants: ask before the gate → red; pass the rows → red.
+  it('an owner is told, by one yes: no name, id or permission code goes with it', async () => {
+    const el = await open();
+    expect(el.props).toEqual({ initial: { kind: 'count', count: 12, list: 'none' }, ...NUMBER_ONLY, proposalsWaiting: true });
+    expect([...v.operations].sort()).toEqual([SUMMARY, PROPOSALS].sort());
+  });
+
+  it('without forecast.view an owner is denied and nothing is read', async () => {
+    v.codes = [...OWNER_CODES];
+    expect((await open()).type).toBe(OverviewDenied);
+    expect(v.operations).toEqual([]);
+  });
+
+  // 5. Plants: a failure counts as yes; a 403 denies; a 401 redirects.
+  it.each<[string, unknown]>([
+    ['a server error', { kind: 'server-error' }],
+    ['a 403', { kind: 'forbidden' }],
+    ['a 401', { kind: 'session-ended' }],
+    ['a row that is cut short', { kind: 'ok', body: proposalsPage([{ id: 'p1' }]) }],
+  ])('%s on that read: no line, and the page is as it was', async (_name, answer) => {
+    v.proposals = async () => answer;
+    const el = await open();
+    expect(el.type).toBe(OverviewView);
+    expect(el.props).toEqual({ initial: { kind: 'count', count: 12, list: 'none' }, ...NUMBER_ONLY });
+  });
+
+  const readyAt = async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const seen: { el: ReactElement<Record<string, unknown>> | null } = { el: null };
+    const start = () => void Page().then((el) => (seen.el = el as ReactElement<Record<string, unknown>>));
+    return { seen, start };
+  };
+
+  // 6. Plant: remove the limit → red.
+  it('an answer that never comes holds the page for 2 seconds and no longer', async () => {
+    v.proposals = NEVER;
+    const { seen, start } = await readyAt();
+    start();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(seen.el).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.el?.props).toMatchObject({ initial: { kind: 'count', count: 12 }, proposalsWaiting: false });
+  });
+
+  // 7. Plant: start the clock after the main read → red.
+  it('the 2 seconds run beside the main read, not after it', async () => {
+    v.proposals = NEVER;
+    const { seen, start } = await readyAt();
+    v.numberAfter = new Promise((resolve) => setTimeout(resolve, 1_500));
+    start();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(seen.el).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.el?.props).toMatchObject({ initial: { kind: 'count', count: 12 }, proposalsWaiting: false });
+  });
+
+  // 8. Plants: remove the catch → red; attach it only where the line is awaited → red in the second case.
+  it('a read that throws gives no line, and the number is there', async () => {
+    v.proposals = async () => {
+      throw new Error('lost');
+    };
+    expect((await open()).props).toMatchObject({ initial: { kind: 'count', count: 12 }, proposalsWaiting: false });
+  });
+
+  it('it throws while the main read answers 401: the redirect happens, and no rejection is left unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const hear = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', hear);
+    try {
+      v.proposals = async () => {
+        throw new Error('lost');
+      };
+      v.answer = { kind: 'session-ended' };
+      await expect(Page()).rejects.toThrow(`redirect ${sessionEndedPath('/overview')}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', hear);
+    }
   });
 });

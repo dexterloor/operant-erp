@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { managesRolesAsOwner } from '@/lib/roles/owner';
+import type { Read } from '@/lib/bff/reads';
+import { managesRolesAsOwner, ownerProposalsWaiting } from '@/lib/roles/owner';
 import { readSourceTree, type SourceText } from '../sourceTree';
+import { ME, OWNER_CODES, proposal, proposalsPage } from './openProposals';
 
 // Who decides role proposals (role-requests-sec.md C1-2, C3-1, C3-2; role-requests-design.md Revision 1): the one helper, and the
 // source scans that keep it the only place the rule is written.
@@ -18,6 +20,45 @@ describe('managesRolesAsOwner', () => {
   });
 });
 
+// Overview's line (role-requests-b-delta-red.md, Builder's list 6, tests 1 to 3), over the real loader.
+describe('ownerProposalsWaiting', () => {
+  const ask = async (items: readonly unknown[], codes: readonly string[] = OWNER_CODES) => {
+    const asked: string[] = [];
+    const read: Read = async (operation, request) => {
+      asked.push(`${operation}?${request?.query?.toString() ?? ''}`);
+      return { kind: 'ok', body: proposalsPage(items) };
+    };
+    return { waiting: await ownerProposalsWaiting(read, { id: ME, permissionCodes: codes }), asked };
+  };
+  const me = { id: ME, display_name: 'Me' };
+  const LEFT_OUT = [proposal({ id: 'a', is_expired: true }), proposal({ id: 'b', user: me }), proposal({ id: 'c', proposed_by: me })];
+
+  // Plants: drop each check in turn → red.
+  it.each<[string, string[]]>([
+    ['an admin, who is no owner', ['role.assign', 'app_user.view']],
+    ['a viewer', ['app_user.view', 'role.view']],
+    ['the owner marker without role.assign', [MARKER, 'app_user.view']],
+    ["an owner who can't open people's pages", [MARKER, 'role.assign']],
+  ])('%s: no, and nothing is read', async (_name, codes) => {
+    expect(await ask([proposal()], codes)).toEqual({ waiting: false, asked: [] });
+  });
+
+  // Plants: drop each exclusion in turn → red.
+  it.each<[string, unknown[]]>([
+    ['expired', [LEFT_OUT[0]]],
+    ['about the viewer', [LEFT_OUT[1]]],
+    ['proposed by the viewer', [LEFT_OUT[2]]],
+    ['none at all', []],
+  ])('%s: no, after one read of the open ones', async (_name, items) => {
+    expect(await ask(items)).toEqual({ waiting: false, asked: ['ListRoleGrantProposals?status=pending'] });
+  });
+
+  // Plant: look at the first row only → red.
+  it('three that are left out, then one that counts: yes', async () => {
+    expect((await ask([...LEFT_OUT, proposal()])).waiting).toBe(true);
+  });
+});
+
 /** The generated contract, the label table and the component preview's sample data name every code. */
 const NAMES_EVERY_CODE = /^(generated|copy|components\/preview\/fixtures)\//;
 const markerFiles = (files: readonly SourceText[]) => files.filter((f) => !NAMES_EVERY_CODE.test(f.file) && (f.source.includes(MARKER) || /\bOWNER_MARKER\b/.test(f.source))).map((f) => f.file);
@@ -31,9 +72,9 @@ describe('the owner rule is written once', () => {
     expect(markerFiles(ALL)).toEqual(['lib/api/roles.ts', 'lib/roles/owner.ts']);
   });
 
-  it('only two server pages ask the helper, and neither is a client file', () => {
+  it('only three server pages ask the helper, and none is a client file', () => {
     const users = helperFiles(ALL);
-    expect(users).toEqual(['app/(app)/admin/users/[id]/page.tsx', 'app/(app)/admin/users/role-proposals/page.tsx']);
+    expect(users).toEqual(['app/(app)/admin/users/[id]/page.tsx', 'app/(app)/admin/users/role-proposals/page.tsx', 'app/(app)/overview/page.tsx']);
     for (const file of users) expect(ALL.find((f) => f.file === file)!.source, file).not.toMatch(/^\s*['"]use client['"]/);
   });
 

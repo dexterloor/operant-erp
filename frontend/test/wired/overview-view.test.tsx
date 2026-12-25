@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -18,7 +20,7 @@ import { held, json, problem, renderWired, SID, stubFetch, textsOf, TZ } from '.
 // Overview O-2: these are the page of a viewer who may not have the list, unchanged (`NUMBER_ONLY`). The list is in
 // overview-list.test.tsx.
 
-const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false };
+const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, proposalsWaiting: false };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -254,5 +256,34 @@ describe('/overview — denied, and axe (test 14)', () => {
     // Colours are checked from the tokens (test/tokens.test.ts): jsdom computes none.
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations.map((x) => `${x.id}: ${x.nodes.length} × ${x.help}`)).toEqual([]);
+  });
+});
+
+// The line about role proposals (role-requests-b-delta-red.md, Builder's list 6, tests 9 and 10).
+describe('/overview — role proposals waiting for an owner', () => {
+  const LINE = 'Role proposals are waiting for an owner.';
+
+  // Plants: show it only with a number → red; add words for "none" → red.
+  it.each<[string, OverviewLoad]>([
+    ['a number', ok(12)],
+    ['nothing to reorder', ok(0)],
+    ["the number's error", FAIL],
+  ])('with %s: the sentence and its link come before the first heading under the title; nothing is announced or focused', (_name, initial) => {
+    const { unmount } = renderWired(<OverviewView initial={initial} {...NUMBER_ONLY} proposalsWaiting />);
+    const link = screen.getByRole('link', { name: 'View role proposals' });
+    expect(link).toHaveAttribute('href', '/admin/users/role-proposals');
+    for (const el of [screen.getByText(LINE), link]) expect(el.compareDocumentPosition(h2()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(region().textContent).toBe('');
+    expect(document.body).toHaveFocus();
+    unmount();
+    renderWired(<OverviewView initial={initial} {...NUMBER_ONLY} />);
+    expect(screen.queryByRole('link', { name: 'View role proposals' })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/waiting|proposal/i);
+  });
+
+  // Plant: remove `prefetch` → red. Read in advance, the page behind the link would bring its names here.
+  it('the page behind the link is not read in advance', () => {
+    const source = readFileSync(join(__dirname, '../../src/app/(app)/overview/OverviewView.tsx'), 'utf8');
+    expect(source).toMatch(/<Link href="\/admin\/users\/role-proposals" prefetch=\{false\}>/);
   });
 });

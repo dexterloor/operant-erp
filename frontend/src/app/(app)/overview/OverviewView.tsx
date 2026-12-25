@@ -44,9 +44,11 @@ export interface OverviewViewProps extends SuggestionRights {
   /** This viewer may have the list: Retry asks for it. */
   wantsList: boolean;
   canOpenItems: boolean;
+  /** Role proposals wait for this owner's decision. One yes or no: no name, count or row comes here. */
+  proposalsWaiting: boolean;
 }
 
-export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier, canOpenItems, canEditItem }: OverviewViewProps) {
+export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier, canOpenItems, canEditItem, proposalsWaiting }: OverviewViewProps) {
   const router = useRouter();
   const caller = useApiCaller();
   const region = useLiveRegion();
@@ -146,6 +148,17 @@ export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier,
       <header className={listStyles.header}>
         <h1 tabIndex={-1}>{OVERVIEW.heading}</h1>
       </header>
+      {proposalsWaiting ? (
+        <>
+          <p>{OVERVIEW.proposalsWaiting}</p>
+          <p>
+            {/* Not read in advance: that page's rows hold names, and none may reach Overview. */}
+            <Link href="/admin/users/role-proposals" prefetch={false}>
+              {OVERVIEW.viewProposals}
+            </Link>
+          </p>
+        </>
+      ) : null}
       {count !== null ? (
         <section className={listStyles.page} aria-labelledby={headlineId}>
           <h2 id={headlineId} ref={headline} tabIndex={-1}>
