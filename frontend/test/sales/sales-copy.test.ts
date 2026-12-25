@@ -328,6 +328,8 @@ describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => 
     expect(I.body('RET-000004', 'INV-000002')).toBe("It credits INV-000002 for what is still owed on each line that came back on RET-000004, at each order line's price. The amount is worked out when it's issued and shows on the credit note.");
     expect(I.linePrefix(1, 'SKU-1 — Bolt')).toBe('Order line 1: SKU-1 — Bolt, ');
     expect(I.bodyFinal).toBe("Once issued, a credit note can't be changed, deleted or undone.");
+    expect(I.noVoid('INV-000002')).toBe("Once a credit note is issued, INV-000002 can't be voided.");
+    expect(SALES.CREDIT_WITHOUT_RETURN.dialogNoVoid('INV-000002')).toBe(I.noVoid('INV-000002'));
     expect(I.issuedArrival('CN-000007', 'INV-000002')).toBe('CN-000007 was issued. It lowers what INV-000002 bills.');
     expect(I.issuedStayed('CN-000007')).toBe('Credited as CN-000007.');
     expect(I.issuedMeanwhile('CN-000007')).toBe('CN-000007 now shows for this return, so it has been credited. Nothing more needs pressing.');

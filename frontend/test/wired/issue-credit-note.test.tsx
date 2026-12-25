@@ -145,6 +145,7 @@ describe('F-3d tests 38, 44 — the confirm and the exact request', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: ISSUE_CREDIT_NOTE.title('RET-000004') })).toBeTruthy();
     expect(dialog.textContent).toContain(ISSUE_CREDIT_NOTE.summaryInvoice('INV-000002'));
+    expect(dialog.textContent).toContain("Once a credit note is issued, INV-000002 can't be voided.");
     const items = dialog.querySelectorAll('[data-credit-line]');
     expect(items).toHaveLength(1);
     expect(shownText(items[0]!)).toBe(`${ISSUE_CREDIT_NOTE.linePrefix(1, 'SKU-1 — Bolt')}3.5 KG`);

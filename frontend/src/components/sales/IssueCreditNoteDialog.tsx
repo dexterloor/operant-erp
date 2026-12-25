@@ -127,6 +127,7 @@ export function IssueCreditNoteDialog({ returnNumber, invoiceNumber, lines, run,
             ))}
           </ul>
           <p>{ISSUE_CREDIT_NOTE.bodyFinal}</p>
+          <p>{ISSUE_CREDIT_NOTE.noVoid(invoiceNumber)}</p>
           <p>{ISSUE_CREDIT_NOTE.bodyRecord}</p>
         </>
       }

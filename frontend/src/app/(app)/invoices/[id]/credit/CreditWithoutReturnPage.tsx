@@ -372,10 +372,10 @@ function CreditForm({ invoice, form, canOpenCreditNote, canOpenShipment, canOpen
         const load = await readReturns();
         const waiting = load !== null && load.kind === 'ok' ? listedIn(load.items, entries) : [];
         const orderLines = new Set(sent.map(orderLineOf));
-        // The server asks only about returns still owed a credit. The list also holds settled ones, which are named only when none is.
+        // The server asks only about returns still owed a credit. The list also holds settled ones, which are never named.
         const owed = waiting.filter((x) => x.lines.some((l) => l.demanded && orderLines.has(l.orderLineId)));
         const inError = owed.find((x) => x.inError);
-        const unticked = (owed.length > 0 ? owed : waiting).find((x) => !x.inError && !ticked.has(x.id));
+        const unticked = owed.find((x) => !x.inError && !ticked.has(x.id));
         const text = inError !== undefined ? CREDIT_WITHOUT_RETURN.returnInError(inError.number) : unticked !== undefined ? CREDIT_WITHOUT_RETURN.tickReturn(unticked.number) : unnamed;
         return show(NOT_CREDITED, text, () => showReturns(load));
       }

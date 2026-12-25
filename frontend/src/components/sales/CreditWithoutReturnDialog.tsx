@@ -63,6 +63,7 @@ export function CreditWithoutReturnDialog({ invoiceNumber, customer, reason, lin
           ))}
           {different.length > 0 ? <p>{CREDIT_WITHOUT_RETURN.dialogTwice}</p> : null}
           <p>{CREDIT_WITHOUT_RETURN.dialogFinal}</p>
+          <p>{CREDIT_WITHOUT_RETURN.dialogNoVoid(invoiceNumber)}</p>
           <p>{CREDIT_WITHOUT_RETURN.dialogTell}</p>
         </>
       }

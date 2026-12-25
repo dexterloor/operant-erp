@@ -446,6 +446,7 @@ describe('the form and its confirm', () => {
       "You're confirming that these are different goods from those on RET-000002.",
       "If that's wrong, the customer can be credited twice for the same goods.",
       "The amount is worked out when it's issued and shows on the credit note. Once issued, a credit note can't be changed, deleted or undone.",
+      "Once a credit note is issued, INV-000001 can't be voided.",
       "The app doesn't tell the customer: let them know yourself.",
     ]);
     await userEvent.click(within(d).getByRole('button', { name: 'Go back' }));
@@ -739,9 +740,9 @@ describe('refusals and lost answers', () => {
   });
 
   // Plant: fall back to the settled ones → red.
-  it('when only a settled return is listed, it is not named: the one that takes the room could not be shown', async () => {
-    const settled = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), retLine('r2', PART_B, 1, UNDECIDED)], { adjustment_decision_owed: true });
-    serve({ press: [refused('credit_note.adjustment_within_pending_returns', 'x')], returns: [list([settled])] });
+  it.each(['credit_note.adjustment_within_pending_returns', 'credit_note.has_no_pending_return'])('when only a settled return is listed, it is not named: the one the server means could not be shown (%s)', async (rule) => {
+    const settled = servedReturn(RET1, 'RET-000001', [retLine('r1', PART_A, 1, SETTLED), ...(rule === 'credit_note.has_no_pending_return' ? [] : [retLine('r2', PART_B, 1, UNDECIDED)])]);
+    serve({ press: [refused(rule, 'x')], returns: [list([settled])] });
     await ready();
     await send();
     said('Not credited', NOT_LOADED);

@@ -1599,6 +1599,8 @@ export const ISSUE_CREDIT_NOTE = {
   /** `lineWithQty(line, item, qty)` = "Order line {line}: {item}, {qty}": the words before `{qty}`. */
   linePrefix: (line: number, item: string) => `Order line ${line}: ${item}, `,
   bodyFinal: "Once issued, a credit note can't be changed, deleted or undone.",
+  /** Any credit note, ever, stops its invoice being voided. True too when the invoice already has one. */
+  noVoid: (invoice: string) => `Once a credit note is issued, ${invoice} can't be voided.`,
   bodyRecord: "The app doesn't tell the customer: let them know yourself.",
   /** Announced once on the credit note page (number only). */
   issuedArrival: (cn: string, invoice: string) => `${cn} was issued. It lowers what ${invoice} bills.`,
@@ -1679,6 +1681,7 @@ export const CREDIT_WITHOUT_RETURN = {
   /** Once, after the last of those. */
   dialogTwice: "If that's wrong, the customer can be credited twice for the same goods.",
   dialogFinal: `The amount is worked out when it's issued and shows on the credit note. ${ISSUE_CREDIT_NOTE.bodyFinal}`,
+  dialogNoVoid: ISSUE_CREDIT_NOTE.noVoid,
   dialogTell: "The app doesn't tell the customer: let them know yourself.",
   confirm: 'Issue credit note',
   paid: ISSUE_CREDIT_NOTE.paidNoCredit,
