@@ -225,8 +225,9 @@ interface BaseProps<T> {
   /**
    * One line above the rows, per view (ST-9b). `listBannerUp`: the list's own refetch banner is up (a failed switch or
    * banner Retry). A notice that renders its own refetch banner hides it while this is true (locations-stale-banner H-1).
+   * `rowCount`: the rows on screen, given on a list with segments.
    */
-  notice?: (archived: boolean, listBannerUp: boolean, segment?: string) => ReactNode;
+  notice?: (archived: boolean, listBannerUp: boolean, segment?: string, rowCount?: number) => ReactNode;
   /** Under the table, given the rows on screen. */
   footer?: (rows: readonly T[]) => ReactNode;
   controller?: Ref<ArchivableListHandle>;
@@ -800,7 +801,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
       {shown ? (
         <>
           {refetchError ? <RefetchFailedBanner heading={headingOf(refetchError.cause)} body={LIST_STATES.refetchFailed} retrying={busy} onRetry={() => void fetchView(refetchError.archived, 'banner', refetchError.page, refetchError.segment)} /> : null}
-          {notice ? (segments !== null ? notice(archived, refetchError !== null, segment) : notice(archived, refetchError !== null)) : null}
+          {notice ? (segments !== null ? notice(archived, refetchError !== null, segment, rows.length) : notice(archived, refetchError !== null)) : null}
           <Refetchable busy={busy}>
             {paging !== null && shown.endOfList ? (
               <EndOfList copy={segments !== null ? paging.noMore(shown.archived, shown.segment) : paging.noMore(shown.archived)} headingRef={endHeading} onFirstPage={() => void fetchView(shown.archived, 'top', { q: settledQ.current, cursor: null }, shown.segment)} />

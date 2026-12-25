@@ -33,6 +33,8 @@ export function pairsFor(c) {
     add('text', 'fg.on-accent', bg, 4.5);
   }
   add('text', 'accent.subtle-fg', 'accent.subtle-bg', 4.5);
+  // The border of a pressed toggle, against its own fill and what it stands on.
+  for (const bg of ['accent.subtle-bg', 'bg.canvas', 'bg.surface']) add('boundary', 'accent.solid', bg, 3);
   for (const t of TONES) add('text', `${t}.subtle-fg`, `${t}.subtle-bg`, 4.5);
   for (const t of TONES) for (const bg of ['bg.surface', 'bg.canvas']) add('text', `${t}.subtle-fg`, bg, 4.5);
   for (const fg of ['qty.positive', 'qty.negative']) for (const bg of ['bg.surface', 'bg.canvas', 'bg.hover', 'accent.subtle-bg']) add('text', fg, bg, 4.5);

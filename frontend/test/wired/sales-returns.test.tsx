@@ -136,6 +136,8 @@ describe('/sales-returns — the register in the browser (tests 9, 12, 13′, 16
   it('Recorded as already credited with nothing in it says so', () => {
     list({ initial: page([]), initialView: 'matched', canSeePaymentBlock: true });
     expect(screen.getByText('No return has goods recorded as already credited.', { selector: 'p' })).toBeInTheDocument();
+    // FE-R78 (c): nothing to check, so nothing asks for it.
+    expect(screen.queryByText(/^Check that these are right\./)).toBeNull();
   });
 
   it('each row names its customer by code and name, so two with one name differ; a link only with canOpenCustomer; an empty cell when an older API served none', () => {

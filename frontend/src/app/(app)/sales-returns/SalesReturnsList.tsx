@@ -132,9 +132,9 @@ export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePa
       copy={{ heading: SALES_RETURNS_LIST.heading, archived: '', loadFailed: SALES_RETURNS_LIST.loadFailed, shown: (n, q, _archived, segment) => SALES_RETURNS_LIST.shown(n, q, viewLabel(viewOf(segment))) }}
       tools={({ ready, q, segment }) => <ExportButton caller={caller} list="ListSalesReturns" query={returnsQuery({ q, cursor: null }, viewOf(segment))} ready={ready} />}
       empty={returnsEmpty(canListShipments)}
-      notice={(_archived, _bannerUp, segment) => (
+      notice={(_archived, _bannerUp, segment, rowCount) => (
         <>
-          {viewOf(segment) === 'matched' ? <p>{SALES_RETURNS_LIST.matchedNote}</p> : null}
+          {viewOf(segment) === 'matched' && rowCount !== 0 ? <p>{SALES_RETURNS_LIST.matchedNote}</p> : null}
           <p className={listStyles.muted}>{SALES_RETURNS_LIST.caption}</p>
         </>
       )}
