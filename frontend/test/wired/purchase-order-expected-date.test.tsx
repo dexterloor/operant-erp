@@ -197,7 +197,7 @@ describe('a draft: the two fields together', () => {
   const form = (first: PurchaseOrder) => {
     const reports: boolean[] = [];
     let answer!: (r: SaveOrderResult) => void;
-    const save = vi.fn((_: UpdatePurchaseOrderInput) => new Promise<SaveOrderResult>((res) => (answer = res)));
+    const save = vi.fn<(changes: UpdatePurchaseOrderInput) => Promise<SaveOrderResult>>(() => new Promise((res) => (answer = res)));
     const heading = createRef<HTMLHeadingElement>();
     const ui = (order: PurchaseOrder) => (
       <TooltipProvider>
