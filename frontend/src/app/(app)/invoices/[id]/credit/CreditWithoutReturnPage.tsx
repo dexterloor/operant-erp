@@ -352,7 +352,8 @@ function CreditForm({ invoice, form, canOpenCreditNote, canOpenShipment, canOpen
         // A line's room is counted on that shipped line alone, so only its own returns can be what takes it.
         const shippedLines = new Set(sent.map((l) => l.fulfilment_line.id));
         const waiting = load !== null && load.kind === 'ok' ? returnsOnShippedLines(load.items, shippedLines) : [];
-        // Only a return still owed a credit on one of these lines can take its room, and only a decision about such a line can free any.
+        // Name only a return still owed a credit on one of these lines; only a decision about such a line can free room. The server also counts
+        // units too few to come to any money. A return with only those isn't named, and the message stays general.
         // A settled one can still be listed. It is never named, because nothing done on it would help.
         const owed = waiting.filter((x) => x.lines.some((l) => l.demanded && shippedLines.has(l.shippedLineId)));
         const decide = owed.find((x) => x.lines.some((l) => l.undecided && shippedLines.has(l.shippedLineId)));

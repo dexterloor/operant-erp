@@ -272,6 +272,8 @@ describe('T-2 — a rule inside a rule', () => {
 });
 
 describe('the build check, run as `postbuild` runs it', () => {
+  // Every run starts a process of its own, which can take longer than the usual 5 seconds on a busy machine. Nothing here is about speed.
+  const PROCESS_LIMIT = 30_000;
   const run = (files: Record<string, string> | null) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'stack-css-'));
     try {
@@ -289,9 +291,9 @@ describe('the build check, run as `postbuild` runs it', () => {
 
   it('passes over several files and says how many rules it compared', () => {
     expect(run({ 'a.css': BUILT, 'b.css': LISTS_BUILT })).toMatchObject({ status: 0, out: expect.stringContaining('2 stylesheets, 1 competing rules compared') });
-  });
+  }, PROCESS_LIMIT);
 
-  // One run each: every run starts a process of its own, and four in one test took longer than the time limit on a busy machine.
+  // One run each, so a slow start delays one case and not all four.
   it.each<[string, Record<string, string> | null, string]>([
     ['no build', null, 'run next build first'],
     ['no stylesheet', { 'a.js': '' }, 'no stylesheets'],
@@ -299,7 +301,7 @@ describe('the build check, run as `postbuild` runs it', () => {
     ['nothing to compare', { 'a.css': BUILT }, 'Nothing to compare'],
   ])('exits 1 with %s', (_name, files, why) => {
     expect(run(files)).toMatchObject({ status: 1, err: expect.stringContaining(why) });
-  });
+  }, PROCESS_LIMIT);
 
   it('`postbuild` runs it, after the fixture check', () => {
     expect((JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts.postbuild).toBe('node scripts/check-fixtures-absent.mjs && node scripts/check-stack-css.mjs');
