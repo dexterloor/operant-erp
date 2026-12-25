@@ -623,3 +623,16 @@ describe('Credit family F-3e — the invoice page names ListSalesReturns and Iss
     expect(viewerMay('ListSalesReturns', ['invoice.pay', 'invoice.view'])).toBe(false);
   });
 });
+
+// Credit without a return: the page shows location codes, so it reads the shipment only for who may open the shipment's own page, where
+// the same codes are. Plant: drop the condition, or gate it on another operation → red.
+describe('Credit without a return — the shipment behind its location codes', () => {
+  const page = readFileSync(join(__dirname, '../../src/app/(app)/invoices/[id]/credit/page.tsx'), 'utf8');
+  it('is read under SHIPMENT_GATES, the shipment page’s own set, and through one call', () => {
+    expect(page).toMatch(/canOpenShipment: SHIPMENT_GATES\.every\(\(operation\) => viewerMay\(operation, codes\)\)/);
+    expect(page.match(/loadShippedFrom\(/g)).toHaveLength(1);
+    expect(page).toMatch(/may\.canOpenShipment && parts\.length > 0 \? loadShippedFrom\(/);
+    expect(gateCode('GetFulfilment')).toBe('fulfilment.view');
+    expect(gateCode('GetItem')).toBe('inventory_item.view');
+  });
+});

@@ -24,6 +24,8 @@ export const NOT_MOVED = 'Not moved';
 export const NOT_SHIPPED = 'Not shipped';
 /** Invoices F-2b: Issue invoice refused (f2-ux-copy.md key 86; the heading rule: Issue → Not issued). */
 export const NOT_ISSUED = 'Not issued';
+/** Credit without a return refused (the heading rule: Credit → Not credited). */
+export const NOT_CREDITED = 'Not credited';
 /** Invoices F-2c: Reverse payment refused (f2-ux-copy.md key 86; the heading rule: Reverse → Not reversed). Record payment reuses NOT_RECORDED. */
 export const NOT_REVERSED = 'Not reversed';
 /** A decision on a return that couldn't be undone (the heading rule: Undo → Not undone). */

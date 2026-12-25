@@ -14,7 +14,7 @@ import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRe
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef, VOID_INVOICE } from '@/copy/sales';
+import { CREDIT_WITHOUT_RETURN, INVOICE_PAGE, invoiceStatusLabel, RECORD_PAYMENT, REVERSE_PAYMENT, salesCustomerRef, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice, InvoiceLine } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
@@ -71,6 +71,8 @@ export interface InvoicePageProps {
   canListReturns?: boolean;
   /** F-3e exit 1: may use IssueCreditNote (computed on the server); with `canOpenReturn`, each listed return offers *Credit {ret} first*. */
   canIssueCredit?: boolean;
+  /** May use IssueAdjustmentCreditNote (computed on the server): Credit without a return shows only then, on a Not due yet / Overdue invoice. */
+  canCreditWithoutReturn?: boolean;
   /** The invoice's History as the server read it; null for a viewer who may not read it, and the page then says nothing about it. */
   history?: PageHistory | null;
 }
@@ -149,7 +151,7 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * The History section reads itself again when a payment, a reversal or a void is seen (`invoiceEventsKey`), also behind an open
  * window. The page never refreshes: a failed refresh would replace it, with an open window and what was typed there.
  */
-export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false, history = null }: InvoicePageProps) {
+export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem, canOpenCustomer, canOpenShipment, canPay = false, canReverse = false, canVoid = false, creditNotes, canOpenCreditNote = false, canOpenReturn = false, canListReturns = false, canIssueCredit = false, canCreditWithoutReturn = false, history = null }: InvoicePageProps) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const [invoice, setShown] = useState<Invoice>(initial);
@@ -757,6 +759,11 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         {reversedSince && showPay && seeHistory ? <p>{RECORD_PAYMENT.seeWhoReversed}</p> : null}
         {actionNote !== null ? <p data-action-note="">{actionNote}</p> : null}
       </div>
+      {canCreditWithoutReturn && showsAmountDue(invoice) ? (
+        <p>
+          <Link href={`/invoices/${id}/credit`}>{CREDIT_WITHOUT_RETURN.action}</Link>
+        </p>
+      ) : null}
       <InvoiceLinesSection invoice={invoice} initial={initialLines} canOpenItem={canOpenItem} creditedColumns={credited} />
       {notesShown !== undefined ? <CreditNotesSection key={notes.gen} invoiceId={id} invoiceNumber={invoice.invoice_number} initial={notesShown} canOpenCreditNote={canOpenCreditNote} canOpenReturn={canOpenReturn} /> : null}
       {history !== null ? <HistorySection history={history} recordRead="GetInvoice" asOf={invoiceEventsKey(invoice)} /> : null}

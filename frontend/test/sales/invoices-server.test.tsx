@@ -332,8 +332,9 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     // No role name reaches the client. Invoices F-2d adds `canVoid` (a boolean; never the viewer's id, R16-5).
     // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
     // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
+    // Credit without a return adds one boolean, `canCreditWithoutReturn` (its link).
     // `history` is the invoice's History, whose value holds the viewer's id for "(you)" (R16-5 as amended).
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'history', 'invoice', 'lines']);
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canCreditWithoutReturn', 'canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'history', 'invoice', 'lines']);
   });
 });
 

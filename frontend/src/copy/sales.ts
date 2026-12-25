@@ -1618,6 +1618,104 @@ export const ISSUE_CREDIT_NOTE = {
   changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
 } as const;
 
+/**
+ * Credit without a return: the invoice page's link, its page, and its dialog. No total anywhere: the server works it out. A quantity goes
+ * through `SpokenQuantity`, so a sentence with one is written as the words around it. Refusals sit under NOT_CREDITED.
+ */
+export const CREDIT_WITHOUT_RETURN = {
+  /** The invoice page's link, and the form's button. */
+  action: 'Credit without a return',
+  title: (invoice: string) => `Credit ${invoice} without a return`,
+  introBefore: (invoice: string) =>
+    `Use this when the customer is owed a credit for billed goods that aren't coming back. It lowers what the customer owes on ${invoice}. It moves no stock. If the goods did come back, credit their return instead. If no return is recorded yet, record one from `,
+  introShipment: "the shipment's page",
+  introAfter: '.',
+  earlierHeading: 'Already credited without a return',
+  /** After a credit note's number, which is a link. The date goes last. */
+  earlierRow: (reason: string) => `: ${reason}, `,
+  /** Under the list, whenever it has a row. */
+  earlierNote: 'Check that none of these already covers the units you mean. If one does, the customer can be credited twice for the same goods.',
+  earlierNotAllShown: "Earlier credits on this invoice can't all be shown here. Check the invoice before crediting.",
+  reasonLegend: 'Why are you crediting these goods?',
+  reasons: {
+    short_shipped: { label: CREDIT_NOTE_REASON.short_shipped.label, hint: "The customer says these units didn't arrive." },
+    damaged_goods_kept: { label: CREDIT_NOTE_REASON.damaged_goods_kept.label, hint: 'The units arrived damaged and the customer is keeping them.' },
+  },
+  reasonRequired: "Choose why you're crediting these goods.",
+  leaveEmpty: "Enter only the units you're crediting, and leave the other lines empty. The reason above applies to every line. For another reason, issue a separate credit note.",
+  /** Above the table, only when an order line has several rows. */
+  partsNote: "An order line shipped from more than one location has a row for each. If you don't know which location the units came from, use either row: the unit price is the same.",
+  orderLine: 'Order line',
+  item: 'Item',
+  unitPrice: (currency: string) => `Unit price (${currency})`,
+  shipped: 'Shipped',
+  billed: 'Billed',
+  credited: 'Already credited',
+  credit: 'Quantity to credit',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** A row's order line. `part` is given only when the order line has several rows, and `from` when their locations are known. */
+  lineCell: (line: number, part: { from: string | null; row: number; of: number } | null) => (part === null ? String(line) : part.from !== null ? `${line}, shipped from ${part.from}` : `${line}, part ${part.row} of ${part.of}`),
+  creditName: (line: string, item: string) => `Quantity to credit, order line ${line}: ${item}`,
+  quantityInvalid: RECORD_DECISION.quantityInvalid,
+  noLines: 'Enter a quantity on at least one line.',
+  returnsHeading: 'Check these returns first',
+  returnWaiting: (ret: string) => `${ret} brought back goods from an order line you're crediting, and they may not all be credited yet. If those are the goods you mean, credit the return instead.`,
+  returnDecide: (ret: string) => `Before ${ret} can be credited, someone needs to record whether its goods are units already credited without a return.`,
+  returnInError: (ret: string) => `${ret} says this shipment was recorded by mistake. Credit ${ret} before crediting anything else on its order lines.`,
+  returnLink: (ret: string) => `Go to ${ret}`,
+  different: (ret: string) => `The units I'm crediting are different from the goods on ${ret}. Only an owner can confirm this.`,
+  tickNote: "Tick a return only if you're sure. If you're wrong, the customer can be credited twice for the same goods. A tick is your confirmation, and is recorded where one is needed. It doesn't credit the return.",
+  returnsNotAllShown: "Returns from this shipment can't all be shown here. If one that isn't shown is still waiting to be credited on these order lines, this credit will be refused.",
+  /** Spoken when a quantity brings returns into the list. */
+  returnsShown: (returns: string) => `Check these returns first: ${returns}. They're listed below the order lines.`,
+  cancel: 'Go back',
+  dialogTitle: (invoice: string) => `Credit ${invoice} without a return?`,
+  dialogCustomer: (customer: string) => `Customer: ${customer}`,
+  dialogReason: (reason: string) => `Reason: ${reason}`,
+  dialogLines: 'What it credits',
+  dialogLineBefore: (line: string, item: string) => `Order line ${line}: ${item}, `,
+  dialogLineAfter: (unitPrice: string) => `, unit price ${unitPrice}`,
+  dialogDifferent: (ret: string) => `You're confirming that these are different goods from those on ${ret}.`,
+  /** Once, after the last of those. */
+  dialogTwice: "If that's wrong, the customer can be credited twice for the same goods.",
+  dialogFinal: `The amount is worked out when it's issued and shows on the credit note. ${ISSUE_CREDIT_NOTE.bodyFinal}`,
+  dialogTell: "The app doesn't tell the customer: let them know yourself.",
+  confirm: 'Issue credit note',
+  paid: ISSUE_CREDIT_NOTE.paidNoCredit,
+  voided: (invoice: string) => `${invoice} was voided, so it can't be credited.`,
+  creditedInFull: (invoice: string) => `${invoice} has been credited in full, so there's nothing left to credit.`,
+  notOpen: (invoice: string) => `${invoice} can't be credited here now. Open the invoice to see where it stands.`,
+  goToInvoice: ISSUE_CREDIT_NOTE.goToInvoice,
+  /** The check before a press found another figure. `lost`: an earlier press lost its answer, so the credit may be this person's own. */
+  creditedMeanwhile: (invoice: string, lost: boolean) =>
+    `${invoice} was credited after these figures were loaded, so nothing was issued just now. ${lost ? 'It may be from your own earlier press. ' : ''}The figures below are up to date. If that credit covers the units you mean, stop here: the customer can be credited twice. If it doesn't, press Credit without a return again.`,
+  checkFailed: (invoice: string) => `We couldn't check ${invoice} for newer credits, so nothing was issued just now. Try again.`,
+  paymentReversed: (invoice: string) => `A payment on ${invoice} was reversed, so only an owner can credit it without a return. Ask an owner to open this invoice.`,
+  overBilled: "On one of these lines, that's more than was billed, counting what has already been credited. Credit less on that line, or leave it empty.",
+  /** Added when that refusal brought other figures than the ones shown. */
+  overBilledSince: (invoice: string) => `${invoice} was credited after these figures were loaded. The figures below are up to date. If that credit covers the units you mean, stop here: the customer can be credited twice.`,
+  /** Added when one of the lines has several rows, because the refusal doesn't say which row it is about. */
+  severalRows: 'An order line with more than one row was shipped from more than one location. Each row has its own limit, so another row of that order line may still have units to credit.',
+  freeLine: "One of these lines was sold at no charge, so there's nothing to credit on it. Leave its quantity empty.",
+  noAmount: "At these prices the quantities come to no money, so there's nothing to credit. Check the quantities, or go back.",
+  decideFirst: (ret: string) => `Some goods on ${ret} may be units already credited without a return. Someone needs to record whether they are, on that return's page. That may leave more to credit here.`,
+  returnTakesRoom: (ret: string) =>
+    `On one of these lines, part of what was billed is kept for goods that came back and aren't credited yet. Check ${ret}. If those are the goods you mean, credit the return instead. If not, credit less on that line, or leave it empty.`,
+  tickReturn: (ret: string) => `Check the returns listed below. Goods on ${ret} may still be waiting to be credited. If they're the goods you mean, credit the return instead. If they're different goods, tick its box. Only an owner can confirm that.`,
+  /** For who can't list returns. */
+  returnNotShown: "A return from this shipment is still waiting to be credited on one of these lines, but you can't view sales returns. Ask someone who can to check it.",
+  /** For who can: the return wasn't found, or the returns couldn't be read. */
+  returnNotLoaded: "A return from this shipment is still waiting to be credited on one of these lines, but it couldn't be shown here. Try again. If that doesn't help, check the returns on the shipment's page.",
+  distinctOwner: "Only an owner can confirm that returned goods are different from the units being credited. Ask an owner to issue this credit. If they're the same goods, credit the return instead.",
+  changed: (invoice: string) => `${invoice} changed since this page was loaded, so this wasn't done.`,
+  reload: 'Reload the page',
+  /** After the new credit note's number, which is a link. */
+  landedAfter: (invoice: string) => ` now shows for ${invoice}. Check it: if it credits what you entered, there's nothing more to do. If it doesn't, press Credit without a return again without changing anything.`,
+  cantTell: (invoice: string) => `We can't tell whether ${invoice} was credited. Stay on this page and press Credit without a return again without changing anything: it won't be credited twice.`,
+  earlierIssued: "Your earlier attempt was issued, so this one wasn't. Check the earlier credits on this page before crediting anything else.",
+  issuedArrival: ISSUE_CREDIT_NOTE.issuedArrival,
+} as const;
+
 /** Key 94 (+ RECONCILE R-19's Credit column): the shipment page's Returns section, newest first (Newer · Older). */
 export const RETURNS_FOR_SHIPMENT = {
   heading: (number: string) => `Returns for ${number}`,

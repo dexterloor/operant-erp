@@ -33,6 +33,7 @@ import { InvoicePage } from './InvoicePage';
 // Credit family F-3e (D-14 as replaced by R-10): two more booleans, `canListReturns` (ListSalesReturns) and `canIssueCredit`
 // (IssueCreditNote). No read here: the Record payment dialog reads the shipment's creditable returns when it opens, for a
 // viewer holding both `canPay` and `canListReturns`, on a pay source status. Still no viewer id crosses as a prop (R16-5).
+// `canCreditWithoutReturn` (IssueAdjustmentCreditNote): the link to `/invoices/[id]/credit` shows only for its holders.
 // Last, the invoice's History (`recordHistory`), or null for a viewer who may not read it. 401 → the session-ended notice; any other
 // failure is the section's own. Its value holds the viewer's id for the section's "(you)"; no invoice file reads it.
 export const dynamic = 'force-dynamic';
@@ -90,6 +91,7 @@ export default async function Page({ params }: Params) {
       canOpenReturn={RETURN_GATES.every((operation) => viewerMay(operation, codes))}
       canListReturns={viewerMay('ListSalesReturns', codes)}
       canIssueCredit={viewerMay('IssueCreditNote', codes)}
+      canCreditWithoutReturn={viewerMay('IssueAdjustmentCreditNote', codes)}
       history={history}
     />
   );

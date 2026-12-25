@@ -525,7 +525,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
   // Roles: components/permissions/RoleDetailsForm.tsx added.
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
-  'src/components': 106,
+  // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
+  'src/components': 108,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -596,7 +597,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3b added: RecordReturnForm.tsx (the Record return form).
   // Credit family F-3d added: IssueCreditNoteDialog.tsx (Issue credit note's confirm).
   // Return decisions added: RecordDecisionDialog.tsx and UndoDecisionDialog.tsx.
-  'src/components/sales': 15,
+  // Credit without a return added: CreditWithoutReturnForm.tsx (its page's form) and CreditWithoutReturnDialog.tsx (its confirm).
+  'src/components/sales': 17,
   // Suppliers S-2 added: SupplierCreateForm.tsx (the create page's form). Suppliers S-4 added: EntryForm.tsx (Edit entry).
   // Suppliers S-5 added: AddEntryForm.tsx (Add to catalogue).
   'src/components/suppliers': 4,
@@ -730,7 +732,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // CSV export added: app/(app)/goods-receipts/receiptColumns.tsx (a receipt row's columns, out of the register's file, so the
   // order page's section doesn't bring the register's Export CSV with it), then app/(app)/fulfilments/shipmentColumns.tsx (the
   // same, for a shipment row).
-  'src/app': 191, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Credit without a return added: app/(app)/invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx.
+  'src/app': 194, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2129,6 +2132,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       // Sales S-4b1 (G-F2 row; R10-6): the new line row's form, in its last cell; its fields join by `form`, and its item
       // dialog sits in the Item cell, never in the form.
       'src/components/sales/AddSalesLineRow.tsx',
+      // Credit without a return (G-F2 row): the form on its own page (its confirm dialog is a sibling after it, never in it).
+      'src/components/sales/CreditWithoutReturnForm.tsx',
       // Sales S-4b1 (G-F2 row; R10-6): each live draft line's edit row's form, in its last cell, as Add line's.
       'src/components/sales/EditSalesLineRow.tsx',
       // Sales S-1b (G-F2 row): the Ship form (its confirm dialog is a sibling after it, never in it).
@@ -2765,8 +2770,10 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     expect(files).toEqual(expect.arrayContaining(['src/lib/overview/load.ts', 'src/app/(app)/overview/OverviewView.tsx', 'src/app/(app)/overview/SuggestionsTable.tsx'].map((file) => expect.objectContaining({ file }))));
     // Stock ST-3b: the /stock route dir gains CountItemChoices.tsx and CountLocationChoices.tsx (6 → 8; typed quantities only through the form).
     // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (8 → 10; the move's preview is string arithmetic only).
-    // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1, last).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4 + 1);
+    // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1).
+    // Credit without a return: invoices/ gains [id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx (+3, last; typed quantities
+    // sent as text, served ones through SpokenQuantity and compared as text).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4 + 1 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -6765,6 +6772,10 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       // Credit family F-3c (D-13): the invoice page's Credit notes section.
       'src/app/(app)/invoices/[id]/CreditNotesSection.tsx',
       'src/app/(app)/invoices/[id]/InvoicePage.tsx',
+      // Credit without a return: its page.
+      'src/app/(app)/invoices/[id]/credit/CreditWithoutReturnPage.tsx',
+      'src/app/(app)/invoices/[id]/credit/not-found.tsx',
+      'src/app/(app)/invoices/[id]/credit/page.tsx',
       'src/app/(app)/invoices/[id]/not-found.tsx',
       'src/app/(app)/invoices/[id]/page.tsx',
       'src/app/(app)/invoices/page.tsx',
@@ -6809,6 +6820,9 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
       'src/components/sales/CancelSalesOrderDialog.tsx',
       // Sales S-5a: Confirm order's dialog.
       'src/components/sales/ConfirmSalesOrderDialog.tsx',
+      // Credit without a return: its confirm and its form (props only; the unit price comes already rendered).
+      'src/components/sales/CreditWithoutReturnDialog.tsx',
+      'src/components/sales/CreditWithoutReturnForm.tsx',
       'src/components/sales/EditSalesLineRow.tsx',
       'src/components/sales/FulfilForm.tsx',
       // Invoices F-2b: Issue invoice's dialog (props only, no money).
@@ -7693,7 +7707,8 @@ describe('architecture — invoices F-2a: the family, the money scope and the pi
   it('no invoice file names a pick-route token, so the pick pin does not move (§7)', () => {
     const files = walk('src').filter((f) => under(f.file, INVOICES_ROUTE_DIR) || f.file === INVOICES_LIB_FILE);
     // Credit family F-3c (AC-6) moved this pin: invoices/[id]/CreditNotesSection.tsx joins (7 → 8).
-    expect(files.length).toBe(8);
+    // Credit without a return moved it: the page's three files under invoices/[id]/credit/ join (8 → 11).
+    expect(files.length).toBe(11);
     expect(files.filter((f) => /\b(?:CreateFulfilment|GetPickList)\b/.test(f.source)).map((f) => f.file)).toEqual([]);
   });
 });
@@ -8399,6 +8414,9 @@ const STACKED_TABLES: Readonly<Record<string, readonly string[]>> = {
   // be out of sight on small tablets, and on larger ones when a location code is long.
   'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['tablet'],
   'src/app/(app)/stock/StockLevelsView.tsx': ['phone', 'phone'],
+  // Credit without a return: seven columns, a field in the last. `tablet` for the Ship form's reason: with `phone` the fields would be out
+  // of sight on small tablets.
+  'src/components/sales/CreditWithoutReturnForm.tsx': ['tablet'],
   'src/components/sales/FulfilForm.tsx': ['tablet'],
 };
 
@@ -8421,6 +8439,7 @@ const BOX_NAMES: Readonly<Record<string, readonly string[]>> = {
   'src/app/(app)/stock/StockLevelsView.tsx': ['labelledBy={titleId}', 'labelledBy={titleId}'],
   'src/app/(app)/suppliers/[id]/CatalogueSection.tsx': ['labelledBy={headingId}'],
   'src/components/purchasing/ReceiveForm.tsx': ['labelledBy={headingId}'],
+  'src/components/sales/CreditWithoutReturnForm.tsx': ['labelledBy={headingId}'],
   'src/components/sales/FulfilForm.tsx': ['labelledBy={headingId}'],
   'src/components/sales/RecordReturnForm.tsx': ['labelledBy={headingId}'],
 };
@@ -8462,10 +8481,10 @@ const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map(
 const classedParts = (files: readonly SourceFile[]) => files.flatMap((f) => (tablesOf(f).stacks.length > 0 ? tablesOf(f).classedParts.map((p) => `${f.file}: ${p}`) : []));
 
 describe('architecture — R24-1: every table sits in TableScroll, and the stacked ones are listed', () => {
-  it('all 21 tables are direct children of the box', () => {
+  it('all 22 tables are direct children of the box', () => {
     const files = tableFiles();
     expect(files.some((f) => f.file === TABLE_BOX)).toBe(true);
-    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(21);
+    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(22);
     expect(bareTables(files)).toEqual([]);
   });
 

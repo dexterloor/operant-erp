@@ -464,17 +464,18 @@ const invoiceSurface = () =>
   ALL_SOURCES.filter(
     (f) =>
       f.file.startsWith('app/(app)/invoices/') ||
-      ['lib/sales/invoices.ts', 'components/sales/RecordPaymentDialog.tsx', 'components/sales/ReversePaymentDialog.tsx', 'components/sales/VoidInvoiceDialog.tsx'].includes(f.file),
+      ['lib/sales/invoices.ts', 'components/sales/RecordPaymentDialog.tsx', 'components/sales/ReversePaymentDialog.tsx', 'components/sales/VoidInvoiceDialog.tsx', 'components/sales/CreditWithoutReturnForm.tsx', 'components/sales/CreditWithoutReturnDialog.tsx'].includes(f.file),
   );
 
 describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
   // Plant: a `viewerId` prop on the invoice page → red.
-  it('no viewer id in invoices/**, lib/sales/invoices.ts or the three dialogs; the owner marker code only in generated/ and its measured homes', () => {
+  it('no viewer id in invoices/**, lib/sales/invoices.ts, the four dialogs or the credit form; the owner marker code only in generated/ and its measured homes', () => {
     const files = invoiceSurface();
     // The invoices route dir's 7 files (its stylesheet included) + lib/sales/invoices.ts + the two dialogs. Invoices F-2d adds
     // components/sales/VoidInvoiceDialog.tsx (R16-5 covers Void too: its owner rule, B′, is said after the click).
-    // Credit family F-3c: invoices/[id]/CreditNotesSection.tsx joins the route dir (→ 12).
-    expect(files.length).toBe(12);
+    // Credit family F-3c: invoices/[id]/CreditNotesSection.tsx joins the route dir (→ 12). Credit without a return:
+    // invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx, its form and its dialog, whose owner rules are said in words (→ 17).
+    expect(files.length).toBe(17);
     expect(viewerIdFiles(files)).toEqual([]);
     expect(aliasFiles(files)).toEqual([]);
     expect(markerFiles([...ALL_SOURCES])).toEqual([]);

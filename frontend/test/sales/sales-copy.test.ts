@@ -344,3 +344,24 @@ describe('Credit family F-3d — Issue credit note reads as UX wrote it', () => 
     for (const s of [I.issuedArrival('CN-1', 'INV-1'), I.issuedStayed('CN-1'), I.issuedMeanwhile('CN-1')]) expect(s).not.toMatch(/\d+\.\d|GBP|XTS|£|\$/);
   });
 });
+
+// Credit without a return: the page's own tests write out what they show; these hold the words it shares and the ones it must not say.
+describe('Credit without a return — the shared words and the rules on wording', () => {
+  const C = SALES.CREDIT_WITHOUT_RETURN;
+  // Plant: write one of them out differently → red.
+  it('the reasons, the shared refusals and the arrival read as they do elsewhere', () => {
+    expect([C.reasons.short_shipped.label, C.reasons.damaged_goods_kept.label]).toEqual(['Not received', 'Received damaged, kept']);
+    expect(C.paid('INV-000002')).toBe("INV-000002 has been paid, so it can't be credited.");
+    expect(C.issuedArrival('CN-000007', 'INV-000002')).toBe('CN-000007 was issued. It lowers what INV-000002 bills.');
+    expect(C.dialogFinal).toBe("The amount is worked out when it's issued and shows on the credit note. Once issued, a credit note can't be changed, deleted or undone.");
+    expect(C.quantityInvalid).toBe(SALES.RECORD_DECISION.quantityInvalid);
+    expect([C.lineCell(2, null), C.lineCell(2, { from: null, row: 1, of: 3 }), C.lineCell(2, { from: 'A-01', row: 1, of: 3 }), C.creditName('2, shipped from A-01', 'SKU-1 — Bolt')]).toEqual(['2', '2, part 1 of 3', '2, shipped from A-01', 'Quantity to credit, order line 2, shipped from A-01: SKU-1 — Bolt']);
+  });
+  it('never says refund, a total, or that stock is available', () => {
+    const all = strings({ C });
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.filter((s) => /\brefund/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\bavailable\b|in stock/i.test(s))).toEqual([]);
+    expect(all.filter((s) => /\btotal\b/i.test(s))).toEqual([]);
+  });
+});
