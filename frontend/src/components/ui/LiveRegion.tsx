@@ -22,6 +22,10 @@ import styles from './LiveRegion.module.css';
  * `useWaitStatus` and rendered right after the surface's own region, so the first region found is still the surface's.
  * Nothing else writes it, and it never carries an outcome. The permission checklist has another second region, after its own, for
  * a change in what its notice says (FE-R73).
+ *
+ * Export CSV is the third exception: the button on a list renders a region of its own, after the list's, and writes its
+ * outcome there. The list writes its region at its own moments and would overwrite it. Both are mounted empty and polite, and
+ * the list's is still the first found.
  */
 export function LiveRegion({ message, visuallyHidden = false, className, id }: { message: string; visuallyHidden?: boolean; className?: string; id?: string }) {
   return (

@@ -11,6 +11,8 @@ export interface SurfaceOperation {
   readonly pathParams: readonly string[];
   readonly idempotencyKeyRequired: boolean;
   readonly permission: SurfacePermission;
+  /** The media type of the file it answers with; absent when it answers JSON or nothing. */
+  readonly produces?: string;
 }
 
 export interface BulkResource {
@@ -132,6 +134,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       kind: 'all_of',
       codes: ['customer.edit'],
     },
+  },
+  CreateExport: {
+    method: 'POST',
+    template: '/api/v1/exports',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'derived',
+    },
+    produces: 'text/csv',
   },
   CreateFulfilment: {
     method: 'POST',
@@ -1283,6 +1295,27 @@ export const BULK: Readonly<Record<string, BulkResource>> = {
 
 /** The most ids one bulk request may carry. */
 export const BULK_MAX_IDS: number = 50;
+
+/** List operation → the resource its file is asked for under. */
+export const EXPORTS = {
+  ListCreditNotes: 'credit_note',
+  ListCustomers: 'customer',
+  ListFulfilments: 'fulfilment',
+  ListGoodsReceipts: 'goods_receipt',
+  ListInvoices: 'invoice',
+  ListItems: 'inventory_item',
+  ListPurchaseOrders: 'purchase_order',
+  ListRoles: 'role',
+  ListSalesOrders: 'sales_order',
+  ListSalesReturns: 'sales_return',
+  ListStockMovements: 'stock_movement',
+  ListSuppliers: 'supplier',
+  ListUsers: 'app_user',
+  ListWarehouses: 'warehouse',
+} as const satisfies Readonly<Record<string, string>>;
+
+/** The wired operations that answer with a file. */
+export type FileOperationId = 'CreateExport';
 
 /** Sorted served property names of each schema a hand-written lib/api type mirrors (checked by test C-1). */
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {

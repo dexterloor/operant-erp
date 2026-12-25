@@ -10,11 +10,20 @@ export type PersonLoad = { readonly kind: 'ok'; readonly person: User } | { read
 
 const isUser = (x: unknown): x is User => !!x && typeof x === 'object' && typeof (x as User).id === 'string' && Array.isArray((x as User).roles);
 
-/** `ListUsers`: the live view, or the Archived one (`archived=true`). Bounded (IA §5.6): the whole view in one answer. */
-export async function loadUsers(read: Read, archived: boolean, signal?: AbortSignal): Promise<UsersLoad> {
+/**
+ * What `ListUsers` sends: the one place its query is built, for the rows and for the view's file (csv-export-design.md §3). The
+ * rows are read whole and searched in the browser, so only the file sends `q`, and only when there is one.
+ */
+export function usersQuery(archived: boolean, q = ''): URLSearchParams {
   const query = new URLSearchParams();
   if (archived) query.set('archived', 'true');
-  const a = await read('ListUsers', { query, signal });
+  if (q !== '') query.set('q', q);
+  return query;
+}
+
+/** `ListUsers`: the live view, or the Archived one (`archived=true`). Bounded (IA §5.6): the whole view in one answer. */
+export async function loadUsers(read: Read, archived: boolean, signal?: AbortSignal): Promise<UsersLoad> {
+  const a = await read('ListUsers', { query: usersQuery(archived), signal });
   if (a.kind !== 'ok') return a;
   const items = (a.body as { items?: unknown } | null)?.items;
   return Array.isArray(items) && items.every(isUser) ? { kind: 'ok', users: items } : { kind: 'server-error' };

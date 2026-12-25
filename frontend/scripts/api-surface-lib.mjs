@@ -2,8 +2,8 @@
 // ../contracts/ are the only source: openapi.json (the served spec) and api-surface.json (gates, Idempotency-Key, bulk).
 // This module turns them into two generated TypeScript modules:
 //   src/generated/api-surface.server.ts  OPERATIONS (every operation, /auth/* included), PROXY_ALLOWLIST, SOURCE_SHA256
-//   src/generated/api-surface.client.ts  CLIENT_OPERATIONS (only the wired ones), BULK, BULK_MAX_IDS, WIRE_FIELDS,
-//                                        WIRE_ENUMS (Revision 7 A-21, §2 step 4.5)
+//   src/generated/api-surface.client.ts  CLIENT_OPERATIONS (only the wired ones), BULK, BULK_MAX_IDS, EXPORTS (each list a
+//                                        file can be made from), WIRE_FIELDS, WIRE_ENUMS (Revision 7 A-21, §2 step 4.5)
 // Pure functions only, so the drift test can call them without touching the disk. Everything that depends on the
 // contract's key names or on API Platform's schema names lives here and nowhere else (b3b §4 items 1–5).
 import { createHash } from 'node:crypto';
@@ -27,6 +27,13 @@ const AUTH_PREFIX = '/api/v1/auth/';
  * ChangePassword, whose handler deletes the session cookie; final RED L-7).
  */
 const HANDLER_OWNED = ['ChangePassword'];
+
+/**
+ * Resources the server can export and this web app doesn't offer, so the browser never learns their names:
+ * - `stock_level`: a file of stock rows can't say which are in quarantine or archived (RESIDUAL_GAPS.md G-47);
+ * - `permission`: the permission list has no page of its own.
+ */
+const NOT_EXPORTED = ['permission', 'stock_level'];
 
 /**
  * The hand-written lib/api types the C-1 parity test checks, and where each one's served schema sits in openapi.json.
@@ -241,6 +248,19 @@ export function readInputs(dir = CONTRACTS_DIR, clientOpsPath = CLIENT_OPS_PATH)
 
 const sortedKeys = (o) => Object.keys(o).sort();
 
+/** The media type of an operation's file answer: its one 2xx content type when that isn't JSON; undefined otherwise. */
+function producesOf(id, op) {
+  const types = new Set(
+    Object.entries(op.responses ?? {})
+      .filter(([status]) => /^2\d\d$/.test(status))
+      .flatMap(([, r]) => Object.keys(r.content ?? {})),
+  );
+  const files = [...types].filter((t) => !/^application\/(.+\+)?json$/.test(t));
+  if (files.length === 0) return undefined;
+  if (types.size !== 1) throw new Error(`${id}: a file answer must have exactly one content type, got ${[...types].join(', ')}`);
+  return files[0];
+}
+
 function operationsOf(openapi, surface) {
   const ops = {};
   for (const template of sortedKeys(openapi.paths)) {
@@ -258,7 +278,8 @@ function operationsOf(openapi, surface) {
         if (!surface.pathParameters.names.includes(p)) throw new Error(`${id}: path parameter ${p} is not a declared name`);
       }
       const permission = facts.permission.kind === 'all_of' ? { kind: 'all_of', codes: [...facts.permission.codes] } : { kind: facts.permission.kind };
-      ops[id] = { method: method.toUpperCase(), template, pathParams, idempotencyKeyRequired: facts.idempotency_key_required === true, permission };
+      const produces = producesOf(id, op);
+      ops[id] = { method: method.toUpperCase(), template, pathParams, idempotencyKeyRequired: facts.idempotency_key_required === true, permission, ...(produces === undefined ? {} : { produces }) };
     }
   }
   const missing = sortedKeys(surface.operations).filter((id) => !ops[id]);
@@ -296,6 +317,26 @@ function enumsOf(openapi) {
   return WIRE_ENUMS;
 }
 
+/**
+ * List operation → the resource its file is asked for under. Each entry's gate must be its list's own: a file never needs
+ * less than the page it's made from.
+ */
+function exportsOf(surface, operations) {
+  for (const r of NOT_EXPORTED) if (!surface.export[r]) throw new Error(`not in the contract's exports: ${r}`);
+  const EXPORTS = {};
+  for (const resource of sortedKeys(surface.export)) {
+    if (NOT_EXPORTED.includes(resource)) continue;
+    const { list, permission } = surface.export[resource];
+    const op = operations[list];
+    if (!op) throw new Error(`export ${resource} names a list the contract doesn't have: ${list}`);
+    if (EXPORTS[list]) throw new Error(`two exports of one list: ${list}`);
+    const codes = op.permission.codes ?? [];
+    if (codes.length !== 1 || codes[0] !== permission) throw new Error(`export ${resource} and ${list} have different gates`);
+    EXPORTS[list] = resource;
+  }
+  return Object.fromEntries(sortedKeys(EXPORTS).map((list) => [list, EXPORTS[list]]));
+}
+
 /** The plain data both modules print; exported so tests can check it without parsing TypeScript. */
 export function surfaceData(inputs, clientOps = inputs.clientOps) {
   const { openapi, surface } = inputs;
@@ -321,9 +362,10 @@ export function surfaceData(inputs, clientOps = inputs.clientOps) {
   if (!Number.isInteger(BULK_MAX_IDS) || BULK_MAX_IDS < 1) throw new Error('bulk.max_ids must be a positive integer');
   const WIRE_FIELDS = Object.fromEntries(sortedKeys(MIRRORED).map((name) => [name, sortedKeys(schemaAt(openapi, MIRRORED[name]).properties)]));
   const WIRE_ENUMS = enumsOf(openapi);
+  const EXPORTS = exportsOf(surface, OPERATIONS);
   return {
     server: { OPERATIONS, PROXY_ALLOWLIST, SOURCE_SHA256: inputs.sha256 },
-    client: { CLIENT_OPERATIONS, BULK, BULK_MAX_IDS, WIRE_FIELDS, WIRE_ENUMS },
+    client: { CLIENT_OPERATIONS, BULK, BULK_MAX_IDS, EXPORTS, WIRE_FIELDS, WIRE_ENUMS },
   };
 }
 
@@ -353,12 +395,17 @@ export interface SurfaceOperation {
   readonly pathParams: readonly string[];
   readonly idempotencyKeyRequired: boolean;
   readonly permission: SurfacePermission;
+  /** The media type of the file it answers with; absent when it answers JSON or nothing. */
+  readonly produces?: string;
 }
 `;
 
 /** Both module texts and the data behind them. `clientOps` overrides the committed wired list (tests only). */
 export function generate(inputs, clientOps = inputs.clientOps) {
   const data = surfaceData(inputs, clientOps);
+  const fileOperations = Object.entries(data.client.CLIENT_OPERATIONS)
+    .filter(([, o]) => o.produces !== undefined)
+    .map(([id]) => ts(id));
   const server = `// ${BANNER}
 // Server only: read by src/lib/bff/server/surface.ts and nothing else (G-2). Imports nothing.
 
@@ -398,6 +445,12 @@ export const BULK: Readonly<Record<string, BulkResource>> = ${ts(data.client.BUL
 
 /** The most ids one bulk request may carry. */
 export const BULK_MAX_IDS: number = ${ts(data.client.BULK_MAX_IDS)};
+
+/** List operation → the resource its file is asked for under. */
+export const EXPORTS = ${ts(data.client.EXPORTS)} as const satisfies Readonly<Record<string, string>>;
+
+/** The wired operations that answer with a file. */
+export type FileOperationId = ${fileOperations.join(' | ') || 'never'};
 
 /** Sorted served property names of each schema a hand-written lib/api type mirrors (checked by test C-1). */
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = ${ts(data.client.WIRE_FIELDS)};

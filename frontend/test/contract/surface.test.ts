@@ -55,13 +55,43 @@ describe('generated API surface (b3b §4, A-7)', () => {
     // The contract does serve one: the API's omitted-kind → bin behaviour is untouched (UX ruling).
     expect(inputs.openapi.components.schemas[CREATE_LOC].properties.kind.default).toBeDefined();
     // The projection's shape is pinned, not a name: its data keys and the module's exports are exactly these.
-    const PROJECTION = ['BULK', 'BULK_MAX_IDS', 'CLIENT_OPERATIONS', 'WIRE_ENUMS', 'WIRE_FIELDS'];
+    const PROJECTION = ['BULK', 'BULK_MAX_IDS', 'CLIENT_OPERATIONS', 'EXPORTS', 'WIRE_ENUMS', 'WIRE_FIELDS'];
     expect(Object.keys(out.clientData).sort()).toEqual(PROJECTION);
     expect([...out.client.matchAll(/^export const (\w+)/gm)].map((m) => m[1]).sort()).toEqual(PROJECTION);
     // And no emitted value object carries a `default` key.
     const hasDefault = (v: unknown): boolean => typeof v === 'object' && v !== null && (Object.prototype.hasOwnProperty.call(v, 'default') || Object.values(v).some(hasDefault));
     expect(hasDefault(out.clientData)).toBe(false);
     expect(hasDefault({ x: { y: { default: 'bin' } } })).toBe(true);
+  });
+
+  // CSV export (csv-export-red.md M-2; csv-export-sec.md S-3, L-2).
+  it('EXPORTS is the contract\'s own map, list to resource, less stock on hand and the permission list', () => {
+    const served = inputs.surface.export as Record<string, { list: string; permission: string }>;
+    const EXPORTS: Record<string, string> = out.clientData.EXPORTS;
+    expect(Object.keys(served)).toHaveLength(16);
+    expect(Object.fromEntries(Object.entries(EXPORTS).map(([list, resource]) => [resource, list]))).toEqual(
+      Object.fromEntries(Object.entries(served).filter(([resource]) => resource !== 'stock_level' && resource !== 'permission').map(([resource, e]) => [resource, e.list])),
+    );
+    expect(Object.keys(EXPORTS)).toHaveLength(14);
+    for (const list of ['ListStockLevels', 'ListPickQueueEntries', 'ListPermissions', 'ListAuditLogEntries']) expect(EXPORTS, list).not.toHaveProperty(list);
+    expect(out.client).toContain("export type FileOperationId = 'CreateExport';");
+  });
+
+  it('EXPORTS: a gate that differs from its list\'s, a list the contract lacks, or an omitted resource that is gone is an error', () => {
+    const with_ = (edit: (e: Record<string, { list: string; permission: string }>) => void) => {
+      const m = structuredClone(inputs);
+      edit(m.surface.export);
+      return m;
+    };
+    expect(() => generate(with_((e) => (e.role!.permission = 'role.edit')))).toThrow(/different gates/);
+    expect(() => generate(with_((e) => (e.role!.list = 'ListNothing')))).toThrow(/ListNothing/);
+    expect(() => generate(with_((e) => (e.role!.list = 'ListUsers')))).toThrow(/two exports of one list|different gates/);
+    expect(() => generate(with_((e) => delete e.stock_level))).toThrow(/stock_level/);
+  });
+
+  it('`produces` is on the operations that answer with a file, and on no other', () => {
+    const files = Object.entries(out.serverData.OPERATIONS as Record<string, { produces?: string }>).filter(([, o]) => 'produces' in o);
+    expect(files.map(([id, o]) => [id, o.produces])).toEqual([['CreateExport', 'text/csv']]);
   });
 
   it('the update patch serves no default (BK-19 shape; RED-2 L-5(c), restored from the first build)', () => {

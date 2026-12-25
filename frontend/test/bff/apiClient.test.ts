@@ -155,6 +155,43 @@ describe('apiFetch — the one API fetch', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  // CSV export (csv-export-design.md §7): an operation the contract says answers with a file has its own Accept and limits.
+  it('a file: Accept names its type and a problem; 60 s, not 15 s, then 504', async () => {
+    vi.useFakeTimers();
+    const { apiFetch, API_FILE_TIMEOUT_MS } = await load();
+    expect(API_FILE_TIMEOUT_MS).toBe(60_000);
+    const fetchSpy = vi.fn(
+      (_u: URL | string, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const p = apiFetch('CreateExport', { token: 't', body: { resource: 'role' } });
+    let settled = false;
+    void p.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(settled).toBe(false);
+    expect(new Headers(fetchSpy.mock.calls[0]![1]!.headers).get('accept')).toBe('text/csv, application/problem+json');
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await (await p).json()).type).toBe('urn:erp:bff:upstream-timeout');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['CreateExport', 32 * 1024 * 1024, 'urn:erp:bff:file-too-large'],
+    ['GetCurrentUser', 8 * 1024 * 1024, 'urn:erp:bff:server-error'],
+  ])('%s: %i bytes pass; one more is a 502 of its own type', async (operationId, limit, type) => {
+    const { apiFetch } = await load();
+    let size = limit;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(size))));
+    const whole = await apiFetch(operationId, { token: 't' });
+    expect(whole.status).toBe(200);
+    expect((await whole.arrayBuffer()).byteLength).toBe(limit);
+    size = limit + 1;
+    const over = await apiFetch(operationId, { token: 't' });
+    expect(over.status).toBe(502);
+    expect((await over.json()).type).toBe(type);
+  });
+
   it('supports only BFF_CLIENT_IP_SOURCE=none (the signed client-address pair is not built yet)', async () => {
     vi.stubEnv('BFF_CLIENT_IP_SOURCE', 'vercel');
     const { apiFetch } = await load();

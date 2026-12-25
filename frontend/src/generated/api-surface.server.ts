@@ -10,6 +10,8 @@ export interface SurfaceOperation {
   readonly pathParams: readonly string[];
   readonly idempotencyKeyRequired: boolean;
   readonly permission: SurfacePermission;
+  /** The media type of the file it answers with; absent when it answers JSON or nothing. */
+  readonly produces?: string;
 }
 
 export interface ProxyRoute {
@@ -174,6 +176,7 @@ export const OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'derived',
     },
+    produces: 'text/csv',
   },
   CreateFulfilment: {
     method: 'POST',

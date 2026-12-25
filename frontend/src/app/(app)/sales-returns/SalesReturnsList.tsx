@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { returnCreditLabel, returnReasonLabel, SALES_RETURNS_LIST, SALES_RETURNS_PAGING, salesCustomerRef } from '@/copy/sales';
 import type { SalesReturn } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
-import { isReturnView, loadReturns, returnCreditKey, returnViewsFor, type ReturnsLoad, type ReturnView } from '@/lib/sales/returns';
-import { useViewerTimeZone } from '../BffProvider';
+import { isReturnView, loadReturns, returnCreditKey, returnsQuery, returnViewsFor, type ReturnsLoad, type ReturnView } from '@/lib/sales/returns';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Paging } from '../ArchivableList';
 import listStyles from '../Lists.module.css';
 import { useSegmentAddress } from '../useSegmentAddress';
@@ -91,6 +92,7 @@ export interface SalesReturnsListProps {
 /** `/sales-returns` (UX key 92): Return · Customer · Shipment · Reason · Came back · Credit, each from served fields; dates DT-1. */
 export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePaymentBlock, canOpenReturn, canOpenCustomer, canOpenShipment, canListShipments }: SalesReturnsListProps) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useSegmentAddress(DEFAULT_VIEW);
   const views = returnViewsFor(canSeePaymentBlock).map((v) => v.key);
   const columns: Column<SalesReturn>[] = [
@@ -128,10 +130,11 @@ export function SalesReturnsList({ initial, initialView = DEFAULT_VIEW, canSeePa
       search={SEARCH}
       columns={() => columns}
       copy={{ heading: SALES_RETURNS_LIST.heading, archived: '', loadFailed: SALES_RETURNS_LIST.loadFailed, shown: (n, q, _archived, segment) => SALES_RETURNS_LIST.shown(n, q, viewLabel(viewOf(segment))) }}
+      tools={({ ready, q, segment }) => <ExportButton caller={caller} list="ListSalesReturns" query={returnsQuery({ q, cursor: null }, viewOf(segment))} ready={ready} />}
       empty={returnsEmpty(canListShipments)}
-      notice={(_archived, _bannerUp, segment) => (
+      notice={(_archived, _bannerUp, segment, rowCount) => (
         <>
-          {viewOf(segment) === 'matched' ? <p>{SALES_RETURNS_LIST.matchedNote}</p> : null}
+          {viewOf(segment) === 'matched' && rowCount !== 0 ? <p>{SALES_RETURNS_LIST.matchedNote}</p> : null}
           <p className={listStyles.muted}>{SALES_RETURNS_LIST.caption}</p>
         </>
       )}

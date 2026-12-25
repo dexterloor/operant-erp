@@ -83,6 +83,9 @@ export const toShipmentRow = (f: Fulfilment): ShipmentRow => ({
   warehouse: f.warehouse ? { id: f.warehouse.id, name: f.warehouse.name } : null,
 });
 
+/** What `ListFulfilments` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const shipmentsQuery = (page: PageRequest, fixed?: ShipmentsFilter) => pageQuery(false, page, undefined, fixed);
+
 /**
  * `ListFulfilments`: one page for a search and a cursor, its query built only by `pageQuery(false, page, undefined, fixed)`
  * (a shipment has no Archived view, so `archived` is never sent; R10-4: the order page's section passes `sales_order_id` as
@@ -91,7 +94,7 @@ export const toShipmentRow = (f: Fulfilment): ShipmentRow => ({
  * to `ShipmentRow` here, before anything reaches a page.
  */
 export async function loadShipments(read: Read, page: PageRequest, signal?: AbortSignal, fixed?: ShipmentsFilter): Promise<ShipmentsLoad> {
-  const a = await read('ListFulfilments', { query: pageQuery(false, page, undefined, fixed), signal });
+  const a = await read('ListFulfilments', { query: shipmentsQuery(page, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

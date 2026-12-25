@@ -30,13 +30,16 @@ export const isItem = (x: unknown): x is Item =>
   // dialog never opens on an item whose stock is unknown.
   typeof x.holds_stock === 'boolean';
 
+/** What `ListItems` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const itemsQuery = (archived: boolean, page: PageRequest) => pageQuery(archived, page);
+
 /**
  * `ListItems`: one page of the live view, or of the Archived one (`archived=true`), for a search and a cursor.
  * `tenant_has_rows` is served on every answer but meaningful only on an empty one (A-17 item 5; the core reads it only
  * then); an answer without it is treated as malformed, as for warehouses.
  */
 export async function loadItems(read: Read, archived: boolean, page: PageRequest, signal?: AbortSignal): Promise<ItemsLoad> {
-  const a = await read('ListItems', { query: pageQuery(archived, page), signal });
+  const a = await read('ListItems', { query: itemsQuery(archived, page), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

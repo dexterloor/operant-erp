@@ -114,6 +114,9 @@ describe('Move in a browser that refuses storage (M-T13; moved here in ST-3c-1b)
       operation() {
         throw new Error('not used');
       },
+      file() {
+        throw new Error('not used');
+      },
     };
     const action = stockMoves(caller, store)('a1b2c3d4-0000-4000-8000-000000000001', '91b2c3d4-0000-4000-8000-0000000000d1');
     const entry = {
@@ -175,6 +178,9 @@ describe('tabStore: a refused write after a good one (commit RED M-1)', () => {
         return { kind: 'unreachable' };
       },
       operation() {
+        throw new Error('not used');
+      },
+      file() {
         throw new Error('not used');
       },
     };

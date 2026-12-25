@@ -54,7 +54,10 @@ describe.each(CASES)('$name — a successful Retry after a failed first load', (
     expect(await screen.findByText(row)).toBeInTheDocument();
     await waitFor(() => expect(region).toHaveTextContent(settled));
     expect(status()).toBe(region);
-    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    // Export CSV beside the list has a region of its own, silent until it is pressed: one region speaks.
+    const regions = [...document.querySelectorAll('[role="status"]')];
+    expect(regions).toHaveLength(2);
+    expect(regions.filter((r) => r.textContent !== '')).toEqual([region]);
   });
 
   it('focus moves to the h1, never to <body>', async () => {
@@ -147,7 +150,10 @@ describe.each(BANNER_CASES)('$name — the "couldn\'t refresh" banner (FE-R3)', 
     expect(await screen.findByText(BANNER_BODY)).toBeInTheDocument();
     expect(toggle()).toHaveAttribute('aria-pressed', 'false');
     // Principle 6: the list's one region speaks the failure; the banner is not a second, newborn live region.
-    expect(document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')).toHaveLength(1);
+    // Export CSV's own region is there too, and silent.
+    const regions = [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')];
+    expect(regions).toHaveLength(2);
+    expect(regions.filter((r) => r.textContent !== '')).toEqual([listRegion()]);
     expect(listRegion()).toHaveTextContent(WENT_WRONG_TEXT);
   }
 

@@ -82,13 +82,16 @@ export async function readCreditNotesPage(read: Read, query: URLSearchParams, si
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
+/** What `ListCreditNotes` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const creditNotesQuery = (page: PageRequest, fixed?: CustomerFilter) => pageQuery(false, page, undefined, fixed);
+
 /**
  * `ListCreditNotes`: one page of the register for a search and a cursor, its query built only by `pageQuery(false, page)`. One
  * view (D-11); its only filter is `fixed`, the one customer a filtered register is for. Never `sort` (the server's one order: newest number first), never `limit`, at most one cursor, `q`
  * only when not empty.
  */
 export async function loadCreditNotes(read: Read, page: PageRequest, signal: AbortSignal | undefined, fixed?: CustomerFilter): Promise<CreditNotesLoad> {
-  return readCreditNotesPage(read, pageQuery(false, page, undefined, fixed), signal);
+  return readCreditNotesPage(read, creditNotesQuery(page, fixed), signal);
 }
 
 /** `GetCreditNote`: the credit-note page's one document read. */

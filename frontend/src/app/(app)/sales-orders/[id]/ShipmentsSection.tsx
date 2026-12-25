@@ -8,7 +8,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { loadShipments, type ShipmentRow, type ShipmentsLoad } from '@/lib/sales/shipments';
 import { ArchivableList, type EmptyState, type PagedLoad, type Paging } from '../../ArchivableList';
 import { useViewerTimeZone } from '../../BffProvider';
-import { shipmentColumns } from '../../fulfilments/ShipmentsList';
+import { shipmentColumns } from '../../fulfilments/shipmentColumns';
 import listStyles from '../../Lists.module.css';
 
 export interface ShipmentsSectionProps {

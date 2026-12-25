@@ -54,6 +54,9 @@ const refusing = (write: string, rule: string, message: string): ApiCaller => ({
   operation() {
     throw new Error('not used');
   },
+  file() {
+    throw new Error('not used');
+  },
 });
 
 const ID = 'd1b2c3d4-0000-4000-8000-0000000000a1';

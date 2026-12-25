@@ -66,6 +66,33 @@
   background: var(--bg-pressed);
 }
 
+/* A pressed toggle (`aria-pressed`: the view shown, the Archived switch). The border reads as 2px without moving the label, so
+   the choice doesn't rest on colour alone. `:where()` keeps it below the unavailable state, which comes later. */
+.secondary:where([aria-pressed='true']),
+.secondary:where([aria-pressed='true']):hover,
+.secondary:where([aria-pressed='true']):active {
+  background: var(--accent-subtle-bg);
+  border-color: var(--accent-solid);
+  box-shadow: inset 0 0 0 1px var(--accent-solid);
+  color: var(--accent-subtle-fg);
+}
+/* Forced colours would drop the fill and the shadow, so the choice is drawn in the person's own highlight colours.
+   `forced-color-adjust: none` covers the whole button: every state, the shadow and the focus ring are set here. */
+@media (forced-colors: active) {
+  .secondary:where([aria-pressed='true']),
+  .secondary:where([aria-pressed='true']):hover,
+  .secondary:where([aria-pressed='true']):active {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    box-shadow: none;
+    color: HighlightText;
+  }
+  .secondary:where([aria-pressed='true']):focus-visible {
+    outline-color: CanvasText;
+  }
+}
+
 .tertiary {
   background: transparent;
   color: var(--fg-default);
@@ -120,6 +147,7 @@
 .unavailable:active {
   background: var(--bg-disabled);
   border-color: var(--border-strong);
+  box-shadow: none;
   color: var(--fg-disabled);
   cursor: not-allowed;
   text-decoration: none;

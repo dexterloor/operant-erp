@@ -2,16 +2,17 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { CUSTOMER_INVOICES, INVOICES_LIST, INVOICES_PAGING, invoiceStatusLabel, salesCustomerRef } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { renderMoney } from '@/lib/format/money';
-import { INVOICE_SEGMENTS, invoiceStatusKey, isInvoiceSegment, loadInvoices, showsAmountDue, type InvoiceSegment, type InvoicesLoad } from '@/lib/sales/invoices';
+import { INVOICE_SEGMENTS, invoicesQuery, invoiceStatusKey, isInvoiceSegment, loadInvoices, showsAmountDue, type InvoiceSegment, type InvoicesLoad } from '@/lib/sales/invoices';
 import { customerFilter, type CustomerFilter, type CustomerParty } from '@/lib/sales/orders';
 import { salesSearchSent, SEARCH_MAX } from '@/lib/sales/results';
-import { useViewerTimeZone } from '../BffProvider';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, type Column, type EmptyState, type PagedLoad, type Paging } from '../ArchivableList';
 import listStyles from '../Lists.module.css';
 import { useFilteredAddress } from '../useSegmentAddress';
@@ -112,6 +113,7 @@ export interface InvoicesListProps {
  */
 export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpenInvoice, canOpenCustomer, canListShipments, party }: InvoicesListProps) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const customerId = party?.id;
   const fixed = useMemo(() => (customerId !== undefined ? customerFilter(customerId) : undefined), [customerId]);
   const load = useMemo(() => loadWith(fixed), [fixed]);
@@ -171,6 +173,7 @@ export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpe
         shown: (n, q, _archived, segment) => (party !== undefined ? CUSTOMER_INVOICES.shown(n, q, segmentOf(segment), party.customer) : INVOICES_LIST.shown(n, q, segmentOf(segment))),
       }}
       header={party !== undefined ? showAll : undefined}
+      tools={({ ready, q, segment }) => <ExportButton caller={caller} list="ListInvoices" query={invoicesQuery({ q, cursor: null }, segmentOf(segment), fixed)} ready={ready} />}
       empty={invoicesEmpty(canListShipments, party)}
       // R10-1: a live segment's caption (its served order) is rendered through `notice`.
       notice={(_archived, _bannerUp, segment) => <p className={listStyles.muted}>{party !== undefined ? CUSTOMER_INVOICES.caption : captionOf(segmentOf(segment))}</p>}

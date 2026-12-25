@@ -2,14 +2,15 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { ITEMS_LIST, ITEMS_PAGING } from '@/copy/items';
 import type { Item } from '@/lib/api/items';
 import type { PageRequest, Read } from '@/lib/bff/reads';
 import { formatDate } from '@/lib/format/dates';
-import { loadItems, type ItemsLoad } from '@/lib/items/load';
-import { useViewerTimeZone } from '../BffProvider';
+import { itemsQuery, loadItems, type ItemsLoad } from '@/lib/items/load';
+import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type PagedLoad, type Paging } from '../ArchivableList';
 import { useArchivedAddress } from '../useArchivedAddress';
 import listStyles from '../Lists.module.css';
@@ -120,6 +121,7 @@ export function pagingFor(timeZone: string): Paging<Item> {
  */
 export function ItemsList({ initial, initialArchived = false, canCreate = false }: { initial: ItemsLoad; initialArchived?: boolean; canCreate?: boolean }) {
   const timeZone = useViewerTimeZone();
+  const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
@@ -140,6 +142,7 @@ export function ItemsList({ initial, initialArchived = false, canCreate = false 
       columns={columns}
       copy={ITEMS_LIST}
       header={header}
+      tools={({ ready, archived, q }) => <ExportButton caller={caller} list="ListItems" query={itemsQuery(archived, { q, cursor: null })} ready={ready} />}
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{ITEMS_LIST.footer(rows.length)}</p> : null)}

@@ -2,7 +2,7 @@ import 'server-only';
 import { apiBaseOrigin, apiFetch } from './apiClient';
 import { NO_STORE, bffProblem, isBffProblem, readRequestBody, refuseCrossSiteMutation, unsentProblem } from './origin';
 import { clearedSessionCookie, cookieValue, tokenOf, unsealSession } from './session';
-import { allOperations, proxyAllowlist } from './surface';
+import { allOperations, proxyAllowlist, serverOperation } from './surface';
 
 // The authenticated proxy, /bff/api/[...path] (bff-auth-note.md D-4.2, R1-D4, R1-D5, R1-D6, R1-§6.1, R2-1; b3b-design.md
 // §5 items 9–13). Order, each refusal making no API call:
@@ -16,7 +16,8 @@ import { allOperations, proxyAllowlist } from './surface';
 //   6. X-ERP-Session ≠ the cookie's sid → 409 session-changed.
 // Then one apiFetch with the session's bearer; if it refuses before sending (configuration, or a call it cannot build)
 // → 503 not-sent, zero API calls. The answer keeps its status, Content-Type, Content-Disposition and body;
-// Set-Cookie / WWW-Authenticate and every other upstream header are dropped; Location is rewritten from /api/v1/… to
+// a file's Content-Length goes on as X-File-Bytes, because Next never relays Content-Length and compresses CSV: without it the
+// browser couldn't tell a cut file from a whole one. Set-Cookie / WWW-Authenticate and every other upstream header are dropped; Location is rewritten from /api/v1/… to
 // /bff/api/… (Content-Location dropped). An API 401 becomes 401 session-ended WITHOUT deleting the cookie. A 5xx, or
 // an error whose body is not a problem document, becomes the BFF's generic problem (L-2). Every answer: no-store, private,
 // X-Content-Type-Options: nosniff (code RED L-3).
@@ -123,10 +124,10 @@ async function proxied(request: Request): Promise<Response> {
     // The screens still read any 5xx as server-error (problem.ts); only the server's answer is exact here.
     return unsentProblem();
   }
-  return translate(upstream);
+  return translate(upstream, serverOperation(target.operationId).produces !== undefined);
 }
 
-function translate(upstream: Response): Response {
+function translate(upstream: Response, isFile: boolean): Response {
   const status = upstream.status;
   const type = upstream.headers.get('content-type');
   const isProblem = (type ?? '').includes('application/problem+json');
@@ -141,6 +142,8 @@ function translate(upstream: Response): Response {
   if (type) headers.set('content-type', type);
   const disposition = upstream.headers.get('content-disposition');
   if (disposition) headers.set('content-disposition', disposition);
+  const length = upstream.headers.get('content-length');
+  if (isFile && upstream.ok && length !== null) headers.set('x-file-bytes', length);
   const location = proxiedLocation(upstream.headers.get('location'));
   if (location !== null) headers.set('location', location);
   return new Response(status === 204 || status === 205 ? null : upstream.body, { status, headers });

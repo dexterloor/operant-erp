@@ -62,6 +62,9 @@ function fakeCaller(answer: (signal: AbortSignal | undefined) => Promise<ApiResu
     operation: async () => {
       throw new Error('not used');
     },
+    file: async () => {
+      throw new Error('not used');
+    },
   };
   return { caller, calls };
 }

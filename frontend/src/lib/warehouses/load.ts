@@ -11,11 +11,20 @@ export type WarehouseLoad = { readonly kind: 'ok'; readonly warehouse: Warehouse
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 export const isWarehouse = (x: unknown): x is Warehouse => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string' && typeof x.name === 'string' && typeof x.country_code === 'string';
 
-/** `ListWarehouses`: the live view, or the Archived one (`archived=true`). Not paged: the whole view in one answer. */
-export async function loadWarehouses(read: Read, archived: boolean, signal?: AbortSignal): Promise<WarehousesLoad> {
+/**
+ * What `ListWarehouses` sends: the one place its query is built, for the rows and for the view's file (csv-export-design.md §3). The
+ * rows are read whole and searched in the browser, so only the file sends `q`, and only when there is one.
+ */
+export function warehousesQuery(archived: boolean, q = ''): URLSearchParams {
   const query = new URLSearchParams();
   if (archived) query.set('archived', 'true');
-  const a = await read('ListWarehouses', { query, signal });
+  if (q !== '') query.set('q', q);
+  return query;
+}
+
+/** `ListWarehouses`: the live view, or the Archived one (`archived=true`). Not paged: the whole view in one answer. */
+export async function loadWarehouses(read: Read, archived: boolean, signal?: AbortSignal): Promise<WarehousesLoad> {
+  const a = await read('ListWarehouses', { query: warehousesQuery(archived), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

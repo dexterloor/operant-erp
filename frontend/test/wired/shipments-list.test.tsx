@@ -262,9 +262,10 @@ describe('/fulfilments — the register (UX key 68)', () => {
     expect(screen.getByText("The list of shipments couldn't be loaded.")).toBeInTheDocument();
   });
 
-  it('26 no export, download or print control; nothing says available or in stock; no money', () => {
+  // CSV export (csv-export-sec.md S-2) moved this test: the register has one control that saves a file, by its one name.
+  it('26 one Export CSV and no other export, download or print control; nothing says available or in stock; no money', () => {
     const { container } = renderWired(<ShipmentsList initial={ok([F3, F2, F1])} {...ALL} />);
-    expect(screen.queryByRole('button', { name: /export|download|print/i })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /export|download|print/i }).map((b) => b.textContent)).toEqual(['Export CSV']);
     expect(screen.queryByRole('link', { name: /export|download|print/i })).toBeNull();
     expect(container.querySelector('a[download]')).toBeNull();
     expect(container.textContent ?? '').not.toMatch(/\bavailable\b|in stock/i);

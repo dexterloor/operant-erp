@@ -161,6 +161,9 @@ function scripted(answers: Answer[]) {
       if (next === 'throw') throw new TypeError('Failed to fetch');
       return next;
     },
+    file() {
+      throw new Error('not used');
+    },
     operation() {
       throw new Error('not used');
     },

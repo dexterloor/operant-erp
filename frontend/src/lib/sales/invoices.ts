@@ -116,6 +116,9 @@ export type InvoicesLoad =
   | { readonly kind: ReadFailure };
 export type InvoiceLoad = { readonly kind: 'ok'; readonly invoice: Invoice } | { readonly kind: ReadFailure };
 
+/** What `ListInvoices` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const invoicesQuery = (page: PageRequest, segment: InvoiceSegment, fixed?: CustomerFilter) => pageQuery(false, page, segment, fixed);
+
 /**
  * `ListInvoices`: one page of one segment for a search and a cursor, its query built only by `pageQuery(false, page, segment)`
  * (an invoice has no Archived view, R10-3). `status` is always sent; never `sort` (the server's order per segment, named by
@@ -123,7 +126,7 @@ export type InvoiceLoad = { readonly kind: 'ok'; readonly invoice: Invoice } | {
  * only when not empty. `fixed` is the one customer a filtered register is for; the server then sorts by issue date.
  */
 export async function loadInvoices(read: Read, page: PageRequest, signal: AbortSignal | undefined, segment: InvoiceSegment, fixed?: CustomerFilter): Promise<InvoicesLoad> {
-  const a = await read('ListInvoices', { query: pageQuery(false, page, segment, fixed), signal });
+  const a = await read('ListInvoices', { query: invoicesQuery(page, segment, fixed), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;

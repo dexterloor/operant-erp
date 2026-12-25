@@ -38,6 +38,9 @@ export type MovementLoad = { readonly kind: 'ok'; readonly movement: StockMoveme
 /** R10-4 / R11-2: the one fixed filter a movements list may carry, the served parameter's own name. */
 export type MovementsFilter = { readonly name: 'inventory_item_id'; readonly value: string };
 
+/** What `ListStockMovements` sends: the one place its query is built, for a page of rows and for the view's file (csv-export-design.md §3). */
+export const movementsQuery = (page: PageRequest, filter?: MovementsFilter) => pageQuery(false, page, undefined, filter);
+
 /**
  * `ListStockMovements`: one page for a cursor, its query built only by `pageQuery(false, page, undefined, filter)` — never
  * `archived`, `status`, `sort` or `limit`, at most one cursor, never `q` (the list has no search, so its `q` is always
@@ -45,7 +48,7 @@ export type MovementsFilter = { readonly name: 'inventory_item_id'; readonly val
  * whether the workspace has any movement at all (the server reads it unfiltered).
  */
 export async function loadMovements(read: Read, page: PageRequest, signal?: AbortSignal, filter?: MovementsFilter): Promise<MovementsLoad> {
-  const a = await read('ListStockMovements', { query: pageQuery(false, page, undefined, filter), signal });
+  const a = await read('ListStockMovements', { query: movementsQuery(page, filter), signal });
   if (a.kind !== 'ok') return a;
   const body = a.body as { items?: unknown; next_cursor?: unknown; previous_cursor?: unknown; tenant_has_rows?: unknown } | null;
   const items = body?.items;
