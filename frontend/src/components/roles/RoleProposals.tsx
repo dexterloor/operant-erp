@@ -34,6 +34,8 @@ export interface RoleProposalsProps {
    * says why while a row shown can still be confirmed.
    */
   rejectOnly?: boolean;
+  /** The viewer's id: Withdraw is drawn only on what they proposed themselves (STATES ST-3). The server decides. */
+  viewerId: string;
   actions: RoleProposalActions;
   /** The page's `<h1>`: focus goes there when the row whose button was pressed leaves the view (4b-4 pattern). */
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -101,11 +103,11 @@ function noticeFor(act: Act, result: Exclude<ActResult, { kind: 'confirmed' | 'r
  * "Waiting for an owner" (round-6 §2a as amended by R4-1, 4b-3, 4c; b4-owed-copy R1-2/R1-5/R1-6), props only — a SIBLING
  * of `RolePicker` (RED M-3). Rows come only from the served pending proposals: never counted in, merged into or
  * highlighted in the effective permissions. Expired is drawn ONLY from the served `is_expired` (4c S-2): no clock is read.
- * **Withdraw** is rendered, enabled, for every viewer of the group, except with `rejectOnly` (4b-3: the page does not
- * compare `proposed_by` with the viewer); the server refuses a non-proposer after the click. The outermost element is always
+ * **Withdraw** is drawn only for the person who made the proposal, live or expired, and never with `rejectOnly` (STATES ST-3,
+ * the named exception to ST-4f). A row may have no button: "Proposed by" says who can withdraw it. The outermost element is always
  * rendered, so its banner shows even when the group has no rows; the group itself is not rendered without rows (R4-1).
  */
-export function RoleProposals({ proposals, canConfirm, rejectOnly = false, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged, subjectDescriptionId }: RoleProposalsProps) {
+export function RoleProposals({ proposals, canConfirm, rejectOnly = false, viewerId, actions, fallbackFocusRef, timeZone, marginExposure, onProposalChanged, subjectDescriptionId }: RoleProposalsProps) {
   const headingId = useId();
   const [busy, setBusy] = useState<{ id: string; act: Act } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -217,6 +219,7 @@ export function RoleProposals({ proposals, canConfirm, rejectOnly = false, actio
                   {label}
                 </Button>
               );
+              const mine = p.proposed_by.id === viewerId;
               return (
                 <li key={p.id} className={styles.proposal}>
                   <p id={nameId} className={styles.proposalName}>
@@ -231,11 +234,13 @@ export function RoleProposals({ proposals, canConfirm, rejectOnly = false, actio
                     {p.is_expired ? WAITING.expired : WAITING.expires}
                     <DateTime value={p.expires_at} form="date-time" timeZone={timeZone} />
                   </p>
-                  <div className={styles.proposalActions}>
-                    {canConfirm && !rejectOnly && !p.is_expired ? button('confirm', WAITING.confirm, 'primary') : null}
-                    {canConfirm || rejectOnly ? button('reject', WAITING.reject, 'secondary') : null}
-                    {!rejectOnly ? button('withdraw', WAITING.withdraw, 'secondary') : null}
-                  </div>
+                  {canConfirm || rejectOnly || mine ? (
+                    <div className={styles.proposalActions}>
+                      {canConfirm && !rejectOnly && !p.is_expired ? button('confirm', WAITING.confirm, 'primary') : null}
+                      {canConfirm || rejectOnly ? button('reject', WAITING.reject, 'secondary') : null}
+                      {mine && !rejectOnly ? button('withdraw', WAITING.withdraw, 'secondary') : null}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

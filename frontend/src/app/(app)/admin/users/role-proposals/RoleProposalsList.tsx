@@ -61,7 +61,7 @@ export function RoleProposalsList({ initial, viewerId, canOpenPerson, isOwner }:
         const own = p.user.id === viewerId;
         return (
           <>
-            {canOpenPerson && (!own || isOwner) ? <Link href={`/admin/users/${p.user.id}`}>{nameOf(p.user)}</Link> : nameOf(p.user)}
+            {canOpenPerson && (!own || isOwner) ? <Link href={`/admin/users/${p.user.id}`} prefetch={false}>{nameOf(p.user)}</Link> : nameOf(p.user)}
             {own && !p.is_expired ? (
               <>
                 <br />

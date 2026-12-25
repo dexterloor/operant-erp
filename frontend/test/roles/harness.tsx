@@ -110,6 +110,7 @@ export function PickerHarness(props: PickerHarnessProps) {
             proposals={scene.proposals}
             canConfirm={canConfirm}
             rejectOnly={rejectOnly}
+            viewerId={props.viewerId ?? VIEWER_ID}
             marginExposure={scene.person.margin_exposure}
             fallbackFocusRef={h1}
             timeZone="Asia/Manila"

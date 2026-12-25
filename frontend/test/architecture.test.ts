@@ -1302,7 +1302,7 @@ describe("architecture — an order's expected delivery is never read in the vie
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// RED H-5 items 6–7 (step 5): no clock in expiry, no identity comparison for Withdraw. Static backstop over the picker
+// RED H-5 items 6–7 (step 5): no clock in expiry, no identity comparison but the two named ones. Static backstop over the picker
 // dirs; the behavioural checks render below.
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -1328,10 +1328,14 @@ function clockAndIdentityViolations(files: readonly SourceFile[]): Violation[] {
   return out;
 }
 
-describe('architecture — no clock in expiry, no identity for Withdraw (RED H-5 items 6–7, step 5)', () => {
-  it('the picker dirs read no clock and compare no proposer / expiry, with one exact exception', () => {
-    // The exception (role-requests-final-red.md H-1): it leaves a row out of Overview's line and never decides whether Withdraw is shown.
-    expect(clockAndIdentityViolations(PICKER_DIRS.flatMap((d) => walk(d)))).toEqual([{ file: 'src/lib/roles/owner.ts', detail: 'compares p.proposed_by.id !== viewer.id' }]);
+describe('architecture — no clock in expiry, only the named identity comparisons (RED H-5 items 6–7, step 5)', () => {
+  it('the picker dirs read no clock and compare no proposer / expiry, with two exact exceptions', () => {
+    // owner.ts (role-requests-final-red.md H-1) leaves a row out of Overview's line. RoleProposals.tsx draws Withdraw for the proposer
+    // alone (STATES ST-3; expected-date-design.md T-2). Neither decides what the server allows.
+    expect(clockAndIdentityViolations(PICKER_DIRS.flatMap((d) => walk(d)))).toEqual([
+      { file: 'src/lib/roles/owner.ts', detail: 'compares p.proposed_by.id !== viewer.id' },
+      { file: 'src/components/roles/RoleProposals.tsx', detail: 'compares p.proposed_by.id === viewerId' },
+    ]);
   });
 
   it('positive controls: the excepted comparison in another file, and an expiry comparison beside it, are reported', () => {

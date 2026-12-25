@@ -286,4 +286,13 @@ describe('/overview — role proposals waiting for an owner', () => {
     const source = readFileSync(join(__dirname, '../../src/app/(app)/overview/OverviewView.tsx'), 'utf8');
     expect(source).toMatch(/<Link href="\/admin\/users\/role-proposals" prefetch=\{false\}>/);
   });
+
+  // Plant: remove either `prefetch` → red. A page of 25 people would otherwise read 25 person pages, each with its proposals.
+  it.each([
+    ['admin/users/UsersList.tsx', 'u.id'],
+    ['admin/users/role-proposals/RoleProposalsList.tsx', 'p.user.id'],
+  ])('%s: the people listed are not read in advance', (file, id) => {
+    const source = readFileSync(join(__dirname, '../../src/app/(app)', file), 'utf8');
+    expect(source).toContain(`<Link href={\`/admin/users/\${${id}}\`} prefetch={false}>`);
+  });
 });

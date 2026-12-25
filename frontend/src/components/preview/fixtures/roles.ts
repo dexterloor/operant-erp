@@ -175,7 +175,7 @@ export const PROPOSAL_EXPIRED: RoleGrantProposal = proposal(2, 'purchasing_manag
   expires_at: '2026-10-04T02:00:00Z',
   is_expired: true,
 });
-/** A live proposal by someone else (Withdraw is still rendered for the viewer; the server refuses after the click). */
+/** A live proposal by someone else (the viewer has no Withdraw on it). */
 export const PROPOSAL_BY_OTHER: RoleGrantProposal = proposal(3, 'warehouse_operator', OTHER_ADMIN_REF);
 
 export const page = <T,>(items: T[], next: string | null = null, previous: string | null = null): Collection<T> => ({

@@ -763,6 +763,7 @@ function RolePickerPreview() {
           <RoleProposals
             proposals={page(proposals)}
             canConfirm={s.canConfirm}
+            viewerId={VIEWER_ID}
             marginExposure={person.margin_exposure}
             fallbackFocusRef={h1}
             timeZone="UTC"

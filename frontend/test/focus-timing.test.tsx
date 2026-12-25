@@ -104,7 +104,7 @@ describe('focus moves in the commit that shows the banner (late answer)', () => 
   });
 
   it('Waiting group: Not withdrawn (B-4 step 5)', async () => {
-    render(<PickerHarness scene={scene(JONAS, OFFERED_JONAS_BY_ADMIN, [PROPOSAL_BY_OTHER])} withdraw={() => later(PROPOSAL_REFUSALS.notTheProposer)} />);
+    render(<PickerHarness scene={scene(JONAS, OFFERED_JONAS_BY_ADMIN, [PROPOSAL_BY_OTHER])} viewerId={PROPOSAL_BY_OTHER.proposed_by.id} withdraw={() => later(PROPOSAL_REFUSALS.notTheProposer)} />);
     const user = userEvent.setup();
     const probe = focusWhenInserted('Not withdrawn');
     await user.click(screen.getByRole('button', { name: 'Withdraw' }));

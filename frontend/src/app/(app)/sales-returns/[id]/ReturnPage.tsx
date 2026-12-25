@@ -136,7 +136,7 @@ export function ReturnPage({ salesReturn: served, canOpenItem, canOpenCustomer =
       </dl>
       <div className={styles.notes}>
         <p>{SALES_RETURN_PAGE.readOnlyNote}</p>
-        <CreditNote salesReturn={r} creditKey={key} canIssueCredit={canIssueCredit} offer={offer} onIssue={issue.open} canDecide={canDecide} onDecide={decide.openRecord} />
+        <CreditNote salesReturn={r} creditKey={key} offer={offer} onIssue={issue.open} canDecide={canDecide} onDecide={decide.openRecord} />
       </div>
       <ReturnLinesSection salesReturn={r} canOpenItem={canOpenItem} />
       <DecisionsSection salesReturn={r} canOpenCreditNote={canOpenCreditNote} canDecide={canDecide} onUndo={decide.openUndo} />
@@ -180,7 +180,7 @@ export function ReturnPage({ salesReturn: served, canOpenItem, canOpenCustomer =
  * `noteNone`. Credit owed adds Issue credit note for a `canIssueCredit` viewer (aria-disabled with UX's reason when nothing is
  * left to credit), else `noteOwedPassive` (BN-2); decision owed adds the aria-disabled Issue described by the note (FP-10).
  */
-function CreditNote({ salesReturn: r, creditKey, canIssueCredit, offer, onIssue, canDecide, onDecide }: { salesReturn: SalesReturn; creditKey: ReturnCreditKey; canIssueCredit: boolean; offer: IssueState; onIssue: () => void; canDecide: boolean; onDecide: (row: UndecidedRow) => void }) {
+function CreditNote({ salesReturn: r, creditKey, offer, onIssue, canDecide, onDecide }: { salesReturn: SalesReturn; creditKey: ReturnCreditKey; offer: IssueState; onIssue: () => void; canDecide: boolean; onDecide: (row: UndecidedRow) => void }) {
   const decisionId = useId();
   const reasonId = useId();
   if (creditKey === 'decisionOwed') {
@@ -222,12 +222,12 @@ function CreditNote({ salesReturn: r, creditKey, canIssueCredit, offer, onIssue,
   }
   if (creditKey === 'blockedByPayment') return <p data-credit-note="">{SALES_RETURN_PAGE.noteBlocked}</p>;
   if (creditKey === 'toCredit' && r.credit_target !== null) {
-    // BN-2: noteOwed, then Issue for a viewer passing canIssueCredit; noteOwedPassive for anyone else.
+    // BN-2: noteOwed, then Issue where it is offered; noteOwedPassive where it isn't.
     const reason = offer.kind === 'nothing-to-credit' ? ISSUE_CREDIT_NOTE.nothingToCredit(r.sales_return_number) : null;
     return (
       <>
         <p data-credit-note="">{SALES_RETURN_PAGE.noteOwed(r.credit_target.invoice_number)}</p>
-        {!canIssueCredit ? <p data-credit-note="">{SALES_RETURN_PAGE.noteOwedPassive}</p> : null}
+        {offer.kind === 'hidden' ? <p data-credit-note="">{SALES_RETURN_PAGE.noteOwedPassive}</p> : null}
         {offer.kind === 'ready' ? <Button onClick={onIssue}>{ISSUE_CREDIT_NOTE.action}</Button> : null}
         {reason !== null ? (
           <>

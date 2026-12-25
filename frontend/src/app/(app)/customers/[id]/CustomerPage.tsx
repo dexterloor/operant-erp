@@ -304,9 +304,9 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
         setAwaitingReading(false);
         return;
       }
+      // Shown archived now, so the router cache is refreshed by the state's own change (`useStateRefresh`), once.
       await commit(r.customer, mine);
       h1.current?.focus();
-      router.refresh();
     } else failed(r.kind, mine);
   };
 

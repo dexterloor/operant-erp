@@ -27,7 +27,7 @@ describe('RoleProposals — rows from served data only', () => {
   });
 
   it('an expired row (served is_expired): the RULED chip, "Expired {date, time}", Reject and Withdraw only', () => {
-    render(<PickerHarness scene={withProposals(PROPOSAL_EXPIRED)} canConfirm />);
+    render(<PickerHarness scene={withProposals(PROPOSAL_EXPIRED)} viewerId={PROPOSAL_EXPIRED.proposed_by.id} canConfirm />);
     const row = rowOf('purchasing_manager');
     expect(within(row).getByText(WAITING.expiredChip)).toBeInTheDocument();
     expect(row).toHaveTextContent('Expired 4 Oct 2026, 10:00');
@@ -45,15 +45,24 @@ describe('RoleProposals — rows from served data only', () => {
     expect(within(row).getByRole('button', { name: WAITING.confirm })).toBeInTheDocument();
   });
 
-  it('Confirm/Reject only for an owner who manages roles; Withdraw for every viewer, enabled, even a non-proposer', () => {
-    const { unmount } = render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} />);
-    const row = rowOf('warehouse_operator');
-    expect(within(row).queryByRole('button', { name: WAITING.confirm })).toBeNull();
-    expect(within(row).queryByRole('button', { name: WAITING.reject })).toBeNull();
-    expect(within(row).getByRole('button', { name: WAITING.withdraw })).not.toHaveAttribute('aria-disabled');
+  // STATES ST-3: the proposer withdraws, an owner confirms or rejects. ST-4f's named exception (expected-date-design.md T-2).
+  it('Confirm/Reject only for an owner who manages roles; Withdraw only for the person who proposed it, live or expired', () => {
+    const names = (role: string) => within(rowOf(role)).queryAllByRole('button').map((b) => b.textContent);
+    const { unmount } = render(<PickerHarness scene={withProposals(PROPOSAL_FINANCE, PROPOSAL_BY_OTHER)} />);
+    expect(names('finance')).toEqual([WAITING.withdraw]);
+    expect(within(rowOf('finance')).getByRole('button', { name: WAITING.withdraw })).not.toHaveAttribute('aria-disabled');
+    // Nothing this viewer can do: no button, no empty box where they would be, and the row still says who proposed it.
+    expect(names('warehouse_operator')).toEqual([]);
+    expect(rowOf('warehouse_operator')).toHaveTextContent(`Proposed by ${PROPOSAL_BY_OTHER.proposed_by.display_name}`);
+    expect([...rowOf('warehouse_operator').querySelectorAll('div')].filter((d) => d.childNodes.length === 0)).toEqual([]);
     unmount();
-    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} canConfirm />);
-    expect(within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.confirm })).toBeInTheDocument();
+    const owner = render(<PickerHarness scene={withProposals(PROPOSAL_FINANCE, PROPOSAL_BY_OTHER, PROPOSAL_EXPIRED)} canConfirm />);
+    expect(names('finance')).toEqual([WAITING.confirm, WAITING.reject, WAITING.withdraw]);
+    expect(names('warehouse_operator')).toEqual([WAITING.confirm, WAITING.reject]);
+    expect(names('purchasing_manager')).toEqual([WAITING.reject]);
+    owner.unmount();
+    render(<PickerHarness scene={withProposals(PROPOSAL_EXPIRED)} viewerId={PROPOSAL_EXPIRED.proposed_by.id} />);
+    expect(names('purchasing_manager')).toEqual([WAITING.withdraw]);
   });
 
   it('rejectOnly: Reject alone, live or expired, whatever canConfirm says', () => {
@@ -76,9 +85,9 @@ describe('RoleProposals — rows from served data only', () => {
 });
 
 describe('RoleProposals — actions', () => {
-  it('Withdraw by a non-proposer is refused after the click: "Not withdrawn" + the server sentence, focus to it', async () => {
+  it('A Withdraw the server refuses: "Not withdrawn" + the server sentence, focus to it', async () => {
     const user = userEvent.setup();
-    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} withdraw={PROPOSAL_REFUSALS.notTheProposer} />);
+    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} viewerId={PROPOSAL_BY_OTHER.proposed_by.id} withdraw={PROPOSAL_REFUSALS.notTheProposer} />);
     await user.click(within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.withdraw }));
     await settled();
     await waitFor(() => expect(screen.getByText('Not withdrawn')).toHaveFocus());
@@ -186,7 +195,7 @@ describe('RoleProposals — gaps fix P-4 / L-4 (b4-step5-gaps.md Rev 2 > Rev 1)'
 
   it('a group action answered 404: "Not withdrawn" with ST-5\'s RULED words as one copy key', async () => {
     const user = userEvent.setup();
-    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} withdraw={{ kind: 'not-found' }} />);
+    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} viewerId={PROPOSAL_BY_OTHER.proposed_by.id} withdraw={{ kind: 'not-found' }} />);
     await user.click(within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.withdraw }));
     await settled();
     expect(await screen.findByText(PAGE_STATES.notFoundInline)).toBeInTheDocument();
@@ -195,7 +204,7 @@ describe('RoleProposals — gaps fix P-4 / L-4 (b4-step5-gaps.md Rev 2 > Rev 1)'
 
   it.each(['forbidden', 'not-found'] as const)('A-10: a re-read that fails %s is the page\'s — no message, no stale sentence from the group', async (failure) => {
     const user = userEvent.setup();
-    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} withdraw={{ kind: 'withdrawn', proposal: PROPOSAL_BY_OTHER }} reread={() => ({ kind: 'failed', failure })} />);
+    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} viewerId={PROPOSAL_BY_OTHER.proposed_by.id} withdraw={{ kind: 'withdrawn', proposal: PROPOSAL_BY_OTHER }} reread={() => ({ kind: 'failed', failure })} />);
     await user.click(within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.withdraw }));
     await settled();
     await settled();
@@ -205,7 +214,7 @@ describe('RoleProposals — gaps fix P-4 / L-4 (b4-step5-gaps.md Rev 2 > Rev 1)'
 
   it('success + failed re-read: the message and the stale sentence; focus left on the opener; no held form', async () => {
     const user = userEvent.setup();
-    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} withdraw={{ kind: 'withdrawn', proposal: PROPOSAL_BY_OTHER }} reread={() => ({ kind: 'failed', failure: 'unreachable' })} />);
+    render(<PickerHarness scene={withProposals(PROPOSAL_BY_OTHER)} viewerId={PROPOSAL_BY_OTHER.proposed_by.id} withdraw={{ kind: 'withdrawn', proposal: PROPOSAL_BY_OTHER }} reread={() => ({ kind: 'failed', failure: 'unreachable' })} />);
     const opener = within(rowOf('warehouse_operator')).getByRole('button', { name: WAITING.withdraw });
     await user.click(opener);
     await settled();
@@ -330,6 +339,7 @@ describe('RoleProposals — whose proposal (edit-person-rename-ux-confirm.md L-5
         <RoleProposals
           proposals={page([WAREHOUSE])}
           canConfirm
+          viewerId={WAREHOUSE.proposed_by.id}
           actions={actions}
           fallbackFocusRef={createRef<HTMLElement>()}
           timeZone="Asia/Manila"

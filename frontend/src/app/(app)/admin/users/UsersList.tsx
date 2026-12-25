@@ -69,7 +69,7 @@ export function UsersList({ initial, initialArchived = false, viewerId, canCreat
   const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
   const columns = (archived: boolean): Column<User>[] => [
-    { header: USERS_LIST.name, cell: (u) => <Link href={`/admin/users/${u.id}`}>{u.id === viewerId ? PERSON.ownName(u.display_name) : u.display_name}</Link> },
+    { header: USERS_LIST.name, cell: (u) => <Link href={`/admin/users/${u.id}`} prefetch={false}>{u.id === viewerId ? PERSON.ownName(u.display_name) : u.display_name}</Link> },
     { header: USERS_LIST.email, cell: (u) => u.email },
     ...(archived
       ? [{ header: PERSON.deletedOnColumn, cell: (u: User) => (u.archived_at !== null ? <DateTime value={u.archived_at} form="date" timeZone={timeZone} /> : null) }]

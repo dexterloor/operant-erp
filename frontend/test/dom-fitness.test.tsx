@@ -410,6 +410,7 @@ describe('DOM fitness — B-4 step 5 role picker + Waiting group', () => {
         <PickerHarness
           scene={pickerScene(JONAS, OFFERED_JONAS_BY_ADMIN, [PROPOSAL_BY_OTHER])}
           assign={() => assigns.shift() ?? { kind: 'given', role: ROLES[0]! }}
+          viewerId={PROPOSAL_BY_OTHER.proposed_by.id}
           withdraw={PROPOSAL_REFUSALS.notTheProposer}
         />
       );

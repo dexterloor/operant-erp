@@ -78,7 +78,7 @@ describe('F-3d tests 37′, 38′, 44b — issueState: when Issue is offered, an
   });
 
   // R-6 defensive arm (not wire-possible; header and lines can split for one read, RED L-1): send nothing.
-  it('nothing to credit: every served remainder is 0.000000, or none is served', () => {
+  it('nothing to credit: every served remainder is 0.000000; and nothing is claimed when a line does not say what is left', () => {
     const zero = { ...R, lines: R.lines.map((l) => ({ ...l, quantity_creditable: '0.000000' })) };
     expect(issueState(zero, true)).toEqual({ kind: 'nothing-to-credit' });
     const absent = { ...R, lines: R.lines.map((l) => {
@@ -86,7 +86,10 @@ describe('F-3d tests 37′, 38′, 44b — issueState: when Issue is offered, an
       delete copy.quantity_creditable;
       return copy;
     }) };
-    expect(issueState(absent as SalesReturn, true)).toEqual({ kind: 'nothing-to-credit' });
+    // Not served to someone who can no longer see invoices, so "Nothing is left to credit" would be a guess.
+    expect(issueState(absent as SalesReturn, true)).toEqual({ kind: 'hidden' });
+    const some = { ...zero, lines: [...zero.lines, ...absent.lines] };
+    expect(issueState(some as SalesReturn, true)).toEqual({ kind: 'hidden' });
   });
 
   it('the validator takes the served unit and the optional remainder, and refuses a non-string remainder', () => {

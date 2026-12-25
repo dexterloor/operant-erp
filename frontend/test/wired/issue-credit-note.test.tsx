@@ -116,6 +116,15 @@ describe('F-3d tests 37′, 37b, 44b — whether and how Issue shows', () => {
     expect(issueButton()).toBeNull();
   });
 
+  // Plant: ask canIssueCredit alone → red: neither the button nor the sentence would show.
+  it('a return that doesn’t say what is left to credit (invoices can no longer be seen): no Issue, and nothing claimed about it', () => {
+    const unsaid = { ...R, lines: R.lines.map((l) => ({ ...l, quantity_creditable: undefined })) } as unknown as SalesReturn;
+    show({ salesReturn: unsaid, canIssueCredit: true });
+    expect(issueButton()).toBeNull();
+    expect(paragraphs()).toEqual(expect.arrayContaining([SALES_RETURN_PAGE.noteOwed('INV-000002'), SALES_RETURN_PAGE.noteOwedPassive]));
+    expect(document.body.textContent).not.toContain('Nothing is left to credit');
+  });
+
   // 37′ plant: render Issue on {credit_target: null, credit_blocked_by_payment: true} → red.
   it('a payment-blocked return shows noteBlocked and no Issue', () => {
     show({ salesReturn: { ...R, credit_target: null, credit_blocked_by_payment: true } });

@@ -344,7 +344,7 @@ export interface CreditLine {
 
 /**
  * How the return page offers Issue credit note. `hidden`: not rendered (no `canIssueCredit`, or `credit_target` null, a paid
- * invoice included: R-6). `decision-owed`: rendered `aria-disabled`, pointing at `decisionOwedReason` (FP-10; the server refuses
+ * invoice included: R-6; or a line that doesn't say what is left on it). `decision-owed`: rendered `aria-disabled`, pointing at `decisionOwedReason` (FP-10; the server refuses
  * 409 even though lines serve their room). `nothing-to-credit`: the defensive arm, `aria-disabled` with UX's reason, no
  * confirm (R-6; not wire-possible). `ready`: the body and the confirm's lines.
  */
@@ -360,7 +360,9 @@ export type IssueState =
 export function issueState(r: SalesReturn, canIssueCredit: boolean): IssueState {
   if (!canIssueCredit || r.credit_target === null) return { kind: 'hidden' };
   if (r.adjustment_decision_owed === true) return { kind: 'decision-owed' };
-  const credited = r.lines.filter((l) => typeof l.quantity_creditable === 'string' && l.quantity_creditable !== NOTHING_CREDITABLE);
+  // Not served to someone who may no longer see invoices: what is left isn't known then, so nothing is claimed about it.
+  if (r.lines.some((l) => typeof l.quantity_creditable !== 'string')) return { kind: 'hidden' };
+  const credited = r.lines.filter((l) => l.quantity_creditable !== NOTHING_CREDITABLE);
   if (credited.length === 0) return { kind: 'nothing-to-credit' };
   return {
     kind: 'ready',

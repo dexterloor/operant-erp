@@ -537,6 +537,7 @@ export function PersonPage({ initial, viewerId, gates, showAuditLog, workspaceSi
               proposals={access.page}
               canConfirm={gates.confirm && !own}
               rejectOnly={own}
+              viewerId={viewerId}
               actions={proposals}
               fallbackFocusRef={h1}
               timeZone={timeZone}

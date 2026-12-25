@@ -84,6 +84,7 @@ describe('T-M4a — the same markup on the server and in the browser, in differe
         key="e"
         proposals={{ items: [proposal], next_cursor: null, previous_cursor: null, tenant_has_rows: true }}
         canConfirm={false}
+        viewerId={proposal.proposed_by.id}
         marginExposure={false}
         fallbackFocusRef={{ current: null }}
         timeZone="Asia/Manila"

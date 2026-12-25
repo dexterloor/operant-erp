@@ -473,6 +473,35 @@ describe('/customers/[id] — the page turns archived, or live again, without an
     expect(nav.refresh).toHaveBeenCalledTimes(2);
   });
 
+  // Plant: refresh again after the close's own reading → red.
+  it('Delete refused and closed while a Save is out; the Save reads it archived, then the close’s own reading does: one refresh', async () => {
+    const [patch, savesReading, reading] = [held(), held(), held()];
+    serve({
+      'PATCH customer': [patch.reply],
+      'DELETE customer': [refused('customer.is_archived', "This customer is already archived. It's in the archived customers.")],
+      'GET customer': [savesReading.reply, reading.reply],
+    });
+    render(ui());
+    const u = userEvent.setup();
+    await save(u);
+    await u.click(screen.getByRole('button', { name: 'Delete customer' }));
+    await screen.findByRole('dialog');
+    await press(u, 'Delete customer');
+    const close = await inDialog().findByRole('button', { name: 'Close' });
+    patch.release(ARCHIVED_ELSEWHERE());
+    await settle();
+    await u.click(close);
+    await waitFor(noDialog);
+    savesReading.release(json(200, ARCHIVED));
+    await banner();
+    await settle();
+    reading.release(json(200, ARCHIVED));
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
   /** Save is out when Delete customer is opened; it is refused and reads the customer archived; then Delete is refused, and closed. */
   const closeAfterBoth = async (u: U, reading: ReturnType<typeof held>, ...then: Reply[]) => {
     const patch = held();
