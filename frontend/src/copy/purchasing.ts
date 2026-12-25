@@ -304,7 +304,7 @@ export const CANCEL_ORDER = {
 
 /**
  * UX B-6 `APPROVE_ORDER` (PO-8; Rev 1a with `summary`; R1a-1 row 9): **Approve** on a live draft's page, through its confirm
- * dialog (the plan's "Place order" is a step name, never a label). No expected date while D-4 is unruled. The dismiss is this
+ * dialog (the plan's "Place order" is a step name, never a label). The expected date is shown and can't be set here. The dismiss is this
  * area's **Go back** (B-0); after a final refusal the dialog shows **Go back** only (B-6: ST-9b's Close shape). Heading
  * `NOT_APPROVED` on a refusal. `body` and `after` are their FINAL forms from GR-2 (R1a-1 row 11), WITH the receive clause
  * (*"…and deliveries can be received against it."* / *"Deliveries can be received against it."*): Receive ships here. `after` and
@@ -323,7 +323,9 @@ export const APPROVE_ORDER = {
   summarySupplier: (supplier: string) => `Supplier: ${supplier}`,
   summaryTotal: (total: string) => `Total: ${total}`,
   summaryWarehouse: (name: string) => `Deliver to: ${name}`,
-  unsavedHeader: 'Save or undo your change to Deliver to before approving.',
+  /** The day as DT-1 writes it, or null for none. */
+  summaryExpected: (day: string | null) => `Expected delivery: ${day ?? 'not set'}`,
+  unsavedHeader: "Save or undo your changes to this order's details before approving.",
   /** FINAL (UX, ux-batch C-1; po-4b-red.md H-1): Approve's visible reason while a line row on screen holds a change not yet saved. */
   unsavedLines: 'Save or undo your changes to the lines before approving.',
   /** FINAL (UX, ux-batch C-2; po-4b-red.md S-2): typed line text hidden by a failed lines reading (no row to save or undo). Wins over `unsavedLines`. */
@@ -538,8 +540,24 @@ export const PURCHASING_FORBIDDEN = {
 } as const;
 
 /**
- * UX B-2 `NEW_PURCHASE_ORDER` (R1-B "as Rev 0"; R1a-1 row 3: no line table; the expected date only once D-4 is ruled, so
- * `expected` and `expectedHint` are not here). The create page of a DRAFT, header first: its lines are added on the
+ * The expected delivery field, on New purchase order and a draft (`docs/design/expected-date-design.md`). The hint starts with
+ * what the field holds: a browser can draw an empty or half-typed one as if it were a date.
+ */
+export const EXPECTED_DATE = {
+  label: 'Expected delivery (optional)',
+  none: 'Not set.',
+  chosen: (day: string) => `${day}.`,
+  notYet: 'Not a full date yet.',
+  wrongYear: "The year isn't from 2000 to 2099.",
+  hint: "One date for the whole order. It can't be changed once the order is approved.",
+  /** Half a date, or a day that doesn't exist (30 February). */
+  notWhole: 'Enter a full date that exists, or clear it.',
+  year: 'Enter a year from 2000 to 2099.',
+} as const;
+
+/**
+ * UX B-2 `NEW_PURCHASE_ORDER` (R1-B "as Rev 0"; R1a-1 row 3: no line table; the expected date's words are
+ * `EXPECTED_DATE`). The create page of a DRAFT, header first: its lines are added on the
  * draft's own page.
  */
 export const NEW_PURCHASE_ORDER = {

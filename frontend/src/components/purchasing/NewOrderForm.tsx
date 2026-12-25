@@ -11,13 +11,15 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SelectField } from '@/components/ui/SelectField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_CREATED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { NEW_PURCHASE_ORDER, PURCHASING_FORBIDDEN, SUPPLIER_CHOICES } from '@/copy/purchasing';
+import { EXPECTED_DATE, NEW_PURCHASE_ORDER, PURCHASING_FORBIDDEN, SUPPLIER_CHOICES } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
+import { instantOfDay, isWorkingDay } from '@/lib/format/dates';
 import type { SupplierChoice, SupplierChoicesLoad, WarehouseChoicesLoad } from '@/lib/purchasing/load';
 import { CREATE_ORDER_FIELDS, type CreateOrderAction, type CreateOrderField, type CreateOrderResult } from '@/lib/purchasing/results';
 import type { FieldErrors } from '@/lib/results';
+import { ExpectedDateField } from './ExpectedDate';
 import styles from './Purchasing.module.css';
 
 export interface NewOrderFormProps {
@@ -54,8 +56,7 @@ const focusFor = (l: SupplierChoicesLoad): 'search' | 'retry' | 'dismiss' => (l.
 
 /**
  * `/purchase-orders/new`'s form (purchase-orders-plan.md §2.4 and Revision 0 §4 PO-3; UX B-2 `NEW_PURCHASE_ORDER`; PO
- * D-5 (a); b4-architecture.md Revision 10 R10-5), props-only. It creates a DRAFT, header first: no line table, and no
- * expected date while D-4 is unruled.
+ * D-5 (a); b4-architecture.md Revision 10 R10-5), props-only. It creates a DRAFT, header first: no line table.
  *
  * **Supplier** is chosen in a dialog over a paged list of live suppliers (the suppliers S-5 shape, final RED M-3 steps
  * 1–5): **Choose a supplier** reads the list's first page (the button `loading`, no dialog yet), then opens the dialog on
@@ -68,7 +69,7 @@ const focusFor = (l: SupplierChoicesLoad): 'search' | 'retry' | 'dismiss' => (l.
  *
  * **Create purchase order** with nothing chosen shows `supplierRequired` / `warehouseRequired` beside their fields, focus on
  * the first in screen order, and sends nothing (every press: the focus moves again, so the sentence is read again). Every
- * submit is a new request with a new Idempotency-Key (the action mints it); the body is the two ids and the currency. A 422's
+ * submit is a new request with a new Idempotency-Key (the action mints it); the body is the two ids, the currency and, when a day was chosen, the expected date (`ExpectedDateField`). A 422's
  * sentences show beside their fields (P4: the supplier's beside the chosen supplier, read with Change, which takes focus);
  * its others, a 409 (P2 the number race) and every other failure in the banner under **Not created**, the server's sentence
  * as sent; the form keeps what was chosen. A lost answer says the interrupted sentence (check the Draft list), never "try
@@ -77,6 +78,8 @@ const focusFor = (l: SupplierChoicesLoad): 'search' | 'retry' | 'dismiss' => (l.
 export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, warehousesViewCode, reloadWarehouses, readSuppliers, supplierList, onCreated }: NewOrderFormProps) {
   const [chosen, setChosen] = useState<SupplierChoice | null>(null);
   const [warehouseId, setWarehouseId] = useState('');
+  const [day, setDay] = useState('');
+  const [half, setHalf] = useState(false);
   const [warehouses, setWarehouses] = useState<{ gen: number; value: WarehouseChoicesLoad }>({ gen: 0, value: firstWarehouses });
   const [retryingWarehouses, setRetryingWarehouses] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<CreateOrderField>>({});
@@ -94,6 +97,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
   const changeRef = useRef<HTMLButtonElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const warehouseErrorRef = useRef<HTMLParagraphElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const choicesRef = useRef<HTMLDivElement>(null);
   const dismissRef = useRef<HTMLButtonElement>(null);
   const supplierHintId = useId();
@@ -118,6 +122,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     const to = focusTarget.to;
     if (to === 'banner') bannerRef.current?.focus();
     else if (to === 'chosen') (selectRef.current ?? changeRef.current)?.focus();
+    else if (to === 'expected_at') dateRef.current?.focus();
     else if (to === 'supplier_id') (changeRef.current ?? chooseRef.current)?.focus();
     else (selectRef.current ?? warehouseErrorRef.current)?.focus();
   }, [focusTarget]);
@@ -273,10 +278,12 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
-    // The person's own unfinished input, caught on every press: nothing chosen. Nothing is sent.
+    // The person's own unfinished input, caught on every press: nothing chosen, or half a date. Nothing is sent.
     const missing: FieldErrors<CreateOrderField> = {};
     if (chosen === null) missing.supplier_id = NEW_PURCHASE_ORDER.supplierRequired;
     if (warehouseId === '') missing.warehouse_id = NEW_PURCHASE_ORDER.warehouseRequired;
+    if (dateRef.current?.validity.badInput) missing.expected_at = EXPECTED_DATE.notWhole;
+    else if (day !== '' && !isWorkingDay(day)) missing.expected_at = EXPECTED_DATE.year;
     const first = CREATE_ORDER_FIELDS.find((f) => missing[f] !== undefined);
     if (chosen === null || first !== undefined) {
       setNotice(null);
@@ -287,7 +294,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     setBusy(true);
     let r: CreateOrderResult;
     try {
-      r = await create({ supplier_id: chosen.id, warehouse_id: warehouseId, currency_code: chosen.currency_code });
+      r = await create({ supplier_id: chosen.id, warehouse_id: warehouseId, currency_code: chosen.currency_code, ...(day !== '' ? { expected_at: instantOfDay(day) } : {}) });
     } catch {
       r = { kind: 'unreachable' };
     }
@@ -383,6 +390,22 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
             ) : null}
           </div>
         )}
+        <ExpectedDateField
+          ref={dateRef}
+          day={day}
+          half={half}
+          error={fieldErrors.expected_at}
+          onRead={(d, h) => {
+            if (d === day && h === half) return;
+            setDay(d);
+            setHalf(h);
+            setFieldErrors((cur) => {
+              const next = { ...cur };
+              delete next.expected_at;
+              return next;
+            });
+          }}
+        />
         <div className={styles.actions}>
           <Button type="submit" variant="primary" loading={busy}>
             {NEW_PURCHASE_ORDER.submit}

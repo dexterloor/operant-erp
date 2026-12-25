@@ -143,15 +143,16 @@ export function orderRestore(w: OrderWiring): RestoreOrderAction {
 
 // Create purchase order (PO-3; the `supplierCreate` shape). `CreatePurchaseOrder` requires an Idempotency-Key but the page
 // never replays one (a lost answer says "check the Draft list", never "press again"), so a fresh key is minted for EVERY
-// submit (`newKey`) and never stored. The body is the three members copied by name (never a spread): the chosen supplier,
-// the chosen warehouse and that supplier's served currency (PO D-5 (a)). Never `lines` (the draft is created header-first;
-// `lines: []` would be refused by the server's minimum of one) and never `expected_at` (D-4 unruled). No re-read: the page
+// submit (`newKey`) and never stored. The body is its members copied by name (never a spread): the chosen supplier,
+// the chosen warehouse, that supplier's served currency (PO D-5 (a)) and the expected date when a day was chosen. Never `lines` (the draft is created header-first;
+// `lines: []` would be refused by the server's minimum of one). No re-read: the page
 // navigates to the new order, which reads it. No refusal code is compared.
 export function orderCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): CreateOrderAction {
   return async (values) => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderCreate);
     try {
       const body: CreatePurchaseOrderInput = { supplier_id: values.supplier_id, warehouse_id: values.warehouse_id, currency_code: values.currency_code };
+      if (values.expected_at !== undefined) body.expected_at = values.expected_at;
       const r = await caller.call('CreatePurchaseOrder', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
       if (r.kind !== 'ok') {
         switch (r.kind) {
@@ -176,8 +177,8 @@ export function orderCreate(caller: ApiCaller, newKey: () => string = () => cryp
 }
 
 // Save (PO-4a; the `supplierSave` shape). No Idempotency-Key: a merge patch, whose repeat finds nothing to change. The body
-// is the changed members only, copied by name from `ORDER_FIELDS` (Deliver to), never from a spread: never `supplier_id`
-// (PO D-6), never `expected_at` (D-4 unruled). One deadline covers the request and its GetPurchaseOrder re-read, which is
+// is the changed members only, copied by name (Deliver to, the expected date; `null` clears it), never from a spread: never `supplier_id`
+// (PO D-6). One deadline covers the request and its GetPurchaseOrder re-read, which is
 // also run after a refusal to see whether the page was stale (plan §2.2 "Stale page": GetPurchaseOrder + lines; UX D-2).
 // As Restore does: whenever this action commits a LIVE order, it reads that order's LIVE lines first (for a
 // ListPurchaseOrderLines holder) and commits them with it in one commit, so the Total shown is never a newer server total
@@ -187,7 +188,8 @@ export function orderSave(w: OrderWiring): SaveOrderAction {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderSave);
     try {
       const body: OrderChange = {};
-      for (const f of ORDER_FIELDS) if (changes[f] !== undefined) body[f] = changes[f];
+      if (changes.warehouse_id !== undefined) body.warehouse_id = changes.warehouse_id;
+      if (changes.expected_at !== undefined) body.expected_at = changes.expected_at;
       // PO-6: the stamp of the moment the PATCH is sent. Its own answer body is committed only if no 204 arrived after it
       // (a Save that answers after a delete was processed before it; the warehouse / items rule, i3-0a0b RED H-1). The same
       // stamp goes back with `saved`, `refused-archived` and `no-longer-draft`, so the page can drop what such a Save would
@@ -488,7 +490,7 @@ export function orderCancel(w: OrderWiring): CancelOrderAction {
 
 // Approve (PO-8; the `orderCancel` shape over this family's stale rule). Body: `expected_version`, the version of the order and
 // lines the person read (BK-40; the page works it out when the dialog opens), or `{}` when there is none to send (an API that
-// serves no version refuses the field). The dialog has no expected date while D-4 is unruled, so the order's date is kept
+// serves no version refuses the field). The dialog shows the expected date and never sends it, so the order's date is kept
 // (absent = keep, `ApprovePurchaseOrderInput.php`). No Idempotency-Key:
 // `guard:purchase_order.status` (a repeat is refused A2). One deadline covers the request and its re-read. After a 200,
 // `onApproved` raises what the page shows to the re-read's stamp before that re-read is sent (the approve floor), then the

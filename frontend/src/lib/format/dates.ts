@@ -78,3 +78,34 @@ export function formatInstant(instant: string, timeZone: string): string {
   const p = partsOf(instant, timeZone);
   return `${datePart(p)}, ${p.hour}:${p.minute} (UTC${p.offset})`;
 }
+
+// A calendar day kept in an instant column (`purchase_order.expected_at`; STATES DT-4). It is stored as noon UTC and always read
+// in UTC, never in the viewer's zone, so everyone sees the day that was chosen. Noon, not midnight: a program that shows it in
+// local time still has the right day from UTC-12 to UTC+11. These are the only two functions that turn one into the other.
+
+/** The days a person can choose. A date field takes any year while one is typed (0002, 0020, …). */
+export const WORKING_DAYS = { first: '2000-01-01', last: '2099-12-31' } as const;
+
+/** The stored day, as a date field's value: `2026-12-28`. */
+export function dayOf(instant: string): string {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) throw new RangeError(`Not an RFC 3339 instant: ${JSON.stringify(instant)}`);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Whether a date field's value is a day a person can choose. */
+export function isWorkingDay(day: string): boolean {
+  return /^20\d\d-\d\d-\d\d$/.test(day);
+}
+
+/** What is stored for a chosen day: `2026-12-28T12:00:00Z`. */
+export function instantOfDay(day: string): string {
+  const instant = `${day}T12:00:00Z`;
+  if (!isWorkingDay(day) || Number.isNaN(Date.parse(instant)) || dayOf(instant) !== day) throw new RangeError(`Not a day that can be chosen: ${JSON.stringify(day)}`);
+  return instant;
+}
+
+/** A day as DT-1 writes it: `28 Dec 2026`. */
+export function formatDay(day: string): string {
+  return formatDate(`${day}T12:00:00Z`, 'UTC');
+}

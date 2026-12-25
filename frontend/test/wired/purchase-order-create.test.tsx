@@ -23,7 +23,7 @@ import { SID, TZ, json, page, problem, refused, renderWired, stubFetch, type Rec
 // suppliers in a dialog (the suppliers S-5 choice-list shape, suppliers-final-red.md M-3 steps 1–5); the warehouse from a
 // select over the served live warehouses (`{code} — {name}`, no preselection); the order's currency is the chosen
 // supplier's, sent by the page and shown as text. A fresh Idempotency-Key per submit; the body is exactly
-// `{supplier_id, warehouse_id, currency_code}`, never `lines`. A 201 leaves "{number} was created as a draft." for the
+// `{supplier_id, warehouse_id, currency_code}` plus `expected_at` when a day was chosen, never `lines`. A 201 leaves "{number} was created as a draft." for the
 // new order's page, which speaks it once after its h1 has focus; the form stays busy after a 201.
 
 afterEach(() => {
@@ -85,15 +85,18 @@ async function fill(u: ReturnType<typeof userEvent.setup>, { supplier = 'ACME', 
 }
 
 describe('/purchase-orders/new — the form (UX B-2 NEW_PURCHASE_ORDER, R1a-1 row 3)', () => {
-  it('h1 New purchase order; Supplier (Choose a supplier, with its hint), the currency before a supplier, Deliver to; no date field and no line table; Go back goes to the list', () => {
+  it('h1 New purchase order; Supplier (Choose a supplier, with its hint), the currency before a supplier, Deliver to, Expected delivery; no line table; Go back goes to the list', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'New purchase order' })).toBeInTheDocument();
     const supplier = screen.getByRole('group', { name: 'Supplier' });
     expect(within(supplier).getByRole('button', { name: 'Choose a supplier' })).toHaveAccessibleDescription("Only suppliers that aren't archived can be chosen.");
     expect(screen.getByText('The currency is the supplier\'s, once you choose one.')).toBeInTheDocument();
     expect(deliverTo()).toHaveAccessibleDescription('The warehouse the goods are delivered to and received into.');
-    // D-4 is not ruled: no expected date (plan §2.4; UX B-2 "only if D-4"). Header first: no lines on this page.
-    expect(screen.queryByLabelText(/Expected/)).toBeNull();
+    const date = screen.getByLabelText('Expected delivery (optional)');
+    expect(date).toHaveAttribute('type', 'date');
+    expect(date).toHaveValue('');
+    expect(date).toHaveAccessibleDescription("Not set. One date for the whole order. It can't be changed once the order is approved.");
+    // Header first: no lines on this page.
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryAllByRole('textbox')).toEqual([]);
     expect(screen.getByRole('link', { name: 'Go back' })).toHaveAttribute('href', '/purchase-orders');

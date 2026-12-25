@@ -15,7 +15,8 @@ import { VIEWER_ID, empty, held, json, page, problem, refused, renderWired, stub
 // page is the real `PurchaseOrderPage` with the new `components/purchasing/PlaceOrderDialog`; Approve goes through the REAL
 // `lib/purchasing/wired.ts`, `load.ts` and the browser transport. A1 (DSoD-1, `purchase_order.approver_is_not_the_creator`),
 // A2 (the status guard, `purchase_order.status_transition_is_legal`), A3 (`purchase_order.has_a_live_line`) and A6
-// (`purchase_order.is_archived`) are `PurchaseOrderApproval.php` / `PurchaseOrder::place()`'s. No expected date (D-4 unruled).
+// (`purchase_order.is_archived`) are `PurchaseOrderApproval.php` / `PurchaseOrder::place()`'s. The expected date is shown in
+// the dialog and never sent.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -83,7 +84,8 @@ const SUPPLIER_LINE = 'Supplier: Acme Supplies';
 const TOTAL_LINE = 'Total: 25.00 GBP';
 /** M-1 (a) (po-8-m1-m2-recommendation.md Revision 1 — FINAL; PLACEHOLDER, UX TO CONFIRM): where the order goes. */
 const WAREHOUSE_LINE = 'Deliver to: Main warehouse';
-const UNSAVED = 'Save or undo your change to Deliver to before approving.';
+const EXPECTED_LINE = 'Expected delivery: 1 Apr 2026';
+const UNSAVED = "Save or undo your changes to this order's details before approving.";
 const TOTAL_CHANGED = 'It was approved with a total of 99.00 GBP: its lines changed after this page last read them.';
 const WAREHOUSE_CHANGED = 'It was approved for delivery to East depot: its delivery warehouse changed after this page last read it.';
 const AFTER_HEAD = 'PO-000001 is approved and now ordered. Deliveries can be received against it.';
@@ -144,13 +146,13 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(approve()).toBeEnabled();
   });
 
-  it('the dialog: "Approve {number}?", the summary (supplier, delivery warehouse, total) and the PO-8 body, no field (no expected date, D-4), focus on Go back; Go back sends nothing', async () => {
+  it('the dialog: "Approve {number}?", the summary (supplier, delivery warehouse, total) and the PO-8 body, no field (the expected date is shown, not set here), focus on Go back; Go back sends nothing', async () => {
     const calls = stubFetch([]);
     const u = userEvent.setup();
     show();
     await u.click(approve());
     expect(within(dialog()).getByRole('heading', { name: TITLE })).toBeInTheDocument();
-    expect(dialog()).toHaveAccessibleDescription(`${SUPPLIER_LINE} ${WAREHOUSE_LINE} ${TOTAL_LINE} ${BODY}`);
+    expect(dialog()).toHaveAccessibleDescription(`${SUPPLIER_LINE} ${WAREHOUSE_LINE} ${EXPECTED_LINE} ${TOTAL_LINE} ${BODY}`);
     expect(within(dialog()).getByText(WAREHOUSE_LINE, { selector: 'p' })).toBeInTheDocument();
     expect(within(dialog()).getByText(SUPPLIER_LINE, { selector: 'p' })).toBeInTheDocument();
     expect(within(dialog()).getByText(TOTAL_LINE, { selector: 'p' })).toBeInTheDocument();
@@ -162,6 +164,13 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls).toEqual([]);
     expect(approve()).toHaveFocus();
+  });
+
+  it('the dialog of an order with no expected date says so', async () => {
+    const u = userEvent.setup();
+    show({ order: { ...DRAFT, expected_at: null } });
+    await u.click(approve());
+    expect(within(dialog()).getByText('Expected delivery: not set', { selector: 'p' })).toBeInTheDocument();
   });
 
   // GR-2 moved this test (R1-5 GR-2 "Adds Approve's receive clause and moves its PO-8 test"; R1a-1 row 11): from GR-2 the
@@ -197,7 +206,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
       ['GET', URL],
       ['GET', LINES_URL],
     ]);
-    // BK-40: the version read (purchase-order-approve-version.test.tsx). D-4 unruled: the order's expected date is never sent.
+    // BK-40: the version read (purchase-order-approve-version.test.tsx). The order's expected date is never sent, so it is kept.
     expect(calls[0]!.body).toBe('{"expected_version":1}');
     expect(calls[0]!.headers.get('idempotency-key')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -835,6 +844,8 @@ describe('Approve — pressed again after an answer was lost', () => {
   it.each([
     ['total', { total_amount: '99.0000' }],
     ['warehouse', { warehouse: { id: W2.id, name: W2.name } }],
+    ['expected day', { expected_at: '2026-04-02T12:00:00Z' }],
+    ['expected day, none now,', { expected_at: null }],
   ])('the approved order has another %s than the one read: it says the order was changed, and not that the earlier press may have approved it', async (_, over) => {
     stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, ...over }), LINES_REPLY()]);
     const u = userEvent.setup();
@@ -842,6 +853,15 @@ describe('Approve — pressed again after an answer was lost', () => {
     await loseTheAnswer(u);
     await pressAgain(u);
     await expectApproved(`${IS_APPROVED} ${CHANGED_SINCE} ${CHECK_SENT}`);
+  });
+
+  it('the same expected day at another moment is no change: an approval stores it again without its fractions of a second', async () => {
+    stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, expected_at: '2026-04-01T12:00:00Z' }), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(`${EITHER} ${CHECK_SENT}`);
   });
 
   it('the approved order has another supplier than the one read: that counts as a change, and the supplier named is the one it has now', async () => {

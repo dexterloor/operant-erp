@@ -20,13 +20,14 @@ export type RestoreOrderAction = () => Promise<RestoreOrderResult>;
  * lacks is a type error. `currency_code` is not a field: it is the chosen supplier's, sent by the page (PO D-5 (a)), so a
  * sentence about it shows in the banner.
  */
-export const CREATE_ORDER_FIELDS = ['supplier_id', 'warehouse_id'] as const satisfies readonly (keyof CreatePurchaseOrderInput & string)[];
+export const CREATE_ORDER_FIELDS = ['supplier_id', 'warehouse_id', 'expected_at'] as const satisfies readonly (keyof CreatePurchaseOrderInput & string)[];
 export type CreateOrderField = (typeof CREATE_ORDER_FIELDS)[number];
-/** What the create form hands over: the two chosen ids and the chosen supplier's served currency. Never lines, never a date. */
+/** What the create form hands over: the two chosen ids, the chosen supplier's served currency, and the expected date's instant when a day was chosen. Never lines. */
 export interface CreateOrderValues {
   supplier_id: string;
   warehouse_id: string;
   currency_code: string;
+  expected_at?: string;
 }
 
 /**
@@ -47,10 +48,9 @@ export type CreateOrderResult =
 export type CreateOrderAction = (values: CreateOrderValues) => Promise<CreateOrderResult>;
 
 /**
- * PO-4a: the draft header editor's fields, in screen order. Only Deliver to: Supplier is never changed in the app (PO D-6)
- * and the expected date is absent while D-4 is unruled. A name the mirrored input lacks is a type error.
+ * PO-4a: the draft header editor's fields, in screen order. Supplier is never changed in the app (PO D-6). A name the mirrored input lacks is a type error.
  */
-export const ORDER_FIELDS = ['warehouse_id'] as const satisfies readonly (keyof UpdatePurchaseOrderInput & string)[];
+export const ORDER_FIELDS = ['warehouse_id', 'expected_at'] as const satisfies readonly (keyof UpdatePurchaseOrderInput & string)[];
 export type OrderField = (typeof ORDER_FIELDS)[number];
 /** What the editor hands to Save: only the changed members (`changedFields`), never one it did not change. */
 export type OrderChange = Partial<Pick<UpdatePurchaseOrderInput, OrderField>>;
@@ -231,8 +231,8 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
 }
 
 /**
- * `POST /purchase-orders/{id}/approval` (PO-8; body `{ expected_version }`, BK-40, or `{}` when no version is served — no
- * expected date while D-4 is unruled; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
+ * `POST /purchase-orders/{id}/approval` (PO-8; body `{ expected_version }`, BK-40, or `{}` when no version is served — never
+ * the expected date, which is set on the draft; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
  * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),

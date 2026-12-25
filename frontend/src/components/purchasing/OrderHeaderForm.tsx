@@ -7,13 +7,15 @@ import { Button } from '@/components/ui/Button';
 import { SelectField } from '@/components/ui/SelectField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { NEW_PURCHASE_ORDER, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN } from '@/copy/purchasing';
+import { EXPECTED_DATE, NEW_PURCHASE_ORDER, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder, UpdatePurchaseOrderInput } from '@/lib/api/purchasing';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
+import { dayOf, instantOfDay, isWorkingDay } from '@/lib/format/dates';
 import type { WarehouseChoicesLoad } from '@/lib/purchasing/load';
 import { ORDER_FIELDS, type OrderField, type SaveOrderAction, type SaveOrderResult } from '@/lib/purchasing/results';
 import type { FieldErrors } from '@/lib/results';
+import { ExpectedDateField } from './ExpectedDate';
 import styles from './Purchasing.module.css';
 
 export interface OrderHeaderFormProps {
@@ -58,8 +60,8 @@ export interface OrderHeaderFormProps {
   onRefusedStale: (message: string, sentAsOf: number) => void;
   /**
    * PO-8 (po-8-m1-m2-recommendation.md Revision 1 — FINAL, M-1 (b)): whether the header holds a change not yet saved — Save's
-   * own `changedFields` against the committed `order.warehouse.id` — and no Save of it is in flight (a Save in flight is the
-   * page's silent one-request block, po-8-red.md H-1). Reported from the select's change and after every commit (a revert, a
+   * own `changedFields` against the committed order, or half a date in the date field — and no Save of it is in flight (a Save in flight is the
+   * page's silent one-request block, po-8-red.md H-1). Reported from each field's change, always for the whole form, and after every commit (a revert, a
    * Save that commits the change, a new served order); `false` when the form unmounts. The page puts Approve's reason on it.
    */
   onDirtyChange?: (dirty: boolean) => void;
@@ -72,6 +74,8 @@ interface Notice {
 }
 type Target = 'banner' | 'h1' | OrderField;
 
+const servedDayOf = (order: PurchaseOrder): string => (order.expected_at === null ? '' : dayOf(order.expected_at));
+
 /**
  * A draft purchase order's header editor (purchase-orders-plan.md §2.2 "Draft (editor)", Revision 1 R1-5 PO-4a; UX B-3 /
  * R1-B `PURCHASE_ORDER_PAGE`, R1a-1 row 4, Part D D-2; b4-architecture.md Revision 10 R10-5 as amended by final RED L-8),
@@ -80,11 +84,13 @@ type Target = 'banner' | 'h1' | OrderField;
  * `{code} — {name}`, in served order, holding the order's warehouse; a served warehouse the list lacks stays first,
  * labelled from the order's own reference (`warehouse.name` — the reference serves no code), never its id (L-8). A failed
  * read shows the field's region error with Retry instead (an `ok` Retry focuses the select; a 403 says which permission is
- * missing, with no Retry — po-3-red.md M-2 / L-2). **Currency** is text. There is no expected date (D-4 unruled).
+ * missing, with no Retry — po-3-red.md M-2 / L-2). **Currency** is text. **Expected delivery** is a day
+ * (`ExpectedDateField`), changed only when the DAY differs from the served one, so a time an API caller stored is never rewritten.
  *
- * **Save** is `aria-disabled` with *Nothing to save.* while Deliver to holds the order's warehouse; the body holds only the
- * changed member (`changedFields`). After `saved` the page's region says *"{number} was saved."* and focus goes to the
- * `h1`. A 422's field sentence shows beside Deliver to (focused) and, for P4, the live list is read once more: an `ok`
+ * **Save** is `aria-disabled` with *Nothing to save.* while neither field differs from the order; the body holds only the
+ * changed members (`changedFields`). Half a date, or a changed day outside 2000 to 2099, sends nothing and says so beside the date.
+ * After `saved` the page's region says *"{number} was saved."* and focus goes to the `h1`, unless the person is in a field they
+ * changed after the press. A 422's field sentence shows beside Deliver to (focused) and, for P4, the live list is read once more: an `ok`
  * answer replaces it and puts the order's own warehouse back when the refused one is gone (po-3-red.md L-1; any other
  * answer keeps the list). Its other sentences, a 409 shown as sent (P1), UX D-2's changed-since sentence, and every other
  * failure show in the banner under **Not saved**, focused, the choice kept. A refusal whose re-read found the order no
@@ -93,6 +99,13 @@ type Target = 'banner' | 'h1' | OrderField;
 export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWarehouses, save, editCode, warehousesViewCode, supplier, deliverTo, announce, fallbackFocusRef, onSaved, onSaveStarted, onRefusedStale, onDirtyChange }: OrderHeaderFormProps) {
   const [loadedKey, setLoadedKey] = useState(order);
   const [warehouseId, setWarehouseId] = useState(order.warehouse.id);
+  const servedDay = servedDayOf(order);
+  const [day, setDay] = useState(servedDay);
+  const [half, setHalf] = useState(false);
+  // A half date stays in the browser's field when its value is set to '': only a new element drops it.
+  const [dateKey, setDateKey] = useState(0);
+  // What the Save in flight sent: a field changed after that press is kept when its answer arrives.
+  const [sent, setSent] = useState<{ warehouseId: string; day: string } | null>(null);
   const [warehouses, setWarehouses] = useState<{ gen: number; value: WarehouseChoicesLoad }>({ gen: 0, value: firstWarehouses });
   const [retryingWarehouses, setRetryingWarehouses] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<OrderField>>({});
@@ -102,13 +115,26 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const warehouseErrorRef = useRef<HTMLParagraphElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const gen = useRef(0);
 
-  // A new served order is what the field now edits — but the choice follows it only when the SERVED warehouse changed (the
-  // own Save's re-read lands on the chosen one). A re-read after a line Add or Delete (PO-5) commits a new order object with
-  // the same warehouse and must not reset an unsaved choice (po-5-red.md M-1).
+  // A new served order is what the fields now edit — but each follows it only when its own SERVED value changed (the
+  // own Save's re-read lands on the chosen one), and not when the person changed it after pressing Save. A re-read after a line Add
+  // or Delete (PO-5) commits a new order object with the same warehouse and must not reset an unsaved choice (po-5-red.md M-1).
   if (loadedKey !== order) {
-    if (order.warehouse.id !== loadedKey.warehouse.id) setWarehouseId(order.warehouse.id);
+    if (order.warehouse.id !== loadedKey.warehouse.id && (sent === null || warehouseId === sent.warehouseId)) setWarehouseId(order.warehouse.id);
+    if (servedDay !== servedDayOf(loadedKey) && (sent === null || (!half && day === sent.day))) {
+      setDay(servedDay);
+      if (fieldErrors.expected_at !== undefined) setFieldErrors((cur) => {
+        const next = { ...cur };
+        delete next.expected_at;
+        return next;
+      });
+      if (half) {
+        setHalf(false);
+        setDateKey((k) => k + 1);
+      }
+    }
     setLoadedKey(order);
   }
 
@@ -117,10 +143,15 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
     if (focusTarget === null) return;
     if (focusTarget.to === 'banner') bannerRef.current?.focus();
     else if (focusTarget.to === 'h1') fallbackFocusRef.current?.focus();
+    else if (focusTarget.to === 'expected_at') dateRef.current?.focus();
     else (selectRef.current ?? warehouseErrorRef.current)?.focus();
     // Once per target generation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTarget]);
+  // A new date field replaced the one someone was in: the focus goes with it.
+  useLayoutEffect(() => {
+    if (dateKey > 0 && document.activeElement === document.body) dateRef.current?.focus();
+  }, [dateKey]);
   const focusTo = (to: Target) => {
     gen.current += 1;
     setFocusTarget({ gen: gen.current, to });
@@ -133,8 +164,11 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
 
-  const changes = changedFields<UpdatePurchaseOrderInput, OrderField>(ORDER_FIELDS, { warehouse_id: order.warehouse.id }, { warehouse_id: warehouseId });
-  const nothing = Object.keys(changes).length === 0;
+  // While a year is typed the field passes through days that can't be sent (0002, 0020): `badYear` stops Save, not the typing.
+  const badYear = day !== servedDay && day !== '' && !isWorkingDay(day);
+  const expectedAt = day === servedDay || badYear ? order.expected_at : day === '' ? null : instantOfDay(day);
+  const changes = changedFields<UpdatePurchaseOrderInput, OrderField>(ORDER_FIELDS, { warehouse_id: order.warehouse.id, expected_at: order.expected_at }, { warehouse_id: warehouseId, expected_at: expectedAt });
+  const nothing = Object.keys(changes).length === 0 && !half && !badYear;
   // PO-8 M-1 (b): the unsaved-change fact the page's Approve reads, after the commit that shows it.
   const dirty = !nothing && !busy;
   useLayoutEffect(() => {
@@ -174,13 +208,19 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
     setWarehouseId((cur) => (r.warehouses.some((x) => x.id === cur) ? cur : order.warehouse.id));
   };
 
-  const settle = (r: SaveOrderResult, number: string) => {
+  /** Someone is in a field they changed after pressing Save: its answer must not take the focus from it. */
+  const editingSince = (at: { warehouseId: string; day: string }) => {
+    const [select, date] = [selectRef.current, dateRef.current];
+    return (select !== null && document.activeElement === select && select.value !== at.warehouseId) || (date !== null && document.activeElement === date && (date.value !== at.day || date.validity.badInput));
+  };
+
+  const settle = (r: SaveOrderResult, number: string, at: { warehouseId: string; day: string }) => {
     switch (r.kind) {
       case 'saved':
         setFieldErrors({});
         setNotice(null);
         announce(PURCHASE_ORDER_PAGE.saved(r.order.order_number), r.sentAsOf);
-        focusTo('h1');
+        if (!editingSince(at)) focusTo('h1');
         onSaved?.();
         return;
       case 'invalid': {
@@ -242,9 +282,19 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy || nothing) return;
+    if (busy) return;
+    const dateError = dateRef.current?.validity.badInput ? EXPECTED_DATE.notWhole : badYear ? EXPECTED_DATE.year : undefined;
+    if (dateError !== undefined) {
+      setNotice(null);
+      setFieldErrors({ expected_at: dateError });
+      focusTo('expected_at');
+      return;
+    }
+    if (nothing) return;
     onSaveStarted?.();
     setBusy(true);
+    const at = { warehouseId, day };
+    setSent(at);
     let r: SaveOrderResult;
     try {
       r = await save(changes);
@@ -252,7 +302,8 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
       r = { kind: 'unreachable' };
     }
     setBusy(false);
-    settle(r, order.order_number);
+    setSent(null);
+    settle(r, order.order_number, at);
   };
 
   const w = warehouses.value;
@@ -297,7 +348,7 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
           value={warehouseId}
           onChange={(v) => {
             setWarehouseId(v);
-            onDirtyChange?.(!busy && v !== order.warehouse.id);
+            onDirtyChange?.(!busy && (v !== order.warehouse.id || day !== servedDay || half));
             setFieldErrors((cur) => {
               const next = { ...cur };
               delete next.warehouse_id;
@@ -332,6 +383,25 @@ export function OrderHeaderForm({ order, warehouses: firstWarehouses, reloadWare
         <dt>{PURCHASE_ORDER_PAGE.currency}</dt>
         <dd>{order.currency_code}</dd>
       </dl>
+      <ExpectedDateField
+        key={dateKey}
+        ref={dateRef}
+        day={day}
+        half={half}
+        served={servedDay}
+        error={fieldErrors.expected_at}
+        onRead={(d, h) => {
+          if (d === day && h === half) return;
+          setDay(d);
+          setHalf(h);
+          onDirtyChange?.(!busy && (warehouseId !== order.warehouse.id || d !== servedDay || h));
+          setFieldErrors((cur) => {
+            const next = { ...cur };
+            delete next.expected_at;
+            return next;
+          });
+        }}
+      />
       <div className={styles.actions}>
         <Button type="submit" variant="primary" loading={busy} unavailableReason={nothing ? PURCHASE_ORDER_PAGE.saveNothing : undefined}>
           {PURCHASE_ORDER_PAGE.save}

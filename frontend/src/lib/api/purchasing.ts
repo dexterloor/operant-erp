@@ -138,9 +138,9 @@ export interface CreatePurchaseOrderNestedLine {
 }
 
 /**
- * `CreatePurchaseOrder`'s body (served `PurchaseOrder.CreatePurchaseOrderInput`; PO-3). The create page sends exactly
- * `supplier_id`, `warehouse_id` and `currency_code` = the chosen supplier's served code (PO D-5 (a)). `expected_at` is not
- * sent while D-4 (which instant a chosen day sends) is unruled, and `lines` NEVER: the draft is created header-first and its
+ * `CreatePurchaseOrder`'s body (served `PurchaseOrder.CreatePurchaseOrderInput`; PO-3). The create page sends
+ * `supplier_id`, `warehouse_id`, `currency_code` = the chosen supplier's served code (PO D-5 (a)) and, when a day was chosen,
+ * `expected_at` = noon UTC of that day (`lib/format/dates.ts`). `lines` NEVER: the draft is created header-first and its
  * lines are added on its page (plan §2.4; a `lines: []` would be refused by the server's minimum of one).
  */
 export interface CreatePurchaseOrderInput {
@@ -153,8 +153,8 @@ export interface CreatePurchaseOrderInput {
 
 /**
  * `UpdatePurchaseOrder`'s body (served `PurchaseOrder.UpdatePurchaseOrderInput.jsonMergePatch`; PO-4a). Mirrored whole so
- * C-1's names-both-ways check holds; the draft's header editor sends exactly the changed `warehouse_id` and nothing else:
- * never `supplier_id` (the supplier is never changed in the app, PO D-6) and never `expected_at` (D-4 unruled). No
+ * C-1's names-both-ways check holds; the draft's header editor sends the changed ones of `warehouse_id` and `expected_at` (`null` clears it):
+ * never `supplier_id` (the supplier is never changed in the app, PO D-6). No
  * `currency_code` is served: an order's currency is fixed at create.
  */
 export interface UpdatePurchaseOrderInput {
@@ -197,7 +197,7 @@ export interface CancelPurchaseOrderInput {
 /**
  * `ApprovePurchaseOrder`'s body (served `PurchaseOrder.ApprovePurchaseOrderInput`; PO-8; the body is required, `{}` allowed).
  * Absent `expected_at` keeps the order's date; a value sets it; `null` clears it (`ApprovePurchaseOrderInput.php`). The confirm
- * dialog has no date field while D-4 (which instant a chosen day sends) is unruled. It sends `expected_version`: the version of
+ * dialog shows the date and never sends it. It sends `expected_version`: the version of
  * the order and lines on screen when it opened (`expectedVersion`, BK-40), so an approval of anything newer is refused. Left out,
  * nothing is checked.
  */

@@ -9,6 +9,7 @@ import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { APPROVE_ORDER, PURCHASING_FORBIDDEN } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
+import { dayOf, formatDay } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import type { ApproveDialogResult, NewLineState } from '@/lib/purchasing/results';
 
@@ -26,7 +27,7 @@ export interface PlaceOrderDialogProps {
   /**
    * Called once: `approved` after a 200, or after a repeat press that found it approved, with the re-read order as the body
    * (FE-R21) (the caller commits the close, moves focus, speaks, refreshes — FE-D1), with the 200
-   * body and the RAW served `total_amount`, `warehouse.id` and `supplier.id` the dialog opened with (M-2: the caller compares them with
+   * body and the RAW served `total_amount`, `warehouse.id`, `supplier.id` and `expected_at` the dialog opened with (M-2: the caller compares them with
    * the body); otherwise after Go back / Escape. `reread` is true when anything was answered: the caller re-reads, so
    * what is under the dialog is the server's (an interrupted press may have committed).
    */
@@ -42,6 +43,7 @@ export interface ApprovedOutcome {
   openedTotal: string;
   openedWarehouseId: string;
   openedSupplierId: string;
+  openedExpectedAt: string | null;
   /** False when a repeat press found the order approved (FE-R21): the approval's own answers don't say by whom. */
   byThisPress: boolean;
 }
@@ -56,10 +58,10 @@ interface Notice {
  * UX B-6 Approve's confirm dialog (plan §2.5 "Place order", §4 PO-8; IA L-6 "confirming an irreversible action"). Default
  * tone (approving is not destructive), initial focus on **Go back** (the dismiss: an irreversible action is never one key
  * away). The description starts with a note while a new line was typed and not added, or its Add's answer was lost (FE-R21; it
- * warns, it never blocks: the row can't always be emptied). Then it is Rev 1a's `summary` — *Supplier: {supplier}*, *Deliver to: {warehouse}* (M-1 (a), placeholder) and
+ * warns, it never blocks: the row can't always be emptied). Then it is Rev 1a's `summary` — *Supplier: {supplier}*, *Deliver to: {warehouse}* (M-1 (a), placeholder), *Expected delivery: {day}* and
  * *Total: {total}* — then B-6's `body` in
  * its PO-8 form (no receive clause), all taken from the order as it was when the dialog opened. No field: the expected date
- * waits for D-4. The caller's `run` names the version of the order and lines on screen when the dialog opened (BK-40).
+ * is set on the draft. The caller's `run` names the version of the order and lines on screen when the dialog opened (BK-40).
  *
  * A refusal renders inside under **Not approved**, its heading takes focus (the shared `Dialog`), and the dialog stays open.
  * `refused` (A1 DSoD-1 and A3 as sent; the page's UX D-2 sentences after A2; A6 and an order changed since it was read, as sent) and `not-found` remove Approve and
@@ -73,7 +75,7 @@ export function PlaceOrderDialog({ order, newLine, linesHidden, run, approveCode
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const gen = useRef(0);
   // Taken once, when the dialog opens: a re-read committed under it (A2) must not rewrite what the person read.
-  const [opened] = useState(() => ({ linesHidden, unsure: newLine === 'unsure' || newLine === 'unsure-and-unadded', unadded: newLine === 'unadded' || newLine === 'unsure-and-unadded', number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id, supplierId: order.supplier.id }));
+  const [opened] = useState(() => ({ linesHidden, unsure: newLine === 'unsure' || newLine === 'unsure-and-unadded', unadded: newLine === 'unadded' || newLine === 'unsure-and-unadded', number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id, supplierId: order.supplier.id, expectedAt: order.expected_at }));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [final, setFinal] = useState(false);
@@ -99,7 +101,7 @@ export function PlaceOrderDialog({ order, newLine, linesHidden, run, approveCode
     setBusy(false);
     switch (r.kind) {
       case 'approved':
-        onClose({ approved: true, reread: true, outcome: { body: r.order, openedTotal: opened.rawTotal, openedWarehouseId: opened.warehouseId, openedSupplierId: opened.supplierId, byThisPress: r.byThisPress } });
+        onClose({ approved: true, reread: true, outcome: { body: r.order, openedTotal: opened.rawTotal, openedWarehouseId: opened.warehouseId, openedSupplierId: opened.supplierId, openedExpectedAt: opened.expectedAt, byThisPress: r.byThisPress } });
         return;
       case 'contention':
         show(refusedHeading(r.earlierUnknown), r.earlierUnknown ? APPROVE_ORDER.busyThisPress : r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
@@ -151,6 +153,7 @@ export function PlaceOrderDialog({ order, newLine, linesHidden, run, approveCode
           {opened.unadded ? <p>{opened.linesHidden ? APPROVE_ORDER.unaddedLineHidden : APPROVE_ORDER.unaddedLine}</p> : null}
           <p>{APPROVE_ORDER.summarySupplier(opened.supplier)}</p>
           <p>{APPROVE_ORDER.summaryWarehouse(opened.warehouse)}</p>
+          <p>{APPROVE_ORDER.summaryExpected(opened.expectedAt === null ? null : formatDay(dayOf(opened.expectedAt)))}</p>
           <p>{APPROVE_ORDER.summaryTotal(opened.total)}</p>
           <p>{APPROVE_ORDER.body(opened.supplier)}</p>
         </>

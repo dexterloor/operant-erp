@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
+import { ExpectedDay } from '@/components/purchasing/ExpectedDate';
 import { DateTime } from '@/components/ui/DateTime';
 import { PURCHASE_ORDERS_LIST, PURCHASE_ORDERS_PAGING, statusLabel, SUPPLIER_PURCHASE_ORDERS } from '@/copy/purchasing';
 import { isPurchaseOrderSegment, PURCHASE_ORDER_SEGMENTS, type PurchaseOrder, type PurchaseOrderSegment } from '@/lib/api/purchasing';
@@ -148,7 +149,7 @@ export function PurchaseOrdersList({ initial, initialArchived = false, initialSe
   const warehouse: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.warehouse, cell: (o) => o.warehouse.name };
   const status: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.status, cell: (o) => statusLabel(o.status) };
   const orderedOn: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.orderedOn, cell: (o) => date(o.ordered_at, PURCHASE_ORDERS_LIST.notOrdered) };
-  const expected: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.expected, cell: (o) => date(o.expected_at, PURCHASE_ORDERS_LIST.notSet) };
+  const expected: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.expected, cell: (o) => <ExpectedDay value={o.expected_at} /> };
   const total: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.total, cell: (o) => renderMoney(o.total_amount, o.currency_code) };
   const deletedOn: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.deletedOn, cell: (o) => date(o.archived_at, '') };
   const columns = (archived: boolean, segment?: string): Column<PurchaseOrder>[] => {

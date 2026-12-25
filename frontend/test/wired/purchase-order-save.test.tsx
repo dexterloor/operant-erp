@@ -13,8 +13,8 @@ import { SID, TZ, VIEWER_ID, held, json, page, problem, refused, renderWired, st
 // Purchase orders PO-4a — save a draft's header (purchase-orders-final-red.md apply list PO-4a; plan Revision 1 R1-5 PO-4a
 // over Revision 0 §2.2 / §4 PO-4's header half; UX R1a-1 row 4, R1-B `PURCHASE_ORDER_PAGE`, Part D D-2; Revision 10 R10-5 as
 // amended by final RED L-8). The page is the real `PurchaseOrderPage` with the real `OrderHeaderForm`; Save goes through
-// the REAL `lib/purchasing/wired.ts`, `load.ts` and the browser transport. The one editable field is Deliver to (D-4, the
-// expected date, is unruled: no date field, `expected_at` never sent); Supplier and Currency are text for every viewer.
+// the REAL `lib/purchasing/wired.ts`, `load.ts` and the browser transport. The editable fields are Deliver to and
+// Expected delivery (purchase-order-expected-date.test.tsx); Supplier and Currency are text for every viewer.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -100,8 +100,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     expect(screen.getByText(DRAFT_NOTE, { selector: 'p' })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('someone other than');
     expect(save()).toHaveAccessibleDescription('Nothing to save.');
-    // No expected-date field (D-4 unruled).
-    expect(screen.queryByLabelText(/Expected/)).toBeNull();
+    expect(screen.getByLabelText('Expected delivery (optional)')).toHaveValue('');
   });
 
   it('no editor without the edit prop (UpdatePurchaseOrder and ListWarehouses), nor on a deleted draft or any other status; the draft note is the same for every viewer', () => {

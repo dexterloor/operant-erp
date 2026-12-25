@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatInstant } from '@/lib/format/dates';
+import { afterEach, describe, expect, it } from 'vitest';
+import { dayOf, formatDate, formatDateTime, formatDay, formatInstant, instantOfDay } from '@/lib/format/dates';
 
 // STATES.md DT-1/DT-3. The zone is a parameter, so every assertion is deterministic whatever the machine's zone.
 const MANILA = 'Asia/Manila'; // +08:00, no DST
@@ -42,4 +42,27 @@ describe('dates (DT-1, DT-3; RED L-3)', () => {
     expect(formatDateTime('2026-10-22T14:05:00+08:00', MANILA)).toBe('22 Oct 2026, 14:05');
     expect(() => formatDate('not a date', MANILA)).toThrow(RangeError);
   });
+});
+
+describe('a calendar day kept in an instant column (dayOf, instantOfDay, formatDay)', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  it.each(['Pacific/Auckland', 'America/Los_Angeles', 'UTC'])('the same day in both directions, with the process in %s', (tz) => {
+    process.env.TZ = tz;
+    for (const day of ['2000-01-01', '2026-12-28', '2028-02-29', '2099-12-31']) {
+      expect(instantOfDay(day)).toBe(`${day}T12:00:00Z`);
+      expect(dayOf(instantOfDay(day))).toBe(day);
+    }
+    expect(formatDay('2026-12-28')).toBe('28 Dec 2026');
+    expect(dayOf('2026-12-28T00:00:00Z')).toBe('2026-12-28');
+    expect(dayOf('2026-12-28T23:59:59.250Z')).toBe('2026-12-28');
+    expect(dayOf('2026-12-28T00:00:00+13:00')).toBe('2026-12-27');
+  });
+  it.each(['', '0002-12-28', '1999-12-31', '2100-01-01', '20260-12-28', '2026-02-30', '2026-13-01', '2026-12-28T00:00'])('instantOfDay refuses %j', (day) => {
+    expect(() => instantOfDay(day)).toThrow(RangeError);
+  });
+  it('dayOf refuses what is not an instant', () => expect(() => dayOf('soon')).toThrow(RangeError));
 });

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { AddLineRow } from '@/components/purchasing/AddLineRow';
 import { CancelOrderDialog } from '@/components/purchasing/CancelOrderDialog';
+import { ExpectedDay } from '@/components/purchasing/ExpectedDate';
 import { OrderHeaderForm } from '@/components/purchasing/OrderHeaderForm';
 import { PlaceOrderDialog, type ApprovedOutcome } from '@/components/purchasing/PlaceOrderDialog';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
@@ -21,6 +22,7 @@ import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
+import { dayOf } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
 import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
@@ -123,6 +125,9 @@ interface Shown {
   deleted: { gen: number; value: DeletedLinesLoad } | null;
 }
 
+/** By day: an approval stores the same moment again without its fractions of a second. */
+const expectedDayOf = (at: string | null): string | null => (at === null ? null : dayOf(at));
+
 /**
  * The order page (purchase-orders-plan.md §2.2, §4 PO-1 and PO-2; UX B-3 / R1-B `PURCHASE_ORDER_PAGE`, B-13
  * `RESTORE_ORDER`, R1a-1 rows 1–2). Read-only for a live order of any status: the title `{number} — {supplier}`, the
@@ -183,7 +188,7 @@ interface Shown {
  *
  * From PO-8 a live draft offers **Approve** in the header (`canApprove`, UX B-6; rendered and enabled for the person who
  * raised it too — A1 is said after the press, ST-4f's third arm) through `components/purchasing/PlaceOrderDialog` (the
- * summary and B-6's body; no field: no expected date while D-4 is unruled; dismiss **Go back**), rendered on its open state
+ * summary and B-6's body; no field: the expected date is shown; dismiss **Go back**), rendered on its open state
  * alone. A 200 raises the page's approve floor to the approval's re-read stamp (`onApproved`: a reading asked for before it is
  * dropped), commits the re-read (or the 200 body when that
  * failed) — the editor, the new line row, every line's Delete and Delete purchase order go in the same mount — and, after the
@@ -716,7 +721,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         const { body } = outcome;
         const ordered = body.status === 'ordered';
         const cancelled = body.status === 'cancelled';
-        const changed = body.total_amount !== outcome.openedTotal || body.warehouse.id !== outcome.openedWarehouseId || body.supplier.id !== outcome.openedSupplierId;
+        const changed = body.total_amount !== outcome.openedTotal || body.warehouse.id !== outcome.openedWarehouseId || body.supplier.id !== outcome.openedSupplierId || expectedDayOf(body.expected_at) !== expectedDayOf(outcome.openedExpectedAt);
         const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
         if (!changed || approving?.version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
         if (changed) said.push(APPROVE_ORDER.changedSinceRead);
@@ -855,10 +860,12 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             <dd>{deliverTo}</dd>
             <dt>{PURCHASE_ORDER_PAGE.currency}</dt>
             <dd>{order.currency_code}</dd>
+            <dt>{PURCHASE_ORDER_PAGE.expected}</dt>
+            <dd>
+              <ExpectedDay value={order.expected_at} />
+            </dd>
           </>
         ) : null}
-        <dt>{PURCHASE_ORDER_PAGE.expected}</dt>
-        <dd>{order.expected_at !== null ? <DateTime value={order.expected_at} form="date-time" timeZone={timeZone} /> : PURCHASE_ORDER_PAGE.notSet}</dd>
         {order.ordered_at !== null ? (
           <>
             <dt>{PURCHASE_ORDER_PAGE.orderedOn}</dt>

@@ -526,7 +526,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Roles: components/permissions/RoleDetailsForm.tsx added.
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
-  'src/components': 108,
+  'src/components': 109,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -609,7 +609,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Purchase orders PO-8 added: PlaceOrderDialog.tsx (Approve's confirm dialog).
   // Purchase orders PO-4b added: EditLineRow.tsx (a live line's edit row, R10-6).
   // Purchase orders GR-2 added: ReceiveForm.tsx (the receive page's form and its confirm dialog).
-  'src/components/purchasing': 7,
+  'src/components/purchasing': 8, // + ExpectedDate.tsx
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
@@ -1272,6 +1272,32 @@ describe('architecture — the customers platform rule: only the listed Remove a
     ]);
     // The same P-1 control is no breach of P-1 (it stays green there, unedited): no double count and no gap.
     expect(customerRefusalViolations([planted[6]!], CUSTOMER_REFUSAL_ACTIONS).violations).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// An order's expected delivery is a calendar day kept in an instant column: read in the viewer's zone, it can be the day before
+// or after (lib/format/dates.ts `dayOf`, `instantOfDay`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** `expected_at` (or a prop named for it) handed to something that reads an instant: `DateTime`, a `format…` helper, `Date`. */
+function expectedDayViolations(files: readonly SourceFile[]): Violation[] {
+  const shape = /<DateTime\b[^>]*expected_?at|\b(?:formatDate|formatDateTime|formatInstant|Date\.parse|Date|date)\([^()]*expected_?at/i;
+  return files.filter((f) => shape.test(f.source)).map((f) => ({ file: f.file, detail: shape.exec(f.source)![0] }));
+}
+
+describe("architecture — an order's expected delivery is never read in the viewer's zone", () => {
+  it('no file hands expected_at to DateTime, a format helper or Date', () => {
+    expect(expectedDayViolations(walk('src'))).toEqual([]);
+    expect(walk('src').filter((f) => /<ExpectedDay\b/.test(f.source)).map((f) => f.file).sort()).toEqual(['src/app/(app)/purchase-orders/PurchaseOrdersList.tsx', 'src/app/(app)/purchase-orders/[id]/PurchaseOrderPage.tsx']);
+  });
+
+  it('positive controls: each shape goes red, and the day helpers stay green', () => {
+    const f = (source: string): SourceFile => ({ file: 'src/x.tsx', source });
+    for (const s of ['<DateTime value={o.expected_at} form="date" timeZone={tz} />', 'formatDate(o.expected_at, tz)', 'formatDateTime(order.expected_at, tz)', 'new Date(o.expected_at)', 'Date.parse(o.expected_at)', 'date(o.expected_at, none)', 'formatDate(openedExpectedAt, tz)']) {
+      expect(expectedDayViolations([f(s)]), s).toHaveLength(1);
+    }
+    expect(expectedDayViolations([f('<ExpectedDay value={o.expected_at} />; dayOf(o.expected_at)')])).toEqual([]);
   });
 });
 
