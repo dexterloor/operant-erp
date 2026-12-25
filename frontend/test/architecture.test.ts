@@ -309,7 +309,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   ],
   'src/lib/api/problems.ts': ['transaction.contention'],
   // CSV export (csv-export-code-red.md M-2): too many rows, `EXPORT_REFUSAL`, compared in lib/exports/request.ts only.
-  'src/lib/api/exports.ts': ['export.too_many_rows'],
+  'src/lib/api/exports.ts': ['export.too_many_rows', 'export.too_large'],
   // Edit person (edit-person-rename-design.md D-8) and the account switch (person-switch-design.md R19-3): `UpdateUser`'s
   // archived rule, `PERSON_SAVE_REFUSAL`, compared in lib/people/wired.ts only, by `renamePerson` and `switchPerson`. ARCH TO
   // CONFIRM this home (the customers family's precedent).

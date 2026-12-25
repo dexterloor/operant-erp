@@ -68,9 +68,11 @@ describe('Export CSV', () => {
   });
 
   const TOO_MANY = 'This view has more than 10,000 rows. Narrow the filters and export again.';
+const SERVED_LARGE = 'This view is too large for one file. Narrow the filters and export again.';
   const bff = (status: number, type: string) => new Response(JSON.stringify({ type: `urn:erp:bff:${type}`, status }), { status, headers: { 'content-type': 'application/problem+json' } });
   const failures: [string, () => Reply, string][] = [
     ['409, too many rows: the served sentence', () => refused('export.too_many_rows', TOO_MANY), TOO_MANY],
+    ['409, too large for the server: the served sentence', () => refused('export.too_large', SERVED_LARGE), SERVED_LARGE],
     ['409 with no sentence', () => problem(409, 'stale-record'), FAILED],
     ['422: a filter this app got wrong', () => problem(422, 'validation-failed', { errors: [{ pointer: '/filters/x', code: 'undeclared_parameter', message: 'x is not a filter.' }] }), FAILED],
     ['403', () => problem(403, 'permission-denied'), 'You no longer have permission to export this list.'],
@@ -105,6 +107,7 @@ describe('Export CSV', () => {
   const HINT = 'Open one of them instead.';
   it.each([
     ['too many rows', () => refused('export.too_many_rows', TOO_MANY), `${TOO_MANY} ${HINT}`],
+    ['too large for the server', () => refused('export.too_large', SERVED_LARGE), `${SERVED_LARGE} ${HINT}`],
     ['too large', () => bff(502, 'file-too-large'), `This file is too large to export. Narrow the filters and try again. ${HINT}`],
     ['any other answer', () => problem(403, 'permission-denied'), 'You no longer have permission to export this list.'],
   ] as [string, () => Reply, string][])('a list with no filters to narrow adds its own way after the advice to narrow them: %s', async (_n, reply, words) => {

@@ -1,5 +1,5 @@
 // Export CSV, the same words on every list (csv-export-design.md §8 and Revision 1; csv-export-sec.md L-1). UX TO CONFIRM.
-// Shared copy: it names no family, except `narrowByItem`, which only stock movements says. More than 10,000 rows is refused with the server's own sentence, shown as served.
+// Shared copy: it names no family, except `narrowByItem`, which only stock movements says. More than 10,000 rows, or a view the server finds too large, is refused with the server's own sentence, shown as served.
 
 export const EXPORT_LIST = {
   action: 'Export CSV',

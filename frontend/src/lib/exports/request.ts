@@ -7,7 +7,10 @@ import { exportResource, type ExportList } from '../bff/surface';
 
 export type { ExportList } from '../bff/surface';
 
-export type ExportResult = { kind: 'ok'; bytes: ArrayBuffer; fileName: string } | { kind: 'too-many-rows'; message: string } | Exclude<FileResult, { kind: 'ok' }>;
+export type ExportResult = { kind: 'ok'; bytes: ArrayBuffer; fileName: string } | { kind: 'over-limit'; message: string } | Exclude<FileResult, { kind: 'ok' }>;
+
+/** The server's two limits on a file, rows and size. Both sentences advise narrower filters. */
+const OVER_LIMIT: readonly (string | undefined)[] = Object.values(EXPORT_REFUSAL);
 
 /** A file holds the whole view: nothing that names a page, or an order of its own, belongs in its filters. */
 const NOT_A_FILTER = ['after', 'before', 'limit', 'sort'];
@@ -18,7 +21,7 @@ export async function requestExport(caller: ApiCaller, list: ExportList, query: 
   if (stray.length > 0) throw new Error(`An export of ${list} was asked for with ${stray.join(', ')}.`);
   const resource = exportResource(list);
   const r = await caller.file('CreateExport', {}, { resource, filters }, { signal });
-  if (r.kind === 'refused' && r.rule === EXPORT_REFUSAL.tooManyRows && r.message !== '') return { kind: 'too-many-rows', message: r.message };
+  if (r.kind === 'refused' && OVER_LIMIT.includes(r.rule) && r.message !== '') return { kind: 'over-limit', message: r.message };
   if (r.kind !== 'ok') return r;
   return { kind: 'ok', bytes: r.bytes, fileName: fileNameOf(r.headers) ?? `${resource}.csv` };
 }

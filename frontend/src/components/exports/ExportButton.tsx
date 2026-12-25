@@ -81,14 +81,14 @@ export function ExportButton({ caller, list, query, ready, unavailableReason, ca
   );
 }
 
-/** The two answers whose advice is to narrow the filters. */
-const asksToNarrow = (result: ExportResult) => result.kind === 'too-large' || result.kind === 'too-many-rows';
+/** The answers whose advice is to narrow the filters: this app's own size limit, and the server's two. */
+const asksToNarrow = (result: ExportResult) => result.kind === 'too-large' || result.kind === 'over-limit';
 
 function outcome(result: ExportResult): string {
   switch (result.kind) {
     case 'ok':
       return EXPORT_LIST.saved(result.fileName);
-    case 'too-many-rows':
+    case 'over-limit':
       // The server's own sentence.
       return result.message;
     case 'too-large':
