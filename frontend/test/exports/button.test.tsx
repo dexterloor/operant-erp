@@ -75,8 +75,8 @@ describe('Export CSV', () => {
     ['409, too large for the server: the served sentence', () => refused('export.too_large', SERVED_LARGE), SERVED_LARGE],
     ['409 with no sentence', () => problem(409, 'stale-record'), FAILED],
     ['422: a filter this app got wrong', () => problem(422, 'validation-failed', { errors: [{ pointer: '/filters/x', code: 'undeclared_parameter', message: 'x is not a filter.' }] }), FAILED],
-    ['422: a view this person may no longer see', () => problem(422, 'validation-failed', { errors: [{ pointer: '/filters/adjustment_decided', code: 'not_permitted', message: 'x' }] }), 'You no longer have permission to export this list.'],
-    ['403', () => problem(403, 'permission-denied'), 'You no longer have permission to export this list.'],
+    ['422: a view this person may no longer see', () => problem(422, 'validation-failed', { errors: [{ pointer: '/filters/adjustment_decided', code: 'not_permitted', message: 'x' }] }), 'You no longer have permission to export this view. Your workspace administrator can grant it.'],
+    ['403', () => problem(403, 'permission-denied'), 'You no longer have permission to export this view. Your workspace administrator can grant it.'],
     ['429', () => problem(429, 'too-many-attempts'), 'Too many requests just now. Wait a moment and try again.'],
     ['a file over the limit', () => bff(502, 'file-too-large'), 'This file is too large to export. Narrow the filters and try again.'],
     ['no file in time', () => bff(504, 'upstream-timeout'), NO_ANSWER],
@@ -110,7 +110,7 @@ describe('Export CSV', () => {
     ['too many rows', () => refused('export.too_many_rows', TOO_MANY), `${TOO_MANY} ${HINT}`],
     ['too large for the server', () => refused('export.too_large', SERVED_LARGE), `${SERVED_LARGE} ${HINT}`],
     ['too large', () => bff(502, 'file-too-large'), `This file is too large to export. Narrow the filters and try again. ${HINT}`],
-    ['any other answer', () => problem(403, 'permission-denied'), 'You no longer have permission to export this list.'],
+    ['any other answer', () => problem(403, 'permission-denied'), 'You no longer have permission to export this view. Your workspace administrator can grant it.'],
   ] as [string, () => Reply, string][])('a list with no filters to narrow adds its own way after the advice to narrow them: %s', async (_n, reply, words) => {
     stubFetch([reply()]);
     const u = userEvent.setup();

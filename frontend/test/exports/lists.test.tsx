@@ -232,7 +232,7 @@ describe('what stands beside the button', () => {
   });
 
   const TOO_MANY = 'This view has more than 10,000 rows. Narrow the filters and export again.';
-  const CANT = 'This page has no filter that makes the file smaller.';
+  const CANT = "This page has no filter that makes the file smaller, so this view can't be exported.";
   it.each([
     ['every stock movement: the way to a smaller file', movements(null), `${TOO_MANY} To export fewer rows, open an item and follow the link to its stock movements.`],
     ['one item’s: that way is used up', movements(ITEM_ID), `${TOO_MANY} ${CANT}`],

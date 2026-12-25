@@ -1,4 +1,4 @@
-// Export CSV, the same words on every list (csv-export-design.md §8 and Revision 1; csv-export-sec.md L-1). UX TO CONFIRM.
+// Export CSV, the same words on every list (csv-export-design.md §8 and Revision 1; csv-export-sec.md L-1). Confirmed by UX 2026-12-25 (csv-export-words-sec.md).
 // Shared copy: it names no family, except `narrowByItem`, which only stock movements says. More than 10,000 rows, or a view the server finds too large, is refused with the server's own sentence, shown as served.
 
 export const EXPORT_LIST = {
@@ -8,7 +8,7 @@ export const EXPORT_LIST = {
   working: 'Preparing the file…',
   saved: (fileName: string) => `Saved ${fileName}.`,
   tooLarge: 'This file is too large to export. Narrow the filters and try again.',
-  forbidden: 'You no longer have permission to export this list.',
+  forbidden: 'You no longer have permission to export this view. Your workspace administrator can grant it.',
   rateLimited: 'Too many requests just now. Wait a moment and try again.',
   noAnswer: "We didn't get the file. Nothing was saved. Try again.",
   failed: 'Something went wrong and no file was saved. Try again.',
@@ -21,5 +21,5 @@ export const EXPORT_LIST = {
    * `narrowByItem`: every stock movement, for a viewer who may open an item. `cantNarrow`: every other such page.
    */
   narrowByItem: 'To export fewer rows, open an item and follow the link to its stock movements.',
-  cantNarrow: 'This page has no filter that makes the file smaller.',
+  cantNarrow: "This page has no filter that makes the file smaller, so this view can't be exported.",
 } as const;
