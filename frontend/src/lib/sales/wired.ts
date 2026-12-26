@@ -691,7 +691,7 @@ export function salesOrderLineRestore(w: SalesOrderWiring): SalesLineRestoreActi
 // An order transition takes Save's wiring as it is; `readLines` is whether the viewer may read the lines.
 
 /** What committed lines say about shipping: any non-zero shipped quantity → true, none → false, lines not read ok → null. */
-const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (lines !== null && lines.kind === 'ok' ? lines.lines.some((l) => !isZeroQuantity(l.quantity_fulfilled)) : null);
+export const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (lines !== null && lines.kind === 'ok' ? lines.lines.some((l) => !isZeroQuantity(l.quantity_fulfilled)) : null);
 
 /**
  * Cancel order (S-5b). `CancelSalesOrder`, no Idempotency-Key and off the stock-or-money list (`guard:sales_order.status`: a
@@ -870,7 +870,8 @@ export function salesOrderConfirm(w: SalesOrderWiring): SalesOrderConfirmAction 
 export interface SalesOrderRestoreWiring extends SalesOrderWiring {
   /**
    * Captured by the page before this press (its commit clears the flag): only then does a 409 "not archived" whose re-read
-   * reads live say `restored` (R1-4; the S-5 `prior` precedent). Every other refusal ignores it (X-3).
+   * reads live say `restored` (R1-4; the S-5 `prior` precedent). It also makes "not archived", contention and a refusal with no rule
+   * "can't tell" when the order can't be read again. Every other refusal ignores it (X-3): the server saw the order deleted.
    */
   readonly prior: boolean;
 }
@@ -886,6 +887,8 @@ export interface SalesOrderRestoreWiring extends SalesOrderWiring {
  *   `restored`, with the number and, when a Deleted lines reading was committed ok for a live draft, its count (else `null`).
  * - **409, any rule:** re-read under a fresh stamp and commit what it reads. Live: "not archived" with `prior` → `restored`;
  *   any other live answer → `already-live` with no message (the page says `alreadyRestored`), whatever the flag (X-3).
+ *   The re-read failed after a press whose answer was lost, and the rule leaves open that it restored the order ("not archived",
+ *   contention, or no rule) → `unreachable` or `server-error`, as the re-read failed.
  *   Still deleted, or the re-read failed (`onRereadFailed` first, X-2) → `refused` with no message, except the served
  *   sentences of contention and the deleted-item rule (BK-62), the only two passed on; the page names any other rule by code.
  * - **422:** `refused` with no message. 403, 404, 401 and a lost answer come back as answered, with no re-read.
@@ -930,6 +933,9 @@ export function salesOrderRestore(w: SalesOrderRestoreWiring): SalesOrderRestore
           const again = await reread();
           if (again.kind !== 'ok') {
             w.onRereadFailed(again.kind, s);
+            // The notice then has the same heading as the page's reading error.
+            const unknown = w.prior && (r.rule === SALES_ORDER_RESTORE_REFUSAL.notArchived || r.rule === PLATFORM_REFUSAL.contention || r.rule === '');
+            if (unknown) return { kind: again.kind === 'unreachable' ? 'unreachable' : 'server-error' };
             return { kind: 'refused', rule: r.rule, message };
           }
           const deletedLines = await commitReading(again.order, s, deadline.signal);

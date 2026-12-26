@@ -628,6 +628,145 @@ describe('S-6b — a lost answer and the repeat press (T-B13, T-B14, T-B27)', ()
   });
 });
 
+// FE-R91: an answer that says nothing about a lost press is "can't tell", never "Not deleted".
+describe('S-6b — a lost answer, then one that says nothing about it', () => {
+  it.each([
+    ['busy', () => refused(CONTENTION_RULE, CONTENTION)],
+    ['a refusal that names no reason', () => refused('', '')],
+  ])('%s in between: "can’t tell", Delete order kept; the next press closes as deleted', async (_, answer) => {
+    stubFetch([lost, answer(), refused(ARCHIVED, DECOY), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await deleteIt(u);
+    await refusedWith(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await refusedWith(INTERRUPTED, WENT_WRONG);
+    expect(dialog()).not.toHaveTextContent(/Not deleted|Nothing was saved/);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refused as not a draft, and it reads as a live draft: that reading settles the lost press, so it is the plain refusal', async () => {
+    stubFetch([lost, refused(NOT_DRAFT, DECOY), json(200, LIVE)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await deleteIt(u);
+    await refusedWith(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await refusedWith(REFUSED_WITHOUT_MESSAGE);
+    finalDialog();
+  });
+});
+
+// FE-R90: backing out after a lost answer, or Retry after that reading failed, says what a repeated press would.
+describe('S-6b — a lost answer, then Go back or Retry', () => {
+  type U = ReturnType<typeof userEvent.setup>;
+  const loseTheAnswer = async (u: U) => {
+    await deleteIt(u);
+    await refusedWith(INTERRUPTED, COULD_NOT_REACH);
+  };
+  const goBack = (u: U) => u.click(inDialog(DELETE_SALES_ORDER.dismiss));
+  const retry = async (u: U) => {
+    await waitFor(() => expect(reread45()).toBeInTheDocument());
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+  };
+  const settle = () => act(() => new Promise((t) => setTimeout(t, 30)));
+
+  it('found deleted: the h1 takes focus, then it says so; one refresh', async () => {
+    const calls = stubFetch([lost, json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await loseTheAnswer(u);
+    const atFocus: string[] = [];
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).tagName === 'H1') atFocus.push(region().textContent ?? '');
+    };
+    document.addEventListener('focusin', onFocusIn);
+    await goBack(u);
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    document.removeEventListener('focusin', onFocusIn);
+    expect(atFocus.length).toBeGreaterThan(0);
+    expect(atFocus.filter((t) => t !== '')).toEqual([]);
+    expect(h1()).toHaveFocus();
+    expect(banner()).toBeInTheDocument();
+    await settle();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']);
+  });
+
+  it('found confirmed: that is not a delete, so nothing is said and nothing refreshed', async () => {
+    const calls = stubFetch([lost, json(200, CONFIRMED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await loseTheAnswer(u);
+    await goBack(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(h1()).toHaveFocus());
+    await settle();
+    expect(region().textContent).toBe('');
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it('the order can’t be read, then Retry finds it deleted: it is said once; one refresh', async () => {
+    stubFetch([lost, json(500, {}), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    // Before the dialog opens: it hides the page from queries by role.
+    const spoken = textsOf(region());
+    await loseTheAnswer(u);
+    await goBack(u);
+    await retry(u);
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    await settle();
+    spoken.stop();
+    expect(spoken.texts.filter((t) => t !== '')).toEqual([AFTER]);
+    expect(h1()).toHaveFocus();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a slow reading from before a second lost press doesn’t settle it: nothing is said behind the window, and it is said after Go back', async () => {
+    const late = held();
+    const calls = stubFetch([lost, late.reply, lost, json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    // Before the dialog opens: it hides the page from queries by role.
+    const status = region();
+    await loseTheAnswer(u);
+    await goBack(u);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await loseTheAnswer(u);
+    late.release(json(200, DELETED));
+    await waitFor(() => expect(banner()).toBeInTheDocument());
+    await settle();
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(status.textContent).toBe('');
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await goBack(u);
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    await settle();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('pressed again and answered 204, but the order can’t be read: Retry finds it deleted and adds nothing', async () => {
+    stubFetch([lost, empty(204), json(500, {}), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await loseTheAnswer(u);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    await retry(u);
+    await waitFor(() => expect(banner()).toBeInTheDocument());
+    await waitFor(() => expect(h1()).toHaveFocus());
+    await settle();
+    // The same sentence said again would not change the region; a second refresh would show.
+    expect(region().textContent).toBe(AFTER);
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('S-6b — block and warn rules (T-B17, T-B18, T-B24)', () => {
   it('T-B17 — Delete order opens nothing while a header Save is in flight, and opens after it settles (mut: drop headerSaving from openDelete → red)', async () => {
     const save = held();

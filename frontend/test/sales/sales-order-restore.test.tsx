@@ -409,6 +409,40 @@ describe('S-6a — Restore order: refusals (T-A12…T-A17, T-A42)', () => {
     await waitFor(() => expect(region().textContent).toBe(AFTER_NULL));
   });
 
+  it.each([
+    ['not archived, and no connection', () => refused(NOT_ARCHIVED, DECOY), lost, COULD_NOT_REACH],
+    ['not archived, and a server error', () => refused(NOT_ARCHIVED, DECOY), () => json(500, {}), WENT_WRONG],
+    ['busy, and a server error', () => refused('transaction.contention', CONTENTION), () => json(500, {}), WENT_WRONG],
+    ['no reason named, and a server error', () => refused('', ''), () => json(500, {}), WENT_WRONG],
+  ] as [string, () => Response, Reply, string][])('after a lost answer, %s when the order is read: "can’t tell" (FE-R91), never "Not restored"; the next press says it was restored', async (_, answer, reading, heading) => {
+    // The first press fails under the other heading, so the second one's can be told apart.
+    stubFetch([heading === COULD_NOT_REACH ? problem(503, 'x') : lost, answer(), reading, refused(NOT_ARCHIVED, DECOY), json(200, LIVE)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await restoreIt(u);
+    await notRestored(INTERRUPTED, heading === COULD_NOT_REACH ? WENT_WRONG : COULD_NOT_REACH);
+    await restoreIt(u);
+    await waitFor(() => expect(reread45()).toBeInTheDocument());
+    // The notice and the page's reading error have the same heading.
+    await waitFor(() => expect(screen.getAllByText(heading)).toHaveLength(2));
+    expect(document.body.textContent).toContain(INTERRUPTED);
+    expect(document.body.textContent).not.toMatch(/Not restored|Nothing was saved/);
+    expect(document.body.textContent).not.toContain(REFUSED_WITHOUT_MESSAGE);
+    await restoreIt(u);
+    await waitFor(() => expect(region().textContent).toBe(AFTER_NULL));
+  });
+
+  it('after a lost answer, refused for its warehouse and the order can’t be read: the server saw it deleted, so its own reason is given', async () => {
+    stubFetch([lost, refused(WAREHOUSE_RULE, DECOY), json(500, {})]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await restoreIt(u);
+    await notRestored(INTERRUPTED, COULD_NOT_REACH);
+    await restoreIt(u);
+    await notRestored(WAREHOUSE_DELETED);
+    expect(document.body.textContent).not.toContain(INTERRUPTED);
+  });
+
   it('T-A16 — each of the three collision codes → clashes(n); the served sentence absent (mut: drop one code from the map → red)', async () => {
     const u = userEvent.setup();
     for (const rule of COLLISIONS) {

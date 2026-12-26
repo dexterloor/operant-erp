@@ -28,7 +28,7 @@ import type { DeleteResult } from '@/lib/results';
 import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoices, loadSalesOrder, loadSalesOrderLines, loadSalesShippingAddresses, loadSalesWarehouseChoices, type DeletedOrderLinesLoad, type OrderLinesLoad, type SalesShippingAddressesLoad, type SalesWarehouseChoicesLoad } from '@/lib/sales/orders';
 import type { ShipmentsLoad } from '@/lib/sales/shipments';
 import { expectedVersion, isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
-import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, type SalesOrderWiring } from '@/lib/sales/wired';
+import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, shippedIn, type SalesOrderWiring } from '@/lib/sales/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -426,6 +426,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         return r;
       }
       if (r.kind === 'session-ended') return r;
+      // Whether the earlier press cancelled it is still not known: this answer doesn't say, and no newer reading has been shown (one
+      // would have cleared the mark).
+      if (prior && cancelInterrupted.current !== null && (r.kind === 'contention' || r.kind === 'refused' || r.kind === 'changed-since-loaded')) return { kind: 'server-error' };
       switch (r.kind) {
         case 'cancelled':
           cancelShipped.current = r.shipped;
@@ -459,14 +462,33 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     cancelShipped.current = null;
     setCancelling(true);
   };
+  // What a cancellation or a delete says. Nobody is named, whoever did it.
+  const cancelledText = (shipped: boolean): string => (shipped ? CANCEL_SALES_ORDER.afterPartly(initial.order_number) : CANCEL_SALES_ORDER.after(initial.order_number));
+  const deletedText = (stillDeleted: boolean): string => (stillDeleted ? DELETE_SALES_ORDER.after(initial.order_number) : DELETE_SALES_ORDER.afterRestored(initial.order_number));
+  // A Cancel or Delete lost its answer and the person backed out, or pressed Retry: when this reading shows it done, what a repeated
+  // press would say; else null. Ask before the reading is committed (which clears the marks), and say it after the focus has moved.
+  // `asOf` is the reading's stamp: one asked for before the last lost press doesn't settle it, as in `commit`.
+  const foundAfterLost = (o: SalesOrder, lines: OrderLinesLoad | null, asOf: number): string | null => {
+    if (lines?.kind === 'session-ended') return null;
+    // By the lines just read; when they weren't, by the status before the press.
+    if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current && o.status === 'cancelled') return cancelledText(shippedIn(lines) ?? cancelFrom.current === 'partially_fulfilled');
+    if (deleteInterrupted.current !== null && asOf > deleteInterrupted.current && o.archived_at !== null) return deletedText(true);
+    return null;
+  };
+  /** Says it. A delete also refreshes the router cache once, as after a 204; a cancellation refreshes nothing, as after a 200. */
+  const sayFound = (said: string | null, o: SalesOrder) => {
+    if (said === null) return;
+    announce(said);
+    if (o.archived_at !== null) router.refresh();
+  };
   // After a 200 (or the repeat-press success path): close, focus the h1, speak. After a dismiss that followed any answer, re-read
-  // the order (and, live, its lines), so what is under the dialog is the server's: an interrupted press may have landed.
+  // the order (and, live, its lines), so what is under the dialog is the server's: an interrupted press may have landed. After a
+  // lost answer, an order it finds cancelled is said to be so, as a repeated press would.
   const closeCancel = async ({ cancelled, reread }: { cancelled: boolean; reread: boolean }) => {
     flushSync(() => setCancelling(false));
     if (cancelled) {
       h1.current?.focus();
-      const shipped = cancelShipped.current ?? cancelFrom.current === 'partially_fulfilled';
-      announce(shipped ? CANCEL_SALES_ORDER.afterPartly(initial.order_number) : CANCEL_SALES_ORDER.after(initial.order_number));
+      announce(cancelledText(cancelShipped.current ?? cancelFrom.current === 'partially_fulfilled'));
       return;
     }
     if (!reread) return;
@@ -480,8 +502,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       failed(r.kind, mine);
       return;
     }
+    const said = foundAfterLost(r.order, lines, mine);
     await commit(r.order, lines, mine);
     if (!isCancellable(r.order)) h1.current?.focus();
+    sayFound(said, r.order);
   };
   // S-5a: Confirm order. The dialog renders on `confirming` alone, never on what the page shows under it, with the version of what
   // was on screen when it opened (BK-66: a reading committed under it was not read by the person confirming).
@@ -653,7 +677,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     }
   }, [caller]);
 
-  // Key 45's Retry: the order and, live, its lines, committed together (D-2).
+  // Key 45's Retry: the order and, live, its lines, committed together (D-2). It says something only when it settles a lost Cancel
+  // or Delete (`foundAfterLost`).
   const retry = async () => {
     if (retrying) return;
     setRetrying(true);
@@ -670,8 +695,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
     setRetrying(false);
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
+      const said = foundAfterLost(r.order, lines, mine);
       await commit(r.order, lines, mine, deletedRead);
       h1.current?.focus();
+      sayFound(said, r.order);
     } else failed(r.kind, mine);
   };
 
@@ -740,6 +767,11 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       deleteInterrupted.current = stamps.current;
       return r;
     }
+    // Whether the earlier press deleted it is still not known, as for Cancel. Not so for `changed-since-loaded`: after a lost answer
+    // it follows only "not a draft", so the server saw the order live.
+    if (prior && deleteInterrupted.current !== null && (r.kind === 'contention' || r.kind === 'refused')) return { kind: 'server-error' };
+    // Settled and about to be said, also when the order couldn't be read again: a later Retry has nothing to add.
+    if (r.kind === 'deleted' || r.kind === 'already-deleted') deleteInterrupted.current = null;
     switch (r.kind) {
       case 'already-deleted':
         return { kind: 'refused', rule: '', message: DELETE_SALES_ORDER.alreadyDeleted(n) };
@@ -765,12 +797,13 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
   // After a 204 (or the repeat-press success path): close, focus the h1, speak, refresh the router cache once (R10-8; S-6 D-1).
   // After a Go back / Close that followed any answer, re-read the order (and, live, its lines; a live draft's Deleted lines),
   // so what is under the dialog is the server's. A reading that is not a live draft removed the Delete order button the dialog
-  // returns focus to, so the h1 takes it (X-1); a live draft keeps it. Nothing is said.
+  // returns focus to, so the h1 takes it (X-1); a live draft keeps it. Nothing is said, unless an answer was lost and the order is
+  // found deleted: then what a repeated press would say.
   const closeDelete = async ({ deleted, reread }: { deleted: boolean; reread: boolean }) => {
     flushSync(() => setDeleting(false));
     if (deleted) {
       h1.current?.focus();
-      announce(committedArchived.current ? DELETE_SALES_ORDER.after(initial.order_number) : DELETE_SALES_ORDER.afterRestored(initial.order_number));
+      announce(deletedText(committedArchived.current));
       router.refresh();
       return;
     }
@@ -789,8 +822,10 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       failed(r.kind, mine);
       return;
     }
+    const said = foundAfterLost(r.order, lines, mine);
     await commit(r.order, lines, mine, deletedRead);
     if (r.order.archived_at !== null || r.order.status !== 'draft') h1.current?.focus();
+    sayFound(said, r.order);
   };
 
   const order = shown.order;

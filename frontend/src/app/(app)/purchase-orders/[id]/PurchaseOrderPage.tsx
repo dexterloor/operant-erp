@@ -245,8 +245,10 @@ const saysNothing = (r: { kind: string; rule?: string }) => r.kind === 'contenti
  *
  * FE-R58: Cancel order, Delete purchase order and Restore purchase order remember a lost answer the same way (`cancelInterrupted`,
  * `deleteInterrupted`, `restoreInterrupted`). Pressed again, an order found cancelled, deleted or restored is said to be so, and that
- * the earlier press or someone else did it; an answer that settles nothing is "can't tell", never "Not cancelled". Only a newer
- * reading clears the first two; a refused Restore clears its own too, because its re-read or its rule says the order was still deleted.
+ * the earlier press or someone else did it; an answer that settles nothing is "can't tell", never "Not cancelled". Backing out of
+ * Cancel or Delete after a lost answer, or Retry when that reading failed, says the same when the order reads cancelled or deleted
+ * (FE-R90). A newer reading clears all three. A delete that succeeded clears its own, and so does a refused Restore, because its
+ * re-read or its rule says the order was still deleted.
  */
 export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canChangeExpected = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
@@ -544,6 +546,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (prior && saysNothing(r)) return { kind: 'server-error' };
     if (r.kind === 'already-deleted' || r.kind === 'deleted') {
       deletedByEither.current = r.kind === 'already-deleted';
+      // Settled and about to be said, also when the order couldn't be read again: a later Retry has nothing to add.
+      deleteInterrupted.current = null;
       return { kind: 'deleted' };
     }
     if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
@@ -695,6 +699,26 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (a === null || a === document.body || !a.isConnected) h1.current?.focus();
   }, [archived]);
 
+  // What a cancellation or a delete says. `byEither`: found done after a lost answer, by that press or by someone else.
+  const cancelledText = (byEither: boolean): string => {
+    const after = cancelFrom.current === 'partially_received' ? CANCEL_ORDER.afterPartly(initial.order_number) : CANCEL_ORDER.after(initial.order_number);
+    return byEither ? `${after} ${CANCEL_ORDER.cancelledByEither}` : after;
+  };
+  const deletedText = (stillDeleted: boolean, byEither: boolean): string => {
+    const after = stillDeleted ? DELETE_ORDER.after(initial.order_number) : DELETE_ORDER.afterRestored(initial.order_number);
+    return byEither ? `${after} ${DELETE_ORDER.deletedByEither}` : after;
+  };
+  // A Cancel or Delete lost its answer and the person backed out, or pressed Retry: when this reading shows it done, what a repeated
+  // press would say; else null. Ask before the reading is committed (which clears the marks), and say it after the focus has moved.
+  // `asOf` is the reading's stamp: one asked for before the last lost press doesn't settle it, as in `commit`.
+  const foundAfterLost = (o: PurchaseOrder, lines: LinesLoad | null, asOf: number): string | null => {
+    if (lines?.kind === 'session-ended') return null;
+    if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current && o.status === 'cancelled') return cancelledText(true);
+    if (deleteInterrupted.current !== null && asOf > deleteInterrupted.current && o.archived_at !== null) return deletedText(true, true);
+    return null;
+  };
+
+  // The page's reading error's Retry. It says something only when it settles a lost Cancel or Delete (`foundAfterLost`).
   const retry = async () => {
     if (retrying) return;
     setRetrying(true);
@@ -711,8 +735,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     setRetrying(false);
     if (committedAsOf.current > mine) return;
     if (r.kind === 'ok') {
+      const said = foundAfterLost(r.order, lines, mine);
       await commit(r.order, lines, mine, undefined, deleted);
       h1.current?.focus();
+      if (said !== null) announce(said);
     } else failed(r.kind, mine);
   };
 
@@ -722,13 +748,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // B-14's "After" — or, when the committed reading is live, "…and has since been restored." — then refresh the router
   // cache once (the list then shows it under Archived). Any other close after an answer re-reads the order (and, live, its
   // lines), so what is under the dialog is the server's (an interrupted press may have committed; P10 means it was deleted
-  // elsewhere). A re-read that is not a live draft removed the button focus goes back to, so the h1 takes focus.
+  // elsewhere). A re-read that is not a live draft removed the button focus goes back to, so the h1 takes focus. After a lost
+  // answer, an order it finds deleted is said to be so, as a repeated press would.
   const closeDelete = async ({ deleted, reread }: { deleted: boolean; reread: boolean }) => {
     flushSync(() => setDeleting(false));
     if (deleted) {
       h1.current?.focus();
-      const after = committedArchived.current ? DELETE_ORDER.after(initial.order_number) : DELETE_ORDER.afterRestored(initial.order_number);
-      announce(deletedByEither.current ? `${after} ${DELETE_ORDER.deletedByEither}` : after);
+      announce(deletedText(committedArchived.current, deletedByEither.current));
       router.refresh();
       return;
     }
@@ -745,12 +771,14 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       failed(r.kind, mine);
       return;
     }
+    const said = foundAfterLost(r.order, lines, mine);
     await commit(r.order, lines, mine, undefined, deletedRead);
     // The warehouse page's RED H-1, widened to every reading that is not a live draft (deleted, or approved / cancelled
     // elsewhere): it unmounts the Delete purchase order button the dialog returns focus to, so the h1 takes it. A live
     // draft keeps the button, and the dialog's own return puts focus back on it (a check of `document.activeElement` here
     // is not used: under StrictMode the dialog's return has not happened yet, so it would read a lost focus that is not).
     if (r.order.archived_at !== null || r.order.status !== 'draft') h1.current?.focus();
+    if (said !== null) announce(said);
   };
 
   // PO-7 (plan §4 PO-7; FE-D1, as `closeDelete`). After a 200 the cancel's re-read (or its 200 body) is committed: commit
@@ -758,13 +786,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // held a partly received order before the request — then refresh the router cache once. Any other close after an answer
   // re-reads the order and its lines, so what is under the dialog is the server's (an interrupted press may have committed).
   // A reading that can no longer be cancelled removed the button focus goes back to, so the h1 takes focus
-  // (`useStateRefresh` refreshes the router cache).
+  // (`useStateRefresh` refreshes the router cache). After a lost answer, an order it finds cancelled is said to be so, as a repeated
+  // press would.
   const closeCancel = async ({ cancelled, reread }: { cancelled: boolean; reread: boolean }) => {
     flushSync(() => setCancelling(false));
     if (cancelled) {
       h1.current?.focus();
-      const after = cancelFrom.current === 'partially_received' ? CANCEL_ORDER.afterPartly(initial.order_number) : CANCEL_ORDER.after(initial.order_number);
-      announce(cancelledByEither.current ? `${after} ${CANCEL_ORDER.cancelledByEither}` : after);
+      announce(cancelledText(cancelledByEither.current));
       router.refresh();
       return;
     }
@@ -781,8 +809,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       failed(r.kind, mine);
       return;
     }
+    const said = foundAfterLost(r.order, lines, mine);
     await commit(r.order, lines, mine, undefined, deletedRead);
     if (!cancellable(r.order)) h1.current?.focus();
+    if (said !== null) announce(said);
   };
 
   // FE-D1, as `closeCancel`, but the button is still there after a success, so the focus goes back to it. It is gone when the order

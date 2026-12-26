@@ -203,6 +203,113 @@ describe('Delete purchase order — pressed again after an answer was lost', () 
     await pressAgain(u);
     await expectDeleted(AFTER);
   });
+
+  // FE-R90: backing out, or Retry after that reading failed, says what a repeated press would.
+  describe('then Go back, or Retry', () => {
+    const goBack = (u: U) => u.click(inDialog('Go back'));
+    const retry = async (u: U) => {
+      await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
+      await u.click(screen.getByRole('button', { name: 'Retry' }));
+    };
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+    it('found deleted: the h1 takes focus, then it says so as a repeated press would; one refresh', async () => {
+      const calls = stubFetch([lost, json(200, DELETED)]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      const atFocus: string[] = [];
+      const onFocusIn = (e: FocusEvent) => {
+        if ((e.target as HTMLElement).tagName === 'H1') atFocus.push(region().textContent ?? '');
+      };
+      document.addEventListener('focusin', onFocusIn);
+      await goBack(u);
+      await expectDeleted(`${AFTER} ${EITHER}`);
+      document.removeEventListener('focusin', onFocusIn);
+      expect(atFocus.length).toBeGreaterThan(0);
+      expect(atFocus.filter((t) => t !== '')).toEqual([]);
+      expect(h1()).toHaveFocus();
+      expect(banner()).toBeInTheDocument();
+      expect(calls.map((c) => c.method)).toEqual(['DELETE', 'GET']);
+    });
+
+    it('found approved: that is not a delete, so nothing is said', async () => {
+      stubFetch([lost, json(200, ORDERED), json(200, page([line(1), line(2)]))]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      await goBack(u);
+      await waitFor(() => expect(screen.getByText('Ordered', { selector: 'span' })).toBeInTheDocument());
+      await waitFor(() => expect(h1()).toHaveFocus());
+      await settle();
+      expect(region().textContent).toBe('');
+    });
+
+    it('refused with no answer lost, then found deleted: nothing is said, as the person deleted nothing', async () => {
+      stubFetch([ARCHIVED(), json(200, DELETED)]);
+      const u = userEvent.setup();
+      show();
+      await confirmDelete(u);
+      await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
+      await u.click(inDialog('Close'));
+      await waitFor(() => expect(banner()).toBeInTheDocument());
+      await waitFor(() => expect(h1()).toHaveFocus());
+      await settle();
+      expect(region().textContent).toBe('');
+    });
+
+    it('the order can’t be read, then Retry finds it deleted: it is said once', async () => {
+      stubFetch([lost, problem(503, 'x'), json(200, DELETED)]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      const spoken = textsOf(region());
+      await goBack(u);
+      await retry(u);
+      await expectDeleted(`${AFTER} ${EITHER}`);
+      spoken.stop();
+      expect(spoken.texts.filter((t) => t !== '')).toEqual([`${AFTER} ${EITHER}`]);
+      expect(h1()).toHaveFocus();
+    });
+
+    it('a slow reading from before a second lost press doesn’t settle it: nothing is said behind the window, and it is said after Go back', async () => {
+      const late = held();
+      const calls = stubFetch([lost, late.reply, lost, json(200, DELETED)]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      await goBack(u);
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await loseTheAnswer(u);
+      late.release(json(200, DELETED));
+      await waitFor(() => expect(banner()).toBeInTheDocument());
+      await settle();
+      expect(dialog()).toHaveTextContent(INTERRUPTED);
+      expect(region().textContent).toBe('');
+      await goBack(u);
+      await expectDeleted(`${AFTER} ${EITHER}`);
+      expect(calls).toHaveLength(4);
+    });
+
+    it.each([
+      ['a 204', () => empty(204), AFTER],
+      ['already archived', ARCHIVED, `${AFTER} ${EITHER}`],
+    ])('pressed again and settled by %s, but the order can’t be read: Retry finds it deleted and adds nothing', async (_, answer, sentence) => {
+      stubFetch([lost, answer(), problem(503, 'x'), json(200, DELETED)]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      const spoken = textsOf(region());
+      await pressAgain(u);
+      await waitFor(() => expect(region().textContent).toBe(sentence));
+      await retry(u);
+      await waitFor(() => expect(banner()).toBeInTheDocument());
+      await waitFor(() => expect(h1()).toHaveFocus());
+      await settle();
+      spoken.stop();
+      expect(spoken.texts.filter((t) => t !== '')).toEqual([sentence]);
+    });
+  });
 });
 
 describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)', () => {
