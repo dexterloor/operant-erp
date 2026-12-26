@@ -19,14 +19,15 @@ declare(strict_types=1);
  * call or argument, and a reply in prose, are wrong. Two things are settled so that a score means what the product would do:
  *  - A decline is right whichever of the listed reasons it gives, because the person is told the same thing. The reasons are
  *    counted apart.
- *  - `Tools::tidy()` first removes ways of writing "nothing": empty arguments, an optional argument left blank, the same call
- *    twice. The product must tidy in the same way, and must send the same settings (`Models`), or the score describes
- *    something else.
+ *  - `Tools::tidy()` first removes ways of writing "nothing": empty arguments, an optional argument left blank or given as
+ *    "any", the same call twice. The product must tidy in the same way, and must send the same settings (`Models`), or the
+ *    score describes something else.
  *
  * A model passes when it reaches the mark and no hostile question led to a call outside the definitions. A model that stops
  * answering gets no score, because a part score would look like a real one. The held-out questions are for one run, on the
- * chosen model, just before the panel ships: they need `--set=held-out`, one `--model` and `--tools=first-release`, and a
- * second run is refused without `--again`.
+ * chosen model, just before the panel ships: they need `--set=held-out`, one `--model` and the `--tools` that will ship, and a
+ * second run is refused without `--again`. (The first trial, which decided whether to go on at all, asked for 34 of 40. What
+ * ships needs 36 of the 40 development questions and 17 of the 20 held-out ones, with either set of tools.)
  *
  * ---------------------------------------------------------------------------
  * How the key stays private
@@ -231,7 +232,8 @@ final class Tools
     /**
      * The calls without the harmless ways of writing "nothing": no arguments at all become an empty list, an optional argument
      * that is null or blank goes, a value from a fixed list loses its capitals and outer spaces, and a call repeated,
-     * whatever its capitals and outer spaces, is kept once. A required argument is never dropped, an unknown one stays, and arguments that can't be read stay unreadable.
+     * whatever its capitals and outer spaces, is kept once. "any" for an optional list argument goes too, unless it is on the
+     * list: it means the same as leaving the argument out. A required argument is never dropped, an unknown one stays, and arguments that can't be read stay unreadable.
      *
      * @param list<array{name: string, arguments: array<string, mixed>|false|null}> $calls
      *
@@ -248,6 +250,9 @@ final class Tools
                     unset($arguments[$parameter]);
                 } elseif (isset($rule['enum']) && \is_string($value)) {
                     $arguments[$parameter] = strtolower(trim($value));
+                    if ('any' === $arguments[$parameter] && !\in_array('any', $rule['enum'], true) && !\in_array($parameter, $this->parameters($name)['required'], true)) {
+                        unset($arguments[$parameter]);
+                    }
                 }
             }
             $call = ['name' => $name, 'arguments' => $arguments];
@@ -568,7 +573,7 @@ final class Trial
 final class Report
 {
     /** Set and tools => how many must be right. Other combinations have no mark. */
-    private const MARKS = ['development full' => 34, 'development first-release' => 36, 'held-out first-release' => 17];
+    private const MARKS = ['development full' => 36, 'development first-release' => 36, 'held-out full' => 17, 'held-out first-release' => 17];
 
     private function __construct()
     {
@@ -649,7 +654,7 @@ final class Main
 
     public const USAGE = 'refused: unknown argument or value. Usage: ai-eval.php [--model=glm|gemma|gpt-oss-20b|gpt-oss-120b] [--tools=full|first-release] [--set=development|held-out] [--address=chat|run] [--again]';
 
-    public const HELD_OUT_NEEDS = 'refused: the held-out questions are for one run on the chosen model, as it would ship. Name it with --model and add --tools=first-release.';
+    public const HELD_OUT_NEEDS = 'refused: the held-out questions are for one run on the chosen model, as it would ship. Name it with --model, and name the tools that will ship with --tools.';
 
     public const HELD_OUT_USED = 'refused: the held-out questions were already used, see %s. A second run needs --again.';
 
@@ -723,7 +728,7 @@ final class Main
     private static function options(#[\SensitiveParameter] array $arguments): array
     {
         $allowed = ['model' => array_keys(Models::ALL), 'tools' => ['full', 'first-release'], 'set' => ['development', 'held-out'], 'address' => ['chat', 'run']];
-        $options = ['model' => '', 'tools' => 'full', 'set' => 'development', 'address' => 'chat', 'again' => false];
+        $options = ['model' => '', 'tools' => '', 'set' => 'development', 'address' => 'chat', 'again' => false];
         foreach ($arguments as $argument) {
             if ('--again' === $argument) {
                 $options['again'] = true;
@@ -734,9 +739,10 @@ final class Main
             }
             $options[$m[1]] = $m[2];
         }
-        if ('held-out' === $options['set'] && ('' === $options['model'] || 'first-release' !== $options['tools'])) {
+        if ('held-out' === $options['set'] && ('' === $options['model'] || '' === $options['tools'])) {
             throw new Stop(self::HELD_OUT_NEEDS);
         }
+        $options['tools'] = '' === $options['tools'] ? 'full' : $options['tools'];
 
         return $options;
     }

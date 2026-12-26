@@ -69,17 +69,14 @@
             "due": {
               "type": "string",
               "enum": [
-                "any",
                 "late",
                 "next_7_days",
                 "no_date"
               ],
-              "description": "late: the expected day has passed. next_7_days: expected within the next 7 days, or 'this week'. no_date: no expected day has been set. any: the question doesn't limit the day."
+              "description": "Only purchases with this expected day. late: the expected day has passed. next_7_days: expected within the next 7 days, or 'this week'. no_date: no expected day has been set. Leave this out when the question doesn't limit the day."
             }
           },
-          "required": [
-            "due"
-          ],
+          "required": [],
           "additionalProperties": false
         }
       }

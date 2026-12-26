@@ -35,7 +35,7 @@ final readonly class PurchasesOnTheWay
             [
                 AskParameter::typed('supplier', "Only orders placed with this supplier. The supplier's name or code, exactly as the person typed it, without correcting the spelling. Leave this out when none is named.", 'supplier.view'),
                 AskParameter::typed('item', "Only this item. The item's name or code, exactly as the person typed it, without correcting the spelling. Leave this out when none is named."),
-                AskParameter::listed('due', "late: the expected day has passed. next_7_days: expected within the next 7 days, or 'this week'. no_date: no expected day has been set. any: the question doesn't limit the day.", ...PurchaseDue::cases()),
+                AskParameter::listedOrLeftOut('due', "Only purchases with this expected day. late: the expected day has passed. next_7_days: expected within the next 7 days, or 'this week'. no_date: no expected day has been set. Leave this out when the question doesn't limit the day.", PurchaseDue::Any, PurchaseDue::Late, PurchaseDue::Next7Days, PurchaseDue::NoDate),
             ],
             ['purchase_order.view'],
             [AskStatement::PurchaseLines, AskStatement::PurchaseLinesWithSupplier, AskStatement::FindSupplier, AskStatement::FindItem],

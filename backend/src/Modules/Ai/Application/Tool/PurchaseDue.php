@@ -7,6 +7,7 @@ namespace App\Modules\Ai\Application\Tool;
 /** Which expected days to list. Days are UTC days, as everywhere in the web app. */
 enum PurchaseDue: string
 {
+    /** No day was asked for. The model isn't offered it: it leaves the day out. */
     case Any = 'any';
 
     /** The expected day is before today. */

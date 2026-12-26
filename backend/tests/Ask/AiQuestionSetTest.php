@@ -50,7 +50,7 @@ final class AiQuestionSetTest extends TestCase
             $id = $question['id'];
             foreach (['expected' => false, 'expected_first_release' => true] as $field => $firstRelease) {
                 $tools = self::tools($firstRelease);
-                foreach ($question[$field] ?? [] as $call) {
+                foreach ([...$question[$field] ?? [], ...$firstRelease ? [] : $question['previous'] ?? []] as $call) {
                     self::assertTrue($tools->accepts($call), $id.': '.$field);
                 }
             }

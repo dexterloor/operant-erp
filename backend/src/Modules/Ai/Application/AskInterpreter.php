@@ -46,6 +46,9 @@ final class AskInterpreter
                 unset($arguments[$name]);
             } elseif ($parameter->isListed() && \is_string($value)) {
                 $arguments[$name] = strtolower(trim($value));
+                if (null !== $parameter->leftOut && $arguments[$name] === $parameter->leftOut->value) {
+                    unset($arguments[$name]);
+                }
             }
         }
 
@@ -78,6 +81,9 @@ final class AskInterpreter
         foreach ($tool->parameters as $parameter) {
             $value = $arguments[$parameter->name] ?? null;
             if (null === $value && !$parameter->required) {
+                if (null !== $parameter->leftOut) {
+                    $listed[$parameter->name] = $parameter->leftOut;
+                }
                 continue;
             }
             if (!\is_string($value)) {

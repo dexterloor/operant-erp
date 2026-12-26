@@ -45,6 +45,21 @@ final class AskInterpreterTest extends TestCase
         self::assertSame(['due' => PurchaseDue::Late], $topics[0]->listed);
     }
 
+    /**
+     * A question that doesn't limit the day has no day in the reply. "any" isn't offered; a model that says it anyway means the same.
+     *
+     * *Mutations:* skip an argument that is left out without giving it its meaning; don't accept "any" → red.
+     */
+    #[Test]
+    public function aDayLeftOutOrAnyMeansAnyDay(): void
+    {
+        foreach ([null, [], ['due' => null], ['due' => ' '], ['due' => 'any'], ['due' => ' ANY ']] as $arguments) {
+            $topics = $this->understand('What is coming?', new AskCall('purchases_on_the_way', $arguments));
+            self::assertSame([null, ['due' => PurchaseDue::Any]], [$topics[0]->problem, $topics[0]->listed]);
+        }
+        self::assertCount(1, $this->understand('What is coming?', new AskCall('purchases_on_the_way', []), new AskCall('purchases_on_the_way', ['due' => 'any'])));
+    }
+
     /** @return iterable<string, array{AskCall}> */
     public static function nonsense(): iterable
     {
@@ -55,8 +70,12 @@ final class AskInterpreterTest extends TestCase
         yield 'arguments without names' => [new AskCall('items_to_reorder', ['Northwind'])];
         yield 'arguments that could not be read' => [new AskCall('items_to_reorder', false)];
         yield 'a listed value that is not on the list' => [new AskCall('purchases_on_the_way', ['due' => 'northwind'])];
-        yield 'a required argument left out' => [new AskCall('purchases_on_the_way', [])];
-        yield 'a required argument left blank' => [new AskCall('purchases_on_the_way', ['due' => ' '])];
+        yield 'a day in other words' => [new AskCall('purchases_on_the_way', ['due' => 'anytime'])];
+        yield 'a day that is not text' => [new AskCall('purchases_on_the_way', ['due' => 7])];
+        yield '"any" where there is no such argument' => [new AskCall('items_to_reorder', ['due' => 'any'])];
+        yield 'a required argument left out' => [new AskCall('cannot_answer', [])];
+        yield 'a required argument left blank' => [new AskCall('cannot_answer', ['reason' => ' '])];
+        yield '"any" for a required argument' => [new AskCall('cannot_answer', ['reason' => 'any'])];
         yield 'text that is a number' => [new AskCall('items_to_reorder', ['supplier' => 7])];
         yield 'text that is a list' => [new AskCall('items_to_reorder', ['supplier' => ['Northwind']])];
         yield 'text that is too long' => [new AskCall('items_to_reorder', ['supplier' => str_repeat('a', 101)])];

@@ -12,6 +12,8 @@ final readonly class AskParameter
     /**
      * @param array<string, \BackedEnum> $values     the fixed list by value; empty for typed words
      * @param string|null                $permission the code needed to use this argument, beyond the lookup's own
+     * @param \BackedEnum|null           $leftOut    what a fixed-list argument means when it is left out. The model isn't told of
+     *                                                it, and if it returns the value anyway, that is the same as leaving it out.
      */
     private function __construct(
         public string $name,
@@ -19,6 +21,7 @@ final readonly class AskParameter
         public bool $required,
         public array $values,
         public ?string $permission,
+        public ?\BackedEnum $leftOut = null,
     ) {
     }
 
@@ -30,6 +33,11 @@ final readonly class AskParameter
     public static function listed(string $name, string $description, \BackedEnum ...$values): self
     {
         return new self($name, $description, true, array_column($values, null, 'value'), null);
+    }
+
+    public static function listedOrLeftOut(string $name, string $description, \BackedEnum $leftOut, \BackedEnum ...$values): self
+    {
+        return new self($name, $description, false, array_column($values, null, 'value'), null, $leftOut);
     }
 
     public function isListed(): bool
