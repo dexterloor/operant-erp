@@ -95,7 +95,7 @@ describe('/purchase-orders/new — the form (UX B-2 NEW_PURCHASE_ORDER, R1a-1 ro
     const date = screen.getByLabelText('Expected delivery (optional)');
     expect(date).toHaveAttribute('type', 'date');
     expect(date).toHaveValue('');
-    expect(date).toHaveAccessibleDescription("Not set. One date for the whole order. It can't be changed once the order is approved.");
+    expect(date).toHaveAccessibleDescription("Not set. One date for the whole order. It can still be changed after approval, until the order is received in full or cancelled.");
     // Header first: no lines on this page.
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryAllByRole('textbox')).toEqual([]);

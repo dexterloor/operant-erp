@@ -77,7 +77,7 @@ const SUPPLIER_FIXED = "The supplier can't be changed. To order from another sup
 const REREAD_FAILED = "We couldn't load this purchase order again, so what's shown may be out of date.";
 /** P8 (`PurchaseOrderWriter::refuseIfArchived`) and P9 (`refuseUnlessDraft`), as the server sends them. */
 const P8 = "This purchase order is archived, so it can't be changed.";
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const P4 = "This warehouse is archived or isn't in this workspace, so it can't be chosen.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
@@ -191,7 +191,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     await u.selectOptions(deliverTo(), W2.id);
     await u.click(save());
     const heading = await screen.findByText('Not saved');
-    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so it can't be changed.")).toBeInTheDocument();
+    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.")).toBeInTheDocument();
     expect(screen.queryByText(P9)).toBeNull();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(calls.map((c) => [c.method, c.url])).toEqual([
@@ -202,7 +202,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toBe(h1);
-    expect(screen.getByText("This order has been approved, so it can't be changed. It can still be cancelled.")).toBeInTheDocument();
+    expect(screen.getByText("This order has been approved, so only its expected delivery can be changed. It can still be cancelled.")).toBeInTheDocument();
     expect(region()).toHaveTextContent('');
   });
 
@@ -284,7 +284,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     expect(deliverTo()).toHaveAccessibleDescription(expect.stringContaining(P4));
   });
 
-  it('403 on Save: the lost-permission sentence naming Edit draft purchase orders, under Not saved', async () => {
+  it('403 on Save: the lost-permission sentence naming Edit purchase orders, under Not saved', async () => {
     stubFetch([problem(403, 'permission-denied')]);
     const u = userEvent.setup();
     show();
@@ -292,7 +292,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     await u.click(save());
     const heading = await screen.findByText('Not saved');
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(heading.parentElement!.textContent).toContain('This needs the Edit draft purchase orders permission, which you no longer have. Your workspace administrator can grant it.');
+    expect(heading.parentElement!.textContent).toContain('This needs the Edit purchase orders permission, which you no longer have. Your workspace administrator can grant it.');
     expect(deliverTo()).toHaveValue(W2.id);
   });
 
@@ -461,7 +461,7 @@ describe('/purchase-orders/[id] — a draft’s header editor (PO-4a)', () => {
     await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
     // The Retry reads the order approved elsewhere meanwhile: read-only, and the P8 sentence stays gone.
     await u.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.getByText("This order has been approved, so it can't be changed. It can still be cancelled.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("This order has been approved, so only its expected delivery can be changed. It can still be cancelled.")).toBeInTheDocument());
     expect(screen.queryByText(P8)).toBeNull();
     expect(screen.queryByText('Not saved')).toBeNull();
   });

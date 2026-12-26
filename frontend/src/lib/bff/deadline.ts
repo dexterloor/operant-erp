@@ -145,6 +145,8 @@ export const ACTION_DEADLINES_MS = {
    * under `reread`.
    */
   orderCancel: 30_000,
+  /** Change the expected delivery of an ordered or partly received purchase order: the request + the GetPurchaseOrder and lines re-read, also after it was refused as changed. */
+  orderExpectedDate: 30_000,
   /**
    * Approve a draft purchase order (PO-8): the request + the GetPurchaseOrder and lines re-read; also the re-read after A2's
    * status refusal, to say what the order is now. The page's re-read after the dialog closes runs under `reread`.

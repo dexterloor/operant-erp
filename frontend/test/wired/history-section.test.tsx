@@ -27,6 +27,7 @@ const row = (n: number, over: Partial<HistoryRow> = {}): HistoryRow => ({
   who: 'Ada Lovelace',
   subject_type: 'purchase_order',
   subject_id: OID,
+  expected_date_change: null,
   ...over,
 });
 /** The same event as the API serves it. */
@@ -38,6 +39,7 @@ const served = (n: number, over: Partial<AuditRecord> = {}): AuditRecord => ({
   actor_label: 'Ada Lovelace',
   subject_type: 'purchase_order',
   subject_id: OID,
+  expected_date_change: null,
   ...over,
 });
 const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
@@ -53,7 +55,7 @@ const ui = (history: PageHistory, asOf?: string) => (
 const show = (load: RecordHistoryLoad) => render(ui(historyOf(load)));
 
 const COVERS =
-  "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.";
+  "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.";
 const NAMES_NOW = 'People are shown by the name they have now.';
 const NEWEST_FIRST = 'Most recent first. Times use the Pacific/Kiritimati time zone, set when you signed in.';
 const heading = () => screen.getByRole('heading', { level: 2, name: 'History' });
@@ -94,6 +96,27 @@ describe('a record’s History — the rows', () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(rows().map((r) => cells(r)[2])).toEqual(['Ada Lovelace', 'system']);
     expect(document.body.textContent).not.toMatch(/Byron|Recorded as/);
+  });
+
+  // The viewer's zone is UTC+14: the local day of each of these is the day after.
+  it.each([
+    ['2027-01-10T12:00:00Z', '2027-01-20T12:00:00Z', 'Changed the expected delivery from 10 Jan 2027 to 20 Jan 2027'],
+    [null, '2027-01-20T12:00:00Z', 'Set the expected delivery to 20 Jan 2027'],
+    ['2027-01-10T12:00:00Z', null, 'Cleared the expected delivery, which was 10 Jan 2027'],
+    ['2027-01-10T12:00:00Z', '2027-01-10T23:30:00Z', 'Changed the expected delivery, which is still 10 Jan 2027'],
+  ])('a changed expected delivery, %s to %s: the row and the spoken page say the same', async (old_expected_at, new_expected_at, sentence) => {
+    const over = { event_type: 'purchase_order.expected_date_changed', expected_date_change: { old_expected_at, new_expected_at } };
+    stubFetch([json(200, page([served(1, over)]))]);
+    show(ok([row(3, over), row(2)], 'c1'));
+    expect(cells(rows()[0]!)[1]).toBe(sentence);
+    await userEvent.setup().click(button('Older'));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(document.body.textContent).toContain(`, ${sentence}.`));
+  });
+
+  it('that event without its days has the audit log’s sentence', () => {
+    show(ok([row(1, { event_type: 'purchase_order.expected_date_changed' })]));
+    expect(cells(rows()[0]!)[1]).toBe('Changed the expected delivery of a purchase order');
   });
 
   it('an event the app doesn’t know is shown with its code', () => {

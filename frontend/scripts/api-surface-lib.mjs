@@ -94,6 +94,7 @@ const MIRRORED = {
   'PurchaseOrder.UpdatePurchaseOrderInput.jsonMergePatch': ['PurchaseOrder.UpdatePurchaseOrderInput.jsonMergePatch'],
   'PurchaseOrderLine.UpdatePurchaseOrderLineInput.jsonMergePatch': ['PurchaseOrderLine.UpdatePurchaseOrderLineInput.jsonMergePatch'],
   'PurchaseOrder.CancelPurchaseOrderInput': ['PurchaseOrder.CancelPurchaseOrderInput'],
+  'PurchaseOrder.ChangePurchaseOrderExpectedDateInput': ['PurchaseOrder.ChangePurchaseOrderExpectedDateInput'],
   'PurchaseOrder.ApprovePurchaseOrderInput': ['PurchaseOrder.ApprovePurchaseOrderInput'],
   PurchaseOrderLine: ['PurchaseOrderLine'],
   'PurchaseOrderLine.CreatePurchaseOrderLineInput': ['PurchaseOrderLine.CreatePurchaseOrderLineInput'],
@@ -230,6 +231,7 @@ const MIRRORED = {
   // A record's History: one row, and the person on it.
   AuditRecord: ['AuditRecordCollection', 'properties', 'items', 'items'],
   'AuditRecord.actor': ['AuditRecordCollection', 'properties', 'items', 'items', 'properties', 'actor'],
+  'AuditRecord.expected_date_change': ['AuditRecordCollection', 'properties', 'items', 'items', 'properties', 'expected_date_change'],
 };
 
 const BANNER =

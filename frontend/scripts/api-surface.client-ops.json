@@ -4,6 +4,7 @@
   "CancelPurchaseOrder",
   "CancelRoleGrantProposal",
   "CancelSalesOrder",
+  "ChangePurchaseOrderExpectedDate",
   "ConfirmRoleGrantProposal",
   "ConfirmSalesOrder",
   "CreateAdjustmentDecision",

@@ -213,7 +213,7 @@ export const PURCHASE_ORDER_PAGE = {
    */
   draftNote: "This is a draft. It can be changed or deleted until it's approved.",
   /** `orderedNote`, final form from PO-7 (R1a-1 row 7; R1-B): Cancel order has shipped (passive, R-3: true for every viewer). */
-  orderedNote: "This order has been approved, so it can't be changed. It can still be cancelled.",
+  orderedNote: "This order has been approved, so only its expected delivery can be changed. It can still be cancelled.",
   /** `closedNote` (received / cancelled). */
   closedReceived: 'This order is closed: it was received in full.',
   closedCancelled: 'This order is closed: it was cancelled.',
@@ -240,7 +240,8 @@ export const PURCHASE_ORDER_PAGE = {
    * the re-read (`{status words}` = the B-0 spoken words) — never the server's P9 sentence, which
    * doesn't say what the order is now.
    */
-  noLongerDraft: (number: string, status: string) => `${number} is no longer a draft: it's ${statusSpoken(status)}, so it can't be changed.`,
+  noLongerDraft: (number: string, status: string) =>
+    `${number} is no longer a draft: it's ${statusSpoken(status)}, so ${status === 'ordered' || status === 'partially_received' ? 'only its expected delivery can be changed' : "it can't be changed"}.`,
   /** `changedSinceLoaded(number)` (UX D-2 / R1-B): the same refusal when the re-read failed. */
   changedSinceLoaded: (number: string) => `${number} changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.`,
 } as const;
@@ -341,7 +342,7 @@ export const APPROVE_ORDER = {
   unaddedLineHidden: "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
   unaddedLineUnsureHidden: "We can't tell whether your new line was added, and you can no longer see this order's lines to check.",
   earlierLineUnsureHidden: "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
-  body: (supplier: string) => `Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
+  body: (supplier: string) => `Once it's approved, only its expected delivery can be changed. It can't be deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
   /**
    * UX TO CONFIRM (FE-R21): a repeat press after a lost answer finds the order approved. The approval's own answers don't say who
@@ -539,7 +540,7 @@ export const PURCHASING_FORBIDDEN = {
 } as const;
 
 /**
- * The expected delivery field, on New purchase order and a draft (`docs/design/expected-date-design.md`). The hint starts with
+ * The expected delivery field, on New purchase order, a draft, and in the window that changes it after approval (`docs/design/expected-date-design.md`). The hint starts with
  * what the field holds: a browser can draw an empty or half-typed one as if it were a date.
  */
 export const EXPECTED_DATE = {
@@ -549,10 +550,41 @@ export const EXPECTED_DATE = {
   /** Half a date, or a day that doesn't exist. */
   notYet: 'Not a date yet.',
   wrongYear: "The year isn't from 2000 to 2099.",
-  hint: "One date for the whole order. It can't be changed once the order is approved.",
+  hint: "One date for the whole order. It can still be changed after approval, until the order is received in full or cancelled.",
   /** Half a date, or a day that doesn't exist (30 February). */
   notWhole: 'Enter a full date that exists, or clear it.',
   year: 'Enter a year from 2000 to 2099.',
+} as const;
+
+/**
+ * Changing the day of an order that is approved or partly received (docs/session13/supplier-delay-design.md §14). `held` is the day the
+ * order has now, as it is written, or null for none.
+ */
+export const CHANGE_EXPECTED = {
+  action: 'Change expected delivery',
+  title: (number: string) => `Change the expected delivery of ${number}?`,
+  now: (held: string | null) => `Now: ${held ?? 'not set'}.`,
+  /** Instead of `now` after a lost answer: that press may have changed it. */
+  before: (held: string | null) => `Before you pressed Save: ${held ?? 'not set'}.`,
+  tellThem: (supplier: string) => `The app doesn't tell ${supplier}: agree the new day with them yourself.`,
+  hint: "One date for the whole order. Clear it if they can't say when.",
+  save: 'Save',
+  dismiss: 'Go back',
+  close: 'Close',
+  chooseDay: 'Choose a day.',
+  chooseDifferent: 'Choose a different day, or clear the date.',
+  after: (number: string, held: string | null) => `The expected delivery of ${number} is now ${held ?? 'not set'}.`,
+  /** The heading when the order is not as it was read. Not "Not saved": an earlier press whose answer was lost may have saved the day. */
+  movedOn: 'This order has changed',
+  changedMeanwhile: (status: string, held: string | null) =>
+    `This order changed while you were looking at it. It's now ${statusSpoken(status)}, ${held === null ? 'with no expected delivery set' : `expected ${held}`}.`,
+  closedMeanwhile: (status: string, held: string | null) =>
+    `This order is now ${statusSpoken(status)}, so its expected delivery can't be changed any more. ${held === null ? 'It has no expected delivery set.' : `Its expected delivery is ${held}.`}`,
+  interrupted: "We can't tell whether the day was changed. Press Save to try again.",
+  /** The heading of a refusal after a lost answer: this press changed nothing, the earlier one may have. */
+  earlierUnknown: "We can't tell whether the day was changed.",
+  busyThisPress: 'This press changed nothing: some of the same records were being changed at the same moment. Try again.',
+  reload: 'This order changed while you were looking at it. Reload the page to see where it stands.',
 } as const;
 
 /**

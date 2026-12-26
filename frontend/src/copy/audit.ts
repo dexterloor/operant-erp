@@ -49,6 +49,7 @@ export const AUDIT_EVENT_GROUPS: readonly { readonly name: string; readonly even
     name: 'Purchasing',
     events: {
       'purchase_order.placed': 'Approved a purchase order',
+      'purchase_order.expected_date_changed': 'Changed the expected delivery of a purchase order',
       'purchase_order.cancelled': 'Cancelled a purchase order',
       'purchase_order.deleted': 'Deleted a draft purchase order',
       'purchase_order.restored': 'Restored a draft purchase order',
@@ -129,6 +130,16 @@ const NO_DESCRIPTION = 'Something this page has no description for yet';
 export function auditEventSentence(code: string): { readonly sentence: string; readonly unknownCode: string | null } {
   for (const { events } of AUDIT_EVENT_GROUPS) if (Object.hasOwn(events, code)) return { sentence: events[code]!, unknownCode: null };
   return { sentence: NO_DESCRIPTION, unknownCode: code };
+}
+
+/**
+ * What an order's own History says of a changed expected delivery, where the days are served. `before` and `after` are days as they are
+ * written, or null for none; never both null.
+ */
+export function expectedDateSentence(before: string | null, after: string | null): string {
+  if (before === null) return `Set the expected delivery to ${after}`;
+  if (after === null) return `Cleared the expected delivery, which was ${before}`;
+  return before === after ? `Changed the expected delivery, which is still ${after}` : `Changed the expected delivery from ${before} to ${after}`;
 }
 
 const RECORD_WORDS: Readonly<Record<string, string>> = {
@@ -228,7 +239,7 @@ export function auditPageShown(n: number, newest: string, oldest: string, senten
  */
 export const HISTORY_COVERS = {
   purchase_order:
-    "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+    "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
   tenant_settings:
     "This shows recorded changes to the workspace's display name, and who made them. The old and new names aren't shown, and setting up the workspace isn't listed.",
   // UX to confirm. "Recorded": the time is when it was recorded, not when the money arrived, and "who" isn't who paid.

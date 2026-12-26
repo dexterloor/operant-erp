@@ -90,7 +90,7 @@ const TOTAL_CHANGED = 'It was approved with a total of 99.00 GBP: its lines chan
 const WAREHOUSE_CHANGED = 'It was approved for delivery to East depot: its delivery warehouse changed after this page last read it.';
 const AFTER_HEAD = 'PO-000001 is approved and now ordered. Deliveries can be received against it.';
 const AFTER_TAIL = "Remember to send the order to Acme Supplies: the app doesn't.";
-const BODY = "Once it's approved it can't be changed or deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to Acme Supplies: send it to them yourself.";
+const BODY = "Once it's approved, only its expected delivery can be changed. It can't be deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to Acme Supplies: send it to them yourself.";
 /** R1-B `after` in its final form (R1a-1 row 11, GR-2: the receive clause) + B-6 `afterSupplier` (always). */
 const AFTER = 'PO-000001 is approved and now ordered. Deliveries can be received against it. Remember to send the order to Acme Supplies: the app doesn\'t.';
 const ALREADY = 'PO-000001 was already approved.';
@@ -101,7 +101,7 @@ const REREAD_FAILED = "We couldn't load this purchase order again, so what's sho
 /** `draftNote` final form without its third (owner) sentence — SEC has not confirmed it (final RED L-6). */
 const DRAFT_NOTE = "This is a draft. It can be changed or deleted until it's approved.";
 const OWNER_SENTENCE = "It has to be approved by someone other than the person who raised it, unless that person is an owner.";
-const ORDERED_NOTE = "This order has been approved, so it can't be changed. It can still be cancelled.";
+const ORDERED_NOTE = "This order has been approved, so only its expected delivery can be changed. It can still be cancelled.";
 /** A1 (`PurchaseOrderDutySeparation::MESSAGES`), A2 (`PurchaseOrder::APPROVE_REFUSALS`), A3 (`NO_LINES`), A6 (`PurchaseOrderApproval::ARCHIVED`), P1. */
 const A1_RULE = 'purchase_order.approver_is_not_the_creator';
 const A1 = 'You raised this order. It needs a different approver.';
@@ -113,7 +113,7 @@ const A3 = "This purchase order has no lines, so it can't be approved. It can be
 const A6 = "This purchase order is archived, so it can't be approved.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 
 /** Opens the dialog and presses its Approve. */
 async function confirmApprove(u: ReturnType<typeof userEvent.setup>) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AuditLogActor, AuditLogEntry, AuditRecord } from '@/lib/api/audit';
+import type { AuditLogActor, AuditLogEntry, AuditRecord, ExpectedDateChange } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
@@ -10,7 +10,7 @@ import type { CreateUserInput, RoleReference, UpdateUserInput, User } from '@/li
 import type { CreateItemInput, Item, SupplierReference, UpdateItemInput } from '@/lib/api/items';
 import type { CreateCustomerAddressInput, CreateCustomerContactInput, CreateCustomerInput, Customer, CustomerAddress, CustomerContact, UpdateCustomerAddressInput, UpdateCustomerContactInput, UpdateCustomerInput } from '@/lib/api/customers';
 import type { CreateSupplierInput, CreateSupplierProductInput, Supplier, SupplierItemReference, SupplierProduct, UpdateSupplierInput, UpdateSupplierProductInput } from '@/lib/api/suppliers';
-import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
+import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInput, ChangePurchaseOrderExpectedDateInput, CreateGoodsReceiptInput, CreateGoodsReceiptLineInput, CreatePurchaseOrderInput, CreatePurchaseOrderLineInput, GoodsReceipt, GoodsReceiptLine, GoodsReceiptLocationReference, GoodsReceiptOrderLineReference, GoodsReceiptOrderReference, NamedReference, PurchaseOrder, PurchaseOrderItemReference, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '@/lib/api/purchasing';
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueAdjustmentCreditNoteInput, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
 import type { AdjustmentDecision, CreateAdjustmentDecisionInput, CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UndecidedAdjustment, UpdateSalesOrderLineInput, VoidInvoiceInput, SalesNamedReference } from '@/lib/api/sales';
@@ -136,6 +136,7 @@ const MIRRORED: Record<string, string[]> = {
   ActorReference: keysOf<ActorReference>()({ id: true, display_name: true }),
   // Purchase orders PO-7: Cancel order's body (the dialog sends the reason as typed, or nothing).
   'PurchaseOrder.CancelPurchaseOrderInput': keysOf<CancelPurchaseOrderInput>()({ reason: true }),
+  'PurchaseOrder.ChangePurchaseOrderExpectedDateInput': keysOf<ChangePurchaseOrderExpectedDateInput>()({ expected_at: true, expected_version: true }),
   // Purchase orders PO-8: Approve's body (the dialog sends `expected_version`, BK-40; the expected date is shown there, never sent).
   'PurchaseOrder.ApprovePurchaseOrderInput': keysOf<ApprovePurchaseOrderInput>()({ expected_at: true, expected_version: true }),
   // Goods receipts GR-1: the receipt (register, receipt page, the order page's section) and its inline references.
@@ -262,8 +263,9 @@ const MIRRORED: Record<string, string[]> = {
   AuditLogEntry: keysOf<AuditLogEntry>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, metadata: true, ip_address: true }),
   'AuditLogEntry.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   // A record's History: one row (no details and no address are served), and the person on it.
-  AuditRecord: keysOf<AuditRecord>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true }),
+  AuditRecord: keysOf<AuditRecord>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, expected_date_change: true }),
   'AuditRecord.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
+  'AuditRecord.expected_date_change': keysOf<ExpectedDateChange>()({ old_expected_at: true, new_expected_at: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays
   // `{id, name}` (`SalesNamedReference`, BK-48 N-5), so only the customer reference is checked here.
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),

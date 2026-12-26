@@ -38,6 +38,7 @@ const row = (n: number, who = ADA): HistoryRow => ({
   who: who.display_name,
   subject_type: 'tenant_settings',
   subject_id: SETTINGS_ID,
+  expected_date_change: null,
 });
 /** As the API serves it, with details it must never show even if it were to send them. */
 const served = (n: number) =>
@@ -49,6 +50,7 @@ const served = (n: number) =>
     actor_label: 'Ada Byron',
     subject_type: 'tenant_settings',
     subject_id: SETTINGS_ID,
+    expected_date_change: null,
     metadata: { fields: ['display_name'], from: 'Planted Old Name', to: 'Planted New Name' },
     ip_address: '203.0.113.9',
   }) as AuditRecord;

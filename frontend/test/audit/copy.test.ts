@@ -58,7 +58,7 @@ describe('audit log T-3 — the sentences', () => {
 describe('a record’s History — its words', () => {
   it('the order’s note says what is listed, what isn’t, and that reasons aren’t', () => {
     expect(HISTORY_COVERS.purchase_order).toBe(
-      "This shows recorded approvals, cancellations, deletions and restores of this order, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+      "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
     );
   });
 

@@ -195,6 +195,15 @@ export interface CancelPurchaseOrderInput {
 }
 
 /**
+ * `ChangePurchaseOrderExpectedDate`'s body: the day as noon UTC, or null for none, and the version of the order it was chosen
+ * against. Both are required.
+ */
+export interface ChangePurchaseOrderExpectedDateInput {
+  expected_at: string | null;
+  expected_version: number;
+}
+
+/**
  * `ApprovePurchaseOrder`'s body (served `PurchaseOrder.ApprovePurchaseOrderInput`; PO-8; the body is required, `{}` allowed).
  * Absent `expected_at` keeps the order's date; a value sets it; `null` clears it (`ApprovePurchaseOrderInput.php`). The confirm
  * dialog shows the date and never sends it. It sends `expected_version`: the version of
@@ -238,4 +247,4 @@ export interface CreateGoodsReceiptInput {
  * the client's words (final RED M-1), never the served detail. Compared in `lib/purchasing/wired.ts` (convention; not
  * pinned — the roles precedent; po-4a-red.md L-4).
  */
-export const PURCHASE_ORDER_REFUSAL = { notDraft: 'purchase_order.is_editable_only_while_draft', notListed: 'purchase_order_line.supplier_lists_the_item', illegalTransition: 'purchase_order.status_transition_is_legal', approverIsCreator: 'purchase_order.approver_is_not_the_creator', lineNotArchived: 'purchase_order_line.is_not_archived', lineArchived: 'purchase_order_line.is_archived', overReceived: 'purchase_order_line.is_not_over_received', onHandFits: 'stock_level.on_hand_fits' } as const;
+export const PURCHASE_ORDER_REFUSAL = { notDraft: 'purchase_order.is_editable_only_while_draft', notListed: 'purchase_order_line.supplier_lists_the_item', illegalTransition: 'purchase_order.status_transition_is_legal', changedSinceRead: 'purchase_order.changed_since_read', awaitingDelivery: 'purchase_order.is_awaiting_delivery', approverIsCreator: 'purchase_order.approver_is_not_the_creator', lineNotArchived: 'purchase_order_line.is_not_archived', lineArchived: 'purchase_order_line.is_archived', overReceived: 'purchase_order_line.is_not_over_received', onHandFits: 'stock_level.on_hand_fits' } as const;

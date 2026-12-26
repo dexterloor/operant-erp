@@ -61,7 +61,7 @@ export const PERMISSION_LABELS: Readonly<Record<string, PermissionLabel>> = {
   'supplier_product.edit': { label: 'Edit supplier catalogues' },
   'purchase_order.view': { label: 'View purchase orders' },
   'purchase_order.create': { label: 'Create purchase orders' },
-  'purchase_order.edit': { label: 'Edit draft purchase orders' },
+  'purchase_order.edit': { label: 'Edit purchase orders', help: 'Drafts only. After approval, just the expected delivery can be changed.' },
   'purchase_order.delete': { label: 'Delete and restore draft purchase orders' },
   'purchase_order.approve': { label: 'Approve and place purchase orders' },
   'purchase_order.cancel': { label: 'Cancel purchase orders' },

@@ -55,7 +55,7 @@ const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   customer_contact: ['created', 'deleted', 'updated'],
   supplier: ['created', 'deleted', 'restored', 'updated'],
   supplier_product: ['created', 'deleted', 'updated'],
-  purchase_order: ['cancelled', 'deleted', 'placed', 'restored'],
+  purchase_order: ['cancelled', 'deleted', 'expected_date_changed', 'placed', 'restored'],
   tenant_settings: ['updated'],
   fulfilment: ['created'],
   sales_return: ['created'],

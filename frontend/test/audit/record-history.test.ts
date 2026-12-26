@@ -16,6 +16,7 @@ const record = (over: Partial<AuditRecord> = {}): AuditRecord => ({
   actor_label: 'Ada Lovelace',
   subject_type: ORDER.type,
   subject_id: ORDER.id,
+  expected_date_change: null,
   ...over,
 });
 const body = (items: unknown, over: Record<string, unknown> = {}) => ({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
@@ -51,11 +52,29 @@ describe('a record’s History — the loader', () => {
           who: 'Ada Lovelace',
           subject_type: ORDER.type,
           subject_id: ORDER.id,
+          expected_date_change: null,
         },
       ],
       nextCursor: 'n1',
       previousCursor: 'p1',
     });
+  });
+
+  it('a changed expected delivery comes with its two days and nothing else', async () => {
+    const change = { old_expected_at: '2027-01-10T12:00:00.000+00:00', new_expected_at: null };
+    const r = await loadRecordHistory(answering(body([record({ event_type: 'purchase_order.expected_date_changed', expected_date_change: { ...change, note: 'planted' } as never })])), ORDER, FIRST);
+    expect(r.kind === 'ok' && r.items[0]!.expected_date_change).toStrictEqual(change);
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['text', '2027-01-10'],
+    ['a day missing', { old_expected_at: null }],
+    ['a number', { old_expected_at: 5, new_expected_at: null }],
+    ['not a moment', { old_expected_at: 'tomorrow', new_expected_at: null }],
+  ])('a row whose change is malformed (%s) fails the page', async (_, change) => {
+    const r = await loadRecordHistory(answering(body([record(), record({ expected_date_change: change as never })])), ORDER, FIRST);
+    expect(r).toEqual({ kind: 'server-error' });
   });
 
   it('a person renamed since: today’s name, and nothing that holds the old one or says there was one', async () => {

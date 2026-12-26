@@ -79,7 +79,7 @@ const AFTER_3 = 'Line 3 (SKU-3) was restored and counts in the total again.';
 const STALE_3 = "Line 3 (SKU-3) was restored. We couldn't load this order again, so its lines and total may be out of date.";
 const L8 = "Another line on this order now has this line's number, so this line can't be restored. Delete that line first, or add this line again.";
 const W24 = 'This line is not archived, so there is nothing to restore.';
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 
 describe('/purchase-orders/[id] — Deleted lines (PO-9)', () => {
@@ -206,18 +206,18 @@ describe('/purchase-orders/[id] — Restore line (PO-9; no dialog)', () => {
     // The page's banner, not the Lines section's; and no deleted lines are read for an order that is no longer a draft.
     expect(screen.getByText('Not restored').closest('section')).not.toBe(linesHeading().closest('section'));
     expect(calls.map((c) => [c.method, c.url])).toEqual([['POST', RESTORE_3], ['GET', URL], ['GET', LINES_URL]]);
-    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so it can't be changed.")).toBeInTheDocument();
+    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.")).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Deleted lines' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Restore line/ })).toBeNull();
   });
 
-  it('a 403 names "Edit draft purchase orders"; offline says "We can’t tell whether line 3 (SKU-3) was restored. Press Restore to try again." and keeps the button', async () => {
+  it('a 403 names "Edit purchase orders"; offline says "We can’t tell whether line 3 (SKU-3) was restored. Press Restore to try again." and keeps the button', async () => {
     stubFetch([problem(403, 'permission-denied')]);
     const u = userEvent.setup();
     const a = show();
     await u.click(restore(3));
     await waitFor(() => expect(screen.getByText('Not restored')).toHaveFocus());
-    expect(screen.getByText('Edit draft purchase orders')).toBeInTheDocument();
+    expect(screen.getByText('Edit purchase orders')).toBeInTheDocument();
     a.unmount();
     vi.unstubAllGlobals();
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));

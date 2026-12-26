@@ -63,6 +63,7 @@ const row = (n: number, event_type: string, who = ADA): HistoryRow => ({
   who: who.display_name,
   subject_type: 'purchase_order',
   subject_id: OID,
+  expected_date_change: null,
 });
 let reads = 0;
 const historyOf = (...items: HistoryRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}`, viewerId: VIEWER_ID });
@@ -104,7 +105,7 @@ type U = ReturnType<typeof userEvent.setup>;
 /** Long enough for a refresh that shouldn't happen to happen. */
 const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
 
-const NOT_DRAFT = () => refused('purchase_order.is_editable_only_while_draft', "This purchase order is no longer a draft, so it can't be changed.");
+const NOT_DRAFT = () => refused('purchase_order.is_editable_only_while_draft', "This purchase order has been approved, so only its expected delivery can be changed.");
 const ILLEGAL = () => refused('purchase_order.status_transition_is_legal', 'The server’s own words.');
 const REREAD_FAILED = "We couldn't load this purchase order again, so what's shown may be out of date.";
 const LINES_REPLY = () => json(200, page([line(1), line(2)]));

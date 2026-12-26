@@ -45,7 +45,7 @@ const LATE = '2026-12-28T23:30:00Z';
 const DATED: PurchaseOrder = { ...DRAFT, expected_at: LATE };
 const NOON = (day: string) => `${day}T12:00:00Z`;
 const LINES: LinesLoad = { kind: 'ok', lines: [], nextCursor: null, orderVersion: 1 };
-const HINT = "One date for the whole order. It can't be changed once the order is approved.";
+const HINT = "One date for the whole order. It can still be changed after approval, until the order is received in full or cancelled.";
 const NOT_WHOLE = 'Enter a full date that exists, or clear it.';
 const YEAR = 'Enter a year from 2000 to 2099.';
 

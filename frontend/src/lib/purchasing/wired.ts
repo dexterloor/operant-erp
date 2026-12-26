@@ -1,4 +1,4 @@
-import { PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type PurchaseOrder } from '../api/purchasing';
+import { PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type ChangePurchaseOrderExpectedDateInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type PurchaseOrder } from '../api/purchasing';
 import { PLATFORM_REFUSAL } from '../api/problems';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
@@ -7,7 +7,7 @@ import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import type { Refused } from '../results';
 import { isGoodsReceipt, isPurchaseOrder, isPurchaseOrderLine, loadDeletedLines, loadLines, loadPurchaseOrder, type DeletedLinesLoad, type LinesLoad } from './load';
-import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, ORDER_FIELDS, type ReceiveAction, type ReceiveResult, type ReceiveRowField, type AddLineAction, type ApproveOrderAction, type ApproveOrderResult, type AddLineResult, type CancelOrderAction, type CancelOrderResult, type CreateOrderAction, type DeleteLineAction, type DeleteLineResult, type DeleteOrderAction, type DeleteOrderResult, type LineChange, type OrderChange, type RestoreLineAction, type RestoreLineResult, type RestoreOrderAction, type SaveLineAction, type SaveLineResult, type SaveOrderAction } from './results';
+import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, ORDER_FIELDS, type ReceiveAction, type ReceiveResult, type ReceiveRowField, type AddLineAction, type ApproveOrderAction, type ApproveOrderResult, type AddLineResult, type CancelOrderAction, type CancelOrderResult, type ChangeExpectedAction, type ChangeExpectedResult, type CreateOrderAction, type DeleteLineAction, type DeleteLineResult, type DeleteOrderAction, type DeleteOrderResult, type LineChange, type OrderChange, type RestoreLineAction, type RestoreLineResult, type RestoreOrderAction, type SaveLineAction, type SaveLineResult, type SaveOrderAction } from './results';
 
 // The purchasing family's actions over the BFF (Revision 8 R8-2; the lib/suppliers/wired.ts shape). PO-2 shipped
 // Restore purchase order; PO-3 Create purchase order; PO-4a Save (the draft's header); PO-5 adds Add line and Delete line;
@@ -472,6 +472,54 @@ export function orderCancel(w: OrderWiring): CancelOrderAction {
           if (again.order.status === 'cancelled') return { kind: 'already-cancelled', order: again.order };
           if (again.order.status === 'received') return { kind: 'already-received', order: again.order };
           return r;
+        }
+        case 'not-found':
+        case 'forbidden':
+        case 'session-ended':
+        case 'unreachable':
+        case 'server-error':
+          return r;
+        default:
+          return { kind: 'server-error' };
+      }
+    } finally {
+      deadline.cancel();
+    }
+  };
+}
+
+// Change the expected delivery of an order that is awaiting goods (the `orderCancel` shape). One deadline covers the request and its
+// re-read. After a 200 the order and its lines are read and committed in one commit; if that fails, the 200 body is committed and the
+// page is told. Refused as changed since the version sent, or as no longer awaiting goods: the order is read again and committed
+// whatever it is, and handed back, so the dialog can take it as its new snapshot. The version is never taken from here: it is the one
+// the dialog showed.
+export function orderChangeExpected(w: OrderWiring): ChangeExpectedAction {
+  return async (expectedAt, version): Promise<ChangeExpectedResult> => {
+    const deadline = startDeadline(ACTION_DEADLINES_MS.orderExpectedDate);
+    try {
+      const body: ChangePurchaseOrderExpectedDateInput = { expected_at: expectedAt, expected_version: version };
+      const r = await w.caller.call('ChangePurchaseOrderExpectedDate', { id: w.id }, body, { signal: deadline.signal });
+      if (r.kind === 'ok') {
+        if (!isPurchaseOrder(r.body)) return { kind: 'server-error' };
+        const s = w.stamp();
+        const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);
+        const order = again.kind === 'ok' ? again.order : r.body;
+        await w.setOrder(order, await linesFor(w, order, deadline.signal), s);
+        if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+        return { kind: 'saved', order };
+      }
+      switch (r.kind) {
+        case 'refused': {
+          if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule !== PURCHASE_ORDER_REFUSAL.changedSinceRead && r.rule !== PURCHASE_ORDER_REFUSAL.awaitingDelivery) return r;
+          const s = w.stamp();
+          const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);
+          if (again.kind !== 'ok') {
+            w.onRereadFailed(again.kind, s);
+            return { kind: 'changed-since-loaded' };
+          }
+          await w.setOrder(again.order, await linesFor(w, again.order, deadline.signal), s);
+          return { kind: 'stale', order: again.order };
         }
         case 'not-found':
         case 'forbidden':

@@ -53,12 +53,13 @@ const served = (n: number, event_type: string): AuditRecord => {
     actor_label: ADA.display_name,
     subject_type,
     subject_id: subject_type === 'supplier' ? ID : `e1b2c3d4-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    expected_date_change: null,
   };
 };
 /** The same event as the page's first read hands it over. */
 const row = (n: number, event_type: string): HistoryRow => {
   const { id, occurred_at, subject_type, subject_id } = served(n, event_type);
-  return { id, occurred_at, event_type, actor: ADA, who: ADA.display_name, subject_type, subject_id };
+  return { id, occurred_at, event_type, actor: ADA, who: ADA.display_name, subject_type, subject_id, expected_date_change: null };
 };
 const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
 const historyOf = (load: RecordHistoryLoad, readId = 'read-1', withParts = true): PageHistory => ({ subject: { type: 'supplier', id: ID, withParts }, load, readId, viewerId: VIEWER_ID });

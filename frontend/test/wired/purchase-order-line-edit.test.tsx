@@ -75,7 +75,7 @@ const rowOf = (n: number) => qty(n).closest('tr')!;
 /** The live table's line numbers (its rows other than the new line row and a row's own sentence row). */
 const liveNumbers = () => [...liveTable().querySelectorAll('tbody tr')].filter((r) => r.getAttribute('aria-label') === null && r.querySelectorAll('td').length > 1).map((r) => r.querySelector('td')?.textContent);
 const totalShown = () => screen.getByText('Total').nextElementSibling!.textContent;
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 const ARCHIVED_LINE = "This line is archived, so it can't be changed.";
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 const LINE_ARCHIVED_RULE = 'purchase_order_line.is_archived';
@@ -335,7 +335,7 @@ describe('/purchase-orders/[id] — each live line of a draft is edited in its r
     await u.clear(qty(2));
     await u.type(qty(2), '9');
     await u.click(save(2));
-    expect(await screen.findByText("PO-000001 is no longer a draft: it's ordered, so it can't be changed.")).toBeInTheDocument();
+    expect(await screen.findByText("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.")).toBeInTheDocument();
     expect(screen.queryAllByRole('textbox')).toEqual([]);
   });
 

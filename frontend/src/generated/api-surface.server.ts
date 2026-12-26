@@ -80,6 +80,16 @@ export const OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       kind: 'none',
     },
   },
+  ChangePurchaseOrderExpectedDate: {
+    method: 'POST',
+    template: '/api/v1/purchase-orders/{id}/expected-date-change',
+    pathParams: ['id'],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['purchase_order.edit'],
+    },
+  },
   ConfirmRoleGrantProposal: {
     method: 'POST',
     template: '/api/v1/role-grant-proposals/{id}/confirmation',
@@ -1556,6 +1566,10 @@ export const PROXY_ALLOWLIST: readonly ProxyRoute[] = [
   },
   {
     method: 'POST',
+    template: '/api/v1/purchase-orders/{id}/expected-date-change',
+  },
+  {
+    method: 'POST',
     template: '/api/v1/purchase-orders/{id}/goods-receipts',
   },
   {
@@ -1854,6 +1868,6 @@ export const PROXY_ALLOWLIST: readonly ProxyRoute[] = [
 
 /** The sha256 of each contract input this module was generated from. */
 export const SOURCE_SHA256: Readonly<Record<string, string>> = {
-  'openapi.json': 'd9c5c68701cf587cd8a80a75eb2b7e551624e5ec30135b4c2bed2043f2d9b6ed',
-  'api-surface.json': 'bed5d9755fe60f7a3f2eee9782080c4ffe4ecb541edd4b30d80e33fe54ba731d',
+  'openapi.json': 'faa573450b0819d0372eed4403fe5b6290604b12c7782ec343ef7468955a9682',
+  'api-surface.json': '70261fffcf56474b8864149727138915bfb4a54ac84da0234d38c06d503541f4',
 };

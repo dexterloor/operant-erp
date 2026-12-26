@@ -82,7 +82,7 @@ const ALREADY_RECEIVED = "PO-000001 was received in full meanwhile, so it can't 
 const INTERRUPTED = "We can't tell whether PO-000001 was cancelled. Press Cancel order to try again.";
 const CHANGED = "PO-000001 changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.";
 const REREAD_FAILED = "We couldn't load this purchase order again, so what's shown may be out of date.";
-const ORDERED_NOTE = "This order has been approved, so it can't be changed. It can still be cancelled.";
+const ORDERED_NOTE = "This order has been approved, so only its expected delivery can be changed. It can still be cancelled.";
 const CLOSED_CANCELLED = 'This order is closed: it was cancelled.';
 /** C1 (`PurchaseOrderDutySeparation::MESSAGES`), C2 (`PurchaseOrder::CANCEL_REFUSALS`), C3, P1. */
 const C1_RULE = 'purchase_order.canceller_is_not_the_creator';
@@ -95,7 +95,7 @@ const C3 = "This purchase order is archived, so it can't be cancelled.";
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 /** P9's rule on a draft approved elsewhere: P9 for a Save or a line Delete, P11 for Delete purchase order. */
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 const P11 = "This purchase order has been approved, so it can't be deleted. It can still be cancelled.";
 
 /** Opens the dialog and presses its Cancel order. */
@@ -555,15 +555,17 @@ describe('/purchase-orders/[id] — Cancel order against a write still in flight
     expect(cancelOrder()).toBeInTheDocument();
   });
 
-  it('while a line Delete is in flight (the page turned ordered under it), Cancel order opens nothing and sends nothing; once it has answered, it opens', async () => {
+  it('while a line Delete is in flight (the page turned ordered under it), Cancel order and Change expected delivery open nothing and send nothing; once it has answered, it opens', async () => {
     const del = held();
     const calls = stubFetch([del.reply, refused(NOT_DRAFT_RULE, P9), json(200, ORDERED), LINES_REPLY(), json(200, ORDERED), LINES_REPLY()]);
     const u = userEvent.setup();
-    show({ order: DRAFT, edit: EDIT, canDeleteLine: true });
+    show({ order: DRAFT, edit: EDIT, canDeleteLine: true, canChangeExpected: true });
     await u.click(screen.getByRole('button', { name: 'Delete line 2' }));
     await u.selectOptions(screen.getByRole('combobox', { name: 'Deliver to' }), W2.id);
     await u.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(cancelOrder()).toBeInTheDocument());
+    await u.click(screen.getByRole('button', { name: 'Change expected delivery' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await u.click(cancelOrder());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls.map((c) => c.method)).toEqual(['DELETE', 'PATCH', 'GET', 'GET']);

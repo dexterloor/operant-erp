@@ -212,6 +212,30 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
  */
 export type CancelDialogResult = { kind: 'cancelled' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
+/** An ordered or partly received live order: goods are still to come, so it can be received, cancelled or given another expected day. */
+export const isAwaitingDelivery = (o: PurchaseOrder): boolean => o.archived_at === null && (o.status === 'ordered' || o.status === 'partially_received');
+
+/**
+ * `POST /purchase-orders/{id}/expected-date-change` (no key: a day the order already holds is answered with the order). `saved`
+ * carries the order the page now shows: the re-read, or the 200 body when that failed. `stale`: the order changed since the version
+ * sent, or is no longer awaiting goods; it carries the order just read, already committed. `changed-since-loaded`: the same, when it
+ * couldn't be read again.
+ */
+export type ChangeExpectedResult =
+  | { kind: 'saved'; order: PurchaseOrder }
+  | { kind: 'stale'; order: PurchaseOrder }
+  | { kind: 'changed-since-loaded' }
+  | Contention
+  | Refused
+  | Forbidden
+  | NotFound
+  | SessionEnded
+  | Unreachable
+  | ServerError;
+
+export type ChangeExpectedAction = (expectedAt: string | null, version: number) => Promise<ChangeExpectedResult>;
+
+
 /**
  * What the new line row holds that is not on the order for certain, for the Approve dialog's first notes (FE-R21): `'unadded'`,
  * text typed and never sent; `'unsure'`, an Add whose answer was lost, until that text is added or changed; both when another
@@ -232,7 +256,7 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
 
 /**
  * `POST /purchase-orders/{id}/approval` (PO-8; body `{ expected_version }`, BK-40, or `{}` when no version is served — never
- * the expected date, which is set on the draft; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
+ * the expected date, which is set on the draft or changed after approval; no key: a repeat is refused A2). `approved` carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or,
  * when it failed, after the 200 body was committed and the page told. The stale kinds follow A2's rule and its re-read
  * (committed whatever it read): `already-approved` (ordered, partly received or received: UX D-2's sentence),
  * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),

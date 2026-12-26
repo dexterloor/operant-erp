@@ -1,4 +1,4 @@
-import type { AuditLogActor, AuditLogEntry, AuditRecord } from '../api/audit';
+import type { AuditLogActor, AuditLogEntry, AuditRecord, ExpectedDateChange } from '../api/audit';
 import { pageQuery, type PageRequest, type Read, type ReadFailure } from '../bff/reads';
 
 // The audit log's one read (audit-log-design.md Revision 1), pure and run over the server transport on first render and the
@@ -42,7 +42,7 @@ export interface AuditRow {
  * One row of a record's History. No former name and no email is returned: a colleague isn't told that someone was renamed (SEC,
  * PC-11). An `AuditRow` doesn't fit here, on purpose.
  */
-export type HistoryRow = Omit<AuditRow, 'account' | 'recordedAs'> & { readonly account?: never; readonly recordedAs?: never };
+export type HistoryRow = Omit<AuditRow, 'account' | 'recordedAs'> & { readonly account?: never; readonly recordedAs?: never; readonly expected_date_change: ExpectedDateChange | null };
 
 /** One page of the log, structurally a `PagedLoad<AuditRow>` (lib imports nothing from app). */
 export type AuditLogLoad =
@@ -65,6 +65,11 @@ const isServedRow = (x: unknown): x is ServedRow =>
   isNullableString(x.subject_type) &&
   isNullableString(x.subject_id);
 
+const isNullableInstant = (x: unknown): x is string | null => x === null || (typeof x === 'string' && !Number.isNaN(Date.parse(x)));
+
+/** Only a History serves this member, on every row: the audit log has none, so `isServedRow` doesn't ask for it. */
+const isExpectedDateChange = (x: unknown): x is ExpectedDateChange | null => x === null || (isObject(x) && isNullableInstant(x.old_expected_at) && isNullableInstant(x.new_expected_at));
+
 const isEmailLabelled = (row: ServedRow) => EMAIL_LABELLED.includes(row.event_type);
 
 /** Always set on those events, even when it equals the name: a name may itself look like an email. */
@@ -73,7 +78,7 @@ const accountOf = (row: ServedRow): string | null => (row.actor !== null && isEm
 const recordedAsOf = (row: ServedRow): string | null =>
   row.actor === null || isEmailLabelled(row) || row.actor_label === row.actor.display_name ? null : row.actor_label;
 
-const historyRowOf = (row: ServedRow): HistoryRow => ({
+const sharedRowOf = (row: ServedRow) => ({
   id: row.id,
   occurred_at: row.occurred_at,
   event_type: row.event_type,
@@ -83,7 +88,13 @@ const historyRowOf = (row: ServedRow): HistoryRow => ({
   subject_id: row.subject_id,
 });
 
-const rowOf = (row: ServedRow): AuditRow => ({ ...historyRowOf(row), account: accountOf(row), recordedAs: recordedAsOf(row) });
+/** Rebuilt field by field, like the rest of the row. */
+const historyRowOf = (row: AuditRecord): HistoryRow => ({
+  ...sharedRowOf(row),
+  expected_date_change: row.expected_date_change === null ? null : { old_expected_at: row.expected_date_change.old_expected_at, new_expected_at: row.expected_date_change.new_expected_at },
+});
+
+const rowOf = (row: ServedRow): AuditRow => ({ ...sharedRowOf(row), account: accountOf(row), recordedAs: recordedAsOf(row) });
 
 /**
  * `ListAuditLogEntries`: one page for a cursor, its query built only by `pageQuery(false, page)` — at most one cursor, never
@@ -169,6 +180,7 @@ export async function loadRecordHistory(read: Read, subject: AnyHistorySubject, 
     isServedRow(x) &&
     typeof x.subject_type === 'string' &&
     typeof x.subject_id === 'string' &&
+    isExpectedDateChange((x as { expected_date_change?: unknown }).expected_date_change) &&
     (parts.includes(x.subject_type) || (x.subject_type === subject.type && (byKindAlone || x.subject_id === subject.id)));
   if (!Array.isArray(items) || !items.every(isRecord) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor)) {
     return { kind: 'server-error' };

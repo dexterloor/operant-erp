@@ -345,7 +345,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // customerSave / customerRestore only, and only on a first send (a confirmed resend takes the ordinary path).
   // Customers C-3: the same rule in `CUSTOMER_CREATE_REFUSAL.sharedName`, compared in customerCreate only, first send only.
   'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
-  'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits'],
+  'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.changed_since_read', 'purchase_order.is_awaiting_delivery', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits'],
   // Sales S-1b (s1b-ux-copy.md Revision 1 — FINAL §R1-6): Ship's refusal rules, `FULFILMENT_REFUSAL`, compared in
   // lib/sales/wired.ts `fulfilmentCreate` only. F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render
   // as served.
@@ -499,6 +499,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Purchase orders PO-7 added: components/purchasing/CancelOrderDialog.tsx (Cancel order's reason dialog, plan §3).
   // Purchase orders PO-8 added: components/purchasing/PlaceOrderDialog.tsx (Approve's confirm dialog, plan §3).
   // Purchase orders PO-4b added: components/purchasing/EditLineRow.tsx (a live line's edit row, R10-6).
+  // Changing the day after approval added: components/purchasing/ChangeExpectedDialog.tsx.
   // Purchase orders GR-2 added: components/purchasing/ReceiveForm.tsx (the receive page's form, plan R1-4: the M-6 map lives here).
   // Customers C-2a added: components/customers/CustomerForm.tsx (the customer page's editor).
   // Customers C-4a added: components/customers/AddContactForm.tsx (Add contact's dialog) and ContactForm.tsx (Edit contact's).
@@ -526,7 +527,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Roles: components/permissions/RoleDetailsForm.tsx added.
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
-  'src/components': 109,
+  'src/components': 110,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -608,8 +609,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Purchase orders PO-7 added: CancelOrderDialog.tsx (Cancel order's reason dialog).
   // Purchase orders PO-8 added: PlaceOrderDialog.tsx (Approve's confirm dialog).
   // Purchase orders PO-4b added: EditLineRow.tsx (a live line's edit row, R10-6).
+  // Changing the day after approval added: ChangeExpectedDialog.tsx.
   // Purchase orders GR-2 added: ReceiveForm.tsx (the receive page's form and its confirm dialog).
-  'src/components/purchasing': 8, // + ExpectedDate.tsx
+  'src/components/purchasing': 9, // + ExpectedDate.tsx
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
@@ -6459,7 +6461,7 @@ describe('architecture — FE-R2 pick pin: the trigger lines are pinned, the pre
     // ever removed, the premise would fall back to false and the empty-defects assertion would prove nothing.
     expect(pickImplicationPremise(pickTriggerLinesOf(realTree, realClientOps() as unknown[])), 'the real tree serves no page at /sales-orders or below other than the fulfil page: the next assertion would prove nothing').toBe(true);
     expect(pickImplicationDefects(realTree, realClientOps() as unknown[])).toEqual([]);
-  });
+  }, 30_000); // About 2 s alone; past the usual 5 s on a busy machine. Nothing here is about speed.
 
   it('parity: the extractor finds the backend message (not vacuous) and a one-character edit is not equal', () => {
     const file = path.join(ROOT, TRIPWIRE_BACKEND_FILE);

@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
+import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, expectedDateSentence, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { asksForParts, loadRecordHistory, partsOperationOf, type HistoryRow, type RecordHistory, type RecordHistoryLoad } from '@/lib/audit/load';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type PageRequest, type Read } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
-import { formatDateTime } from '@/lib/format/dates';
+import { dayOf, formatDateTime, formatDay } from '@/lib/format/dates';
 import { ArchivableList, type Column, type Paging } from './ArchivableList';
 import { useApiCaller, useViewerTimeZone } from './BffProvider';
 import styles from './History.module.css';
@@ -63,8 +63,18 @@ const coversOf = (subject: PageHistory['subject']): string => {
  */
 const keyOf = ({ load, readId }: PageHistory): string => (load.kind === 'ok' ? (load.items[0]?.id ?? 'empty') : readId);
 
+/**
+ * A row's sentence, for the row and for what is spoken after a page press. Where the API serves what changed, that is what it says; it
+ * is chosen by that being there, not by the event's code. The days are UTC days, as they were chosen, never the viewer's.
+ */
+function historySentence({ event_type, expected_date_change: change }: HistoryRow): ReturnType<typeof auditEventSentence> {
+  if (change === null || (change.old_expected_at === null && change.new_expected_at === null)) return auditEventSentence(event_type);
+  const day = (at: string | null) => (at === null ? null : formatDay(dayOf(at)));
+  return { sentence: expectedDateSentence(day(change.old_expected_at), day(change.new_expected_at)), unknownCode: null };
+}
+
 function Happened({ row }: { row: HistoryRow }) {
-  const { sentence, unknownCode } = auditEventSentence(row.event_type);
+  const { sentence, unknownCode } = historySentence(row);
   return (
     <>
       {sentence}
@@ -172,7 +182,7 @@ function HistoryList({ history: { subject, load: initial, viewerId }, recordRead
   const paging: Paging<HistoryRow> = {
     pager: () => AUDIT_LOG_PAGING.pager,
     noMore: () => AUDIT_LOG_PAGING.noMore,
-    pageShown: (rows) => auditPageShown(rows.length, formatDateTime(rows[0]!.occurred_at, timeZone), formatDateTime(rows[rows.length - 1]!.occurred_at, timeZone), auditEventSentence(rows[0]!.event_type).sentence),
+    pageShown: (rows) => auditPageShown(rows.length, formatDateTime(rows[0]!.occurred_at, timeZone), formatDateTime(rows[rows.length - 1]!.occurred_at, timeZone), historySentence(rows[0]!).sentence),
   };
   const heading = (
     <h2 id={headingId} tabIndex={-1}>

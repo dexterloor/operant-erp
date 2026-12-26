@@ -237,7 +237,7 @@ const returnPage = (over: Partial<Parameters<typeof ReturnPage>[0]> = {}) =>
 describe('a credit note’s History', () => {
   const DECISION = "Recorded or undid a decision on whether a return's goods were units already credited without a return";
   const AT = '2026-03-09T10:00:00Z';
-  const row = (n: number, event: string, at: string, who = { id: 'u1', display_name: 'Fiona' }): HistoryRow => ({ id: `r${n}`, occurred_at: at, event_type: `credit_note.${event}`, actor: who, who: who.display_name, subject_type: 'credit_note', subject_id: ADJ.id });
+  const row = (n: number, event: string, at: string, who = { id: 'u1', display_name: 'Fiona' }): HistoryRow => ({ id: `r${n}`, occurred_at: at, event_type: `credit_note.${event}`, actor: who, who: who.display_name, subject_type: 'credit_note', subject_id: ADJ.id, expected_date_change: null });
   const history: PageHistory = {
     subject: { type: 'credit_note', id: ADJ.id },
     load: { kind: 'ok', items: [row(3, 'return_decided', AT, { id: VIEWER_ID, display_name: 'Me Myself' }), row(2, 'return_decided', AT), row(1, 'issued', ADJ.issued_at)], nextCursor: null, previousCursor: null },

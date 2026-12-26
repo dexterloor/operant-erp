@@ -25,6 +25,12 @@ export interface AuditLogEntry {
   ip_address: string | null;
 }
 
+/** The day before and the day after; null where none was set. */
+export interface ExpectedDateChange {
+  old_expected_at: string | null;
+  new_expected_at: string | null;
+}
+
 /** One row of a record's own History (`audit_log.view_record`, and the record's own read permission). */
 export interface AuditRecord {
   id: string;
@@ -36,4 +42,6 @@ export interface AuditRecord {
   actor_label: string;
   subject_type: string;
   subject_id: string;
+  /** Set only on the event that changes a purchase order's expected delivery after approval. */
+  expected_date_change: ExpectedDateChange | null;
 }

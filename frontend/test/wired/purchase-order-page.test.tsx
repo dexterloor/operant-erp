@@ -109,8 +109,8 @@ describe('/purchase-orders/[id] — the header (UX B-3)', () => {
   it('the status notes, in their PO-8 forms (R1a-1 rows 1, 7 and 9): none names an action the app lacks', () => {
     const notes: Record<string, string[]> = {
       draft: ["This is a draft. It can be changed or deleted until it's approved."],
-      ordered: ["This order has been approved, so it can't be changed. It can still be cancelled.", "The app doesn't send purchase orders to suppliers."],
-      partially_received: ["This order has been approved, so it can't be changed. It can still be cancelled.", "The app doesn't send purchase orders to suppliers."],
+      ordered: ["This order has been approved, so only its expected delivery can be changed. It can still be cancelled.", "The app doesn't send purchase orders to suppliers."],
+      partially_received: ["This order has been approved, so only its expected delivery can be changed. It can still be cancelled.", "The app doesn't send purchase orders to suppliers."],
       received: ['This order is closed: it was received in full.'],
       cancelled: ['This order is closed: it was cancelled.'],
     };

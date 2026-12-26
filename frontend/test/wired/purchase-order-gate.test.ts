@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { gateCode } from '@/lib/bff/surface';
 
 // Purchase orders PO-1 (purchase-orders-plan.md §4 PO-1 tests 2, 9, 14; R1-5 16; final RED L-2): the two server pages,
 // with the viewer's codes as the only input. The list page: its gate, the view and segment the address names (kept on
@@ -78,7 +79,7 @@ async function render(codes: string[]): Promise<ReactElement> {
   expect(isValidElement(el)).toBe(true);
   return el as ReactElement;
 }
-type Props = { viewerId: string; canRestore: boolean; canReadLines: boolean; canOpenSupplier: boolean; canOpenWarehouse: boolean; canOpenItem: boolean; canDelete: boolean; canCancel: boolean; canApprove: boolean; lines: unknown };
+type Props = { viewerId: string; canRestore: boolean; canReadLines: boolean; canOpenSupplier: boolean; canOpenWarehouse: boolean; canOpenItem: boolean; canDelete: boolean; canCancel: boolean; canApprove: boolean; canChangeExpected: boolean; lines: unknown };
 const props = (el: ReactElement) => el.props as Props;
 
 describe('/purchase-orders — the list page', () => {
@@ -202,6 +203,23 @@ describe('/purchase-orders/[id] — the order page', () => {
       v.byOperation = (op) => op === 'GetPurchaseOrder' || op === operation;
       try {
         expect(props(await render([])).canCancel).toBe(expected);
+      } finally {
+        v.byOperation = null;
+      }
+    }
+  });
+
+  it('canChangeExpected follows ChangePurchaseOrderExpectedDate, on its own operation', async () => {
+    expect(props(await render(['purchase_order.view'])).canChangeExpected).toBe(false);
+    expect(gateCode('ChangePurchaseOrderExpectedDate')).toBe('purchase_order.edit');
+    for (const [operation, expected] of [
+      ['ChangePurchaseOrderExpectedDate', true],
+      ['UpdatePurchaseOrder', false],
+      ['ApprovePurchaseOrder', false],
+    ] as const) {
+      v.byOperation = (op) => op === 'GetPurchaseOrder' || op === operation;
+      try {
+        expect(props(await render([])).canChangeExpected).toBe(expected);
       } finally {
         v.byOperation = null;
       }

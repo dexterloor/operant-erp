@@ -231,7 +231,7 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
     showEditor();
     await confirmDelete(u);
     await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
-    expect(dialog()).toHaveTextContent("PO-000001 is no longer a draft: it's ordered, so it can't be changed.");
+    expect(dialog()).toHaveTextContent("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.");
     expect(dialog()).not.toHaveTextContent(P11);
     expect(within(dialog()).queryByRole('button', { name: 'Delete purchase order' })).toBeNull();
     // The dialog renders on its open state alone: the reading committed under it removed the page's own Delete.

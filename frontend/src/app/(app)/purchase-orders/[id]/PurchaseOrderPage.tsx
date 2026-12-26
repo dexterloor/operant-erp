@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { AddLineRow } from '@/components/purchasing/AddLineRow';
 import { CancelOrderDialog } from '@/components/purchasing/CancelOrderDialog';
+import { ChangeExpectedDialog } from '@/components/purchasing/ChangeExpectedDialog';
 import { ExpectedDay } from '@/components/purchasing/ExpectedDate';
 import { OrderHeaderForm } from '@/components/purchasing/OrderHeaderForm';
 import { PlaceOrderDialog, type ApprovedOutcome } from '@/components/purchasing/PlaceOrderDialog';
@@ -17,16 +18,16 @@ import { Chip } from '@/components/ui/Chip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_ADDED, NOT_DELETED, NOT_RESTORED, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
-import { ADD_LINE, APPROVE_ORDER, CANCEL_ORDER, DELETE_ORDER, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RECEIVE, RESTORE_ORDER, statusLabel, statusSpoken } from '@/copy/purchasing';
+import { ADD_LINE, APPROVE_ORDER, CANCEL_ORDER, CHANGE_EXPECTED, DELETE_ORDER, ORDER_LINES, PURCHASE_ORDER_PAGE, PURCHASING_FORBIDDEN, RECEIVE, RESTORE_ORDER, statusLabel, statusSpoken } from '@/copy/purchasing';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
-import { dayOf } from '@/lib/format/dates';
+import { dayOf, formatDay } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { expectedVersion, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
-import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
+import { expectedVersion, isAwaitingDelivery, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
+import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderChangeExpected, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -75,6 +76,8 @@ export interface PurchaseOrderPageProps {
   canDelete?: boolean;
   /** PO-7: holds CancelPurchaseOrder's codes — an ordered or partly received order offers **Cancel order** (UX B-7; plan D-2). */
   canCancel?: boolean;
+  /** Holds ChangePurchaseOrderExpectedDate's codes: an ordered or partly received order offers **Change expected delivery** beside the day. */
+  canChangeExpected?: boolean;
   /** PO-8: holds ApprovePurchaseOrder's codes — a live draft offers **Approve** (UX B-6; plan §2.5), to its creator too (ST-4f). */
   canApprove?: boolean;
   /**
@@ -116,7 +119,9 @@ export interface PurchaseOrderPageProps {
 
 type Cause = 'unreachable' | 'server-error';
 /** PO-7 (plan D-2): Cancel order is offered only on a live order that is ordered or partly received (Delete covers a draft). */
-const cancellable = (o: PurchaseOrder) => o.archived_at === null && (o.status === 'ordered' || o.status === 'partially_received');
+const cancellable = isAwaitingDelivery;
+/** Its change names the version read, so an API that serves none can't be asked. */
+const expectedChangeable = (o: PurchaseOrder) => isAwaitingDelivery(o) && typeof o.version === 'number';
 /** What the page shows: the order and, for a live one whose lines were read, those lines (a generation per read, so a new read remounts the section on its new answer). */
 interface Shown {
   order: PurchaseOrder;
@@ -217,6 +222,11 @@ const expectedDayOf = (at: string | null): string | null => (at === null ? null 
  * reading. Its answers and commits carry the stamp of its send (the own-outcome floors). Every commit of a live draft's live
  * lines here also reads its deleted lines when they are shown (po-9-red.md R3-L-1), the dialogs' re-reads included.
  *
+ * An ordered or partly received order offers **Change expected delivery** beside the day (`canChangeExpected`), through
+ * `components/purchasing/ChangeExpectedDialog`. It is the one thing an approved order's page can change. The day is sent with the
+ * version the dialog read; after a success the button keeps the focus and the page says the day once, in its region. While a line
+ * write is in flight the press opens nothing, as with Cancel order.
+ *
  * BK-40: an approval names the version of the order and lines the person read, so the server refuses it when either changed
  * since. The page keeps `linesVersion`, the version of the order the lines it last showed were read after, and sends the lower
  * of that and the order's own (`expectedVersion`), worked out when the dialog opens. A lines read that fails changes nothing: what
@@ -226,7 +236,7 @@ const expectedDayOf = (at: string | null): string | null => (at === null ? null 
  * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: the
  * approval's own answers don't say. The order's History does, so where the page has one the message points to it.
  */
-export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
+export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canChangeExpected = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
   const timeZone = useViewerTimeZone();
   const { message, announce, clear } = useLiveRegion();
@@ -243,6 +253,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const [deleting, setDeleting] = useState(false);
   // PO-7: the Cancel order dialog is open (it renders on this alone, never on what the page shows under it).
   const [cancelling, setCancelling] = useState(false);
+  // The Change expected delivery dialog is open (it renders on this alone, never on what the page shows under it).
+  const [changing, setChanging] = useState(false);
+  const changeExpectedRef = useRef<HTMLButtonElement>(null);
   // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it), with the version of what
   // was on screen when it opened (BK-40: a reading committed under it was not read by the person approving).
   const [approving, setApproving] = useState<{ version: number | undefined } | null>(null);
@@ -253,7 +266,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const [awaitingReading, setAwaitingReading] = useState(false);
   // The one refresh of what only the server reads (History, Receipts): any committed reading that shows the order in another state
   // asks for it, whichever path read it, so no path has to.
-  const router = useStateRefresh(`${shown.order.status} ${shown.order.archived_at}`, deleting || cancelling || approving !== null || awaitingReading);
+  // After approval each change of the expected day is in the History too; on a draft none is.
+  const router = useStateRefresh(`${shown.order.status} ${shown.order.archived_at} ${shown.order.status === 'draft' ? '' : shown.order.expected_at}`, deleting || cancelling || changing || approving !== null || awaitingReading);
   /** Before a dialog closes without success after an answer: the refresh waits for the reading its closer asks for. */
   const holdRefresh = (readsAgain: boolean) => {
     if (readsAgain) flushSync(() => setAwaitingReading(true));
@@ -531,6 +545,16 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (lineWriting.current) return;
     setCancelling(true);
   };
+  // The day is sent with the version the dialog shows, never this page's newer one.
+  const changeExpectedRun = useCallback(
+    (expectedAt: string | null, version: number) => orderChangeExpected({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed })(expectedAt, version),
+    [caller, id, stamp, canReadLines, commit, failed],
+  );
+  // As `openCancel`: a line write started on the draft may still be answering.
+  const openChangeExpected = () => {
+    if (lineWriting.current) return;
+    setChanging(true);
+  };
   // PO-8: the approve floor, raised before the approval's re-read is sent (the cancel floor's shape): a reading requested
   // earlier (a page Retry) is dropped. Its Save-silencing half cannot be reached by the person's own Save, which `openApprove`
   // refuses to overlap (po-8-red.md H-1); it is kept as the shared predicate's third arm. A stale "no longer a draft" banner
@@ -705,6 +729,35 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (!cancellable(r.order)) h1.current?.focus();
   };
 
+  // FE-D1, as `closeCancel`, but the button is still there after a success, so the focus goes back to it. It is gone when the order
+  // was received or cancelled meanwhile: the h1 then. The page has already committed what a success or a stale answer read.
+  const closeChangeExpected = async ({ saved, reread }: { saved: PurchaseOrder | null; reread: boolean }) => {
+    // A "Not saved" left by an edit refused earlier goes with a success, as after Cancel order and Approve.
+    flushSync(() => {
+      setChanging(false);
+      if (saved !== null) setStaleRefusal(null);
+    });
+    if (saved !== null) {
+      (changeExpectedRef.current ?? h1.current)?.focus();
+      announce(CHANGE_EXPECTED.after(initial.order_number, saved.expected_at === null ? null : formatDay(dayOf(saved.expected_at))));
+      router.refresh();
+      return;
+    }
+    if (!reread) return;
+    const mine = ++stamps.current;
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    const r = await loadPurchaseOrder(readOf(caller), id, d.signal);
+    const lines = r.kind === 'ok' && r.order.archived_at === null && canReadLines ? await loadLines(readOf(caller), r.order, d.signal) : null;
+    d.cancel();
+    if (committedAsOf.current > mine) return;
+    if (r.kind !== 'ok') {
+      failed(r.kind, mine);
+      return;
+    }
+    await commit(r.order, lines, mine);
+    if (!expectedChangeable(r.order)) h1.current?.focus();
+  };
+
   // PO-8 (plan §4 PO-8; FE-D1, as `closeCancel`). After a 200 the approval's re-read (or its 200 body) is committed: commit
   // the close, focus the h1 (Approve is gone with the draft state), speak B-6's `after` with its supplier reminder, then
   // refresh the router cache once. Any other close after an answer re-reads the order and its lines, so what is under the
@@ -861,8 +914,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             <dt>{PURCHASE_ORDER_PAGE.currency}</dt>
             <dd>{order.currency_code}</dd>
             <dt>{PURCHASE_ORDER_PAGE.expected}</dt>
-            <dd>
+            <dd className={styles.withAction}>
               <ExpectedDay value={order.expected_at} />
+              {canChangeExpected && expectedChangeable(order) ? (
+                <Button ref={changeExpectedRef} onClick={openChangeExpected}>
+                  {CHANGE_EXPECTED.action}
+                </Button>
+              ) : null}
             </dd>
           </>
         ) : null}
@@ -965,6 +1023,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         />
       ) : null}
       {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine.state} linesHidden={newLine.linesHidden} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.approved); void closeApprove(o); }} fallbackFocusRef={h1} /> : null}
+      {changing ? <ChangeExpectedDialog order={order} run={changeExpectedRun} changeCode={gateCode('ChangePurchaseOrderExpectedDate')} onChangeStarted={clear} onClose={(o) => { holdRefresh(o.reread && o.saved === null); void closeChangeExpected(o); }} fallbackFocusRef={h1} /> : null}
       {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.cancelled); void closeCancel(o); }} fallbackFocusRef={h1} /> : null}
     </section>
   );

@@ -83,7 +83,7 @@ const lineNumbers = () => bodyRows().map((r) => r.querySelector('td')?.textConte
 const L2 = "This item is archived or isn't in this workspace, so it can't go on a purchase order.";
 const L1 = "This order's supplier doesn't list that item in its catalogue, so it can't go on this order. It can be added once the item is in the supplier's catalogue.";
 const P8 = "This purchase order is archived, so it can't be changed.";
-const P9 = "This purchase order is no longer a draft, so it can't be changed.";
+const P9 = "This purchase order has been approved, so only its expected delivery can be changed.";
 const W23 = 'This line is already archived.';
 const NOT_DRAFT_RULE = 'purchase_order.is_editable_only_while_draft';
 const NOT_LISTED_RULE = 'purchase_order_line.supplier_lists_the_item';
@@ -269,7 +269,7 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
     await chooseAndType(u, E7, '1');
     await u.click(addLine());
     await waitFor(() => expect(screen.getByText('Not added')).toHaveFocus());
-    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so it can't be changed.")).toBeInTheDocument();
+    expect(screen.getByText("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(P9);
     expect(screen.queryByRole('row', { name: 'New line' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Delete line/ })).toBeNull();
@@ -293,14 +293,14 @@ describe('/purchase-orders/[id] — the new line row (PO-5 Add line)', () => {
     expect(screen.getByRole('button', { name: 'Restore purchase order' })).toBeInTheDocument();
   });
 
-  it('a 403 names "Edit draft purchase orders"; an answer lost offline says "We can’t tell whether FLOUR-8 was added…"', async () => {
+  it('a 403 names "Edit purchase orders"; an answer lost offline says "We can’t tell whether FLOUR-8 was added…"', async () => {
     stubFetch([problem(403, 'permission-denied')]);
     const u = userEvent.setup();
     const a = show();
     await chooseAndType(u, E8, '2');
     await u.click(addLine());
     await waitFor(() => expect(screen.getByText('Not added')).toHaveFocus());
-    expect(within(newRow().parentElement!).getByText('Edit draft purchase orders')).toBeInTheDocument();
+    expect(within(newRow().parentElement!).getByText('Edit purchase orders')).toBeInTheDocument();
     a.unmount();
     vi.unstubAllGlobals();
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));
@@ -545,13 +545,13 @@ describe('/purchase-orders/[id] — Delete line (PO-5; X-4: direct, no dialog)',
     expect(screen.queryByRole('button', { name: /^Delete line/ })).toBeNull();
   });
 
-  it('a 403 names "Edit draft purchase orders"; offline says "We can’t tell whether line 1 was deleted…"', async () => {
+  it('a 403 names "Edit purchase orders"; offline says "We can’t tell whether line 1 was deleted…"', async () => {
     stubFetch([problem(403, 'permission-denied')]);
     const u = userEvent.setup();
     const a = show();
     await u.click(screen.getByRole('button', { name: 'Delete line 1' }));
     await waitFor(() => expect(screen.getByText('Not deleted')).toHaveFocus());
-    expect(screen.getByText('Edit draft purchase orders')).toBeInTheDocument();
+    expect(screen.getByText('Edit purchase orders')).toBeInTheDocument();
     a.unmount();
     vi.unstubAllGlobals();
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));

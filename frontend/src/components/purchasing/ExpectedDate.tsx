@@ -22,7 +22,11 @@ export interface ExpectedDateFieldProps {
   half: boolean;
   /** The order's own day, which an API caller may have set outside the years offered here: it is still shown as a day. */
   served?: string;
+  /** What follows the line about the day held. Absent: a draft's. */
+  hint?: string;
   error?: string | undefined;
+  /** While what it holds is being sent. */
+  readOnly?: boolean;
   /** Called with both, whenever either may have changed. A repeat of what is already known is possible. */
   onRead: (day: string, half: boolean) => void;
   /** Called when the field takes the focus and when it is left. */
@@ -34,7 +38,7 @@ export interface ExpectedDateFieldProps {
  * event in any browser, so `validity.badInput` is also read when a key is released and when the field is left. The line below it
  * always says what the field holds, because Safari's engine draws an empty one as today's date in grey.
  */
-export const ExpectedDateField = forwardRef<HTMLInputElement, ExpectedDateFieldProps>(function ExpectedDateField({ day, half, served = '', error, onRead, onInside }, ref) {
+export const ExpectedDateField = forwardRef<HTMLInputElement, ExpectedDateFieldProps>(function ExpectedDateField({ day, half, served = '', hint = EXPECTED_DATE.hint, error, readOnly = false, onRead, onInside }, ref) {
   const read = (el: HTMLInputElement) => onRead(el.value, el.validity.badInput);
   // A year of five digits can be typed too, and can't be written as a day.
   const state = half ? EXPECTED_DATE.notYet : day === '' ? EXPECTED_DATE.none : isWorkingDay(day) || day === served ? EXPECTED_DATE.chosen(formatDay(day)) : EXPECTED_DATE.wrongYear;
@@ -47,8 +51,9 @@ export const ExpectedDateField = forwardRef<HTMLInputElement, ExpectedDateFieldP
       min={WORKING_DAYS.first}
       max={WORKING_DAYS.last}
       label={EXPECTED_DATE.label}
-      hint={`${state} ${EXPECTED_DATE.hint}`}
+      hint={`${state} ${hint}`}
       error={error}
+      readOnly={readOnly}
       value={day}
       onChange={(e) => read(e.currentTarget)}
       onKeyUp={(e) => read(e.currentTarget)}
