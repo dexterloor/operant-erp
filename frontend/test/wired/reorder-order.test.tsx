@@ -213,7 +213,7 @@ describe('the check before anything is ticked', () => {
     expect(create()).not.toHaveAttribute('aria-busy');
     expect(boxes()[0]).not.toHaveAttribute('aria-disabled');
     await new Promise((r) => setTimeout(r, 20));
-    expect(said.texts).toEqual(['', '2 of 2 items ticked.']);
+    await waitFor(() => expect(said.texts).toEqual(['', '2 of 2 items ticked.']));
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
     said.stop();
   });
@@ -241,7 +241,7 @@ describe('the check before anything is ticked', () => {
     expect(rowOf(3).textContent).toContain('Already on draft PO-000015');
     expect(box(1)).toHaveAccessibleDescription(expect.stringMatching(/^Already on draft PO-000015 ?, PO-000016$/));
     expect(rowOf(2).textContent).not.toContain('Already');
-    expect(said.texts.at(-1)).toBe('1 of 3 items ticked. 2 already on a draft.');
+    await waitFor(() => expect(said.texts.at(-1)).toBe('1 of 3 items ticked. 2 already on a draft.'));
     expect(document.body.textContent).not.toContain("couldn't check");
     // Its own checkbox still ticks it.
     await userEvent.setup().click(box(1));
@@ -256,14 +256,14 @@ describe('the check before anything is ticked', () => {
     expect(rowOf(2).textContent).toContain('7 EA');
     expect(ticks()).toEqual(['2']);
     expect(shown('1 of 1 item ticked.')).toBeInTheDocument();
-    expect(status()).toHaveTextContent('1 of 1 item ticked.');
+    await waitFor(() => expect(status()).toHaveTextContent('1 of 1 item ticked.'));
   });
 
   it('an item suggested since the page was opened is there, and ticked', async () => {
     show([row(1)], { fresh: [row(1), row(2)] });
     await settled();
     expect(ticks()).toEqual(['1', '2']);
-    expect(status()).toHaveTextContent('2 of 2 items ticked.');
+    await waitFor(() => expect(status()).toHaveTextContent('2 of 2 items ticked.'));
   });
 
   it('Back after the order was approved: nothing of this supplier’s is suggested any more, so there is no form', async () => {
@@ -308,7 +308,7 @@ describe('the check before anything is ticked', () => {
     const sentence = shown(UNREAD);
     expect(within(sentence).getByRole('link', { name: 'Draft orders for Acme Ltd' })).toHaveAttribute('href', `/purchase-orders?status=draft&supplier_id=${ACME.id}`);
     expect(rowOf(1).textContent).toContain('Already on draft PO-000001');
-    expect(said.texts.at(-1)).toBe(`${UNREAD} 0 of 2 items ticked. 1 already on a draft.`);
+    await waitFor(() => expect(said.texts.at(-1)).toBe(`${UNREAD} 0 of 2 items ticked. 1 already on a draft.`));
     // The person can go on.
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Select all not on a draft' }));
@@ -348,7 +348,7 @@ describe('the check before anything is ticked', () => {
     expect(document.body.textContent).not.toContain('This supplier has draft orders');
     expect(ticks()).toEqual([]);
     expect(create()).not.toHaveAttribute('aria-busy');
-    expect(said.texts.at(-1)).toBe("We couldn't check whether this supplier has draft orders. 0 of 1 item ticked.");
+    await waitFor(() => expect(said.texts.at(-1)).toBe("We couldn't check whether this supplier has draft orders. 0 of 1 item ticked."));
     said.stop();
   });
 
@@ -429,7 +429,7 @@ describe('the check before anything is ticked', () => {
     await settled();
     expect(api.gone).toBe(1);
     expect(asked().filter((k) => k === 'suggestions')).toHaveLength(1);
-    expect(said.texts).toEqual(['', '1 of 1 item ticked.']);
+    await waitFor(() => expect(said.texts).toEqual(['', '1 of 1 item ticked.']));
     said.stop();
   });
 
@@ -454,10 +454,10 @@ describe('Select all, Clear all and the limit', () => {
     const all = () => screen.getByRole('button', { name: 'Select all not on a draft' });
     await u.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(ticks()).toEqual([]);
-    expect(status()).toHaveTextContent('0 of 3 items ticked.');
+    await waitFor(() => expect(status()).toHaveTextContent('0 of 3 items ticked.'));
     await u.click(all());
     expect(ticks()).toEqual(['1', '3']);
-    expect(status()).toHaveTextContent('2 of 3 items ticked.');
+    await waitFor(() => expect(status()).toHaveTextContent('2 of 3 items ticked.'));
     // Ticked by hand, it stays.
     await u.click(box(2));
     await u.click(box(1));
@@ -632,7 +632,7 @@ describe('Create purchase order', () => {
     await settled();
     expect(ticks()).toEqual(['2']);
     expect(rowOf(1).textContent).toContain('Already on draft PO-000050');
-    expect(status()).toHaveTextContent('1 of 3 items ticked. 1 already on a draft.');
+    await waitFor(() => expect(status()).toHaveTextContent('1 of 3 items ticked. 1 already on a draft.'));
     expect(screen.getByText(heading)).toHaveFocus();
     // The suggestions aren't read again.
     expect(asked()).toEqual(['create', 'drafts', `lines ${uuid(4, 50)}`]);
@@ -648,9 +648,30 @@ describe('Create purchase order', () => {
     await settled();
     await waitFor(() => expect(create()).not.toHaveAttribute('aria-busy'));
     expect(ticks()).toEqual(['1', '2']);
-    expect(said.texts).toHaveLength(1);
+    // Emptied for the check, and nothing said after it.
+    await waitFor(() => expect(said.texts).toEqual([said.texts[0], '']));
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(said.texts).toHaveLength(2);
     expect(screen.getByText(INTERRUPTED)).toBeInTheDocument();
     said.stop();
+  });
+
+  it('two lost answers in a row, both checks failing: the region is empty while the second one looks, so the same sentence is heard again', async () => {
+    const again = held();
+    api.create = [lost, lost];
+    api.drafts = [() => json(200, page([])), fails, again.reply];
+    const { u } = await ready();
+    await u.click(create());
+    const COULDNT = "We couldn't check whether this supplier has draft orders.";
+    await waitFor(() => expect(status().textContent).toContain(COULDNT));
+    const sentence = status().textContent;
+    await waitFor(() => expect(create()).not.toHaveAttribute('aria-busy'));
+    api.calls = [];
+    await u.click(create());
+    await waitFor(() => expect(asked()).toEqual(['create', 'drafts']));
+    await waitFor(() => expect(status().textContent).toBe(''));
+    again.release(json(500, {}));
+    await waitFor(() => expect(status().textContent).toBe(sentence));
   });
 
   it('a lost answer and a check that fails too: the page says it couldn’t check', async () => {

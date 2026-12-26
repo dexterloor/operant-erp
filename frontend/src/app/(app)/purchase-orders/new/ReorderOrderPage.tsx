@@ -273,6 +273,8 @@ function StartedOrder({ supplier, served, warehouses, canOpenItem, canEditLines,
    */
   const checkAfterLostAnswer = async (sentTicks: ReadonlySet<string>) => {
     setChecking(true);
+    // Emptied first, so a check that says the same as the last one is heard again.
+    announce('');
     const found = await check((signal) => readDrafts(signal, async () => null));
     if (found === null || found === 'session-ended') return;
     setChecking(false);

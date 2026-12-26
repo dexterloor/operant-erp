@@ -433,6 +433,8 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     await waitFor(() => expect(badge('Ordered')).toBeInTheDocument());
     expect(calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET']);
     await waitFor(() => expect(h1()).toHaveFocus());
+    // FE-R50: and says what became of it, as a repeat press would.
+    await waitFor(() => expect(region().textContent).toBe("PO-000001 is approved. Your earlier press may have done it, or someone else did. Check that it's been sent to Acme Supplies: the app doesn't send it."));
   });
 
   it('interrupted, then Escape: focus goes back to Approve; a re-read finding the order approved removes it, so the h1 takes focus (held re-read: no timer can mask it)', async () => {
@@ -770,6 +772,7 @@ describe('Approve — pressed again after an answer was lost', () => {
   const EITHER = `${IS_APPROVED} ${BY_EITHER}`;
   const MOVED_ON = (status: string) => `PO-000001 is approved, and it's now ${status}.`;
   const CHANGED_SINCE = 'It was changed after you read it and before it was approved, so check it.';
+  const EXPECTED_CHANGED = 'Its expected delivery has changed since you read it.';
   const CHECK_SENT = "Check that it's been sent to Acme Supplies: the app doesn't send it.";
   type U = ReturnType<typeof userEvent.setup>;
   const loseTheAnswer = async (u: U) => {
@@ -782,6 +785,14 @@ describe('Approve — pressed again after an answer was lost', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('Not approved')).toBeNull();
     expect(h1()).toHaveFocus();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  };
+  /** As `expectApproved`, for a refresh that waits for the reading. */
+  const expectApprovedLater = async (sentence: string) => {
+    await waitFor(() => expect(region().textContent).toBe(sentence));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(h1()).toHaveFocus();
+    await act(() => new Promise((r) => setTimeout(r, 30)));
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   };
   const expectNotApproved = async (sentence: string) => {
@@ -844,8 +855,6 @@ describe('Approve — pressed again after an answer was lost', () => {
   it.each([
     ['total', { total_amount: '99.0000' }],
     ['warehouse', { warehouse: { id: W2.id, name: W2.name } }],
-    ['expected day', { expected_at: '2026-04-02T12:00:00Z' }],
-    ['expected day, none now,', { expected_at: null }],
   ])('the approved order has another %s than the one read: it says the order was changed, and not that the earlier press may have approved it', async (_, over) => {
     stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, ...over }), LINES_REPLY()]);
     const u = userEvent.setup();
@@ -853,6 +862,77 @@ describe('Approve — pressed again after an answer was lost', () => {
     await loseTheAnswer(u);
     await pressAgain(u);
     await expectApproved(`${IS_APPROVED} ${CHANGED_SINCE} ${CHECK_SENT}`);
+  });
+
+  // The day can be changed after approval too, so it says nothing about when, and doesn't rule the earlier press out.
+  it.each([
+    ['another expected day', { expected_at: '2026-04-02T12:00:00Z' }],
+    ['no expected day', { expected_at: null }],
+  ])('the approved order has %s now: that is said on its own, and the earlier press may still have approved it', async (_, over) => {
+    stubFetch([LOST(), REPEAT(), json(200, { ...ORDERED, ...over }), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectApproved(`${EITHER} ${EXPECTED_CHANGED} ${CHECK_SENT}`);
+  });
+
+  // FE-R50: Go back reads the order again, so it can say what a repeat press would.
+  describe('Go back instead', () => {
+    const goBack = (u: U) => u.click(inDialog('Go back'));
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+    it.each([
+      ['approved', ORDERED, `${EITHER} ${CHECK_SENT}`],
+      ['partly received', PARTLY, `${MOVED_ON('partly received')} ${BY_EITHER}`],
+      ['approved and since cancelled', APPROVED_CANCELLED, "PO-000001 was approved, and it's now cancelled. Your earlier press may have approved it, or someone else did."],
+      ['approved with another total than the one read', { ...ORDERED, total_amount: '99.0000' }, `${IS_APPROVED} ${CHANGED_SINCE} ${CHECK_SENT}`],
+      ['approved, with another expected day now', { ...ORDERED, expected_at: '2026-04-02T12:00:00Z' }, `${EITHER} ${EXPECTED_CHANGED} ${CHECK_SENT}`],
+    ])('found %s: the h1 takes focus, then it says so as a repeat press would; one refresh', async (_, now, sentence) => {
+      const calls = stubFetch([LOST(), json(200, now), LINES_REPLY()]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      const spoken: string[] = [];
+      const onFocusIn = (e: FocusEvent) => {
+        if ((e.target as HTMLElement).tagName === 'H1') spoken.push(region().textContent ?? '');
+      };
+      document.addEventListener('focusin', onFocusIn);
+      await goBack(u);
+      await expectApprovedLater(sentence);
+      document.removeEventListener('focusin', onFocusIn);
+      expect(spoken).toEqual(['']);
+      expect(calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET']);
+    });
+
+    it.each([
+      ['cancelled as a draft', [LOST()], [json(200, CANCELLED), LINES_REPLY()]],
+      ['deleted', [LOST()], [json(200, DELETED)]],
+      ['approved, when no answer was lost and the dialog has said so', [REPEAT(), json(200, ORDERED), LINES_REPLY()], [json(200, ORDERED), LINES_REPLY()]],
+    ])('found %s: nothing is said', async (_, before, after) => {
+      const calls = stubFetch([...before, ...after]);
+      const u = userEvent.setup();
+      show();
+      await confirmApprove(u);
+      await waitFor(() => expect(within(dialog()).queryByText(/Not approved|Something went wrong on our side/)).toHaveFocus());
+      await goBack(u);
+      await waitFor(() => expect(calls).toHaveLength(before.length + after.length));
+      await waitFor(() => expect(h1()).toHaveFocus());
+      await settle();
+      expect(region().textContent).toBe('');
+    });
+
+    it('found approved, but the session ends while its lines are read: nothing is said, as the page is leaving for sign-in', async () => {
+      const calls = stubFetch([LOST(), json(200, ORDERED), problem(401, 'x', { type: 'urn:erp:bff:session-ended' })]);
+      const u = userEvent.setup();
+      show();
+      await loseTheAnswer(u);
+      await goBack(u);
+      await waitFor(() => expect(calls).toHaveLength(3));
+      await waitFor(() => expect(h1()).toHaveFocus());
+      await settle();
+      expect(region().textContent).toBe('');
+    });
   });
 
   it('the same expected day at another moment is no change: an approval stores it again without its fractions of a second', async () => {

@@ -17,8 +17,9 @@ import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, O
 // comes back there with an older reading's numbers once lines can be edited.
 // Restore takes no Idempotency-Key: it is guarded by `deleted_at` (a repeat is refused P12).
 // One deadline covers the request, its GetPurchaseOrder re-read and, for a ListPurchaseOrderLines holder, the order's live
-// lines. Restore compares no refusal code: a refusal is followed by a re-read, and what the re-read shows decides (live →
-// `already-live`; still deleted → the refusal as sent, Restore kept — P1 included, whose sentence says "try again").
+// lines. A refused Restore is followed by a re-read, and what the re-read shows decides (live →
+// `already-live`; still deleted → the refusal as sent, Restore kept — P1 included, whose sentence says "try again"). It tells
+// refusals apart only after a press whose answer was lost (`prior`).
 // Save is the family's first action that must tell refusals apart (po-2-progress.md D-2), so from PO-4a this file is the
 // purchasing family's one `lib/api/problems` importer (R8-4): P1 (`PLATFORM_REFUSAL.contention`) is never shown as the
 // page's stale refusal, and P9's rule (`PURCHASE_ORDER_REFUSAL.notDraft`, UX D-2 "matched by rule code") is the one whose
@@ -74,6 +75,11 @@ export interface OrderWiring {
    * approve floor, po-8-progress.md; the page never lets a Save of its own overlap an approval, po-8-red.md H-1).
    */
   readonly onApproved?: (asOf: number) => void;
+  /**
+   * FE-R58: an earlier press of this same action got no answer, and no reading has been shown since. Taken by the page before this
+   * press. Read by Delete purchase order and Restore purchase order only.
+   */
+  readonly prior?: boolean;
 }
 
 /**
@@ -93,6 +99,9 @@ async function linesFor(w: OrderWiring, order: PurchaseOrder, signal: AbortSigna
 
 // Restore purchase order (the supplierRestore precedent): after any refusal the order is re-read; one that reads live was
 // restored already and the page turns live (`already-live`); otherwise the refusal is returned as sent and Restore stays.
+// After a press whose answer was lost (`prior`), only "not archived", P1 and a refusal with no rule leave open that it restored
+// the order: any other rule means the server saw it deleted just now. Those three say so when the order reads live
+// (`afterLost`), and are "can't tell" when it can't be read (FE-R58).
 export function orderRestore(w: OrderWiring): RestoreOrderAction {
   return async () => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderRestore);
@@ -101,14 +110,19 @@ export function orderRestore(w: OrderWiring): RestoreOrderAction {
       if (r.kind !== 'ok') {
         switch (r.kind) {
           case 'refused': {
+            const afterLost = w.prior === true && (r.rule === PURCHASE_ORDER_REFUSAL.notArchived || r.rule === PLATFORM_REFUSAL.contention || r.rule === '');
             const s = w.stamp();
             const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);
             if (again.kind === 'ok' && again.order.archived_at === null) {
               const lines = await linesFor(w, again.order, deadline.signal);
               await w.setOrder(again.order, lines, s, undefined, await deletedFor(w, again.order, deadline.signal));
-              return { kind: 'already-live', order: again.order, message: r.message };
+              return { kind: 'already-live', order: again.order, message: r.message, afterLost };
             }
-            if (again.kind !== 'ok') w.onRereadFailed(again.kind, s);
+            if (again.kind !== 'ok') {
+              w.onRereadFailed(again.kind, s);
+              // The notice then has the same heading as the page's reading error.
+              if (afterLost) return { kind: again.kind === 'unreachable' ? 'unreachable' : 'server-error' };
+            }
             return r;
           }
           case 'not-found':
@@ -423,24 +437,32 @@ export function lineDelete(w: OrderWiring): DeleteLineAction {
 // elsewhere — plan Response L-1) is followed by a stamped re-read under the same deadline, as Save's: a reading that is no
 // longer an editable draft is committed and named (UX D-2's sentence, never the served one); a failed re-read
 // is the page's region error and `changed-since-loaded`; an editable reading leaves the refusal as sent. Any other refusal
-// (P10) is returned as sent: the page re-reads once the dialog closes (FE-D1).
+// (P10) is returned as sent: the page re-reads once the dialog closes (FE-D1). After a press whose answer was lost (`prior`),
+// P10 means that press or someone else deleted it: it settles as a 204 does, and is `already-deleted` (FE-R58).
 export function orderDelete(w: OrderWiring): DeleteOrderAction {
   return async (): Promise<DeleteOrderResult> => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderDelete);
+    const settle = async () => {
+      const s = w.stamp();
+      w.onDeleted?.(s);
+      const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);
+      // R3-L-1: restored in between (a live draft), its deleted lines come with it.
+      if (again.kind === 'ok') await w.setOrder(again.order, await linesFor(w, again.order, deadline.signal), s, undefined, await deletedFor(w, again.order, deadline.signal));
+      else w.onRereadFailed(again.kind, s);
+    };
     try {
       const r = await w.caller.call('DeletePurchaseOrder', { id: w.id }, undefined, { signal: deadline.signal });
       if (r.kind === 'ok') {
-        const s = w.stamp();
-        w.onDeleted?.(s);
-        const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);
-        // R3-L-1: restored in between (a live draft), its deleted lines come with it.
-        if (again.kind === 'ok') await w.setOrder(again.order, await linesFor(w, again.order, deadline.signal), s, undefined, await deletedFor(w, again.order, deadline.signal));
-        else w.onRereadFailed(again.kind, s);
+        await settle();
         return { kind: 'deleted' };
       }
       switch (r.kind) {
         case 'refused': {
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (w.prior === true && r.rule === PURCHASE_ORDER_REFUSAL.archived) {
+            await settle();
+            return { kind: 'already-deleted' };
+          }
           if (r.rule !== PURCHASE_ORDER_REFUSAL.notDraft) return r;
           const stale = await afterLineRefusal(w, r, deadline.signal, false);
           // `refused-archived` cannot follow P9's rule unless the order was deleted in between: the server's sentence then.

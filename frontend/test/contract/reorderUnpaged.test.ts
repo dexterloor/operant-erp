@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
 
-// Overview O-2 test 5 (overview-o2-build-brief.md §10): Overview reads the reorder list as one whole answer and counts it. The
-// loader refuses an answer that says there is more, so a list that gains pages would show an error. This goes red first.
+// Overview O-2 test 5 (overview-o2-build-brief.md §10): Overview reads the reorder list as one whole answer and counts it, and the
+// new purchase order started from it reads it the same way. The loader refuses an answer that says there is more, so a list that
+// gains pages would show an error on both. This goes red first.
 
 const PAGED =
-  "The reorder list now has pages, and Overview reads it as one whole answer. Change Overview first (G-60). When Overview can page, remove this test and `OwedAmendmentTripwireTest`'s check in the same commit.";
+  "The reorder list now has pages. Overview, and the new purchase order started from it, each read it as one whole answer. Change both first (G-60). When both can page, remove this test and `OwedAmendmentTripwireTest`'s check in the same commit.";
 
 interface Operation {
   operationId?: string;

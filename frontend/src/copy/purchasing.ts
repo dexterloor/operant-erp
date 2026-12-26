@@ -255,6 +255,8 @@ export const RESTORE_ORDER = {
   action: 'Restore purchase order',
   after: (number: string) => `${number} was restored as a draft. Lines that were deleted on their own before it was deleted stay deleted.`,
   alreadyRestored: (number: string) => `${number} was already restored.`,
+  /** UX TO CONFIRM (FE-R58): after `alreadyRestored`, when an earlier press got no answer. */
+  restoredByEither: 'Your earlier press may have restored it, or someone else did.',
   interrupted: (number: string) => `We can't tell whether ${number} was restored. Press Restore purchase order to try again.`,
 } as const;
 
@@ -273,6 +275,8 @@ export const DELETE_ORDER = {
   body: 'It moves to the archived purchase orders and can be restored from there, with its lines.',
   after: (number: string) => `${number} was deleted. It's now in the archived purchase orders.`,
   afterRestored: (number: string) => `${number} was deleted, and has since been restored.`,
+  /** UX TO CONFIRM (FE-R58): after either of those two, when an earlier press got no answer and this one found the order deleted. */
+  deletedByEither: 'Your earlier press may have deleted it, or someone else did.',
   interrupted: (number: string) => `We can't tell whether ${number} was deleted. Press Delete purchase order to try again.`,
 } as const;
 
@@ -297,6 +301,8 @@ export const CANCEL_ORDER = {
   reasonHint: 'Kept with the record of the cancellation. Nothing in the app shows it yet.',
   after: (number: string) => `${number} was cancelled. Nothing more is expected on it.`,
   afterPartly: (number: string) => `${number} was cancelled. Goods already received stay in stock.`,
+  /** UX TO CONFIRM (FE-R58): after either of those two, when an earlier press got no answer and this one found the order cancelled. */
+  cancelledByEither: 'Your earlier press may have cancelled it, or someone else did.',
   alreadyCancelled: (number: string) => `${number} was already cancelled.`,
   alreadyReceived: (number: string) => `${number} was received in full meanwhile, so it can't be cancelled.`,
   interrupted: (number: string) => `We can't tell whether ${number} was cancelled. Press Cancel order to try again.`,
@@ -359,6 +365,8 @@ export const APPROVE_ORDER = {
   seeHistory: 'To see who approved it, go to History at the end of this page.',
   /** Never "someone else changed it": a line whose Add got no answer may be this person's own change. */
   changedSinceRead: 'It was changed after you read it and before it was approved, so check it.',
+  /** UX TO CONFIRM: its own sentence, because the day can also be changed after approval, so it doesn't say when it was, or that the earlier press approved nothing. */
+  expectedChanged: 'Its expected delivery has changed since you read it.',
   /** UX TO CONFIRM (FE-R21): not `NOT_APPROVED`, when an earlier press got no answer and this one was refused without saying what became of it. The reason follows. */
   earlierUnknown: (number: string) => `We can't tell whether ${number} was approved.`,
   /** The reason then, when the records were busy: the server's "Nothing was saved" would read as if it covered the earlier press. */

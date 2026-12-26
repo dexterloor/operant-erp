@@ -8,9 +8,10 @@ import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResu
  * `POST /purchase-orders/{id}/restoration` (PO-2; no body, no key). `restored` carries the 200 body. `refused` is a 409
  * (P12 not archived, P13 warehouse archived, P14 supplier archived, P16 line numbers, an archived item on the order (BK-62),
  * P17 total, P1 contention), shown under the deleted banner as sent. `already-live`: a refusal after which the re-read found the order live (an
- * interrupted press that committed, another tab).
+ * interrupted press that committed, another tab). `afterLost`, only with `already-live`: an earlier press got no answer, and this
+ * refusal leaves open that it restored the order (FE-R58).
  */
-export type RestoreOrderResult = RestoreResult<{ order: PurchaseOrder }>;
+export type RestoreOrderResult = RestoreResult<{ order: PurchaseOrder; afterLost?: boolean }>;
 
 /** The deleted draft's Restore purchase order. Caller contract: `restored` resolves after the re-read order (and its lines) is committed. */
 export type RestoreOrderAction = () => Promise<RestoreOrderResult>;
@@ -190,9 +191,10 @@ export type RestoreLineAction = (line: PurchaseOrderLine) => Promise<{ result: R
  * re-read is committed, or after the page was told it failed (the page then keeps the 204 as a fact: read-only). The stale
  * kinds are P9's rule (plan Response L-1: P11 is P9) followed by the re-read: `no-longer-draft` (committed; UX D-2's sentence
  * built from it) or `changed-since-loaded` (the re-read failed); the page shows either in the dialog, Close only.
- * `contention` is P1 (Delete kept); `refused` any other 409 as sent (P10: deleted elsewhere), Close only.
+ * `contention` is P1 (Delete kept); `refused` any other 409 as sent (P10: deleted elsewhere), Close only. `already-deleted` is P10
+ * after an earlier press whose answer was lost (FE-R58): that press or someone else deleted it. It resolves as `deleted` does.
  */
-export type DeleteOrderResult = { kind: 'deleted' } | { kind: 'no-longer-draft'; order: PurchaseOrder } | { kind: 'changed-since-loaded' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type DeleteOrderResult = { kind: 'deleted' } | { kind: 'already-deleted' } | { kind: 'no-longer-draft'; order: PurchaseOrder } | { kind: 'changed-since-loaded' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
 export type DeleteOrderAction = () => Promise<DeleteOrderResult>;
 

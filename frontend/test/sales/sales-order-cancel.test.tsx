@@ -562,6 +562,24 @@ describe('S-5b — a lost answer and the repeat press (T-18b, T-34b, A-3)', () =
   });
 });
 
+// FE-R58: only a reading settles the lost press; an answer that says nothing about it doesn't.
+describe('S-5b — a lost answer, then one that says nothing about it', () => {
+  it('busy in between: the next press still closes as a success, never "cancelled elsewhere"', async () => {
+    stubFetch([lost, refused('transaction.contention', CONTENTION), refused(STATUS_RULE, STATUS_DECOY), json(200, CANCELLED), linesReply(CANCELLED_LINES)]);
+    const u = userEvent.setup();
+    show();
+    await confirmCancel(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Cancel order'));
+    await refusedWith(NOT_CANCELLED);
+    expect(dialog()).toHaveTextContent(CONTENTION);
+    await u.click(inDialog('Cancel order'));
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(h1()).toHaveFocus();
+  });
+});
+
 describe('S-5b — refusals by rule code only; the served words never shown except contention (T-32b, T-19b)', () => {
   const decoyed = (rule: string, message: string) => problem(409, 'business-rule-violated', { rule, message, detail: DECOY_DETAIL });
 

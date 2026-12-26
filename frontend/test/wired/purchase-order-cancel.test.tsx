@@ -8,7 +8,7 @@ import { leaveArrivalMessage } from '@/app/(app)/arrivalMessage';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import type { LinesLoad, WarehouseChoice, WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf } from './harness';
+import { VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf, type Reply } from './harness';
 
 // Purchase orders PO-7 — Cancel an ordered or partly received purchase order (purchase-orders-final-red.md apply list PO-7;
 // plan Revision 1 R1-1 row 7 / R1-5 "dismiss Keep order" over Revision 0 §2.5 and §4 PO-7; UX R1a-1 row 7 over B-7
@@ -103,6 +103,139 @@ async function confirmCancel(u: ReturnType<typeof userEvent.setup>) {
   await u.click(cancelOrder());
   await u.click(inDialog('Cancel order'));
 }
+
+/** The connection drops: another heading than a server error's, so the next answer can be told apart from it. */
+const lost: Reply = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+// FE-R58: a cancellation whose answer was lost may have landed. Pressed again and found cancelled, the person is told that it is,
+// and that their earlier press or someone else did it: never "Not cancelled".
+describe('Cancel order — pressed again after an answer was lost', () => {
+  const EITHER = 'Your earlier press may have cancelled it, or someone else did.';
+  type U = ReturnType<typeof userEvent.setup>;
+  const loseTheAnswer = async (u: U) => {
+    await confirmCancel(u);
+    await waitFor(() => expect(within(dialog()).getByText("We couldn't reach the server.")).toHaveFocus());
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+  };
+  const pressAgain = (u: U) => u.click(inDialog('Cancel order'));
+  const expectCancelled = async (sentence: string) => {
+    await waitFor(() => expect(region().textContent).toBe(sentence));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Not cancelled')).toBeNull();
+    expect(badge('Cancelled')).toBeInTheDocument();
+    expect(h1()).toHaveFocus();
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  };
+  const expectCantTell = async () => {
+    await waitFor(() => expect(within(dialog()).getByText('Something went wrong on our side.')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(dialog()).not.toHaveTextContent(/Not cancelled|Nothing was saved|this wasn't done/);
+    expect(inDialog('Cancel order')).toBeInTheDocument();
+  };
+
+  it('found cancelled: the dialog closes, the h1 takes focus, and it says so and not by whom; one refresh', async () => {
+    const calls = stubFetch([lost, refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectCancelled(`${AFTER} ${EITHER}`);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ['POST', CANCEL_URL],
+      ['POST', CANCEL_URL],
+      ['GET', URL],
+      ['GET', LINES_URL],
+    ]);
+  });
+
+  it('a partly received order found cancelled: what happens to the goods is said first', async () => {
+    stubFetch([lost, refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show({ order: PARTLY });
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectCancelled(`${AFTER_PARTLY} ${EITHER}`);
+  });
+
+  it('Keep order whose re-read fails, then Cancel order opened again: the lost press is still remembered', async () => {
+    stubFetch([lost, problem(503, 'x'), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(inDialog('Keep order'));
+    await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
+    await confirmCancel(u);
+    await expectCancelled(`${AFTER} ${EITHER}`);
+  });
+
+  it('Keep order whose re-read shows it still ordered: that press did not land, so a later cancellation is someone else’s', async () => {
+    const calls = stubFetch([lost, json(200, ORDERED), LINES_REPLY(), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(inDialog('Keep order'));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await act(async () => {});
+    await confirmCancel(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not cancelled')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(ALREADY_CANCELLED);
+    expect(region().textContent).toBe('');
+  });
+
+  it.each([
+    ['busy', () => refused('transaction.contention', P1)],
+    ['a refusal that can’t be read', () => refused('', '')],
+  ])('%s in between says nothing about the lost press: "can’t tell", never "Not cancelled"; the next one still knows', async (_, answer) => {
+    stubFetch([lost, answer(), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectCantTell();
+    await pressAgain(u);
+    await expectCancelled(`${AFTER} ${EITHER}`);
+  });
+
+  it('a 403 in between is said as it is, and the lost press is still remembered', async () => {
+    stubFetch([lost, problem(403, 'permission-denied'), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not cancelled')).toHaveFocus());
+    expect(dialog()).toHaveTextContent('Cancel purchase orders');
+    await pressAgain(u);
+    await expectCancelled(`${AFTER} ${EITHER}`);
+  });
+
+  it('refused by its status, but the order can’t be read: "can’t tell", never "this wasn’t done"; Cancel order stays and the next press settles it', async () => {
+    stubFetch([lost, refused(C2_RULE, C2), problem(503, 'x'), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    // The page's own reading error, under the dialog.
+    await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
+    expect(within(dialog()).getByText('Something went wrong on our side.')).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(dialog()).not.toHaveTextContent(/Not cancelled|this wasn't done/);
+    await waitFor(() => expect(inDialog('Cancel order')).not.toHaveAttribute('aria-busy'));
+    await pressAgain(u);
+    await expectCancelled(`${AFTER} ${EITHER}`);
+  });
+
+  it('a 200 this time: this press did it, so nobody else is named', async () => {
+    stubFetch([lost, json(200, CANCELLED), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectCancelled(AFTER);
+  });
+});
 
 describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
   it('offered on an ordered or partly received order to a CancelPurchaseOrder holder only: never without the code, on a draft, a deleted draft, a received or a cancelled order', () => {

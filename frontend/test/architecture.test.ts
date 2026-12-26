@@ -326,6 +326,8 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // Purchase orders PO-4b (po-4b-red.md L-4): the line update's archived-line rule, compared in lib/purchasing/wired.ts.
   // Purchase orders GR-2 (plan §2.6 R1 → lines re-read, X-15; final RED M-1, R3 → the client's sentence): the over-receipt
   // and the on-hand-fits rules, compared in lib/purchasing/wired.ts.
+  // Purchase orders, Delete after a lost answer (FE-R58): the archived rule, compared in lib/purchasing/wired.ts.
+  // Purchase orders, Restore after a lost answer (FE-R58): the not-archived rule, compared in lib/purchasing/wired.ts.
   // Customers C-2a (customers-c2a-ux-copy.md D-6): the Save's archived rule, compared in lib/customers/wired.ts
   // (`CUSTOMER_SAVE_REFUSAL`, CustomerWriter's result).
   // Customers C-4a (customers-plan-c4c5.md Revision 0 F-1): Add contact's archived rule, `CONTACT_ADD_REFUSAL`
@@ -345,7 +347,7 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // customerSave / customerRestore only, and only on a first send (a confirmed resend takes the ordinary path).
   // Customers C-3: the same rule in `CUSTOMER_CREATE_REFUSAL.sharedName`, compared in customerCreate only, first send only.
   'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
-  'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.changed_since_read', 'purchase_order.is_awaiting_delivery', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits'],
+  'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.changed_since_read', 'purchase_order.is_awaiting_delivery', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits', 'purchase_order.is_archived', 'purchase_order.is_not_archived'],
   // Sales S-1b (s1b-ux-copy.md Revision 1 — FINAL §R1-6): Ship's refusal rules, `FULFILMENT_REFUSAL`, compared in
   // lib/sales/wired.ts `fulfilmentCreate` only. F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render
   // as served.

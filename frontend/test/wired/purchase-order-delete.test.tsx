@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refres
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import type { CatalogueChoice, LinesLoad, WarehouseChoice, WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { VIEWER_ID, empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf } from './harness';
+import { VIEWER_ID, empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, type Reply } from './harness';
 
 // Purchase orders PO-6 — Delete a draft purchase order (purchase-orders-final-red.md apply list PO-6; plan Revision 1 R1-1
 // row 6 / R1-3 "Delete only on a live draft" over Revision 0 §2.2 and §4 PO-6 — the FE-D1 order, the 204 floor
@@ -92,6 +92,118 @@ async function confirmDelete(u: ReturnType<typeof userEvent.setup>) {
   await u.click(deleteOrder());
   await u.click(inDialog('Delete purchase order'));
 }
+
+/** The connection drops: another heading than a server error's, so the next answer can be told apart from it. */
+const lost: Reply = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+// FE-R58: a delete whose answer was lost may have landed. Pressed again and refused as already archived, the order is deleted, by
+// that press or by someone else: never "Not deleted".
+describe('Delete purchase order — pressed again after an answer was lost', () => {
+  const EITHER = 'Your earlier press may have deleted it, or someone else did.';
+  const CHANGED = "PO-000001 changed since this page was loaded, so this wasn't done. Reload the page to see where it stands.";
+  const ARCHIVED = () => refused('purchase_order.is_archived', P10);
+  type U = ReturnType<typeof userEvent.setup>;
+  const loseTheAnswer = async (u: U) => {
+    await confirmDelete(u);
+    await waitFor(() => expect(within(dialog()).getByText("We couldn't reach the server.")).toHaveFocus());
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+  };
+  const pressAgain = (u: U) => u.click(inDialog('Delete purchase order'));
+  const expectDeleted = async (sentence: string) => {
+    await waitFor(() => expect(region().textContent).toBe(sentence));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Not deleted')).toBeNull();
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  };
+
+  it('already archived: the dialog closes, the page turns deleted, the h1 takes focus, and it says so and not by whom; one refresh', async () => {
+    const calls = stubFetch([lost, ARCHIVED(), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectDeleted(`${AFTER} ${EITHER}`);
+    expect(h1()).toHaveFocus();
+    expect(banner()).toBeInTheDocument();
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ['DELETE', URL],
+      ['DELETE', URL],
+      ['GET', URL],
+    ]);
+  });
+
+  it('already archived, and restored again by the time it is read: both are said, and the page stays live', async () => {
+    stubFetch([lost, ARCHIVED(), json(200, DRAFT), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectDeleted(`${AFTER_RESTORED} ${EITHER}`);
+    expect(h1()).toHaveFocus();
+    expect(banner()).toBeNull();
+    expect(deleteOrder()).toBeInTheDocument();
+  });
+
+  it('already archived, but the order can’t be read: it is still said to be deleted, and the page offers no action beside its reading error', async () => {
+    stubFetch([lost, ARCHIVED(), problem(503, 'x')]);
+    const u = userEvent.setup();
+    showEditor();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectDeleted(`${AFTER} ${EITHER}`);
+    await waitFor(() => expect(screen.getByText(REREAD_FAILED)).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Delete purchase order' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByText(DRAFT_NOTE)).toBeNull();
+  });
+
+  it('no longer a draft, and the order can’t be read: the server saw it live, so it was not deleted', async () => {
+    stubFetch([lost, refused(NOT_DRAFT_RULE, P11), problem(503, 'x')]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toBeInTheDocument());
+    expect(dialog()).toHaveTextContent(CHANGED);
+    expect(document.body.textContent).not.toContain('was deleted');
+  });
+
+  it('busy in between says nothing about the lost press: "can’t tell", never "Not deleted"; the next one still knows', async () => {
+    stubFetch([lost, refused('transaction.contention', P1), ARCHIVED(), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText('Something went wrong on our side.')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(dialog()).not.toHaveTextContent(/Not deleted|Nothing was saved/);
+    await pressAgain(u);
+    await expectDeleted(`${AFTER} ${EITHER}`);
+  });
+
+  it('Go back whose re-read shows the draft: that press did not land, so a later delete is someone else’s; a 204 names nobody', async () => {
+    const calls = stubFetch([lost, json(200, DRAFT), json(200, page([line(1), line(2)])), ARCHIVED()]);
+    const u = userEvent.setup();
+    const first = show();
+    await loseTheAnswer(u);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await act(async () => {});
+    await confirmDelete(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
+    expect(dialog()).toHaveTextContent(P10);
+    first.unmount();
+    vi.unstubAllGlobals();
+    stubFetch([lost, empty(204), json(200, DELETED)]);
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await expectDeleted(AFTER);
+  });
+});
 
 describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)', () => {
   it('offered on a live draft to a DeletePurchaseOrder holder only: never without the code, on a deleted draft, or on any other status', () => {

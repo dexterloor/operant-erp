@@ -987,6 +987,79 @@ describe('S-5a — a lost answer and the repeat press (T-18a, T-34a, A-2, A-3)',
   });
 });
 
+// FE-R50: Go back reads the order again, so it says what a repeat press would.
+describe('S-5a — a lost answer, then Go back', () => {
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+  it.each([
+    ['confirmed', CONFIRMED, LINES, FOUND],
+    ['partly shipped', PARTLY, LINES, FOUND_PARTLY],
+    ['confirmed and since cancelled', CANCELLED, LINES, FOUND_CANCELLED],
+    ['confirmed with another quantity on a line than the one read', CONFIRMED, [line(1, { quantity: '10.000000', quantity_outstanding: '10.000000', unit_price: '10.0000' }), line(2)], FOUND_CHANGED],
+  ])('found %s: the h1 takes focus, then it says so, and not by whom', async (_, now, nowLines, sentence) => {
+    const calls = stubFetch([lost, json(200, now), linesReply(nowLines)]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    const spoken: string[] = [];
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).tagName === 'H1') spoken.push(region().textContent ?? '');
+    };
+    document.addEventListener('focusin', onFocusIn);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(region().textContent).toBe(sentence));
+    document.removeEventListener('focusin', onFocusIn);
+    expect(spoken).toEqual(['']);
+    expect(h1()).toHaveFocus();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requests(calls)).toEqual([`POST ${CONFIRM_URL}`, `GET ${ORDER_URL}`, `GET ${LINES_URL}`]);
+    await settle();
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cancelled as a draft', [lost], [json(200, order({ status: 'cancelled' })), linesReply()]],
+    ['deleted', [lost], [json(200, DELETED)]],
+    ['confirmed, when no answer was lost and the dialog has said so', [refused(STATUS_RULE, STATUS_DECOY), json(200, CONFIRMED), linesReply()], [json(200, CONFIRMED), linesReply()]],
+  ])('found %s: nothing is said', async (_, before, after) => {
+    const calls = stubFetch([...before, ...after]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(before.length === 1 ? COULD_NOT_REACH : NOT_CONFIRMED);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(calls).toHaveLength(before.length + after.length));
+    await waitFor(() => expect(h1()).toHaveFocus());
+    await settle();
+    expect(region().textContent).toBe('');
+  });
+
+  it('found confirmed, but its lines can’t be read: says to check them, and doesn’t offer the earlier press', async () => {
+    stubFetch([lost, json(200, CONFIRMED), problem(500, 'internal')]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(region().textContent).toBe("SO-000123 is confirmed. Its lines couldn't be loaded again, so check them."));
+    expect(h1()).toHaveFocus();
+  });
+
+  it('found confirmed, but the session ends while its lines are read: nothing is said, as the page is leaving for sign-in', async () => {
+    const calls = stubFetch([lost, json(200, CONFIRMED), problem(401, 'x', { type: 'urn:erp:bff:session-ended' })]);
+    const u = userEvent.setup();
+    show();
+    await confirmIt(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await waitFor(() => expect(h1()).toHaveFocus());
+    await settle();
+    expect(region().textContent).toBe('');
+  });
+});
+
 describe('S-5a — 403 and 404 (T-19a)', () => {
   // T-19a. Plant: make the 403 final → red.
   it('T-19a — a 403 names "Confirm sales orders" and keeps Confirm order', async () => {

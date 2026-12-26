@@ -397,6 +397,18 @@ describe('S-6a — Restore order: refusals (T-A12…T-A17, T-A42)', () => {
     expect(region().textContent).toBe(ALREADY);
   });
 
+  it('a 403 in between says nothing about the lost press (FE-R58): the next one still says it was restored, not "already restored"', async () => {
+    stubFetch([lost, problem(403, 'permission-denied'), refused(NOT_ARCHIVED, DECOY), json(200, LIVE)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await restoreIt(u);
+    await notRestored(INTERRUPTED, COULD_NOT_REACH);
+    await restoreIt(u);
+    await notRestored(FORBIDDEN);
+    await restoreIt(u);
+    await waitFor(() => expect(region().textContent).toBe(AFTER_NULL));
+  });
+
   it('T-A16 — each of the three collision codes → clashes(n); the served sentence absent (mut: drop one code from the map → red)', async () => {
     const u = userEvent.setup();
     for (const rule of COLLISIONS) {

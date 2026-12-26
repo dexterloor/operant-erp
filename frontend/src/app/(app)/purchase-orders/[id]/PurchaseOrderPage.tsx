@@ -26,7 +26,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { dayOf, formatDay } from '@/lib/format/dates';
 import { renderMoney } from '@/lib/format/money';
 import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, loadWarehouseChoices, type CatalogueChoicesLoad, type DeletedLinesLoad, type LinesLoad, type ReceiptsLoad, type WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { expectedVersion, isAwaitingDelivery, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange } from '@/lib/purchasing/results';
+import { expectedVersion, isAwaitingDelivery, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange, type RestoreOrderResult } from '@/lib/purchasing/results';
 import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderChangeExpected, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
 import { useArrivalMessage } from '../../arrivalMessage';
@@ -133,6 +133,12 @@ interface Shown {
 /** By day: an approval stores the same moment again without its fractions of a second. */
 const expectedDayOf = (at: string | null): string | null => (at === null ? null : dayOf(at));
 
+/** What the Approve dialog opened with, for the comparison after a lost answer. */
+type OpenedAs = Omit<ApprovedOutcome, 'body' | 'byThisPress'>;
+
+/** A refusal that says nothing about what an earlier press did: the records were busy, or no rule was named. */
+const saysNothing = (r: { kind: string; rule?: string }) => r.kind === 'contention' || (r.kind === 'refused' && r.rule === '');
+
 /**
  * The order page (purchase-orders-plan.md §2.2, §4 PO-1 and PO-2; UX B-3 / R1-B `PURCHASE_ORDER_PAGE`, B-13
  * `RESTORE_ORDER`, R1a-1 rows 1–2). Read-only for a live order of any status: the title `{number} — {supplier}`, the
@@ -235,6 +241,12 @@ const expectedDayOf = (at: string | null): string | null => (at === null ? null 
  * FE-R21: the Approve dialog says first when a new line was typed and not added, or its Add's answer was lost (`newLine`). An
  * approval whose answer was lost, pressed again, says the order is approved when it is, and never by whom: the
  * approval's own answers don't say. The order's History does, so where the page has one the message points to it.
+ * Go back after a lost answer says the same when the order it reads is approved (FE-R50).
+ *
+ * FE-R58: Cancel order, Delete purchase order and Restore purchase order remember a lost answer the same way (`cancelInterrupted`,
+ * `deleteInterrupted`, `restoreInterrupted`). Pressed again, an order found cancelled, deleted or restored is said to be so, and that
+ * the earlier press or someone else did it; an answer that settles nothing is "can't tell", never "Not cancelled". Only a newer
+ * reading clears the first two; a refused Restore clears its own too, because its re-read or its rule says the order was still deleted.
  */
 export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerId, canRestore, canReadLines, canOpenSupplier, canOpenWarehouse, canOpenItem, edit = null, add = null, canDeleteLine = false, canDelete = false, canCancel = false, canChangeExpected = false, canApprove = false, receipts = null, canOpenReceipt = false, canRestoreLine = false, deletedLines = null, canEditLine = false, canReceive = false, history = null }: PurchaseOrderPageProps) {
   const caller = useApiCaller();
@@ -258,7 +270,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const changeExpectedRef = useRef<HTMLButtonElement>(null);
   // PO-8: the Approve dialog is open (it renders on this alone, never on what the page shows under it), with the version of what
   // was on screen when it opened (BK-40: a reading committed under it was not read by the person approving).
-  const [approving, setApproving] = useState<{ version: number | undefined } | null>(null);
+  const [approving, setApproving] = useState<{ version: number | undefined; opened: OpenedAs } | null>(null);
   /**
    * A dialog closed and the order is being read again, or that reading failed: true until the next reading is committed (the page's
    * Retry too). A refresh sent while the API can't answer would replace a readable order with an error page.
@@ -356,6 +368,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // FE-R21, Approve's repeat-press flag (the sales order page's): the stamp when the last approval's answer was lost, or null. Held
   // here, not by the dialog, so a dialog opened again keeps it.
   const approveInterrupted = useRef<number | null>(null);
+  // FE-R58: the same for Cancel order, Delete purchase order and Restore purchase order, one per action.
+  const cancelInterrupted = useRef<number | null>(null);
+  const deleteInterrupted = useRef<number | null>(null);
+  const restoreInterrupted = useRef<number | null>(null);
+  // Whether the after-sentence adds that the earlier press or someone else did it, decided by the press that succeeded.
+  const cancelledByEither = useRef(false);
+  const deletedByEither = useRef(false);
   // PO-7: the status of the reading last committed (for `afterPartly`: the status the page held BEFORE the request, decided
   // from what was committed, never from the render the dialog was opened in), and the one captured at the press.
   const committedStatus = useRef(initial.status);
@@ -391,6 +410,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       committedAsOf.current = asOf;
       // FE-R21: a reading asked for after the lost answer shows what became of that press.
       if (approveInterrupted.current !== null && asOf > approveInterrupted.current) approveInterrupted.current = null;
+      if (cancelInterrupted.current !== null && asOf > cancelInterrupted.current) cancelInterrupted.current = null;
+      if (deleteInterrupted.current !== null && asOf > deleteInterrupted.current) deleteInterrupted.current = null;
+      if (restoreInterrupted.current !== null && asOf > restoreInterrupted.current) restoreInterrupted.current = null;
       committedStatus.current = order.status;
       committedEditable.current = order.archived_at === null && order.status === 'draft';
       committedArchived.current = order.archived_at !== null;
@@ -422,7 +444,15 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   }, []);
 
   // The wiring is built when the action runs, not during render: `commit` writes the stamp refs (react-hooks/refs).
-  const restore = useCallback(() => orderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed })(), [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
+  const restore = useCallback(async (): Promise<RestoreOrderResult> => {
+    // Taken before the re-read is committed (which clears it).
+    const prior = restoreInterrupted.current !== null;
+    const r = await orderRestore({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, prior })();
+    if (r.kind === 'unreachable' || r.kind === 'server-error') restoreInterrupted.current = stamps.current;
+    // Still deleted, by its re-read (which is not committed) or by its rule: the earlier press restored nothing.
+    else if (r.kind === 'refused') restoreInterrupted.current = null;
+    return r;
+  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
   const onRestored = useCallback(() => {
     setStaleRefusal(null);
     router.refresh();
@@ -503,7 +533,19 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // PO-6: Delete purchase order. P9's two stale kinds become the dialog's own refusal (Close only) in UX D-2's words, built
   // from the re-read (`noLongerDraft`) or, when it failed, `changedSinceLoaded`; the order number never changes.
   const remove = useCallback(async (): Promise<DeleteResult> => {
-    const r = await orderDelete({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onDeleted })();
+    // FE-R58: taken before the re-read is committed (which clears it).
+    const prior = deleteInterrupted.current !== null;
+    const r = await orderDelete({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onDeleted, prior })();
+    if (r.kind === 'unreachable' || r.kind === 'server-error') {
+      deleteInterrupted.current = stamps.current;
+      return r;
+    }
+    // Whether the earlier press deleted it is still not known. Not so for "no longer a draft": the server saw it live.
+    if (prior && saysNothing(r)) return { kind: 'server-error' };
+    if (r.kind === 'already-deleted' || r.kind === 'deleted') {
+      deletedByEither.current = r.kind === 'already-deleted';
+      return { kind: 'deleted' };
+    }
     if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
     if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
     return r;
@@ -530,11 +572,22 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const cancelRun = useCallback(
     async (reason: string): Promise<CancelDialogResult> => {
       cancelFrom.current = committedStatus.current;
+      // FE-R58: taken before the re-read is committed (which clears it).
+      const prior = cancelInterrupted.current !== null;
       const r = await orderCancel({ caller, id, stamp, readLines: canReadLines, setOrder: commit, onRereadFailed: failed, onCancelled })(reason);
+      if (r.kind === 'unreachable' || r.kind === 'server-error') {
+        cancelInterrupted.current = stamps.current;
+        return r;
+      }
+      // Whether the earlier press cancelled it is still not known: the order couldn't be read, or the refusal doesn't say.
+      if (prior && (saysNothing(r) || r.kind === 'changed-since-loaded')) return { kind: 'server-error' };
+      if (r.kind === 'cancelled' || (r.kind === 'already-cancelled' && prior)) {
+        cancelledByEither.current = r.kind === 'already-cancelled';
+        return { kind: 'cancelled' };
+      }
       if (r.kind === 'already-cancelled') return { kind: 'refused', rule: '', message: CANCEL_ORDER.alreadyCancelled(r.order.order_number) };
       if (r.kind === 'already-received') return { kind: 'refused', rule: '', message: CANCEL_ORDER.alreadyReceived(r.order.order_number) };
       if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
-      if (r.kind === 'cancelled') return { kind: 'cancelled' };
       return r;
     },
     [caller, id, stamp, canReadLines, commit, failed, onCancelled, initial.order_number],
@@ -603,7 +656,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   const openApprove = () => {
     if (lineWriting.current || headerSaving.current) return;
     // The rendered order and lines, never a ref: what the person can see at the press.
-    setApproving({ version: expectedVersion(shown.order, linesVersion) });
+    const o = shown.order;
+    setApproving({ version: expectedVersion(o, linesVersion), opened: { openedTotal: o.total_amount, openedWarehouseId: o.warehouse.id, openedSupplierId: o.supplier.id, openedExpectedAt: o.expected_at } });
   };
   const reloadCatalogue = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
@@ -673,7 +727,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     flushSync(() => setDeleting(false));
     if (deleted) {
       h1.current?.focus();
-      announce(committedArchived.current ? DELETE_ORDER.after(initial.order_number) : DELETE_ORDER.afterRestored(initial.order_number));
+      const after = committedArchived.current ? DELETE_ORDER.after(initial.order_number) : DELETE_ORDER.afterRestored(initial.order_number);
+      announce(deletedByEither.current ? `${after} ${DELETE_ORDER.deletedByEither}` : after);
       router.refresh();
       return;
     }
@@ -708,7 +763,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     flushSync(() => setCancelling(false));
     if (cancelled) {
       h1.current?.focus();
-      announce(cancelFrom.current === 'partially_received' ? CANCEL_ORDER.afterPartly(initial.order_number) : CANCEL_ORDER.after(initial.order_number));
+      const after = cancelFrom.current === 'partially_received' ? CANCEL_ORDER.afterPartly(initial.order_number) : CANCEL_ORDER.after(initial.order_number);
+      announce(cancelledByEither.current ? `${after} ${CANCEL_ORDER.cancelledByEither}` : after);
       router.refresh();
       return;
     }
@@ -758,30 +814,36 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (!expectedChangeable(r.order)) h1.current?.focus();
   };
 
+  // FE-R21: approved, by the earlier press or by someone else. The server approves only the version a press names, so when one
+  // was named and the order is not as it was read, the earlier press approved nothing and isn't offered as the reason. The expected
+  // day says nothing about that: it can be changed after approval too, so it has its own sentence. Only an order still `ordered`
+  // may have to be sent, and to the supplier it has now.
+  const foundApproved = (body: PurchaseOrder, opened: OpenedAs, version: number | undefined): string => {
+    const ordered = body.status === 'ordered';
+    const cancelled = body.status === 'cancelled';
+    const changed = body.total_amount !== opened.openedTotal || body.warehouse.id !== opened.openedWarehouseId || body.supplier.id !== opened.openedSupplierId;
+    const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
+    if (!changed || version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
+    if (changed) said.push(APPROVE_ORDER.changedSinceRead);
+    if (expectedDayOf(body.expected_at) !== expectedDayOf(opened.openedExpectedAt)) said.push(APPROVE_ORDER.expectedChanged);
+    // Not to a History that was refused: it only says that it can't be seen.
+    if (history !== null && history.load.kind !== 'forbidden') said.push(APPROVE_ORDER.seeHistory);
+    if (ordered) said.push(APPROVE_ORDER.checkSent(body.supplier.name));
+    return said.join(' ');
+  };
+
   // PO-8 (plan §4 PO-8; FE-D1, as `closeCancel`). After a 200 the approval's re-read (or its 200 body) is committed: commit
   // the close, focus the h1 (Approve is gone with the draft state), speak B-6's `after` with its supplier reminder, then
   // refresh the router cache once. Any other close after an answer re-reads the order and its lines, so what is under the
   // dialog is the server's (an interrupted press may have committed). A reading that is no longer an actionable draft removed
-  // the button focus goes back to, so the h1 takes focus (`useStateRefresh` refreshes the router cache).
+  // the button focus goes back to, so the h1 takes focus (`useStateRefresh` refreshes the router cache). After a lost answer, an
+  // order it finds approved is said to be so, as a repeat press would (FE-R50).
   const closeApprove = async ({ approved, reread, outcome }: { approved: boolean; reread: boolean; outcome?: ApprovedOutcome }) => {
     flushSync(() => setApproving(null));
     if (approved) {
       h1.current?.focus();
       if (outcome !== undefined && !outcome.byThisPress) {
-        // FE-R21: approved, by the earlier press or by someone else. The server approves only the version a press names, so when one
-        // was named and the order is not as it was read, the earlier press approved nothing and isn't offered as the reason. Only
-        // an order still `ordered` may have to be sent, and to the supplier it has now.
-        const { body } = outcome;
-        const ordered = body.status === 'ordered';
-        const cancelled = body.status === 'cancelled';
-        const changed = body.total_amount !== outcome.openedTotal || body.warehouse.id !== outcome.openedWarehouseId || body.supplier.id !== outcome.openedSupplierId || expectedDayOf(body.expected_at) !== expectedDayOf(outcome.openedExpectedAt);
-        const said = [cancelled ? APPROVE_ORDER.approvedCancelled(initial.order_number) : ordered ? APPROVE_ORDER.approvedNow(initial.order_number) : APPROVE_ORDER.approvedMovedOn(initial.order_number, statusSpoken(body.status))];
-        if (!changed || approving?.version === undefined) said.push(cancelled ? APPROVE_ORDER.approvedByEither : APPROVE_ORDER.byEither);
-        if (changed) said.push(APPROVE_ORDER.changedSinceRead);
-        // Not to a History that was refused: it only says that it can't be seen.
-        if (history !== null && history.load.kind !== 'forbidden') said.push(APPROVE_ORDER.seeHistory);
-        if (ordered) said.push(APPROVE_ORDER.checkSent(body.supplier.name));
-        announce(said.join(' '));
+        announce(foundApproved(outcome.body, outcome, approving?.version));
         router.refresh();
         return;
       }
@@ -809,9 +871,13 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       failed(r.kind, mine);
       return;
     }
+    // Taken before this reading is committed (which clears it).
+    const lost = approveInterrupted.current !== null;
     await commit(r.order, lines, mine, undefined, deletedRead);
     if (r.order.archived_at !== null || r.order.status !== 'draft') {
       h1.current?.focus();
+      // One deleted, or cancelled as a draft, was not approved. After the focus, as after a success (FE-D1).
+      if (lost && approving !== null && r.order.archived_at === null && r.order.ordered_at !== null && lines?.kind !== 'session-ended') announce(foundApproved(r.order, approving.opened, approving.version));
     } else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden' && lines.kind !== 'session-ended') {
       // Approve turned unavailable under the focus: its reason is said, as a description may not be read again.
       announce(APPROVE_ORDER.linesFailed);
@@ -873,7 +939,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             archivedAfter: PURCHASE_ORDER_PAGE.deletedAfter,
             action: RESTORE_ORDER.action,
             after: (r) => RESTORE_ORDER.after(r.order.order_number),
-            alreadyLive: (r) => RESTORE_ORDER.alreadyRestored(r.order.order_number),
+            alreadyLive: (r) => (r.afterLost === true ? `${RESTORE_ORDER.alreadyRestored(r.order.order_number)} ${RESTORE_ORDER.restoredByEither}` : RESTORE_ORDER.alreadyRestored(r.order.order_number)),
             interrupted: RESTORE_ORDER.interrupted(order.order_number),
             forbidden: PURCHASING_FORBIDDEN,
           }}

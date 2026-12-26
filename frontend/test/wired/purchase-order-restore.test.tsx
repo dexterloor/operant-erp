@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refres
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import { formatDate } from '@/lib/format/dates';
-import { TZ, VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf } from './harness';
+import { TZ, VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf, type Reply } from './harness';
 
 // Purchase orders PO-2 — Restore a deleted draft (purchase-orders-plan.md Revision 0 §4 PO-2; final RED apply list PO-2;
 // UX B-13 `RESTORE_ORDER`, R1a-1 row 2; plan §1.4 P12–P17). The page is the real `PurchaseOrderPage` with the shared
@@ -62,6 +62,113 @@ const P14 = "This order's supplier is archived, so the order can't be restored. 
 const P17 = 'Restoring this order would bring back lines whose total is larger than an order can hold, so it cannot be restored.';
 const P1 = 'Some of the same records were being changed at the same moment. Nothing was saved; try again.';
 const LINES_URL = `/bff/api/purchase-orders/${OID}/lines`;
+
+/** The connection drops. */
+const lost: Reply = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+// FE-R58: a restore whose answer was lost may have landed. Pressed again, the page says so where that is possible, and never
+// "Not restored" where it can't tell.
+describe('Restore purchase order — pressed again after an answer was lost', () => {
+  const ALREADY = 'PO-000001 was already restored.';
+  const EITHER = `${ALREADY} Your earlier press may have restored it, or someone else did.`;
+  const INTERRUPTED = "We can't tell whether PO-000001 was restored. Press Restore purchase order to try again.";
+  const NOT_ARCHIVED = () => refused('purchase_order.is_not_archived', 'This purchase order is not archived, so there is nothing to restore.');
+  const WAREHOUSE = () => refused('purchase_order.warehouse_is_live', P13);
+  const LIVE_AGAIN = () => [json(200, LIVE), json(200, page([line(1)]))];
+  type U = ReturnType<typeof userEvent.setup>;
+  const loseTheAnswer = async (u: U) => {
+    await u.click(restore());
+    expect(await screen.findByText(INTERRUPTED)).toBeInTheDocument();
+  };
+  const expectLive = async (sentence: string) => {
+    await waitFor(() => expect(region().textContent).toBe(sentence));
+    expect(banner()).toBeNull();
+    expect(screen.queryByText('Not restored')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  };
+
+  it.each([
+    ['not archived', NOT_ARCHIVED],
+    ['busy', () => refused('transaction.contention', P1)],
+    ['a refusal that can’t be read', () => refused('', '')],
+  ])('%s, and it reads live: already restored, by that press or by someone else', async (_, answer) => {
+    stubFetch([lost, answer(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    await expectLive(EITHER);
+  });
+
+  it('refused for its warehouse, and it reads live: the server had just seen it deleted, so the earlier press isn’t named', async () => {
+    stubFetch([lost, WAREHOUSE(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    await expectLive(ALREADY);
+  });
+
+  it.each<[string, Reply, string]>([
+    ['a server error', json(500, {}), 'Something went wrong on our side.'],
+    ['no connection', lost, "We couldn't reach the server."],
+  ])('not archived, and the order can’t be read (%s): "can’t tell" under the same heading as the page’s reading error, never "Not restored"; the next press settles it', async (_, failing, heading) => {
+    stubFetch([lost, NOT_ARCHIVED(), failing, NOT_ARCHIVED(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    expect(screen.getByText(INTERRUPTED)).toBeInTheDocument();
+    expect(screen.getAllByText(heading)).toHaveLength(2);
+    expect(screen.queryByText('Not restored')).toBeNull();
+    expect(screen.queryByText(/nothing to restore/)).toBeNull();
+    await u.click(restore());
+    await expectLive(EITHER);
+  });
+
+  it('refused for its warehouse, and the order can’t be read: the reason as sent, and the lost press is settled', async () => {
+    stubFetch([lost, WAREHOUSE(), json(500, {}), NOT_ARCHIVED(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    expect(screen.getByText('Not restored')).toBeInTheDocument();
+    expect(screen.getByText(P13)).toBeInTheDocument();
+    await u.click(restore());
+    await expectLive(ALREADY);
+  });
+
+  it('the page’s Retry then reads it deleted: the lost press restored nothing, so a later restore is someone else’s', async () => {
+    stubFetch([WAREHOUSE(), json(500, {}), lost, json(200, DELETED), NOT_ARCHIVED(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await u.click(restore());
+    expect(await screen.findByText(REREAD_FAILED)).toBeInTheDocument();
+    await loseTheAnswer(u);
+    await u.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(REREAD_FAILED)).toBeNull());
+    expect(banner()).toBeInTheDocument();
+    await u.click(restore());
+    await expectLive(ALREADY);
+  });
+
+  it('refused, and it still reads deleted: the reason as sent; that press restored nothing, so a later restore is someone else’s', async () => {
+    stubFetch([lost, WAREHOUSE(), json(200, DELETED), NOT_ARCHIVED(), ...LIVE_AGAIN()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    await waitFor(() => expect(screen.getByText('Not restored')).toHaveFocus());
+    expect(screen.getByText(P13)).toBeInTheDocument();
+    await u.click(restore());
+    await expectLive(ALREADY);
+  });
+});
 
 describe('/purchase-orders/[id] — a deleted draft, and Restore purchase order (UX B-13, ST-9)', () => {
   it('the ST-9 banner with its date and Restore purchase order for a RestorePurchaseOrder holder; no button without it', () => {

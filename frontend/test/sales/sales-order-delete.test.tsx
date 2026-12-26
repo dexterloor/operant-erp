@@ -587,6 +587,20 @@ describe('S-6b — a lost answer and the repeat press (T-B13, T-B14, T-B27)', ()
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('a 403 in between says nothing about the lost press (FE-R58): the next one still closes as deleted, never "somewhere else"', async () => {
+    stubFetch([lost, problem(403, 'permission-denied'), refused(ARCHIVED, DECOY), json(200, DELETED)]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await deleteIt(u);
+    await refusedWith(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await refusedWith(FORBIDDEN);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await waitFor(() => expect(region().textContent).toBe(AFTER));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('T-B27 (row 3) — flag set, then 409 is_archived whose re-read fails → closes as deleted: after plus key 45; a 404 re-read → a silent swap (mut: map to changedSinceLoaded when flagged → red)', async () => {
     const u = userEvent.setup();
     stubFetch([lost, refused(ARCHIVED, DECOY), json(500, {})]);
