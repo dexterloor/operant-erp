@@ -14,6 +14,7 @@ import { loadOverview, loadReorderSuggestions, type OverviewLoad } from '@/lib/o
 import { focusWasLost } from '../ArchivableList';
 import { useApiCaller } from '../BffProvider';
 import listStyles from '../Lists.module.css';
+import { OrderLinks } from './OrderLinks';
 import styles from './Overview.module.css';
 import { SuggestionsTable, type SuggestionRights } from './SuggestionsTable';
 
@@ -44,11 +45,13 @@ export interface OverviewViewProps extends SuggestionRights {
   /** This viewer may have the list: Retry asks for it. */
   wantsList: boolean;
   canOpenItems: boolean;
+  /** This viewer may start a purchase order from the list: the links to it. */
+  canOrder: boolean;
   /** Role proposals wait for this owner's decision. One yes or no: no name, count or row comes here. */
   proposalsWaiting: boolean;
 }
 
-export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier, canOpenItems, canEditItem, proposalsWaiting }: OverviewViewProps) {
+export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier, canOpenItems, canEditItem, canOrder, proposalsWaiting }: OverviewViewProps) {
   const router = useRouter();
   const caller = useApiCaller();
   const region = useLiveRegion();
@@ -205,7 +208,10 @@ export function OverviewView({ initial, wantsList, canOpenItem, canOpenSupplier,
             {OVERVIEW.listHeading}
           </h2>
           {rows !== null ? (
-            <SuggestionsTable rows={rows} listHeadingId={listHeadingId} canOpenItem={canOpenItem} canOpenSupplier={canOpenSupplier} canEditItem={canEditItem} />
+            <>
+              {canOrder ? <OrderLinks rows={rows} /> : null}
+              <SuggestionsTable rows={rows} listHeadingId={listHeadingId} canOpenItem={canOpenItem} canOpenSupplier={canOpenSupplier} canEditItem={canEditItem} />
+            </>
           ) : (
             // `answered`, not `retried`: an answer to an older page may not take focus from a newer one.
             <RegionError

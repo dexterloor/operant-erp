@@ -4,10 +4,11 @@ import { PURCHASE_ORDERS_LIST } from '@/copy/purchasing';
 import { addressedParty, partyKey } from '@/lib/bff/paths';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
+import { NEW_ORDER_GATES } from '@/lib/purchasing/gates';
 import { addressedView, loadPurchaseOrders, loadPurchasingSupplierName, supplierFilter } from '@/lib/purchasing/load';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
 import { FilteredView } from '../FilteredView';
-import { NEW_ORDER_GATES, PurchaseOrdersDenied, PurchaseOrdersUnknownFilter } from './PurchaseOrderStates';
+import { PurchaseOrdersDenied, PurchaseOrdersUnknownFilter } from './PurchaseOrderStates';
 import { PurchaseOrdersList } from './PurchaseOrdersList';
 
 // `/purchase-orders` (purchase-orders-ux-copy.md R1-B / R1a-1 row 1; purchase-orders-plan.md §2.1, §4 PO-1; Revision 8

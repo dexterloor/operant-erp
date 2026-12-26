@@ -23,24 +23,14 @@ const FIRST_SUPPLIERS: PageRequest = { q: '', cursor: null };
 const CHOICES_HEADING_ID = 'new-order-supplier-choices-heading';
 
 /**
- * The create page (UX B-2; plan §2.4). On `created` it leaves *"{number} was created as a draft."* for the new order's
- * page (A-19 item 7) and navigates there with `router.push`; that page speaks it after `RouteFocus` has moved focus to its
- * `h1`. It supplies the form's two reads over the browser transport (the supplier choice's first page, the warehouses'
- * Retry), each under the `reread` deadline, and the supplier choice list, which is the paged list core (a component
- * imports nothing from `app/`).
+ * What both create pages give their form: the create, the Deliver to field's Retry, and what follows a 201. On `created` it
+ * leaves *"{number} was created as a draft."* for the new order's page (A-19 item 7) and navigates there with `router.push`;
+ * that page speaks it after `RouteFocus` has moved focus to its `h1`.
  */
-export function NewPurchaseOrderPage({ warehouses }: { warehouses: WarehouseChoicesLoad }) {
+export function useNewOrder() {
   const caller = useApiCaller();
   const router = useRouter();
   const create = useMemo(() => orderCreate(caller), [caller]);
-  const readSuppliers = useCallback(async () => {
-    const d = startDeadline(ACTION_DEADLINES_MS.reread);
-    try {
-      return await loadSupplierChoices(readOf(caller), FIRST_SUPPLIERS, d.signal);
-    } finally {
-      d.cancel();
-    }
-  }, [caller]);
   const reloadWarehouses = useCallback(async () => {
     const d = startDeadline(ACTION_DEADLINES_MS.reread);
     try {
@@ -57,6 +47,25 @@ export function NewPurchaseOrderPage({ warehouses }: { warehouses: WarehouseChoi
     },
     [router],
   );
+  return { create, reloadWarehouses, onCreated };
+}
+
+/**
+ * The create page (UX B-2; plan §2.4). It supplies the form's two reads over the browser transport (the supplier choice's
+ * first page, the warehouses' Retry), each under the `reread` deadline, and the supplier choice list, which is the paged
+ * list core (a component imports nothing from `app/`).
+ */
+export function NewPurchaseOrderPage({ warehouses }: { warehouses: WarehouseChoicesLoad }) {
+  const caller = useApiCaller();
+  const { create, reloadWarehouses, onCreated } = useNewOrder();
+  const readSuppliers = useCallback(async () => {
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    try {
+      return await loadSupplierChoices(readOf(caller), FIRST_SUPPLIERS, d.signal);
+    } finally {
+      d.cancel();
+    }
+  }, [caller]);
   return (
     <section className={listStyles.page}>
       <header className={listStyles.header}>

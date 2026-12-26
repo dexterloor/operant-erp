@@ -50,11 +50,13 @@ const { default: ListPage } = await import('@/app/(app)/purchase-orders/page');
 const { PurchaseOrdersList } = await import('@/app/(app)/purchase-orders/PurchaseOrdersList');
 
 const ALL = ['GetPurchaseOrder', 'CreatePurchaseOrder', 'ListSuppliers', 'ListWarehouses'];
+/** The page with no query. Every answer sits in `FilteredView`, so that going from a supplier's order to an empty one moves focus. */
+const openNew = async () => ((await NewPage({ searchParams: Promise.resolve({}) })) as ReactElement<{ children: ReactElement }>).props.children;
 const at = async (ops: string[]) => {
   v.byOperation = (op) => ops.includes(op) || op === 'ListPurchaseOrders';
   v.warehouseCalls = [];
   try {
-    return (await NewPage()) as ReactElement;
+    return await openNew();
   } finally {
     v.byOperation = null;
   }
@@ -100,9 +102,9 @@ describe('/purchase-orders/new — the gates', () => {
   it('the default role shapes: a buyer (view + create + supplier.view + warehouse.view) reaches the page; the warehouse operator (view only) does not', async () => {
     v.warehouses = 'ok';
     v.codes = ['purchase_order.view', 'purchase_order.create', 'supplier.view', 'warehouse.view'];
-    expect(((await NewPage()) as ReactElement).type).toBe(NewPurchaseOrderPage);
+    expect((await openNew()).type).toBe(NewPurchaseOrderPage);
     v.codes = ['purchase_order.view', 'warehouse.view', 'goods_receipt.create'];
-    expect(((await NewPage()) as ReactElement).type).toBe(NewPurchaseOrderDenied);
+    expect((await openNew()).type).toBe(NewPurchaseOrderDenied);
   });
 });
 

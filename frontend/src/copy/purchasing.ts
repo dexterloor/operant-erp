@@ -627,6 +627,74 @@ export const NEW_PURCHASE_ORDER = {
   warehousesLoadFailed: "The warehouses couldn't be loaded.",
 } as const;
 
+/** "3 of 4 items ticked." */
+const itemsTicked = (ticked: number, items: number) => `${ticked} of ${items === 1 ? '1 item' : `${items} items`} ticked.`;
+const DRAFTS_NOT_CHECKED = "This supplier has draft orders we couldn't check. Look at them first: items on a draft are still suggested until the order is approved.";
+const DRAFT_LIST_NOT_CHECKED = "We couldn't check whether this supplier has draft orders. Look at the Draft list first:";
+
+/**
+ * `/purchase-orders/new?reorder_from=`: an order started from one supplier's reorder suggestions. The rest of the page is
+ * `NEW_PURCHASE_ORDER`. The figures' column names are Overview's own words, so the two tables read alike.
+ */
+export const REORDER_ORDER = {
+  /** ST-4b's nouns, by the operation that is missing. */
+  denied: { ListReorderSuggestions: 'reorder suggestions', GetSupplier: 'suppliers' },
+  /** The way out of every state: the same page with nothing filled in. */
+  startEmpty: 'Start an empty order instead',
+  supplier: 'Supplier',
+  loadFailed: "This supplier's reorder suggestions couldn't be loaded.",
+  /** The address asks for something that isn't one supplier; nothing was read. */
+  unknown: "This link asks for a supplier we don't recognise.",
+  notFound: "This supplier can't be found.",
+  archived: (name: string) => `${name} is archived, so a new order can't be placed with them.`,
+  nothing: 'Nothing from this supplier needs reordering now',
+  nothingBody: "Stock or orders may have changed since you opened the link, or the items' preferred supplier may have.",
+  noneOrderable: "None of this supplier's suggested items can go on an order from here",
+  /** The items. */
+  items: 'Items to order',
+  editLater: 'Quantities and costs can be changed on the draft.',
+  checking: "Checking this supplier's draft orders…",
+  draftsNotChecked: DRAFTS_NOT_CHECKED,
+  draftListNotChecked: DRAFT_LIST_NOT_CHECKED,
+  draftList: (supplier: string) => `Draft orders for ${supplier}`,
+  selectAll: 'Select all',
+  /** While any item is on a draft: those are ticked one at a time. */
+  selectAllNotOnDraft: 'Select all not on a draft',
+  clearAll: 'Clear all',
+  order: 'Order',
+  tick: (sku: string) => `Order ${sku}`,
+  item: 'Item',
+  onHand: 'On hand',
+  onOrder: 'On order',
+  reorderPoint: 'Reorder point',
+  suggestedQuantity: 'Suggested quantity',
+  unitCost: 'Unit cost',
+  itemCell: (sku: string, name: string) => `${sku} — ${name}`,
+  /** Before the drafts' numbers, each a link. */
+  alreadyOnDraft: 'Already on draft',
+  itemsTicked,
+  /** Said once when the check settles, and after Select all and Clear all. */
+  checked: (ticked: number, items: number, onDraft: number, missed: 'drafts' | 'list' | null) =>
+    [
+      missed === 'drafts' ? DRAFTS_NOT_CHECKED : missed === 'list' ? "We couldn't check whether this supplier has draft orders." : null,
+      itemsTicked(ticked, items),
+      onDraft > 0 ? `${onDraft} already on a draft.` : null,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  chooseOne: 'Choose at least one item.',
+  tooMany: (max: number, n: number) => `An order can start with at most ${max} items. Untick ${n}.`,
+  /** Beside a refusal that names a line by number only: what was on that line of the request. */
+  lineIs: (number: string, sku: string, name: string) => `Line ${number} is ${sku} — ${name}.`,
+  /** The suggestions that can't go on this order, each with why. */
+  leftOut: "Not on this order",
+  gap: {
+    'not-in-catalogue': "Not in this supplier's catalogue",
+    'no-quantity': 'No suggested quantity',
+    'other-currency': "Its cost isn't in this supplier's currency",
+  },
+} as const;
+
 /**
  * UX Revision 1b R1b-1 `SUPPLIER_CHOICES`: the create page's supplier choice (plan §2.4: the suppliers S-5
  * choice-list-in-a-dialog shape). Every key CONFIRMS the shipped string except `noneYet` and `allArchived` (REPLACES: each

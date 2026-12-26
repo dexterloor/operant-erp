@@ -76,6 +76,13 @@ export function gateAllows(p: SurfacePermission, codes: ReadonlySet<string> | re
   return false;
 }
 
+/** The first code of an operation's gate this viewer lacks, for the ST-4b sentence of a gate that names several; null when none is missing or the gate names none. */
+export function missingCode(operationId: string, codes: ReadonlySet<string> | readonly string[]): string | null {
+  const p = operation(operationId).permission;
+  const held = codes instanceof Set ? codes : new Set(codes as readonly string[]);
+  return p.kind === 'all_of' ? (p.codes.find((c) => !held.has(c)) ?? null) : null;
+}
+
 /** The one code an `all_of` gate of a single code names, for the ST-4b sentence; null otherwise. */
 export function gateCode(operationId: string): string | null {
   const p = operation(operationId).permission;

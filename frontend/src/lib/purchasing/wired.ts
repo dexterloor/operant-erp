@@ -1,13 +1,13 @@
-import { PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type ChangePurchaseOrderExpectedDateInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type PurchaseOrder } from '../api/purchasing';
+import { PURCHASE_ORDER_REFUSAL, type ApprovePurchaseOrderInput, type CancelPurchaseOrderInput, type ChangePurchaseOrderExpectedDateInput, type CreatePurchaseOrderInput, type CreateGoodsReceiptInput, type CreatePurchaseOrderLineInput, type CreatePurchaseOrderNestedLine, type PurchaseOrder } from '../api/purchasing';
 import { PLATFORM_REFUSAL } from '../api/problems';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey } from '../bff/heldKey';
 import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
-import type { Refused } from '../results';
+import type { Refused, Violation } from '../results';
 import { isGoodsReceipt, isPurchaseOrder, isPurchaseOrderLine, loadDeletedLines, loadLines, loadPurchaseOrder, type DeletedLinesLoad, type LinesLoad } from './load';
-import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, ORDER_FIELDS, type ReceiveAction, type ReceiveResult, type ReceiveRowField, type AddLineAction, type ApproveOrderAction, type ApproveOrderResult, type AddLineResult, type CancelOrderAction, type CancelOrderResult, type ChangeExpectedAction, type ChangeExpectedResult, type CreateOrderAction, type DeleteLineAction, type DeleteLineResult, type DeleteOrderAction, type DeleteOrderResult, type LineChange, type OrderChange, type RestoreLineAction, type RestoreLineResult, type RestoreOrderAction, type SaveLineAction, type SaveLineResult, type SaveOrderAction } from './results';
+import { ADD_LINE_FIELDS, CREATE_ORDER_FIELDS, EDIT_LINE_FIELDS, isReceivable, ORDER_FIELDS, type ReceiveAction, type ReceiveResult, type ReceiveRowField, type AddLineAction, type ApproveOrderAction, type ApproveOrderResult, type AddLineResult, type CancelOrderAction, type CancelOrderResult, type ChangeExpectedAction, type ChangeExpectedResult, type CreateOrderAction, type CreateOrderResult, type NamedLine, type DeleteLineAction, type DeleteLineResult, type DeleteOrderAction, type DeleteOrderResult, type LineChange, type OrderChange, type RestoreLineAction, type RestoreLineResult, type RestoreOrderAction, type SaveLineAction, type SaveLineResult, type SaveOrderAction } from './results';
 
 // The purchasing family's actions over the BFF (Revision 8 R8-2; the lib/suppliers/wired.ts shape). PO-2 shipped
 // Restore purchase order; PO-3 Create purchase order; PO-4a Save (the draft's header); PO-5 adds Add line and Delete line;
@@ -144,21 +144,54 @@ export function orderRestore(w: OrderWiring): RestoreOrderAction {
 // Create purchase order (PO-3; the `supplierCreate` shape). `CreatePurchaseOrder` requires an Idempotency-Key but the page
 // never replays one (a lost answer says "check the Draft list", never "press again"), so a fresh key is minted for EVERY
 // submit (`newKey`) and never stored. The body is its members copied by name (never a spread): the chosen supplier,
-// the chosen warehouse, that supplier's served currency (PO D-5 (a)) and the expected date when a day was chosen. Never `lines` (the draft is created header-first;
-// `lines: []` would be refused by the server's minimum of one). No re-read: the page
-// navigates to the new order, which reads it. No refusal code is compared.
+// the chosen warehouse, that supplier's served currency (PO D-5 (a)) and the expected date when a day was chosen. `lines` only when the page
+// sent some (an order started from the reorder suggestions), each line's three members copied by name, the figures as served;
+// otherwise never (the draft is created header-first; `lines: []` would be refused by the server's minimum of one). No re-read:
+// the page navigates to the new order, which reads it. One refusal code is compared, and only for a create with lines: L1
+// (`notListed`), whose sentence names the line by number.
+
+/** "line 3" in L1's sentence. The server counts the lines of the request from one. */
+const NAMED_LINE = /\bline (\d+)\b/g;
+/** The one sent line a sentence names; null when it names none, several, or one that wasn't sent. */
+function namedLine(message: string, lines: readonly CreatePurchaseOrderNestedLine[]): NamedLine | null {
+  const named = [...message.matchAll(NAMED_LINE)].map((m) => m[1]!);
+  if (named.length !== 1) return null;
+  const number = named[0]!;
+  const line = lines.find((_, i) => String(i + 1) === number);
+  return line === undefined ? null : { number, itemId: line.inventory_item_id };
+}
+
+/** A 422's sentences for a create that sent lines. `/lines/<n>` counts from zero; one that wasn't sent, and `/lines` itself, are the form's. */
+function invalidWithLines(violations: readonly Violation[], lines: readonly CreatePurchaseOrderNestedLine[]): Extract<CreateOrderResult, { kind: 'invalid' }> {
+  const itemErrors = new Map<string, string>();
+  const others: Violation[] = [];
+  for (const v of violations) {
+    const index = /^\/lines\/(\d+)(?:\/|$)/.exec(v.pointer)?.[1];
+    const line = index === undefined ? undefined : lines.find((_, i) => String(i) === index);
+    if (line === undefined) others.push(v);
+    // The first sentence for a line wins, unless it is empty (the `fieldErrorsFrom` rule).
+    else if ((itemErrors.get(line.inventory_item_id) ?? '') === '') itemErrors.set(line.inventory_item_id, v.message);
+  }
+  const fields = CREATE_ORDER_FIELDS.filter((f) => f !== 'supplier_id');
+  return { kind: 'invalid', ...fieldErrorsFrom(others, fields), itemErrors, supplierRefused: others.some((v) => v.pointer === '/supplier_id') };
+}
+
 export function orderCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): CreateOrderAction {
   return async (values) => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.orderCreate);
     try {
       const body: CreatePurchaseOrderInput = { supplier_id: values.supplier_id, warehouse_id: values.warehouse_id, currency_code: values.currency_code };
       if (values.expected_at !== undefined) body.expected_at = values.expected_at;
+      const lines = values.lines;
+      if (lines !== undefined) body.lines = lines.map(({ inventory_item_id, quantity, unit_cost }) => ({ inventory_item_id, quantity, unit_cost }));
       const r = await caller.call('CreatePurchaseOrder', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
       if (r.kind !== 'ok') {
         switch (r.kind) {
-          case 'refused':
-            if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CREATE_ORDER_FIELDS) };
-            return r;
+          case 'refused': {
+            if (r.violations !== undefined && r.violations.length > 0) return lines !== undefined ? invalidWithLines(r.violations, lines) : { kind: 'invalid', ...fieldErrorsFrom(r.violations, CREATE_ORDER_FIELDS) };
+            const line = lines !== undefined && r.rule === PURCHASE_ORDER_REFUSAL.notListed ? namedLine(r.message, lines) : null;
+            return line === null ? r : { ...r, line };
+          }
           case 'not-found':
           case 'forbidden':
           case 'session-ended':

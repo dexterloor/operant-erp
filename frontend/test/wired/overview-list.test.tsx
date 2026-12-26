@@ -49,7 +49,7 @@ const counted = (count: number, list: 'none' | 'failed' | 'unreachable' = 'none'
 const noNumber = (): OverviewLoad => ({ kind: 'server-error' });
 const noList = (count = 12) => counted(count, 'failed');
 
-const ALL = { wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: true, proposalsWaiting: false };
+const ALL = { wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: true, canOrder: false, proposalsWaiting: false };
 const page = (initial: OverviewLoad, over: Partial<OverviewViewProps> = {}) => (
   <TooltipProvider>
     <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>

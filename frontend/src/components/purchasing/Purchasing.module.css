@@ -110,3 +110,66 @@
   text-align: start;
   vertical-align: top;
 }
+
+/* An order started from the reorder suggestions: its items need the page's width; every other field keeps the form's. */
+.withItems {
+  max-width: none;
+}
+
+.withItems > * {
+  max-width: 32rem;
+}
+
+.withItems > .items {
+  max-width: none;
+}
+
+/* A supplier's long name breaks instead of widening the page. */
+.withItems .readOnly {
+  grid-template-columns: max-content minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+/* A fieldset is never narrower than its content unless told so, and a wide table would widen the page. */
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.items legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+
+.items p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Select all and Clear all, with how many are ticked. */
+.tickAll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.itemsTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.itemsTable th,
+.itemsTable td {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+}

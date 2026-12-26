@@ -4,6 +4,7 @@ import { OVERVIEW } from '@/copy/overview';
 import { serverRead } from '@/lib/bff/server/reads';
 import { viewerMay } from '@/lib/bff/surface';
 import { loadOverview, SLOW_LIST_MS } from '@/lib/overview/load';
+import { NEW_ORDER_GATES, REORDER_ORDER_GATES } from '@/lib/purchasing/gates';
 import { ownerProposalsWaiting } from '@/lib/roles/owner';
 import { currentViewer, sessionEndedPath } from '../currentViewer';
 import { OverviewDenied } from './OverviewStates';
@@ -39,10 +40,12 @@ export default async function Page() {
   const may = (operationId: string) => viewerMay(operationId, viewer.permissionCodes);
   if (!may('GetReorderSummary')) return <OverviewDenied />;
   const mayList = may('ListReorderSuggestions');
+  // Everything the page behind the links asks for, so a link never leads to ST-4b.
+  const canOrder = may('GetPurchaseOrder') && [...NEW_ORDER_GATES, ...REORDER_ORDER_GATES].every(may);
   const read = serverRead(session);
   const line = withinLimit(ownerProposalsWaiting(read, viewer));
   const first = await loadOverview(read, { list: mayList, giveUpAfterMs: SLOW_LIST_MS });
   if (first.kind === 'session-ended') redirect(sessionEndedPath('/overview'));
   if (first.kind === 'forbidden') return <OverviewDenied />;
-  return <OverviewView initial={first} wantsList={mayList} canOpenItem={may('GetItem')} canOpenSupplier={may('GetSupplier')} canOpenItems={may('ListItems')} canEditItem={may('UpdateItem')} proposalsWaiting={await line} />;
+  return <OverviewView initial={first} wantsList={mayList} canOpenItem={may('GetItem')} canOpenSupplier={may('GetSupplier')} canOpenItems={may('ListItems')} canEditItem={may('UpdateItem')} canOrder={canOrder} proposalsWaiting={await line} />;
 }

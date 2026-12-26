@@ -7,6 +7,7 @@ import { OVERVIEW } from '@/copy/overview';
 import type { ReorderSuggestion } from '@/lib/api/overview';
 import { renderMoney } from '@/lib/format/money';
 import { renderQuantity } from '@/lib/format/quantity';
+import { suggestsNothing } from '@/lib/overview/orderable';
 import listStyles from '../Lists.module.css';
 import styles from './Overview.module.css';
 
@@ -57,7 +58,6 @@ export function SuggestionsTable({ rows, listHeadingId, canOpenItem, canOpenSupp
             {rows.map((r) => {
               const item = OVERVIEW.itemCell(r.inventory_item.sku, r.inventory_item.name);
               const supplier = r.preferred_supplier;
-              const suggested = renderQuantity(r.suggested_quantity);
               const noTerms = supplier === null ? OVERVIEW.noSupplierTerms : OVERVIEW.notInCatalogue;
               return (
                 <tr key={r.id}>
@@ -69,8 +69,8 @@ export function SuggestionsTable({ rows, listHeadingId, canOpenItem, canOpenSupp
                   <td data-label={OVERVIEW.reorderPoint}>{renderQuantity(r.reorder_point)}</td>
                   <td data-label={OVERVIEW.reorderQuantity}>{renderQuantity(r.reorder_quantity)}</td>
                   <td data-label={OVERVIEW.suggestedQuantity}>
-                    {suggested}
-                    {suggested === '0' ? (
+                    {renderQuantity(r.suggested_quantity)}
+                    {suggestsNothing(r) ? (
                       <div className={listStyles.muted}>
                         {OVERVIEW.zeroSuggested}
                         {canEditItem ? ` ${OVERVIEW.zeroSuggestedEdit}` : null}

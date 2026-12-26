@@ -1,7 +1,7 @@
 // Typed results of the purchase-order page's injected actions (Revision 7 A-19 item 5, Revision 8 R8-2), on the shared
 // kinds in `lib/results.ts`. Framework-free (architecture.test.ts). A thrown action is treated as `unreachable`.
 
-import type { CreatePurchaseOrderInput, GoodsReceipt, CreatePurchaseOrderLineInput, PurchaseOrder, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '../api/purchasing';
+import type { CreatePurchaseOrderInput, CreatePurchaseOrderNestedLine, GoodsReceipt, CreatePurchaseOrderLineInput, PurchaseOrder, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '../api/purchasing';
 import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
@@ -22,23 +22,37 @@ export type RestoreOrderAction = () => Promise<RestoreOrderResult>;
  */
 export const CREATE_ORDER_FIELDS = ['supplier_id', 'warehouse_id', 'expected_at'] as const satisfies readonly (keyof CreatePurchaseOrderInput & string)[];
 export type CreateOrderField = (typeof CREATE_ORDER_FIELDS)[number];
-/** What the create form hands over: the two chosen ids, the chosen supplier's served currency, and the expected date's instant when a day was chosen. Never lines. */
+/** What the create form hands over: the two chosen ids, the chosen supplier's served currency, and the expected date's instant when a day was chosen.
+ * `lines` only from the page that starts an order from the reorder suggestions, in the order shown there, each figure as served. */
 export interface CreateOrderValues {
   supplier_id: string;
   warehouse_id: string;
   currency_code: string;
   expected_at?: string;
+  lines?: readonly CreatePurchaseOrderNestedLine[];
+}
+/** The most lines one order can be created with (the served input's `maxItems`; held equal to it by a test). */
+export const MAX_CREATE_LINES = 200;
+
+/** The sent line a 409 speaks of: its number as the server wrote it, and the item that was on it. */
+export interface NamedLine {
+  readonly number: string;
+  readonly itemId: string;
 }
 
 /**
  * `POST /purchase-orders` (PO-3; a fresh Idempotency-Key per submit; the create does not replay on it). `created` carries
  * the 201 body; `invalid` a 422 mapped onto the form (P4 `unknown_reference` beside the supplier or the warehouse);
  * `refused` a 409 (P2 the number race, P3 the series used up, P1), shown as sent.
+ *
+ * Only for a create that sent lines: `itemErrors` holds a 422's sentences about them, by the item on the line; `supplierRefused`
+ * says the supplier's own sentence is among `formErrors` (that page has no supplier field to put it beside); `line` is the one
+ * line L1's sentence names.
  */
 export type CreateOrderResult =
   | { kind: 'created'; order: PurchaseOrder }
-  | { kind: 'invalid'; fieldErrors: FieldErrors<CreateOrderField>; formErrors: string[] }
-  | Refused
+  | { kind: 'invalid'; fieldErrors: FieldErrors<CreateOrderField>; formErrors: string[]; itemErrors?: ReadonlyMap<string, string>; supplierRefused?: boolean }
+  | (Refused & { readonly line?: NamedLine })
   | Forbidden
   | NotFound
   | SessionEnded

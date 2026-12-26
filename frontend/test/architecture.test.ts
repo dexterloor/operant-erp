@@ -474,7 +474,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: lib/permissions/roleName.ts.
   // Role proposals added: lib/roles/owner.ts.
   // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
-  'src/lib': 117,
+  'src/lib': 119,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -527,7 +527,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Roles: components/permissions/RoleDetailsForm.tsx added.
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
-  'src/components': 110,
+  'src/components': 111,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -563,7 +563,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/customers': 7,
   // Purchase orders PO-1 (Revision 8 R8-2; Revision 10 R10-2) added: the purchasing loaders. PO-2 added: results and
   // wired (Restore purchase order, the family's first action).
-  'src/lib/purchasing': 3,
+  // An order from the reorder list added: gates.ts (the operations a new order needs).
+  'src/lib/purchasing': 4,
   // Stock ST-1 (Revision 11 R11-1) added: the movement loaders (with the two narrow cross-family reads) and the source table.
   // Stock ST-2 added: levels.ts (the one lib row file), visibility.ts (the gate helper), marker.ts (the pure row marker).
   // Stock ST-3a-1 added: results.ts (the count's closed answer) and wired.ts (Record count, one held key per item and location).
@@ -580,8 +581,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit family F-3a added: returns.ts (ListSalesReturns, GetSalesReturn, the shipment section's cut; money-free, R17-3).
   // Credit family F-3c added: creditNotes.ts (ListCreditNotes, GetCreditNote, the gate sets, the reason key; money-free, R17-2).
   'src/lib/sales': 9,
-  // Overview O-1: load.ts.
-  'src/lib/overview': 1,
+  // Overview O-1: load.ts. An order from the reorder list added: orderable.ts.
+  'src/lib/overview': 2,
   // Workspace settings: load.ts, then results.ts and wired.ts (the page).
   'src/lib/settings': 3,
   // Audit log: load.ts and subject.ts, then filter.ts.
@@ -611,7 +612,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Purchase orders PO-4b added: EditLineRow.tsx (a live line's edit row, R10-6).
   // Changing the day after approval added: ChangeExpectedDialog.tsx.
   // Purchase orders GR-2 added: ReceiveForm.tsx (the receive page's form and its confirm dialog).
-  'src/components/purchasing': 9, // + ExpectedDate.tsx
+  // An order from the reorder list added: ReorderLines.tsx.
+  'src/components/purchasing': 10, // + ExpectedDate.tsx
   'src/components/roles': 4,
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
@@ -735,7 +737,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // order page's section doesn't bring the register's Export CSV with it), then app/(app)/fulfilments/shipmentColumns.tsx (the
   // same, for a shipment row).
   // Credit without a return added: app/(app)/invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx.
-  'src/app': 194, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // An order from the reorder list added: app/(app)/overview/OrderLinks.tsx and app/(app)/purchase-orders/new/ReorderOrderPage.tsx.
+  'src/app': 196, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1669,7 +1672,7 @@ describe('architecture — G-3: no typed bulk resource key or bulk cap (A-8)', (
   it("purchase orders PO-1: lib/purchasing is scanned, holds no 'purchase_order' literal, and a planted one goes red", () => {
     expect(keys).toContain('purchase_order');
     const real = walk('src/lib/purchasing');
-    expect(real.map((f) => f.file)).toEqual(['src/lib/purchasing/load.ts', 'src/lib/purchasing/results.ts', 'src/lib/purchasing/wired.ts']);
+    expect(real.map((f) => f.file)).toEqual(['src/lib/purchasing/gates.ts', 'src/lib/purchasing/load.ts', 'src/lib/purchasing/results.ts', 'src/lib/purchasing/wired.ts']);
     expect(bulkLiteralViolations(real, keys, cap)).toEqual([]);
     const planted: SourceFile[] = [
       { file: 'src/lib/purchasing/load.ts', source: "export const r = 'purchase_order';" },
@@ -2818,7 +2821,7 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1).
     // Credit without a return: invoices/ gains [id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx (+3, last; typed quantities
     // sent as text, served ones through SpokenQuantity and compared as text).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 12 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 4 + 1 + 3);
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -8153,6 +8156,9 @@ const OVERVIEW_MAY_IMPORT = {
 } as const;
 /** R20-1's one exception: this file, this module, for one yes or no. Never the folder. */
 const OVERVIEW_ROLES_EDGE = { file: 'src/app/(app)/overview/page.tsx', target: 'src/lib/roles/owner' } as const;
+/** Its second (R43-1): the same file, for the operations a new order needs, so a link to one never leads to ST-4b. */
+const OVERVIEW_GATES_EDGE = { file: 'src/app/(app)/overview/page.tsx', target: 'src/lib/purchasing/gates' } as const;
+const OVERVIEW_EDGES = [OVERVIEW_ROLES_EDGE, OVERVIEW_GATES_EDGE] as const;
 const isOverviewFile = (f: string) => under(f, OVERVIEW_ROUTE_DIR) || under(f, OVERVIEW_LIB_DIR) || f === OVERVIEW_API_FILE;
 
 /** R20-1's check: an overview file whose import reaches another family's `components/`, `lib/` or `lib/api/`; `lib/api/overview.ts` importing anything. */
@@ -8166,7 +8172,7 @@ function overviewFamilyViolations(files: readonly SourceFile[]): Violation[] {
         continue;
       }
       const target = targetOf(sf.file, spec).replace(/\.(ts|tsx|css)$/, '');
-      if (sf.file === OVERVIEW_ROLES_EDGE.file && target === OVERVIEW_ROLES_EDGE.target) continue;
+      if (OVERVIEW_EDGES.some((e) => sf.file === e.file && target === e.target)) continue;
       const parts = target.split('/');
       let ok = true;
       if (parts[0] === 'src' && parts[1] === 'components') ok = (OVERVIEW_MAY_IMPORT.components as readonly string[]).includes(parts[2] ?? '');
@@ -8182,18 +8188,20 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
   it('the real overview files import only their own family and the shared components and lib', () => {
     const files = walk('src').filter((f) => isOverviewFile(f.file));
     expect(files.map((f) => f.file)).toEqual([
+      'src/app/(app)/overview/OrderLinks.tsx',
       'src/app/(app)/overview/OverviewStates.tsx',
       'src/app/(app)/overview/OverviewView.tsx',
       'src/app/(app)/overview/SuggestionsTable.tsx',
       'src/app/(app)/overview/page.tsx',
       'src/lib/api/overview.ts',
       'src/lib/overview/load.ts',
+      'src/lib/overview/orderable.ts',
     ]);
     // Positive control: the check sees the real edges (not an empty domain).
     const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${targetOf(f.file, s)}`));
     expect(edges).toContain('src/app/(app)/overview/page.tsx -> src/lib/overview/load');
-    // The exception is in use: a stale one is red.
-    expect(edges).toContain(`${OVERVIEW_ROLES_EDGE.file} -> ${OVERVIEW_ROLES_EDGE.target}`);
+    // The exceptions are in use: a stale one is red.
+    for (const e of OVERVIEW_EDGES) expect(edges).toContain(`${e.file} -> ${e.target}`);
     expect(overviewFamilyViolations(files)).toEqual([]);
   });
 
@@ -8226,6 +8234,47 @@ describe('architecture — Overview O-1: R20-1, Overview stays inside its own fa
     ];
     expect(overviewFamilyViolations(red).map((v) => v.file)).toEqual(red.map((f) => f.file));
     expect(overviewFamilyViolations([{ file: OVERVIEW_ROLES_EDGE.file, source: owner }])).toEqual([]);
+  });
+
+  it('planted controls: the new-order gates are that file and that module too, never the purchasing folder', () => {
+    const gates = "import { NEW_ORDER_GATES } from '@/lib/purchasing/gates';";
+    const red: SourceFile[] = [
+      { file: 'src/app/(app)/overview/OverviewView.tsx', source: gates },
+      { file: 'src/lib/overview/orderable.ts', source: "import { NEW_ORDER_GATES } from '../purchasing/gates';" },
+      { file: OVERVIEW_GATES_EDGE.file, source: "import { loadPurchaseOrders } from '@/lib/purchasing/load';" },
+      { file: OVERVIEW_GATES_EDGE.file, source: "import type { PurchaseOrder } from '@/lib/api/purchasing';" },
+    ];
+    expect(overviewFamilyViolations(red).map((v) => v.file)).toEqual(red.map((f) => f.file));
+    expect(overviewFamilyViolations([{ file: OVERVIEW_GATES_EDGE.file, source: gates }])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// An order from the reorder list (R43-2): the suggestions hold costs, so they have one reader, `lib/overview`, which checks every
+// row; and the purchasing family doesn't reach into Overview's. The new-order page, which is in the app layer, puts the two together.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const SUGGESTIONS_READ = /\bread\(\s*['"`]ListReorderSuggestions['"`]/;
+const suggestionReaders = (files: readonly SourceFile[]) => files.filter((f) => SUGGESTIONS_READ.test(f.source)).map((f) => f.file);
+const purchasingReachesOverview = (files: readonly SourceFile[]) =>
+  files.filter((f) => under(f.file, 'src/lib/purchasing') && specifiersOf(f).some((s) => under(targetOf(f.file, s), OVERVIEW_LIB_DIR) || targetOf(f.file, s) === OVERVIEW_API_FILE.replace(/\.ts$/, ''))).map((f) => f.file);
+
+describe('architecture — an order from the reorder list: one reader of the suggestions, and purchasing stays out of Overview (R43-2)', () => {
+  it('only lib/overview/load.ts reads ListReorderSuggestions, and no lib/purchasing file imports Overview’s', () => {
+    const files = walk('src');
+    expect(suggestionReaders(files)).toEqual(['src/lib/overview/load.ts']);
+    expect(purchasingReachesOverview(files)).toEqual([]);
+    // The page puts them together (positive control: the edges are seen).
+    const page = files.find((f) => f.file === 'src/app/(app)/purchase-orders/new/page.tsx')!;
+    expect(specifiersOf(page).map((s) => targetOf(page.file, s))).toEqual(expect.arrayContaining(['src/lib/overview/load', 'src/lib/overview/orderable', 'src/lib/purchasing/load']));
+  });
+
+  it('planted: a second reader, on one line or two, and an import of Overview’s lib or types from lib/purchasing are red; naming the operation for a gate is not', () => {
+    expect(suggestionReaders([{ file: 'src/lib/purchasing/load.ts', source: "const a = await read('ListReorderSuggestions', { signal });" }])).toHaveLength(1);
+    expect(suggestionReaders([{ file: 'src/app/(app)/x/X.tsx', source: "await read(\n  'ListReorderSuggestions');" }])).toHaveLength(1);
+    expect(suggestionReaders([{ file: 'src/app/(app)/x/page.tsx', source: "viewerMay('ListReorderSuggestions', codes)" }])).toEqual([]);
+    for (const from of ['../overview/load', '@/lib/overview/orderable', '../api/overview']) expect(purchasingReachesOverview([{ file: 'src/lib/purchasing/load.ts', source: `import type { X } from '${from}';` }]), from).toHaveLength(1);
+    expect(purchasingReachesOverview([{ file: 'src/lib/purchasing/load.ts', source: "import type { Read } from '../bff/reads';" }])).toEqual([]);
   });
 });
 
@@ -8477,6 +8526,8 @@ const STACKED_TABLES: Readonly<Record<string, readonly string[]>> = {
   // be out of sight on small tablets, and on larger ones when a location code is long.
   'src/app/(app)/sales-orders/[id]/fulfil/PickListParts.tsx': ['tablet'],
   'src/app/(app)/stock/StockLevelsView.tsx': ['phone', 'phone'],
+  // An order from the reorder list: seven columns, for Overview's reason.
+  'src/components/purchasing/ReorderLines.tsx': ['tablet'],
   // Credit without a return: seven columns, a field in the last. `tablet` for the Ship form's reason: with `phone` the fields would be out
   // of sight on small tablets.
   'src/components/sales/CreditWithoutReturnForm.tsx': ['tablet'],
@@ -8502,6 +8553,7 @@ const BOX_NAMES: Readonly<Record<string, readonly string[]>> = {
   'src/app/(app)/stock/StockLevelsView.tsx': ['labelledBy={titleId}', 'labelledBy={titleId}'],
   'src/app/(app)/suppliers/[id]/CatalogueSection.tsx': ['labelledBy={headingId}'],
   'src/components/purchasing/ReceiveForm.tsx': ['labelledBy={headingId}'],
+  'src/components/purchasing/ReorderLines.tsx': ['labelledBy={legendId}'],
   'src/components/sales/CreditWithoutReturnForm.tsx': ['labelledBy={headingId}'],
   'src/components/sales/FulfilForm.tsx': ['labelledBy={headingId}'],
   'src/components/sales/RecordReturnForm.tsx': ['labelledBy={headingId}'],
@@ -8544,10 +8596,10 @@ const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map(
 const classedParts = (files: readonly SourceFile[]) => files.flatMap((f) => (tablesOf(f).stacks.length > 0 ? tablesOf(f).classedParts.map((p) => `${f.file}: ${p}`) : []));
 
 describe('architecture — R24-1: every table sits in TableScroll, and the stacked ones are listed', () => {
-  it('all 22 tables are direct children of the box', () => {
+  it('all 23 tables are direct children of the box', () => {
     const files = tableFiles();
     expect(files.some((f) => f.file === TABLE_BOX)).toBe(true);
-    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(22);
+    expect(files.reduce((n, f) => n + tablesOf(f).tables, 0)).toBe(23);
     expect(bareTables(files)).toEqual([]);
   });
 

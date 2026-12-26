@@ -20,7 +20,7 @@ import { held, json, problem, renderWired, SID, stubFetch, textsOf, TZ } from '.
 // Overview O-2: these are the page of a viewer who may not have the list, unchanged (`NUMBER_ONLY`). The list is in
 // overview-list.test.tsx.
 
-const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, proposalsWaiting: false };
+const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, canOrder: false, proposalsWaiting: false };
 
 afterEach(() => {
   vi.unstubAllGlobals();

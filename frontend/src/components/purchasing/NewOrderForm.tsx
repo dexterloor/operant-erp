@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { CircleAlert } from 'lucide-react';
@@ -11,18 +11,33 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SelectField } from '@/components/ui/SelectField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_CREATED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { EXPECTED_DATE, NEW_PURCHASE_ORDER, PURCHASING_FORBIDDEN, SUPPLIER_CHOICES } from '@/copy/purchasing';
+import { EXPECTED_DATE, NEW_PURCHASE_ORDER, PURCHASING_FORBIDDEN, REORDER_ORDER, SUPPLIER_CHOICES } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
 import type { PurchaseOrder } from '@/lib/api/purchasing';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
 import { instantOfDay, isWorkingDay } from '@/lib/format/dates';
 import type { SupplierChoice, SupplierChoicesLoad, WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { CREATE_ORDER_FIELDS, type CreateOrderAction, type CreateOrderField, type CreateOrderResult } from '@/lib/purchasing/results';
+import { CREATE_ORDER_FIELDS, type CreateOrderAction, type CreateOrderField, type CreateOrderResult, type NamedLine } from '@/lib/purchasing/results';
 import type { FieldErrors } from '@/lib/results';
 import { ExpectedDateField } from './ExpectedDate';
 import styles from './Purchasing.module.css';
 
-export interface NewOrderFormProps {
+/** The order starts from one supplier's reorder suggestions: the supplier is fixed, and the page supplies the items. */
+export interface ReorderPart {
+  readonly supplier: SupplierChoice;
+  /** The items to tick, after the date. */
+  readonly items: ReactNode;
+  /** The supplier's drafts are being checked: nothing is sent. */
+  readonly checking: boolean;
+  /** Called on every press. True when the items stop it; the page then shows why, and takes focus when `takeFocus`. */
+  readonly refuse: (takeFocus: boolean) => boolean;
+  /** Puts focus on the first item the last answer marked. */
+  readonly focusMarked: () => void;
+  /** What was on the line a refusal names. */
+  readonly lineIs: (line: NamedLine) => string | null;
+}
+
+interface CommonProps {
   create: CreateOrderAction;
   /** `gateCode('CreatePurchaseOrder')`, for the lost-permission sentence's label (PURCHASING_FORBIDDEN). */
   createCode: string | null;
@@ -32,6 +47,10 @@ export interface NewOrderFormProps {
   warehousesViewCode: string | null;
   /** The field's Retry: reads the live warehouses again over the browser transport (the page supplies it). */
   reloadWarehouses: () => Promise<WarehouseChoicesLoad>;
+  /** Called once per submit answered `created` (the page leaves the arrival message and navigates). */
+  onCreated: (order: PurchaseOrder) => void;
+}
+interface ChosenHereProps {
   /** Reads the first page of live suppliers for the choice dialog (suppliers-final-red.md M-3 step 1; the page supplies it). */
   readSuppliers: () => Promise<SupplierChoicesLoad>;
   /**
@@ -40,9 +59,12 @@ export interface NewOrderFormProps {
    * nor any submit event of the list can reach Create.
    */
   supplierList: (load: SupplierChoicesLoad, onChoose: (s: SupplierChoice) => void) => ReactNode;
-  /** Called once per submit answered `created` (the page leaves the arrival message and navigates). */
-  onCreated: (order: PurchaseOrder) => void;
+  reorder?: undefined;
 }
+export type NewOrderFormProps = CommonProps & (ChosenHereProps | { reorder: ReorderPart; readSuppliers?: undefined; supplierList?: undefined });
+
+/** The way from a fixed supplier to the ordinary form. */
+const EMPTY_ORDER = <Link href="/purchase-orders/new">{REORDER_ORDER.startEmpty}</Link>;
 
 interface Notice {
   gen: number;
@@ -50,7 +72,7 @@ interface Notice {
   body: ReactNode;
 }
 /** Where a focus move goes: the banner, a field (its first sentence), or — after Choose — Deliver to (else Change). */
-type Target = 'banner' | 'chosen' | CreateOrderField;
+type Target = 'banner' | 'chosen' | 'item' | CreateOrderField;
 /** Where focus goes when the choice dialog opens on an answer (M-3 step 2): its search box, its Retry, or Go back. */
 const focusFor = (l: SupplierChoicesLoad): 'search' | 'retry' | 'dismiss' => (l.kind === 'ok' ? 'search' : l.kind === 'forbidden' ? 'dismiss' : 'retry');
 
@@ -74,9 +96,13 @@ const focusFor = (l: SupplierChoicesLoad): 'search' | 'retry' | 'dismiss' => (l.
  * its others, a 409 (P2 the number race) and every other failure in the banner under **Not created**, the server's sentence
  * as sent; the form keeps what was chosen. A lost answer says the interrupted sentence (check the Draft list), never "try
  * again". A 201 keeps the form busy: the page is navigating to the new order (957853b). A 401 renders nothing.
+ *
+ * With `reorder`, the supplier is the one the page came with, as text, and the page supplies the items and what stops them. A
+ * sentence about a sent line is beside its item; one about the supplier is in the banner, with the way to an empty order.
  */
-export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, warehousesViewCode, reloadWarehouses, readSuppliers, supplierList, onCreated }: NewOrderFormProps) {
-  const [chosen, setChosen] = useState<SupplierChoice | null>(null);
+export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, warehousesViewCode, reloadWarehouses, readSuppliers, supplierList, reorder, onCreated }: NewOrderFormProps) {
+  const [picked, setPicked] = useState<SupplierChoice | null>(null);
+  const chosen = reorder !== undefined ? reorder.supplier : picked;
   const [warehouseId, setWarehouseId] = useState('');
   const [day, setDay] = useState('');
   const [half, setHalf] = useState(false);
@@ -116,6 +142,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     [],
   );
 
+  const focusMarked = useEffectEvent(() => reorder?.focusMarked());
   // Field focus moves only after the commit that renders the field's sentence and links it (the `LocationForm` rule).
   useLayoutEffect(() => {
     if (focusTarget === null) return;
@@ -123,6 +150,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     if (to === 'banner') bannerRef.current?.focus();
     else if (to === 'chosen') (selectRef.current ?? changeRef.current)?.focus();
     else if (to === 'expected_at') dateRef.current?.focus();
+    else if (to === 'item') focusMarked();
     else if (to === 'supplier_id') (changeRef.current ?? chooseRef.current)?.focus();
     else (selectRef.current ?? warehouseErrorRef.current)?.focus();
   }, [focusTarget]);
@@ -140,7 +168,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
 
   /** Choose a supplier (M-3 step 1): read the first page, then open the dialog over whatever answered. */
   const openChoices = async () => {
-    if (opening || dialog !== null) return;
+    if (readSuppliers === undefined || opening || dialog !== null) return;
     setOpening(true);
     const mine = ++reads.current;
     let r: SupplierChoicesLoad;
@@ -171,7 +199,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
   // has already taken (`Dialog`'s close rule), so nothing returns it to the opener.
   const choose = (s: SupplierChoice) => {
     setDialog(null);
-    setChosen(s);
+    setPicked(s);
     setFieldErrors(dropSupplierError);
     // A functional update, not `focusTo`: this handler is handed to the list during render, so it reads no ref.
     setFocusTarget((cur) => ({ gen: (cur?.gen ?? 0) + 1, to: 'chosen' }));
@@ -179,7 +207,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
   // Change (M-3 step 5): clear the chosen supplier at once, put focus on Choose a supplier (now loading), read afresh.
   const change = () => {
     flushSync(() => {
-      setChosen(null);
+      setPicked(null);
       setNotice(null);
       setFieldErrors(dropSupplierError);
     });
@@ -229,13 +257,15 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
         return;
       case 'invalid': {
         const first = CREATE_ORDER_FIELDS.find((f) => r.fieldErrors[f] !== undefined);
+        const itemsMarked = r.itemErrors !== undefined && r.itemErrors.size > 0;
         if (r.fieldErrors.warehouse_id !== undefined) void rereadWarehousesAfterRefusal();
         if (r.formErrors.length > 0) {
           show(
             NOT_CREATED,
             <>
               {r.formErrors.map((m, i) => <p key={i}>{m}</p>)}
-              {marksAnyField(r.fieldErrors) ? <p key="mixed">{MIXED_FIELDS_TOO}</p> : null}
+              {r.supplierRefused === true ? <p key="empty">{EMPTY_ORDER}</p> : null}
+              {marksAnyField(r.fieldErrors) || itemsMarked ? <p key="mixed">{MIXED_FIELDS_TOO}</p> : null}
             </>,
           );
           setFieldErrors(r.fieldErrors);
@@ -244,11 +274,25 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
         setFieldErrors(r.fieldErrors);
         setNotice(null);
         if (first) focusTo(first);
+        else if (itemsMarked) focusTo('item');
         return;
       }
-      case 'refused':
-        show(NOT_CREATED, r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
+      case 'refused': {
+        const sentence = r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE;
+        const lineIs = r.line !== undefined ? (reorder?.lineIs(r.line) ?? null) : null;
+        show(
+          NOT_CREATED,
+          lineIs === null ? (
+            sentence
+          ) : (
+            <>
+              <p>{sentence}</p>
+              <p>{lineIs}</p>
+            </>
+          ),
+        );
         return;
+      }
       case 'forbidden': {
         const label = (createCode !== null ? PERMISSION_LABELS[createCode]?.label : undefined) ?? '';
         show(
@@ -277,7 +321,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || reorder?.checking === true) return;
     // The person's own unfinished input, caught on every press: nothing chosen, or half a date. Nothing is sent.
     const missing: FieldErrors<CreateOrderField> = {};
     if (chosen === null) missing.supplier_id = NEW_PURCHASE_ORDER.supplierRequired;
@@ -288,10 +332,12 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
     if (bad) missing.expected_at = EXPECTED_DATE.notWhole;
     else if (day !== '' && !isWorkingDay(day)) missing.expected_at = EXPECTED_DATE.year;
     const first = CREATE_ORDER_FIELDS.find((f) => missing[f] !== undefined);
-    if (chosen === null || first !== undefined) {
+    const itemsRefused = reorder?.refuse(first === undefined) ?? false;
+    if (chosen === null || first !== undefined || itemsRefused) {
       setNotice(null);
       setFieldErrors(missing);
-      focusTo(first ?? 'supplier_id');
+      // Only the items are wrong: the page has put focus there.
+      if (first !== undefined || !itemsRefused) focusTo(first ?? 'supplier_id');
       return;
     }
     setBusy(true);
@@ -314,36 +360,46 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
 
   return (
     <>
-      <form method="post" noValidate className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+      <form method="post" noValidate className={reorder !== undefined ? `${styles.form} ${styles.withItems}` : styles.form} onSubmit={(e) => void onSubmit(e)}>
         {notice ? (
           <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
             {typeof notice.body === 'string' ? <p>{notice.body}</p> : notice.body}
           </Banner>
         ) : null}
-        <fieldset className={styles.choiceField}>
-          <legend>{NEW_PURCHASE_ORDER.supplier}</legend>
-          {chosen !== null ? (
-            <>
-              <p>{SUPPLIER_CHOICES.chosen(chosen.code, chosen.name)}</p>
-              <Button ref={changeRef} size="sm" aria-label={SUPPLIER_CHOICES.changeName} aria-describedby={describedBy} onClick={change}>
-                {SUPPLIER_CHOICES.change}
+        {reorder !== undefined ? (
+          <div className={styles.choiceField}>
+            <dl className={styles.readOnly}>
+              <dt>{REORDER_ORDER.supplier}</dt>
+              <dd>{SUPPLIER_CHOICES.chosen(reorder.supplier.code, reorder.supplier.name)}</dd>
+            </dl>
+            {EMPTY_ORDER}
+          </div>
+        ) : (
+          <fieldset className={styles.choiceField}>
+            <legend>{NEW_PURCHASE_ORDER.supplier}</legend>
+            {chosen !== null ? (
+              <>
+                <p>{SUPPLIER_CHOICES.chosen(chosen.code, chosen.name)}</p>
+                <Button ref={changeRef} size="sm" aria-label={SUPPLIER_CHOICES.changeName} aria-describedby={describedBy} onClick={change}>
+                  {SUPPLIER_CHOICES.change}
+                </Button>
+              </>
+            ) : (
+              <Button ref={chooseRef} size="sm" loading={opening} aria-describedby={describedBy} onClick={() => void openChoices()}>
+                {SUPPLIER_CHOICES.open}
               </Button>
-            </>
-          ) : (
-            <Button ref={chooseRef} size="sm" loading={opening} aria-describedby={describedBy} onClick={() => void openChoices()}>
-              {SUPPLIER_CHOICES.open}
-            </Button>
-          )}
-          <span id={supplierHintId} className={styles.hint}>
-            {NEW_PURCHASE_ORDER.supplierHint}
-          </span>
-          {supplierError ? (
-            <span id={supplierErrorId} className={styles.error}>
-              <CircleAlert aria-hidden="true" width={16} height={16} strokeWidth={1.5} />
-              <span>{supplierError}</span>
+            )}
+            <span id={supplierHintId} className={styles.hint}>
+              {NEW_PURCHASE_ORDER.supplierHint}
             </span>
-          ) : null}
-        </fieldset>
+            {supplierError ? (
+              <span id={supplierErrorId} className={styles.error}>
+                <CircleAlert aria-hidden="true" width={16} height={16} strokeWidth={1.5} />
+                <span>{supplierError}</span>
+              </span>
+            ) : null}
+          </fieldset>
+        )}
         <p className={styles.muted}>{chosen !== null ? NEW_PURCHASE_ORDER.currency(chosen.currency_code) : NEW_PURCHASE_ORDER.currencyBeforeSupplier}</p>
         {w.kind === 'ok' ? (
           <SelectField
@@ -409,8 +465,9 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
             });
           }}
         />
+        {reorder?.items}
         <div className={styles.actions}>
-          <Button type="submit" variant="primary" loading={busy}>
+          <Button type="submit" variant="primary" loading={busy || reorder?.checking === true}>
             {NEW_PURCHASE_ORDER.submit}
           </Button>
           <Link href="/purchase-orders">{NEW_PURCHASE_ORDER.cancel}</Link>
@@ -430,7 +487,7 @@ export function NewOrderForm({ create, createCode, warehouses: firstWarehouses, 
           fallbackFocusRef={chooseRef}
         >
           <div ref={choicesRef} className={styles.choices}>
-            {supplierList(dialog.load, choose)}
+            {supplierList?.(dialog.load, choose)}
           </div>
           <Button ref={dismissRef} onClick={closeChoices}>
             {SUPPLIER_CHOICES.dismiss}

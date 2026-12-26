@@ -257,6 +257,56 @@ export async function loadSupplierChoices(read: Read, page: PageRequest, signal?
   return { kind: 'ok', items, nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
+/** The supplier an order is started for from the reorder suggestions: what the choice list would have given for them. */
+export type OrderSupplierLoad = { readonly kind: 'ok'; readonly supplier: SupplierChoice } | { readonly kind: ReadFailure };
+
+/** `GetSupplier` for an order started from the reorder suggestions: the choice list's five members, the currency among them. */
+export async function loadOrderSupplier(read: Read, id: string, signal?: AbortSignal): Promise<OrderSupplierLoad> {
+  const a = await read('GetSupplier', { params: { id }, signal });
+  if (a.kind !== 'ok') return a;
+  const s = a.body;
+  if (!isSupplierChoice(s) || s.id !== id) return { kind: 'server-error' };
+  return { kind: 'ok', supplier: { id: s.id, code: s.code, name: s.name, currency_code: s.currency_code, archived_at: s.archived_at } };
+}
+
+/** How many of a supplier's drafts are looked into before an order is started: the newest ones. */
+const DRAFTS_READ = 5;
+/** One draft order an item is already on. */
+export type DraftReference = Pick<PurchaseOrder, 'id' | 'order_number'>;
+export type SupplierDraftsLoad =
+  /** `newest` are the drafts to look into; `more` says the supplier has others. */
+  { readonly kind: 'ok'; readonly newest: readonly PurchaseOrder[]; readonly more: boolean } | { readonly kind: ReadFailure };
+
+/**
+ * One supplier's draft orders: the first page of their Draft list (lowest order number first), and the newest of it. Drafts
+ * don't count as on order, so an item on one is still suggested.
+ */
+export async function loadSupplierDrafts(read: Read, supplierId: string, signal?: AbortSignal): Promise<SupplierDraftsLoad> {
+  const list = await loadPurchaseOrders(read, false, { q: '', cursor: null }, signal, 'draft', supplierFilter(supplierId));
+  if (list.kind !== 'ok') return list;
+  return { kind: 'ok', newest: list.items.slice(-DRAFTS_READ), more: list.items.length > DRAFTS_READ || list.nextCursor !== null };
+}
+
+/** Which of these drafts each item is on, by item id. `complete` is false when any draft's lines weren't read whole. */
+export type DraftedItemsLoad = { readonly kind: 'ok'; readonly onDrafts: ReadonlyMap<string, readonly DraftReference[]>; readonly complete: boolean } | { readonly kind: 'session-ended' };
+
+export async function loadDraftedItems(read: Read, drafts: readonly PurchaseOrder[], signal?: AbortSignal): Promise<DraftedItemsLoad> {
+  const answers = await Promise.all(drafts.map(async (order) => ({ order, lines: await loadLines(read, order, signal) })));
+  const onDrafts = new Map<string, DraftReference[]>();
+  let complete = true;
+  for (const { order, lines } of answers) {
+    if (lines.kind === 'session-ended') return { kind: 'session-ended' };
+    if (lines.kind !== 'ok') {
+      complete = false;
+      continue;
+    }
+    if (lines.nextCursor !== null) complete = false;
+    // Two lines of one draft can hold the same item: the draft is named once.
+    for (const id of new Set(lines.lines.map((l) => l.inventory_item.id))) onDrafts.set(id, [...(onDrafts.get(id) ?? []), { id: order.id, order_number: order.order_number }]);
+  }
+  return { kind: 'ok', onDrafts, complete };
+}
+
 /** PO-3: one option of the create page's warehouse select (Revision 10 R10-5): a `Pick` of the mirrored `Warehouse`. */
 export type WarehouseChoice = Pick<Warehouse, 'id' | 'code' | 'name'>;
 export type WarehouseChoicesLoad = { readonly kind: 'ok'; readonly warehouses: WarehouseChoice[] } | { readonly kind: ReadFailure };

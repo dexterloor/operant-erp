@@ -130,7 +130,7 @@ export const PURCHASE_ORDER_SEGMENTS = ['open', 'draft', 'received', 'cancelled'
 export type PurchaseOrderSegment = (typeof PURCHASE_ORDER_SEGMENTS)[number];
 export const isPurchaseOrderSegment = (x: unknown): x is PurchaseOrderSegment => typeof x === 'string' && (PURCHASE_ORDER_SEGMENTS as readonly string[]).includes(x);
 
-/** One member of `CreatePurchaseOrderInput.lines` (served inline). Mirrored only so the input's names are whole; never sent. */
+/** One member of `CreatePurchaseOrderInput.lines` (served inline). Sent only by an order started from the reorder suggestions. */
 export interface CreatePurchaseOrderNestedLine {
   inventory_item_id: string;
   quantity: string;
@@ -140,8 +140,9 @@ export interface CreatePurchaseOrderNestedLine {
 /**
  * `CreatePurchaseOrder`'s body (served `PurchaseOrder.CreatePurchaseOrderInput`; PO-3). The create page sends
  * `supplier_id`, `warehouse_id`, `currency_code` = the chosen supplier's served code (PO D-5 (a)) and, when a day was chosen,
- * `expected_at` = noon UTC of that day (`lib/format/dates.ts`). `lines` NEVER: the draft is created header-first and its
- * lines are added on its page (plan §2.4; a `lines: []` would be refused by the server's minimum of one).
+ * `expected_at` = noon UTC of that day (`lib/format/dates.ts`). `lines` only when the order starts from a supplier's reorder
+ * suggestions; otherwise never: the draft is created header-first and its lines are added on its page (plan §2.4; a
+ * `lines: []` would be refused by the server's minimum of one).
  */
 export interface CreatePurchaseOrderInput {
   supplier_id: string;

@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 /** What the view gets for a viewer who may only see the number. */
-const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, proposalsWaiting: false };
+const NUMBER_ONLY = { wantsList: false, canOpenItem: false, canOpenSupplier: false, canOpenItems: false, canEditItem: false, canOrder: false, proposalsWaiting: false };
 const SUMMARY = 'GetReorderSummary';
 const LIST = 'ListReorderSuggestions';
 
@@ -126,7 +126,7 @@ describe('/overview — who gets the list (O-2 test 1)', () => {
     v.codes = LIST_CODES;
     const el = await open();
     expect(el.type).toBe(OverviewView);
-    expect(el.props).toEqual({ initial: { kind: 'list', rows: suggestions(3), tenantHasRows: true }, wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: false, proposalsWaiting: false });
+    expect(el.props).toEqual({ initial: { kind: 'list', rows: suggestions(3), tenantHasRows: true }, wantsList: true, canOpenItem: true, canOpenSupplier: true, canOpenItems: true, canEditItem: false, canOrder: false, proposalsWaiting: false });
     expect(v.operations).toEqual([LIST]);
   });
 

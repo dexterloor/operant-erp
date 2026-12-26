@@ -41,6 +41,10 @@ export const OVERVIEW = {
   /** Under `nothing`, in a workspace with no items at all. */
   noItems: 'There are no items in this workspace yet.',
   viewItems: 'View items',
+  /** Above the links that start a purchase order, one for each supplier with something to order. */
+  orderFromLabel: 'Start a purchase order with the suggested quantities:',
+  orderFrom: (supplier: string, n: number): string => `Order from ${supplier} (${n === 1 ? '1 item' : `${n} items`})`,
+  showAllSuppliers: 'Show all suppliers',
   item: 'Item',
   onHand: 'On hand',
   onOrder: 'On order',
