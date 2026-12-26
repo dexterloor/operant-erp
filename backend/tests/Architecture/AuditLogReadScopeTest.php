@@ -16,7 +16,9 @@ use PHPUnit\Framework\TestCase;
  * `docs/session13/s97-g53-rulings.md` rulings 7 and 8). Deptrac does not see SQL and `WriteOwnershipTest` holds writes only, so
  * this is what holds the reads: `audit_log` and `app_user` everywhere, and in `AuditRecordReader` alone, when a record's parts
  * are asked for: a customer's, `customer_contact` and `customer_address`, columns `id` and `customer_id`; a supplier's,
- * `supplier_product`, columns `id` and `supplier_id`; and nothing else.
+ * `supplier_product`, columns `id` and `supplier_id`; and nothing else. Since 2026-12-26 two more classes, each its own names
+ * only: Ask's question log reads `ai_question`, a table of this module, and its clearing command reads the ids in `tenant`, to
+ * visit every workspace (`ARCH` to confirm).
  *
  * **What it misses:** a table name built from variables inside `AuditRecordReader`, outside the statements built here; a table
  * after a comma (`FROM audit_log a, invoice i`); and SQL in lower case.
@@ -27,6 +29,12 @@ final class AuditLogReadScopeTest extends TestCase
 
     /** Tables every reader of the module may name. */
     private const EVERYWHERE = ['app_user', 'audit_log'];
+
+    /** What one class may name besides. `jsonb_array_elements` is a function over a column, not a table. */
+    private const IN_ONE_CLASS = [
+        'AiQuestionWriter.php' => ['ai_question', 'jsonb_array_elements'],
+        'ClearAiQuestionsCommand.php' => ['tenant'],
+    ];
 
     /** The one class that may fill a table name in, from `RecordHistorySubjects::PARTS`. */
     private const FILLS_NAMES_IN = 'AuditRecordReader.php';
@@ -39,10 +47,13 @@ final class AuditLogReadScopeTest extends TestCase
     {
         $offending = [];
         $seen = [];
+        $seenInOne = [];
         foreach (PhpSourceScan::phpFilesUnder(self::MODULE) as $file) {
             foreach (self::readsIn((string) file_get_contents((string) $file)) as $read) {
                 if (\in_array($read, self::EVERYWHERE, true)) {
                     $seen[$read] = true;
+                } elseif (\in_array($read, self::IN_ONE_CLASS[basename((string) $file)] ?? [], true)) {
+                    $seenInOne[basename((string) $file)][$read] = $read;
                 } elseif ('(' !== $read && !(\in_array($read, ['%', ''], true) && self::FILLS_NAMES_IN === basename((string) $file))) {
                     $offending[] = basename((string) $file).' reads "'.$read.'"';
                 }
@@ -51,6 +62,7 @@ final class AuditLogReadScopeTest extends TestCase
         ksort($seen);
 
         self::assertSame(self::EVERYWHERE, array_keys($seen), 'Control: the scan does not find the two tables the module does read.');
+        self::assertEquals(self::IN_ONE_CLASS, array_map(array_values(...), $seenInOne), 'A class no longer reads what it is allowed: take it off the list.');
         self::assertSame([], $offending, self::needsArch());
         self::assertSame(['invoice', 'supplier', '%', '', '('], self::readsIn(<<<'PHP'
             <?php

@@ -5803,6 +5803,7 @@
                                 "auth.password.changed",
                                 "authz.permission.denied",
                                 "data.export.completed",
+                                "ai.question.asked",
                                 "purchase_order.placed",
                                 "purchase_order.cancelled",
                                 "sales_order.cancelled",

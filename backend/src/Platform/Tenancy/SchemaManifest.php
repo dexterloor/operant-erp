@@ -492,6 +492,31 @@ final class SchemaManifest
             'grants' => [DatabaseRoles::APP => ['SELECT', 'INSERT'], DatabaseRoles::AUTH_LOG => ['INSERT'], DatabaseRoles::WORKER => ['INSERT']],
             'column_grants' => [DatabaseRoles::WORKER => ['SELECT' => ['tenant_id', 'actor_user_id', 'event_type', 'occurred_at']]],
         ],
+        'ai_question' => [
+            'module' => 'Modules\\AuditLog',
+            'tenant' => true,
+            'deletion' => self::NA,
+            'why' => 'What a person asked Ask, and what became of it (ai-assistant-design.md section 7). In AuditLog and not in the module that answers, because that module reads as erp_ai and must stay unable to write. The row stays, for the counts and the cost. The text of the question and any name typed in it are set to null after 30 days by AiQuestionWriter, for the asking workspace at each new question and for all of them by app:ai:clear-questions; nothing schedules that command (RESIDUAL_GAPS.md G-5). Deletion class n/a, as password_reset_token: read and written through DBAL only, with no ORM entity, and nothing deletes a row.',
+            // INSERT: the columns AiQuestionWriter::reserve() names -- never asked_at or status, which default, so SQL as
+            // erp_app can't backdate a question out of its minute. UPDATE: what finish() writes, plus question and parts for
+            // the clearing. Never user_id, reserved_on or reserved_microusd: whose question it was, and what it reserved in
+            // which day, don't change. Declared explicitly so erp_ai gets NOTHING -- TENANT_READ_DEFAULT would give it
+            // SELECT, and typed text is the one thing a question must never be able to reach.
+            'grants' => [DatabaseRoles::APP => ['SELECT']],
+            'column_grants' => [DatabaseRoles::APP => [
+                'INSERT' => ['id', 'tenant_id', 'user_id', 'reserved_on', 'reserved_microusd', 'question', 'previous_question_id'],
+                'UPDATE' => ['question', 'status', 'parts', 'model', 'tokens_in', 'tokens_out', 'cost_microusd', 'finished_at'],
+            ]],
+        ],
+        'ai_budget_day' => [
+            'module' => 'Modules\\AuditLog',
+            'tenant' => false,
+            'deletion' => self::NA,
+            'why' => 'What the whole installation has spent on Ask in one UTC day. The free allowance belongs to the installation, so there is no workspace to own the row; it holds a day and a sum, and names nobody. Its row is also the lock every reservation of the day waits at. One row a day, so it needs no purge. DBAL only, no ORM entity.',
+            // The upsert that takes the lock needs INSERT and UPDATE; only the sum is ever changed, never the day.
+            'grants' => [DatabaseRoles::APP => ['SELECT', 'INSERT']],
+            'column_grants' => [DatabaseRoles::APP => ['UPDATE' => ['spent_microusd']]],
+        ],
 
         // ------------------------------------------------------------------
         // Modules\Warehouses

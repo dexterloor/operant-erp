@@ -31,7 +31,7 @@ use App\Platform\Tenancy\TenantContext;
  * **One path, two depths** (ADR-004's *"one shared query path"*; RED L-1): {@see self::listed()} (S1 + S2) decides what is
  * listed and feeds both operations; only {@see self::suggestions()} enriches it with the catalogue (S3), so the Overview
  * count never reads a cost. The three statements run in ONE tenancy transaction under READ COMMITTED — not one snapshot
- * (a new Low gap; display only).
+ * (G-61, Low: a person may save the suggested quantity on a draft order).
  */
 final readonly class ReorderSuggester
 {

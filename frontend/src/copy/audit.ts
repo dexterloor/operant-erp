@@ -22,6 +22,7 @@ export const AUDIT_EVENT_GROUPS: readonly { readonly name: string; readonly even
     events: {
       'authz.permission.denied': "Was refused: they didn't have the permission",
       'data.export.completed': 'Ran an export of a list',
+      'ai.question.asked': 'Asked a question in Ask',
     },
   },
   {

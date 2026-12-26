@@ -219,7 +219,10 @@ final class WriteOwnershipTest extends KernelTestCase
         // ONE `INSERT INTO audit_log` for `tenant_settings.updated` (PREDICTED; confirmed off this test's run).
         // **31 -> 32 on 2026-10-23** (G4-C1 `UpdateUser`): `UserAuditWriter::record()`'s one `INSERT INTO audit_log` for
         // `user.deactivated` / `.reactivated` / `.updated` (first RED L-4).
-        'Modules\\AuditLog' => 35, // +1 `PurchaseOrderAuditWriter::recordExpectedDateChanged()`'s INSERT INTO audit_log; +1 Mail-C1: PasswordResetAuditWriter's one shared INSERT INTO audit_log (erp_worker); +1 Mail-C2: PasswordResetRedemptionAuditWriter's INSERT (erp_app).
+        // **35 -> 42 on 2026-12-26** (Ask's storage), predicted and read off this test's run: `AiQuestionWriter`'s six (the
+        // day's upsert, its two UPDATEs, and the question's INSERT, finishing UPDATE and clearing UPDATE) and
+        // `AiQuestionAuditWriter`'s one `INSERT INTO audit_log`.
+        'Modules\\AuditLog' => 42, // +1 `PurchaseOrderAuditWriter::recordExpectedDateChanged()`'s INSERT INTO audit_log; +1 Mail-C1: PasswordResetAuditWriter's one shared INSERT INTO audit_log (erp_worker); +1 Mail-C2: PasswordResetRedemptionAuditWriter's INSERT (erp_app).
         // **New key 2026-10-09** (customers slice 1 C2), read off this test's run: `CustomerWriter`'s one `INSERT INTO
         // customer` (column list built from the sent fields, one text) and one `UPDATE customer` (SET built from the changed
         // fields). The row lock is a `FOR NO KEY UPDATE` this scan excludes.

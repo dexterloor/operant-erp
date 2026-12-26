@@ -433,6 +433,11 @@ namespace App\SharedKernel\ValueObject;
  *     Step 5 is `Version20261227000100` (the live seventy-three plus this one; supersedes `Version20261106000100`). **Step 6
  *     does not apply.** `PINNED_ALLOWLIST` edited by hand with one literal.
  *
+ *   - **`AI_QUESTION_ASKED`**, 2026-12-26, with its writer in the same commit; the first `ai.*` member (API-O-8). Filed
+ *     **`SECURITY`** beside `DATA_EXPORT_COMPLETED` (`SEC` to confirm). Step 5 is `Version20261228000200` (the live
+ *     seventy-four plus this one; supersedes `Version20261227000100`, and `Version20261027000200`'s address list); step 6
+ *     both halves.
+ *
  * @see security-audit-log-design, Instruction 2
  * @see SECURITY_MODEL.md §5 E-3, E-12, E-13, E-15, E-16, E-17, E-23; §5.1.4; §3 PC-11; §4 the default-role table (same file)
  * @see ADR-006 §2.2
@@ -587,6 +592,15 @@ final class AuditEvent
      * **Name assigned here** — E-16 specifies the write path and not the string.
      */
     public const DATA_EXPORT_COMPLETED = 'data.export.completed';
+
+    /**
+     * **A question put to Ask has ended** (`ARCHITECTURE.md` AI-7), answered or not. Filed as `DATA_EXPORT_COMPLETED` is, and
+     * for its reasons: SECURITY, no subject (a topic is a filtered list), the request's address. `metadata` is
+     * `{"status", "parts", "cost_microusd"}`; a filter the person typed is `true` and the question is never here (E-17).
+     * Written by `AiQuestionAuditWriter::recordAsked()` in the transaction that finishes the question. One that never
+     * finished has no row, only its `ai_question` row, still `started`.
+     */
+    public const AI_QUESTION_ASKED = 'ai.question.asked';
 
     /**
      * E-15 (`SECURITY_MODEL.md` §5): one row per `(actor, subject user, role)`. A bulk
@@ -1399,6 +1413,7 @@ final class AuditEvent
         self::AUTH_PASSWORD_CHANGED,
         self::AUTHZ_PERMISSION_DENIED,
         self::DATA_EXPORT_COMPLETED,
+        self::AI_QUESTION_ASKED,
         self::PURCHASE_ORDER_PLACED,
         self::PURCHASE_ORDER_CANCELLED,
         self::SALES_ORDER_CANCELLED,
@@ -1491,6 +1506,7 @@ final class AuditEvent
         self::AUTH_PASSWORD_CHANGED,
         self::AUTHZ_PERMISSION_DENIED,
         self::DATA_EXPORT_COMPLETED,
+        self::AI_QUESTION_ASKED,
         self::ROLE_ASSIGNED,
         self::ROLE_REVOKED,
         self::ROLE_ASSIGNMENT_PROPOSED,
@@ -1742,6 +1758,7 @@ final class AuditEvent
         self::AUTH_PASSWORD_RESET,
         self::AUTH_PASSWORD_CHANGED,
         self::DATA_EXPORT_COMPLETED,
+        self::AI_QUESTION_ASKED,
     ];
 
     /**

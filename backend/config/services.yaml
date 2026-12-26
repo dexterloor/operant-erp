@@ -58,6 +58,10 @@ parameters:
     # Mail-C1: the reset mail's sender and the link base -- worker settings (`.env.worker`); declared empty so the web
     # kernel, which never sends, compiles without them. The handler refuses an empty value at its first send.
     env(APP_PUBLIC_URL): ''
+
+    # What Ask may spend in one UTC day, all workspaces together, in millionths of a dollar (ai-assistant-design.md
+    # section 6). 99000 is 90% of the provider's free daily allowance, so an installation that sets nothing stays free.
+    env(AI_DAILY_CAP_MICROUSD): '99000'
     app.mail.from: '%env(MAILER_FROM)%'
     app.public_url: '%env(APP_PUBLIC_URL)%'
 
@@ -119,6 +123,8 @@ services:
             # G6-C0 (2026-10-22): the export's request body, and what an export source returns plus the pure cell rule --
             # data, not services. `ExportRequest` is NOT excluded, for `ItemResource`'s reason.
             - '../src/Modules/AuditLog/ApiResource/CreateExportInput.php'
+            # Ask's question log: what a caller passes in and gets back -- data, not services.
+            - '../src/Modules/AuditLog/Application/Contract/{AiPartOutcome.php,AiQuestionLimit.php,AiQuestionPart.php,AiQuestionRefused.php,AiQuestionResult.php}'
             - '../src/Platform/Http/Export/{ExportedRows.php,CsvCell.php}'
             # G5-C2 (2026-10-22): the bulk archival's request body, and the ruled exclusions (constants only, private
             # constructor) -- data, not services. `BulkArchivalRequest` is NOT excluded, for `ItemResource`'s reason.
@@ -241,6 +247,13 @@ services:
     App\Modules\AuditLog\Infrastructure\DenialAuditWriter:
         arguments:
             $app: '@doctrine.dbal.app_connection'
+
+    # Ask's one way to write. It opens no connection of its own: every statement goes through `TenantContext`, on `erp_app`.
+    App\Modules\AuditLog\Infrastructure\AiQuestionWriter:
+        arguments:
+            $dailyCapMicrousd: '%env(int:AI_DAILY_CAP_MICROUSD)%'
+
+    App\Modules\AuditLog\Application\Contract\AiQuestionLog: '@App\Modules\AuditLog\Infrastructure\AiQuestionWriter'
 
     # E-23's writer and E-23's throttle, both on `erp_app` and both explicit for
     # the same reason as the two above: without the binding an autowired
@@ -703,6 +716,8 @@ when@test:
         test.doctrine.dbal.ratelimit_connection: {alias: 'doctrine.dbal.ratelimit_connection', public: true}
         test.doctrine.dbal.worker_connection: {alias: 'doctrine.dbal.worker_connection', public: true}
         test.mail.reset_handler: {alias: 'App\Modules\UserManagement\Infrastructure\Messaging\PasswordResetRequestedHandler', public: true}
+        # Nothing asks yet, so the container would drop the interface.
+        test.ask.question_log: {alias: 'App\Modules\AuditLog\Application\Contract\AiQuestionLog', public: true}
         test.mail.reset_audit_writer: {alias: 'App\Modules\AuditLog\Infrastructure\PasswordResetAuditWriter', public: true}
         test.auth.identity_seal: {alias: 'App\Modules\UserManagement\Domain\SealsIdentities', public: true}
         # Mail-C0: nothing sends mail before Mail-C1, so the mailer is removed at compile time unless aliased; the

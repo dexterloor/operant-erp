@@ -50,7 +50,7 @@ final class EnvProcessorPinTest extends TestCase
         // Cred-C1: AUTH_CREDENTIAL_MAC_KEY, bound once to CredentialSeal (decoded in PHP, so no `base64:` processor).
         // Mail-C1: the reset mail's sender and link base (worker settings; APP_PUBLIC_URL declared empty for the web), the
         // declared key id (`default::` — empty when unset) and check-key's PREVIOUS key (`default::`, check-key only).
-        'config/services.yaml' => ['MAILER_FROM', 'APP_PUBLIC_URL', 'AUTH_EMAIL_HASH_KEY', 'AUTH_TOKEN_SIGNING_KEY', 'AUTH_TOKEN_SIGNING_KEY', 'AUTH_CREDENTIAL_MAC_KEY', 'default::AUTH_CREDENTIAL_MAC_KEY_ID', 'default::AUTH_CREDENTIAL_MAC_KEY_PREVIOUS'],
+        'config/services.yaml' => ['MAILER_FROM', 'APP_PUBLIC_URL', 'int:AI_DAILY_CAP_MICROUSD', 'AUTH_EMAIL_HASH_KEY', 'AUTH_TOKEN_SIGNING_KEY', 'AUTH_TOKEN_SIGNING_KEY', 'AUTH_CREDENTIAL_MAC_KEY', 'default::AUTH_CREDENTIAL_MAC_KEY_ID', 'default::AUTH_CREDENTIAL_MAC_KEY_PREVIOUS'],
     ];
 
     private const FORBIDDEN_PROCESSORS = ['base64', 'json', 'file', 'require', 'query_string', 'key', 'csv'];

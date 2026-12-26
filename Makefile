@@ -100,7 +100,9 @@ require-demo-database:
 # The API on this machine only, through PHP's built-in server (one request at a time). It reads the root .env, as the
 # front controller does, and the serving guard refuses to start it if that environment can see an owner or worker login.
 API_PORT ?= 8000
+# It first removes the text of Ask questions that are more than 30 days old. If that fails, it says so and serves anyway.
 serve:              ## the API on http://127.0.0.1:$(API_PORT) (PHP's built-in server; Ctrl-C to stop)
+	@cd backend && php -d zend.exception_ignore_args=1 bin/console app:ai:clear-questions || echo "warning: old Ask questions were not cleared (see above). Is the database up, and has make migrate been run?"
 	cd backend && php -d zend.exception_ignore_args=1 -S 127.0.0.1:$(API_PORT) -t public public/index.php
 
 # The local demo workspace (W-3): its eight built-in roles and one owner (owner@example.com), written as the schema owner by

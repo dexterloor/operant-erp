@@ -150,6 +150,7 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         'auth.password.changed',
         'authz.permission.denied',
         'data.export.completed',
+        'ai.question.asked',
         'role.assigned',
         'role.revoked',
         // Roles slice 3 C1 (2026-10-04): E-15e's proposal events, SECURITY (`SECURITY_MODEL.md` §5.2.8), carrying the
@@ -262,6 +263,9 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         // Added 2026-10-23 with `UpdateUser` (G4-C1): `user.deactivated` / `.reactivated` / `.updated`, SECURITY, so each
         // carries the request's IP. Listed AND driven below.
         'Modules/AuditLog/Infrastructure/UserAuditWriter.php',
+        // Added 2026-12-26 with Ask's storage: `ai.question.asked`, a SECURITY event, so it carries the request's IP; it is
+        // subjectless. Listed AND driven below, inside a tenancy transaction (it refuses outside one).
+        'Modules/AuditLog/Infrastructure/AiQuestionAuditWriter.php',
         'Modules/UserManagement/Infrastructure/AuthTrailWriter.php',
     ];
 
@@ -543,6 +547,12 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         $this->tenantContext()->run(self::TENANT_A, static function () use ($exportWriter, $actor): void {
             $exportWriter->recordCompleted(tenantId: self::TENANT_A, actorUserId: $actor, actorLabel: 'Probe Actor', resource: 'inventory_item',
                 filters: ['q' => true], sort: null, rowCount: 0, ipAddress: self::PROBE_IP);
+        });
+        // Ask's row, SECURITY, IP-bearing, subjectless; written only inside the transaction that finishes the question.
+        $askWriter = self::getContainer()->get(\App\Modules\AuditLog\Infrastructure\AiQuestionAuditWriter::class);
+        \assert($askWriter instanceof \App\Modules\AuditLog\Infrastructure\AiQuestionAuditWriter);
+        $this->tenantContext()->run(self::TENANT_A, static function () use ($askWriter, $actor): void {
+            $askWriter->recordAsked(self::TENANT_A, $actor, 'Probe Actor', \App\Modules\AuditLog\Application\Contract\AiQuestionResult::providerFailed(0), 0, self::PROBE_IP);
         });
 
         $withIp = [];
