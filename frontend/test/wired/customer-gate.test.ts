@@ -282,10 +282,12 @@ describe('/customers — the list page', () => {
   });
 
   // C-3 (D-8; deliberate edit of a shipped test): the list is now handed `canCreate` from `CreateCustomer`'s codes.
+  // Bulk delete on the lists: and `canBulk` from `DeleteCustomer`'s.
   it('anything but ?archived=true is the live view, page 1; the list is told whether the viewer may create', async () => {
     const el = await at(['customer.view', 'customer.create'], { archived: 'yes', q: 'A', before: 'y' });
-    expect(Object.keys(el.props as object).sort()).toEqual(['canCreate', 'initial', 'initialArchived']);
+    expect(Object.keys(el.props as object).sort()).toEqual(['canBulk', 'canCreate', 'initial', 'initialArchived']);
     expect((el.props as { canCreate: boolean }).canCreate).toBe(true);
+    expect((el.props as { canBulk: boolean }).canBulk).toBe(false);
     expect((el.props as { initialArchived: boolean }).initialArchived).toBe(false);
     expect(v.listCalls).toEqual([['read', false, { q: '', cursor: null }]]);
   });

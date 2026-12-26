@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { CircleCheck, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { BULK } from '@/copy/bulk';
 import { Banner } from '@/components/ui/Banner';
 import { IconButton } from '@/components/ui/IconButton';
@@ -24,7 +24,6 @@ export function BulkResultMessage({ bulk, fallbackFocusRef }: { bulk: BulkSelect
   };
   return (
     <div className={has ? styles.after : styles.afterIdle}>
-      {has ? <CircleCheck aria-hidden="true" width={16} height={16} strokeWidth={1.5} className={styles.afterIcon} /> : null}
       <LiveRegion message={bulk.live.message} className={styles.afterMessage} />
       {has ? <IconButton label={BULK.dismissMessage} size="sm" icon={<X aria-hidden="true" width={14} height={14} />} onClick={dismiss} /> : null}
     </div>
@@ -33,9 +32,9 @@ export function BulkResultMessage({ bulk, fallbackFocusRef }: { bulk: BulkSelect
 
 /**
  * The list's banner zone for bulk (bulk Restore has no dialog, so its refusals and interruptions show here; R1-3, R1-5;
- * and R1-8's Already sent after either action). A banner that takes focus has no live role (R1-1); Already sent keeps
+ * and R1-8's Already sent after either action, or a Restore's answer that lands after its ticks are gone). A banner that takes focus has no live role (R1-1); Already sent keeps
  * ST-3's alert role because focus goes to the `<h1>` when the bar goes (R1-9). No dismiss button: it clears on the next
- * change to the selection or the next run.
+ * change to the selection, the next run, or a move to another view, page or search.
  */
 export function BulkNotices({ bulk }: { bulk: BulkSelection }) {
   const heading = useRef<HTMLParagraphElement>(null);

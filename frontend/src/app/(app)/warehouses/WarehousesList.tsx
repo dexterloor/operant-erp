@@ -6,9 +6,11 @@ import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
 import { EXPORT_LIST } from '@/copy/exports';
-import { WAREHOUSES_LIST } from '@/copy/warehouses';
+import { WAREHOUSES_BULK, WAREHOUSES_LIST } from '@/copy/warehouses';
 import type { Warehouse } from '@/lib/api/warehouses';
 import type { Read } from '@/lib/bff/reads';
+import { bulkMaxIds } from '@/lib/bff/surface';
+import { bulkRun } from '@/lib/bulk/wired';
 import { loadWarehouses, warehousesQuery, type WarehousesLoad } from '@/lib/warehouses/load';
 import { useApiCaller, useViewerTimeZone } from '../BffProvider';
 import { ArchivableList, ArchivedToggle, type Column, type EmptyState, type HeaderView, type ListLoad } from '../ArchivableList';
@@ -93,7 +95,7 @@ function archivedHeader({ busy, loaded, switchTo, viewControlRef }: Pick<HeaderV
 }
 
 /** `/warehouses` (B-1, B-2): Code · Name · Country live; + Archived on archived. The code is the row's link (B-1 Row). */
-export function WarehousesList({ initial, initialArchived = false, canCreate = false }: { initial: WarehousesLoad; initialArchived?: boolean; canCreate?: boolean }) {
+export function WarehousesList({ initial, initialArchived = false, canCreate = false, canBulk = false }: { initial: WarehousesLoad; initialArchived?: boolean; canCreate?: boolean; canBulk?: boolean }) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
@@ -124,6 +126,7 @@ export function WarehousesList({ initial, initialArchived = false, canCreate = f
       )}
       empty={empty}
       archivedView={ARCHIVED_VIEW}
+      bulk={{ ...WAREHOUSES_BULK, offered: canBulk, maxMembers: bulkMaxIds(), run: (mode) => bulkRun(caller, mode, 'ListWarehouses'), firstColumn: (w) => w.code }}
       denied={<WarehousesDenied />}
     />
   );

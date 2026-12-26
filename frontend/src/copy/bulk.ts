@@ -84,6 +84,11 @@ export const BULK_INTERRUPTED = {
     `We can't tell whether these ${nouns.plural} were deleted. Press Delete to try again: if they were, you'll see the result.`,
   restoreBody: (nouns: BulkNouns) =>
     `We can't tell whether these ${nouns.plural} were restored. Press Restore to try again: if they were, you'll see the result.`,
+  /**
+   * The same answer when the ticks it was for are gone (another page, view or search, or other ticks), so there is no
+   * Restore to press for them. The list is read again. Its second sentence is Already sent's.
+   */
+  restoreMovedOn: (nouns: BulkNouns) => `We can't tell whether these ${nouns.plural} were restored. The list shows each record as it is now.`,
 } as const;
 
 /**

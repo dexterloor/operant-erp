@@ -2,7 +2,13 @@
 
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { BulkBar } from '@/components/bulk/BulkBar';
+import { BulkHeaderCheckbox } from '@/components/bulk/BulkHeaderCheckbox';
+import { BulkNotices, BulkResultMessage } from '@/components/bulk/BulkResultMessage';
+import { BulkRowCheckbox } from '@/components/bulk/BulkRowCheckbox';
+import { useBulkSelection, type BulkOption } from '@/components/bulk/useBulkSelection';
 import { Button } from '@/components/ui/Button';
+import { focusWasLost } from '@/components/ui/focusWasLost';
 import { LiveRegion } from '@/components/ui/LiveRegion';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { Refetchable, RefetchFailedBanner, RegionError } from '@/components/states/PageStates';
@@ -12,6 +18,8 @@ import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type PageCursor, type PageRequest, type Read, type ReadFailure } from '@/lib/bff/reads';
 import { useApiCaller } from './BffProvider';
 import styles from './Lists.module.css';
+
+export { focusWasLost } from '@/components/ui/focusWasLost';
 
 /** How long the search box must be still before the filter is announced (ST-1a: on the settled filter, never per key). */
 export const SEARCH_SETTLE_MS = 400;
@@ -24,20 +32,12 @@ type Cause = 'unreachable' | 'server-error';
 type Origin = 'switch' | 'banner' | 'first' | 'page' | 'settle' | 'top';
 /** The first page with no search: the only request a whole-view list makes. */
 const FIRST_PAGE: PageRequest = { q: '', cursor: null };
-/**
- * Focus fell out of the page: onto `<body>`, or with an element that has since been removed (M-3). When a focused node is
- * removed, browsers report `<body>`; the null and detached checks are belt-and-braces. A focused row removed by the new
- * view also counts as lost.
- */
-export const focusWasLost = () => {
-  const el = document.activeElement;
-  return el === null || el === document.body || !el.isConnected;
-};
 const causeOf = (kind: string): Cause => (kind === 'unreachable' ? 'unreachable' : 'server-error');
 const headingOf = (c: Cause) => (c === 'unreachable' ? COULD_NOT_REACH : WENT_WRONG);
 /** R1-1's heading for a failed read, by cause (the one copy of the rule; the Locations section's own re-read banner uses it). */
 export const refetchHeading = (kind: ReadFailure) => headingOf(causeOf(kind));
 const newestDeletedFirst = (a: { archived_at?: string | null }, b: { archived_at?: string | null }) => Date.parse(b.archived_at ?? '') - Date.parse(a.archived_at ?? '');
+const sameCursor = (a: PageCursor, b: PageCursor) => a?.after === b?.after && a?.before === b?.before;
 const connected = <E extends HTMLElement>(el: E | null) => (el !== null && el.isConnected ? el : null);
 
 /** A load's answer. `tenantHasRows` (A-17 item 5) says whether the workspace has any row in either view; a list that does not serve it leaves it out. */
@@ -231,6 +231,8 @@ interface BaseProps<T> {
   /** Under the table, given the rows on screen. */
   footer?: (rows: readonly T[]) => ReactNode;
   controller?: Ref<ArchivableListHandle>;
+  /** Bulk delete (live) and restore (Archived) on the rows ticked. Absent or not offered: the list renders exactly as without it. */
+  bulk?: BulkOption<T>;
   /** ST-4b for this list: shown for a 403 on first load (A-20) or a later fetch (the permission was lost). */
   denied: ReactNode;
 }
@@ -346,6 +348,14 @@ function EndOfList({ copy, headingRef, onFirstPage }: { copy: { heading: string;
   );
 }
 
+/** The request a failed refetch made, which the banner's Retry repeats, and why it failed. */
+interface FailedRefetch {
+  cause: Cause;
+  archived: boolean;
+  page: PageRequest;
+  segment: string | undefined;
+}
+
 interface Loaded<T> {
   archived: boolean;
   /** The live segment these rows answer (R10-1); undefined in the Archived view and for a list without segments. */
@@ -359,6 +369,8 @@ interface Loaded<T> {
   page: PageRequest;
   /** An empty answer to a request that carried a cursor (R8-1 item 5). */
   endOfList: boolean;
+  /** Which load these rows are: 0 for the first paint's, then one more for every load that lands, a re-read included. */
+  seq: number;
 }
 
 /**
@@ -407,9 +419,15 @@ interface Loaded<T> {
  * principle 6) and never leaves the settled sentence there (defect A, M-2); the region is blanked while a switch or
  * Retry is in flight (the explicit blank at fetch start, and `inFlight` holding a settle back), so a repeat failure with the same cause is still a text change (defect B, M-4). A reread
  * does neither: its count is never announced (M-2), and a failed reread raises no banner.
+ *
+ * Bulk (`bulk`). The ticks belong to the load on screen: any load that lands (a page, a view, a search, the banner's
+ * Retry, a re-read, whoever asked for it) starts with none, and so does typing in a box that filters the rows, so ticks
+ * never come back with a view left and entered again. A failed load changes no rows and keeps them. After a run the list
+ * reads the page on screen again (`rereadAfterBulk`), and unlike `controller.reread()` a failure there raises the banner,
+ * because the rows on screen are then known to be out of date. None of the lists with `bulk` has a `controller`.
  */
 export function ArchivableList<T extends { id: string; archived_at?: string | null }>(props: ArchivableListProps<T> | PagedListProps<T>) {
-  const { initial, onViewLoaded, columns, copy, header, headingId, empty, tools, archivedView, notice, footer, controller, denied } = props;
+  const { initial, onViewLoaded, columns, copy, header, headingId, empty, tools, archivedView, notice, footer, controller, denied, bulk: bulkOption } = props;
   /** Revision 10 R10-3: a paged list without `archivedView` has no Archived view at all — it always opens, and stays, live. */
   const hasArchivedView = archivedView !== undefined;
   const initialArchived = hasArchivedView ? (props.initialArchived ?? false) : false;
@@ -437,6 +455,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
     previous: 'previousCursor' in r ? r.previousCursor : null,
     page,
     endOfList: paging !== null && page.cursor !== null && r.items.length === 0,
+    seq: 0,
   });
   const firstSegment = segmentOf(initialArchived, segments?.initial);
   const firstShown: Loaded<T> | null = initial.kind === 'ok' ? loadedOf(initialArchived, initial, FIRST_PAGE, firstSegment) : null;
@@ -450,8 +469,11 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   const liveSegmentRef = useRef<string | undefined>(segments?.initial);
   const [shown, setShownState] = useState<Loaded<T> | null>(firstShown);
   const shownRef = useRef<Loaded<T> | null>(firstShown);
+  const seqRef = useRef(0);
   const [firstError, setFirstError] = useState<{ gen: number; cause: Cause } | null>(initial.kind === 'ok' || initial.kind === 'forbidden' ? null : { gen: 0, cause: causeOf(initial.kind) });
-  const [refetchError, setRefetchError] = useState<{ cause: Cause; archived: boolean; page: PageRequest; segment: string | undefined } | null>(null);
+  const [refetchError, setRefetchErrorState] = useState<FailedRefetch | null>(null);
+  /** The banner's request, for a re-read that started renders ago. */
+  const refetchErrorRef = useRef<FailedRefetch | null>(null);
   const [isDenied, setDenied] = useState(initial.kind === 'forbidden');
   const [busy, setBusy] = useState(false);
   const [q, setQState] = useState('');
@@ -493,9 +515,14 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
     const inert: EmptyView = { archived: view.archived, q: query, tenantHasRows: view.tenantHasRows, busy: false, switchTo: NOOP, clearSearch: NOOP };
     return (segments !== null ? empty({ ...inert, segment: view.segment, switchToSegment: NOOP }, view.segment) : empty(inert))?.heading ?? '';
   };
+  const setRefetchError = (next: FailedRefetch | null) => {
+    refetchErrorRef.current = next;
+    setRefetchErrorState(next);
+  };
   const setShown = (next: Loaded<T>) => {
-    shownRef.current = next;
-    setShownState(next);
+    seqRef.current += 1;
+    shownRef.current = { ...next, seq: seqRef.current };
+    setShownState(shownRef.current);
   };
   const listHeading = (): HTMLElement | null => (copy.heading !== null ? h1.current : headingId !== undefined ? document.getElementById(headingId) : null);
   const viewLoaded = (archived: boolean, segment: string | undefined) => {
@@ -682,7 +709,69 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
       }),
   }));
 
+  /**
+   * After a bulk run: the page on screen, read again. The run may have emptied it, and then the first page of the same view
+   * and search is read before anything is shown, so the end of the list never flashes; if that read fails, the empty page
+   * and its own way back are shown. It is called by a run that started renders ago, so it reads refs only.
+   */
+  const rereadAfterBulk = () =>
+    run(async () => {
+      const at = shownRef.current;
+      if (at === null) return;
+      // A failure already in the region is emptied first, so the same heading again is a change and is spoken.
+      if (failureNote.current !== null) setSaid('');
+      let page = at.page;
+      rereading.current = true;
+      let r: ListLoad<T> | PagedLoad<T>;
+      try {
+        r = await readView(at.archived, page, at.segment);
+        if (r.kind === 'ok' && r.items.length === 0 && page.cursor !== null) {
+          const top: PageRequest = { q: page.q, cursor: null };
+          const first = await readView(at.archived, top, at.segment);
+          if (first.kind === 'ok') page = top;
+          if (first.kind === 'ok' || first.kind === 'forbidden' || first.kind === 'session-ended') r = first;
+        }
+      } finally {
+        rereading.current = false;
+      }
+      if (r.kind === 'session-ended') return;
+      if (r.kind === 'forbidden') {
+        setDenied(true);
+        return;
+      }
+      if (r.kind !== 'ok') {
+        const cause = causeOf(r.kind);
+        // A search that failed keeps its own request: the box still holds its text, and the page buttons stay away until it's read.
+        const standing = refetchErrorRef.current;
+        setRefetchError(standing !== null && standing.page.q !== page.q ? { ...standing, cause } : { cause, archived: at.archived, page, segment: at.segment });
+        searchedSinceFailure.current = false;
+        failureNote.current = headingOf(cause);
+        setSaid(failureNote.current);
+        return;
+      }
+      const next = loadedOf(at.archived, r, page, at.segment);
+      // A banner about a page just read (this one, or the one the run emptied) is answered. One about another still stands.
+      const e = refetchErrorRef.current;
+      const answered = e !== null && e.archived === at.archived && e.segment === at.segment && e.page.q === page.q && (sameCursor(e.page.cursor, page.cursor) || sameCursor(e.page.cursor, at.page.cursor));
+      flushSync(() => {
+        setShown(next);
+        if (answered) setRefetchError(null);
+      });
+      if (answered) {
+        failureNote.current = null;
+        searchedSinceFailure.current = false;
+      }
+      // Ticks made during the run go with this load, and the bar with them; a row that held focus may be gone too.
+      if (focusWasLost()) (next.endOfList ? endHeading.current : listHeading())?.focus();
+      viewLoaded(at.archived, at.segment);
+    });
+
   const archived = shown?.archived ?? initialArchived;
+  // A load that lands is a new scope whatever it answered; the box's text counts only where it filters the rows.
+  const bulk = useBulkSelection({
+    scopeKey: `${archived}|${shown?.segment ?? ''}|${shown?.seq ?? 'none'}|${matches ? q : ''}`,
+    offered: bulkOption?.offered ?? false,
+  });
   const rows = useMemo(() => {
     const f = shown ? (matches ? shown.items.filter((i) => matches(i, q.toLowerCase())) : shown.items) : [];
     return archived && archivedView?.order === 'newest-deleted-first' ? [...f].sort(newestDeletedFirst) : f;
@@ -695,15 +784,23 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   const switchTo = (to: boolean) => {
     // R10-3: a list with no Archived view never reads it, whichever slot asks.
     if (to && !hasArchivedView) return;
+    bulk.clearNotice();
     void fetchView(to, 'switch', paging !== null ? { q: sent(qRef.current), cursor: null } : FIRST_PAGE, segmentOf(to, liveSegmentRef.current));
   };
   /** R10-1: a switch to another live segment, a view switch for every R8-1 rule. The segment on screen is not read again. */
   const switchToSegment = (to: string) => {
     if (shown !== null && !shown.archived && shown.segment === to) return;
+    bulk.clearNotice();
     void fetchView(false, 'switch', { q: sent(qRef.current), cursor: null }, to);
+  };
+  /** The person changes the search. Where the box filters the rows, the ticks go now, so erasing the text doesn't bring them back. */
+  const searchChanged = () => {
+    bulk.clearNotice();
+    if (matches) bulk.clear();
   };
   const clearSearch = () => {
     searchedSinceFailure.current = true;
+    searchChanged();
     setQ('');
     searchRef.current?.focus();
     // A paged list reads the unsearched first page at once (no cursor); a whole-view one only stops filtering.
@@ -728,6 +825,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
    */
   const goTo = (cursor: PageCursor) => {
     if (busy || rereading.current || shown === null || settledQ.current !== shown.page.q) return;
+    bulk.clearNotice();
     void fetchView(shown.archived, 'page', { q: shown.page.q, cursor }, shown.segment);
   };
   /** The live segment on screen: the rows' (none in Archived); before any view has loaded, the one the list opens on. */
@@ -787,6 +885,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                     // FE-R4 rule 1: a keystroke never writes the region; its settle does.
                     setQ(e.target.value);
                     searchedSinceFailure.current = true;
+                    searchChanged();
                   }}
                 />
               </label>
@@ -802,6 +901,28 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
         <>
           {refetchError ? <RefetchFailedBanner heading={headingOf(refetchError.cause)} body={LIST_STATES.refetchFailed} retrying={busy} onRetry={() => void fetchView(refetchError.archived, 'banner', refetchError.page, refetchError.segment)} /> : null}
           {notice ? (segments !== null ? notice(archived, refetchError !== null, segment, rows.length) : notice(archived, refetchError !== null)) : null}
+          {bulkOption !== undefined && bulk.offered ? (
+            // The bar's space is kept while there are rows to tick, so the first tick moves nothing under the pointer. The
+            // messages come after it: the bar stays still when a run clears the last one.
+            <>
+              <div className={rows.length > 0 ? styles.bulkSpace : styles.bulkNoSpace}>
+                <BulkBar
+                  bulk={bulk}
+                  mode={archived ? 'restore' : 'delete'}
+                  nouns={bulkOption.nouns}
+                  deleteEffect={bulkOption.deleteEffect}
+                  restoreNote={bulkOption.restoreNote}
+                  listBusy={busy}
+                  maxMembers={bulkOption.maxMembers}
+                  run={bulkOption.run(archived ? 'restore' : 'delete')}
+                  onReread={() => void rereadAfterBulk()}
+                  fallbackFocusRef={h1}
+                />
+              </div>
+              <BulkNotices bulk={bulk} />
+              <BulkResultMessage bulk={bulk} fallbackFocusRef={h1} />
+            </>
+          ) : null}
           <Refetchable busy={busy}>
             {paging !== null && shown.endOfList ? (
               <EndOfList copy={segments !== null ? paging.noMore(shown.archived, shown.segment) : paging.noMore(shown.archived)} headingRef={endHeading} onFirstPage={() => void fetchView(shown.archived, 'top', { q: settledQ.current, cursor: null }, shown.segment)} />
@@ -815,6 +936,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                   {archived && archivedView?.caption !== undefined ? <caption>{archivedView.caption}</caption> : null}
                   <thead>
                     <tr>
+                      <BulkHeaderCheckbox bulk={bulk} pageIds={rows.map((item) => item.id)} />
                       {cols.map((c) => (
                         <th key={c.header} scope="col">
                           {c.header}
@@ -825,6 +947,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                   <tbody>
                     {rows.map((item) => (
                       <tr key={item.id} className={struck}>
+                        {bulkOption !== undefined ? <BulkRowCheckbox bulk={bulk} id={item.id} firstColumn={bulkOption.firstColumn(item)} /> : null}
                         {cols.map((c) => (
                           <td key={c.header}>{c.cell(item)}</td>
                         ))}

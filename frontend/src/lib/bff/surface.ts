@@ -24,6 +24,13 @@ export function bulkFor(resource: string): BulkResource {
   return b;
 }
 
+/** The bulk resource key of a list operation (`ListItems`, …), so no caller types one (G-3). */
+export function bulkResourceOf(list: string): string {
+  const found = bulkResources().find((resource) => bulkFor(resource).list === list);
+  if (found === undefined) throw new Error(`The rows of ${list} cannot be archived or restored in bulk.`);
+  return found;
+}
+
 /** The most ids one bulk request may carry. */
 export function bulkMaxIds(): number {
   return BULK_MAX_IDS;

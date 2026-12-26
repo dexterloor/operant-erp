@@ -25,6 +25,8 @@ export type SelectionAction =
   /** The header checkbox: select or unselect exactly the rows on this page — never more. */
   | { type: 'page'; scopeKey: string; pageIds: readonly string[]; next: boolean }
   | { type: 'clear' }
+  /** Clears only the selection a run was sent for: this scope, with this key. Any change since has dropped the key. */
+  | { type: 'clearIf'; scopeKey: string; key: string }
   /** Records the key minted for the current selection (ignored if the scope has moved on). */
   | { type: 'keyed'; scopeKey: string; key: string };
 
@@ -60,6 +62,8 @@ export function reduceSelection(state: SelectionState, action: SelectionAction):
     }
     case 'clear':
       return state.ids.length === 0 && state.key === null ? state : initialSelection(state.scopeKey);
+    case 'clearIf':
+      return state.scopeKey === action.scopeKey && state.key === action.key ? initialSelection(state.scopeKey) : state;
     case 'keyed':
       return state.scopeKey === action.scopeKey ? { ...state, key: action.key } : state;
   }

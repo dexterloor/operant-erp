@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { CUSTOMERS_LIST, CUSTOMERS_PAGING } from '@/copy/customers';
+import { CUSTOMERS_BULK, CUSTOMERS_LIST, CUSTOMERS_PAGING } from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import type { PageRequest, Read } from '@/lib/bff/reads';
+import { bulkMaxIds } from '@/lib/bff/surface';
+import { bulkRun } from '@/lib/bulk/wired';
 import { formatDate } from '@/lib/format/dates';
 import { customersQuery, loadCustomers, type CustomersLoad } from '@/lib/customers/load';
 import { useApiCaller, useViewerTimeZone } from '../BffProvider';
@@ -112,7 +114,7 @@ export function pagingFor(timeZone: string): Paging<Customer> {
  * `q` as typed (a name prefix ignoring capitals, or a code prefix as stored, TB-5a). No sort control: the order is the
  * served default.
  */
-export function CustomersList({ initial, initialArchived = false, canCreate = false }: { initial: CustomersLoad; initialArchived?: boolean; canCreate?: boolean }) {
+export function CustomersList({ initial, initialArchived = false, canCreate = false, canBulk = false }: { initial: CustomersLoad; initialArchived?: boolean; canCreate?: boolean; canBulk?: boolean }) {
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
@@ -145,6 +147,7 @@ export function CustomersList({ initial, initialArchived = false, canCreate = fa
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{CUSTOMERS_LIST.footer(rows.length)}</p> : null)}
+      bulk={{ ...CUSTOMERS_BULK, offered: canBulk, maxMembers: bulkMaxIds(), run: (mode) => bulkRun(caller, mode, 'ListCustomers'), firstColumn: (c) => `${c.code} — ${c.name}` }}
       denied={<CustomersDenied />}
     />
   );

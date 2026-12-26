@@ -1,8 +1,29 @@
 'use client';
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { initialSelection, keyIn, reduceSelection, selectedIn, type SelectionAction, type SelectionState } from '@/lib/bulk/selection';
+import type { BulkMode, BulkRunAction } from '@/lib/bulk/results';
+import type { BulkNouns } from '@/copy/bulk';
 import { useLiveRegion, type LiveRegionHandle } from '@/components/ui/LiveRegion';
+
+/**
+ * What a list gives to offer bulk delete and restore on its rows. The words come from the list's own copy; the gate, the
+ * cap and the run from the generated surface.
+ */
+export interface BulkOption<T> {
+  /** The viewer holds the list's delete permission, which is also the restore's. False: no column, no bar, no space kept. */
+  offered: boolean;
+  nouns: BulkNouns;
+  /** The most rows one run may carry, as served. */
+  maxMembers: number;
+  run: (mode: BulkMode) => BulkRunAction;
+  /** What names a row's checkbox ("Select …"): its first column, or more where that isn't unique. */
+  firstColumn: (item: T) => string;
+  /** One sentence in the Delete dialog: what stops working until they're restored. */
+  deleteEffect?: string;
+  /** One sentence after a restore that left some out: what can still be done about them. */
+  restoreNote?: string;
+}
 
 /** A banner in the list's banner zone (bulk Restore's refusals and interruptions; R1-8's Already sent). */
 export interface BulkNotice {
@@ -17,6 +38,11 @@ export interface BulkNotice {
   focus: boolean;
   /** Danger for a refusal or interruption; info for R1-8's Already sent (nothing went wrong this time). */
   tone: 'danger' | 'info';
+  /**
+   * The scope the banner is about: it isn't shown in another one, so "Press Restore to try again" never stands over a view
+   * without Restore. `null`: about no rows on screen, so it's shown in any scope until the next tick, run or move.
+   */
+  scopeKey: string | null;
 }
 
 export interface UseBulkSelectionOptions {
@@ -47,6 +73,15 @@ export interface BulkSelection {
   /** The header checkbox: exactly the rows on this page. */
   setPage: (pageIds: readonly string[], next: boolean) => void;
   clear: () => void;
+  /** Clears only the selection a run was sent for (this scope, this key), never ticks made since. */
+  clearIf: (scopeKey: string, key: string) => void;
+  /**
+   * Whether the selection on screen NOW is still the one submitted with this key. Read when an answer lands: the object a
+   * run started from still says what it said at the press.
+   */
+  isCurrent: (scopeKey: string, key: string) => boolean;
+  /** Whether the person has moved to another scope since `scopeKey` and ticked rows there. Read when an answer lands. */
+  hasTicksElsewhere: (scopeKey: string) => boolean;
   /**
    * Revision 1 C-1 / RED H-3: the key to submit the current selection with — minted the first time it is submitted,
    * the same key on every re-run while the selection is unchanged, a new one after any change. Call it from the event
@@ -93,14 +128,25 @@ export function useBulkSelection({ scopeKey, offered, mintKey = defaultMint }: U
     [dispatch, scopeKey],
   );
   const clear = useCallback(() => dispatch({ type: 'clear' }), [dispatch]);
+  const clearIf = useCallback((scope: string, key: string) => dispatch({ type: 'clearIf', scopeKey: scope, key }), [dispatch]);
+
+  /** The selection as last committed, for an answer that lands long after the render that sent the run. */
+  const latest = useRef({ scopeKey, key: currentKey, count: selected.length });
+  useLayoutEffect(() => {
+    latest.current = { scopeKey, key: currentKey, count: selected.length };
+  });
+  const isCurrent = useCallback((scope: string, key: string) => latest.current.scopeKey === scope && latest.current.key === key, []);
+  const hasTicksElsewhere = useCallback((scope: string) => latest.current.scopeKey !== scope && latest.current.count > 0, []);
   const submitKey = useCallback(() => {
     if (currentKey !== null) return currentKey;
     const key = mintKey();
     dispatch({ type: 'keyed', scopeKey, key });
+    latest.current.key = key;
     return key;
   }, [currentKey, dispatch, mintKey, scopeKey]);
   const showNotice = useCallback((n: Omit<BulkNotice, 'id'>) => setNotice((prev) => ({ ...n, id: (prev?.id ?? 0) + 1 })), []);
   const clearNotice = useCallback(() => setNotice(null), []);
+  const shownNotice = notice !== null && (notice.scopeKey === null || notice.scopeKey === scopeKey) ? notice : null;
 
   return useMemo(
     () => ({
@@ -112,12 +158,15 @@ export function useBulkSelection({ scopeKey, offered, mintKey = defaultMint }: U
       toggle,
       setPage,
       clear,
+      clearIf,
+      isCurrent,
+      hasTicksElsewhere,
       submitKey,
       live,
-      notice,
+      notice: shownNotice,
       showNotice,
       clearNotice,
     }),
-    [offered, scopeKey, selected, toggle, setPage, clear, submitKey, live, notice, showNotice, clearNotice],
+    [offered, scopeKey, selected, toggle, setPage, clear, clearIf, isCurrent, hasTicksElsewhere, submitKey, live, shownNotice, showNotice, clearNotice],
   );
 }

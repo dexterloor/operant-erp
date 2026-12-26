@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { SUPPLIERS_LIST, SUPPLIERS_PAGING } from '@/copy/suppliers';
+import { SUPPLIERS_BULK, SUPPLIERS_LIST, SUPPLIERS_PAGING } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import type { PageRequest, Read } from '@/lib/bff/reads';
+import { bulkMaxIds } from '@/lib/bff/surface';
+import { bulkRun } from '@/lib/bulk/wired';
 import { formatDate } from '@/lib/format/dates';
 import { loadSuppliers, suppliersQuery, type SuppliersLoad } from '@/lib/suppliers/load';
 import { useApiCaller, useViewerTimeZone } from '../BffProvider';
@@ -111,7 +113,7 @@ export function pagingFor(timeZone: string): Paging<Supplier> {
  * name is the row's link. Paged and searched by the server (R8-1): the box sends `q` as typed (a name prefix ignoring
  * capitals, or a code prefix as stored). No sort control (suppliers-plan.md §0): the order is the served default.
  */
-export function SuppliersList({ initial, initialArchived = false, canCreate = false }: { initial: SuppliersLoad; initialArchived?: boolean; canCreate?: boolean }) {
+export function SuppliersList({ initial, initialArchived = false, canCreate = false, canBulk = false }: { initial: SuppliersLoad; initialArchived?: boolean; canCreate?: boolean; canBulk?: boolean }) {
   const header = useMemo(() => headerFor(canCreate), [canCreate]);
   const empty = useMemo(() => emptyFor(canCreate), [canCreate]);
   const timeZone = useViewerTimeZone();
@@ -144,6 +146,7 @@ export function SuppliersList({ initial, initialArchived = false, canCreate = fa
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{SUPPLIERS_LIST.footer(rows.length)}</p> : null)}
+      bulk={{ ...SUPPLIERS_BULK, offered: canBulk, maxMembers: bulkMaxIds(), run: (mode) => bulkRun(caller, mode, 'ListSuppliers'), firstColumn: (s) => s.name }}
       denied={<SuppliersDenied />}
     />
   );

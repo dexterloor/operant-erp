@@ -199,6 +199,14 @@ export const DELETE_ITEM = {
   interrupted: (sku: string) => `We can't tell whether ${sku} was deleted. Press Delete item to try again.`,
 } as const;
 
+/**
+ * Deleting or restoring several items from the list. `deleteEffect` is `DELETE_ITEM.body`'s own claim, in the plural.
+ */
+export const ITEMS_BULK = {
+  nouns: { singular: 'item', plural: 'items' },
+  deleteEffect: "Until they're restored, they can't be added to orders or supplier catalogues, and any that customers return can't be counted or moved between locations.",
+} as const;
+
 /** B-9: lost permission mid-action (R1-5's form, RULED). The label is read from `permissionLabels.ts` by code. */
 export const ITEM_FORBIDDEN = {
   before: 'This needs the ',

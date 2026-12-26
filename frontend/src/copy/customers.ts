@@ -273,6 +273,16 @@ export const DELETE_CUSTOMER = {
 } as const;
 
 /**
+ * Deleting or restoring several customers from the list. `deleteEffect` is `DELETE_CUSTOMER.body`'s own claim, in the plural.
+ * `restoreNote`: restoring several never asks about a name another customer has, so it leaves that customer out; its own page asks.
+ */
+export const CUSTOMERS_BULK = {
+  nouns: { singular: 'customer', plural: 'customers' },
+  deleteEffect: "Until they're restored, they can't be chosen for sales orders.",
+  restoreNote: 'A customer that shares its name with another one can still be restored: open it and restore it there.',
+} as const;
+
+/**
  * The lost-permission sentence on Save (copy Revision 1 — FINAL R1-1): `SUPPLIER_FORBIDDEN` word for word, around the
  * permission label read from `permissionLabels.ts` by `UpdateCustomer`'s code.
  */

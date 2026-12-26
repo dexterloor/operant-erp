@@ -19,6 +19,8 @@ export interface BulkArchiveDialogProps {
   onOpenChange: (open: boolean) => void;
   count: number;
   nouns: BulkNouns;
+  /** The list's own sentence on what stops working until they're restored. */
+  effect?: string;
   busy: boolean;
   notice: BulkDialogNotice | null;
   onConfirm: () => void;
@@ -33,7 +35,7 @@ export interface BulkArchiveDialogProps {
  * (4b-4); it closes only on success, Cancel or Esc (none while busy), which the caller decides
  * through `open`.
  */
-export function BulkArchiveDialog({ open, onOpenChange, count, nouns, busy, notice, onConfirm, fallbackFocusRef }: BulkArchiveDialogProps) {
+export function BulkArchiveDialog({ open, onOpenChange, count, nouns, effect, busy, notice, onConfirm, fallbackFocusRef }: BulkArchiveDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLParagraphElement>(null);
   return (
@@ -42,7 +44,12 @@ export function BulkArchiveDialog({ open, onOpenChange, count, nouns, busy, noti
       onOpenChange={onOpenChange}
       tone="danger"
       title={BULK_DELETE_DIALOG.title(count, nouns)}
-      description={<p>{BULK_DELETE_DIALOG.body(nouns)}</p>}
+      description={
+        <>
+          <p>{BULK_DELETE_DIALOG.body(nouns)}</p>
+          {effect !== undefined ? <p>{effect}</p> : null}
+        </>
+      }
       initialFocusRef={cancel}
       busy={busy}
       fallbackFocusRef={fallbackFocusRef}

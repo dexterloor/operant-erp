@@ -160,6 +160,14 @@ export const DELETE_SUPPLIER = {
   interrupted: (code: string) => `We can't tell whether ${code} was deleted. Press Delete supplier to try again.`,
 } as const;
 
+/**
+ * Deleting or restoring several suppliers from the list. `deleteEffect` is `DELETE_SUPPLIER.body`'s own claim, in the plural.
+ */
+export const SUPPLIERS_BULK = {
+  nouns: { singular: 'supplier', plural: 'suppliers' },
+  deleteEffect: "Until they're restored, they can't be chosen for new purchase orders.",
+} as const;
+
 /** UX S-1 `SUPPLIER_FORBIDDEN` (CONFIRMS R1-5): the label is read from `permissionLabels.ts` by the operation's code. */
 export const SUPPLIER_FORBIDDEN = {
   before: 'This needs the ',

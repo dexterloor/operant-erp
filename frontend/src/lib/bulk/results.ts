@@ -6,6 +6,9 @@
 
 import type { Forbidden, NotFound, Refused, ServerError, SessionEnded, Unreachable } from '../results';
 
+/** What a run does: `delete` archives live records, `restore` brings archived ones back. */
+export type BulkMode = 'delete' | 'restore';
+
 /** 200: how many were asked for and how many changed. A replay of the same key and body answers the stored envelope. */
 export interface BulkDone {
   kind: 'done';

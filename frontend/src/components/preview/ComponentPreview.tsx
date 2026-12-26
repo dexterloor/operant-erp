@@ -504,6 +504,7 @@ function BulkPreview() {
         bulk={bulk}
         mode={archivedView ? 'restore' : 'delete'}
         nouns={SUPPLIER_NOUNS}
+        listBusy={false}
         maxMembers={PREVIEW_CAP}
         run={run}
         onReread={() => undefined}

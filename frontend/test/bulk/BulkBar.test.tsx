@@ -440,6 +440,92 @@ describe('bulk — key past 24 h (R1-8)', () => {
   });
 });
 
+describe('bulk — what the list adds', () => {
+  it('while the list is reading, Delete says it is busy and opens nothing', async () => {
+    render(<BulkHarness run={vi.fn<BulkRunAction>()} maxMembers={CAP} listBusy />);
+    const user = userEvent.setup();
+    await selectRows(user, 2);
+    expect(within(bar()!).getByRole('button', { name: 'Delete' })).toHaveAttribute('aria-busy', 'true');
+    await openDelete(user);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('what a press sends is fixed when Delete is pressed, its run included: the caller’s run follows the view', async () => {
+    const run = vi.fn<BulkRunAction>(async () => ({ kind: 'done', requested: 1, applied: 1 }));
+    const next = vi.fn<BulkRunAction>(async () => ({ kind: 'done', requested: 1, applied: 1 }));
+    const { rerender } = render(<BulkHarness run={run} maxMembers={CAP} />);
+    const user = userEvent.setup();
+    await selectRows(user, 1);
+    await openDelete(user);
+    rerender(<BulkHarness run={next} maxMembers={CAP} />);
+    await confirmDelete(user);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('the list’s own sentence is the dialog’s second paragraph', async () => {
+    render(<BulkHarness run={vi.fn<BulkRunAction>()} maxMembers={CAP} deleteEffect="They can’t be ordered from." />);
+    const user = userEvent.setup();
+    await selectRows(user, 1);
+    await openDelete(user);
+    expect([...dialog().querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Each one that can be deleted moves to the archived suppliers, where it can be restored later.',
+      'They can’t be ordered from.',
+    ]);
+  });
+
+  it('the restore note follows the remainder, and is said only when some were left out', async () => {
+    const answers: BulkResult[] = [{ kind: 'done', requested: 3, applied: 2 }, { kind: 'done', requested: 3, applied: 3 }];
+    render(<BulkHarness run={async () => answers.shift()!} maxMembers={CAP} restoreNote="Open it." />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Scope: archived' }));
+    const restoreAll = async () => {
+      await user.click(header());
+      await user.click(within(bar()!).getByRole('button', { name: 'Restore' }));
+      await settled();
+    };
+    await restoreAll();
+    expect(status().textContent).toMatch(/^2 of 3 restored\. The other 1 wasn't changed\. .* may be archived\. Open it\.$/);
+    await restoreAll();
+    expect(status()).toHaveTextContent(/^3 of 3 restored\.$/);
+  });
+
+  it('nothing changed draws no mark of success', async () => {
+    const { user } = setup([{ kind: 'done', requested: 1, applied: 0 }]);
+    await selectRows(user, 1);
+    await openDelete(user);
+    await confirmDelete(user);
+    expect(status()).toHaveTextContent('0 of 1 deleted.');
+    // The close button's own icon is the only one.
+    expect(status().parentElement!.querySelectorAll('svg')).toHaveLength(1);
+  });
+
+  it('a failed Restore’s banner is not shown in another scope', async () => {
+    const { user } = setup([{ kind: 'unreachable' }]);
+    await user.click(screen.getByRole('button', { name: 'Scope: archived' }));
+    await user.click(header());
+    await user.click(within(bar()!).getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(screen.getByText(COULD_NOT_REACH)).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Scope: live page 1' }));
+    expect(screen.queryByText(COULD_NOT_REACH)).toBeNull();
+  });
+
+  it('Clear selection is away during a run, back after it, and takes a failed Restore’s banner with it', async () => {
+    let answer!: (r: BulkResult) => void;
+    render(<BulkHarness run={() => new Promise<BulkResult>((r) => (answer = r))} maxMembers={CAP} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Scope: archived' }));
+    await user.click(header());
+    await user.click(within(bar()!).getByRole('button', { name: 'Restore' }));
+    expect(within(bar()!).queryByRole('button', { name: 'Clear selection' })).toBeNull();
+    answer({ kind: 'unreachable' });
+    await waitFor(() => expect(screen.getByText(COULD_NOT_REACH)).toHaveFocus());
+    await user.click(within(bar()!).getByRole('button', { name: 'Clear selection' }));
+    expect(screen.queryByText(COULD_NOT_REACH)).toBeNull();
+    expect(bar()).toBeNull();
+  });
+});
+
 describe('bulk — no server sentence in client code', () => {
   it('no server sentence is stored in the bulk copy or components', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');

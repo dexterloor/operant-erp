@@ -26,6 +26,9 @@
 /* These start at the left instead of filling the column, so each is as wide as its longest word unless told not to be: a customer's name with no spaces would widen the page (FE-R69). */
 .empty > * { max-inline-size: 100%; }
 .emptyHeading { margin: 0; font-weight: 600; }
+/* Above the rows of a list with bulk delete: the bar's height when it fits one line, kept before anything is ticked. */
+.bulkSpace { min-block-size: calc(var(--size-control-sm) + 2 * var(--space-4) + 2px); }
+.bulkNoSpace { display: contents; }
 /* An archived row in an Archived view that strikes its rows (Revision 7 A-17 item 7, ST-9b): visual only; the view's heading says it is archived. */
 .struck td { text-decoration: line-through; }
 /* A paged list (Revision 8 R8-1): the page buttons under the rows, and the empty page a cursor reached. */

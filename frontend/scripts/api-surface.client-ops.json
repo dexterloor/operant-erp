@@ -8,6 +8,8 @@
   "ConfirmRoleGrantProposal",
   "ConfirmSalesOrder",
   "CreateAdjustmentDecision",
+  "CreateBulkArchival",
+  "CreateBulkRestoration",
   "CreateCustomer",
   "CreateCustomerAddress",
   "CreateCustomerContact",

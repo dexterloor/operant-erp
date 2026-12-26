@@ -72,4 +72,13 @@ describe('lib/bulk/selection', () => {
     expect(isOverCap(4, 3)).toBe(true);
     expect(isOverCap(7, 7)).toBe(false);
   });
+
+  it('clearIf clears the selection a run was sent for, and nothing changed since or ticked elsewhere', () => {
+    const sent: SelectionState = { scopeKey: 's1', ids: ['a', 'b'], key: 'k1' };
+    expect(reduceSelection(sent, { type: 'clearIf', scopeKey: 's1', key: 'k1' })).toEqual(initialSelection('s1'));
+    const changed = reduceSelection(sent, { type: 'toggle', scopeKey: 's1', id: 'c', next: true });
+    expect(reduceSelection(changed, { type: 'clearIf', scopeKey: 's1', key: 'k1' })).toBe(changed);
+    const elsewhere = reduceSelection(sent, { type: 'toggle', scopeKey: 's2', id: 'c', next: true });
+    expect(reduceSelection(elsewhere, { type: 'clearIf', scopeKey: 's1', key: 'k1' })).toBe(elsewhere);
+  });
 });

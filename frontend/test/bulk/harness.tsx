@@ -21,10 +21,13 @@ export interface HarnessProps {
   /** Called during every render with the scope being rendered and the selection count it shows (RED M-8 probe). */
   onRender?: (scopeKey: string, count: number) => void;
   pages?: BulkRow[][];
+  listBusy?: boolean;
+  deleteEffect?: string;
+  restoreNote?: string;
   archived?: BulkRow[];
 }
 
-export function BulkHarness({ run, maxMembers, offered = true, onReread = () => undefined, mintKey, onRender, pages = SUPPLIER_PAGES, archived = SUPPLIER_ARCHIVED }: HarnessProps) {
+export function BulkHarness({ run, maxMembers, offered = true, onReread = () => undefined, mintKey, onRender, pages = SUPPLIER_PAGES, archived = SUPPLIER_ARCHIVED, listBusy = false, deleteEffect, restoreNote }: HarnessProps) {
   const h1 = useRef<HTMLHeadingElement>(null);
   const [view, setView] = useState<{ archived: boolean; page: number }>({ archived: false, page: 0 });
   const scopeKey = `${view.archived ? 'archived' : 'live'}|${view.page}`;
@@ -48,7 +51,7 @@ export function BulkHarness({ run, maxMembers, offered = true, onReread = () => 
           Scope: archived
         </button>
         <BulkNotices bulk={bulk} />
-        <BulkBar bulk={bulk} mode={mode} nouns={SUPPLIER_NOUNS} maxMembers={maxMembers} run={run} onReread={onReread} fallbackFocusRef={h1} />
+        <BulkBar bulk={bulk} mode={mode} nouns={SUPPLIER_NOUNS} listBusy={listBusy} deleteEffect={deleteEffect} restoreNote={restoreNote} maxMembers={maxMembers} run={run} onReread={onReread} fallbackFocusRef={h1} />
         <table>
           <thead>
             <tr>

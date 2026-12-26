@@ -418,7 +418,7 @@ function literalViolations(files: readonly SourceFile[], roleNames: readonly str
 const EXPECTED_COUNTS: Record<string, number> = {
   // Step 2 added: copy/{people,headings}.ts; lib/api/users.ts, lib/people/{results,unwired}.ts; components/people/
   // {PersonLifecycleActions,DeletePersonDialog,RestorePersonDialog,ArchivedPersonBanner}.tsx; preview/fixtures/people.ts.
-  // Step 3 added: copy/bulk.ts; lib/bulk/{results,selection,unwired}.ts; components/bulk/{useBulkSelection.ts,
+  // Step 3 added: copy/bulk.ts; lib/bulk/{results,selection,unwired}.ts (unwired gave way to wired with bulk delete on the lists); components/bulk/{useBulkSelection.ts,
   // BulkHeaderCheckbox,BulkRowCheckbox,BulkBar,BulkArchiveDialog,BulkResultMessage}.tsx; preview/fixtures/bulk.ts.
   // Step 4 added: copy/{permissionLabels,sod}.ts; lib/api/{permissions,roles}.ts, lib/permissions/{checklist,results,
   // unwired}.ts; components/permissions/{PermissionChecklist,PermissionGroup}.tsx; preview/fixtures/permissions.ts.
@@ -527,7 +527,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Roles: components/permissions/RoleDetailsForm.tsx added.
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
-  'src/components': 111,
+  // Bulk delete on the lists added: components/ui/focusWasLost.ts.
+  'src/components': 112,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -644,7 +645,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/lib/format': 5,
   // Revision 7 step 3 (A-19 item 1) added: TextField.tsx. Items I-2 (Revision 8 R8-5) added: SelectField.tsx.
   // Shipments F-0 (R15-4) added: SpokenQuantity.tsx. Wide lists (Revision 24) added: TableScroll.tsx.
-  'src/components/ui': 15,
+  // Bulk delete on the lists added: focusWasLost.ts.
+  'src/components/ui': 16,
   [FIXTURE_DIR]: 4,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,

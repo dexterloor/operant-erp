@@ -115,6 +115,24 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['credit_note.issue'],
     },
   },
+  CreateBulkArchival: {
+    method: 'POST',
+    template: '/api/v1/bulk/archivals',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'derived',
+    },
+  },
+  CreateBulkRestoration: {
+    method: 'POST',
+    template: '/api/v1/bulk/restorations',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'derived',
+    },
+  },
   CreateCustomer: {
     method: 'POST',
     template: '/api/v1/customers',

@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { ExportButton } from '@/components/exports/ExportButton';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { ITEMS_LIST, ITEMS_PAGING } from '@/copy/items';
+import { ITEMS_BULK, ITEMS_LIST, ITEMS_PAGING } from '@/copy/items';
 import type { Item } from '@/lib/api/items';
 import type { PageRequest, Read } from '@/lib/bff/reads';
+import { bulkMaxIds } from '@/lib/bff/surface';
+import { bulkRun } from '@/lib/bulk/wired';
 import { formatDate } from '@/lib/format/dates';
 import { itemsQuery, loadItems, type ItemsLoad } from '@/lib/items/load';
 import { useApiCaller, useViewerTimeZone } from '../BffProvider';
@@ -119,7 +121,7 @@ export function pagingFor(timeZone: string): Paging<Item> {
  * archived. No quantity column (R1-5). The SKU is the row's link. Paged and searched by the server (R8-1): the box sends
  * `q`, a case-sensitive SKU prefix, as typed.
  */
-export function ItemsList({ initial, initialArchived = false, canCreate = false }: { initial: ItemsLoad; initialArchived?: boolean; canCreate?: boolean }) {
+export function ItemsList({ initial, initialArchived = false, canCreate = false, canBulk = false }: { initial: ItemsLoad; initialArchived?: boolean; canCreate?: boolean; canBulk?: boolean }) {
   const timeZone = useViewerTimeZone();
   const caller = useApiCaller();
   const onViewLoaded = useArchivedAddress();
@@ -146,6 +148,7 @@ export function ItemsList({ initial, initialArchived = false, canCreate = false 
       empty={empty}
       archivedView={ARCHIVED_VIEW}
       footer={(rows) => (rows.length > 0 ? <p className={listStyles.footer}>{ITEMS_LIST.footer(rows.length)}</p> : null)}
+      bulk={{ ...ITEMS_BULK, offered: canBulk, maxMembers: bulkMaxIds(), run: (mode) => bulkRun(caller, mode, 'ListItems'), firstColumn: (i) => i.sku }}
       denied={<ItemsDenied />}
     />
   );

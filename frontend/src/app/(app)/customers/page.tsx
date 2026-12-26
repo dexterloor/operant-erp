@@ -26,5 +26,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const first = await loadCustomers(serverRead(session), archived, { q: '', cursor: null });
   if (first.kind === 'session-ended') redirect(sessionEndedPath('/customers', query));
   if (first.kind === 'forbidden') return <CustomersDenied />;
-  return <CustomersList initial={first} initialArchived={archived} canCreate={viewerMay('CreateCustomer', viewer.permissionCodes)} />;
+  return <CustomersList initial={first} initialArchived={archived} canCreate={viewerMay('CreateCustomer', viewer.permissionCodes)} canBulk={viewerMay('DeleteCustomer', viewer.permissionCodes)} />;
 }

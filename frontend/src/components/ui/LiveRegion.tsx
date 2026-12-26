@@ -26,6 +26,9 @@ import styles from './LiveRegion.module.css';
  * Export CSV is the third exception: the button on a list renders a region of its own, after the list's, and writes its
  * outcome there. The list writes its region at its own moments and would overwrite it. Both are mounted empty and polite, and
  * the list's is still the first found.
+ *
+ * A list with bulk delete is the fourth: `BulkResultMessage` renders a region after the list's own for how many were deleted
+ * or restored, which stays until it is dismissed while the list's region goes on with loads and searches.
  */
 export function LiveRegion({ message, visuallyHidden = false, className, id }: { message: string; visuallyHidden?: boolean; className?: string; id?: string }) {
   return (

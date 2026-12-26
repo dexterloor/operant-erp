@@ -93,6 +93,14 @@ export const DELETE_WAREHOUSE = {
   interrupted: (code: string) => `We can't tell whether ${code} was deleted. Press Delete warehouse to try again.`,
 } as const;
 
+/**
+ * Deleting or restoring several warehouses from the list. `deleteEffect` is `DELETE_WAREHOUSE.body`'s own claim, in the plural.
+ */
+export const WAREHOUSES_BULK = {
+  nouns: { singular: 'warehouse', plural: 'warehouses' },
+  deleteEffect: "Until they're restored, their locations can't be used, and returns of goods shipped from them can't be recorded.",
+} as const;
+
 /** B-7 Delete location (RULED, U-7 / ST-9b): the row action, its dialog, and what it says after. Heading `NOT_DELETED`. */
 export const DELETE_LOCATION = {
   action: 'Delete',
