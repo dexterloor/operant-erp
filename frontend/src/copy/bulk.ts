@@ -119,6 +119,10 @@ export const BULK_ROLE = {
   body: "Choose one role. People keep the roles they already have, and anyone who can't be given this one is left out. You can take a role away later on each person's page.",
   /** The viewer's own row, and people who are switched off, when ticked. */
   leftOut: (n: number) => `You can't give a role to yourself or to someone who is switched off, so ${n} of the people selected will be left out.`,
+  /** Names repeat, so each person is shown with their email. */
+  people: 'People selected',
+  person: (name: string, email: string) => `${name}, ${email}`,
+  personLeftOut: (name: string, email: string) => `${name}, ${email} (will be left out)`,
   legend: 'Role',
   loadFailed: "The roles couldn't be loaded.",
   tryAgain: 'Try again',

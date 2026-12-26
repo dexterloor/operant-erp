@@ -51,8 +51,10 @@ describe('somebody could see both kinds of price', () => {
     expect(someCouldSeeMargin(r, [uno, one])).toBe(true);
     expect(someCouldSeeMargin(r, [uno, user()])).toBe(false);
   });
-  it('not for somebody who sees both already or has the role', () => {
-    expect(someCouldSeeMargin(r, [user({ roles: [BUYER], margin_exposure: true })])).toBe(false);
+  it('also for somebody who sees both already, as on their own page', () => {
+    expect(someCouldSeeMargin(r, [user({ roles: [BUYER], margin_exposure: true })])).toBe(true);
+  });
+  it('not for somebody who has the role', () => {
     expect(someCouldSeeMargin(r, [user({ roles: [BUYER, { id: 'r-new', name: 'New' }] })])).toBe(false);
   });
   it('also for somebody who holds a role it conflicts with: the server may still give it to them', () => {

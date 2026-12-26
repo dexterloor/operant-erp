@@ -68,6 +68,8 @@ const h1 = () => screen.getByRole('heading', { level: 1 });
 const after = () => [...document.querySelectorAll<HTMLElement>('section > div > [role="status"]')].find((el) => !el.closest(`.${listStyles.toolbar}`))!;
 const said = (text: string) => waitFor(() => expect(after().textContent).toBe(text));
 const warned = (text: string) => waitFor(() => expect(within(dialog()).getByRole('status').textContent).toBe(text));
+/** The people the dialog names, as written. */
+const named = () => [...within(dialog()).getByRole('group', { name: 'People selected' }).querySelectorAll('li')].map((li) => li.textContent);
 const sent = (req: Recorded) => JSON.parse(req.body!) as { role_id: string; user_ids: string[] };
 const key = (req: Recorded) => req.headers.get('idempotency-key');
 const setup = () => userEvent.setup();
@@ -167,6 +169,25 @@ describe('Give a role — the dialog', () => {
     // Sent all the same, so "3 people" and "of 3" agree.
     await give(u, 'Viewer');
     expect(sent(await srv.done(3, 1)).user_ids).toEqual([VIEWER_ID, idOf(1), idOf(2)]);
+  });
+
+  it('names the people ticked, with their emails, and marks the ones left out; the list is a keyboard stop', async () => {
+    const srv = server();
+    const u = setup();
+    show([ME, person(1), person(2, { is_active: false }), person(3, { display_name: 'Person 1' })]);
+    await u.click(box(1));
+    await u.click(box(2));
+    await u.click(screen.getByRole('checkbox', { name: 'Select Me Myself, me@example.test' }));
+    await u.click(giveARole());
+    // Before the roles are read, and after.
+    const all = ['Me Myself, me@example.test (will be left out)', 'Person 1, p1@example.test', 'Person 2, p2@example.test (will be left out)'];
+    expect(named()).toEqual(all);
+    await srv.roles();
+    expect(named()).toEqual(all);
+    expect(button('Cancel')).toHaveFocus();
+    await u.tab({ shift: true });
+    await u.tab({ shift: true });
+    expect(within(dialog()).getByRole('group', { name: 'People selected' })).toHaveFocus();
   });
 
   it('a role that can’t be given this way can’t be chosen and says why; one that is only about the person asked about can', async () => {
@@ -478,6 +499,7 @@ describe('Give a role — no answer', () => {
     expect(dialog()).toHaveTextContent("We can't tell whether these people were given Viewer. Press Give role to try again: if they were, you'll see the result.");
     expect(within(dialog()).queryByRole('radio')).toBeNull();
     expect(dialog()).not.toHaveTextContent('Choose one role');
+    expect(named()).toEqual([1, 2, 3].map((n) => `Person ${n}, p${n}@example.test`));
     await give(u);
     const again = await srv.done(3, 2);
     expect(sent(again)).toEqual(sent(first));
@@ -572,6 +594,7 @@ describe('Give a role — the list is read again behind the dialog', () => {
     expect(bar()).toBeNull();
     const said = () => [dialog().querySelector('h2')!.textContent, dialog().textContent!.includes('so 1 of the people selected will be left out.')];
     expect(said()).toEqual(['Give a role to 3 people', true]);
+    expect(named()).toHaveLength(3);
     await srv.roles([offered(FINANCE.id, 'Finance', { margin_exposure_with: [BUYER] })]);
     await u.click(radio('Finance'));
     await warned('With Finance as well, at least one person selected could see both what goods are bought for and what they are sold for.');

@@ -50,6 +50,38 @@ tr > .checkCell.checkCell {
   min-width: 0;
 }
 
+/* Give a role: the people it is for, a full row of its own. Up to 50, so the list scrolls inside its box. */
+.people {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.people > p {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+
+.peopleList {
+  max-height: calc(6 * var(--type-body-line));
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.peopleList ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peopleList li {
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 /* Give a role: the roles, a full row above the dialog's two buttons (a dialog's choice list, as the sales dialogs draw one). */
 .roleArea {
   display: flex;

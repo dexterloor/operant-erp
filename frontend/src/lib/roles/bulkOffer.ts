@@ -8,7 +8,7 @@ import { loadOfferedRoles, type Load } from './load';
 // and then for each person.
 
 /** What this file needs to know about a person on the list. */
-export type Candidate = Pick<User, 'id' | 'is_active' | 'archived_at' | 'roles' | 'margin_exposure'>;
+export type Candidate = Pick<User, 'id' | 'display_name' | 'email' | 'is_active' | 'archived_at' | 'roles'>;
 
 /** The people a role could be given to: switched on, not deleted, and not the viewer, who can't give themselves one. */
 export function eligible<P extends Candidate>(people: readonly P[], viewerId: string): P[] {
@@ -51,11 +51,12 @@ export function someMayBeLeftOut(role: OfferedRole, people: readonly Candidate[]
 }
 
 /**
- * Somebody would, with this role as well as one they have, see both kinds of price, and doesn't today. A conflicting role leaves
- * nobody out: the server may still give the role to somebody who already holds a conflicting pair.
+ * Somebody would, with this role as well as one they have, see both kinds of price. Somebody who sees both already counts, as on
+ * their own page. A conflicting role leaves nobody out: the server may still give the role to somebody who already holds a
+ * conflicting pair.
  */
 export function someCouldSeeMargin(role: OfferedRole, people: readonly Candidate[]): boolean {
-  return people.some((p) => !p.margin_exposure && !has(role, p) && role.margin_exposure_with.some((m) => p.roles.some((held) => held.id === m.id)));
+  return people.some((p) => !has(role, p) && role.margin_exposure_with.some((m) => p.roles.some((held) => held.id === m.id)));
 }
 
 /** Refusals that say the person asked about can't be given anything: the server stops there, so its answer says nothing about the roles. */

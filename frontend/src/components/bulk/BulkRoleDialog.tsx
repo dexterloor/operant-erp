@@ -59,7 +59,8 @@ function reasonLines(block: RoleBlock): string[] {
 }
 
 /**
- * Give one role to the people ticked. It is the confirmation too, so focus starts on Cancel and no role is chosen. Every role is
+ * Give one role to the people ticked. It is the confirmation too, so it names them for as long as it is open, focus starts on
+ * Cancel and no role is chosen. Every role is
  * listed; one that can't be given this way can't be chosen and says why. What is only about some of the people (they have the
  * role, or one that conflicts) is said and blocks nothing: the server decides for each.
  *
@@ -218,6 +219,17 @@ export function BulkRoleDialog({ request, loadRoles, onGiven, onAlreadySent, onC
           : null
       }
     >
+      <div className={styles.people}>
+        <p id={`${id}-people`}>{BULK_ROLE.people}</p>
+        {/* A keyboard stop, because up to 50 people scroll in here. */}
+        <div className={styles.peopleList} role="group" aria-labelledby={`${id}-people`} tabIndex={0}>
+          <ul>
+            {request.people.map((p) => (
+              <li key={p.id}>{(people.includes(p) ? BULK_ROLE.person : BULK_ROLE.personLeftOut)(p.display_name, p.email)}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
       {lost !== null || roles.kind === 'failed' ? null : (
         <div className={styles.roleArea}>
           {roles.kind === 'loading' ? (
