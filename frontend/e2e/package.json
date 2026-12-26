@@ -1,0 +1,19 @@
+{
+  "name": "erp-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "list": "playwright test --list",
+    "test": "npm run typecheck && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "20.19.25",
+    "typescript": "5.9.3"
+  }
+}

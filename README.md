@@ -96,7 +96,7 @@ backend/src/
 backend/migrations/   Doctrine migrations, run by the schema owner only
 backend/tests/        Api, Tenancy, Auth, Architecture, Security, Messaging, Runtime, ...
 contracts/            the published API spec and reference, generated from the code
-frontend/             the web app: src/app holds its pages, test/ its tests
+frontend/             the web app: src/app holds its pages, test/ its tests, e2e/ the browser tests
 infra/                Compose file, PgBouncer config, database role bootstrap
 .github/              the docs-free CI job and its two scripts (see Checks)
 ```
@@ -119,7 +119,7 @@ code yet.
 - Composer.
 - Docker with Compose.
 - `git`, `make` and `openssl`.
-- For the web app only: Node.js 20.9 or later, with npm.
+- For the web app only: Node.js 20.9 or later, with npm. The browser tests in step 7 need 20.11 or later.
 - Free host ports for Postgres, PgBouncer, Redis and Mailpit. The defaults are in `.env.infra.example`. If you
   change one in `.env.infra`, change it too in every connection URL that uses it: Postgres in `.env` and
   `.env.test`; PgBouncer in `.env`, `.env.test` and `.env.worker`; Redis in `.env`; Mailpit's SMTP port in
@@ -273,6 +273,25 @@ but `APP_PUBLIC_ORIGIN`. To use another port, change it in `APP_PUBLIC_ORIGIN`, 
 Emailed links open the web app at `APP_PUBLIC_URL` in `.env.worker`, which must be the same address as `APP_PUBLIC_ORIGIN`; the example
 files already agree with the commands above. If you change it, restart `make worker-loop`. The web app runs only on your own machine:
 it refuses an API or a public address that is not local.
+
+**7. Optional: run the browser tests.**
+
+Four flows run in Chromium against the app from steps 5 and 6: signing in and out; buying, received in two deliveries;
+selling, shipped in two parts with one answer lost on purpose, then invoiced and paid; and the refusals, on the page, by
+the API and across workspaces. They need the second workspace too. With `make serve` and the web app running, from the
+repository root:
+
+```sh
+make demo-seed WORKSPACE=demo-b                        # once, if step 5 did not
+(cd frontend/e2e && npm ci && npx playwright install chromium)   # once
+make e2e-run
+```
+
+Each run adds its own records to the demo and resets nothing. A failed run leaves screenshots, the error and, except
+for signing in, the browser's messages in `~/.cache/erp-e2e/last-run`. The web app must be on port 3000. On a Mac the run refuses on battery, where
+slowness looks like failure; `E2E_ANY_POWER=1` runs it anyway.
+Not covered yet: invitations and password resets, returns and credit notes, exports, suppliers and customers, settings,
+other browsers, phone widths and keyboard-only use.
 
 ### Checks
 

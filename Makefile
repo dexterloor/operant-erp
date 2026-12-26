@@ -26,7 +26,7 @@ OWNER_RUNTIME = APP_RUNTIME_OPTIONS='{"dotenv_extra_paths":["../.env.test"]}'
 # an operator inspects, never re-run automatically (mail-c0-red.md M-2).
 WORKER_RUNTIME = APP_RUNTIME_OPTIONS='{"dotenv_extra_paths":["../.env.worker"]}'
 
-.PHONY: env up down reset migrate test tenancy deptrac verify worker worker-loop contracts demo-seed demo-populate demo-walkthrough serve refuse-demo-database require-demo-database
+.PHONY: env up down reset migrate test tenancy deptrac verify worker worker-loop contracts demo-seed demo-populate demo-walkthrough e2e-run serve refuse-demo-database require-demo-database
 
 env:                ## create .env, .env.infra, .env.test, .env.worker and .env.demo from the templates (then fill in every CHANGE_ME)
 	@test -f .env || cp .env.example .env
@@ -129,3 +129,8 @@ demo-populate: require-demo-database  ## fill the demo workspace through the API
 # needs a second workspace first: make demo-seed WORKSPACE=demo-b (same password).
 demo-walkthrough: require-demo-database  ## walk through the demo, refusals included (needs make serve)
 	cd backend && php bin/demo-walkthrough.php walk --api=http://127.0.0.1:$(API_PORT) --workspace=$(WORKSPACE) $(DEMO_ARGS)
+
+# The end-to-end tests: four flows in a real browser against the demo stack that is already up (README, step 7). It never
+# starts, stops or resets anything; each run adds records to the demo. It refuses beside a backend test run and on battery.
+e2e-run: require-demo-database  ## run the browser tests against a running demo (needs make serve, the web app and demo-b)
+	cd frontend/e2e && { [ -d node_modules ] || npm ci; } && npm test

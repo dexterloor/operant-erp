@@ -29,6 +29,8 @@ coverage/
 .phpunit.result.cache
 /frontend/playwright-report/
 /frontend/test-results/
+/frontend/e2e/playwright-report/
+/frontend/e2e/test-results/
 
 # ---- Infra ----
 docker-compose.override.yml
