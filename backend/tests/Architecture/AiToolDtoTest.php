@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Architecture;
 
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
+use App\Tests\Ask\AiReadMapTest;
 use App\Tests\Tenancy\TenancyTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -25,11 +26,10 @@ use PHPUnit\Framework\Attributes\Test;
  * be used to collide a write. AI-4 is that rule, and `SchemaManifest`'s
  * `purchase_order` entry closes with *"step 9 adds the check"*.
  *
- * **There is no AI module.** `src/Modules/Ai` does not exist; `deptrac.yaml`
- * declares the four `Ai*` layers and they collect nothing. So a check written
- * the obvious way — *iterate the AI tool DTOs, assert none carries these
- * columns* — **passes because it iterates nothing**, which is the exact shape
- * step 9 exists to find. Two things are therefore asserted rather than one:
+ * **Until 2026-12-26 there was no AI module**, and a check written the obvious
+ * way — *iterate the AI tool DTOs, assert none carries these columns* — would
+ * have passed because it iterated nothing. The module exists now, so the scan
+ * has a subject, and the two assertions that kept it honest stay:
  *
  *  1. **the subject side is real** — the plumbing columns are read from the
  *     running catalogue, so *"or their counterparts on any later table"* is the
@@ -66,13 +66,14 @@ final class AiToolDtoTest extends TenancyTestCase
      * class at all — so the scan below finding nothing is a fact about the tree
      * rather than a fact about the scan.
      *
-     * The day the module is written, `theAiModuleIsUnbuiltAndThatIsWhyTheScanIsEmpty`
+     * The module was written on 2026-12-26 and the pin is `false`. The rule it
+     * followed: the day the module is written, `theAiModuleIsBuiltAndTheScanIsNotEmpty`
      * is red; flipping this to `false` is the fix, and flipping it makes
      * `noClassInTheAiModuleCarriesARequestPlumbingColumn` demand a non-empty
      * scan, which is the point. Flipping it **early** is also red, for the same
      * reason: an empty module cannot satisfy the non-empty demand.
      */
-    private const THE_AI_MODULE_IS_UNBUILT = true;
+    private const THE_AI_MODULE_IS_UNBUILT = false;
 
     /** The module AI-4 governs. */
     private const AI_NAMESPACE = 'App\\Modules\\Ai\\';
@@ -155,7 +156,7 @@ final class AiToolDtoTest extends TenancyTestCase
      * in it; red here, naming the class, and the scan below stops being empty.
      */
     #[Test]
-    public function theAiModuleIsUnbuiltAndThatIsWhyTheScanIsEmpty(): void
+    public function theAiModuleIsBuiltAndTheScanIsNotEmpty(): void
     {
         $classes = self::aiClasses();
 
@@ -163,27 +164,8 @@ final class AiToolDtoTest extends TenancyTestCase
             "AI-4's subject and this file's pin disagree. %s\n"
             .'Found: %s',
             self::THE_AI_MODULE_IS_UNBUILT
-                ? 'The Ai module now exists, so the scan below is no longer vacuous -- but do NOT flip '
-                    .'THE_AI_MODULE_IS_UNBUILT yet. ALSO DUE BEFORE THE FIRST ASK TOOL (owner ruling R8 of 2026-09-22, '
-                    .'V2-S-1b clause 4, owner SEC): the pick read GetPickList and the pick queue ListPickQueueEntries confer NO '
-                    .'sales_order or sales_order_line table under PC-8 (SECURITY_MODEL.md PC-8 addendum, PC-12 clause 5; '
-                    .'PC-9\'s second and fifth exceptions). Ask must not map either table to fulfilment.view or fulfilment.create, '
-                    .'must not expose GetPickList or ListPickQueueEntries as a tool, and PC-8\'s table-to-code intersection must be '
-                    .'built as a check (AI-SQL-1) before any tool reads a sales table. The same moment owes PC-12 clause 1\'s '
-                    .'inventory_item.unit_cost exclusion. '
-                    .'ALSO DUE: SECURITY_MODEL.md PC-8 "M-15" -- per tool, select an actor uuid only where the API serves it under the same code; '
-                    .'never user_role.inserted_by; never role_grant_proposal. '
-                    .'and M-15\'s customer clause: customer/customer_address columns only under customer.view (document references included: customer.code and customer.name stay under customer.view for Ask, on shipments, returns and credit notes too, BK-48, BK-53, BK-68), never idempotency_key/request_digest, never customer.email/phone/credit_limit/is_active while G-36 is open; never customer_contact -- erp_ai holds nothing on it (customers slice 2 S-2); '
-                    .'and the stock reads\' clause: never stock_level.qty_reserved; never resolve stock_movement.source_id to a document; warehouse only as id and name through a stock row\'s bin; inventory_item only as id, sku, name and unit_of_measure_code under stock_level.view or stock_movement.view; '
-                    .'and the item clause (PC-8, PC-9 sixth exception): ItemRow::COLUMNS reads stock_level only as the holds_stock boolean under inventory_item.view -- never qty_on_hand/qty_reserved, a bin or a warehouse under that code; never inventory_item.unit_cost; '
-                    .'and the supplier catalogue clause (PC-8, PC-9 seventh exception): an Ask tool reading supplier_product reads inventory_item only as id, sku, name and unit_of_measure_code, and deleted_at only as item_archived (PC-9 fourteenth exception, BK-38) -- never unit_cost or any other item column under supplier_product.view; '
-                    .'and the purchasing lines clause (PC-8, PC-9 eighth exception): an Ask tool reading purchase_order_line under purchase_order.view or goods_receipt_line under goods_receipt.view reads inventory_item only as id, sku, name and unit_of_measure_code -- never unit_cost or any other item column under those codes; under goods_receipt.view it reads purchase_order_line only as id, line_number and inventory_item_id -- never unit_cost or quantity_ordered; purchase_order and goods_receipt still have no PC-8 map entry -- under goods_receipt.view, purchase_order only as id and order_number, never total_amount; '
-                    .'and the credit family lines clause (PC-8, PC-9 ninth exception, BK-57 and BK-58): an Ask tool reading sales_return_line under sales_return.view or credit_note_line under invoice.view reads inventory_item only as id, sku, name and unit_of_measure_code -- never unit_cost or any other item column under those codes; it reads sales_order_line only as id, line_number and inventory_item_id -- never unit_price under sales_return.view; quantity_creditable only under invoice.view, from the one served expression (unit_price an input, never an output); '
-                    .'and the sales lines clause (PC-8, PC-9 tenth exception, BK-49): an Ask tool reading sales_order_line under sales_order.view reads inventory_item only as id, sku, name and unit_of_measure_code; under fulfilment.view it reads no item column (sales_order_line is never mapped to fulfilment.view); '
-                    .'and the invoice lines clause (PC-8, PC-9 twelfth exception, BK-54): an invoice line has no table, and PC-8 does not give fulfilment_line, sales_order_line or inventory_item to invoice.view for it, so no Ask tool reads an invoice line, or an item column or unit through one, until SEC rules on that path; '
-                    .'ONLY once SEC has confirmed all eleven: set THE_AI_MODULE_IS_UNBUILT to '
-                    .'false and make sure the scan covers the DTOs the tools return. Clearing this pin clears that carry -- '
-                    .'the residual every sibling tripwire carries.'
+                ? 'The Ai module exists and this pin says it does not. The eleven clauses this message used to list were confirmed by SEC for '
+                    .'the first two tools (docs/session13/ask-c4-sec.md) and are held by AiReadMapTest: a table or column outside its map is red.'
                 : 'The pin says the Ai module is built and there is no class under '.self::AI_NAMESPACE.'. A pin '
                     .'flipped ahead of the code would make the check below demand a non-empty scan it can never get.',
             [] === $classes ? '(nothing)' : implode(', ', $classes),
@@ -233,6 +215,10 @@ final class AiToolDtoTest extends TenancyTestCase
                 }
             }
         }
+
+        // A field of another name can carry the value, so the columns the module's statements read are checked as well.
+        $read = array_map(static fn (string $column): string => explode('.', $column)[1], AiReadMapTest::columnsRead());
+        self::assertSame([], array_values(array_intersect($read, self::PLUMBING_COLUMNS)), 'An Ask statement reads a request-plumbing column.');
 
         self::assertSame([], $offenders,
             "A class in the Ai module carries a request-plumbing column:\n  ".implode("\n  ", $offenders)

@@ -24,10 +24,11 @@
 #         THIS file, so it cannot be enforced by this file. It is
 #         `DeptracRulesetTest::noAllowedEntryUsesAWildcardOrNamesAnUndeclaredLayer`.
 #
-# `Ai` has layers and rules here and no classes on disk. That is deliberate:
-# §4.0 settled its namespace as `Modules\Ai` (SEC-O-12) and recorded that no
-# check executed against that ruling; these layers are the first that will.
-# `Analytics` had the same status until 2026-10-22, when remaining-ops G3-C1
+# `Ai` had layers and rules here and no classes on disk until 2026-12-26, when
+# Ask's first two lookups were built. §4.0 settled its namespace as `Modules\Ai`
+# (SEC-O-12). It reaches other modules through their Contract layers only, and
+# `AiContainmentTest` narrows that further, to classes listed by name.
+# `Analytics` was in that state until 2026-10-22, when remaining-ops G3-C1
 # put its first classes on disk (`ReorderSuggester`, the two reorder reads):
 # they reach Inventory, Purchasing and Suppliers through each module's
 # Contract layer only, never a Port (`DeptracRulesetTest::noAiOrAnalyticsClassCanReachAPort`).
@@ -100,6 +101,8 @@ deptrac:
   # `SalesApplication`, `SuppliersApplication`); `InventoryApplication` gains a second `must_not` (`Port\`). `make deptrac`:
   # 0 violations / 426 skipped / 3953 allowed (3931 -> 3953: the ports' and answerers' uses of already-allowed layers plus
   # the new layer edges). Measured in `docs/session13/items-c3-progress.md`. Re-derive; never restate.)
+  # (Re-derived 2026-12-26 with `Modules\Ai` in the tree (Ask's first two lookups): ONE edge line added, an A-10 line,
+  # `AiReadConnection -> Doctrine\DBAL\Connection`. Every other class `Ai` uses is in a layer it was already allowed.)
   # (Re-derived 2026-12-23 with `expected_version` on `ConfirmSalesOrder` (BK-66): ONE edge line added, A-7
   # `SalesOrderConfirmation -> ConfirmSalesOrderInput`, `PurchaseOrderApproval`'s shape. By TAG A-7 101 -> 102 (A-1 2,
   # `A-1 + A-5` 1, A-5 47, A-10 18, A-12 25 unchanged). No LAYER edge. `make deptrac`: 0 violations / 451 skipped /
@@ -440,6 +443,9 @@ deptrac:
   #                   `issued_by_user_id`'s composite FK, sales step 6 C2.)
   # ------------------------------------------------------------------------
   skip_violations:
+    App\Modules\Ai\Application\AiReadConnection:
+      # Ask's one reader, on the erp_ai connection (bound in services.yaml).
+      - Doctrine\DBAL\Connection   # A-10
     App\Modules\AuditLog\Application\AuditRecordAccess:
       # Audit reads C2, 2026-10-21: E-5's second check writes its E-3 row through the gate's own writer (design §4.1.3;
       # `RoleAdministrationActor -> DenialAuditWriter` is the A-5 precedent from another module). `ARCH` TO CONFIRM the tag.

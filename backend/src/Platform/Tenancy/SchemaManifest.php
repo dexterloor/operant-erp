@@ -113,8 +113,9 @@ final class SchemaManifest
      * Amendment 4). Writes are declared per table, and only for a write a `src/`
      * caller issues. Replaced `CRUD` (SELECT, INSERT, UPDATE, DELETE for
      * `erp_app`) on 2026-09-16, which granted writes no code used -- including on
-     * `role`, `role_permission` and `user_role`. `erp_ai` keeps SELECT pending
-     * V3-5.
+     * `role`, `role_permission` and `user_role`. `erp_ai` keeps SELECT:
+     * Ask's tools may not read those three or `permission` (`AiReadMapTest`), and the grants go with Ask's third and fourth
+     * tools, or before the first workspace that isn't a demo (V3-5, 2026-12-26).
      */
     private const TENANT_READ_DEFAULT = [DatabaseRoles::APP => ['SELECT'], DatabaseRoles::AI => ['SELECT']];
 

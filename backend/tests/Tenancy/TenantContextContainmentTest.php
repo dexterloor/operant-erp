@@ -72,6 +72,10 @@ final class TenantContextContainmentTest extends TestCase
         'tests/Api/support/hold_order_lock.php' =>
             'Out-of-process holder of a purchase-order row lock for PurchaseOrderRowLockTest (step 6c); '
             .'connection A of a two-connection race, on the unpooled endpoint, with no container.',
+        'tests/Ask/AiContainmentTest.php' =>
+            'It writes nothing: set_config is in the text of planted statements that Ask\'s SQL check must refuse.',
+        'tests/Ask/AiReadConnectionTest.php' =>
+            'It writes nothing: it compares the statements Ask\'s connection sent, the sanctioned set_config among them.',
         'tests/Tenancy/TenancyTestCase.php' =>
             'RESET, to clear the leak the bare-SET test deliberately creates; and set_config on the '
             .'owner connection, which needs its own context to read ground truth under FORCE RLS.',

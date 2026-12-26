@@ -248,6 +248,12 @@ services:
         arguments:
             $app: '@doctrine.dbal.app_connection'
 
+    # Ask's one way to read: the only service on the `erp_ai` login, and the only entry this file may have for that module
+    # (`AiContainerTest`; `ARCHITECTURE.md` C-3). Everything else in the module is autowired.
+    App\Modules\Ai\Application\AiReadConnection:
+        arguments:
+            $ai: '@doctrine.dbal.ai_connection'
+
     # Ask's one way to write. It opens no connection of its own: every statement goes through `TenantContext`, on `erp_app`.
     App\Modules\AuditLog\Infrastructure\AiQuestionWriter:
         arguments:
@@ -584,6 +590,14 @@ when@test:
             public: true
         test.doctrine.dbal.ai_connection:
             alias: doctrine.dbal.ai_connection
+            public: true
+
+        # Nothing uses these two until Ask has an operation, and an unused private service is removed at compile time.
+        test.ask.answerer:
+            alias: App\Modules\Ai\Application\AskAnswerer
+            public: true
+        test.ask.interpreter:
+            alias: App\Modules\Ai\Application\AskInterpreter
             public: true
 
         # Four of this contract's rules are properties of the SQL rather than of

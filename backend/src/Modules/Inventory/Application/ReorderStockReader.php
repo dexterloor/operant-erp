@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Modules\Inventory\Application\Contract\ManagedItem;
+use App\Modules\Inventory\Application\Contract\ManagedItemsSql;
 use App\Modules\Inventory\Application\Contract\ReorderStock;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
@@ -17,20 +18,8 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class ReorderStockReader implements ReorderStock
 {
-    /**
-     * S1 (design §2.3): every managed item with its pickable on-hand total, in ONE aggregate pass over the tenant's stock —
-     * the stock is grouped once and joined, never probed per item (plan test P-2 asserts no `SubPlan`). Public so the plan
-     * test explains the statement this reader issues.
-     */
-    public const MANAGED_ITEMS = 'SELECT i.id::text AS id, i.sku, i.name, i.unit_of_measure_code, i.reorder_point::text AS reorder_point,'
-        .' i.reorder_quantity::text AS reorder_quantity, i.supplier_id::text AS supplier_id, s.on_hand::text AS on_hand'
-        .' FROM inventory_item i'
-        .' LEFT JOIN (SELECT sl.tenant_id, sl.inventory_item_id, SUM(sl.qty_on_hand) AS on_hand'
-        .' FROM stock_level sl '.PickableStockReader::PICKABLE_FROM
-        .' WHERE '.PickableStockReader::PICKABLE_WHERE
-        .' GROUP BY sl.tenant_id, sl.inventory_item_id) s ON s.tenant_id = i.tenant_id AND s.inventory_item_id = i.id'
-        .' WHERE i.deleted_at IS NULL AND (i.reorder_point > 0 OR i.reorder_quantity > 0)'
-        .' ORDER BY i.sku, i.id';
+    /** S1 (design §2.3), in the contract. Public here so the plan test explains the statement this reader issues. */
+    public const MANAGED_ITEMS = ManagedItemsSql::STATEMENT;
 
     public function __construct(
         private TenantContext $tenants,

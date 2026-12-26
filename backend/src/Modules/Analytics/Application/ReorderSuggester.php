@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Analytics\Application;
 
+use App\Modules\Analytics\Application\Contract\ReorderRule;
 use App\Modules\Inventory\Application\Contract\ReorderStock;
 use App\Modules\Purchasing\Application\Contract\OpenPurchaseSupply;
 use App\Modules\Suppliers\Application\Contract\PreferredTerms;
@@ -23,6 +24,8 @@ use App\Platform\Tenancy\TenantContext;
  * suggested = max(max(quantity, 0), max(point, 0) - projected, MOQ)  — MOQ only from a live preferred catalogue entry
  * ```
  *
+ * The arithmetic is {@see ReorderRule}'s, shared with Ask's reorder tool since 2026-12-26.
+ *
  * A value ≤ 0 is unset (F-L3): `max(…, 0)` on both stored values, so a suggestion is never negative. `safety_stock` is not
  * added — the stored point is taken as already including it (ADR-004's formula; `PO` to confirm, D-C1-7). An item at its
  * point with no quantity and no catalogue entry suggests 0 (RED L-5; owner notice N-13; `UX` copy owed). Reserved stock is
@@ -35,8 +38,6 @@ use App\Platform\Tenancy\TenantContext;
  */
 final readonly class ReorderSuggester
 {
-    private const SCALE = 6;
-
     public function __construct(
         private TenantContext $tenants,
         private CurrentTenant $tenant,
@@ -87,14 +88,9 @@ final readonly class ReorderSuggester
                 // stays listed — the item still needs stock — with no supplier and no terms.
                 $live = null !== $term && !$term->supplierArchived ? $term : null;
 
-                $suggested = self::max(self::positive($line->reorderQuantity), bcsub(self::positive($line->reorderPoint), self::projected($line), self::SCALE));
-                if (null !== $live?->minOrderQuantity) {
-                    $suggested = self::max($suggested, $live->minOrderQuantity);
-                }
-
                 $suggestions[] = new ReorderSuggestionView(
                     $line,
-                    $suggested,
+                    ReorderRule::suggestedQuantity($line->qtyOnHand, $line->qtyOnOrder, $line->reorderPoint, $line->reorderQuantity, $live?->minOrderQuantity),
                     $live?->supplierId,
                     $live?->supplierName,
                     $live?->leadTimeDays,
@@ -120,33 +116,17 @@ final readonly class ReorderSuggester
                 $item->name,
                 $item->unitOfMeasureCode,
                 $item->qtyOnHandPickable,
-                $onOrder[$item->id] ?? bcadd('0', '0', self::SCALE),
-                bcadd($item->reorderPoint, '0', self::SCALE),
-                bcadd($item->reorderQuantity, '0', self::SCALE),
+                ReorderRule::quantity($onOrder[$item->id] ?? null),
+                ReorderRule::quantity($item->reorderPoint),
+                ReorderRule::quantity($item->reorderQuantity),
                 $item->preferredSupplierId,
             );
 
-            if (bccomp(self::projected($line), self::positive($line->reorderPoint), self::SCALE) <= 0) {
+            if (ReorderRule::isDue($line->qtyOnHand, $line->qtyOnOrder, $line->reorderPoint)) {
                 $lines[] = $line;
             }
         }
 
         return $lines;
-    }
-
-    private static function projected(ReorderLine $line): string
-    {
-        return bcadd($line->qtyOnHand, $line->qtyOnOrder, self::SCALE);
-    }
-
-    /** A stored value ≤ 0 is unset (F-L3). */
-    private static function positive(string $value): string
-    {
-        return 1 === bccomp($value, '0', self::SCALE) ? bcadd($value, '0', self::SCALE) : bcadd('0', '0', self::SCALE);
-    }
-
-    private static function max(string $a, string $b): string
-    {
-        return bcadd(bccomp($a, $b, self::SCALE) >= 0 ? $a : $b, '0', self::SCALE);
     }
 }

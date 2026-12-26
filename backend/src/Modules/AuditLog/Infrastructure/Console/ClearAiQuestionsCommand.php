@@ -17,9 +17,10 @@ use Symfony\Component\Console\Output\OutputInterface;
  * (`docs/session13/ai-assistant-design.md` §7).
  *
  * Runs as `erp_app`, one transaction for each workspace, closed workspaces included. One that fails is named and passed over, the
- * others are still cleared, and the run then ends with an error. Safe to run at any time and as often as you like. `make serve` runs it before it
- * starts. **Nothing else schedules it**: a hosted deployment must (`RESIDUAL_GAPS.md` G-5). It prints counts, and the
- * id of a workspace that failed: never what the database said, which can quote a row.
+ * others are still cleared, and the run then ends with an error. A lost connection ends the run at once, with the connection's
+ * own error; the next run starts again. Safe to run at any time and as often as you like. `make serve` runs it before it starts.
+ * **Nothing else schedules it**: a hosted deployment must (`RESIDUAL_GAPS.md` G-5). It prints counts, and the id of a workspace
+ * that failed: never what the database said, which can quote a row.
  */
 #[AsCommand(name: 'app:ai:clear-questions', description: 'Remove the text of Ask questions that are more than 30 days old.')]
 final class ClearAiQuestionsCommand extends Command

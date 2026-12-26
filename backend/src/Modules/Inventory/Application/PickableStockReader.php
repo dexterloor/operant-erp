@@ -6,6 +6,7 @@ namespace App\Modules\Inventory\Application;
 
 use App\Modules\Inventory\Application\Contract\PickableBin;
 use App\Modules\Inventory\Application\Contract\PickableStock;
+use App\Modules\Inventory\Application\Contract\PickableStockSql;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,21 +17,18 @@ use Doctrine\ORM\EntityManagerInterface;
  * `StockReceiver` and `StockDepleter` already carry — so the rule is written
  * where the stock is.
  *
- * **The pickable predicate is written ONCE, here** (remaining-ops G3-C1, 2026-10-22; design §2.3): {@see self::PICKABLE_FROM}
- * and {@see self::PICKABLE_WHERE} are the joins and the predicate over a `stock_level sl` row, and both this pick read and
- * `ReorderStockReader`'s on-hand total are built from them. `ReorderSuggestionTest::theCountedBinsAreThePickableBins` holds
+ * **The pickable predicate is written ONCE, in {@see PickableStockSql}** (remaining-ops G3-C1, 2026-10-22, design §2.3; moved to
+ * the contract 2026-12-26 so that Ask can share it). {@see self::PICKABLE_FROM} and {@see self::PICKABLE_WHERE} are the joins and
+ * the predicate over a `stock_level sl` row, and both this pick read and `ReorderStockReader`'s on-hand total are built from them. `ReorderSuggestionTest::theCountedBinsAreThePickableBins` holds
  * the two readers to one definition by behaviour; the constants hold them by text.
  */
 final readonly class PickableStockReader implements PickableStock
 {
     /** The bin and its warehouse, joined to a `stock_level sl` row by tenant and id. */
-    public const PICKABLE_FROM = <<<'SQL'
-        JOIN storage_location loc ON loc.tenant_id = sl.tenant_id AND loc.id = sl.storage_location_id
-        JOIN warehouse w ON w.tenant_id = loc.tenant_id AND w.id = loc.warehouse_id
-        SQL;
+    public const PICKABLE_FROM = PickableStockSql::FROM;
 
     /** Owner ruling R2: a live location of a live warehouse whose kind is not {@see PickableStock::NEVER_PICKABLE_KIND}. */
-    public const PICKABLE_WHERE = "w.deleted_at IS NULL AND loc.deleted_at IS NULL AND loc.kind <> '".PickableStock::NEVER_PICKABLE_KIND."'";
+    public const PICKABLE_WHERE = PickableStockSql::WHERE;
 
     public function __construct(
         private TenantContext $tenants,

@@ -43,8 +43,8 @@ use Doctrine\DBAL\Tools\DsnParser;
  * `SchemaGuardTest::neitherApplicationRoleCarriesBypassRlsOrSuperuser` and `::theRoleListCoversEveryLoginRoleInTheDatabase`.
  * The set is a parameter (Mail-C1): `public/index.php` passes `DatabaseRoles::SERVING_WEB_ROLES` (the application roles
  * minus `erp_worker`), so the mail worker's DSN in the web environment is refused; `bin/console` keeps every application
- * role, because the worker runs through it. The web set still includes `erp_ai`, which C-3 keeps out of the API kernel;
- * at Output 7 it loses AI too (worklist carry V3-5).
+ * role, because the worker runs through it. The web set includes `erp_ai` on purpose: Ask runs in the API and one class
+ * holds that login (C-3 as amended 2026-12-26).
  *
  * Plain PHP with static methods and no container: it runs before any `src/` service exists. It handles variable NAMES
  * and never returns, logs or formats a value (Standing Rule 10).

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Ai\Application\AskStatement;
 use App\Modules\Inventory\ApiResource\State\CreateStockAdjustmentProcessor;
 use App\Modules\Inventory\ApiResource\State\CreateStockTransferProcessor;
 use App\Modules\Inventory\Application\Contract\AdjustStock;
@@ -854,6 +855,12 @@ final class WriteOwnershipTest extends KernelTestCase
         // filing; it can be no other answer while the class writes nothing.
         \App\Modules\Inventory\ApiResource\State\StockLevelExportSource::class => [
             'ruling' => 'not a release: it writes nothing -- \'stock_level\' is CreateExport\'s resource name, and its read is ListStockLevels\' own (G6-C0)',
+            'tests' => [],
+        ],
+        // Ask (2026-12-26): the scan sees the key `stock_level` in the list of what each of its SELECT statements reads. They run
+        // as `erp_ai`, which can write nothing. `SEC` TO CONFIRM the filing.
+        AskStatement::class => [
+            'ruling' => 'not a release: it writes nothing -- \'stock_level\' is a key of the list of tables a SELECT reads, run as erp_ai',
             'tests' => [],
         ],
         // Items batch C3 (2026-11-10, BK-24): the scan sees the bare table name `stock_level` -- a member of

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Purchasing\Application;
 
 use App\Modules\Purchasing\ApiResource\PurchaseOrderLineResource;
+use App\Modules\Purchasing\Application\Contract\OpenPurchaseLinesSql;
 
 /**
  * The one place a database row becomes a `PurchaseOrderLineResource`.
@@ -60,9 +61,10 @@ final class PurchaseOrderLineRow
      * **What a line still owes, derived ONCE** (remaining-ops G3-C1, 2026-10-22; design §2.3): this list's
      * `quantity_outstanding` and `OpenPurchaseSupplyReader`'s on-order supply are both built from it, so the reorder's
      * *on order* cannot drift from the number a buyer sees on the line. The reorder read floors it at 0 (M-4) — a floor that
-     * is unobservable while `purchase_order_line_not_over_received` stands (see the class docblock).
+     * is unobservable while `purchase_order_line_not_over_received` stands (see the class docblock). The text is in the contract
+     * since 2026-12-26, so that Ask can share it.
      */
-    public const OUTSTANDING = '(pol.quantity_ordered - pol.quantity_received)';
+    public const OUTSTANDING = OpenPurchaseLinesSql::OUTSTANDING;
 
     public const COLUMNS = <<<'SQL'
         pol.id, pol.quantity_ordered, pol.quantity_received, pol.unit_cost,

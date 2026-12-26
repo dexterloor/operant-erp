@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Ask;
+
+use App\Modules\Ai\Application\AiReadConnection;
+use App\Modules\Ai\Application\AskStatement;
+use App\Platform\Tenancy\DatabaseRoles;
+use App\Platform\Tenancy\SchemaManifest;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Exception as DatabaseException;
+use PHPUnit\Framework\Attributes\Test;
+
+/** The one way Ask reads: whose rows, on which login, for how long, and that it can't write. */
+final class AiReadConnectionTest extends AskToolTestCase
+{
+    /**
+     * Two workspaces have an item and a supplier of the same name. Each person sees their own.
+     *
+     * *Mutation:* leave out `establishOn()` → red.
+     */
+    #[Test]
+    public function eachWorkspaceSeesOnlyItsOwn(): void
+    {
+        foreach ([self::TENANT_A => '3', self::TENANT_B => '8'] as $tenant => $point) {
+            $supplier = $this->seedSupplier($tenant, 'Northwind');
+            $this->managedItem('SAME-1', $point, '1', $supplier, $tenant, 'Same widget');
+            $item = $this->seedItem($tenant, 'SAME-2');
+            $this->onTheWay('PO-90000'.$point, $supplier, $this->seedWarehouse($tenant, 'Main '.$point), $item, tenant: $tenant);
+        }
+
+        foreach ([self::TENANT_A => '3', self::TENANT_B => '8'] as $tenant => $point) {
+            $this->actAs($tenant);
+            $reorder = $this->askOne('What do I reorder from Northwind?', self::call('items_to_reorder', ['supplier' => 'Northwind']));
+            self::assertSame([$point.'.000000'], array_column($reorder->rows, 'reorderPoint'));
+            $coming = $this->askOne('What is coming from Northwind?', self::call('purchases_on_the_way', ['supplier' => 'Northwind', 'due' => 'any']));
+            self::assertSame(['PO-90000'.$point], array_column($coming->rows, 'orderNumber'));
+            self::assertSame(1, $coming->part->rowCount);
+        }
+    }
+
+    /** The login is `erp_ai`, and what is sent before the statement makes the transaction read-only and short. */
+    #[Test]
+    public function aStatementRunsReadOnlyWithATimeLimitInThePersonsWorkspace(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $sent = $this->sentWhile(fn () => $this->data()->rows(AskStatement::OnOrder));
+
+        $sent = array_values(array_filter($sent, static fn (string $sql): bool => 1 !== preg_match('/^\W*(BEGIN|START TRANSACTION|COMMIT|ROLLBACK)\W*$/i', $sql)));
+        self::assertSame([AiReadConnection::READ_ONLY, AiReadConnection::TIME_LIMIT, "SELECT set_config('app.tenant_id', ?, true)", AskStatement::OnOrder->value], $sent);
+        self::assertFalse($this->ai()->isTransactionActive(), 'The transaction was left open.');
+        self::assertContains($this->ai()->fetchOne("SELECT current_setting('app.tenant_id', true)"), [null, ''], 'The workspace outlived the statement.');
+        self::assertSame(DatabaseRoles::AI, $this->ai()->fetchOne('SELECT current_user'));
+        self::assertNotSame('3s', $this->ai()->fetchOne('SHOW statement_timeout'), 'The time limit outlived the statement.');
+    }
+
+    /** A statement that waits is cancelled, and the connection can be used again. */
+    #[Test]
+    public function aSlowStatementIsCancelled(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $blocker = $this->freshOwnerClient();
+        $blocker->beginTransaction();
+        // Lets go by itself, so that this test fails, and doesn't hang, if the time limit is ever lost.
+        $blocker->executeStatement("SET LOCAL idle_in_transaction_session_timeout = '8s'");
+        $blocker->executeStatement('LOCK TABLE purchase_order IN ACCESS EXCLUSIVE MODE');
+        $started = hrtime(true);
+        try {
+            $this->data()->rows(AskStatement::OnOrder);
+            self::fail('The statement was not cancelled.');
+        } catch (DatabaseException $cancelled) {
+            self::assertStringContainsString('57014', $cancelled->getMessage());
+        } finally {
+            $blocker->close();
+        }
+        $seconds = (hrtime(true) - $started) / 1e9;
+        self::assertGreaterThan(2.5, $seconds);
+        self::assertLessThan(8.0, $seconds, 'The lock let go before the time limit did.');
+        self::assertSame([], $this->data()->rows(AskStatement::OnOrder));
+    }
+
+    /**
+     * Whatever our code does, the database refuses a write from this login, on every table.
+     *
+     * *Mutation:* `GRANT INSERT ON warehouse TO erp_ai` → red.
+     */
+    #[Test]
+    public function theLoginCannotWrite(): void
+    {
+        $tables = SchemaManifest::allTables();
+        self::assertGreaterThan(30, \count($tables));
+        foreach ($tables as $table) {
+            try {
+                $this->ai()->executeStatement('INSERT INTO '.$table.' DEFAULT VALUES');
+                self::fail('erp_ai wrote to '.$table.'.');
+            } catch (DatabaseException $refused) {
+                self::assertStringContainsString('42501', $refused->getMessage(), $table);
+            }
+        }
+    }
+
+    /** The last guard: a lookup that forgot a permission gets a failure, not rows, and nothing is sent. */
+    #[Test]
+    public function aStatementIsNotRunForAPersonWithoutItsPermissions(): void
+    {
+        foreach (AskStatement::cases() as $statement) {
+            foreach ($statement->permissions() as $missing) {
+                $this->actAs(self::TENANT_A, array_values(array_diff($statement->permissions(), [$missing])));
+                $sent = $this->sentWhile(function () use ($statement, $missing): void {
+                    try {
+                        $this->data()->rows($statement);
+                        self::fail($statement->name.' ran without '.$missing.'.');
+                    } catch (\LogicException $refused) {
+                        self::assertStringContainsString($missing, $refused->getMessage());
+                    }
+                });
+                self::assertSame([], $sent, $statement->name);
+            }
+        }
+    }
+
+    /** With nobody signed in there is no workspace to read, and an open transaction could be somebody else's. */
+    #[Test]
+    public function nothingRunsWithoutAPersonOrInsideAnotherTransaction(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $this->ai()->beginTransaction();
+        try {
+            $this->data()->rows(AskStatement::OnOrder);
+            self::fail('The statement joined an open transaction.');
+        } catch (\LogicException) {
+            self::assertTrue($this->ai()->isTransactionActive(), 'The other transaction was ended.');
+        } finally {
+            $this->ai()->rollBack();
+        }
+
+        $this->actAsNobody();
+        $this->expectException(\LogicException::class);
+        $this->data()->rows(AskStatement::OnOrder);
+    }
+
+    /**
+     * When the database can't open a transaction, the failure is passed on and the next read starts afresh.
+     *
+     * *Mutation:* leave the connection as it is → red: "a transaction is already open".
+     */
+    #[Test]
+    public function aTransactionThatNeverOpenedDoesNotBlockTheNextRead(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $server = $this->createStub(DriverConnection::class);
+        $server->method('beginTransaction')->willThrowException(new \RuntimeException('no server'));
+        $driver = $this->createStub(Driver::class);
+        $driver->method('connect')->willReturn($server);
+        $data = new AiReadConnection(new Connection([], $driver), $this->tenantContext(), $this->identities());
+
+        foreach (['first', 'second'] as $read) {
+            try {
+                $data->rows(AskStatement::OnOrder);
+                self::fail('There was no server.');
+            } catch (\RuntimeException $failed) {
+                self::assertSame('no server', $failed->getMessage(), 'The '.$read.' read.');
+            }
+        }
+    }
+
+    private function data(): AiReadConnection
+    {
+        return new AiReadConnection($this->ai(), $this->tenantContext(), $this->identities());
+    }
+
+    private function ai(): Connection
+    {
+        $ai = self::getContainer()->get('test.doctrine.dbal.ai_connection');
+        \assert($ai instanceof Connection);
+
+        return $ai;
+    }
+}

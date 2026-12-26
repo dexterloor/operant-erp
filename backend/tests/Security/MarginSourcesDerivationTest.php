@@ -17,6 +17,7 @@ use App\Platform\Security\PermissionGate;
 use App\Platform\Security\PermissionRequirement;
 use App\Platform\Security\PermissionRequirements;
 use App\Tests\Api\TransactionBoundaryTest;
+use App\Tests\Ask\AiReadMapTest;
 use App\Tests\Support\GeneratedSpec;
 use App\Tests\Tenancy\TenancyTestCase;
 use PHPUnit\Framework\Attributes\Test;
@@ -124,8 +125,12 @@ final class MarginSourcesDerivationTest extends TenancyTestCase
     #[Test]
     public function theCommittedSourcesAreWhatTheContractDerives(): void
     {
-        self::assertDirectoryDoesNotExist(\dirname(__DIR__, 2).'/src/Modules/Ai', 'An AI module exists. PC-12 clause 2: Ask sources are the codes '
-            .'PC-8 requires for each table a whitelisted tool reads (AI-SQL-1). Derive them here before it ships.');
+        // PC-12 clause 2, Ask bullet: a tool is a money source only if it reads a classified column. None does, so Ask adds no source.
+        $askReads = AiReadMapTest::columnsRead();
+        self::assertNotSame([], $askReads);
+        foreach ($askReads as $column) { // 'table.column'
+            self::assertArrayNotHasKey($column, MarginSources::columns(), $column.' is money. No Ask tool reads it; PC-12 clause 2 and P-4 must be re-ruled first.');
+        }
 
         $derived = $this->derivedSources();
         self::assertNotSame([], $derived[MarginSources::COST], 'No cost source was derived, so the walk is blind.');

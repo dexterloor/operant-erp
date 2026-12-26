@@ -83,6 +83,7 @@
         }
     },
     "require-dev": {
+        "nikic/php-parser": "^5.8",
         "phpunit/phpunit": "^13.3",
         "symfony/browser-kit": "7.4.*",
         "symfony/css-selector": "7.4.*"

@@ -17,7 +17,7 @@ namespace App\Modules\Inventory\Application\Contract;
  *
  * **On hand** (M-4) is the sum of `qty_on_hand` over the item's **pickable** bins only — a live location of a live warehouse
  * whose kind is not {@see PickableStock::NEVER_PICKABLE_KIND}: the same definition `PickableStock::candidateBins()` reads, from
- * the one shared SQL fragment (`PickableStockReader::PICKABLE_FROM` / `::PICKABLE_WHERE`). Quarantine and archived stock never
+ * the one shared SQL fragment ({@see PickableStockSql}). Quarantine and archived stock never
  * counts. On-hand only: no reserved or available figure (G-7 model A; owner ruling Q1 of 2026-10-14).
  *
  * Call it inside your own tenancy transaction (W-2's shape; it joins yours). It writes nothing and takes no lock — a display.
