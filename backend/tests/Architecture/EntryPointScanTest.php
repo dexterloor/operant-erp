@@ -87,6 +87,7 @@ final class EntryPointScanTest extends TestCase
 
     /** @var array<string, string> path => reason (rule 7: names Dotenv to parse a file into a variable; opens nothing) */
     private const DOTENV_ONLY_FILES = [
+        'bin/ai-eval.php' => 'the trial of the models that could read typed questions: parses `.env.ai-probe` for the provider\'s account id and token with `Dotenv::parse()` into variables; talks only HTTPS to the provider; opens no database connection.',
         'bin/demo-walkthrough.php' => '`make demo-populate` / `make demo-walkthrough` (2a): parses `.env.demo` for DEMO_PASSWORD with `Dotenv::parse()` into a variable; talks only HTTP to a loopback API; opens no database connection.',
     ];
 
