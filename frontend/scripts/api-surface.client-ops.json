@@ -10,6 +10,7 @@
   "CreateAdjustmentDecision",
   "CreateBulkArchival",
   "CreateBulkRestoration",
+  "CreateBulkRoleAssignment",
   "CreateCustomer",
   "CreateCustomerAddress",
   "CreateCustomerContact",

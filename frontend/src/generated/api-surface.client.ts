@@ -133,6 +133,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       kind: 'derived',
     },
   },
+  CreateBulkRoleAssignment: {
+    method: 'POST',
+    template: '/api/v1/bulk/role-assignments',
+    pathParams: [],
+    idempotencyKeyRequired: true,
+    permission: {
+      kind: 'all_of',
+      codes: ['role.assign'],
+    },
+  },
   CreateCustomer: {
     method: 'POST',
     template: '/api/v1/customers',

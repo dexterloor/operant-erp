@@ -106,3 +106,40 @@ export const BULK_ALREADY_SENT = {
   heading: 'Already sent',
   body: "These were sent more than a day ago, so we can't show that result again. The list shows each record as it is now.",
 } as const;
+
+/**
+ * Give one role to several people, from the Users list. The dialog is the confirmation. A refusal's body is the server's
+ * sentence, never stored here; the headings are `copy/headings.ts`'s, and the reasons under two kinds of role are `copy/roles.ts`'s.
+ */
+export const BULK_ROLE = {
+  action: 'Give a role',
+  capReason: (max: number) => `You can give a role to up to ${max} people at a time.`,
+  nobodyEligible: "A role can't be given to yourself or to someone who is switched off. Select someone else.",
+  title: (n: number) => (n === 1 ? 'Give a role to 1 person' : `Give a role to ${n} people`),
+  body: "Choose one role. People keep the roles they already have, and anyone who can't be given this one is left out. You can take a role away later on each person's page.",
+  /** The viewer's own row, and people who are switched off, when ticked. */
+  leftOut: (n: number) => `You can't give a role to yourself or to someone who is switched off, so ${n} of the people selected will be left out.`,
+  legend: 'Role',
+  loadFailed: "The roles couldn't be loaded.",
+  tryAgain: 'Try again',
+  none: 'There are no roles to give.',
+  needsConfirmation: "Needs an owner's confirmation, so it can't be given to several people at once. You can propose it on each person's page.",
+  choose: 'Choose a role.',
+  /** Said, not blocked on: the server decides for each person. */
+  mayBeLeftOut: (role: string) => `Some of the people selected already have ${role} or a role that conflicts with it, and may be left out.`,
+  marginBefore: (role: string) => `With ${role} as well, at least one person selected could see both what goods are bought for and what they are sold for.`,
+  cancel: 'Cancel',
+  confirm: 'Give role',
+  /** No answer: the role may have been given. The key is kept, so the same press shows the first result. */
+  interrupted: (role: string) => `We can't tell whether these people were given ${role}. Press Give role to try again: if they were, you'll see the result.`,
+  /** Any other failure after that: it is about the later try only, so nothing may say the role wasn't given. */
+  cantTellHeading: (role: string) => `We can't tell whether ${role} was given`,
+  earlierTry: "An earlier try may have gone through. Cancel to see each person's roles as they are now.",
+  /** In that case, when the server sent no sentence of its own. */
+  laterTry: "This try didn't go through.",
+  /** On the list, after Cancel. */
+  cancelledUnsure: (role: string) => `We can't tell whether these people were given ${role}. Check each person's roles in the list.`,
+  given: (applied: number, requested: number, role: string) => `${applied} of ${requested} given ${role}.`,
+  remainder: "Anyone not given it wasn't changed: they may already have this role, have one that conflicts with it, have an open proposal for it, or be switched off or deleted. Nobody can give themselves a role.",
+  marginAfter: 'People with this role can see both what goods are bought for and what they are sold for, so they can work out the margin on them.',
+} as const;

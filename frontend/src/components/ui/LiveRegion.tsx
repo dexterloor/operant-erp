@@ -28,7 +28,8 @@ import styles from './LiveRegion.module.css';
  * the list's is still the first found.
  *
  * A list with bulk delete is the fourth: `BulkResultMessage` renders a region after the list's own for how many were deleted
- * or restored, which stays until it is dismissed while the list's region goes on with loads and searches.
+ * or restored, or given a role, which stays until it is dismissed while the list's region goes on with loads and searches. The dialog
+ * that gives a role has one more inside it, for the roles having loaded and what the chosen one would do: the page behind is hidden while it is open.
  */
 export function LiveRegion({ message, visuallyHidden = false, className, id }: { message: string; visuallyHidden?: boolean; className?: string; id?: string }) {
   return (

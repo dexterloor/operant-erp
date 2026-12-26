@@ -1,29 +1,55 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { initialSelection, keyIn, reduceSelection, selectedIn, type SelectionAction, type SelectionState } from '@/lib/bulk/selection';
 import type { BulkMode, BulkRunAction } from '@/lib/bulk/results';
 import type { BulkNouns } from '@/copy/bulk';
 import { useLiveRegion, type LiveRegionHandle } from '@/components/ui/LiveRegion';
 
+/** What every list with ticks gives. */
+interface BulkRows<T> {
+  /** The viewer holds the permission the bar's action needs (delete's is also the restore's). False: no column, no bar, no space kept. */
+  offered: boolean;
+  /** What names a row's checkbox ("Select …"): its first column, or more where that isn't unique. */
+  firstColumn: (item: T) => string;
+}
+
 /**
  * What a list gives to offer bulk delete and restore on its rows. The words come from the list's own copy; the gate, the
  * cap and the run from the generated surface.
  */
-export interface BulkOption<T> {
-  /** The viewer holds the list's delete permission, which is also the restore's. False: no column, no bar, no space kept. */
-  offered: boolean;
+export interface BulkArchiveOption<T> extends BulkRows<T> {
+  bar?: undefined;
   nouns: BulkNouns;
   /** The most rows one run may carry, as served. */
   maxMembers: number;
   run: (mode: BulkMode) => BulkRunAction;
-  /** What names a row's checkbox ("Select …"): its first column, or more where that isn't unique. */
-  firstColumn: (item: T) => string;
   /** One sentence in the Delete dialog: what stops working until they're restored. */
   deleteEffect?: string;
   /** One sentence after a restore that left some out: what can still be done about them. */
   restoreNote?: string;
 }
+
+/** What a list's own bar is handed. */
+export interface BulkBarView<T> {
+  bulk: BulkSelection;
+  /** Every row the list has loaded, also those a search box hides. */
+  items: readonly T[];
+  /** The list is reading: its action waits. */
+  listBusy: boolean;
+  /** Reads the list again, after a run or a lost answer. Every tick goes with it. */
+  onReread: () => void;
+  /** The list's `<h1>`: where focus goes when the bar goes. */
+  fallbackFocusRef: RefObject<HTMLElement | null>;
+}
+
+/** A list whose ticks do something else, with a bar of its own. The live view only: the Archived view has no column. */
+export interface BulkBarOption<T> extends BulkRows<T> {
+  /** Rendered in the bar's place while `offered`, whatever is ticked, so a dialog it opened outlives the ticks. */
+  bar: (v: BulkBarView<T>) => ReactNode;
+}
+
+export type BulkOption<T> = BulkArchiveOption<T> | BulkBarOption<T>;
 
 /** A banner in the list's banner zone (bulk Restore's refusals and interruptions; R1-8's Already sent). */
 export interface BulkNotice {

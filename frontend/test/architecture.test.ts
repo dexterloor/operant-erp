@@ -476,7 +476,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: lib/permissions/roleName.ts.
   // Role proposals added: lib/roles/owner.ts.
   // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
-  'src/lib': 119,
+  'src/lib': 121,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -530,7 +530,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
   // Bulk delete on the lists added: components/ui/focusWasLost.ts.
-  'src/components': 112,
+  'src/components': 114,
   'src/components/exports': 1,
   'src/lib/exports': 2,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
@@ -540,10 +540,11 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // CSV export added: lib/api/exports.ts.
   'src/lib/api': 17,
   // Role proposals added: lib/roles/owner.ts.
-  'src/lib/roles': 12,
+  // Give a role to several people added: lib/roles/bulkOffer.ts, lib/bulk/roles.ts, components/bulk/{BulkRoleBar,BulkRoleDialog}.tsx.
+  'src/lib/roles': 13,
   // New role added: lib/permissions/roleName.ts.
   'src/lib/permissions': 6,
-  'src/lib/bulk': 3,
+  'src/lib/bulk': 4,
   'src/lib/people': 4,
   // Revision 7 step 3 (A-19 item 4): the forms helpers. Revision 9 R9-2 (suppliers S-1) added: wholeNumberOrText.ts.
   'src/lib/forms': 2,
@@ -622,7 +623,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: components/permissions/{PermissionBoxes,RoleCreateForm}.tsx.
   // Roles: RoleDetailsForm.tsx (a role's name and description) added.
   'src/components/permissions': 6,
-  'src/components/bulk': 6,
+  'src/components/bulk': 8,
   // Edit person (rename) added: components/people/PersonNameForm.tsx.
   // Add person commit B added: components/people/NoPasswordNotice.tsx.
   // Add person commit C added: components/people/PersonCreateForm.tsx.

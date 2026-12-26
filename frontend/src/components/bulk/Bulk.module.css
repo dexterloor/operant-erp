@@ -49,3 +49,61 @@ tr > .checkCell.checkCell {
   flex: 1;
   min-width: 0;
 }
+
+/* Give a role: the roles, a full row above the dialog's two buttons (a dialog's choice list, as the sales dialogs draw one). */
+.roleArea {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.roleArea p {
+  margin: 0;
+}
+
+.roleChoices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.roleChoices legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+
+/* Can't be chosen: muted as its reason is. Forced colours replace the colour, so it stays readable there. */
+.roleUnavailable {
+  color: var(--fg-muted);
+  cursor: not-allowed;
+}
+
+.roleReason {
+  color: var(--fg-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.roleError {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--danger-subtle-fg);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.roleError svg {
+  flex: none;
+  margin-top: 2px;
+}

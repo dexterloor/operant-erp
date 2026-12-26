@@ -20,7 +20,8 @@ const LIB = path.join(ROOT, 'src/lib');
 // Credit family F-3a: lib/sales/returns.ts (the returns register's, the return page's and the shipment section's reads).
 // Credit family F-3c: lib/sales/creditNotes.ts (the credit-note register's, the credit-note page's and the invoice section's reads).
 // CSV export: lib/exports/request.ts (the one call every list's Export CSV makes).
-const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts', 'src/lib/sales/invoices.ts', 'src/lib/sales/returns.ts', 'src/lib/sales/creditNotes.ts', 'src/lib/exports/request.ts'];
+// Give a role to several people: lib/bulk/roles.ts (its answer and its keys aren't those of lib/bulk/wired.ts).
+const WIRED_EXTRA: readonly string[] = ['src/lib/stock/levels.ts', 'src/lib/sales/orders.ts', 'src/lib/sales/shipments.ts', 'src/lib/sales/invoices.ts', 'src/lib/sales/returns.ts', 'src/lib/sales/creditNotes.ts', 'src/lib/exports/request.ts', 'src/lib/bulk/roles.ts'];
 
 function wiredFiles(): { file: string; source: string }[] {
   const out: { file: string; source: string }[] = [];

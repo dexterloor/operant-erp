@@ -480,10 +480,11 @@ describe('Invoices F-2a test 2 — every operation a page names through viewerMa
   // Invoices F-2d moved it again: VoidInvoice is wired from F-2d, so the unwired operation planted is IssueCreditNote (no
   // client page uses it yet). Credit family F-3d moved it once more: IssueCreditNote is wired from F-3d, so the unwired
   // operation planted was IssueAdjustmentCreditNote. Credit without a return wired that one, so it was CreateBulkArchival. Bulk
-  // delete on the lists wired that one, so it is now CreateBulkRoleAssignment (no screen gives a role to several people).
-  it('plant: a page naming CreateBulkRoleAssignment (unwired) through viewerMay is red', () => {
-    expect(unwiredOf([...APP_SOURCES, "export const canAssign = viewerMay('CreateBulkRoleAssignment', codes);"])).toEqual(['CreateBulkRoleAssignment']);
-    expect(isWired('CreateBulkRoleAssignment')).toBe(false);
+  // delete on the lists wired that one, so it was CreateBulkRoleAssignment. Giving
+  // a role to several people from the Users list wired that one, so it is now GetRoleGrantProposal (no screen reads one by itself).
+  it('plant: a page naming GetRoleGrantProposal (unwired) through viewerMay is red', () => {
+    expect(unwiredOf([...APP_SOURCES, "export const canOpen = viewerMay('GetRoleGrantProposal', codes);"])).toEqual(['GetRoleGrantProposal']);
+    expect(isWired('GetRoleGrantProposal')).toBe(false);
   });
 });
 
@@ -542,7 +543,7 @@ describe('Credit family F-3a test 2 — the return operations are wired', () => 
   });
   it('plant: a page naming an unwired operation through viewerMay is red (IssueCreditNote is wired from F-3d, IssueAdjustmentCreditNote from Credit without a return)', () => {
     expect(OPS).toEqual(expect.arrayContaining(['IssueCreditNote', 'IssueAdjustmentCreditNote']));
-    expect(unwired([...APP_SOURCES, "export const canX = viewerMay('CreateBulkRoleAssignment', codes);"])).toEqual(['CreateBulkRoleAssignment']);
+    expect(unwired([...APP_SOURCES, "export const canX = viewerMay('GetRoleGrantProposal', codes);"])).toEqual(['GetRoleGrantProposal']);
   });
 });
 

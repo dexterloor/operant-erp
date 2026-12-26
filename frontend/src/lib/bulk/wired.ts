@@ -8,7 +8,7 @@ import type { BulkMode, BulkResult, BulkRunAction } from './results';
 // that is a `server-error` whose key is kept, so pressing again waits for the first run and shows its result.
 
 /** A 200's counts, or null when they can't be an answer to `sent` ids. */
-function countsOf(body: unknown, sent: number): { requested: number; applied: number } | null {
+export function countsOf(body: unknown, sent: number): { requested: number; applied: number } | null {
   if (body === null || typeof body !== 'object') return null;
   const { requested, applied } = body as { requested?: unknown; applied?: unknown };
   if (typeof requested !== 'number' || typeof applied !== 'number' || !Number.isInteger(applied)) return null;

@@ -231,7 +231,10 @@ interface BaseProps<T> {
   /** Under the table, given the rows on screen. */
   footer?: (rows: readonly T[]) => ReactNode;
   controller?: Ref<ArchivableListHandle>;
-  /** Bulk delete (live) and restore (Archived) on the rows ticked. Absent or not offered: the list renders exactly as without it. */
+  /**
+   * Bulk delete (live) and restore (Archived) on the rows ticked, or the list's own bar (live only). Absent or not offered: the
+   * list renders exactly as without it.
+   */
   bulk?: BulkOption<T>;
   /** ST-4b for this list: shown for a 403 on first load (A-20) or a later fetch (the permission was lost). */
   denied: ReactNode;
@@ -424,7 +427,8 @@ interface Loaded<T> {
  * Retry, a re-read, whoever asked for it) starts with none, and so does typing in a box that filters the rows, so ticks
  * never come back with a view left and entered again. A failed load changes no rows and keeps them. After a run the list
  * reads the page on screen again (`rereadAfterBulk`), and unlike `controller.reread()` a failure there raises the banner,
- * because the rows on screen are then known to be out of date. None of the lists with `bulk` has a `controller`.
+ * because the rows on screen are then known to be out of date. None of the lists with `bulk` has a `controller`. A list may
+ * give a bar of its own (`bulk.bar`) in place of Delete and Restore; its Archived view then has no ticks, but the messages stay.
  */
 export function ArchivableList<T extends { id: string; archived_at?: string | null }>(props: ArchivableListProps<T> | PagedListProps<T>) {
   const { initial, onViewLoaded, columns, copy, header, headingId, empty, tools, archivedView, notice, footer, controller, denied, bulk: bulkOption } = props;
@@ -770,7 +774,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
   // A load that lands is a new scope whatever it answered; the box's text counts only where it filters the rows.
   const bulk = useBulkSelection({
     scopeKey: `${archived}|${shown?.segment ?? ''}|${shown?.seq ?? 'none'}|${matches ? q : ''}`,
-    offered: bulkOption?.offered ?? false,
+    offered: bulkOption !== undefined && bulkOption.offered && !(bulkOption.bar !== undefined && archived),
   });
   const rows = useMemo(() => {
     const f = shown ? (matches ? shown.items.filter((i) => matches(i, q.toLowerCase())) : shown.items) : [];
@@ -901,23 +905,27 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
         <>
           {refetchError ? <RefetchFailedBanner heading={headingOf(refetchError.cause)} body={LIST_STATES.refetchFailed} retrying={busy} onRetry={() => void fetchView(refetchError.archived, 'banner', refetchError.page, refetchError.segment)} /> : null}
           {notice ? (segments !== null ? notice(archived, refetchError !== null, segment, rows.length) : notice(archived, refetchError !== null)) : null}
-          {bulkOption !== undefined && bulk.offered ? (
+          {bulkOption !== undefined && bulkOption.offered ? (
             // The bar's space is kept while there are rows to tick, so the first tick moves nothing under the pointer. The
             // messages come after it: the bar stays still when a run clears the last one.
             <>
-              <div className={rows.length > 0 ? styles.bulkSpace : styles.bulkNoSpace}>
-                <BulkBar
-                  bulk={bulk}
-                  mode={archived ? 'restore' : 'delete'}
-                  nouns={bulkOption.nouns}
-                  deleteEffect={bulkOption.deleteEffect}
-                  restoreNote={bulkOption.restoreNote}
-                  listBusy={busy}
-                  maxMembers={bulkOption.maxMembers}
-                  run={bulkOption.run(archived ? 'restore' : 'delete')}
-                  onReread={() => void rereadAfterBulk()}
-                  fallbackFocusRef={h1}
-                />
+              <div className={bulk.offered && rows.length > 0 ? styles.bulkSpace : styles.bulkNoSpace}>
+                {bulkOption.bar !== undefined ? (
+                  <Slot render={bulkOption.bar} v={{ bulk, items: shown.items, listBusy: busy, onReread: () => void rereadAfterBulk(), fallbackFocusRef: h1 }} />
+                ) : (
+                  <BulkBar
+                    bulk={bulk}
+                    mode={archived ? 'restore' : 'delete'}
+                    nouns={bulkOption.nouns}
+                    deleteEffect={bulkOption.deleteEffect}
+                    restoreNote={bulkOption.restoreNote}
+                    listBusy={busy}
+                    maxMembers={bulkOption.maxMembers}
+                    run={bulkOption.run(archived ? 'restore' : 'delete')}
+                    onReread={() => void rereadAfterBulk()}
+                    fallbackFocusRef={h1}
+                  />
+                )}
               </div>
               <BulkNotices bulk={bulk} />
               <BulkResultMessage bulk={bulk} fallbackFocusRef={h1} />

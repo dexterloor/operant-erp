@@ -83,9 +83,15 @@ export async function loadOpenProposals(read: Read, page: PageRequest, signal?: 
   return { kind: 'ok', items: body.items.map(openProposalOf), nextCursor: body.next_cursor, previousCursor: body.previous_cursor, tenantHasRows: body.tenant_has_rows };
 }
 
+/** `ListOfferedRoles`: the live roles, each as it stands for this person. */
+export async function loadOfferedRoles(read: Read, userId: string, signal?: AbortSignal): Promise<Load<OfferedRole[]>> {
+  const a = await list<OfferedRole>(read, 'ListOfferedRoles', { params: { id: userId }, signal });
+  return a.kind === 'ok' ? { kind: 'ok', value: a.value.items } : a;
+}
+
 /** `ListOfferedRoles` + the whole pending walk. Any failed page fails the whole read (never a partial set). */
 export async function loadRoleAccess(read: Read, userId: string, signal?: AbortSignal): Promise<Load<RoleAccess>> {
-  const offered = await list<OfferedRole>(read, 'ListOfferedRoles', { params: { id: userId }, signal });
+  const offered = await loadOfferedRoles(read, userId, signal);
   if (offered.kind !== 'ok') return offered;
   const first = await loadProposalPage(read, userId, null, signal);
   if (first.kind !== 'ok') return first;
@@ -98,7 +104,7 @@ export async function loadRoleAccess(read: Read, userId: string, signal?: AbortS
     pending.push(...p.value.items);
     next = p.value.next_cursor;
   }
-  return { kind: 'ok', value: { offered: offered.value.items, pending, page: first.value } };
+  return { kind: 'ok', value: { offered: offered.value, pending, page: first.value } };
 }
 
 /** `ListRoles` (live) + `ListPermissions` (the whole catalogue). */
