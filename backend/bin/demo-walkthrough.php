@@ -34,7 +34,8 @@ declare(strict_types=1);
  * written; there are no subprocesses, files or cookie jars. Output lines are built from a short list of fields (step,
  * person, status, problem type and rule, document number, counts) and a last filter withholds any line that looks like a
  * token. A trace never carries arguments (`zend.exception_ignore_args`); only an exception's class is printed. Mailpit is
- * only read, never written. No request body carries a `*_at` field: the server's clock decides every date.
+ * only read, never written. The only `*_at` field a request body carries is a purchase order's `expected_at`, a day counted
+ * from today; the server's clock decides every other date.
  *
  * Exit codes: 0 done · 1 transport failure · 2 refused before any write · 3 already populated · 4 an unexpected answer
  * (step, status, problem type and rule printed) or a stop after a write. There is no automatic retry: a half-run means
@@ -367,10 +368,10 @@ final class Plan
         return [
             'GetCurrentUser', 'IssueToken', 'ListUsers', 'GetUser', 'CreateUser', 'CreatePasswordResetRedemption', 'ListRoles',
             'AssignRole', 'CreateRoleGrantProposal', 'ConfirmRoleGrantProposal', 'RejectRoleGrantProposal',
-            'CreateWarehouse', 'CreateStorageLocation', 'ListWarehouses', 'ListStorageLocations', 'CreateItem', 'DeleteItem', 'ListItems',
+            'CreateWarehouse', 'CreateStorageLocation', 'ListWarehouses', 'ListStorageLocations', 'CreateItem', 'UpdateItem', 'DeleteItem', 'ListItems',
             'CreateSupplier', 'CreateSupplierProduct', 'ListSuppliers', 'CreateCustomer', 'CreateCustomerAddress', 'CreateCustomerContact',
             'ListCustomers', 'ListCustomerAddresses', 'CreatePurchaseOrder', 'ApprovePurchaseOrder', 'CancelPurchaseOrder',
-            'DeletePurchaseOrder', 'ListPurchaseOrderLines', 'CreateGoodsReceipt', 'ListStockLevels', 'CreateSalesOrder',
+            'DeletePurchaseOrder', 'ListPurchaseOrderLines', 'CreateGoodsReceipt', 'CreateStockTransfer', 'ListReorderSuggestions', 'ListStockLevels', 'CreateSalesOrder',
             'ConfirmSalesOrder', 'CancelSalesOrder', 'GetPickList', 'CreateFulfilment', 'IssueInvoice', 'PayInvoice',
         ];
     }
@@ -421,7 +422,7 @@ final class Plan
 
         $this->records();
 
-        $this->say(\sprintf('done: %d people, 2 warehouses with 6 locations, 8 items (1 archived), 2 suppliers, 3 customers, 4 purchase orders, 3 sales orders, 1 paid invoice.', \count(self::PEOPLE)));
+        $this->say(\sprintf('done: %d people, 2 warehouses with 6 locations, 8 items (1 archived), 2 suppliers, 3 customers, 6 purchase orders, 5 sales orders, 1 paid invoice.', \count(self::PEOPLE)));
     }
 
     private function records(): void
@@ -452,6 +453,10 @@ final class Plan
             }
         }
         $this->say('Bea added two suppliers, each with two catalogue entries.');
+        foreach (self::REORDER as $sku => [$supplier, $point, $quantity]) {
+            $this->call('adam', 'UpdateItem', ['id' => $this->ids['item:'.$sku]], 200, ['supplier_id' => $this->ids['supplier:'.$supplier], 'reorder_point' => $point, 'reorder_quantity' => $quantity]);
+        }
+        $this->say('Adam gave four items a preferred supplier and a reorder point.');
 
         // Customers (Sara): three, one shipping address each, one contact on the first.
         foreach (self::CUSTOMERS as $code => [$name, $line, $city, $postal]) {
@@ -479,8 +484,20 @@ final class Plan
         $po4 = $this->raisePurchaseOrder('bea', 'SUP-001', ['WID-002' => ['5', '7.25']]);
         $this->call('paul', 'CancelPurchaseOrder', ['id' => $po4['id']], 200, ['reason' => 'Ordered twice by mistake.']);
         $this->say($po2['order_number'].' is approved and not yet received, '.$po3['order_number'].' is a draft, and Paul cancelled '.$po4['order_number'].'.');
+        // With PO-2, which has no expected day: one is late and one is due in the coming week, whenever this is run.
+        $po5 = $this->raisePurchaseOrder('bea', 'SUP-001', ['WID-002' => ['5', '7.25']], -5);
+        $this->call('paul', 'ApprovePurchaseOrder', ['id' => $po5['id']], 200, []);
+        $po6 = $this->raisePurchaseOrder('bea', 'SUP-002', ['WID-004' => ['50', '3.10']], 5);
+        $this->call('paul', 'ApprovePurchaseOrder', ['id' => $po6['id']], 200, []);
+        $this->say($po5['order_number'].' was expected five days ago and is late; '.$po6['order_number'].' is expected in five days.');
 
-        // Sales: SO-1 shipped, invoiced and paid; SO-2 confirmed and waiting to be picked; SO-3 a draft.
+        // One item in both warehouses and in quarantine.
+        foreach (['O-01' => '5', 'Q-01' => '2'] as $location => $quantity) {
+            $this->call('wes', 'CreateStockTransfer', [], 201, ['inventory_item_id' => $this->ids['item:WID-002'], 'source_storage_location_id' => $this->ids['location:A-02'], 'destination_storage_location_id' => $this->ids['location:'.$location], 'quantity' => $quantity]);
+        }
+        $this->say('Wes moved 5 WID-002 from A-02 to O-01 in Overflow and 2 into quarantine.');
+
+        // Sales: SO-1 shipped, invoiced and paid; SO-2, SO-4 and SO-5 confirmed and waiting to be picked, SO-5 for an item not in stock; SO-3 a draft.
         $so1 = $this->raiseSalesOrder('sara', 'CUS-001', ['WID-001' => ['5', '9.90']]);
         $this->call('sara', 'ConfirmSalesOrder', ['id' => $so1['id']], 200);
         $fulfilment = $this->ship('wes', (string) $so1['id'], 'location:A-01');
@@ -490,12 +507,28 @@ final class Plan
         $so2 = $this->raiseSalesOrder('sara', 'CUS-002', ['WID-002' => ['3', '14.50']]);
         $this->call('sara', 'ConfirmSalesOrder', ['id' => $so2['id']], 200);
         $so3 = $this->raiseSalesOrder('sara', 'CUS-003', ['WID-001' => ['2', '9.90']]);
-        $this->say($so2['order_number'].' is confirmed and waiting to be picked; '.$so3['order_number'].' is a draft.');
+        $so4 = $this->raiseSalesOrder('sara', 'CUS-001', ['WID-001' => ['4', '9.90']]);
+        $this->call('sara', 'ConfirmSalesOrder', ['id' => $so4['id']], 200);
+        $so5 = $this->raiseSalesOrder('sara', 'CUS-003', ['WID-003' => ['2', '24.00']]);
+        $this->call('sara', 'ConfirmSalesOrder', ['id' => $so5['id']], 200);
+        $this->say($so2['order_number'].', '.$so4['order_number'].' and '.$so5['order_number'].' are confirmed and waiting to be picked; '.$so3['order_number'].' is a draft.');
+
+        $reorder = array_map(static fn (array $row): string => (string) $row['inventory_item']['sku'], (array) $this->call('bea', 'ListReorderSuggestions', [], 200)['items']);
+        $this->say('Bea finds on the reorder list: '.implode(', ', $reorder).'.');
     }
 
     public const ITEMS = [
         'WID-001' => 'Widget', 'WID-002' => 'Gadget', 'WID-003' => 'Sprocket', 'WID-004' => 'Bracket',
         'WID-005' => 'Hinge', 'WID-006' => 'Fastener kit', 'WID-007' => 'Cable tie', 'WID-008' => 'Old flange',
+    ];
+
+    /**
+     * sku => [preferred supplier, reorder point, reorder quantity]. WID-002 and WID-003 are at or below their point even with
+     * what is on order, so they are on the reorder list; WID-001 has enough, and enough WID-004 is on order.
+     */
+    public const REORDER = [
+        'WID-001' => ['SUP-001', '10', '40'], 'WID-002' => ['SUP-001', '30', '50'],
+        'WID-003' => ['SUP-002', '20', '30'], 'WID-004' => ['SUP-002', '20', '40'],
     ];
 
     /** code => [name, address line, city, postal code] */
@@ -506,15 +539,20 @@ final class Plan
     ];
 
     /**
-     * @param array<string, array{0: string, 1: string}> $lines sku => [quantity, unit cost]
+     * @param array<string, array{0: string, 1: string}> $lines        sku => [quantity, unit cost]
+     * @param int|null                                   $expectedDays days from today (UTC), negative for a day gone by
      *
      * @return array<string, mixed>
      */
-    private function raisePurchaseOrder(string $actor, string $supplier, array $lines): array
+    private function raisePurchaseOrder(string $actor, string $supplier, array $lines, ?int $expectedDays = null): array
     {
         $body = ['supplier_id' => $this->ids['supplier:'.$supplier], 'warehouse_id' => $this->ids['warehouse:MAIN'], 'currency_code' => 'EUR', 'lines' => []];
         foreach ($lines as $sku => [$quantity, $cost]) {
             $body['lines'][] = ['inventory_item_id' => $this->ids['item:'.$sku], 'quantity' => $quantity, 'unit_cost' => $cost];
+        }
+        if (null !== $expectedDays) {
+            // Noon UTC, as the web app sends a chosen day.
+            $body['expected_at'] = gmdate('Y-m-d\T12:00:00\Z', time() + 86400 * $expectedDays);
         }
 
         return $this->call($actor, 'CreatePurchaseOrder', [], 201, $body);

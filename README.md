@@ -230,9 +230,10 @@ If port 8000 is taken, pass another one to the three commands that call or serve
 Every demo person signs in with the password from `.env.demo`; it is never printed. `make demo-populate` adds the
 people through the API the way a new colleague is added (an invitation email, then a password), reading the
 invitations from Mailpit itself, then gives them their roles and fills the workspace with warehouses, items,
-suppliers, customers, purchase and sales orders and a paid invoice, each made by the person whose job it is. It runs
-once per seeded workspace. Vic's pending Finance role proposal lapses after 14 days, so an older demo shows it as
-expired.
+suppliers, customers, purchase and sales orders and a paid invoice, each made by the person whose job it is. One
+purchase order is five days late and one is due in five days, counted from the day you run it, so after five days both
+are late. It runs once per seeded workspace. Vic's pending Finance role proposal lapses after 14 days, so an older demo
+shows it as expired.
 
 `make demo-walkthrough` signs the people in and prints one line per step: a purchase order raised by the buyer,
 approved by the purchasing manager and received by the warehouse operator; a sale confirmed, shipped, invoiced and

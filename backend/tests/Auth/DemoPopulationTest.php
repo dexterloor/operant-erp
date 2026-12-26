@@ -20,7 +20,8 @@ use PHPUnit\Framework\Attributes\Test;
  *
  * Asserts: exit 0; the counts of §R1-2/§R1-3; every person's first authenticated call answered 200 (H-1 — the plan stops
  * otherwise); `app:roles:reconcile` reports nothing (arm H included) — the mechanism of `SECURITY_MODEL.md`'s demo-tenant
- * sentence; no request body carries a `*_at` key; the captured output carries neither the password nor any token; a second
+ * sentence; the only `*_at` key in a request body
+ * is a purchase order's expected day, one gone by and one in the coming week; the reorder list holds the two items it should; the captured output carries neither the password nor any token; a second
  * run refuses with exit 3 and changes nothing.
  */
 final class DemoPopulationTest extends AuthTestCase
@@ -49,14 +50,16 @@ final class DemoPopulationTest extends AuthTestCase
         self::assertSame([
             'app_user' => 8, 'user_role' => 8, 'pending proposals' => 1, 'warehouse' => 2, 'storage_location' => 6,
             'inventory_item' => 8, 'archived items' => 1, 'supplier' => 2, 'supplier_product' => 4, 'customer' => 3,
-            'customer_address' => 3, 'customer_contact' => 1, 'purchase_order' => 4, 'sales_order' => 3, 'fulfilment' => 1, 'paid invoices' => 1,
+            'customer_address' => 3, 'customer_contact' => 1, 'purchase_order' => 6, 'sales_order' => 5, 'fulfilment' => 1, 'paid invoices' => 1,
         ], $this->counts($tenantId));
-        self::assertSame(['cancelled' => 1, 'draft' => 1, 'ordered' => 1, 'received' => 1], $this->byStatus($tenantId, 'purchase_order'));
-        self::assertSame(['confirmed' => 1, 'draft' => 1, 'fulfilled' => 1], $this->byStatus($tenantId, 'sales_order'));
-        self::assertSame(['A-01' => '35.000000', 'A-02' => '20.000000'], $this->onHand($tenantId));
+        self::assertSame(['cancelled' => 1, 'draft' => 1, 'ordered' => 3, 'received' => 1], $this->byStatus($tenantId, 'purchase_order'));
+        self::assertSame(['confirmed' => 3, 'draft' => 1, 'fulfilled' => 1], $this->byStatus($tenantId, 'sales_order'));
+        self::assertSame(['A-01' => '35.000000', 'A-02' => '13.000000', 'O-01' => '5.000000', 'Q-01' => '2.000000'], $this->onHand($tenantId));
 
         self::assertSame(7, substr_count(implode(',', $plan->called), 'CreatePasswordResetRedemption'));
-        self::assertSame([], self::timestampKeys($plan->bodies), 'A request body carries a *_at field: the server\'s clock must decide every date.');
+        self::assertSame(['expected_at', 'expected_at'], self::timestampKeys($plan->bodies), 'The server\'s clock must decide every date but a purchase order\'s expected day.');
+        self::assertSame(['late' => 'WID-002', 'none' => 'WID-003', 'soon' => 'WID-004'], $this->openPurchases($tenantId));
+        self::assertStringContainsString('on the reorder list: WID-002, WID-003.', $output);
         foreach ($this->secrets as $secret) {
             self::assertStringNotContainsString($secret, $output, 'The output carries a secret.');
         }
@@ -107,6 +110,20 @@ final class DemoPopulationTest extends AuthTestCase
         }
 
         return $out;
+    }
+
+    /** @return array<string, string> when each approved order is expected => its item */
+    private function openPurchases(string $tenantId): array
+    {
+        return array_column($this->fetchAsOwnerForTenant($tenantId, <<<'SQL'
+            SELECT CASE WHEN p.expected_at IS NULL THEN 'none' WHEN p.expected_at < now() THEN 'late'
+                        WHEN p.expected_at < now() + interval '7 days' THEN 'soon' ELSE 'later' END AS due, i.sku
+              FROM purchase_order p
+              JOIN purchase_order_line l ON l.purchase_order_id = p.id
+              JOIN inventory_item i ON i.id = l.inventory_item_id
+             WHERE p.status = 'ordered'
+             ORDER BY due
+            SQL), 'sku', 'due');
     }
 
     /** @return array<string, string> location code => on-hand of everything held there */
