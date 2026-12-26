@@ -292,6 +292,8 @@ final class TenantClaimProbeTest extends PurchaseOrderTestCase
         'DeletePurchaseOrder' => ['vars' => ['id' => 'draft']],
         'ApprovePurchaseOrder' => ['vars' => ['id' => 'draft'], 'body' => []],
         'CancelPurchaseOrder' => ['vars' => ['id' => 'draft'], 'body' => []],
+        // The approved order: version 2, one for the order and one for its line.
+        'ChangePurchaseOrderExpectedDate' => ['vars' => ['id' => 'placed'], 'body' => ['expected_at' => '2026-12-01T12:00:00Z', 'expected_version' => 2]],
         'ListPurchaseOrderLines' => ['vars' => ['id' => 'draft']],
         'CreatePurchaseOrderLine' => [
             'vars' => ['id' => 'draft'],

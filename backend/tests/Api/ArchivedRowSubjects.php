@@ -423,6 +423,10 @@ trait ArchivedRowSubjects
      * A request body that succeeds on a live row, per write operation. Held equal
      * to the derived write domain inside `archivedRowWriteAnswers()`.
      *
+     * `ChangePurchaseOrderExpectedDate` is not in that domain: its §4.2 cell names no archivable resource, and it could not be
+     * driven here, because the live twin is a draft, which it refuses. Its archived refusal is tested in
+     * `PurchaseOrderExpectedDateTest::anArchivedOrderIsRefused`.
+     *
      * @return array<string, array<string, mixed>|null>
      */
     private static function archivedRowWriteBodies(): array

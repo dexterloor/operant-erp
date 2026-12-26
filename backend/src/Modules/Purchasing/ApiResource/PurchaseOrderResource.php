@@ -13,6 +13,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use App\Modules\Purchasing\ApiResource\State\ApprovePurchaseOrderProcessor;
 use App\Modules\Purchasing\ApiResource\State\CancelPurchaseOrderProcessor;
+use App\Modules\Purchasing\ApiResource\State\ChangePurchaseOrderExpectedDateProcessor;
 use App\Modules\Purchasing\ApiResource\State\CreatePurchaseOrderProcessor;
 use App\Modules\Purchasing\ApiResource\State\DeletePurchaseOrderProcessor;
 use App\Modules\Purchasing\ApiResource\State\PurchaseOrderProvider;
@@ -250,6 +251,28 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
                 PermissionGate::OPERATION_PERMISSION => 'purchase_order.cancel',
             ],
         ),
+        // API-21 branch 5: it creates no row, so 200 with the order as it now is.
+        new Post(
+            uriTemplate: '/purchase-orders/{id}/expected-date-change',
+            name: 'ChangePurchaseOrderExpectedDate',
+            status: 200,
+            openapi: new OpenApiOperation(
+                operationId: 'ChangePurchaseOrderExpectedDate',
+                summary: 'Change expected delivery',
+                description: 'Changes or clears the day the goods of an approved or partly received purchase order are expected. The order\'s History keeps the day before and after. The day of a draft is changed with UpdatePurchaseOrder.',
+            ),
+            input: ChangePurchaseOrderExpectedDateInput::class,
+            denormalizationContext: [
+                'allow_extra_attributes' => false,
+                'api_assign_object_to_populate' => false,
+                'api_allow_update' => false,
+            ],
+            // The row is read under the lock, inside the transaction that writes it, as for `ApprovePurchaseOrder`.
+            read: false,
+            processor: ChangePurchaseOrderExpectedDateProcessor::class,
+            // §4.2's `Idem` cell is `no`: a repeat finds the day already set and writes nothing, so no key is asked for.
+            extraProperties: [PermissionGate::OPERATION_PERMISSION => 'purchase_order.edit'],
+        ),
     ],
 )]
 final class PurchaseOrderResource
@@ -264,8 +287,8 @@ final class PurchaseOrderResource
         public NamedReference $warehouse,
         #[SerializedName('currency_code')]
         public string $currencyCode,
-        /** RFC 3339, or null while the order carries no expected date. */
-        #[Instant]
+        /** RFC 3339, or null while the order carries no expected date. The day now expected, not the day agreed at approval. */
+        #[Instant(meaning: 'The day the goods are now expected, or null when no day is set. The web app stores a day as 12:00 UTC and shows the UTC day. It can be changed after approval with ChangePurchaseOrderExpectedDate.')]
         #[SerializedName('expected_at')]
         public ?string $expectedAt,
         #[SerializedName('order_number')]

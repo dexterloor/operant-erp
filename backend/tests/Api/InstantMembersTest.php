@@ -33,6 +33,9 @@ final class InstantMembersTest extends TestCase
             'at' => ['type' => ['string', 'null']],
             'atInRequest' => ['type' => ['string', 'null']],
             'atDescribed' => ['type' => 'string', 'description' => 'By hand.'],
+            'atMeaning' => ['type' => 'string'],
+            'atMeaningInRequest' => ['type' => 'string'],
+            'atMeaningDescribed' => ['type' => 'string', 'description' => 'By hand.'],
             'plain' => ['type' => 'string'],
             'otherFormat' => ['type' => 'string', 'format' => 'uuid'],
             'typeless' => ['description' => 'no type'],
@@ -44,6 +47,10 @@ final class InstantMembersTest extends TestCase
         // (b) a request marker also gains the shape; a hand description is kept.
         self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time', 'description' => Rfc3339Timestamp::PROFILE], $schema('atInRequest'), '(b) a request marker');
         self::assertSame(['type' => 'string', 'description' => 'By hand.', 'format' => 'date-time'], $schema('atDescribed'), '(b) a hand description is kept');
+        // (b) a meaning is a response member's description; on a request field the shape follows it.
+        self::assertSame(['type' => 'string', 'format' => 'date-time', 'description' => 'When it happened.'], $schema('atMeaning'), '(b) a meaning');
+        self::assertSame(['type' => 'string', 'format' => 'date-time', 'description' => 'When it happened. '.Rfc3339Timestamp::PROFILE], $schema('atMeaningInRequest'), '(b) a meaning, then the shape');
+        self::assertSame(['type' => 'string', 'description' => 'By hand.', 'format' => 'date-time'], $schema('atMeaningDescribed'), '(b) a hand description wins over a meaning');
         // (c) an unmarked property is untouched.
         self::assertSame(['type' => 'string'], $schema('plain'), '(c) an unmarked property');
         // (d) a marker on a schema that already has another format is untouched.
@@ -176,6 +183,12 @@ final class InstantMembersFixture
         public ?string $atInRequest = null,
         #[Instant(inRequest: true)]
         public string $atDescribed = '',
+        #[Instant(meaning: 'When it happened.')]
+        public string $atMeaning = '',
+        #[Instant(inRequest: true, meaning: 'When it happened.')]
+        public string $atMeaningInRequest = '',
+        #[Instant(meaning: 'When it happened.')]
+        public string $atMeaningDescribed = '',
         public string $plain = '',
         #[Instant]
         public string $otherFormat = '',

@@ -402,9 +402,11 @@ final class IdempotencyContractTest extends TenancyTestCase
      * **2026-10-23 (Mail-C1):** `CreatePasswordReset` added, `Idem` `no` (a replay mails at most once more, under the
      * worker's per-person cap) — 130 → 131 rows; the `no` count moves, the marked counts do not.
      */
-    private const PINNED_ROW_COUNT = 133; // 131 → 132 at Mail-C2 (`CreatePasswordResetRedemption`, `no`: a replay refuses itself — the link is used); 133 at BK-21 (`ListPickQueueEntries`, `no`: a read).
+    private const PINNED_ROW_COUNT = 134; // 134 at `ChangePurchaseOrderExpectedDate` (`no`: a repeat finds the day already set).
+    // 131 → 132 at Mail-C2 (`CreatePasswordResetRedemption`, `no`: a replay refuses itself — the link is used); 133 at BK-21 (`ListPickQueueEntries`, `no`: a read).
 
-    private const PINNED_UNMARKED_COUNT = 84; // 81 → 82 at Mail-C1 (`CreatePasswordReset`, `no`); 83 at Mail-C2 (`CreatePasswordResetRedemption`, `no`); 84 at BK-21 (`ListPickQueueEntries`, `no`).
+    private const PINNED_UNMARKED_COUNT = 85; // 85 at `ChangePurchaseOrderExpectedDate`.
+    // 81 → 82 at Mail-C1 (`CreatePasswordReset`, `no`); 83 at Mail-C2 (`CreatePasswordResetRedemption`, `no`); 84 at BK-21 (`ListPickQueueEntries`, `no`).
 
     /**
      * For each `unique:` operation, the index's key columns **less `tenant_id`** —

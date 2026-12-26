@@ -98,6 +98,14 @@ final class EditWindowGuardTest extends PurchaseOrderTestCase
                 'RestorePurchaseOrderLine',
             ],
         ],
+        // The one value of an approved order that can still change. Its own window, so its own row: closed on a draft, which
+        // `UpdatePurchaseOrder` edits.
+        'PurchaseOrder (expected delivery)' => [
+            'entity' => PurchaseOrder::class,
+            'rule' => 'purchase_order.is_awaiting_delivery',
+            'from' => [PurchaseOrder::STATUS_ORDERED, PurchaseOrder::STATUS_PARTIALLY_RECEIVED],
+            'operations' => ['ChangePurchaseOrderExpectedDate'],
+        ],
         'SalesOrder' => [
             'entity' => SalesOrder::class,
             'rule' => 'sales_order.is_editable_only_while_draft',
@@ -735,6 +743,12 @@ final class EditWindowGuardTest extends PurchaseOrderTestCase
         match ($operation) {
             'UpdatePurchaseOrder' => $this->send('PATCH', '/purchase-orders/'.$order, ['expected_at' => '2030-01-01T00:00:00Z'], $key),
             'DeletePurchaseOrder' => $this->send('DELETE', '/purchase-orders/'.$order, null, $key),
+            // A new day and the version as it now is, so nothing but the window can refuse it.
+            'ChangePurchaseOrderExpectedDate' => $this->send('POST', '/purchase-orders/'.$order.'/expected-date-change', [
+                'expected_at' => '2030-01-01T12:00:00Z',
+                'expected_version' => (int) $this->fetchAsOwnerForTenant(self::TENANT_A,
+                    'SELECT version FROM purchase_order WHERE id = ?::uuid', [$order])[0]['version'],
+            ]),
             'CreatePurchaseOrderLine' => $this->send('POST', '/purchase-orders/'.$order.'/lines', [
                 'inventory_item_id' => $context['item'], 'quantity' => '1', 'unit_cost' => '1',
             ], $key),

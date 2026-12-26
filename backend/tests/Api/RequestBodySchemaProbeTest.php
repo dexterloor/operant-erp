@@ -215,6 +215,7 @@ final class RequestBodySchemaProbeTest extends PurchaseOrderTestCase
      * @var array<string, string> `<Op>.<field>` => code
      */
     private const LINE_BREAK_REFUSED = [
+        'ChangePurchaseOrderExpectedDate.expected_at' => 'not_a_timestamp',
         'CreateAdjustmentDecision.quantity' => 'not_a_positive_decimal',
         'CreateBulkArchival.resource' => 'unknown_resource',
         'CreateBulkRestoration.resource' => 'unknown_resource',

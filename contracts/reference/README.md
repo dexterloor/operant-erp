@@ -157,6 +157,7 @@ Page: [purchasing.md](purchasing.md#purchasing)
 | [Delete purchase order](purchasing.md#delete-purchase-order) | `DELETE /api/v1/purchase-orders/{id}` | `purchase_order.delete` |
 | [Approve purchase order](purchasing.md#approve-purchase-order) | `POST /api/v1/purchase-orders/{id}/approval` | `purchase_order.approve` |
 | [Cancel purchase order](purchasing.md#cancel-purchase-order) | `POST /api/v1/purchase-orders/{id}/cancellation` | `purchase_order.cancel` |
+| [Change expected delivery](purchasing.md#change-expected-delivery) | `POST /api/v1/purchase-orders/{id}/expected-date-change` | `purchase_order.edit` |
 | [Create goods receipt](purchasing.md#create-goods-receipt) | `POST /api/v1/purchase-orders/{id}/goods-receipts` | `goods_receipt.create` |
 | [List purchase order lines](purchasing.md#list-purchase-order-lines) | `GET /api/v1/purchase-orders/{id}/lines` | `purchase_order.view` |
 | [Create purchase order line](purchasing.md#create-purchase-order-line) | `POST /api/v1/purchase-orders/{id}/lines` | `purchase_order.edit` |

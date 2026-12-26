@@ -282,6 +282,7 @@ final class PermissionEnforcementContractTest extends ApiTestCase
         'ListSalesOrders' => 'sales_order.view',
         'CancelPurchaseOrder' => 'purchase_order.cancel',
         'UpdatePurchaseOrder' => 'purchase_order.edit',
+        'ChangePurchaseOrderExpectedDate' => 'purchase_order.edit',
         'DeletePurchaseOrder' => 'purchase_order.delete',
         // Order restores C3: undoing an archive is the same authority as making one (`RestoreItem`'s reason).
         'RestorePurchaseOrder' => 'purchase_order.delete',

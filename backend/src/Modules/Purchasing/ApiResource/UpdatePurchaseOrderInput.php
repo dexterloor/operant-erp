@@ -37,7 +37,7 @@ final class UpdatePurchaseOrderInput
     #[ApiProperty(schema: ['type' => 'string', 'format' => 'uuid'])]
     public ?string $warehouseId;
 
-    #[Instant(inRequest: true)]
+    #[Instant(inRequest: true, meaning: 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.')]
 
     #[SerializedName('expected_at')]
     public ?string $expectedAt;

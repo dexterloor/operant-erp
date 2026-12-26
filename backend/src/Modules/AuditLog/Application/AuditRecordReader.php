@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\AuditLog\Application;
 
+use App\Platform\Http\Rfc3339Timestamp;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\ValueObject\AuditEvent;
@@ -28,7 +29,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * subject (`authz.permission.denied` rows carry one) never appear, and `role.*` — SECURITY events subjecting `app_user`
  * and `role` — make those Histories an empty page.
  *
- * **No `metadata`, no `ip_address`** (§4.4.3; `SEC`/`PO` C.2). **Code-level, not row-level** (H-3 (ii)): no
+ * **No `ip_address`, and of `metadata` only the two days of `purchase_order.expected_date_changed`** (§4.4.3;
+ * `docs/session13/supplier-delay-sec.md`: a stored value may be served when it was the subject row's own column and this
+ * History's read code serves that column today). The statement selects those two keys and never the object, and
+ * {@see self::view()} refuses them on a row of any other event. **Code-level, not row-level** (H-3 (ii)): no
  * "is the row still openable" filter — a deleted record's History is served by id to its type's code holders
  * (`RESIDUAL_GAPS.md` G-52; mutation N16).
  *
@@ -186,11 +190,16 @@ final readonly class AuditRecordReader
 
     private const SELECT = <<<'SQL'
         SELECT a.id, a.occurred_at, a.event_type, a.actor_user_id, u.display_name AS actor_display_name, a.actor_label,
-               a.subject_type, a.subject_id
+               a.subject_type, a.subject_id, a.old_expected_at, a.new_expected_at
         SQL;
 
-    /** What the derived page carries — never `metadata` or `ip_address`, which this read does not serve. */
-    private const RECORD_COLUMNS = 'a.id, a.tenant_id, a.occurred_at, a.event_type, a.actor_user_id, a.actor_label, a.subject_type, a.subject_id';
+    /**
+     * What the derived page carries: never `ip_address`, and never the `metadata` object. The two days are read as JSON, so a
+     * missing key (SQL NULL) and a day that was not set (JSON `null`) stay apart, and are NULL for every other event.
+     */
+    private const RECORD_COLUMNS = 'a.id, a.tenant_id, a.occurred_at, a.event_type, a.actor_user_id, a.actor_label, a.subject_type, a.subject_id, '
+        ."CASE WHEN a.event_type = '".AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED."' THEN a.metadata->'from' END AS old_expected_at, "
+        ."CASE WHEN a.event_type = '".AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED."' THEN a.metadata->'to' END AS new_expected_at";
 
     private const JOINS = 'LEFT JOIN app_user u ON u.tenant_id = a.tenant_id AND u.id = a.actor_user_id';
 
@@ -207,6 +216,9 @@ final readonly class AuditRecordReader
         if (!$isTheRecord && !$isItsPart) {
             throw new \LogicException(\sprintf('audit_log %s is about another record than the History asked for (%s).', (string) $row['id'], $type));
         }
+        if (AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED !== $eventType && (null !== $row['old_expected_at'] || null !== $row['new_expected_at'])) {
+            throw new \LogicException(\sprintf('audit_log %s (%s) reached a History page with values that only %s may serve.', (string) $row['id'], $eventType, AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED));
+        }
         $hasActor = null !== $row['actor_user_id'];
 
         return new AuditRecordView(
@@ -218,6 +230,31 @@ final readonly class AuditRecordReader
             actorLabel: (string) $row['actor_label'],
             subjectType: (string) $row['subject_type'],
             subjectId: (string) $row['subject_id'],
+            expectedDateChange: self::expectedDateChange($row['old_expected_at'], $row['new_expected_at']),
         );
+    }
+
+    /**
+     * The two days, or null when the row has none it can serve. A key that is missing, or a value that is neither `null` nor
+     * a full timestamp, gives null and never an exception: audit rows are not edited, so one unreadable row would close its
+     * record's History for good.
+     *
+     * @return array{old: ?string, new: ?string}|null
+     */
+    private static function expectedDateChange(?string $old, ?string $new): ?array
+    {
+        $days = [];
+        foreach (['old' => $old, 'new' => $new] as $side => $json) {
+            $value = null === $json ? false : json_decode($json, true);
+            if (null !== $value) {
+                $value = \is_string($value) ? Rfc3339Timestamp::parse($value) : null;
+                if (null === $value) {
+                    return null;
+                }
+            }
+            $days[$side] = $value?->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::RFC3339_EXTENDED);
+        }
+
+        return $days;
     }
 }

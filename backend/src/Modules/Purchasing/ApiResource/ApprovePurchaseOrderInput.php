@@ -35,7 +35,7 @@ final class ApprovePurchaseOrderInput
 {
     use SubmittedFields;
 
-    #[Instant(inRequest: true)]
+    #[Instant(inRequest: true, meaning: 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.')]
 
     #[SerializedName('expected_at')]
     public ?string $expectedAt;

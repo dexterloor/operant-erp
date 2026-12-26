@@ -1375,6 +1375,7 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      * keys: every recipe consumer pins its keys to `TransactionBoundaryTest::contractOperations()`.
      *
      * - `ListAuditRecords#with-actor`: one record's History whose rows name a live user, so `items[].actor` is an object.
+     * - `ListAuditRecords#with-expected-date-change`: a purchase order's History whose row carries both days.
      * - `GetCreditNote#with-return-decision`: an adjustment credit note one of whose lines a return decision (`same`)
      *   covers, so `lines[].return_decisions[]` and its `recorded_by` / `sales_return` references are served.
      * - `GetSalesReturn#owing-credit`: a return on a shipment with a live, unpaid invoice and no credit yet, so
@@ -1405,6 +1406,20 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
                 $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$c['order']);
 
                 return [200, 'list one record\'s History whose rows name a live user'];
+            }],
+            'ListAuditRecords#with-expected-date-change' => [function (): array {
+                $order = Uuid::v4()->toRfc4122();
+                $this->insertAsOwnerForTenant(self::TENANT_A, <<<'SQL'
+                    INSERT INTO audit_log (id, tenant_id, event_type, actor_label, subject_type, subject_id, metadata, occurred_at)
+                    VALUES (?::uuid, ?::uuid, 'purchase_order.expected_date_changed', 'Recipe History', 'purchase_order', ?::uuid,
+                            '{"from": "2026-06-01T12:00:00.000+00:00", "to": "2026-06-09T12:00:00.000+00:00"}', '2026-03-05 09:00:00+00')
+                    SQL, [Uuid::v4()->toRfc4122(), self::TENANT_A, $order]);
+
+                return ['order' => $order];
+            }, function (array $c): array {
+                $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$c['order']);
+
+                return [200, 'list one order\'s History whose row holds the day before and after'];
             }],
             'GetCreditNote#with-return-decision' => [fn (): array => $this->recipeStockedSalesWorkspace('SO-250000'), function (array $c): array {
                 $this->recipeRaiseConfirmAndFulfil($c);

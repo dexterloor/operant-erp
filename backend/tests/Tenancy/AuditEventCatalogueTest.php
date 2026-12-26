@@ -224,6 +224,10 @@ final class AuditEventCatalogueTest extends TenancyTestCase
         // Edited by hand 2026-10-22 (order restores C3) on the same `SEC` filing: `purchase_order.restored`
         // (`RestorePurchaseOrder`). Its subject is `purchase_order`.
         'purchase_order.restored',
+        // Edited by hand 2026-12-26 on `docs/session13/supplier-delay-sec.md`: `purchase_order.expected_date_changed`
+        // (`ChangePurchaseOrderExpectedDate`). BUSINESS under PC-11 (4a), subject the order, `{"from", "to"}`, no IP. Its
+        // subject is `purchase_order`, so (4c) does not reach it.
+        'purchase_order.expected_date_changed',
         // Edited by hand 2026-10-20 (warehouse/location delete-restore C2) on the same `SEC` filing: ONLY
         // `storage_location.restored` (C2) and `storage_location.deleted` (C3, `DeleteStorageLocation`; `SEC` S-1).
         'storage_location.restored',

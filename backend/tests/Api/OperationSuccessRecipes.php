@@ -640,6 +640,19 @@ trait OperationSuccessRecipes
 
                 return [200, 'approve'];
             }],
+            'ChangePurchaseOrderExpectedDate' => [function () use ($draft): array {
+                $context = $draft('PO-103500');
+                $this->executeAsOwnerForTenant(self::TENANT_A,
+                    "UPDATE purchase_order SET status = 'ordered', ordered_at = now() WHERE id = ?::uuid", [$context['order']]);
+
+                return $context;
+            }, function (array $c): array {
+                $this->send('GET', '/purchase-orders/'.$c['order']);
+                $this->send('POST', '/purchase-orders/'.$c['order'].'/expected-date-change',
+                    ['expected_at' => '2026-12-01T12:00:00Z', 'expected_version' => $this->json()['version']]);
+
+                return [200, 'read an approved order, then change the day it is expected'];
+            }],
             'CancelPurchaseOrder' => [fn (): array => $draft('PO-106000'), function (array $c): array {
                 $this->send('POST', '/purchase-orders/'.$c['order'].'/cancellation', ['reason' => 'Supplier withdrew']);
 

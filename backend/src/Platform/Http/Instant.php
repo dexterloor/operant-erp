@@ -10,6 +10,8 @@ namespace App\Platform\Http;
  * - A **response member** of a served resource carries plain `#[Instant]`: {@see InstantMembers} adds the format.
  * - A **request field** of an `input:` class carries `#[Instant(inRequest: true)]`: it also gains the description of the
  *   shape the server accepts, {@see Rfc3339Timestamp::PROFILE}, unless it has a hand description.
+ * - `meaning` says what the instant stands for. On a response member it is the description; on a request field the shape
+ *   follows it, so a field that explains itself can't lose the rules.
  * - A **hand array schema** (a nested view written out in a resource's `#[ApiProperty(schema: …)]`) uses
  *   {@see self::SCHEMA} for its instant members; no other `'date-time'` literal may appear in `src/`
  *   (`InstantMembersTest`).
@@ -26,7 +28,7 @@ final class Instant
     /** The schema of one instant in a hand array schema. */
     public const SCHEMA = ['type' => 'string', 'format' => self::FORMAT];
 
-    public function __construct(public readonly bool $inRequest = false)
+    public function __construct(public readonly bool $inRequest = false, public readonly ?string $meaning = null)
     {
     }
 }

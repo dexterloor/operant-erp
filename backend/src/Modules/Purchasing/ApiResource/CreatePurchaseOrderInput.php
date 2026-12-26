@@ -82,7 +82,7 @@ final class CreatePurchaseOrderInput
     public ?string $currencyCode = null;
 
     /** RFC 3339. Nullable in the schema: an order may be raised with no expected date. */
-    #[Instant(inRequest: true)]
+    #[Instant(inRequest: true, meaning: 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.')]
     #[SerializedName('expected_at')]
     public ?string $expectedAt = null;
 

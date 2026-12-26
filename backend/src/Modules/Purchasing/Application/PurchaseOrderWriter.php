@@ -114,8 +114,17 @@ final readonly class PurchaseOrderWriter
     // The sentences below are BK-34's (`docs/session13/bk50-red.md` §4, apply list C2; `UX` TO CONFIRM), the purchasing twins
     // of `SalesOrderWriter`'s. Each is pinned as a literal by `RefusalSentencesTest`.
 
-    /** The edit window's sentence, true of every status but `draft`: a draft can be cancelled without ever being approved. */
+    /** The edit window's sentence for a closed order: a draft can be cancelled without ever being approved. */
     public const NOT_A_DRAFT = 'This purchase order is no longer a draft, so it can\'t be changed.';
+
+    /** The edit window's sentence while goods are still expected: `ChangePurchaseOrderExpectedDate` is open then. */
+    public const ONLY_EXPECTED_DELIVERY = 'This purchase order has been approved, so only its expected delivery can be changed.';
+
+    /** The edit window's sentence per status, for the order and its lines. A status not named here gets `NOT_A_DRAFT`. */
+    public const EDIT_REFUSALS = [
+        PurchaseOrder::STATUS_ORDERED => self::ONLY_EXPECTED_DELIVERY,
+        PurchaseOrder::STATUS_PARTIALLY_RECEIVED => self::ONLY_EXPECTED_DELIVERY,
+    ];
 
     /** `DeletePurchaseOrder`'s sentence per status. Only an order that can still be cancelled is told so (L-8). */
     public const DELETE_REFUSALS = [
@@ -2163,8 +2172,13 @@ final readonly class PurchaseOrderWriter
     {
         return null === $value
             ? null
-            : (self::parseTimestamp($value) ?? throw new \LogicException('expected_at is validated before it is bound'))
-                ->format(\DateTimeInterface::RFC3339_EXTENDED);
+            : self::boundInstant(self::parseTimestamp($value) ?? throw new \LogicException('expected_at is validated before it is bound'));
+    }
+
+    /** How every write of `expected_at` by statement spells it, `PurchaseOrderExpectedDateChange`'s included. */
+    public static function boundInstant(\DateTimeImmutable $instant): string
+    {
+        return $instant->format(\DateTimeInterface::RFC3339_EXTENDED);
     }
 
     /**
@@ -2219,13 +2233,13 @@ final readonly class PurchaseOrderWriter
      * as a literal, so a rename of `STATUS_DRAFT`'s value moves this rule with it
      * — the same discipline API-15 requires of a transition guard.
      *
-     * The default sentence is true of every status that reaches it. An act whose
-     * answer depends on the status passes its own sentences, keyed by
-     * `PurchaseOrder::STATUS_*`.
+     * The default sentences are the edits' own, of the order and of its lines.
+     * Another act passes its own, keyed by `PurchaseOrder::STATUS_*`; a status
+     * it leaves out gets `NOT_A_DRAFT`.
      *
      * @param array<string, string> $sentences
      */
-    private function refuseUnlessDraft(PurchaseOrderResource $order, array $sentences = []): void
+    private function refuseUnlessDraft(PurchaseOrderResource $order, array $sentences = self::EDIT_REFUSALS): void
     {
         if (PurchaseOrder::STATUS_DRAFT !== $order->status) {
             throw ApiProblem::businessRuleViolated(

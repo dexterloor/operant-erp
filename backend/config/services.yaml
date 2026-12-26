@@ -110,7 +110,7 @@ services:
             # Audit reads C1 (2026-10-21): the trail's read model, its page and its criteria, and the actor reference —
             # data, not services. `AuditLogEntryCollection` is NOT excluded, for `ItemResource`'s reason.
             - '../src/Modules/AuditLog/Application/{AuditLogEntryView.php,AuditLogPage.php,AuditLogListCriteria.php}'
-            - '../src/Modules/AuditLog/ApiResource/AuditActorReference.php'
+            - '../src/Modules/AuditLog/ApiResource/{AuditActorReference.php,ExpectedDateChangeReference.php}'
             # Audit reads C2 (2026-10-21): the History's read model, page and criteria, the subject map and the shared paging
             # parameters (both function-only, private constructors) — data, not services. `AuditRecordCollection` is NOT
             # excluded, for `ItemResource`'s reason.
@@ -156,7 +156,7 @@ services:
             # API Platform discovers resources through the container's attribute
             # autoconfiguration, so a resource class the container never sees has
             # no routes at all.
-            - '../src/Modules/Purchasing/ApiResource/{NamedReference.php,ActorReference.php,CreatePurchaseOrderInput.php,UpdatePurchaseOrderInput.php,ApprovePurchaseOrderInput.php,CancelPurchaseOrderInput.php,CreatePurchaseOrderLineInput.php,UpdatePurchaseOrderLineInput.php}'
+            - '../src/Modules/Purchasing/ApiResource/{NamedReference.php,ActorReference.php,CreatePurchaseOrderInput.php,UpdatePurchaseOrderInput.php,ApprovePurchaseOrderInput.php,CancelPurchaseOrderInput.php,ChangePurchaseOrderExpectedDateInput.php,CreatePurchaseOrderLineInput.php,UpdatePurchaseOrderLineInput.php}'
             - '../src/Modules/Purchasing/ApiResource/State/QueryParameters.php'
             - '../src/Modules/Purchasing/Application/{PurchaseOrderRow.php,PurchaseOrderLineRow.php,PurchaseOrderListCriteria.php,PurchaseOrderViews.php}'
             # Remaining-ops G1 (2026-10-21): `ListGoodsReceipts`' criteria and page -- data, not services.

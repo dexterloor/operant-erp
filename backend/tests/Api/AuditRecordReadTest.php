@@ -12,6 +12,7 @@ use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\SharedKernel\ValueObject\AuditEvent;
 use App\Tests\Support\SqlRecorder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Uid\Uuid;
@@ -22,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
  * `audit-reads-owner-q-ruling.md` §3 and §5 C2, H-3 = (ii) code-level).
  *
  * Pins (the path family is pinned in `AuditLogReadTest::PINNED_AUDIT_OPERATIONS`):
- *  - the row's members (no `metadata`, no `ip_address`), and its inline wire schema equal to them (N6, N17);
+ *  - the row's members (no `metadata`, no `ip_address`; of a changed expected delivery, its two days and nothing else), and its inline wire schema equal to them (N6, N17);
  *  - **refusal order:** the gate's 403 first (a non-holder with no parameters, N9), then 422 `required` on each missing
  *    parameter (`subject_id` may be left out for `tenant_settings` only: `everyOtherTypeStillNeedsItsId`), then the subject's own code (E-5): 403 naming it and one E-3 row on the query's pair (N1, N10), before
  *    any History statement runs;
@@ -44,7 +45,7 @@ use Symfony\Component\Uid\Uuid;
 final class AuditRecordReadTest extends PurchaseOrderTestCase
 {
     /** `AuditRecordResource`'s serialized members — §4.4.3's AuditRecord row, plus `id`. */
-    public const PINNED_RECORD_FIELDS = ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id'];
+    public const PINNED_RECORD_FIELDS = ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change'];
 
     /** The reader's own page statement — `FROM (SELECT … FROM audit_log a WHERE a.subject_type` — never the bare table name. */
     private const READER_SHAPE = '/FROM \\(SELECT a\\.id[^)]* FROM audit_log a WHERE a\\.subject_type = /';
@@ -87,6 +88,72 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         self::assertStringNotContainsString('ip_address', $raw);
         self::assertStringNotContainsString('metadata', $raw);
         self::assertSame(['purchase_order', $order, 'Ann', null], [$items[0]['subject_type'], $items[0]['subject_id'], $items[0]['actor_label'], $items[0]['actor']]);
+    }
+
+    private const DAY = '2026-06-01T12:00:00.000+00:00';
+    private const LATER_DAY = '2026-06-09T12:00:00.000+00:00';
+
+    /** @return iterable<string, array{string, array<string, ?string>|null}> the stored object, and the member served for it */
+    public static function changedDays(): iterable
+    {
+        $served = static fn (?string $old, ?string $new): array => ['old_expected_at' => $old, 'new_expected_at' => $new];
+        yield 'both days' => ['{"from":"'.self::DAY.'","to":"'.self::LATER_DAY.'"}', $served(self::DAY, self::LATER_DAY)];
+        yield 'no day before' => ['{"from":null,"to":"'.self::DAY.'"}', $served(null, self::DAY)];
+        yield 'cleared' => ['{"from":"'.self::DAY.'","to":null}', $served(self::DAY, null)];
+        yield 'another offset is served in UTC' => ['{"from":"2026-06-01T20:00:00+08:00","to":"2026-06-09T20:00:00+08:00"}', $served(self::DAY, self::LATER_DAY)];
+        yield 'a key nobody asked for' => ['{"from":"'.self::DAY.'","to":null,"reason":"secret"}', $served(self::DAY, null)];
+        // A row that can't be read is served without its days: a refusal would close the record's History for good.
+        yield 'no keys' => ['{}', null];
+        yield 'no day after' => ['{"from":"'.self::DAY.'"}', null];
+        yield 'no day before, and no key for it' => ['{"to":"'.self::DAY.'"}', null];
+        yield 'a number' => ['{"from":5,"to":"'.self::DAY.'"}', null];
+        yield 'an object' => ['{"from":{"secret":1},"to":"'.self::DAY.'"}', null];
+        yield 'not a day' => ['{"from":"x","to":"'.self::DAY.'"}', null];
+        yield 'a word PHP reads as a day' => ['{"from":"tomorrow","to":"'.self::DAY.'"}', null];
+    }
+
+    /** @param array<string, ?string>|null $served */
+    #[Test]
+    #[DataProvider('changedDays')]
+    public function aChangedExpectedDeliveryIsServedAsItsTwoDaysAndNothingElse(string $metadata, ?array $served): void
+    {
+        $order = Uuid::v4()->toRfc4122();
+        $row = $this->entry(AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED, '2026-05-01 10:00:00+00', null, 'Ann', 'purchase_order', $order, $metadata);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'purchase_order.view']);
+
+        self::assertSame([$row], $this->history($order, '', 'purchase_order'));
+
+        self::assertSame($served, $this->json()['items'][0]['expected_date_change']);
+        self::assertStringNotContainsString('secret', (string) $this->client()->getResponse()->getContent());
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> event, subject type, its stored object, the code that opens it */
+    public static function eventsWhoseValuesStayPrivate(): iterable
+    {
+        yield 'the workspace renamed' => [AuditEvent::TENANT_SETTINGS_UPDATED, 'tenant_settings', '{"fields":["display_name"],"from":"PRIVATE old","to":"PRIVATE new"}', 'tenant_settings.view'];
+        yield 'an item edited' => [AuditEvent::INVENTORY_ITEM_UPDATED, 'inventory_item', '{"fields":["name"],"from":{"name":"PRIVATE old"},"to":{"name":"PRIVATE new"}}', 'inventory_item.view'];
+        yield 'a customer edited' => [AuditEvent::CUSTOMER_UPDATED, 'customer', '{"fields":["payment_terms_days"],"payment_terms_days":{"from":"PRIVATE","to":"PRIVATE"}}', 'customer.view'];
+        yield 'a customer edited, with values planted' => [AuditEvent::CUSTOMER_UPDATED, 'customer', '{"fields":["payment_terms_days"],"from":{"payment_terms_days":"PRIVATE"},"to":{"payment_terms_days":"PRIVATE"}}', 'customer.view'];
+        yield 'an order placed, with days planted' => [AuditEvent::PURCHASE_ORDER_PLACED, 'purchase_order', '{"from":"PRIVATE","to":"'.self::DAY.'"}', 'purchase_order.view'];
+        // Two readable days: the only case whose values the reader's own parser would let through.
+        yield 'an order placed, with two days planted' => [AuditEvent::PURCHASE_ORDER_PLACED, 'purchase_order', '{"from":"'.self::DAY.'","to":"'.self::DAY.'"}', 'purchase_order.view'];
+    }
+
+    /** Every other event serves `null`, though some store a `from` and a `to` of their own: names, terms and prices. */
+    #[Test]
+    #[DataProvider('eventsWhoseValuesStayPrivate')]
+    public function anotherEventsOldAndNewValuesAreNotServed(string $event, string $type, string $metadata, string $code): void
+    {
+        $subject = 'tenant_settings' === $type ? $this->settingsOf(self::TENANT_A) : Uuid::v4()->toRfc4122();
+        $row = $this->entry($event, '2026-05-01 10:00:00+00', null, 'Ann', $type, $subject, $metadata);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, $code]);
+
+        self::assertSame([$row], $this->history($subject, '', $type));
+
+        self::assertNull($this->json()['items'][0]['expected_date_change']);
+        $raw = (string) $this->client()->getResponse()->getContent();
+        self::assertStringNotContainsString('PRIVATE', $raw);
+        self::assertStringNotContainsString(self::DAY, $raw);
     }
 
     /** Newest first; the live actor name beside the label as recorded. */
@@ -947,7 +1014,8 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         $view = new \ReflectionMethod(AuditRecordReader::class, 'view');
         $id = Uuid::v4()->toRfc4122();
         $row = static fn (string $event, string $type, string $subject): array => ['id' => Uuid::v4()->toRfc4122(), 'occurred_at' => '2026-03-01 00:00:00+00',
-            'event_type' => $event, 'actor_user_id' => null, 'actor_display_name' => null, 'actor_label' => 'system', 'subject_type' => $type, 'subject_id' => $subject];
+            'event_type' => $event, 'actor_user_id' => null, 'actor_display_name' => null, 'actor_label' => 'system', 'subject_type' => $type, 'subject_id' => $subject,
+            'old_expected_at' => null, 'new_expected_at' => null];
         $alone = new AuditRecordCriteria('customer', $id);
         $withParts = new AuditRecordCriteria('customer', $id, includeParts: true);
         $part = $row(AuditEvent::CUSTOMER_CONTACT_UPDATED, 'customer_contact', Uuid::v4()->toRfc4122());
@@ -970,6 +1038,15 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
             [$row(AuditEvent::TENANT_SETTINGS_UPDATED, 'tenant_settings', $id), new AuditRecordCriteria('tenant_settings', null)],
         ] as [$fetched, $criteria]) {
             self::assertSame($fetched['id'], $view->invoke(null, $fetched, $criteria)->id);
+        }
+        // Either day on a row of another event means the statement read values it may not: refused, not served.
+        foreach (['old_expected_at', 'new_expected_at'] as $day) {
+            try {
+                $view->invoke(null, [$day => '"2026-06-01T12:00:00Z"'] + $row(AuditEvent::CUSTOMER_UPDATED, 'customer', $id), $alone);
+                self::fail($day.' of another event was mapped onto the History.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('with values that only purchase_order.expected_date_changed may serve', $e->getMessage());
+            }
         }
     }
 

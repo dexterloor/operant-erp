@@ -188,6 +188,27 @@ Cancels one purchase order.
 - **200** The purchase order, as saved. [PurchaseOrder](schemas.md#purchaseorder) (`application/json`)
 - **Refusals** [401](README.md#401) · [403](README.md#403) · [404](README.md#404) · [409](README.md#409) · [422](README.md#422)
 
+## Change expected delivery
+
+`POST /api/v1/purchase-orders/{id}/expected-date-change` · `ChangePurchaseOrderExpectedDate`
+
+Changes or clears the day the goods of an approved or partly received purchase order are expected. The order's History keeps the day before and after. The day of a draft is changed with UpdatePurchaseOrder.
+
+**Who may call it:** `purchase_order.edit`
+
+**Parameters**
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | string (`uuid`) | yes | The purchase order's id. |
+
+**Request body:** [PurchaseOrder.ChangePurchaseOrderExpectedDateInput](schemas.md#purchaseorderchangepurchaseorderexpecteddateinput) (`application/json`)
+
+**Responses**
+
+- **200** The purchase order, as saved. [PurchaseOrder](schemas.md#purchaseorder) (`application/json`)
+- **Refusals** [401](README.md#401) · [403](README.md#403) · [404](README.md#404) · [409](README.md#409) · [422](README.md#422)
+
 ## Create goods receipt
 
 `POST /api/v1/purchase-orders/{id}/goods-receipts` · `CreateGoodsReceipt`

@@ -401,7 +401,7 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus());
         self::assertSame('urn:erp:problem:business-rule-violated', $this->json()['type']);
         self::assertSame('purchase_order.is_editable_only_while_draft', $this->json()['rule']);
-        self::assertSame('This purchase order is no longer a draft, so it can\'t be changed.', $this->json()['detail']);
+        self::assertSame('This purchase order has been approved, so only its expected delivery can be changed.', $this->json()['detail']);
     }
 
     /** ST-9 / §5.2a — an archived row renders read-only, and the refusal is the business-rule branch. */

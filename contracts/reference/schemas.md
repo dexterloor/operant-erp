@@ -41,6 +41,9 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `items[].actor.id` | string (`uuid`) | yes | no |  |  |
 | `items[].actor_label` | string | yes | no |  |  |
 | `items[].event_type` | string | yes | no |  |  |
+| `items[].expected_date_change` | object | yes | yes |  | When the event changed a purchase order's expected delivery: the day before and the day after. Either is null when no day was set. Null for every other event. |
+| `items[].expected_date_change.new_expected_at` | string (`date-time`) | yes | yes |  |  |
+| `items[].expected_date_change.old_expected_at` | string (`date-time`) | yes | yes |  |  |
 | `items[].id` | string (`uuid`) | yes | no |  |  |
 | `items[].occurred_at` | string (`date-time`) | yes | no |  |  |
 | `items[].subject_id` | string (`uuid`) | yes | no |  |  |
@@ -693,7 +696,7 @@ One field defect.
 | `archived_at` | string (`date-time`) | yes | yes |  |  |
 | `created_by` | any | yes | no |  |  |
 | `currency_code` | string | yes | no |  |  |
-| `expected_at` | string (`date-time`) | yes | yes |  |  |
+| `expected_at` | string (`date-time`) | yes | yes |  | The day the goods are now expected, or null when no day is set. The web app stores a day as 12:00 UTC and shows the UTC day. It can be changed after approval with ChangePurchaseOrderExpectedDate. |
 | `id` | string (`uuid`) | yes | no |  |  |
 | `order_number` | string | yes | no |  |  |
 | `ordered_at` | string (`date-time`) | yes | yes |  |  |
@@ -707,7 +710,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `expected_at` | string (`date-time`) | no | yes |  | An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
+| `expected_at` | string (`date-time`) | no | yes |  | The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
 | `expected_version` | integer | no | no |  | The `version` of the order you read. If the order or its lines have changed since, the approval is refused. Send it whenever the order was read before being approved: without it, the approval is not checked against what was read. |
 
 ## PurchaseOrder.CancelPurchaseOrderInput
@@ -716,12 +719,19 @@ One field defect.
 | --- | --- | --- | --- | --- | --- |
 | `reason` | string | no | yes |  |  |
 
+## PurchaseOrder.ChangePurchaseOrderExpectedDateInput
+
+| Field | Type | Required | Nullable | Limits | Description |
+| --- | --- | --- | --- | --- | --- |
+| `expected_at` | string (`date-time`) | yes | yes |  | The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. Null clears it. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
+| `expected_version` | integer | yes | no |  | The `version` of the order you read. If the order or its lines have changed since, a receipt included, the change is refused. While the order can still be changed, sending the day it already holds is answered with the order, whatever the version. |
+
 ## PurchaseOrder.CreatePurchaseOrderInput
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
 | `currency_code` | string | no | yes | minLength `1` |  |
-| `expected_at` | string (`date-time`) | no | yes |  | An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
+| `expected_at` | string (`date-time`) | no | yes |  | The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
 | `lines` | array of object | no | yes | minItems `1`, maxItems `200` |  |
 | `lines[].inventory_item_id` | string (`uuid`) | yes | no |  |  |
 | `lines[].quantity` | string | yes | no | minLength `1` |  |
@@ -733,7 +743,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `expected_at` | string (`date-time`) | no | yes |  | An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
+| `expected_at` | string (`date-time`) | no | yes |  | The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC. |
 | `supplier_id` | string (`uuid`) | no | no |  |  |
 | `warehouse_id` | string (`uuid`) | no | no |  |  |
 

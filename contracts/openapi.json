@@ -153,6 +153,33 @@
                                 "event_type": {
                                     "type": "string"
                                 },
+                                "expected_date_change": {
+                                    "description": "When the event changed a purchase order's expected delivery: the day before and the day after. Either is null when no day was set. Null for every other event.",
+                                    "properties": {
+                                        "new_expected_at": {
+                                            "format": "date-time",
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "old_expected_at": {
+                                            "format": "date-time",
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "old_expected_at",
+                                        "new_expected_at"
+                                    ],
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ]
+                                },
                                 "id": {
                                     "format": "uuid",
                                     "type": "string"
@@ -176,7 +203,8 @@
                                 "actor",
                                 "actor_label",
                                 "subject_type",
-                                "subject_id"
+                                "subject_id",
+                                "expected_date_change"
                             ],
                             "type": "object"
                         },
@@ -2874,6 +2902,7 @@
                         "type": "string"
                     },
                     "expected_at": {
+                        "description": "The day the goods are now expected, or null when no day is set. The web app stores a day as 12:00 UTC and shows the UTC day. It can be changed after approval with ChangePurchaseOrderExpectedDate.",
                         "format": "date-time",
                         "type": [
                             "string",
@@ -2938,7 +2967,7 @@
                 "additionalProperties": false,
                 "properties": {
                     "expected_at": {
-                        "description": "An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
+                        "description": "The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
                         "format": "date-time",
                         "type": [
                             "string",
@@ -2964,6 +2993,28 @@
                 },
                 "type": "object"
             },
+            "PurchaseOrder.ChangePurchaseOrderExpectedDateInput": {
+                "additionalProperties": false,
+                "properties": {
+                    "expected_at": {
+                        "description": "The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. Null clears it. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expected_version": {
+                        "description": "The `version` of the order you read. If the order or its lines have changed since, a receipt included, the change is refused. While the order can still be changed, sending the day it already holds is answered with the order, whatever the version.",
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expected_at",
+                    "expected_version"
+                ],
+                "type": "object"
+            },
             "PurchaseOrder.CreatePurchaseOrderInput": {
                 "additionalProperties": false,
                 "properties": {
@@ -2975,7 +3026,7 @@
                         ]
                     },
                     "expected_at": {
-                        "description": "An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
+                        "description": "The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
                         "format": "date-time",
                         "type": [
                             "string",
@@ -3032,7 +3083,7 @@
                 "additionalProperties": false,
                 "properties": {
                     "expected_at": {
-                        "description": "An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
+                        "description": "The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. An RFC 3339 date and time, such as 2026-11-18T09:30:00Z or 2026-11-18T17:30:00.250+08:00: an uppercase T; seconds 00 to 59 (no leap second) with at most three decimal places; Z or an offset written ±hh:mm of at most ±15:59, with minutes 00 to 59, not a time-zone name; a year from 0001 to 9999, also once converted to UTC.",
                         "format": "date-time",
                         "type": [
                             "string",
@@ -5805,6 +5856,7 @@
                                 "warehouse.deleted",
                                 "sales_order.restored",
                                 "purchase_order.restored",
+                                "purchase_order.expected_date_changed",
                                 "storage_location.created",
                                 "storage_location.updated",
                                 "storage_location.restored",
@@ -11831,6 +11883,112 @@
                     }
                 },
                 "summary": "Cancel purchase order",
+                "tags": [
+                    "PurchaseOrder"
+                ]
+            }
+        },
+        "/api/v1/purchase-orders/{id}/expected-date-change": {
+            "post": {
+                "description": "Changes or clears the day the goods of an approved or partly received purchase order are expected. The order's History keeps the day before and after. The day of a draft is changed with UpdatePurchaseOrder.",
+                "operationId": "ChangePurchaseOrderExpectedDate",
+                "parameters": [
+                    {
+                        "deprecated": false,
+                        "description": "The purchase order's id.",
+                        "explode": false,
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        },
+                        "style": "simple"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PurchaseOrder.ChangePurchaseOrderExpectedDateInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PurchaseOrder"
+                                }
+                            }
+                        },
+                        "description": "The purchase order, as saved.",
+                        "links": {}
+                    },
+                    "401": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "No usable sign-in. The bearer token is missing, not valid or expired, or is no longer accepted, for example because the account was deactivated or deleted, or its password was changed or reset after the token was issued. A new token comes from signing in (`IssueToken`).",
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "description": "Always `Bearer`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "The signed-in account does not hold the permission this request needs. `required_permission` names it."
+                    },
+                    "404": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "Not found: what this address names does not exist in this workspace. An archived record is still found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "The request was not carried out. A business rule does not allow it now (for example because of the record's current state), or another change to the same data happened at the same moment, in which case trying again may work. `rule` names the reason and `message` says it in plain words. If this operation also lists 428, a 409 can instead mean the `Idempotency-Key` was already used for a different request. If its request body has a `version`, a 409 can instead mean the figures changed since they were read; `current` then holds the new ones. Neither of these two carries `rule` or `message`."
+                    },
+                    "422": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "Something in the request cannot be accepted as sent. `errors` lists what was refused, each with where it is (`pointer`), a code (`code`) and a sentence (`message`). It may not list every problem at once."
+                    }
+                },
+                "summary": "Change expected delivery",
                 "tags": [
                     "PurchaseOrder"
                 ]

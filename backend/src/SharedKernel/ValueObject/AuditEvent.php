@@ -429,6 +429,10 @@ namespace App\SharedKernel\ValueObject;
  *     supersedes `Version20261027000200`'s event list. **Step 6 does not apply.** `PINNED_ALLOWLIST` edited by hand with one
  *     literal.
  *
+ *   - **`PURCHASE_ORDER_EXPECTED_DATE_CHANGED`**, 2026-12-26, with its writer in the same commit. Filed **`BUSINESS`**.
+ *     Step 5 is `Version20261227000100` (the live seventy-three plus this one; supersedes `Version20261106000100`). **Step 6
+ *     does not apply.** `PINNED_ALLOWLIST` edited by hand with one literal.
+ *
  * @see security-audit-log-design, Instruction 2
  * @see SECURITY_MODEL.md §5 E-3, E-12, E-13, E-15, E-16, E-17, E-23; §5.1.4; §3 PC-11; §4 the default-role table (same file)
  * @see ADR-006 §2.2
@@ -998,6 +1002,17 @@ final class AuditEvent
     public const PURCHASE_ORDER_RESTORED = 'purchase_order.restored';
 
     /**
+     * **The day an approved order's goods are expected, changed or cleared** — `ChangePurchaseOrderExpectedDate`
+     * (2026-12-26). Subject `('purchase_order', id)`. **Business** under PC-11 (4a): about the order's own state. No IP, no
+     * permission code. `metadata` `{"from": <UTC instant or null>, "to": <UTC instant or null>}`, both keys always present;
+     * `null` means no day was set. Written by `PurchaseOrderAuditWriter::recordExpectedDateChanged()` in the transaction that
+     * changes the day; none when the order already held it, none on a refusal. The one event whose values History serves
+     * (`AuditRecordReader`). Not `purchase_order.updated`: edits to a draft stay unrecorded (`RESIDUAL_GAPS.md` G-19).
+     * **Step 6 does not apply.**
+     */
+    public const PURCHASE_ORDER_EXPECTED_DATE_CHANGED = 'purchase_order.expected_date_changed';
+
+    /**
      * **Goods a customer sent back, recorded** — minted 2026-10-01 with `CreateSalesReturn` (sales step 7, R2): a
      * `sales_return` and its lines, stock raised through `ReturnStock` (W-3's third edge), under `sales_return.create`.
      *
@@ -1437,6 +1452,7 @@ final class AuditEvent
         self::WAREHOUSE_DELETED,
         self::SALES_ORDER_RESTORED,
         self::PURCHASE_ORDER_RESTORED,
+        self::PURCHASE_ORDER_EXPECTED_DATE_CHANGED,
         self::STORAGE_LOCATION_CREATED,
         self::STORAGE_LOCATION_UPDATED,
         self::STORAGE_LOCATION_RESTORED,
@@ -1557,6 +1573,7 @@ final class AuditEvent
         self::WAREHOUSE_DELETED,
         self::SALES_ORDER_RESTORED,
         self::PURCHASE_ORDER_RESTORED,
+        self::PURCHASE_ORDER_EXPECTED_DATE_CHANGED,
         self::STORAGE_LOCATION_CREATED,
         self::STORAGE_LOCATION_UPDATED,
         self::STORAGE_LOCATION_RESTORED,
@@ -1665,6 +1682,7 @@ final class AuditEvent
         self::WAREHOUSE_DELETED => 'warehouse',
         self::SALES_ORDER_RESTORED => 'sales_order',
         self::PURCHASE_ORDER_RESTORED => 'purchase_order',
+        self::PURCHASE_ORDER_EXPECTED_DATE_CHANGED => 'purchase_order',
         // Warehouses slice 1 C3: the location row whose own state changed (owner Q-W2 (a)).
         self::STORAGE_LOCATION_CREATED => 'storage_location',
         self::STORAGE_LOCATION_UPDATED => 'storage_location',

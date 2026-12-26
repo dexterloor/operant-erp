@@ -239,4 +239,37 @@ final readonly class PurchaseOrderAuditWriter
                 ]);
         });
     }
+
+    /**
+     * `purchase_order.expected_date_changed` — `ChangePurchaseOrderExpectedDate`, in the transaction that changes the day,
+     * after the UPDATE. Business, subject the order, no IP. `metadata` is `{"from", "to"}`: the instant held before the write
+     * and the one asked for, both keys always present, `null` meaning that no day was set. The caller hands over the two
+     * instants, never a metadata array. Nothing is recorded when the order already held the day.
+     *
+     * @param string|null $from RFC 3339, in UTC
+     * @param string|null $to   RFC 3339, in UTC
+     */
+    public function recordExpectedDateChanged(string $tenantId, string $actorUserId, string $actorLabel, string $purchaseOrderId, ?string $from, ?string $to): void
+    {
+        $this->tenants->run($tenantId, static function (EntityManagerInterface $em) use ($tenantId, $actorUserId, $actorLabel, $purchaseOrderId, $from, $to): void {
+            $em->getConnection()->executeStatement(<<<'SQL'
+                INSERT INTO audit_log
+                    (id, tenant_id, occurred_at, event_type, actor_user_id, actor_label,
+                     subject_type, subject_id, ip_address, metadata)
+                VALUES
+                    (?::uuid, ?::uuid, now(), ?, ?::uuid, ?, ?, ?::uuid, NULL,
+                     jsonb_build_object('from', ?::text, 'to', ?::text))
+                SQL, [
+                    Uuid::v4()->toRfc4122(),
+                    $tenantId,
+                    AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED,
+                    $actorUserId,
+                    $actorLabel,
+                    AuditEvent::SUBJECT_TYPES[AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED],
+                    $purchaseOrderId,
+                    $from,
+                    $to,
+                ]);
+        });
+    }
 }

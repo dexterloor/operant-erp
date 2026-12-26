@@ -13,8 +13,10 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * colleague-readable half, `audit_log.view_record`).
  *
  * `AuditLogEntryResource`'s members **minus `metadata` and `ip_address`**: an IP address is the personal datum API-16
- * restricts to security events, and `metadata` is withheld until `SEC` rules a per-event key list (`audit-reads-sec-po.md`
- * C.2 — never a `*_id` key, never a value copied from a table). Not an `ApiResource` of its own: no operation reads one row,
+ * restricts to security events, and `metadata` is withheld. The one exception is `expected_date_change`, the two days of a
+ * `purchase_order.expected_date_changed` row, `null` on every other row. Another event's values need their own ruling: a
+ * value may be served when it was the subject row's own column and the History's read code serves that column today
+ * (`docs/session13/supplier-delay-sec.md`), and never a `*_id` key. Not an `ApiResource` of its own: no operation reads one row,
  * so `AuditRecordCollection` publishes the schema INLINE ({@see self::WIRE_SCHEMA}), held equal to these members by
  * `AuditRecordReadTest::theWireSchemaIsTheResourcesOwnMembers` (the `AuditLogEntryResource` precedent).
  */
@@ -23,7 +25,7 @@ final readonly class AuditRecordResource
     /** The published item schema — the members below, nothing more. */
     public const WIRE_SCHEMA = [
         'type' => 'object',
-        'required' => ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id'],
+        'required' => ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change'],
         'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'occurred_at' => Instant::SCHEMA,
@@ -32,6 +34,15 @@ final readonly class AuditRecordResource
             'actor_label' => ['type' => 'string'],
             'subject_type' => ['type' => 'string'],
             'subject_id' => ['type' => 'string', 'format' => 'uuid'],
+            'expected_date_change' => [
+                'type' => ['object', 'null'],
+                'description' => 'When the event changed a purchase order\'s expected delivery: the day before and the day after. Either is null when no day was set. Null for every other event.',
+                'required' => ['old_expected_at', 'new_expected_at'],
+                'properties' => [
+                    'old_expected_at' => ['type' => ['string', 'null'], 'format' => Instant::FORMAT],
+                    'new_expected_at' => ['type' => ['string', 'null'], 'format' => Instant::FORMAT],
+                ],
+            ],
         ],
     ];
 
@@ -48,6 +59,8 @@ final readonly class AuditRecordResource
         public string $subjectType,
         #[SerializedName('subject_id')]
         public string $subjectId,
+        #[SerializedName('expected_date_change')]
+        public ?ExpectedDateChangeReference $expectedDateChange,
     ) {
     }
 
@@ -61,6 +74,7 @@ final readonly class AuditRecordResource
             actorLabel: $view->actorLabel,
             subjectType: $view->subjectType,
             subjectId: $view->subjectId,
+            expectedDateChange: null === $view->expectedDateChange ? null : new ExpectedDateChangeReference($view->expectedDateChange['old'], $view->expectedDateChange['new']),
         );
     }
 }

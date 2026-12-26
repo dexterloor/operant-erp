@@ -8,6 +8,9 @@
     "CancelSalesOrder $.total_amount": [
         4
     ],
+    "ChangePurchaseOrderExpectedDate $.total_amount": [
+        4
+    ],
     "ConfirmSalesOrder $.total_amount": [
         4
     ],

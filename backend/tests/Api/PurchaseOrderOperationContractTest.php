@@ -7,6 +7,7 @@ namespace App\Tests\Api;
 use ApiPlatform\Metadata\HttpOperation;
 use App\Modules\Purchasing\ApiResource\ApprovePurchaseOrderInput;
 use App\Modules\Purchasing\ApiResource\CancelPurchaseOrderInput;
+use App\Modules\Purchasing\ApiResource\ChangePurchaseOrderExpectedDateInput;
 use App\Modules\Purchasing\ApiResource\CreatePurchaseOrderInput;
 use App\Modules\Purchasing\ApiResource\CreatePurchaseOrderLineInput;
 use App\Modules\Purchasing\ApiResource\State\PurchaseOrderCollectionProvider;
@@ -71,6 +72,8 @@ final class PurchaseOrderOperationContractTest extends PurchaseOrderTestCase
         // 2026-09-10: a guard refuses its own repeat with or without a header
         // (API-14 as amended), so the 428 protected nothing.
         'ApprovePurchaseOrder' => ['method' => 'POST', 'path' => '/purchase-orders/{id}/approval', 'idem' => false],
+        // No header: a repeat finds the day already set and writes nothing.
+        'ChangePurchaseOrderExpectedDate' => ['method' => 'POST', 'path' => '/purchase-orders/{id}/expected-date-change', 'idem' => false],
         'ListPurchaseOrderLines' => ['method' => 'GET', 'path' => '/purchase-orders/{id}/lines', 'idem' => false],
         // V2-R-12 (2026-09-16): `unique:purchase_order_line_tenant_idem_live`, header-sourced.
         'CreatePurchaseOrderLine' => ['method' => 'POST', 'path' => '/purchase-orders/{id}/lines', 'idem' => true],
@@ -113,6 +116,7 @@ final class PurchaseOrderOperationContractTest extends PurchaseOrderTestCase
         'CancelPurchaseOrder' => ['reason'],
         'UpdatePurchaseOrder' => ['supplier_id', 'warehouse_id', 'expected_at'],
         'ApprovePurchaseOrder' => ['expected_at', 'expected_version'],
+        'ChangePurchaseOrderExpectedDate' => ['expected_at', 'expected_version'],
         'CreatePurchaseOrderLine' => ['inventory_item_id', 'quantity', 'unit_cost'],
         'UpdatePurchaseOrderLine' => ['quantity', 'unit_cost'],
     ];
@@ -123,6 +127,7 @@ final class PurchaseOrderOperationContractTest extends PurchaseOrderTestCase
         'CancelPurchaseOrder' => CancelPurchaseOrderInput::class,
         'UpdatePurchaseOrder' => UpdatePurchaseOrderInput::class,
         'ApprovePurchaseOrder' => ApprovePurchaseOrderInput::class,
+        'ChangePurchaseOrderExpectedDate' => ChangePurchaseOrderExpectedDateInput::class,
         'CreatePurchaseOrderLine' => CreatePurchaseOrderLineInput::class,
         'UpdatePurchaseOrderLine' => UpdatePurchaseOrderLineInput::class,
     ];

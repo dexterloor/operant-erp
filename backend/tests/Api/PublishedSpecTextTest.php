@@ -41,6 +41,7 @@ final class PublishedSpecTextTest extends KernelTestCase
         'IssueToken', 'CreatePasswordReset', 'CreatePasswordResetRedemption', 'ChangePassword', 'CreateBulkArchival',
         'CreateBulkRestoration', 'CreateBulkRoleAssignment', 'CreateExport', 'CreateAdjustmentDecision', 'PayInvoice',
         'AssignRole', 'RevokeRole', 'DeleteCustomerAddress', 'DeleteCustomerContact', 'DeleteSupplierProduct',
+        'ChangePurchaseOrderExpectedDate',
     ];
 
     /**

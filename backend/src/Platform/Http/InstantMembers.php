@@ -11,8 +11,9 @@ use ApiPlatform\Metadata\Property\Factory\PropertyMetadataFactoryInterface;
  * Every instant in a request or response body says it is one in the published spec (BK-18 R18-f + R18-g).
  *
  * The rule: a public, non-static property of a class under `App\` that carries {@see Instant}, and whose schema has a
- * `type` and no `format`, gains `format: date-time`; when the marker says `inRequest: true` and the schema has no
- * `description`, it also gains {@see Rfc3339Timestamp::PROFILE}. Anything else is returned untouched, and it never
+ * `type` and no `format`, gains `format: date-time`. When the schema has no `description` it also gains the marker's
+ * `meaning`, if it has one, and with `inRequest: true` {@see Rfc3339Timestamp::PROFILE} after it. Anything else is returned
+ * untouched, and it never
  * throws: a missing schema is read as empty, and a schema with no `type` is left alone (a `format` alone would publish a
  * member with no type, because the json-schema factory stops at either key).
  *
@@ -56,8 +57,10 @@ final class InstantMembers implements PropertyMetadataFactoryInterface
             return $metadata;
         }
         $schema['format'] = Instant::FORMAT;
-        if ($markers[0]->newInstance()->inRequest && !isset($schema['description'])) {
-            $schema['description'] = Rfc3339Timestamp::PROFILE;
+        $marker = $markers[0]->newInstance();
+        $description = trim($marker->meaning.' '.($marker->inRequest ? Rfc3339Timestamp::PROFILE : ''));
+        if ('' !== $description && !isset($schema['description'])) {
+            $schema['description'] = $description;
         }
 
         return $metadata->withSchema($schema);

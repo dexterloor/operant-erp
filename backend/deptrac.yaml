@@ -494,6 +494,11 @@ deptrac:
       - App\Modules\Purchasing\ApiResource\CancelPurchaseOrderInput   # A-7
       - App\Modules\Purchasing\ApiResource\PurchaseOrderResource   # A-7
       - App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder   # A-7
+    App\Modules\Purchasing\Application\PurchaseOrderExpectedDateChange:
+      - App\Modules\AuditLog\Infrastructure\PurchaseOrderAuditWriter   # A-5
+      - App\Modules\Purchasing\ApiResource\ChangePurchaseOrderExpectedDateInput   # A-7
+      - App\Modules\Purchasing\ApiResource\PurchaseOrderResource   # A-7
+      - App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder   # A-7
     App\Modules\Purchasing\Application\PurchaseOrderLineRow:
       - App\Modules\Purchasing\ApiResource\PurchaseOrderLineResource   # A-7
     App\Modules\Purchasing\Application\PurchaseOrderReader:

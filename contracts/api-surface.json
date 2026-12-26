@@ -164,6 +164,15 @@
                 "kind": "none"
             }
         },
+        "ChangePurchaseOrderExpectedDate": {
+            "idempotency_key_required": false,
+            "permission": {
+                "codes": [
+                    "purchase_order.edit"
+                ],
+                "kind": "all_of"
+            }
+        },
         "ConfirmRoleGrantProposal": {
             "idempotency_key_required": false,
             "permission": {

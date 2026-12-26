@@ -461,8 +461,9 @@ final class OpenApiContractTest extends ApiTestCase
     /**
      * BK-18 R18-f/g T-G4, the name backstop: across the WHOLE served spec (every `components.*` section, `paths` and
      * `webhooks`), a property or parameter named `…_at` or `…_since` is served `format: date-time`, and nothing else is;
-     * every request-body date-time property carries {@see Rfc3339Timestamp::PROFILE} as its description, and no response
-     * member does. Exceptions are pinned two-way, each with its reason.
+     * every request-body date-time property's description is {@see Rfc3339Timestamp::PROFILE}, after the field's meaning where
+     * {@see self::REQUEST_INSTANT_MEANINGS} pins one; and no response member's description contains it. Exceptions and
+     * meanings are pinned two-way.
      *
      * It is a backstop: the name is a convention, not a fact. What an instant IS is held by `RequestBodySchemaProbeTest`
      * probe 4 (format ⇔ `not_a_timestamp`) and by `ResponseShapeTest` (d)/(e) (every served instant parses and keeps its
@@ -476,6 +477,7 @@ final class OpenApiContractTest extends ApiTestCase
         $failures = [];
         $counts = ['request' => 0, 'response' => 0, 'parameter' => 0, 'exception' => 0];
         $mismatched = [];
+        $meanings = [];
         foreach ($sites as [$where, $name, $node, $side]) {
             $dateTime = 'date-time' === self::formatOf($node);
             $named = 1 === preg_match('/_(?:at|since)\z/', $name);
@@ -493,9 +495,13 @@ final class OpenApiContractTest extends ApiTestCase
             }
             ++$counts[$side];
             $description = self::descriptionOf($node);
-            if ('request' === $side && Rfc3339Timestamp::PROFILE !== $description) {
-                $failures[] = $where.' is a request date-time property whose description is not Rfc3339Timestamp::PROFILE';
-            } elseif ('response' === $side && Rfc3339Timestamp::PROFILE === $description) {
+            $meaning = self::REQUEST_INSTANT_MEANINGS[$where] ?? null;
+            if (null !== $meaning) {
+                $meanings[] = $where;
+            }
+            if ('request' === $side && ltrim($meaning.' '.Rfc3339Timestamp::PROFILE) !== $description) {
+                $failures[] = $where.' is a request date-time property whose description is not its pinned meaning, if any, and Rfc3339Timestamp::PROFILE';
+            } elseif ('response' === $side && str_contains((string) $description, Rfc3339Timestamp::PROFILE)) {
                 $failures[] = $where.' is a response member described with Rfc3339Timestamp::PROFILE (the accepted request shape)';
             }
         }
@@ -509,12 +515,23 @@ final class OpenApiContractTest extends ApiTestCase
                 ++$counts['exception'];
             }
         }
+        foreach (array_diff(array_keys(self::REQUEST_INSTANT_MEANINGS), $meanings) as $stale) {
+            $failures[] = $stale.' is pinned in REQUEST_INSTANT_MEANINGS but is no served request date-time property (stale)';
+        }
         $summary = \sprintf('(%d request, %d response, %d parameter date-time sites; %d exceptions)', $counts['request'], $counts['response'], $counts['parameter'], $counts['exception']);
         self::assertSame([], $failures, "A date and time is not declared as one $summary:\n".implode("\n", $failures));
         self::assertGreaterThanOrEqual(1, $counts['request'], 'Anti-vacuity: no request date-time site '.$summary);
         self::assertGreaterThanOrEqual(1, $counts['response'], 'Anti-vacuity: no response date-time site '.$summary);
         self::assertGreaterThanOrEqual(1, $counts['exception'], 'Anti-vacuity: no exception was exercised '.$summary);
     }
+
+    /** @var array<string, string> the request date-time fields that say what they mean, before the accepted shape */
+    private const REQUEST_INSTANT_MEANINGS = [
+        'PurchaseOrder.CreatePurchaseOrderInput.expected_at' => 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.',
+        'PurchaseOrder.UpdatePurchaseOrderInput.jsonMergePatch.expected_at' => 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.',
+        'PurchaseOrder.ApprovePurchaseOrderInput.expected_at' => 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day.',
+        'PurchaseOrder.ChangePurchaseOrderExpectedDateInput.expected_at' => 'The day the goods are expected. Send 12:00 UTC of that day: clients show the UTC day. Null clears it.',
+    ];
 
     /** @var array<string, string> T-G4's exceptions, keyed as {@see self::instantNameSites()} names a site */
     private const INSTANT_NAME_EXCEPTIONS = [

@@ -399,6 +399,112 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
             'SELECT quantity_received::text AS q FROM purchase_order_line WHERE id = ?::uuid', [$line]));
     }
 
+    private const DAY_BEFORE = '2026-06-01 12:00:00+00';
+    private const DAY_AFTER = '2026-06-09 12:00:00+00';
+
+    /** @return iterable<string, array{string, list<string>, int, ?string, string}> status, what the holder does, the answer, its rule, the day left */
+    public static function whatADateChangeWaitsFor(): iterable
+    {
+        $set = 'UPDATE purchase_order SET updated_at = now(), ';
+        yield 'a cancellation' => [PurchaseOrder::STATUS_ORDERED, [$set."status = 'cancelled' WHERE id = ?::uuid"],
+            409, 'purchase_order.is_awaiting_delivery', self::DAY_BEFORE];
+        yield 'the last receipt' => [PurchaseOrder::STATUS_ORDERED, [
+            'UPDATE purchase_order_line SET quantity_received = quantity_ordered WHERE purchase_order_id = ?::uuid',
+            $set."status = 'received' WHERE id = ?::uuid",
+        ], 409, 'purchase_order.is_awaiting_delivery', self::DAY_BEFORE];
+        yield 'a part receipt' => [PurchaseOrder::STATUS_ORDERED, [
+            'UPDATE purchase_order_line SET quantity_received = 3 WHERE purchase_order_id = ?::uuid',
+            $set."status = 'partially_received' WHERE id = ?::uuid",
+        ], 409, 'purchase_order.changed_since_read', self::DAY_BEFORE];
+        yield 'a change to another day' => [PurchaseOrder::STATUS_ORDERED, [$set."expected_at = '2026-06-20T12:00:00Z' WHERE id = ?::uuid"],
+            409, 'purchase_order.changed_since_read', '2026-06-20 12:00:00+00'];
+        // The day asked for is the day now held, so there is nothing left to do and nothing to refuse.
+        yield 'a change to the same day' => [PurchaseOrder::STATUS_ORDERED, [$set."expected_at = '2026-06-09T12:00:00Z' WHERE id = ?::uuid"],
+            200, null, self::DAY_AFTER];
+        yield 'an approval of the draft that was read' => [PurchaseOrder::STATUS_DRAFT, [$set."status = 'ordered', ordered_at = now() WHERE id = ?::uuid"],
+            409, 'purchase_order.changed_since_read', self::DAY_BEFORE];
+    }
+
+    /**
+     * **A change of the expected day checks the order as it is once it holds the lock.** It names the version read before
+     * the holder's change. Read before the lock, the status, the day and the version would all be the old ones, and the day
+     * would be written over an order that has since closed or moved. No case leaves an audit row: the holder writes none, so
+     * one would be this request's.
+     *
+     * @param list<string> $holds
+     */
+    #[Test]
+    #[DataProvider('whatADateChangeWaitsFor')]
+    public function aDateChangeWaitsAndThenReadsTheOrderAsItIs(string $status, array $holds, int $answer, ?string $rule, string $day): void
+    {
+        $order = $this->orderExpectedAt($status);
+        $version = $this->versionOf($order);
+
+        $holder = $this->raceAgainstAHolder($order,
+            before: array_map(static fn (string $sql): array => [$sql, [$order]], $holds),
+            request: fn () => $this->send('POST', '/purchase-orders/'.$order.'/expected-date-change',
+                ['expected_at' => '2026-06-09T12:00:00Z', 'expected_version' => $version]));
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame($answer, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame($rule, $this->json()['rule'] ?? null);
+        self::assertSame($day, $this->expectedDayOf($order));
+        self::assertSame([], $this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT id FROM audit_log WHERE event_type = ?', [AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED]));
+    }
+
+    /**
+     * The other direction: a cancellation or a receipt that waits for a change of the day goes through, and keeps the day.
+     * The holder stands in for the change, so this tests the two that wait, not `PurchaseOrderExpectedDateChange`.
+     */
+    #[Test]
+    #[DataProvider('whatWaitsForADateChange')]
+    public function aDateChangeDoesNotStandInTheWayOf(string $action, string $left): void
+    {
+        [$order, $line, $bin] = $this->orderedOrderToReceive();
+        [$body, $answer] = 'cancellation' === $action
+            ? [[], 200]
+            : [['lines' => [['purchase_order_line_id' => $line, 'quantity' => '1', 'storage_location_id' => $bin]]], 201];
+
+        $holder = $this->raceAgainstAHolder($order, before: [
+            ["UPDATE purchase_order SET expected_at = '2026-06-09T12:00:00Z', updated_at = now() WHERE id = ?::uuid", [$order]],
+        ], request: fn () => $this->send('POST', '/purchase-orders/'.$order.'/'.$action, $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]));
+
+        $this->assertTheHolderWasWaitedOnAndCommitted($holder);
+        self::assertSame($answer, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $this->assertOrderStatus($order, $left);
+        self::assertSame(self::DAY_AFTER, $this->expectedDayOf($order), 'The day changed first was lost.');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function whatWaitsForADateChange(): iterable
+    {
+        yield 'a cancellation' => ['cancellation', PurchaseOrder::STATUS_CANCELLED];
+        yield 'a receipt' => ['goods-receipts', PurchaseOrder::STATUS_PARTIALLY_RECEIVED];
+    }
+
+    private function orderExpectedAt(string $status): string
+    {
+        $draft = $this->seedDraft(self::TENANT_A, 'PO-000001', $this->seedPrincipal(self::TENANT_A, []));
+        $this->seedLine(self::TENANT_A, $draft['order'], $draft['item']);
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            "UPDATE purchase_order SET expected_at = ?::timestamptz, status = ?, ordered_at = CASE WHEN ? = 'draft' THEN NULL ELSE now() END WHERE id = ?::uuid",
+            [self::DAY_BEFORE, $status, $status, $draft['order']]);
+
+        return $draft['order'];
+    }
+
+    private function versionOf(string $order): int
+    {
+        return (int) $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT version FROM purchase_order WHERE id = ?::uuid', [$order])[0]['version'];
+    }
+
+    private function expectedDayOf(string $order): string
+    {
+        return (string) $this->fetchAsOwnerForTenant(self::TENANT_A,
+            "SELECT to_char(expected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || '+00' AS d FROM purchase_order WHERE id = ?::uuid", [$order])[0]['d'];
+    }
+
     /**
      * A second line of the order, individually deleted while the order is a draft — the only line
      * `RestorePurchaseOrderLine` admits (order-restores C0).
@@ -541,6 +647,9 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
                 'UPDATE purchase_order SET status = ?, ordered_at = now() WHERE id = ?::uuid', [$orderStatus, $draft['order']]);
         }
 
+        // Read last: every statement above moves it.
+        $placeholders['{version}'] = $this->versionOf($draft['order']);
+
         return [$draft['order'], strtr($path, $placeholders), null === $body ? null : self::filled($body, $placeholders)];
     }
 
@@ -571,6 +680,9 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     {
         yield 'ApprovePurchaseOrder' => ['POST', '/purchase-orders/{order}/approval', [], 200];
         yield 'CancelPurchaseOrder' => ['POST', '/purchase-orders/{order}/cancellation', [], 200];
+        // The seeded order holds no day, so this one is always a change: a repeat issues no write.
+        yield 'ChangePurchaseOrderExpectedDate' => ['POST', '/purchase-orders/{order}/expected-date-change',
+            ['expected_at' => '2026-07-01T12:00:00Z', 'expected_version' => '{version}'], 200, PurchaseOrder::STATUS_ORDERED];
 
         foreach (self::draftOnlyWrites() as $name => [$method, $path, $body]) {
             yield $name => [$method, $path, $body, match (true) {
@@ -595,17 +707,22 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     }
 
     /**
-     * Placeholders filled at any depth: a receipt's body nests its lines.
+     * Placeholders filled at any depth: a receipt's body nests its lines. A value that is a placeholder and nothing else takes
+     * the placeholder's own type, so a version is sent as a number; a value that isn't a string is left alone.
      *
-     * @param array<mixed>          $body
-     * @param array<string, string> $placeholders
+     * @param array<mixed>              $body
+     * @param array<string, string|int> $placeholders
      *
      * @return array<mixed>
      */
     private static function filled(array $body, array $placeholders): array
     {
         return array_map(
-            static fn (mixed $v): mixed => \is_array($v) ? self::filled($v, $placeholders) : strtr((string) $v, $placeholders),
+            static fn (mixed $v): mixed => match (true) {
+                \is_array($v) => self::filled($v, $placeholders),
+                \is_string($v) => $placeholders[$v] ?? strtr($v, $placeholders),
+                default => $v,
+            },
             $body,
         );
     }
@@ -1057,6 +1174,7 @@ final class PurchaseOrderRowLockTest extends PurchaseOrderTestCase
     private const LOCK_FIRST_CHECKED = [
         'ApprovePurchaseOrder' => 'PurchaseOrderApproval::approve',
         'CancelPurchaseOrder' => 'PurchaseOrderCancellation::cancel',
+        'ChangePurchaseOrderExpectedDate' => 'PurchaseOrderExpectedDateChange::change',
         'UpdatePurchaseOrder' => 'PurchaseOrderWriter::update',
         'DeletePurchaseOrder' => 'PurchaseOrderWriter::archive',
         'CreatePurchaseOrderLine' => 'PurchaseOrderWriter::createLine',

@@ -8,6 +8,7 @@ use App\Modules\Inventory\Application\ItemWriter;
 use App\Modules\Purchasing\Application\GoodsReceiptWriter;
 use App\Modules\Purchasing\Application\PurchaseOrderApproval;
 use App\Modules\Purchasing\Application\PurchaseOrderDutySeparation;
+use App\Modules\Purchasing\Application\PurchaseOrderExpectedDateChange;
 use App\Modules\Purchasing\Application\PurchaseOrderWriter;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\Sales\Application\AdjustmentDecisionWriter;
@@ -135,6 +136,12 @@ final class RefusalSentencesTest extends TestCase
         yield 'PurchaseOrderDutySeparation::MESSAGES approve' => [PurchaseOrderDutySeparation::MESSAGES['purchase_order.approve'], 'You raised this order. It needs a different approver.'];
         yield 'PurchaseOrderDutySeparation::MESSAGES cancel' => [PurchaseOrderDutySeparation::MESSAGES['purchase_order.cancel'], "You raised this order, so you can't cancel it yourself."];
         yield 'PurchaseOrderWriter::NOT_A_DRAFT' => [PurchaseOrderWriter::NOT_A_DRAFT, "This purchase order is no longer a draft, so it can't be changed."];
+        yield 'PurchaseOrderWriter::EDIT_REFUSALS ordered' => [PurchaseOrderWriter::EDIT_REFUSALS['ordered'], 'This purchase order has been approved, so only its expected delivery can be changed.'];
+        yield 'PurchaseOrderWriter::EDIT_REFUSALS partially_received' => [PurchaseOrderWriter::EDIT_REFUSALS['partially_received'], 'This purchase order has been approved, so only its expected delivery can be changed.'];
+        yield 'PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY draft' => [PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY['draft'], "This purchase order hasn't been approved yet, so its expected delivery is changed on the draft."];
+        yield 'PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY received' => [PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY['received'], "This purchase order has been received in full, so its expected delivery can't be changed."];
+        yield 'PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY cancelled' => [PurchaseOrderExpectedDateChange::NOT_AWAITING_DELIVERY['cancelled'], "This purchase order has been cancelled, so its expected delivery can't be changed."];
+        yield 'PurchaseOrderExpectedDateChange::CHANGED_SINCE_READ' => [PurchaseOrderExpectedDateChange::CHANGED_SINCE_READ, "This purchase order has changed since you last checked it, so its expected delivery hasn't been changed. Check it again before you change it."];
         yield 'PurchaseOrderWriter::DELETE_REFUSALS ordered' => [PurchaseOrderWriter::DELETE_REFUSALS['ordered'], "This purchase order has been approved, so it can't be deleted. It can still be cancelled."];
         yield 'PurchaseOrderWriter::DELETE_REFUSALS partially_received' => [PurchaseOrderWriter::DELETE_REFUSALS['partially_received'], "This purchase order has been partly received, so it can't be deleted. It can still be cancelled."];
         yield 'PurchaseOrderWriter::DELETE_REFUSALS received' => [PurchaseOrderWriter::DELETE_REFUSALS['received'], "This purchase order has been received in full, so it can't be deleted."];
@@ -185,6 +192,7 @@ final class RefusalSentencesTest extends TestCase
         yield 'PurchaseOrderWriter' => [PurchaseOrderWriter::class, self::FOR_DEVELOPERS];
         yield 'GoodsReceiptWriter' => [GoodsReceiptWriter::class, self::FOR_DEVELOPERS];
         yield 'PurchaseOrderDutySeparation' => [PurchaseOrderDutySeparation::class, self::FOR_DEVELOPERS];
+        yield 'PurchaseOrderExpectedDateChange' => [PurchaseOrderExpectedDateChange::class, self::FOR_DEVELOPERS];
         yield 'SalesOrderWriter' => [SalesOrderWriter::class, self::FOR_DEVELOPERS];
         yield 'FulfilmentWriter' => [FulfilmentWriter::class, self::FOR_DEVELOPERS];
         yield 'SalesReturnWriter' => [SalesReturnWriter::class, self::FOR_DEVELOPERS];

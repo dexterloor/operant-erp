@@ -45,7 +45,7 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
             'year 10000 in UTC' => '9999-12-31T23:59:59-15:59',
         ];
 
-        foreach (['CreatePurchaseOrder', 'UpdatePurchaseOrder', 'ApprovePurchaseOrder'] as $operation) {
+        foreach (['CreatePurchaseOrder', 'UpdatePurchaseOrder', 'ApprovePurchaseOrder', 'ChangePurchaseOrderExpectedDate'] as $operation) {
             foreach ($shapes as $name => $value) {
                 yield $operation.' × '.$name => [$operation, $value];
             }
@@ -56,7 +56,11 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
     #[DataProvider('refusedShapes')]
     public function aZoneNameOrAYearPast9999IsRefusedAtTheFieldAndChangesNothing(string $operation, string $value): void
     {
-        $order = 'CreatePurchaseOrder' === $operation ? null : $this->seedPlaceableDraft();
+        $order = match ($operation) {
+            'CreatePurchaseOrder' => null,
+            'ChangePurchaseOrderExpectedDate' => $this->seedPlaceableDraft(PurchaseOrder::STATUS_ORDERED),
+            default => $this->seedPlaceableDraft(),
+        };
 
         $this->sendExpectedAt($operation, $order, $value);
 
@@ -75,7 +79,7 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
         }
 
         self::assertSame(
-            [['status' => PurchaseOrder::STATUS_DRAFT, 'expected_at' => '2026-06-01 00:00:00+00']],
+            [['status' => 'ChangePurchaseOrderExpectedDate' === $operation ? PurchaseOrder::STATUS_ORDERED : PurchaseOrder::STATUS_DRAFT, 'expected_at' => '2026-06-01 00:00:00+00']],
             $this->fetchAsOwnerForTenant(self::TENANT_A,
                 "SELECT status, to_char(expected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || '+00' AS expected_at FROM purchase_order WHERE id = ?::uuid",
                 [$order]),
@@ -88,6 +92,7 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
         yield 'CreatePurchaseOrder' => ['CreatePurchaseOrder'];
         yield 'UpdatePurchaseOrder' => ['UpdatePurchaseOrder'];
         yield 'ApprovePurchaseOrder' => ['ApprovePurchaseOrder'];
+        yield 'ChangePurchaseOrderExpectedDate' => ['ChangePurchaseOrderExpectedDate'];
     }
 
     /** Positive control: a numeric offset succeeds, and what is stored and served is the instant it names. */
@@ -95,7 +100,11 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
     #[DataProvider('operations')]
     public function aNumericOffsetIsStoredAsTheInstantItNames(string $operation): void
     {
-        $order = 'CreatePurchaseOrder' === $operation ? null : $this->seedPlaceableDraft();
+        $order = match ($operation) {
+            'CreatePurchaseOrder' => null,
+            'ChangePurchaseOrderExpectedDate' => $this->seedPlaceableDraft(PurchaseOrder::STATUS_ORDERED),
+            default => $this->seedPlaceableDraft(),
+        };
 
         $this->sendExpectedAt($operation, $order, '2026-10-01T00:00:00+02:00');
 
@@ -142,14 +151,14 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
         self::assertSame(['?decided_since', 'not_a_timestamp'], [$this->json()['errors'][0]['pointer'], $this->json()['errors'][0]['code']]);
     }
 
-    /** A draft with a live line and an `expected_at`, created by someone other than the caller, so it can be approved. */
-    private function seedPlaceableDraft(): string
+    /** A draft with a live line and an `expected_at`, created by someone other than the caller, so it can be approved; or that order already approved. */
+    private function seedPlaceableDraft(string $status = PurchaseOrder::STATUS_DRAFT): string
     {
         $supplier = $this->seedSupplier(self::TENANT_A, 'Acme '.Uuid::v4());
         $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH '.Uuid::v4());
         $item = $this->seedItem(self::TENANT_A, 'SKU-'.substr(Uuid::v4()->toRfc4122(), 0, 8));
         $order = $this->seedOrder(self::TENANT_A, self::freshNumber('PO'), $supplier, $warehouse,
-            $this->seedPrincipal(self::TENANT_A, []), expectedAt: self::BEFORE);
+            $this->seedPrincipal(self::TENANT_A, []), $status, expectedAt: self::BEFORE);
         $this->seedLine(self::TENANT_A, $order, $item);
 
         return $order;
@@ -166,6 +175,11 @@ final class TimestampShapeRefusalTest extends PurchaseOrderTestCase
             'UpdatePurchaseOrder' => $this->send('PATCH', '/purchase-orders/'.$order, ['expected_at' => $value]),
             'ApprovePurchaseOrder' => $this->send('POST', '/purchase-orders/'.$order.'/approval', ['expected_at' => $value],
                 ['Idempotency-Key' => Uuid::v4()->toRfc4122()]),
+            'ChangePurchaseOrderExpectedDate' => $this->send('POST', '/purchase-orders/'.$order.'/expected-date-change', [
+                'expected_at' => $value,
+                'expected_version' => (int) $this->fetchAsOwnerForTenant(self::TENANT_A,
+                    'SELECT version FROM purchase_order WHERE id = ?::uuid', [(string) $order])[0]['version'],
+            ]),
         };
     }
 }
