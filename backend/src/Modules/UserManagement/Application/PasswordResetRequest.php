@@ -86,7 +86,7 @@ final readonly class PasswordResetRequest
             ));
         } catch (\Throwable $e) {
             // Never the address, the slug or the exception message (which can quote either).
-            $this->logger->error('A password reset request could not be queued.', ['message_id' => $messageId->value, 'exception_class' => $e::class]);
+            $this->logger->error('A password reset request could not be queued (message {message_id}, {exception_class}).', ['message_id' => $messageId->value, 'exception_class' => $e::class]);
         }
 
         // --- 5 ------------------------------------------------------------

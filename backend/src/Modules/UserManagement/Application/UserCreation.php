@@ -144,7 +144,7 @@ final readonly class UserCreation
             });
         } catch (\Throwable $e) {
             // Never the address or the exception message (which can quote it).
-            $this->logger->error('An invitation could not be queued; the person can use "Forgot your password?".', [
+            $this->logger->error('An invitation could not be queued; the person can use "Forgot your password?" (person {user_id}, message {message_id}, {exception_class}).', [
                 'user_id' => $userId,
                 'message_id' => $messageId->value,
                 'exception_class' => $e::class,

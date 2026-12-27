@@ -27,12 +27,14 @@ use Composer\InstalledVersions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Container\ContainerInterface;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Bridge\Doctrine\Messenger\DoctrineTransactionMiddleware;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpKernel\Log\Logger;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Symfony\Component\Messenger\Envelope;
@@ -236,6 +238,42 @@ final class MessengerConfigurationTest extends KernelTestCase
             self::assertFalse(TrapStamp::$constructed, "The unlisted stamp ($header) was constructed before the refusal.");
             self::assertNoConstructionInChain($refusal);
         }
+    }
+
+    /**
+     * 7a. The log line of a refusal names classes and nothing else a header held: whoever can write to the queue could otherwise add a
+     * line of their own, or an address. Mutation: `className()` returns its input → red.
+     */
+    #[Test]
+    public function theLineAboutARefusedEnvelopeNamesClassesOnly(): void
+    {
+        $stream = fopen('php://memory', 'w+');
+        \assert(\is_resource($stream));
+        $serializer = new AllowlistSerializer([CataloguedProbe::class], new Logger(LogLevel::ERROR, $stream));
+        $written = static function (array $headers) use ($serializer, $stream): string {
+            ftruncate($stream, 0);
+            rewind($stream);
+            self::refusalOf($serializer, ['body' => '{}', 'headers' => $headers]);
+            rewind($stream);
+
+            return (string) stream_get_contents($stream);
+        };
+
+        $line = $written(['type' => "X\n[error] forged alice@example.test", 'X-Message-Stamp-'.TrapStamp::class => '[{}]']);
+        self::assertSame(1, substr_count($line, "\n"), 'The refused type added a line of its own: '.$line);
+        self::assertStringEndsWith('(message class (not a class name), refused; refused stamps: '.TrapStamp::class.').'.\PHP_EOL, $line);
+        self::assertStringNotContainsString('alice', $line);
+
+        $line = $written(['type' => CataloguedProbe::class, "X-Message-Stamp-Y\n[error] forged alice@example.test" => '[]']);
+        self::assertSame(1, substr_count($line, "\n"), 'The refused stamp added a line of its own: '.$line);
+        self::assertStringEndsWith('(message class '.CataloguedProbe::class.', allowed; refused stamps: (not a class name)).'.\PHP_EOL, $line);
+
+        $stamps = [];
+        foreach (range(1, 6) as $n) {
+            $stamps['X-Message-Stamp-S'.$n] = '[]';
+        }
+        self::assertStringEndsWith('(message class '.\stdClass::class.', refused; refused stamps: S1, S2, S3, S4, S5 and more).'.\PHP_EOL, $written(['type' => \stdClass::class] + $stamps));
+        self::assertStringEndsWith('(message class (not a class name), refused; refused stamps: none).'.\PHP_EOL, $written([]));
     }
 
     /** 7b. Symfony's effectful stamps are denied, one case each (H-2). Mutation M6 → red. */

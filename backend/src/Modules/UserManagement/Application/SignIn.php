@@ -157,9 +157,10 @@ final readonly class SignIn
         $flags = [];
         if (AuditEvent::AUTH_LOGIN_CREDENTIAL_MISMATCH === $eventType && SealCheck::UnknownKey === $seal) {
             $flags = [SealsCredentials::UNKNOWN_KEY_ID => true];
-            $this->logger->warning('A stored password seal names a key id that is not the configured one. Run app:credentials:check-key: either AUTH_CREDENTIAL_MAC_KEY is wrong on this server or the row was tampered with.', [
-                'tenant_id' => $row->tenantId,
+            $this->logger->error('A stored password seal names key id {stored_key_id}, and this server\'s is {configured_key_id} (workspace {tenant_id}). Run app:credentials:check-key: either AUTH_CREDENTIAL_MAC_KEY is wrong on this server or the row was tampered with.', [
+                'stored_key_id' => substr((string) $row->passwordMac, 3, 8),
                 'configured_key_id' => $this->seals->keyId(),
+                'tenant_id' => $row->tenantId,
             ]);
         }
 

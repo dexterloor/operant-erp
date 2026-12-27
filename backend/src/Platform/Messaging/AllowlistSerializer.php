@@ -121,10 +121,10 @@ final class AllowlistSerializer implements SerializerInterface
 
         $typeRefused = !\is_string($type) || !\in_array($type, $this->catalogue, true);
         if ($typeRefused || [] !== $refusedStamps) {
-            $this->logger->error('A queued envelope was refused before decoding: its message or stamp class is not allow-listed.', [
-                'type' => \is_string($type) ? $type : get_debug_type($type),
-                'type_refused' => $typeRefused,
-                'refused_stamps' => $refusedStamps,
+            $this->logger->error('A queued envelope was refused before decoding: its message or stamp class is not allow-listed (message class {type}, {type_verdict}; refused stamps: {refused_stamps}).', [
+                'type' => self::className($type),
+                'type_verdict' => $typeRefused ? 'refused' : 'allowed',
+                'refused_stamps' => [] === $refusedStamps ? 'none' : implode(', ', array_map(self::className(...), \array_slice($refusedStamps, 0, 5))).(\count($refusedStamps) > 5 ? ' and more' : ''),
             ]);
 
             throw new MessageDecodingFailedException($typeRefused
@@ -143,6 +143,12 @@ final class AllowlistSerializer implements SerializerInterface
         }
 
         return $this->inner->encode($envelope);
+    }
+
+    /** A header's value goes into the log only if it has the shape of a class name: anything else could forge a line or hold an address. */
+    private static function className(mixed $name): string
+    {
+        return \is_string($name) && 1 === preg_match('/\A[A-Za-z_\\\\][A-Za-z0-9_\\\\]{0,199}\z/', $name) ? $name : '(not a class name)';
     }
 
     private static function innerSerializer(): SymfonySerializer

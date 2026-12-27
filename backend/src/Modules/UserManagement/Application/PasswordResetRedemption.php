@@ -64,7 +64,7 @@ use Symfony\Component\Uid\Uuid;
  * ===========================================================================
  * The KDF runs only on a verified link, so the timing separates valid from invalid — which the status already does, and
  * only for someone holding the secret; no pad (the SignIn ruling). A strict base64url decode accepts non-zero trailing bits,
- * so several 86-character spellings decode to one token; harmless, the verifier must still match. One operator `warning`
+ * so several 86-character spellings decode to one token; harmless, the verifier must still match. One operator `error` line
  * is written only when the link verified and the identity seal names another key id (a key rotation); it carries no token
  * and no email. A known selector with a wrong verifier is NOT recorded (Q-4, `SEC`'s call; a residual).
  *
@@ -144,9 +144,10 @@ final readonly class PasswordResetRedemption
             && (null === $row->sessionFloorEpoch || $row->createdUnix > $row->sessionFloorEpoch);
 
         if ($hit && $macOk && SealCheck::UnknownKey === $identity) {
-            $this->logger->warning('A password reset link was refused: the account\'s identity seal names a key id that is not the configured one. Run app:credentials:check-key.', [
-                'tenant_id' => $row->tenantId,
+            $this->logger->error('A password reset link was refused: the account\'s identity seal names key id {stored_key_id}, and this server\'s is {configured_key_id} (workspace {tenant_id}). Run app:credentials:check-key.', [
+                'stored_key_id' => substr((string) $row->identityMac, 3, 8),
                 'configured_key_id' => $this->identities->keyId(),
+                'tenant_id' => $row->tenantId,
             ]);
         }
 
@@ -198,7 +199,7 @@ final readonly class PasswordResetRedemption
         try {
             $this->lockouts->clear(PreAuthKeys::slug($row->tenantSlug), $this->emailHasher->hash(PreAuthKeys::email($row->storedEmail)));
         } catch (\Throwable $e) {
-            $this->logger->warning('A redeemed password reset could not lift the sign-in pause; it expires on its own.', [
+            $this->logger->error('A redeemed password reset could not lift the sign-in pause; it expires on its own (workspace {tenant_id}, {exception_class}).', [
                 'tenant_id' => $row->tenantId,
                 'exception_class' => $e::class,
             ]);

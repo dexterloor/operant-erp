@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * **`CreateExport` while its file is being sent (BK-73).** *Mutations:* the `catch` removed → the error leaves the callback,
- * where a server would print an error page after the rows → red; the `finally`'s close removed → red.
+ * where a server would print an error page after the rows → red; the `finally`'s close removed → red; the exception itself
+ * put in the log line, which would write its message and its trace → red.
  */
 final class ExportSendingTest extends PurchaseOrderTestCase
 {
@@ -28,12 +29,12 @@ final class ExportSendingTest extends PurchaseOrderTestCase
     {
         $this->seedItem(self::TENANT_A, 'SKU-1');
         $logger = new class extends AbstractLogger {
-            /** @var list<array{mixed, string, mixed}> */
+            /** @var list<array{mixed, string, array<mixed>}> */
             public array $entries = [];
 
             public function log($level, string|\Stringable $message, array $context = []): void
             {
-                $this->entries[] = [$level, (string) $message, $context['exception'] ?? null];
+                $this->entries[] = [$level, (string) $message, $context];
             }
         };
         $response = $this->exported($logger);
@@ -59,8 +60,11 @@ final class ExportSendingTest extends PurchaseOrderTestCase
 
         self::assertSame($half, $sent, 'Something was sent after the read failed.');
         self::assertCount(1, $logger->entries);
-        self::assertSame(['error', 'An export stopped while it was being sent.'], \array_slice($logger->entries[0], 0, 2));
-        self::assertInstanceOf(\RuntimeException::class, $logger->entries[0][2]);
+        [$level, $message, $context] = $logger->entries[0];
+        self::assertSame(['error', 'An export stopped while it was being sent ({exception_class} at {place}).'], [$level, $message]);
+        self::assertSame(['exception_class', 'place'], array_keys($context));
+        self::assertSame(\RuntimeException::class, $context['exception_class']);
+        self::assertMatchesRegularExpression('/\ATemporaryFile\.php:\d+\z/', $context['place']);
         self::assertFalse(\is_resource($stream), 'The file was left open.');
     }
 

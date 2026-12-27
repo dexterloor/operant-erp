@@ -82,7 +82,10 @@ final readonly class CreateExportProcessor implements ProcessorInterface
                     flush();
                 }
             } catch (\Throwable $failure) {
-                $this->logger->error('An export stopped while it was being sent.', ['exception' => $failure]);
+                $this->logger->error('An export stopped while it was being sent ({exception_class} at {place}).', [
+                    'exception_class' => $failure::class,
+                    'place' => basename($failure->getFile()).':'.$failure->getLine(),
+                ]);
             } finally {
                 $file->close();
             }

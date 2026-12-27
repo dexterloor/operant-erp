@@ -156,8 +156,8 @@ final class TransactionContentionTest extends PurchaseOrderTestCase
     }
 
     /**
-     * RED F-1: the 409's body is the rule only, but the driver failure is chained, so whatever logs the exception keeps
-     * PostgreSQL's SQLSTATE and deadlock detail (the evidence a shipped-vs-shipped lock-order defect needs).
+     * RED F-1: the 409's body is the rule only, and the driver failure stays on the exception for code that reads it. The
+     * server's log does not show it: Symfony's own logger writes the outer message only.
      */
     #[Test]
     public function theTranslatedProblemKeepsTheDriverFailure(): void

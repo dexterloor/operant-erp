@@ -7,7 +7,9 @@ namespace App\Tests\Auth;
 use App\Modules\UserManagement\Domain\SealsCredentials;
 use App\Platform\Tenancy\Entity\Tenant;
 use App\SharedKernel\ValueObject\AuditEvent;
+use App\Tests\Support\ReadsTheServerLog;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpKernel\Log\Logger;
 
 /**
  * **Cred-C1 — a credential written by SQL as `erp_app` no longer signs in** (`RESIDUAL_GAPS.md` G-12's closing work
@@ -21,6 +23,8 @@ use PHPUnit\Framework\Attributes\Test;
  */
 final class CredentialTransplantTest extends AuthTestCase
 {
+    use ReadsTheServerLog;
+
     private const SLUG = self::SLUG_PREFIX.'transplant';
 
     private const VICTIM = 'owner@example.test';
@@ -120,7 +124,11 @@ final class CredentialTransplantTest extends AuthTestCase
      * `{"unknown_key_id": true}` — never an ordinary failure, or SQL as `erp_app` could switch the alarm off for free.
      * With a **wrong** password it stays `auth.login.failure`.
      *
-     * *Mutation:* route an unknown key id to `auth.login.failure` → red.
+     * The server's log names both key ids and the workspace, never the address, and only for the correct password. It is read
+     * from the container's own logger, at the level and in the form production writes.
+     *
+     * *Mutations:* route an unknown key id to `auth.login.failure` → red; log at `warning` → the line is not written → red; take
+     * a `{placeholder}` out of the message → its value is not written → red.
      */
     #[Test]
     public function anUnknownKeyIdOnACorrectPasswordIsStillATamperSignal(): void
@@ -129,10 +137,21 @@ final class CredentialTransplantTest extends AuthTestCase
         $foreignKeyId = 'deadbeef' === substr($true, 3, 8) ? 'feedface' : 'deadbeef';
         $this->asApp('UPDATE app_user SET password_mac = ? WHERE id = ?::uuid', ['v1.'.$foreignKeyId.'.'.substr($true, 12), $this->victimId]);
 
-        $this->signIn(self::SLUG, self::VICTIM, self::VICTIM_PASSWORD);
-        self::assertSame(401, $this->httpStatus());
-        $this->signIn(self::SLUG, self::VICTIM, 'not the password');
-        self::assertSame(401, $this->httpStatus());
+        $logger = self::getContainer()->get('logger');
+        self::assertInstanceOf(Logger::class, $logger, 'Another logger is installed: read LogLineRules again, and check what this one writes.');
+        $lines = $this->logged(function () use ($logger): void {
+            $logger->warning('A stored password seal: control');
+            $this->signIn(self::SLUG, self::VICTIM, self::VICTIM_PASSWORD);
+            self::assertSame(401, $this->httpStatus());
+            $this->signIn(self::SLUG, self::VICTIM, 'not the password');
+            self::assertSame(401, $this->httpStatus());
+        });
+        $lines = array_values(array_filter($lines, static fn (string $line): bool => str_contains($line, 'A stored password seal')));
+        self::assertCount(1, $lines, 'Expected one line, for the correct password. A warning is below the level that is written: '.implode("\n", $lines));
+        foreach (['[error]', 'key id '.$foreignKeyId.',', 'is '.substr($true, 3, 8).' ', '(workspace '.$this->tenantId.')'] as $part) {
+            self::assertStringContainsString($part, $lines[0]);
+        }
+        self::assertStringNotContainsString(self::VICTIM, implode("\n", $lines), 'The log carries the address.');
 
         self::assertSame([
             [AuditEvent::AUTH_LOGIN_CREDENTIAL_MISMATCH, $this->victimId, '{"'.SealsCredentials::UNKNOWN_KEY_ID.'": true}'],

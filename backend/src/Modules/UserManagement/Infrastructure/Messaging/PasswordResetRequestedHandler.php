@@ -146,7 +146,7 @@ final readonly class PasswordResetRequestedHandler
             if (str_starts_with((string) $e->getSQLState(), '22')) {
                 // A value the VO should have refused reached the lookup (M-3 depth): acknowledge, never retry.
                 $this->worker->rollBack();
-                $this->logger->warning('A password reset request was dropped: its address could not be looked up.', ['message_id' => $messageId]);
+                $this->logger->error('A password reset request was dropped: its address could not be looked up (message {message_id}).', ['message_id' => $messageId]);
 
                 return;
             }
@@ -173,7 +173,7 @@ final readonly class PasswordResetRequestedHandler
                 $this->audit->recordIdentityMismatch($tenantId, $userId, $storedEmail, $ip, $messageId, $now, self::REQUESTED_BY, true);
             }
             $this->worker->commit();
-            $this->logger->error('A password reset request was parked: the account\'s identity seal was made with another key.', [
+            $this->logger->error('A password reset request was parked: the account\'s identity seal names key id {stored_key_id}, and this worker\'s is {configured_key_id} (message {message_id}).', [
                 'message_id' => $messageId,
                 'stored_key_id' => substr($stored, 3, 8),
                 'configured_key_id' => $this->seals->keyId(),
@@ -250,7 +250,7 @@ final readonly class PasswordResetRequestedHandler
             $this->mailer->send($email);
         } catch (TransportExceptionInterface $e) {
             $this->worker->rollBack();
-            $this->logger->warning('A password reset mail could not be sent; it will be retried.', ['message_id' => $messageId]);
+            $this->logger->error('A password reset mail could not be sent (message {message_id}). It is retried, and after the last try kept in the failed queue.', ['message_id' => $messageId]);
 
             throw $e;
         }

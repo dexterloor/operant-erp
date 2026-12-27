@@ -133,7 +133,7 @@ final readonly class IssueInvitationHandler
             // The U-C1a park: the row is COMMITTED first, then the operator log, then `failed`.
             $stored = (string) $user['identity_mac'];
             $this->worker->commit();
-            $this->logger->error('An invitation was parked: the account\'s identity seal was made with another key.', [
+            $this->logger->error('An invitation was parked: the account\'s identity seal names key id {stored_key_id}, and this worker\'s is {configured_key_id} (message {message_id}).', [
                 'message_id' => $messageId,
                 'stored_key_id' => substr($stored, 3, 8),
                 'configured_key_id' => $this->seals->keyId(),
@@ -197,7 +197,7 @@ final readonly class IssueInvitationHandler
             $this->mailer->send($email);
         } catch (TransportExceptionInterface $e) {
             $this->worker->rollBack();
-            $this->logger->warning('An invitation could not be sent; it will be retried.', ['message_id' => $messageId]);
+            $this->logger->error('An invitation could not be sent (message {message_id}). It is retried, and after the last try kept in the failed queue.', ['message_id' => $messageId]);
 
             throw $e;
         }

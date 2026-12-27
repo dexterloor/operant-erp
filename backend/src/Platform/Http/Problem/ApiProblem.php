@@ -83,8 +83,8 @@ final class ApiProblem extends \RuntimeException implements ProblemExceptionInte
     /**
      * `business-rule-violated` for a transaction that lost a lock cycle or a lock wait (G-65's closing work, 2026-10-23;
      * {@see TransactionContention}). The driver failure is CHAINED (RED `g65-red.md` F-1): the wire body is the rule and
-     * its message only, but whatever logs the exception keeps PostgreSQL's SQLSTATE and deadlock detail — the evidence a
-     * lock-order defect between two shipped writers would need.
+     * its message only, and the cause stays on the exception for code that reads it. The server's log does not show it:
+     * Symfony's own logger writes the outer message only.
      */
     public static function contention(string $rule, string $message, \Throwable $cause): self
     {
