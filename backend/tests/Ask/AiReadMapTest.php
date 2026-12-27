@@ -10,6 +10,7 @@ use App\Modules\UserManagement\Domain\MarginSources;
 use App\Platform\Tenancy\DatabaseRoles;
 use App\Platform\Tenancy\SchemaManifest;
 use App\Tests\Tenancy\TenancyTestCase;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,10 +85,10 @@ final class AiReadMapTest extends TenancyTestCase
     private const ACTOR_COLUMNS = [
         'adjustment_decision.recorded_by_user_id', 'credit_note.issued_by_user_id', 'fulfilment.shipped_by_user_id', 'goods_receipt.received_by_user_id',
         'invoice.issued_by_user_id', 'invoice.paid_by_user_id', 'purchase_order.created_by_user_id', 'sales_order.created_by_user_id',
-        'sales_return.recorded_by_user_id', 'user_role.inserted_by', 'user_role.user_id',
+        'sales_return.recorded_by_user_id',
     ];
 
-    /** The tables that hold who may do what. `erp_ai` can read them until its grants are taken away; no lookup may. */
+    /** The tables that hold who may do what. No lookup reads them, and `erp_ai` can't (PC-8). */
     private const PERMISSION_TABLES = ['permission', 'role', 'role_permission', 'user_role'];
 
     /** @return non-empty-list<string> `table.column`, for the other tests that ask what Ask reads */
@@ -186,6 +187,39 @@ final class AiReadMapTest extends TenancyTestCase
 
         $tables = array_unique(array_map(static fn (string $column): string => explode('.', $column)[0], self::columnsRead()));
         self::assertSame([], array_values(array_intersect($tables, self::PERMISSION_TABLES)));
+    }
+
+    /**
+     * On the login Ask reads on. `GrantFootprintTest` compares the database with `SchemaManifest`, so it stays green when a table is
+     * left out of both the migration and the manifest; this doesn't.
+     *
+     * *Mutations:* one table left out of both; `GRANT SELECT ON role TO PUBLIC`; a grant on one column → red.
+     */
+    #[Test]
+    #[DataProvider('permissionTables')]
+    public function theLoginCannotReadWhoMayDoWhat(string $table): void
+    {
+        // The application's login reads it, so the refusal below isn't about the table or the statement.
+        self::assertIsNumeric($this->app()->fetchOne('SELECT count(*) FROM '.$table));
+
+        $ai = self::getContainer()->get('test.doctrine.dbal.ai_connection');
+        self::assertSame(DatabaseRoles::AI, $ai->fetchOne('SELECT current_user'));
+        self::assertIsNumeric($ai->fetchOne('SELECT count(*) FROM supplier'), 'Control: this login reads something.');
+        // count(*) is allowed to anyone who may read a single column.
+        try {
+            $ai->fetchOne('SELECT count(*) FROM '.$table);
+            self::fail('erp_ai can read '.$table.'.');
+        } catch (DriverException $e) {
+            self::assertSame('42501', $e->getSQLState());
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function permissionTables(): iterable
+    {
+        foreach (self::PERMISSION_TABLES as $table) {
+            yield $table => [$table];
+        }
     }
 
     /**

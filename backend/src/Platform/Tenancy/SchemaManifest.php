@@ -113,9 +113,8 @@ final class SchemaManifest
      * Amendment 4). Writes are declared per table, and only for a write a `src/`
      * caller issues. Replaced `CRUD` (SELECT, INSERT, UPDATE, DELETE for
      * `erp_app`) on 2026-09-16, which granted writes no code used -- including on
-     * `role`, `role_permission` and `user_role`. `erp_ai` keeps SELECT:
-     * Ask's tools may not read those three or `permission` (`AiReadMapTest`), and the grants go with Ask's third and fourth
-     * tools, or before the first workspace that isn't a demo (V3-5, 2026-12-26).
+     * `role`, `role_permission` and `user_role`. `erp_ai` gets SELECT by
+     * default, but not on those three or `permission`: each says so in its own `grants` (PC-8; Version20261229000100).
      */
     private const TENANT_READ_DEFAULT = [DatabaseRoles::APP => ['SELECT'], DatabaseRoles::AI => ['SELECT']];
 
@@ -322,7 +321,8 @@ final class SchemaManifest
             'tenant' => false,
             'deletion' => self::NONE,
             'why' => 'A permission is a code constant, identical for every tenant — duplicating the catalogue per tenant would let two tenants disagree about what `purchase_order.approve` means. Tenant-specific RBAC is role_permission, which is tenant-scoped.',
-            'grants' => self::READ_ONLY_REFERENCE,
+            // Not READ_ONLY_REFERENCE: Ask's login may not read who may do what (PC-8; Version20261229000100).
+            'grants' => [DatabaseRoles::APP => ['SELECT']],
         ],
 
         // ------------------------------------------------------------------
@@ -422,12 +422,12 @@ final class SchemaManifest
             'why' => 'Audit entries name the role that granted an action; deleting the role outright would orphan that history.',
             // Roles slice 4, C1 (2026-10-07, Version20261007000100): CreateRole's one INSERT, COLUMN-level, exactly its four
             // columns. is_system stays unwritable by erp_app, so E-15h's "is_system set by any path other than provisioning"
-            // is closed at the privilege level. Declared explicitly so erp_ai keeps exactly its inherited SELECT.
+            // is closed at the privilege level. Declared explicitly so erp_ai gets NOTHING (PC-8; Version20261229000100).
             // Roles slice 4, C2 (Version20261007000300): UpdateRole's one UPDATE, COLUMN-level, exactly its three SET columns
             // (name, description, updated_at). is_system stays un-updatable.
             // Roles slice 4, C3 (Version20261007000500): DeleteRole's soft delete adds deleted_at to the column UPDATE list
             // (`RoleDeletion::DELETE_ROLE` sets deleted_at and updated_at). No DELETE on role: the delete is soft.
-            'grants' => [DatabaseRoles::APP => ['SELECT'], DatabaseRoles::AI => ['SELECT']],
+            'grants' => [DatabaseRoles::APP => ['SELECT']],
             'column_grants' => [DatabaseRoles::APP => [
                 'INSERT' => ['id', 'tenant_id', 'name', 'description'],
                 'UPDATE' => ['name', 'description', 'updated_at', 'deleted_at'],
@@ -439,9 +439,9 @@ final class SchemaManifest
             'deletion' => self::HARD,
             'why' => 'A join row. Revoking a permission from a role is a removal, and the fact that it happened lives in audit_log.',
             // Roles slice 4, C1 (Version20261007000100): CreateRole's one multi-row INSERT, COLUMN-level. Never UPDATE (no
-            // ON CONFLICT DO UPDATE); erp_ai keeps exactly its inherited SELECT. C2 (Version20261007000300): table DELETE for
+            // ON CONFLICT DO UPDATE); erp_ai gets NOTHING (PC-8; Version20261229000100). C2 (Version20261007000300): table DELETE for
             // UpdateRole's removed codes (`RoleUpdate::DELETE_CODES`) — a changed code is a delete and an insert, never UPDATE.
-            'grants' => [DatabaseRoles::APP => ['SELECT', 'DELETE'], DatabaseRoles::AI => ['SELECT']],
+            'grants' => [DatabaseRoles::APP => ['SELECT', 'DELETE']],
             'column_grants' => [DatabaseRoles::APP => ['INSERT' => ['id', 'tenant_id', 'role_id', 'permission_code']]],
         ],
         'user_role' => [
@@ -451,9 +451,9 @@ final class SchemaManifest
             'why' => 'A join row. Removing a role from a user is a removal; that it happened lives in audit_log.',
             // Roles slice 2, C2 (2026-09-29, Version20260929000300): erp_app gains DELETE -- the project's FIRST
             // DELETE grant -- for its one caller, RoleRevocation (`DELETE FROM user_role WHERE id = ?`, under the
-            // role-administration lock). Declared explicitly so erp_ai keeps exactly its inherited SELECT
-            // (TENANT_READ_DEFAULT) and nothing moves with it. INSERT arrives column-level with AssignRole (C3).
-            'grants' => [DatabaseRoles::APP => ['SELECT', 'DELETE'], DatabaseRoles::AI => ['SELECT']],
+            // role-administration lock). Declared explicitly so erp_ai gets NOTHING (PC-8;
+            // Version20261229000100) -- TENANT_READ_DEFAULT would give it SELECT. INSERT arrives column-level with AssignRole (C3).
+            'grants' => [DatabaseRoles::APP => ['SELECT', 'DELETE']],
             // Roles slice 2, C3 (2026-09-30, Version20260930000100): INSERT arrives COLUMN-level, exactly the four
             // columns RoleAssignment's one INSERT names. Table-level INSERT stays false, so inserted_by (H1: DEFAULT
             // session_user, the database's record of which login wrote the grant) cannot be written by erp_app at all.
