@@ -1,8 +1,8 @@
 # Operant ERP
 
 An AI-powered, multi-tenant ERP for small businesses: a versioned JSON API and the web app that uses it. Its
-AI assistant answers through the API and has no screen yet. Solo portfolio project. Source-available, not open source (see
-[Licence](#licence)).
+AI assistant, Ask, answers questions typed in plain words with the matching records. Solo portfolio project. Source-available, not
+open source (see [Licence](#licence)).
 
 ## For recruiters and hiring managers
 
@@ -14,8 +14,7 @@ The API is built in PHP on Symfony 7.4, API Platform 4 and PostgreSQL 17; the we
 
 **What works today.** The API serves 135 operations. They include signing in, inviting a new user by email, password reset by emailed
 link, roles and permissions with separation-of-duty rules, and the order-to-invoice and purchase-to-receipt
-flows. Two of them are the AI assistant, Ask: a question in plain words about what to reorder, how much of an item
-is on hand, what is on the way from suppliers or what is still to ship gets an answer. Ask is switched off until you set it up. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
+flows. `contracts/reference/README.md` leads to every operation. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
 not a real inbox.
 
 The web app, in `frontend/`, calls the API through its own server rather than from the browser. It has screens for
@@ -24,13 +23,16 @@ warehouses and their storage locations; suppliers, purchase orders and goods rec
 to pick, shipments, invoices, returns and credit notes; and users, roles, the audit log and settings. To try it, see
 "Run the web app" below.
 
+**The AI assistant.** Ask opens from the top bar of the web app. It answers questions about what to reorder, how much of an item is
+on hand, what is on the way from suppliers and what is still to ship. The language model only chooses what to look up: the
+application reads the records and writes the answer. Ask reads with its own database login, which can only read, inside the
+asker's workspace, and only what the asker may see. The question goes to an outside service; the records and the answer don't.
+In the last test before release the model chose the right lookup for 20 of 20 questions it had not been tried on before.
+Ask is switched off until you set it up.
+
 **What is not built.**
 
-- **A screen for the AI assistant.** Ask answers through the API only. It reads with its own database login, which can
-  only read, inside the asker's workspace, and only what the asker may see. The question goes to an outside service,
-  which chooses what to look up; the records and the answer don't.
-- **A web app screen for every operation.** The web app covers the everyday work above. Some operations the API offers have no screen;
-  `contracts/reference/README.md` leads to every operation.
+- **Forecasting.** Ask looks things up. It doesn't predict sales or stock, and it can't create or change a record.
 - **A way to create a workspace.** There is no supported way to create a workspace or its first owner. For trying the
   system locally there is a demo workspace; see "Try the demo" below. The test suite creates its own workspaces.
 - **Hosting.** There is no public deployment.
@@ -171,8 +173,8 @@ files; they are gitignored. Some names are the start of longer ones, so replace 
   in. Leave `AUTH_CREDENTIAL_MAC_KEY_ID` and `AUTH_CREDENTIAL_MAC_KEY_PREVIOUS` empty locally.
 - **Ask, only if you want it.** It stays off with `AI_PROVIDER=none`. To switch it on, set `AI_PROVIDER=cloudflare`,
   `AI_PROVIDER_ACCOUNT` and `AI_PROVIDER_TOKEN` (a Cloudflare token that may use Workers AI and nothing else), and list the
-  sign-in codes of the workspaces it may answer in under `AI_WORKSPACES`, for example `demo`. Each question typed there is sent
-  to Cloudflare, so use it with demo data only. `.env.example` says what else to know.
+  sign-in codes of the workspaces it may answer in under `AI_WORKSPACES`, for example `demo`. The Ask button then
+  appears in the web app's top bar for people whose role allows it. Each question typed there is sent to Cloudflare, so use it with demo data only. `.env.example` says what else to know.
 
 `make env` prints which files still contain placeholders.
 
@@ -297,7 +299,7 @@ make e2e-run
 Each run adds its own records to the demo and resets nothing. A failed run leaves screenshots, the error and, except
 for signing in, the browser's messages in `~/.cache/erp-e2e/last-run`. The web app must be on port 3000. On a Mac the run refuses on battery, where
 slowness looks like failure; `E2E_ANY_POWER=1` runs it anyway.
-Not covered yet: invitations and password resets, returns and credit notes, exports, suppliers and customers, settings,
+Not covered yet: Ask, invitations and password resets, returns and credit notes, exports, suppliers and customers, settings,
 other browsers, phone widths and keyboard-only use.
 
 ### Checks
