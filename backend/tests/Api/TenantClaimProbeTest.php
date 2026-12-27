@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use ApiPlatform\Metadata\HttpOperation;
+use App\Modules\Ai\Application\AskCall;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Platform\Tenancy\SchemaManifest;
 use App\Tests\Support\CountingKdf;
+use App\Tests\Support\FakeModelClient;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
 
@@ -107,6 +109,10 @@ final class TenantClaimProbeTest extends PurchaseOrderTestCase
         'GetCurrentUser' => [],
         // Remaining-ops G7a (final RED L-3): `tenant` has no RLS, so this probe is the one a tenant id could move.
         'GetSettings' => [],
+        // Ask: B holds one more item to reorder than A (`ask`), so an answer read as B counts two where A's counts one. The
+        // answer names no id, so that count is what would show it. The model is the fake one; the topics need it switched on.
+        'AskAssistant' => ['body' => ['question' => 'What should I reorder?'], 'setup' => 'ask'],
+        'GetAssistantTopics' => ['setup' => 'ask'],
         // G7b: the actor made an owner (the marker on its fixture role, in both tenants: `owner_marker`), so the baseline
         // rename succeeds. `tenant` has no RLS and the write must never reach B's settings row: the digest.
         'UpdateSettings' => ['body' => ['display_name' => 'Probe Renamed'], 'setup' => 'owner_marker'],
@@ -655,7 +661,12 @@ final class TenantClaimProbeTest extends PurchaseOrderTestCase
                     [$this->remember($letter, 'second_bin', Uuid::v4()->toRfc4122()), $tenantId, $this->id($letter, 'warehouse')]);
             }
         }
-        if ('reorder_b_extra' === ($recipe['setup'] ?? null)) {
+        if ('ask' === ($recipe['setup'] ?? null)) {
+            $model = self::getContainer()->get(FakeModelClient::class);
+            \assert($model instanceof FakeModelClient);
+            $model->willCall(new AskCall('items_to_reorder', []));
+        }
+        if (\in_array($recipe['setup'] ?? null, ['reorder_b_extra', 'ask'], true)) {
             $extra = $this->seedItem(self::TENANT_B, 'SKU-REORDER-B');
             $this->insertAsOwnerForTenant(self::TENANT_B, 'UPDATE inventory_item SET reorder_point = 1000 WHERE id = ?::uuid', [$extra]);
         }

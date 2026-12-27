@@ -34,6 +34,24 @@ final readonly class AskAnswerer
         return array_map(fn (AskTopic $topic): AskBlock => $this->block($topic), $topics);
     }
 
+    /**
+     * What this person can ask about: the lookups whose own codes they hold. A filter's code doesn't matter here, because the lookup
+     * can be used without the filter. **A hint for the screen, never a permission**: {@see self::answer()} decides again.
+     *
+     * @return list<string> names, in the order the model is told of them
+     */
+    public function open(): array
+    {
+        $open = [];
+        foreach (AskTools::definitions() as $name => $tool) {
+            if ([] !== $tool->statements && null === $this->firstMissing($tool->permissions)) {
+                $open[] = $name;
+            }
+        }
+
+        return $open;
+    }
+
     private function block(AskTopic $topic): AskBlock
     {
         $tool = $topic->tool;

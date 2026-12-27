@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { OUTPUT, WEB } from './support/stack.ts';
 
 // End-to-end tests against a demo stack that is already running (README, step 7). Nothing here starts, stops or resets it.
-// One worker: `make serve` answers one request at a time. No retries: a test that fails and then passes is a failure.
+// One worker: the tests share one stack and its data. No retries: a test that fails and then passes is a failure.
 // Output goes outside the repository. No trace, video, HTML report or text copy of the page: they keep passwords and sessions.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 

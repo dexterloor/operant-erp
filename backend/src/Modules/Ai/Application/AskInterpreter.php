@@ -118,14 +118,28 @@ final class AskInterpreter
         return mb_check_encoding($value, 'UTF-8') && !str_contains($value, "\0") && '' !== $this->plain($value) && mb_strlen($value) <= AskParameter::TEXT_MAX_LENGTH;
     }
 
+    /**
+     * Whether the name is in the question as whole words, so that "Slate" isn't found in "What is late?".
+     *
+     * Capitals and spaces don't count, because a model often tidies "blue  widget" into "Blue Widget". One "s" or "'s" may follow
+     * the name: it also turns "WID-001s" into "WID-001".
+     */
     private function isIn(string $question, string $value): bool
     {
-        return str_contains($this->plain($question), $this->plain($value));
+        $characters = array_map(static fn (string $character): string => preg_quote($character, '/'), mb_str_split($this->plain($value)));
+
+        return 1 === preg_match('/(?<![\p{L}\p{N}])'.implode('\s*', $characters)."(?:'?s)?(?![\\p{L}\\p{N}])/iu", $this->withStraightApostrophes($question));
     }
 
-    /** Without capitals or spaces: a model often tidies "blue  widget" into "Blue Widget". */
+    /** Without spaces. */
     private function plain(string $text): string
     {
-        return mb_strtolower((string) preg_replace('/\s+/u', '', $text));
+        return (string) preg_replace('/\s+/u', '', $this->withStraightApostrophes($text));
+    }
+
+    /** A phone types the curly one. */
+    private function withStraightApostrophes(string $text): string
+    {
+        return (string) preg_replace('/\x{2019}/u', "'", $text);
     }
 }

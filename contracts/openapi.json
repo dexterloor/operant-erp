@@ -22,6 +22,283 @@
                 ],
                 "type": "object"
             },
+            "Assistant": {
+                "properties": {
+                    "parts": {
+                        "items": {
+                            "properties": {
+                                "answer": {
+                                    "description": "The answer in words, fit to show a person.",
+                                    "type": "string"
+                                },
+                                "cut_off": {
+                                    "description": "Whether fewer rows were sent than matched.",
+                                    "type": "boolean"
+                                },
+                                "items_to_reorder": {
+                                    "items": {
+                                        "properties": {
+                                            "item_name": {
+                                                "type": "string"
+                                            },
+                                            "lead_time_days": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ]
+                                            },
+                                            "preferred_supplier": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "qty_on_hand_total": {
+                                                "type": "string"
+                                            },
+                                            "qty_on_order": {
+                                                "type": "string"
+                                            },
+                                            "reorder_point": {
+                                                "type": "string"
+                                            },
+                                            "reorder_quantity": {
+                                                "type": "string"
+                                            },
+                                            "sku": {
+                                                "type": "string"
+                                            },
+                                            "suggested_quantity": {
+                                                "type": "string"
+                                            },
+                                            "unit_of_measure_code": {
+                                                "enum": [
+                                                    "EA",
+                                                    "BOX",
+                                                    "KG",
+                                                    "L",
+                                                    "M"
+                                                ],
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "sku",
+                                            "item_name",
+                                            "unit_of_measure_code",
+                                            "qty_on_hand_total",
+                                            "qty_on_order",
+                                            "reorder_point",
+                                            "reorder_quantity",
+                                            "suggested_quantity",
+                                            "preferred_supplier",
+                                            "lead_time_days"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "type": [
+                                        "array",
+                                        "null"
+                                    ]
+                                },
+                                "link": {
+                                    "description": "The name of the screen that shows more.",
+                                    "enum": [
+                                        "overview",
+                                        "purchase_orders",
+                                        "pick_queue",
+                                        null
+                                    ],
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "note": {
+                                    "description": "One more sentence, when there is something to add.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "outcome": {
+                                    "enum": [
+                                        "answered",
+                                        "nothing_found",
+                                        "not_allowed",
+                                        "not_covered",
+                                        "unclear"
+                                    ],
+                                    "type": "string"
+                                },
+                                "purchases_on_the_way": {
+                                    "items": {
+                                        "properties": {
+                                            "days_late": {
+                                                "description": "0 when it isn't late, null without an expected day.",
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ]
+                                            },
+                                            "expected_day": {
+                                                "format": "date",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "item_name": {
+                                                "type": "string"
+                                            },
+                                            "order_number": {
+                                                "type": "string"
+                                            },
+                                            "ordered_day": {
+                                                "format": "date",
+                                                "type": "string"
+                                            },
+                                            "quantity_outstanding": {
+                                                "type": "string"
+                                            },
+                                            "sku": {
+                                                "type": "string"
+                                            },
+                                            "status": {
+                                                "enum": [
+                                                    "draft",
+                                                    "ordered",
+                                                    "partially_received",
+                                                    "received",
+                                                    "cancelled"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "supplier": {
+                                                "description": "Null when the caller may not see suppliers.",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "unit_of_measure_code": {
+                                                "enum": [
+                                                    "EA",
+                                                    "BOX",
+                                                    "KG",
+                                                    "L",
+                                                    "M"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "warehouse": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "order_number",
+                                            "status",
+                                            "supplier",
+                                            "warehouse",
+                                            "ordered_day",
+                                            "expected_day",
+                                            "days_late",
+                                            "sku",
+                                            "item_name",
+                                            "quantity_outstanding",
+                                            "unit_of_measure_code"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "type": [
+                                        "array",
+                                        "null"
+                                    ]
+                                },
+                                "read_as": {
+                                    "description": "How the question was read, including what was not narrowed down. Null when nothing was looked up.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "topic": {
+                                    "description": "What was looked up, or would have been. Null when the question was about something else.",
+                                    "enum": [
+                                        "items_to_reorder",
+                                        "purchases_on_the_way",
+                                        null
+                                    ],
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "total": {
+                                    "description": "How many matched, which can be more than the rows sent. Null when nothing was looked up.",
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "outcome",
+                                "topic",
+                                "answer",
+                                "read_as",
+                                "note",
+                                "total",
+                                "cut_off",
+                                "link",
+                                "items_to_reorder",
+                                "purchases_on_the_way"
+                            ],
+                            "type": "object"
+                        },
+                        "maxItems": 2,
+                        "minItems": 1,
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "parts"
+                ],
+                "type": "object"
+            },
+            "Assistant.AskAssistantInput": {
+                "additionalProperties": false,
+                "properties": {
+                    "question": {
+                        "description": "What the person typed, 1 to 300 characters.",
+                        "maxLength": 300,
+                        "minLength": 1,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "question"
+                ],
+                "type": "object"
+            },
+            "AssistantTopics": {
+                "properties": {
+                    "topics": {
+                        "items": {
+                            "enum": [
+                                "items_to_reorder",
+                                "purchases_on_the_way"
+                            ],
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "topics"
+                ],
+                "type": "object"
+            },
             "AuditLogEntryCollection": {
                 "properties": {
                     "items": {
@@ -2808,15 +3085,20 @@
                         "type": "array"
                     },
                     "message": {
-                        "description": "On a 409 refused by a rule: the rule in plain words, fit to show a person.",
+                        "description": "On a refusal by a rule: the rule in plain words, fit to show a person.",
                         "type": "string"
                     },
                     "required_permission": {
                         "description": "On 403: the permission the request needed.",
                         "type": "string"
                     },
+                    "resets_at": {
+                        "description": "On a refusal by one of Ask's limits: when the same question will be accepted, at the latest.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
                     "rule": {
-                        "description": "On a 409 refused by a rule: the rule's name, which stays the same if its wording changes.",
+                        "description": "On a refusal by a rule: the rule's name, which stays the same if its wording changes.",
                         "type": "string"
                     },
                     "status": {
@@ -2841,6 +3123,7 @@
                             "urn:erp:problem:idempotency-key-conflict",
                             "urn:erp:problem:idempotency-key-required",
                             "urn:erp:problem:ai-capacity-exhausted",
+                            "urn:erp:problem:ai-unavailable",
                             "urn:erp:problem:unsupported-media-type",
                             "urn:erp:problem:not-acceptable",
                             "urn:erp:problem:method-not-allowed"
@@ -5766,6 +6049,170 @@
     },
     "openapi": "3.1.0",
     "paths": {
+        "/api/v1/ai/ask": {
+            "post": {
+                "description": "Answers one question in plain words from the workspace's own records. The question is sent to an outside service, which only chooses what to look up; the records and the answer are not.",
+                "operationId": "AskAssistant",
+                "parameters": [],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Assistant.AskAssistantInput"
+                            }
+                        }
+                    },
+                    "description": "The question.",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Assistant"
+                                }
+                            }
+                        },
+                        "description": "One or two answers, in the order they were asked. A topic the caller may not see, or that can't be answered, is said in its own part.",
+                        "links": {}
+                    },
+                    "401": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "No usable sign-in. The bearer token is missing, not valid or expired, or is no longer accepted, for example because the account was deactivated or deleted, or its password was changed or reset after the token was issued. A new token comes from signing in (`IssueToken`).",
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "description": "Always `Bearer`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "The signed-in account does not hold the permission this request needs. `required_permission` names it."
+                    },
+                    "409": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "The request was not carried out. A business rule does not allow it now (for example because of the record's current state), or another change to the same data happened at the same moment, in which case trying again may work. `rule` names the reason and `message` says it in plain words. If this operation also lists 428, a 409 can instead mean the `Idempotency-Key` was already used for a different request. If its request body has a `version`, a 409 can instead mean the figures changed since they were read; `current` then holds the new ones. Neither of these two carries `rule` or `message`."
+                    },
+                    "422": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "Something in the request cannot be accepted as sent. `errors` lists what was refused, each with where it is (`pointer`), a code (`code`) and a sentence (`message`). It may not list every problem at once."
+                    },
+                    "429": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "A limit on questions was reached. `rule` says which one, and `resets_at` when to ask again."
+                    },
+                    "503": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "Ask is switched off or can't answer now (`ai-unavailable`), or its daily allowance is used up until `resets_at` (`ai-capacity-exhausted`)."
+                    }
+                },
+                "summary": "Ask",
+                "tags": [
+                    "Assistant"
+                ]
+            }
+        },
+        "/api/v1/ai/topics": {
+            "get": {
+                "description": "The topics the caller can ask about here and now. Empty when Ask is switched off, the workspace isn't included, or the caller may see none of the records it answers from.",
+                "operationId": "GetAssistantTopics",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssistantTopics"
+                                }
+                            }
+                        },
+                        "description": "The assistant topics."
+                    },
+                    "401": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "No usable sign-in. The bearer token is missing, not valid or expired, or is no longer accepted, for example because the account was deactivated or deleted, or its password was changed or reset after the token was issued. A new token comes from signing in (`IssueToken`).",
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "description": "Always `Bearer`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "The signed-in account does not hold the permission this request needs. `required_permission` names it."
+                    },
+                    "422": {
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        },
+                        "description": "Something in the request cannot be accepted as sent. `errors` lists what was refused, each with where it is (`pointer`), a code (`code`) and a sentence (`message`). It may not list every problem at once."
+                    }
+                },
+                "summary": "Get what Ask can answer",
+                "tags": [
+                    "AssistantTopics"
+                ]
+            }
+        },
         "/api/v1/audit-log": {
             "get": {
                 "description": "Lists audit log entries, one page at a time.",
@@ -19726,6 +20173,12 @@
         }
     ],
     "tags": [
+        {
+            "name": "Assistant"
+        },
+        {
+            "name": "AssistantTopics"
+        },
         {
             "name": "ReorderSuggestionCollection"
         },

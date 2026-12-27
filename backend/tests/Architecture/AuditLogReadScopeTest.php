@@ -32,7 +32,7 @@ final class AuditLogReadScopeTest extends TestCase
 
     /** What one class may name besides. `jsonb_array_elements` is a function over a column, not a table. */
     private const IN_ONE_CLASS = [
-        'AiQuestionWriter.php' => ['ai_question', 'jsonb_array_elements'],
+        'AiQuestionWriter.php' => ['tenant', 'ai_question', 'jsonb_array_elements'],
         'ClearAiQuestionsCommand.php' => ['tenant'],
     ];
 

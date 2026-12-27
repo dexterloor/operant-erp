@@ -97,13 +97,14 @@ refuse-demo-database:
 require-demo-database:
 	@$(PURPOSE); if [ "$$p" != demo ]; then echo "refused: the demo commands run only on a demo database. Set DB_PURPOSE=demo in .env.infra, then make reset (this replaces the test data)."; exit 2; fi
 
-# The API on this machine only, through PHP's built-in server (one request at a time). It reads the root .env, as the
+# The API on this machine only, through PHP's built-in server (four at a time: a question to Ask can take up to 30 seconds,
+# and the rest of the web app must not wait for it; for the same reason one request may run for 60, not PHP's usual 30). It reads the root .env, as the
 # front controller does, and the serving guard refuses to start it if that environment can see an owner or worker login.
 API_PORT ?= 8000
 # It first removes the text of Ask questions that are more than 30 days old. If that fails, it says so and serves anyway.
 serve:              ## the API on http://127.0.0.1:$(API_PORT) (PHP's built-in server; Ctrl-C to stop)
 	@cd backend && php -d zend.exception_ignore_args=1 bin/console app:ai:clear-questions || echo "warning: old Ask questions were not cleared (see above). Is the database up, and has make migrate been run?"
-	cd backend && php -d zend.exception_ignore_args=1 -S 127.0.0.1:$(API_PORT) -t public public/index.php
+	cd backend && PHP_CLI_SERVER_WORKERS=4 php -d zend.exception_ignore_args=1 -d max_execution_time=60 -S 127.0.0.1:$(API_PORT) -t public public/index.php
 
 # The local demo workspace (W-3): its eight built-in roles and one owner (owner@example.com), written as the schema owner by
 # bin/demo-seed.php. It runs only on a demo database, one created with DB_PURPOSE=demo (see above); the seeder checks that on

@@ -1,7 +1,7 @@
 # Operant ERP
 
 An AI-powered, multi-tenant ERP for small businesses: a versioned JSON API and the web app that uses it. Its
-AI assistant is designed, not built. Solo portfolio project. Source-available, not open source (see
+AI assistant answers through the API and has no screen yet. Solo portfolio project. Source-available, not open source (see
 [Licence](#licence)).
 
 ## For recruiters and hiring managers
@@ -12,10 +12,10 @@ customers, suppliers, reorder suggestions, data exports, an audit trail, and use
 business gets its own workspace, and PostgreSQL itself keeps one workspace's rows out of another's queries.
 The API is built in PHP on Symfony 7.4, API Platform 4 and PostgreSQL 17; the web app in TypeScript on Next.js and React.
 
-**What works today.** The API serves 133 operations, and one more, the AI assistant, is designed but not
-built. The built operations include signing in, inviting a new user by email, password reset by emailed
+**What works today.** The API serves 135 operations. They include signing in, inviting a new user by email, password reset by emailed
 link, roles and permissions with separation-of-duty rules, and the order-to-invoice and purchase-to-receipt
-flows. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
+flows. Two of them are the AI assistant, Ask: a question in plain words about what to reorder or what is on the way
+from suppliers gets an answer. Ask is switched off until you set it up. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
 not a real inbox.
 
 The web app, in `frontend/`, calls the API through its own server rather than from the browser. It has screens for
@@ -26,9 +26,9 @@ to pick, shipments, invoices, returns and credit notes; and users, roles, the au
 
 **What is not built.**
 
-- **The AI assistant.** A read-only assistant that answers questions about a workspace's data. It would use
-  its own database login, which can only read, and only inside one workspace. The design exists; the code
-  does not.
+- **A screen for the AI assistant.** Ask answers through the API only. It reads with its own database login, which can
+  only read, inside the asker's workspace, and only what the asker may see. The question goes to an outside service,
+  which chooses what to look up; the records and the answer don't.
 - **A web app screen for every operation.** The web app covers the everyday work above. Some operations the API offers have no screen;
   `contracts/reference/README.md` leads to every operation.
 - **A way to create a workspace.** There is no supported way to create a workspace or its first owner. For trying the
@@ -104,8 +104,8 @@ infra/                Compose file, PgBouncer config, database role bootstrap
 A module is split into layers: `ApiResource`, `Application`, `Infrastructure`, and where needed `Domain`,
 plus `Contract` and `Port` (under `Application/`). `backend/deptrac.yaml` lists every allowed edge between
 layers and modules, and the check rejects anything it does not list. Modules call each other only through
-another module's `Contract` or `Port` layer. The AI module's layers are declared in `deptrac.yaml` and have no
-code yet.
+another module's `Contract` or `Port` layer. The AI module, `Ai`, reads the database through one class and reaches
+the network through one other.
 
 ### Run it locally
 
@@ -169,6 +169,10 @@ files; they are gitignored. Some names are the start of longer ones, so replace 
   `AUTH_CREDENTIAL_MAC_KEY` with `openssl rand -base64 32`, and `APP_SECRET` with `openssl rand -hex 32`.
   `AUTH_CREDENTIAL_MAC_KEY` must be base64 of at least 32 bytes; with a shorter or invalid key nobody can sign
   in. Leave `AUTH_CREDENTIAL_MAC_KEY_ID` and `AUTH_CREDENTIAL_MAC_KEY_PREVIOUS` empty locally.
+- **Ask, only if you want it.** It stays off with `AI_PROVIDER=none`. To switch it on, set `AI_PROVIDER=cloudflare`,
+  `AI_PROVIDER_ACCOUNT` and `AI_PROVIDER_TOKEN` (a Cloudflare token that may use Workers AI and nothing else), and list the
+  sign-in codes of the workspaces it may answer in under `AI_WORKSPACES`, for example `demo`. Each question typed there is sent
+  to Cloudflare, so use it with demo data only. `.env.example` says what else to know.
 
 `make env` prints which files still contain placeholders.
 

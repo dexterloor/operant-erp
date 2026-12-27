@@ -41,13 +41,14 @@ abstract class AiQuestionLogTestCase extends ApiTestCase
         }
     }
 
-    protected function questions(int $cap = self::CAP): AiQuestionWriter
+    protected function questions(int $cap = self::CAP, string $workspaces = 'tenant-a,tenant-b'): AiQuestionWriter
     {
         return new AiQuestionWriter(
             $this->tenantContext(),
             new AiQuestionAuditWriter($this->tenantContext(), $this->em()),
             new DenialAuditWriter($this->tenantContext(), $this->app()),
             $cap,
+            $workspaces,
         );
     }
 

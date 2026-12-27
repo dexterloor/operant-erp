@@ -4,34 +4,56 @@ declare(strict_types=1);
 
 namespace App\Tests\Ask;
 
+use App\Modules\Ai\ApiResource\State\AskAssistantProcessor;
+use App\Modules\Ai\ApiResource\State\AssistantTopicsProvider;
 use App\Modules\Ai\Application\AiReadConnection;
+use App\Modules\Ai\Application\Ask;
 use App\Modules\Ai\Application\AskAnswerer;
+use App\Modules\Ai\Application\AskDeadline;
 use App\Modules\Ai\Application\AskInterpreter;
+use App\Modules\Ai\Application\AskWording;
+use App\Modules\Ai\Application\ModelClient;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
+use App\Modules\Ai\Infrastructure\CloudflareModelClient;
+use App\Modules\AuditLog\Application\Contract\AiQuestionLog;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\DatabaseRoles;
 use App\Platform\Tenancy\TenantContext;
+use App\Tests\Support\FakeModelClient;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Yaml\Yaml;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * **What the services of `Modules\Ai` really hold**, read from the running container: the source scan (`AiContainmentTest`) can't see
  * what configuration injects. And the other way round: nothing else needs them.
  *
- * The walk starts at the answerer and the interpreter. **Whatever uses them first must be added as a start**: the operation of the
- * next commit, with its processor.
+ * The walk starts at each way in: the processor, the topics' provider, the answerer and the interpreter, and the real model client,
+ * which a test's container otherwise never reaches because the port is a fake here. **Every new way in must be added as a start.**
  */
 final class AiContainerTest extends KernelTestCase
 {
     private const MODULE = 'App\\Modules\\Ai\\';
 
-    /** What a service of the module may hold besides the module's own objects. The first two only in {@see AiReadConnection}. */
-    private const MAY_HOLD = [Connection::class, TenantContext::class, RequestIdentity::class];
+    /** What a service of the module may hold besides the module's own objects, and which services may hold it (none named: any). */
+    private const MAY_HOLD = [
+        Connection::class => [AiReadConnection::class],
+        TenantContext::class => [AiReadConnection::class],
+        RequestIdentity::class => [],
+        HttpClientInterface::class => [CloudflareModelClient::class],
+        // It writes as the application's own login, by design, so the walk stops there.
+        AiQuestionLog::class => [Ask::class],
+        LoggerInterface::class => [Ask::class, CloudflareModelClient::class],
+        ClockInterface::class => [AskDeadline::class],
+        FakeModelClient::class => [Ask::class],
+    ];
 
     /**
      * *Mutations:* bind the connection to `app`; a `calls:` entry or a second service of the module in `services.yaml`; a `\Closure` from
@@ -44,8 +66,12 @@ final class AiContainerTest extends KernelTestCase
         $found = [];
         $this->walk($container->get('test.ask.answerer'), 'answerer', $found);
         $this->walk($container->get('test.ask.interpreter'), 'interpreter', $found);
+        $this->walk($container->get('test.ask.processor'), 'processor', $found);
+        $this->walk($container->get('test.ask.topics'), 'topics', $found);
+        $this->walk($container->get('test.ask.cloudflare'), 'cloudflare', $found);
 
-        foreach ([AskAnswerer::class, AskInterpreter::class, AiReadConnection::class, ItemsToReorder::class, PurchasesOnTheWay::class] as $class) {
+        foreach ([AskAnswerer::class, AskInterpreter::class, AiReadConnection::class, ItemsToReorder::class, PurchasesOnTheWay::class, Ask::class, AskDeadline::class, AskWording::class,
+            AskAssistantProcessor::class, AssistantTopicsProvider::class, CloudflareModelClient::class, ...array_keys(self::MAY_HOLD)] as $class) {
             self::assertArrayHasKey($class, $found, 'The walk never reached '.$class.', so it proves nothing about it.');
         }
         $connection = $found[Connection::class] ?? null;
@@ -55,22 +81,27 @@ final class AiContainerTest extends KernelTestCase
     }
 
     #[Test]
-    public function configurationWiresOnlyTheConnection(): void
+    public function configurationWiresOnlyTheTwoWaysOut(): void
     {
         $directory = \dirname(__DIR__, 2).'/config';
         $services = Yaml::parseFile($directory.'/services.yaml', Yaml::PARSE_CUSTOM_TAGS);
 
         $entries = array_filter($services['services'], static fn (string $id): bool => str_starts_with($id, self::MODULE), \ARRAY_FILTER_USE_KEY);
-        self::assertSame([AiReadConnection::class => ['arguments' => ['$ai' => '@doctrine.dbal.ai_connection']]], $entries);
+        self::assertSame([
+            AiReadConnection::class => ['arguments' => ['$ai' => '@doctrine.dbal.ai_connection']],
+            CloudflareModelClient::class => ['arguments' => ['$http' => '@app.ask.http_client', '$provider' => '%app.ai.provider%', '$account' => '%app.ai.account%', '$token' => '%app.ai.token%']],
+        ], $entries);
+        self::assertSame(1, substr_count(serialize($services['services']), '@app.ask.http_client'), 'Something else is given Ask\'s way out to the network.');
+        self::assertSame(1, substr_count(serialize($services['services']), '%app.ai.token%'), 'Something else is given the key.');
         self::assertSame(1, substr_count(serialize($services['services']), 'doctrine.dbal.ai_connection'), 'Something else is bound to the login Ask reads on.');
-        self::assertSame(1, substr_count(serialize($services['services']), 'Modules\\Ai'), 'Another service names the module.');
+        self::assertSame(2, substr_count(serialize($services['services']), 'Modules\\Ai'), 'Another service names the module.');
 
         // The other blocks, `when@prod` above all: the running container here is the test one, so it can't show them.
         foreach ($services as $block => $content) {
             if ('services' === $block) {
                 continue;
             }
-            $allowed = 'when@test' === $block ? ['test.ask.answerer', 'test.ask.interpreter', 'test.doctrine.dbal.ai_connection'] : [];
+            $allowed = 'when@test' === $block ? ['test.ask.answerer', 'test.ask.interpreter', 'test.doctrine.dbal.ai_connection', ModelClient::class, 'test.ask.processor', 'test.ask.topics', 'test.ask.cloudflare'] : [];
             $wired = \is_array($content) && \is_array($content['services'] ?? null) ? $content['services'] : [];
             $rest = $content;
             unset($rest['services']);
@@ -103,7 +134,10 @@ final class AiContainerTest extends KernelTestCase
         self::assertSame(['packages/doctrine.yaml'], $reading);
     }
 
-    /** No service of the module listens to anything: a tag would hand it an event, and with it more than it may hold. */
+    /**
+     * No service of the module listens to anything: a tag would hand it an event, and with it more than it may hold. API Platform
+     * finds the processor and the provider by a tag of its own, and only those two may have it.
+     */
     #[Test]
     #[RunInSeparateProcess]
     public function noServiceOfTheModuleIsTagged(): void
@@ -114,7 +148,12 @@ final class AiContainerTest extends KernelTestCase
         foreach ($builder->getDefinitions() as $id => $definition) {
             if (str_starts_with((string) $definition->getClass(), self::MODULE)) {
                 ++$checked;
-                self::assertSame([], array_diff(array_keys($definition->getTags()), ['container.excluded', 'container.no_preload', 'container.preload']), $id);
+                $ofTheApi = match ($definition->getClass()) {
+                    AskAssistantProcessor::class => ['api_platform.state_processor'],
+                    AssistantTopicsProvider::class => ['api_platform.state_provider'],
+                    default => [],
+                };
+                self::assertSame([], array_diff(array_keys($definition->getTags()), ['container.excluded', 'container.no_preload', 'container.preload', ...$ofTheApi]), $id);
                 self::assertSame([], $definition->getMethodCalls(), $id);
                 self::assertNull($definition->getFactory(), $id);
             }
@@ -123,7 +162,8 @@ final class AiContainerTest extends KernelTestCase
     }
 
     /**
-     * Take the module away and the container still compiles: nothing in the application needs it.
+     * Take the module away and the container still compiles: nothing in the application needs it. Its two API resources go with it,
+     * because what they declare names the processor and the provider.
      *
      * *Mutation:* inject `AskAnswerer` into `ReorderSuggester` → red.
      */
@@ -179,10 +219,11 @@ final class AiContainerTest extends KernelTestCase
             return;
         }
         if (!str_starts_with($value::class, self::MODULE)) {
-            $allowed = array_values(array_filter(self::MAY_HOLD, static fn (string $class): bool => $value instanceof $class));
+            $allowed = array_values(array_filter(array_keys(self::MAY_HOLD), static fn (string $class): bool => $value instanceof $class));
             self::assertNotSame([], $allowed, $path.' holds '.$value::class.'.');
-            if (RequestIdentity::class !== $allowed[0]) {
-                self::assertStringEndsWith('AiReadConnection', explode('::', $path)[\count(explode('::', $path)) - 2] ?? '', $path.' holds '.$value::class.'.');
+            if ([] !== self::MAY_HOLD[$allowed[0]]) {
+                $steps = explode(' ', $path);
+                self::assertContains(explode('::', $steps[\count($steps) - 1])[0], self::MAY_HOLD[$allowed[0]], $path.' holds '.$value::class.'.');
             }
             $found[$allowed[0]] = $value;
 

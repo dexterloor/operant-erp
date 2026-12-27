@@ -63,6 +63,9 @@ final class PermissionEnforcementContractTest extends ApiTestCase
         // fails-if); the detail list is the first multi-code ALL_OF declaration — six codes, byte order (P-0's form; `g3-g7b-red.md`
         // H-2 added `purchase_order.view`).
         'GetReorderSummary' => 'forecast.view',
+        // Ask: this opens the endpoint and nothing else. Each lookup needs the codes of the records it reads.
+        'AskAssistant' => 'ai_assistant.use',
+        'GetAssistantTopics' => 'ai_assistant.use',
         'ListReorderSuggestions' => ['forecast.view', 'inventory_item.view', 'purchase_order.view', 'stock_level.view', 'supplier.view', 'supplier_product.view'],
         // §4.2's `—`, ruled on `PasswordResource`: §3's catalogue is closed at
         // sixty codes and none of them fits. `app_user.edit` is the near miss and

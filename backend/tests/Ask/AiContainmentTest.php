@@ -132,6 +132,45 @@ final class AiContainmentTest extends TestCase
         yield 'its own properties, one by one' => [$with('private function b(): void { foreach ($this as $o) { $o->executeStatement("x"); } }'), '$this as a value'];
         yield 'its own properties by name' => [$with('private function b(): array { return array_column([$this], "ai"); }'), '$this as a value'];
         yield 'the driver underneath' => [$with('private function b(): void { $this->ai->getNativeConnection(); }'), 'Connection'];
+
+        // The network, the question log and the web framework: each in its one place, and used for its one purpose.
+        yield 'the network in a tool' => [$tool('', 'private \Symfony\Contracts\HttpClient\HttpClientInterface $http'), 'HttpClientInterface'];
+        yield 'another network client' => [$tool('public function a(): void { \Symfony\Component\HttpClient\HttpClient::create(); }'), 'HttpClient'];
+        yield 'the question log in a tool' => [$tool('', 'private \App\Modules\AuditLog\Application\Contract\AiQuestionLog $log'), 'AiQuestionLog'];
+        yield 'the log file in a tool' => [$tool('', 'private \Psr\Log\LoggerInterface $logger'), 'LoggerInterface'];
+        yield 'anything through process() in a tool' => [$tool('public function process(mixed $data): void {}'), 'can hold anything'];
+        yield 'text to the caller' => [$tool('public function a(): void { echo "x"; }'), 'writes output'];
+        yield 'text to the caller by print' => [$tool('public function a(): void { print "x"; }'), 'writes output'];
+        $in = static function (string $file): \Closure {
+            $source = (string) file_get_contents(self::SRC.'/Modules/Ai/'.$file);
+            $end = strrpos($source, '}');
+            \assert(\is_int($end));
+
+            return static fn (string $method): string => substr($source, 0, $end).$method."\n}\n";
+        };
+        $adapter = $in('Infrastructure/CloudflareModelClient.php');
+        yield 'the network handed out' => [$adapter('public function http(): HttpClientInterface { return $this->http; }'), 'HttpClientInterface'];
+        yield 'a client with other settings' => [$adapter('private function b(): void { $this->http->withOptions([]); }'), 'HttpClientInterface'];
+        yield 'the connection in the adapter' => [$adapter('private function b(\Doctrine\DBAL\Connection $c): void {}'), 'Connection'];
+        yield 'the read connection\'s tenancy in the adapter' => [$adapter('private function b(\App\Platform\Tenancy\TenantContext $t): void {}'), 'TenantContext'];
+        $ask = $in('Application/Ask.php');
+        yield 'the network beside the question log' => [$ask('private function b(\Symfony\Contracts\HttpClient\HttpClientInterface $http): void {}'), 'HttpClientInterface'];
+        yield 'a log level that is dropped' => [$ask('private function b(): void { $this->logger->warning("x"); }'), 'LoggerInterface'];
+        yield 'an exception\'s words' => [$ask('private function b(\Throwable $e): void { $this->logger->error($e->getMessage()); }'), '->getMessage()'];
+        yield 'the exception before it' => [$tool('public function a(\Throwable $e): void { $e->getPrevious(); }'), '->getPrevious()'];
+        yield 'an exception\'s trace' => [$tool('public function a(\Throwable $e): string { return $e?->getTraceAsString(); }'), '->getTraceAsString()'];
+        yield 'a second class in the file with the connection' => [(string) file_get_contents(self::SRC.'/Modules/Ai/Application/AiReadConnection.php')."\nfinal readonly class Second { public function __construct(private Connection \$ai) {} }\n", 'second class'];
+        $processor = $in('ApiResource/State/AskAssistantProcessor.php');
+        yield 'the caller\'s token' => [$processor('private function b(Request $request): ?string { return $request->headers->get("Authorization"); }'), 'reads the request: headers'];
+        yield 'the caller\'s other parameters' => [$processor('private function b(Request $request): array { return $request->query->all(); }'), 'reads the request: query'];
+        yield 'the caller\'s body' => [$processor('private function b(Request $request): string { return $request->getContent(); }'), '->getContent()'];
+        yield 'anything at all beside process()' => [$processor('public function other(mixed $data): void {}'), 'can hold anything'];
+        $resource = static fn (string $setting): string => "<?php\nnamespace App\\Modules\\Ai\\ApiResource;\n#[\\ApiPlatform\\Metadata\\ApiResource(operations: [new \\ApiPlatform\\Metadata\\Post($setting)])]\nfinal class AssistantResource {}\n";
+        yield 'a processor from elsewhere' => [$resource('processor: \App\Modules\Inventory\ApiResource\State\CreateItemProcessor::class'), 'processor that isn\'t'];
+        yield 'a processor by its service name' => [$resource('processor: "some_service"'), 'processor that isn\'t'];
+        yield 'an expression' => [$resource('security: "is_granted(1)"'), 'sets security'];
+        yield 'a controller' => [$resource('controller: "x"'), 'sets controller'];
+        yield 'a setting without its name' => [$resource('"/ai/other"'), 'without a name'];
     }
 
     #[Test]

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Ask;
 
 use App\Modules\Ai\Application\AiReadConnection;
+use App\Modules\Ai\Application\AskDeadline;
+use App\Modules\Ai\Application\AskOutOfTime;
 use App\Modules\Ai\Application\AskStatement;
 use App\Platform\Tenancy\DatabaseRoles;
 use App\Platform\Tenancy\SchemaManifest;
@@ -13,6 +15,7 @@ use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\Connection as DriverConnection;
 use Doctrine\DBAL\Exception as DatabaseException;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Clock\MockClock;
 
 /** The one way Ask reads: whose rows, on which login, for how long, and that it can't write. */
 final class AiReadConnectionTest extends AskToolTestCase
@@ -122,6 +125,64 @@ final class AiReadConnectionTest extends AskToolTestCase
         }
     }
 
+    /**
+     * 19 seconds after the question began nothing more is sent; up to then it is. A lookup on its own has no limit.
+     *
+     * *Mutations:* `>=` for `>`; check only once the transaction is open → red.
+     */
+    #[Test]
+    public function nothingIsSentOnceTheQuestionHasTakenTooLong(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $clock = new MockClock('2026-03-01 12:00:00');
+        $deadline = new AskDeadline($clock);
+        $clock->sleep(100);
+        self::assertSame([], $this->data($deadline)->rows(AskStatement::OnOrder), 'There was a limit before the question began.');
+
+        $deadline->start();
+        $clock->sleep(AskDeadline::SECONDS);
+        self::assertSame([], $this->data($deadline)->rows(AskStatement::OnOrder));
+        $clock->sleep(1);
+        $sent = $this->sentWhile(function () use ($deadline): void {
+            try {
+                $this->data($deadline)->rows(AskStatement::OnOrder);
+                self::fail('The statement was sent.');
+            } catch (AskOutOfTime) {
+            }
+        });
+        self::assertSame([], $sent);
+
+        // Nor does it wait in line for the connection.
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::never())->method('connect');
+        $this->expectException(AskOutOfTime::class);
+        (new AiReadConnection(new Connection([], $driver), $this->tenantContext(), $this->identities(), $deadline))->rows(AskStatement::OnOrder);
+    }
+
+    /**
+     * Getting the connection can take long too, and nothing limits that.
+     *
+     * *Mutation:* check only before the transaction → red.
+     */
+    #[Test]
+    public function theTimeSpentOpeningTheTransactionCounts(): void
+    {
+        $this->actAs(self::TENANT_A);
+        $clock = new MockClock('2026-03-01 12:00:00');
+        $deadline = new AskDeadline($clock);
+        $deadline->start();
+        $server = $this->createMock(DriverConnection::class);
+        $server->method('beginTransaction')->willReturnCallback(static fn () => $clock->sleep(AskDeadline::SECONDS + 1));
+        $server->expects(self::never())->method('exec');
+        $server->expects(self::never())->method('prepare');
+        $server->expects(self::never())->method('query');
+        $driver = $this->createStub(Driver::class);
+        $driver->method('connect')->willReturn($server);
+
+        $this->expectException(AskOutOfTime::class);
+        (new AiReadConnection(new Connection([], $driver), $this->tenantContext(), $this->identities(), $deadline))->rows(AskStatement::OnOrder);
+    }
+
     /** With nobody signed in there is no workspace to read, and an open transaction could be somebody else's. */
     #[Test]
     public function nothingRunsWithoutAPersonOrInsideAnotherTransaction(): void
@@ -155,7 +216,7 @@ final class AiReadConnectionTest extends AskToolTestCase
         $server->method('beginTransaction')->willThrowException(new \RuntimeException('no server'));
         $driver = $this->createStub(Driver::class);
         $driver->method('connect')->willReturn($server);
-        $data = new AiReadConnection(new Connection([], $driver), $this->tenantContext(), $this->identities());
+        $data = new AiReadConnection(new Connection([], $driver), $this->tenantContext(), $this->identities(), new AskDeadline(new MockClock()));
 
         foreach (['first', 'second'] as $read) {
             try {
@@ -167,9 +228,9 @@ final class AiReadConnectionTest extends AskToolTestCase
         }
     }
 
-    private function data(): AiReadConnection
+    private function data(?AskDeadline $deadline = null): AiReadConnection
     {
-        return new AiReadConnection($this->ai(), $this->tenantContext(), $this->identities());
+        return new AiReadConnection($this->ai(), $this->tenantContext(), $this->identities(), $deadline ?? new AskDeadline(new MockClock()));
     }
 
     private function ai(): Connection

@@ -4,23 +4,57 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use ApiPlatform\Metadata\ApiProperty;
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\Operation;
+use ApiPlatform\Metadata\Post;
+use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\RequestBody;
+use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
+use ApiPlatform\State\ProcessorInterface;
+use ApiPlatform\State\ProviderInterface;
+use App\Modules\Ai\ApiResource\AskAssistantInput;
+use App\Modules\Ai\ApiResource\AssistantResource;
+use App\Modules\Ai\ApiResource\AssistantTopicsResource;
+use App\Modules\Ai\ApiResource\State\AskAssistantProcessor;
+use App\Modules\Ai\ApiResource\State\AssistantTopicsProvider;
 use App\Modules\Ai\Application\AiReadConnection;
+use App\Modules\Ai\Application\Ask;
+use App\Modules\Ai\Application\AskDeadline;
 use App\Modules\Ai\Application\AskInterpreter;
+use App\Modules\Ai\Application\AskOutOfTime;
+use App\Modules\Ai\Application\ModelFailed;
+use App\Modules\Ai\Infrastructure\CloudflareModelClient;
 use App\Modules\Analytics\Application\Contract\ReorderRule;
 use App\Modules\AuditLog\Application\Contract\AiPartOutcome;
+use App\Modules\AuditLog\Application\Contract\AiQuestionLimit;
+use App\Modules\AuditLog\Application\Contract\AiQuestionLog;
 use App\Modules\AuditLog\Application\Contract\AiQuestionPart;
+use App\Modules\AuditLog\Application\Contract\AiQuestionRefused;
 use App\Modules\AuditLog\Application\Contract\AiQuestionResult;
+use App\Modules\AuditLog\Application\Contract\AiWorkspaceNotIncluded;
 use App\Modules\Inventory\Application\Contract\ManagedItemsSql;
 use App\Modules\Purchasing\Application\Contract\OpenPurchaseLinesSql;
+use App\Platform\Http\Problem\ApiProblem;
+use App\Platform\Http\Problem\TransactionContention;
+use App\Platform\Security\PermissionGate;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\TenantContext;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception as DatabaseFailure;
+use Doctrine\DBAL\Exception\DriverException;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\NodeVisitor\ParentConnectingVisitor;
 use PhpParser\ParserFactory;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * **What a source file of `Modules\Ai` may say** (`docs/session13/ask-c4-sec.md` §6). The module runs beside `erp_app`, so what keeps
@@ -38,26 +72,51 @@ final class AiSourceRules
 
     private const CLASSES = [
         ...self::PURE_CONTRACTS,
-        // Ask's one way to write is `AiQuestionLog`; so far only the values it takes are used.
+        // The values Ask's one way to write takes. The way itself is in the list below, for one file.
         AiPartOutcome::class, AiQuestionPart::class, AiQuestionResult::class,
         RequestIdentity::class,
         \Attribute::class, \BackedEnum::class, \LogicException::class, \Throwable::class,
     ];
 
-    /** Only in the file of {@see AiReadConnection}. */
-    private const ONLY_THE_CONNECTION = [Connection::class, TenantContext::class];
+    /**
+     * What one file may name and no other file may: the class it declares => the classes. The connection, the network, the question
+     * log and the web framework each have their one place.
+     */
+    private const BY_FILE = [
+        AiReadConnection::class => [Connection::class, TenantContext::class],
+        CloudflareModelClient::class => [HttpClientInterface::class, TransportExceptionInterface::class, LoggerInterface::class, \SensitiveParameter::class],
+        Ask::class => [AiQuestionLog::class, AiQuestionRefused::class, AiQuestionLimit::class, AiWorkspaceNotIncluded::class, ApiProblem::class, LoggerInterface::class,
+            DatabaseFailure::class, DriverException::class, TransactionContention::class],
+        AskDeadline::class => [ClockInterface::class, \DateTimeImmutable::class, \DateTimeZone::class],
+        ModelFailed::class => [\RuntimeException::class],
+        AskOutOfTime::class => [\RuntimeException::class],
+        AssistantResource::class => [ApiProperty::class, ApiResource::class, Post::class, OpenApiOperation::class, OpenApiResponse::class, RequestBody::class, PermissionGate::class],
+        AssistantTopicsResource::class => [ApiProperty::class, ApiResource::class, Get::class, OpenApiOperation::class, PermissionGate::class],
+        AskAssistantInput::class => [ApiProperty::class],
+        AskAssistantProcessor::class => [Operation::class, ProcessorInterface::class, ApiProblem::class, Request::class],
+        AssistantTopicsProvider::class => [Operation::class, ProviderInterface::class],
+    ];
+
+    /** What an API attribute may set. The rest could name a service, an expression or a class to run. */
+    private const API_SETTINGS = ['shortName', 'operations', 'uriTemplate', 'name', 'status', 'openapi', 'input', 'denormalizationContext', 'read', 'processor', 'provider', 'extraProperties',
+        'required', 'schema', 'operationId', 'summary', 'description', 'requestBody', 'responses'];
 
     /** Property type => the methods that may be called on it. Nothing else may be done with such a property, passing it on included. */
     private const USES = [
         RequestIdentity::class => ['authenticated'],
         TenantContext::class => ['establishon'],
         Connection::class => ['istransactionactive', 'begintransaction', 'executestatement', 'fetchallassociative', 'rollback', 'close'],
+        HttpClientInterface::class => ['request'],
+        AiQuestionLog::class => ['reserve', 'finish', 'isincluded'],
+        // The server's log drops everything below an error.
+        LoggerInterface::class => ['error'],
+        ClockInterface::class => ['now'],
     ];
 
     private const FUNCTIONS = [
         'addcslashes', 'array_column', 'array_diff_key', 'array_filter', 'array_intersect_key', 'array_keys', 'array_map', 'array_slice', 'array_values',
-        'count', 'implode', 'is_string', 'ksort', 'mb_check_encoding', 'mb_strlen', 'mb_strtolower', 'preg_match', 'preg_replace', 'serialize', 'sprintf',
-        'str_contains', 'strtolower', 'trim',
+        'ceil', 'count', 'implode', 'in_array', 'is_array', 'is_int', 'is_string', 'json_decode', 'json_encode', 'ksort', 'max', 'mb_check_encoding', 'mb_str_split', 'mb_strlen', 'mb_strtolower',
+        'number_format', 'preg_match', 'preg_quote', 'preg_replace', 'serialize', 'sprintf', 'str_contains', 'strtolower', 'trim',
     ];
 
     /** Of those, the ones that call something they are given. A name in text would get round the list above. */
@@ -65,6 +124,12 @@ final class AiSourceRules
 
     /** Types that say nothing about what is held, so a container could put anything there. */
     private const OPEN_TYPES = ['closure', 'callable', 'object', 'mixed', 'iterable', 'self', 'static'];
+
+    /** What a request holds besides the caller's address: the token, cookies, other parameters. */
+    private const OF_A_REQUEST = ['headers', 'server', 'cookies', 'query', 'request', 'attributes', 'files'];
+
+    /** Other ways to the same, and the words of an exception, which can hold the question, the address of the provider or a stored value. */
+    private const NEVER_CALLED = ['getcontent', 'getpayload', 'toarray', 'getuser', 'getpassword', 'getsession', 'getmessage', 'getprevious', 'gettrace', 'gettraceasstring', '__tostring'];
 
     private const OUTSIDE_WORLD = ['GLOBALS', '_ENV', '_SERVER', '_GET', '_POST', '_COOKIE', '_FILES', '_REQUEST', '_SESSION'];
 
@@ -78,18 +143,22 @@ final class AiSourceRules
 
         $declared = null;
         foreach ($find->findInstanceOf($nodes, Node\Stmt\ClassLike::class) as $class) {
+            if (null !== $declared && null !== $class->namespacedName) {
+                // The rights below belong to the first, and a second would have them too.
+                $broken[] = 'declares a second class, '.$class->namespacedName->toString();
+            }
             $declared ??= $class->namespacedName?->toString();
-            if ($class instanceof Node\Stmt\Class_ && null !== $class->extends && !str_starts_with($class->extends->toString(), self::MODULE)) {
+            if ($class instanceof Node\Stmt\Class_ && null !== $class->extends && !str_starts_with($class->extends->toString(), self::MODULE)
+                && !\in_array($class->extends->toString(), self::BY_FILE[$declared] ?? [], true)) {
                 $broken[] = 'extends '.$class->extends->toString();
             }
         }
-        $isTheConnection = AiReadConnection::class === $declared;
 
         foreach (self::classesNamed($nodes) as $name) {
             $allowed = str_starts_with($name, self::MODULE)
                 || str_starts_with($name, 'App\\SharedKernel\\')
                 || \in_array($name, self::CLASSES, true)
-                || ($isTheConnection && \in_array($name, self::ONLY_THE_CONNECTION, true));
+                || \in_array($name, self::BY_FILE[$declared] ?? [], true);
             if (!$allowed) {
                 $broken[] = 'names the class '.$name;
             }
@@ -101,13 +170,21 @@ final class AiSourceRules
                 $node instanceof Node\Expr\FuncCall && !\in_array($node->name->toLowerString(), self::FUNCTIONS, true) => 'calls the function '.$node->name->toString(),
                 $node instanceof Node\Expr\FuncCall && \in_array($node->name->toLowerString(), self::TAKE_A_CALLBACK, true) && !self::hasPlainCallback($node) => 'gives '.$node->name->toString().' a callback that can\'t be read',
                 $node instanceof Node\Expr\BinaryOp\Pipe => 'uses the pipe operator, which calls a function by a value',
-                ($node instanceof Node\Expr\New_ || $node instanceof Node\Expr\StaticCall || $node instanceof Node\Expr\ClassConstFetch || $node instanceof Node\Expr\StaticPropertyFetch) && $node->class instanceof Node\Expr => 'uses a class by a value',
+                ($node instanceof Node\Expr\New_ || $node instanceof Node\Expr\StaticCall || $node instanceof Node\Expr\ClassConstFetch || $node instanceof Node\Expr\StaticPropertyFetch) && $node->class instanceof Node\Expr
+                    && !self::asksForAName($node) => 'uses a class by a value',
                 $node instanceof Node\Expr\New_ && $node->class instanceof Node\Stmt\Class_ => 'declares an anonymous class',
                 ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\NullsafeMethodCall || $node instanceof Node\Expr\PropertyFetch || $node instanceof Node\Expr\NullsafePropertyFetch
                     || $node instanceof Node\Expr\StaticCall || $node instanceof Node\Expr\ClassConstFetch) && !$node->name instanceof Node\Identifier => 'uses a member by a value',
                 $node instanceof Node\Expr\Eval_, $node instanceof Node\Expr\Include_, $node instanceof Node\Expr\ShellExec, $node instanceof Node\Stmt\Global_, $node instanceof Node\Stmt\InlineHTML => 'runs or reads something else: '.$node->getType(),
                 $node instanceof Node\Expr\Variable && (!\is_string($node->name) || \in_array($node->name, self::OUTSIDE_WORLD, true)) => 'uses the variable '.(\is_string($node->name) ? $node->name : 'named by a value'),
                 $node instanceof Node\Stmt\TraitUse => 'uses a trait',
+                // Output during a request lets PHP notice that the caller left, and it would stop before the question is recorded.
+                $node instanceof Node\Stmt\Echo_, $node instanceof Node\Expr\Print_ => 'writes output',
+                $node instanceof Node\Arg && null !== $why = self::wrongApiSetting($node) => $why,
+                ($node instanceof Node\Expr\PropertyFetch || $node instanceof Node\Expr\NullsafePropertyFetch) && $node->name instanceof Node\Identifier
+                    && \in_array($node->name->toString(), self::OF_A_REQUEST, true) => 'reads the request: '.$node->name->toString(),
+                ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\NullsafeMethodCall) && $node->name instanceof Node\Identifier && \in_array($node->name->toLowerString(), self::NEVER_CALLED, true)
+                    && !('getcontent' === $node->name->toLowerString() && CloudflareModelClient::class === $declared) => 'reads what it may not: ->'.$node->name->toString().'()',
                 $node instanceof Node\Expr\Cast\Array_, $node instanceof Node\Expr\Cast\Object_ => 'turns an object into an array, which shows what it keeps private',
                 $node instanceof Node\Expr\AssignRef => 'keeps a reference',
                 $node instanceof Node\Expr\Variable && 'this' === $node->name && !self::isOnlyLookedInto($node) => 'uses $this as a value',
@@ -173,6 +250,9 @@ final class AiSourceRules
             }
         }
 
+        // The interface gives its parameter no other type.
+        $isAProcessor = [] !== $find->find($nodes, static fn (Node $node): bool => $node instanceof Node\Stmt\Class_
+            && \in_array(ProcessorInterface::class, array_map(static fn (Node\Name $name): string => $name->toString(), $node->implements), true));
         $loose = [];
         foreach ($slots as $where => $type) {
             if (null === $type) {
@@ -180,7 +260,7 @@ final class AiSourceRules
                 continue;
             }
             foreach ($find->find([$type], static fn (Node $node): bool => $node instanceof Node\Identifier || $node instanceof Node\Name) as $name) {
-                if (\in_array(strtolower($name->toString()), self::OPEN_TYPES, true) && !($name instanceof Node\Name && $name->isSpecialClassName())) {
+                if (\in_array(strtolower($name->toString()), self::OPEN_TYPES, true) && !('process($data)' === $where && $isAProcessor) && !($name instanceof Node\Name && $name->isSpecialClassName())) {
                     $loose[] = $where.' can hold anything: '.$name->toString();
                 }
                 if (Connection::class === $name->toString() && !str_starts_with($where, '__construct(')) {
@@ -193,7 +273,7 @@ final class AiSourceRules
     }
 
     /**
-     * The three objects that could do harm are only ever called, and only the methods listed. `TenantContext::establishOn()` is given
+     * The objects that could do harm are only ever called, and only the methods listed. `TenantContext::establishOn()` is given
      * the connection, which is the one time it is passed on.
      *
      * @param array<Node> $nodes
@@ -277,8 +357,41 @@ final class AiSourceRules
             || ($callback instanceof Node\Expr\CallLike && $callback->isFirstClassCallable());
     }
 
+    /** `$failure::class` gives a name and does nothing with it. */
+    private static function asksForAName(Node $node): bool
+    {
+        return $node instanceof Node\Expr\ClassConstFetch && $node->name instanceof Node\Identifier && 'class' === $node->name->toLowerString();
+    }
+
+    /** An argument of an API attribute that isn't listed, or that names a processor or provider outside the module. */
+    private static function wrongApiSetting(Node\Arg $argument): ?string
+    {
+        $call = $argument->getAttribute('parent');
+        $class = match (true) {
+            $call instanceof Node\Attribute => $call->name->toString(),
+            $call instanceof Node\Expr\New_ && $call->class instanceof Node\Name => $call->class->toString(),
+            default => '',
+        };
+        if (!str_starts_with($class, 'ApiPlatform\\')) {
+            return null;
+        }
+        $setting = $argument->name?->toString() ?? '(without a name)';
+        if (!\in_array($setting, self::API_SETTINGS, true)) {
+            return 'sets '.$setting.' on the API';
+        }
+        $value = $argument->value;
+        $isOurs = $value instanceof Node\Expr\ClassConstFetch && $value->class instanceof Node\Name && str_starts_with($value->class->toString(), self::MODULE) && self::asksForAName($value);
+
+        return \in_array($setting, ['processor', 'provider', 'input'], true) && !$isOurs ? 'gives the API a '.$setting.' that isn\'t the module\'s own' : null;
+    }
+
     private static function namesAClass(string $text): bool
     {
+        // A field of the provider's reply, and one of the log's. The only classes of those names are PHP's own.
+        if (\in_array($text, ['error', 'exception'], true)) {
+            return false;
+        }
+
         return 1 === preg_match('/^\\\\?(App|Doctrine|Symfony)\\\\|^doctrine\.|^\\\\?[A-Za-z_][\w\\\\]*::\w+$/i', $text)
             || (1 === preg_match('/^\\\\?[A-Za-z_][\w\\\\]*$/', $text) && (class_exists($text) || interface_exists($text)));
     }

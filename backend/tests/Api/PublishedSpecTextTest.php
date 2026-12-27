@@ -41,7 +41,7 @@ final class PublishedSpecTextTest extends KernelTestCase
         'IssueToken', 'CreatePasswordReset', 'CreatePasswordResetRedemption', 'ChangePassword', 'CreateBulkArchival',
         'CreateBulkRestoration', 'CreateBulkRoleAssignment', 'CreateExport', 'CreateAdjustmentDecision', 'PayInvoice',
         'AssignRole', 'RevokeRole', 'DeleteCustomerAddress', 'DeleteCustomerContact', 'DeleteSupplierProduct',
-        'ChangePurchaseOrderExpectedDate',
+        'ChangePurchaseOrderExpectedDate', 'AskAssistant',
     ];
 
     /**
@@ -56,10 +56,11 @@ final class PublishedSpecTextTest extends KernelTestCase
         'CreateStockTransfer',   // records two movements, an out and an in
         'CreateStockAdjustment', // records a count; a matching count is refused and nothing is created
         'GetPickList',           // returns the pick list of a sales order, not "one pick list" of its own
+        'GetAssistantTopics',    // returns what the caller can ask about, not one record
     ];
 
     /** @var list<string> the operations whose request body describes itself on its attribute */
-    private const OWN_BODIES = ['IssueToken', 'CreateExport', 'CreateStockAdjustment', 'CreateStockTransfer', 'ConfirmSalesOrder'];
+    private const OWN_BODIES = ['IssueToken', 'CreateExport', 'CreateStockAdjustment', 'CreateStockTransfer', 'ConfirmSalesOrder', 'AskAssistant'];
 
     /**
      * The `DELETE` operations that remove a row for good, each read in its writer, not derived:

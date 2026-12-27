@@ -351,7 +351,9 @@ final class ApiConfigurationTest extends ApiTestCase
         // **And one more (U-C1b, 2026-10-27):** `CreateUser` (POST `/users`, `app_user.create`) on `UserResource`: 201 +
         // `Location`. Its migrations grant `erp_app` INSERT on six `app_user` columns and `erp_worker` SELECT (password_mac),
         // and re-issue the audit catalogue (72).
-        self::assertCount(133, $checked, 'The route set changed. This slice declares one hundred and thirty-three operations: '.implode(', ', array_keys($checked)));
+        // **And two more (Ask):** `AskAssistant` (POST `/ai/ask`) and `GetAssistantTopics` (GET `/ai/topics`), both
+        // `ai_assistant.use`.
+        self::assertCount(135, $checked, 'The route set changed. This slice declares one hundred and thirty-five operations: '.implode(', ', array_keys($checked)));
     }
 
     /**

@@ -7,7 +7,6 @@ namespace App\Tests\Api;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Http\Problem\FrameworkProblemTranslator;
-use App\Platform\Http\Problem\ProblemType;
 use App\Tests\Support\ReadsTheServerLog;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
  * `TransactionContentionTest::anyOtherDriverFailureIsStillAServerError`.
  *
  * *Mutations:* a class taken out of the setting in `framework.yaml` → red; its level raised to `error` → red; the line for a 5xx
- * problem taken out → red.
+ * problem taken out, or written for `ai-unavailable` too → red.
  */
 final class RefusalLogTest extends ApiTestCase
 {
@@ -72,15 +71,13 @@ final class RefusalLogTest extends ApiTestCase
         self::assertSame(1, substr_count($log, '[critical] Uncaught PHP Exception RuntimeException: "planted"'), $log);
     }
 
-    /** The setting goes by class, and a 5xx problem is not a refusal. Made by reflection, because nothing here answers one yet. */
+    /** The setting goes by class, and a 5xx problem is not a refusal. Ask writes its own line when it isn't available. */
     #[Test]
     public function aProblemOfFiveHundredOrAboveLeavesOneErrorLine(): void
     {
-        $class = new \ReflectionClass(ApiProblem::class);
-        $full = $class->newInstanceWithoutConstructor();
-        $class->getConstructor()?->invoke($full, ProblemType::AiCapacityExhausted);
+        $full = ApiProblem::aiCapacityExhausted(new \DateTimeImmutable('2026-03-02 00:00:00 UTC'));
         $lines = $this->logged(static function () use ($full): void {
-            foreach ([$full, ApiProblem::notFound()] as $problem) {
+            foreach ([$full, ApiProblem::aiUnavailable(), ApiProblem::notFound()] as $problem) {
                 $request = Request::create('/api/v1/items');
                 $request->attributes->set('_api_resource_class', \stdClass::class);
                 self::getContainer()->get(FrameworkProblemTranslator::class)(new ExceptionEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST, $problem));

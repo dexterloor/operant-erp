@@ -107,6 +107,50 @@ final class AskInterpreterTest extends TestCase
         self::assertSame([AskNotice::NameNotInQuestion, 'supplier', []], [$invented->problem, $invented->about, $invented->typed]);
     }
 
+    /** @return iterable<string, array{string, string, bool}> the question, the name, whether it is there */
+    public static function names(): iterable
+    {
+        yield 'inside a word' => ['What is late this week?', 'Slate', false];
+        yield 'the start of a longer code' => ['Is WID-0012 on the way?', 'WID-001', false];
+        yield 'the end of a longer code' => ['Is XWID-001 on the way?', 'WID-001', false];
+        yield 'a code' => ['Is WID-001 on the way?', 'wid-001', true];
+        yield 'more than one' => ['How many WID-001s are coming?', 'WID-001', true];
+        yield 'more than one, by its singular' => ['Are any Gadgets late?', 'Gadget', true];
+        yield 'whose' => ['Which of Alder\'s orders are late?', 'Alder', true];
+        yield 'whose, typed on a phone' => ["Which of Alder\u{2019}s orders are late?", 'Alder', true];
+        yield 'a curly apostrophe for a straight one' => ["What is late from O\u{2019}Brien?", 'O\'Brien', true];
+        yield 'a straight apostrophe for a curly one' => ['What is late from O\'Brien?', "O\u{2019}Brien", true];
+        yield 'signs that mean something in a pattern' => ['Is Nut (M8) + washer. late?', 'Nut (M8) + washer.', true];
+        yield 'other letters' => ['Was kommt von Müller?', 'MÜLLER', true];
+        yield 'before another letter' => ['Was kommt von Müllerö?', 'Müller', false];
+    }
+
+    /** *Mutations:* drop either edge; drop the "s"; leave the apostrophe as it is → red. */
+    #[Test]
+    #[DataProvider('names')]
+    public function aNameIsFoundAsWholeWords(string $question, string $name, bool $isThere): void
+    {
+        self::assertSame($isThere ? null : AskNotice::NameNotInQuestion, $this->understand($question, new AskCall('purchases_on_the_way', ['item' => $name]))[0]->problem);
+    }
+
+    /** None of the names the development questions expect is refused, so the rule costs the trial's score nothing. */
+    #[Test]
+    public function everyNameOfTheDevelopmentQuestionsIsFound(): void
+    {
+        $names = 0;
+        foreach (json_decode((string) file_get_contents(\dirname(__DIR__).'/Fixtures/ai/questions.json'), true, flags: \JSON_THROW_ON_ERROR) as $question) {
+            if ('development' !== $question['set'] || [] === $question['expected_first_release']) {
+                continue;
+            }
+            $calls = array_map(static fn (array $call): AskCall => new AskCall($call['name'], $call['arguments']), $question['expected_first_release']);
+            foreach ($this->understand($question['question'], ...$calls) as $topic) {
+                self::assertNull($topic->problem, $question['id']);
+                $names += \count($topic->typed);
+            }
+        }
+        self::assertGreaterThanOrEqual(10, $names);
+    }
+
     #[Test]
     public function oneOrTwoTopicsAreAnsweredAndNoMore(): void
     {

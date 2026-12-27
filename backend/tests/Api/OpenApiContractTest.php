@@ -66,44 +66,27 @@ final class OpenApiContractTest extends ApiTestCase
     }
 
     /**
-     * API-10a. The outcome today is **VACUOUS** and this test says so out loud:
-     * the spec declares fewer write operations than §4.2 does, so the `id`
-     * assertion below is real but the gate is not passed. Owner decision (d),
-     * 2026-09-14, rules VACUOUS M0-b's outcome — **never recorded as a pass** —
-     * together with C7's equality, which is
-     * {@see self::theSpecsWriteOperationsAreExactlySection151sBuiltWriteRows()}.
+     * API-10a. The outcome is **PASS or FAIL**: the spec declares every write
+     * operation §4.2 does, so {@see self::noWriteSchemaDeclaresAnIdProperty()}
+     * decides it. It was VACUOUS, never recorded as a pass, until `AskAssistant`,
+     * the last write row without an operation, was built. This test keeps it from
+     * sliding back: a write row added to §4.2 before its operation exists makes
+     * the counts differ, the outcome is VACUOUS again, and it goes red.
      *
-     * When the last §4.2 row is built (M4), the counts converge and this test
-     * goes red — which is deliberate. It is the thing that forces somebody to
-     * change the assertion to PASS on purpose rather than discovering that a
-     * partially authored spec had been reported as green.
-     *
-     * **What the old `AUTHORED_WRITE_OPERATIONS = 15` protected, and where each
-     * property now lives (C7, 2026-09-15):**
-     *  - *the floor* — deleting the `ApiResource` classes turns this file red
-     *    (API-10a's second mutation). With the document present, the C7
-     *    equality is red for every built write operation that vanishes, by
-     *    name. On a clean checkout the equality has no second side, so the
-     *    assertion below that the spec declares at least one write runs first
-     *    on every checkout; the exact shipped set is held without the document
-     *    by `AuthOperationContractTest::theShippedSurfaceIsExactlyTheOperationsThisWaveHasPinned`.
-     *  - *the ceiling that forces a rewrite* — here, unchanged in meaning: the
-     *    spec's write count must stay **below** §4.2's.
-     *  - *both sides moving together* — the constant had to be raised by hand
-     *    whenever a write operation shipped, and nothing caught forgetting. The
-     *    equality replaces that hand step with §15.1, which is re-derived
-     *    whenever a row ships and which this file now reads.
+     * On a checkout without the document the first assertion still runs, and the
+     * exact shipped set is held by
+     * `AuthOperationContractTest::theShippedSurfaceIsExactlyTheOperationsThisWaveHasPinned`.
      */
     #[Test]
-    public function theApi10aOutcomeIsVacuousAndIsNotRecordedAsAPass(): void
+    public function theApi10aOutcomeIsNoLongerVacuous(): void
     {
         $spec = $this->regenerate();
         $generated = $this->writeOperationIds($spec);
 
-        self::assertNotSame([], $generated, 'The generated spec declares no write operation, so a VACUOUS outcome here would be empty against the contract.');
+        self::assertNotSame([], $generated, 'The generated spec declares no write operation, so the comparison below would be empty against the contract.');
 
         if (!ContractDocument::isAvailable()) {
-            self::markTestSkipped('docs/API.md is gitignored and absent, so the VACUOUS comparison has no second side. The non-empty check above still ran.');
+            self::markTestSkipped('docs/API.md is gitignored and absent, so the comparison has no second side. The non-empty check above still ran.');
         }
 
         $documented = array_filter(
@@ -111,14 +94,10 @@ final class OpenApiContractTest extends ApiTestCase
             static fn (array $row): bool => \in_array($row['method'], self::WRITE_METHODS, true),
         );
 
-        self::assertGreaterThan(
-            \count($generated),
+        self::assertCount(
             \count($documented),
-            \sprintf(
-                'The spec now declares as many write operations as §4.2 does (%d). The API-10a outcome has moved from '
-                .'VACUOUS to PASS/FAIL and this test must be rewritten to assert the PASS branch.',
-                \count($documented),
-            ),
+            $generated,
+            'The spec does not declare as many write operations as §4.2 does, so the API-10a outcome is VACUOUS, which is not a pass.',
         );
     }
 

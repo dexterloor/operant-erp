@@ -38,6 +38,7 @@ final class ApiReference
         'Analytics' => ['reorder-forecast.md', 'Reorder forecast'],
         'AuditLog' => ['audit-log-and-export.md', 'Audit log and export'],
         'Bulk' => ['bulk.md', 'Bulk archive and restore'],
+        'Ai' => ['ask.md', 'Questions'],
     ];
 
     public const README = 'README.md';

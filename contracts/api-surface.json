@@ -122,6 +122,15 @@
                 "kind": "all_of"
             }
         },
+        "AskAssistant": {
+            "idempotency_key_required": false,
+            "permission": {
+                "codes": [
+                    "ai_assistant.use"
+                ],
+                "kind": "all_of"
+            }
+        },
         "AssignRole": {
             "idempotency_key_required": true,
             "permission": {
@@ -541,6 +550,15 @@
             "permission": {
                 "codes": [
                     "warehouse.delete"
+                ],
+                "kind": "all_of"
+            }
+        },
+        "GetAssistantTopics": {
+            "idempotency_key_required": false,
+            "permission": {
+                "codes": [
+                    "ai_assistant.use"
                 ],
                 "kind": "all_of"
             }

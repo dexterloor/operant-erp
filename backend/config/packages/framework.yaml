@@ -6,6 +6,11 @@ framework:
     # `POST` carrying `X-HTTP-Method-Override` edited and archived an item). Held by `MethodOverrideTest`.
     allowed_http_method_override: []
 
+    # No general way out to the network. This client would also log every address it asks for. The one part of the application that
+    # calls another service has a client of its own (`app.ask.http_client`).
+    http_client:
+        enabled: false
+
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 

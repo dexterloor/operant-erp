@@ -84,6 +84,8 @@ final class ServingCredentialGuardProcessTest extends KernelTestCase
     public function bTheSameBaseEnvironmentBootsAProdKernelAndAnswers404(): void
     {
         $this->assertServedA404($this->web([]), 'case B (control)');
+        // Ask's key is the application's own, so the API starts with it.
+        $this->assertServedA404($this->web(['AI_PROVIDER' => 'cloudflare', 'AI_PROVIDER_ACCOUNT' => str_repeat('a1', 16), 'AI_PROVIDER_TOKEN' => str_repeat('t', 40), 'AI_WORKSPACES' => 'demo']), 'case B, with Ask switched on');
     }
 
     #[Test]

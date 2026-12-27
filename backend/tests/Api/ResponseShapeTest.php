@@ -107,9 +107,10 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      * **Second ground, added 2026-10-22 (remaining-ops G3-C1; `docs/session13/g3-g7b-final-red.md` F-L4): a tableless
      * per-tenant aggregate addressed by no id** — `ReorderSummary` (`/forecast/reorder/summary`), a count with no row to
      * identify. The tenant-identifier ground above does not fit it (it has no table); this one does, and the same path check
-     * holds it: a member read at a `{…}` path is refused whichever ground it was admitted on.
+     * holds it: a member read at a `{…}` path is refused whichever ground it was admitted on. `AssistantTopics` (`/ai/topics`)
+     * stands on it too: it is what the caller can ask about, with no table and no row.
      */
-    private const SINGLETON_RESOURCES = ['ReorderSummary', 'Settings'];
+    private const SINGLETON_RESOURCES = ['AssistantTopics', 'ReorderSummary', 'Settings'];
 
     /**
      * **Owner ruling Q-H (2026-09-30, sales step 7; `API.md` §4.4.3's Q1(d) deferral, discharged as a ruling):** a

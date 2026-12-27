@@ -35,6 +35,7 @@ final class WriteBodyIsReadShapeTest extends PurchaseOrderTestCase
 {
     /** Writes that have no read at all, so there is no read shape to serve. Each with its reason. */
     private const NO_READ = [
+        'AskAssistant' => 'returns the answer to a question; there is no read of it',
         'IssueToken' => 'returns a token, not a resource; there is no token read (and it carries no write code)',
         'ChangePassword' => 'returns a confirmation of a credential change; a password is never read',
         // Mail-C2 (2026-10-24).

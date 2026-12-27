@@ -121,7 +121,7 @@ final class ErrorResponsesTest extends ApiTestCase
         self::assertSame(\count($declared), \count($expected), 'Not every operation in the spec has a §4.2 row.');
         self::assertGreaterThan(100, \count($expected), 'Almost no operation was compared.');
         $reached = array_unique(array_merge(...array_values($expected)));
-        foreach ([401, 403, 404, 409, 422, 428, 429] as $status) {
+        foreach ([401, 403, 404, 409, 422, 428, 429, 503] as $status) {
             self::assertContains($status, $reached, 'No operation is expected to answer '.$status.', so that rule is untested.');
         }
 

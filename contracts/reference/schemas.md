@@ -11,6 +11,55 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `display_name` | string | yes | no |  |  |
 | `id` | string (`uuid`) | yes | no |  |  |
 
+## Assistant
+
+| Field | Type | Required | Nullable | Limits | Description |
+| --- | --- | --- | --- | --- | --- |
+| `parts` | array of object | yes | no | minItems `1`, maxItems `2` |  |
+| `parts[].answer` | string | yes | no |  | The answer in words, fit to show a person. |
+| `parts[].cut_off` | boolean | yes | no |  | Whether fewer rows were sent than matched. |
+| `parts[].items_to_reorder` | array of object | yes | yes |  |  |
+| `parts[].items_to_reorder[].item_name` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].lead_time_days` | integer | yes | yes |  |  |
+| `parts[].items_to_reorder[].preferred_supplier` | string | yes | yes |  |  |
+| `parts[].items_to_reorder[].qty_on_hand_total` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].qty_on_order` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].reorder_point` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].reorder_quantity` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].sku` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].suggested_quantity` | string | yes | no |  |  |
+| `parts[].items_to_reorder[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
+| `parts[].link` | string: `overview`, `purchase_orders`, `pick_queue`, `null` | yes | yes |  | The name of the screen that shows more. |
+| `parts[].note` | string | yes | yes |  | One more sentence, when there is something to add. |
+| `parts[].outcome` | string: `answered`, `nothing_found`, `not_allowed`, `not_covered`, `unclear` | yes | no |  |  |
+| `parts[].purchases_on_the_way` | array of object | yes | yes |  |  |
+| `parts[].purchases_on_the_way[].days_late` | integer | yes | yes |  | 0 when it isn't late, null without an expected day. |
+| `parts[].purchases_on_the_way[].expected_day` | string (`date`) | yes | yes |  |  |
+| `parts[].purchases_on_the_way[].item_name` | string | yes | no |  |  |
+| `parts[].purchases_on_the_way[].order_number` | string | yes | no |  |  |
+| `parts[].purchases_on_the_way[].ordered_day` | string (`date`) | yes | no |  |  |
+| `parts[].purchases_on_the_way[].quantity_outstanding` | string | yes | no |  |  |
+| `parts[].purchases_on_the_way[].sku` | string | yes | no |  |  |
+| `parts[].purchases_on_the_way[].status` | string: `draft`, `ordered`, `partially_received`, `received`, `cancelled` | yes | no |  |  |
+| `parts[].purchases_on_the_way[].supplier` | string | yes | yes |  | Null when the caller may not see suppliers. |
+| `parts[].purchases_on_the_way[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
+| `parts[].purchases_on_the_way[].warehouse` | string | yes | no |  |  |
+| `parts[].read_as` | string | yes | yes |  | How the question was read, including what was not narrowed down. Null when nothing was looked up. |
+| `parts[].topic` | string: `items_to_reorder`, `purchases_on_the_way`, `null` | yes | yes |  | What was looked up, or would have been. Null when the question was about something else. |
+| `parts[].total` | integer | yes | yes |  | How many matched, which can be more than the rows sent. Null when nothing was looked up. |
+
+## Assistant.AskAssistantInput
+
+| Field | Type | Required | Nullable | Limits | Description |
+| --- | --- | --- | --- | --- | --- |
+| `question` | string | yes | no | minLength `1`, maxLength `300` | What the person typed, 1 to 300 characters. |
+
+## AssistantTopics
+
+| Field | Type | Required | Nullable | Limits | Description |
+| --- | --- | --- | --- | --- | --- |
+| `topics` | array of string: `items_to_reorder`, `purchases_on_the_way` | yes | no |  |  |
+
 ## AuditLogEntryCollection
 
 | Field | Type | Required | Nullable | Limits | Description |
@@ -672,12 +721,13 @@ A refusal (RFC 9457 problem details). `type`, `title` and `status` are always pr
 | `current` | object | no | no |  | On a 409 about stock figures that changed: the figures as they are now. |
 | `detail` | string | no | no |  | A sentence about this refusal, when there is one. |
 | `errors` | array of [ProblemFieldError](schemas.md#problemfielderror) | no | no |  | On 422: what was refused. |
-| `message` | string | no | no |  | On a 409 refused by a rule: the rule in plain words, fit to show a person. |
+| `message` | string | no | no |  | On a refusal by a rule: the rule in plain words, fit to show a person. |
 | `required_permission` | string | no | no |  | On 403: the permission the request needed. |
-| `rule` | string | no | no |  | On a 409 refused by a rule: the rule's name, which stays the same if its wording changes. |
+| `resets_at` | string (`date-time`) | no | no |  | On a refusal by one of Ask's limits: when the same question will be accepted, at the latest. |
+| `rule` | string | no | no |  | On a refusal by a rule: the rule's name, which stays the same if its wording changes. |
 | `status` | integer | yes | no |  | The HTTP status, repeated. |
 | `title` | string | yes | no |  | A short summary of the kind, the same for every refusal of that kind. |
-| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed` | yes | no |  | Which kind of refusal this is. Read this, not `title`. |
+| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:ai-unavailable`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed` | yes | no |  | Which kind of refusal this is. Read this, not `title`. |
 
 ## ProblemFieldError
 

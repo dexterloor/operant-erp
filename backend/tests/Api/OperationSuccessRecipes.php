@@ -1406,6 +1406,28 @@ trait OperationSuccessRecipes
 
                 return [200, 'rename the workspace'];
             }],
+            // Ask: the model is a fake that asks for both lookups. An order with an expected day that has passed, and one without a
+            // day, so that every figure and day of both lists is served.
+            'GetAssistantTopics' => [$none, function (): array {
+                $this->fakeModel()->willCall();
+                $this->send('GET', '/ai/topics');
+
+                return [200, 'read what Ask can answer'];
+            }],
+            'AskAssistant' => [function (): array {
+                $seeded = $this->seedRecipeReorder('Recipe Ask');
+                $supplier = $this->seedSupplier(self::TENANT_A, 'Recipe Ask Late Supplier '.bin2hex(random_bytes(3)));
+                $order = $this->seedOrder(self::TENANT_A, self::freshNumber('PO'), $supplier, $this->seedWarehouse(self::TENANT_A, 'Recipe Ask Late Warehouse'),
+                    status: PurchaseOrder::STATUS_ORDERED, expectedAt: '2026-01-05T12:00:00+00:00');
+                $this->seedLine(self::TENANT_A, $order, $seeded['item'], quantity: '2.500000');
+
+                return [];
+            }, function (): array {
+                $this->fakeModel()->willCall(new \App\Modules\Ai\Application\AskCall('items_to_reorder', []), new \App\Modules\Ai\Application\AskCall('purchases_on_the_way', []));
+                $this->send('POST', '/ai/ask', ['question' => 'What should I reorder, and what is on the way?']);
+
+                return [200, 'ask a question'];
+            }],
             // Last two, in this order: the sign-in presents the password the
             // change just set, so both writers on the credential path run.
             // Load-bearing order (W1-b): this change raises the actor's session
@@ -1555,6 +1577,14 @@ trait OperationSuccessRecipes
         }
 
         return ['actor' => $actor];
+    }
+
+    private function fakeModel(): \App\Tests\Support\FakeModelClient
+    {
+        $model = self::getContainer()->get(\App\Tests\Support\FakeModelClient::class);
+        \assert($model instanceof \App\Tests\Support\FakeModelClient);
+
+        return $model;
     }
 
     /**

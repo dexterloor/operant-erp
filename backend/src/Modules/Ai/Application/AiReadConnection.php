@@ -29,7 +29,7 @@ final readonly class AiReadConnection
     /** How long one statement may take before the database cancels it. Ends with the transaction, so it can't leak to the pool. */
     public const TIME_LIMIT = "SET LOCAL statement_timeout = '3s'";
 
-    public function __construct(private Connection $ai, private TenantContext $tenants, private RequestIdentity $identity)
+    public function __construct(private Connection $ai, private TenantContext $tenants, private RequestIdentity $identity, private AskDeadline $deadline)
     {
     }
 
@@ -39,9 +39,12 @@ final readonly class AiReadConnection
      * @param array<string, string|null> $values by parameter name
      *
      * @return list<array<string, mixed>>
+     *
+     * @throws AskOutOfTime when the question began too long ago; no lookup is sent then
      */
     public function rows(AskStatement $statement, array $values = []): array
     {
+        $this->deadline->check();
         $asker = $this->identity->authenticated();
         foreach ($statement->permissions() as $code) {
             if (!$asker->holds($code)) {
@@ -61,6 +64,8 @@ final readonly class AiReadConnection
             throw $failed;
         }
         try {
+            // Again: getting the connection can mean waiting in line for it, and nothing limits that.
+            $this->deadline->check();
             $this->ai->executeStatement(self::READ_ONLY);
             $this->ai->executeStatement(self::TIME_LIMIT);
             $this->tenants->establishOn($this->ai, $asker->tenantId);

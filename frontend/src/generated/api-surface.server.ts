@@ -31,6 +31,16 @@ export const OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.approve'],
     },
   },
+  AskAssistant: {
+    method: 'POST',
+    template: '/api/v1/ai/ask',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['ai_assistant.use'],
+    },
+  },
   AssignRole: {
     method: 'POST',
     template: '/api/v1/users/{id}/roles',
@@ -514,6 +524,16 @@ export const OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['warehouse.delete'],
+    },
+  },
+  GetAssistantTopics: {
+    method: 'GET',
+    template: '/api/v1/ai/topics',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['ai_assistant.use'],
     },
   },
   GetCreditNote: {
@@ -1349,6 +1369,14 @@ export const OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
 /** Every /api/v1/ operation except /api/v1/auth/* and the ones a named handler owns: what the proxy may forward. */
 export const PROXY_ALLOWLIST: readonly ProxyRoute[] = [
   {
+    method: 'POST',
+    template: '/api/v1/ai/ask',
+  },
+  {
+    method: 'GET',
+    template: '/api/v1/ai/topics',
+  },
+  {
     method: 'GET',
     template: '/api/v1/audit-log',
   },
@@ -1868,6 +1896,6 @@ export const PROXY_ALLOWLIST: readonly ProxyRoute[] = [
 
 /** The sha256 of each contract input this module was generated from. */
 export const SOURCE_SHA256: Readonly<Record<string, string>> = {
-  'openapi.json': 'aa751da4ab10246781844bddf4ad484e7889e22a96bc328436744a8360826d80',
-  'api-surface.json': '70261fffcf56474b8864149727138915bfb4a54ac84da0234d38c06d503541f4',
+  'openapi.json': '2e80e3ef4a1e0e04383be92dc97ae61876508f783d06199058d15048448af8f6',
+  'api-surface.json': '14176e75df3ed96ef9b164687efd827a979fbc3f40d17dbea0c67c235eb36ef5',
 };

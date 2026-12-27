@@ -29,8 +29,16 @@ final class AiEvalKeyTest extends TestCase
 
     private string $token;
 
+    /** @var array{array<string, mixed>, array<string, mixed>} what the application's own settings put there */
+    private array $environment;
+
     protected function setUp(): void
     {
+        // The application reads the same two names from `.env`, and the script refuses to run when it sees them.
+        $this->environment = [$_ENV, $_SERVER];
+        foreach (Key::NAMES as $name) {
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
         $this->root = sys_get_temp_dir().'/ai-eval-'.bin2hex(random_bytes(6));
         mkdir($this->root, 0o700);
         $this->account = bin2hex(random_bytes(16));
@@ -40,6 +48,7 @@ final class AiEvalKeyTest extends TestCase
 
     protected function tearDown(): void
     {
+        [$_ENV, $_SERVER] = $this->environment;
         foreach ([...$this->records(), $this->root.'/'.Key::FILE] as $file) {
             @unlink($file);
         }

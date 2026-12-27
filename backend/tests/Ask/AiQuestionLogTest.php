@@ -8,6 +8,7 @@ use App\Modules\AuditLog\Application\Contract\AiPartOutcome;
 use App\Modules\AuditLog\Application\Contract\AiQuestionLimit;
 use App\Modules\AuditLog\Application\Contract\AiQuestionPart;
 use App\Modules\AuditLog\Application\Contract\AiQuestionResult;
+use App\Modules\AuditLog\Application\Contract\AiWorkspaceNotIncluded;
 use App\Modules\AuditLog\Infrastructure\AiQuestionWriter;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -331,6 +332,64 @@ final class AiQuestionLogTest extends AiQuestionLogTestCase
         yield 'move it out of the minute' => ['UPDATE ai_question SET asked_at = asked_at'];
         yield 'delete a day' => ['DELETE FROM ai_budget_day'];
         yield 'rename a day' => ['UPDATE ai_budget_day SET day = day'];
+    }
+
+    /**
+     * Only in the workspaces that were switched on, whatever the capitals and spaces of the setting; an empty setting is nobody. What
+     * a page is told and what happens to a question are the same.
+     *
+     * *Mutations:* compare as written; let an empty setting mean everybody; give the two their own statement → red.
+     */
+    #[Test]
+    public function askIsOnlyForTheWorkspacesInTheSetting(): void
+    {
+        $asker = $this->person();
+        foreach ([' Tenant-A , tenant-b' => true, 'tenant-a' => true, 'tenant-b' => false, 'tenant' => false, 'tenant-a tenant-b' => false, '%' => false, '' => false, ' , ' => false] as $setting => $isIncluded) {
+            $before = $this->stored();
+            $questions = $this->questions(workspaces: (string) $setting);
+            self::assertSame($isIncluded, $questions->isIncluded($asker), '"'.$setting.'"');
+            try {
+                $questions->finish($asker, $questions->reserve($asker, 'What is late?', self::WORST), AiQuestionResult::providerFailed(0, 'a-model', 0, 0), null);
+                self::assertTrue($isIncluded, '"'.$setting.'"');
+            } catch (AiWorkspaceNotIncluded) {
+                self::assertFalse($isIncluded, '"'.$setting.'"');
+            }
+            self::assertSame($before + ($isIncluded ? 1 : 0), $this->stored());
+        }
+    }
+
+    /**
+     * Somebody holds the day's row: both give up after 3 seconds and change nothing. About 6 seconds.
+     *
+     * *Mutation:* leave the limit out of either → this test waits for the other side to let go → red.
+     */
+    #[Test]
+    public function aLockIsNotWaitedForLong(): void
+    {
+        $asker = $this->person();
+        $id = $this->questions()->reserve($asker, 'What is late?', self::WORST);
+        $other = $this->person();
+        foreach ([fn () => $this->questions()->reserve($other, 'What is late?', self::WORST), fn () => $this->questions()->finish($asker, $id, $this->answered(), null)] as $work) {
+            $blocker = $this->freshOwnerClient();
+            $blocker->beginTransaction();
+            $blocker->executeStatement("SET LOCAL idle_in_transaction_session_timeout = '8s'");
+            $blocker->fetchOne('SELECT spent_microusd FROM ai_budget_day FOR UPDATE');
+            $started = hrtime(true);
+            try {
+                $work();
+                self::fail('It waited until the other side let go.');
+            } catch (DriverException $refused) {
+                self::assertSame('55P03', $refused->getSQLState());
+            } finally {
+                $blocker->close();
+                $this->freshEntityManager();
+            }
+            $seconds = (hrtime(true) - $started) / 1e9;
+            self::assertGreaterThan(2.5, $seconds);
+            self::assertLessThan(8.0, $seconds);
+        }
+        self::assertSame([1, 'started', self::WORST], [$this->stored(), $this->row($id)['status'], $this->spent()]);
+        self::assertSame([], $this->auditRowsOf('ai.question.asked'));
     }
 
     #[Test]

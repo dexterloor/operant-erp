@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Modules\Ai\ApiResource\State\AskAssistantProcessor;
+use App\Modules\Ai\Application\Ask;
 use App\Modules\Inventory\Application\ItemWriter;
 use App\Modules\Purchasing\Application\GoodsReceiptWriter;
 use App\Modules\Purchasing\Application\PurchaseOrderApproval;
@@ -61,6 +63,15 @@ final class RefusalSentencesTest extends TestCase
         yield 'FieldShape::MONEY_SENTENCE' => [FieldShape::MONEY_SENTENCE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
         yield 'SupplierProductWriter::MOQ_SHAPE' => [SupplierProductWriter::MOQ_SHAPE, 'Enter a number greater than 0, for example 10 or 2.5. Use only digits and at most one decimal point, with 1 to 13 digits before the point and 1 to 6 after it.'];
         yield 'SupplierProductWriter::UNIT_COST_SHAPE' => [SupplierProductWriter::UNIT_COST_SHAPE, 'Enter 0 or a positive amount, for example 12.50. Use only digits and at most one decimal point, with 1 to 15 digits before the point and 1 to 4 after it.'];
+
+        yield 'AskAssistantProcessor::BLANK' => [AskAssistantProcessor::BLANK, 'Type a question.'];
+        yield 'AskAssistantProcessor::TOO_LONG' => [AskAssistantProcessor::TOO_LONG, 'A question can have at most 300 characters.'];
+        yield 'AskAssistantProcessor::UNUSABLE' => [AskAssistantProcessor::UNUSABLE, "The question has a character that can't be used. Type it again."];
+        yield 'Ask::NOT_INCLUDED' => [Ask::NOT_INCLUDED, "Ask isn't switched on for this workspace."];
+        yield 'Ask::PERSON_DAY' => [Ask::PERSON_DAY, "You've asked %d questions today, which is the most for one person. You can ask again at 00:00 UTC."];
+        yield 'Ask::WORKSPACE_DAY' => [Ask::WORKSPACE_DAY, 'This workspace has asked %d questions today, which is the most for one day. You can ask again at 00:00 UTC.'];
+        yield 'Ask::ONE_AT_A_TIME' => [Ask::ONE_AT_A_TIME, "Your last question hasn't finished. Wait a minute, then ask again."];
+        yield 'Ask::PERSON_MINUTE' => [Ask::PERSON_MINUTE, "You've asked %d questions in the last minute. Wait a minute, then ask again."];
 
         yield 'ItemWriter::HAS_OPEN_ORDERS' => [ItemWriter::HAS_OPEN_ORDERS, "This item still has %s, so it can't be deleted while it has any. Drafts count as open."];
 

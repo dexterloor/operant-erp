@@ -62,6 +62,18 @@ parameters:
     # What Ask may spend in one UTC day, all workspaces together, in millionths of a dollar (ai-assistant-design.md
     # section 6). 99000 is 90% of the provider's free daily allowance, so an installation that sets nothing stays free.
     env(AI_DAILY_CAP_MICROUSD): '99000'
+
+    # Ask is off until somebody switches it on, and then answers only in the workspaces listed (their sign-in codes, with commas).
+    # Parameters, so that the test environment can replace them: a default would lose to a value that is set.
+    env(AI_PROVIDER): 'none'
+    env(AI_PROVIDER_ACCOUNT): ''
+    env(AI_PROVIDER_TOKEN): ''
+    env(AI_WORKSPACES): ''
+    app.ai.provider: '%env(AI_PROVIDER)%'
+    app.ai.account: '%env(AI_PROVIDER_ACCOUNT)%'
+    app.ai.token: '%env(AI_PROVIDER_TOKEN)%'
+    app.ai.workspaces: '%env(AI_WORKSPACES)%'
+
     app.mail.from: '%env(MAILER_FROM)%'
     app.public_url: '%env(APP_PUBLIC_URL)%'
 
@@ -124,7 +136,7 @@ services:
             # data, not services. `ExportRequest` is NOT excluded, for `ItemResource`'s reason.
             - '../src/Modules/AuditLog/ApiResource/CreateExportInput.php'
             # Ask's question log: what a caller passes in and gets back -- data, not services.
-            - '../src/Modules/AuditLog/Application/Contract/{AiPartOutcome.php,AiQuestionLimit.php,AiQuestionPart.php,AiQuestionRefused.php,AiQuestionResult.php}'
+            - '../src/Modules/AuditLog/Application/Contract/{AiPartOutcome.php,AiQuestionLimit.php,AiQuestionPart.php,AiQuestionRefused.php,AiQuestionResult.php,AiWorkspaceNotIncluded.php}'
             - '../src/Platform/Http/Export/{ExportedRows.php,CsvCell.php}'
             # G5-C2 (2026-10-22): the bulk archival's request body, and the ruled exclusions (constants only, private
             # constructor) -- data, not services. `BulkArchivalRequest` is NOT excluded, for `ItemResource`'s reason.
@@ -248,16 +260,32 @@ services:
         arguments:
             $app: '@doctrine.dbal.app_connection'
 
-    # Ask's one way to read: the only service on the `erp_ai` login, and the only entry this file may have for that module
-    # (`AiContainerTest`; `ARCHITECTURE.md` C-3). Everything else in the module is autowired.
+    # Ask's one way to read: the only service on the `erp_ai` login. This and the client below are the only entries this file may
+    # have for that module (`AiContainerTest`; `ARCHITECTURE.md` C-3). Everything else in the module is autowired.
     App\Modules\Ai\Application\AiReadConnection:
         arguments:
             $ai: '@doctrine.dbal.ai_connection'
+
+    # Ask's one way out to the network. Its HTTP client is its own: the framework's would write each address to the log, and the
+    # address holds the account. `autoconfigure: false` keeps the logger away from this one.
+    app.ask.http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+        autowire: false
+        autoconfigure: false
+
+    App\Modules\Ai\Infrastructure\CloudflareModelClient:
+        arguments:
+            $http: '@app.ask.http_client'
+            $provider: '%app.ai.provider%'
+            $account: '%app.ai.account%'
+            $token: '%app.ai.token%'
 
     # Ask's one way to write. It opens no connection of its own: every statement goes through `TenantContext`, on `erp_app`.
     App\Modules\AuditLog\Infrastructure\AiQuestionWriter:
         arguments:
             $dailyCapMicrousd: '%env(int:AI_DAILY_CAP_MICROUSD)%'
+            $workspaces: '%app.ai.workspaces%'
 
     App\Modules\AuditLog\Application\Contract\AiQuestionLog: '@App\Modules\AuditLog\Infrastructure\AiQuestionWriter'
 
@@ -592,7 +620,22 @@ when@test:
             alias: doctrine.dbal.ai_connection
             public: true
 
-        # Nothing uses these two until Ask has an operation, and an unused private service is removed at compile time.
+        # No test may reach the provider: the port is a fake, and only the last of these aliases leads to the real client, which has
+        # no key here.
+        App\Modules\Ai\Application\ModelClient:
+            alias: App\Tests\Support\FakeModelClient
+            public: true
+        App\Tests\Support\FakeModelClient:
+            public: true
+        test.ask.processor:
+            alias: App\Modules\Ai\ApiResource\State\AskAssistantProcessor
+            public: true
+        test.ask.topics:
+            alias: App\Modules\Ai\ApiResource\State\AssistantTopicsProvider
+            public: true
+        test.ask.cloudflare:
+            alias: App\Modules\Ai\Infrastructure\CloudflareModelClient
+            public: true
         test.ask.answerer:
             alias: App\Modules\Ai\Application\AskAnswerer
             public: true
@@ -730,7 +773,6 @@ when@test:
         test.doctrine.dbal.ratelimit_connection: {alias: 'doctrine.dbal.ratelimit_connection', public: true}
         test.doctrine.dbal.worker_connection: {alias: 'doctrine.dbal.worker_connection', public: true}
         test.mail.reset_handler: {alias: 'App\Modules\UserManagement\Infrastructure\Messaging\PasswordResetRequestedHandler', public: true}
-        # Nothing asks yet, so the container would drop the interface.
         test.ask.question_log: {alias: 'App\Modules\AuditLog\Application\Contract\AiQuestionLog', public: true}
         test.mail.reset_audit_writer: {alias: 'App\Modules\AuditLog\Infrastructure\PasswordResetAuditWriter', public: true}
         test.auth.identity_seal: {alias: 'App\Modules\UserManagement\Domain\SealsIdentities', public: true}
@@ -765,6 +807,13 @@ when@test:
 
         # Mail-C1: the suite has no `.env.worker`; the mailer is `null://null` (mailer.yaml when@test).
         app.mail.from: 'no-reply@erp.local'
+
+        # Ask, whatever this machine's `.env` holds: its key must not reach a test.
+        app.ai.provider: 'none'
+        app.ai.account: ''
+        app.ai.token: ''
+        app.ai.workspaces: 'tenant-a,tenant-b'
+
         app.public_url: 'http://127.0.0.1:5173'
 
         app.auth.dummy_password_hash: '$argon2id$v=19$m=1024,t=3,p=1$VHI3bmJZZUIudFF3MDB4Sg$eewE/E8Yvk7d/WPEVdqbJVmrVw4AyOKiQ0W4FudFr4o'

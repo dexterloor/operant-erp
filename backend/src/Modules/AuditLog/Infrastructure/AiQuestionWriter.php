@@ -9,6 +9,7 @@ use App\Modules\AuditLog\Application\Contract\AiQuestionLog;
 use App\Modules\AuditLog\Application\Contract\AiQuestionPart;
 use App\Modules\AuditLog\Application\Contract\AiQuestionRefused;
 use App\Modules\AuditLog\Application\Contract\AiQuestionResult;
+use App\Modules\AuditLog\Application\Contract\AiWorkspaceNotIncluded;
 use App\Platform\Security\Identity;
 use App\Platform\Tenancy\TenantContext;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,20 +28,21 @@ use Symfony\Component\Uid\Uuid;
  *
  * **Lock order:** a reservation takes the day's row, then only the key-share locks of its foreign keys, which nothing in the
  * application conflicts with; `finish()` takes its question's row, writes the audit rows, and takes the day's row last. Clearing
- * never waits: it skips rows another transaction holds. Neither transaction has a lock timeout.
+ * never waits: it skips rows another transaction holds. Both transactions give up a lock they have waited {@see self::LOCK_LIMIT}
+ * for, and then nothing they did is kept.
  */
 final readonly class AiQuestionWriter implements AiQuestionLog
 {
-    public const PER_PERSON_PER_DAY = 30;
-
-    public const PER_PERSON_PER_MINUTE = 3;
-
-    public const PER_WORKSPACE_PER_DAY = 60;
-
     /** A started question older than this no longer blocks its person: its request must have died. */
     public const IN_FLIGHT_SECONDS = 60;
 
     public const TEXT_KEPT_DAYS = 30;
+
+    /** How long one wait for a lock may take. Ends with the transaction. */
+    public const LOCK_LIMIT = "SET LOCAL lock_timeout = '3s'";
+
+    /** Is the workspace one of those Ask is switched on for? The codes come joined by commas; none is no workspace. */
+    private const IS_INCLUDED = "SELECT 1 FROM tenant WHERE id = ?::uuid AND slug = ANY(string_to_array(?, ','))";
 
     public const LOCK_THE_DAY = <<<'SQL'
         INSERT INTO ai_budget_day (day, spent_microusd)
@@ -95,7 +97,14 @@ final readonly class AiQuestionWriter implements AiQuestionLog
         private AiQuestionAuditWriter $audit,
         private DenialAuditWriter $denials,
         private int $dailyCapMicrousd,
+        /** Workspace codes joined by commas, as `AI_WORKSPACES` has them. */
+        private string $workspaces,
     ) {
+    }
+
+    public function isIncluded(Identity $asker): bool
+    {
+        return $this->tenants->run($asker->tenantId, fn (EntityManagerInterface $em): bool => $this->includes($em, $asker));
     }
 
     public function reserve(Identity $asker, string $question, int $worstCaseMicrousd, ?string $previousQuestionId = null): string
@@ -110,8 +119,12 @@ final readonly class AiQuestionWriter implements AiQuestionLog
         }
 
         // The refusal is returned, not thrown, so the transaction ends normally and the entity manager stays open.
-        $outcome = $this->tenants->run($asker->tenantId, function (EntityManagerInterface $em) use ($asker, $question, $worstCaseMicrousd, $previousQuestionId): string|AiQuestionRefused {
+        $outcome = $this->tenants->run($asker->tenantId, function (EntityManagerInterface $em) use ($asker, $question, $worstCaseMicrousd, $previousQuestionId): string|AiQuestionRefused|AiWorkspaceNotIncluded {
             $db = $em->getConnection();
+            $db->executeStatement(self::LOCK_LIMIT);
+            if (!$this->includes($em, $asker)) {
+                return new AiWorkspaceNotIncluded();
+            }
             $this->clear($em);
 
             $day = (string) $db->fetchOne(self::LOCK_THE_DAY);
@@ -146,7 +159,7 @@ final readonly class AiQuestionWriter implements AiQuestionLog
             return $id;
         });
 
-        if ($outcome instanceof AiQuestionRefused) {
+        if (!\is_string($outcome)) {
             throw $outcome;
         }
 
@@ -157,6 +170,7 @@ final readonly class AiQuestionWriter implements AiQuestionLog
     {
         $this->tenants->run($asker->tenantId, function (EntityManagerInterface $em) use ($asker, $questionId, $result, $ipAddress): void {
             $db = $em->getConnection();
+            $db->executeStatement(self::LOCK_LIMIT);
             $row = $db->fetchAssociative(<<<'SQL'
                 UPDATE ai_question
                    SET status = ?, parts = ?::jsonb, model = ?, tokens_in = ?, tokens_out = ?,
@@ -201,6 +215,14 @@ final readonly class AiQuestionWriter implements AiQuestionLog
     public function clearOldText(string $tenantId): int
     {
         return $this->tenants->run($tenantId, $this->clear(...));
+    }
+
+    private function includes(EntityManagerInterface $em, Identity $asker): bool
+    {
+        // Trimmed and lower-cased, as sign-in does with the code a person types.
+        $codes = array_filter(array_map(static fn (string $code): string => mb_strtolower(trim($code)), explode(',', $this->workspaces)), static fn (string $code): bool => '' !== $code);
+
+        return false !== $em->getConnection()->fetchOne(self::IS_INCLUDED, [$asker->tenantId, implode(',', $codes)]);
     }
 
     private function clear(EntityManagerInterface $em): int

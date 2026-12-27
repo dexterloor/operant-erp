@@ -23,6 +23,10 @@ parameters:
     app.doctrine.collect_backtrace: '%kernel.debug%'
     # Mail-C1: declared empty so the web kernel compiles without the worker's DSN, which it must never hold.
     env(WORKER_DATABASE_URL): ''
+    # Without Ask's login a question is answered "not available", not with a server error. So this address must be one that can be
+    # built and then refuses at once: with an empty one, or without a version, the service itself can't be built.
+    # It also stands in for a setting that is there and blank.
+    app.ask.no_login: 'postgresql://erp_ai@127.0.0.1:1/none?serverVersion=17&charset=utf8'
 
 when@test:
     parameters:
@@ -67,7 +71,7 @@ doctrine:
                     cidr: string
                     inet: inet
             ai:
-                url: '%env(resolve:AI_DATABASE_URL)%'
+                url: '%env(resolve:default:app.ask.no_login:AI_DATABASE_URL)%'
                 profiling_collect_backtrace: '%app.doctrine.collect_backtrace%'
                 # Postgres network types have no DBAL equivalent, and without a
                 # mapping any introspection of the whole schema aborts with

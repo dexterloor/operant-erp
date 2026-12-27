@@ -65,6 +65,7 @@ final class ApiProblem extends \RuntimeException implements ProblemExceptionInte
         private readonly ?string $allow = null,
         private readonly array $headers = [],
         ?\Throwable $previous = null,
+        private readonly ?\DateTimeImmutable $resetsAt = null,
     ) {
         parent::__construct($problem->title(), 0, $previous);
     }
@@ -126,6 +127,27 @@ final class ApiProblem extends \RuntimeException implements ProblemExceptionInte
     public static function tooManyAttempts(): self
     {
         return new self(ProblemType::TooManyAttempts);
+    }
+
+    /**
+     * `too-many-attempts` for one of Ask's limits: which one, in words, and when the same question will be accepted. **Never for
+     * signing in**, whose refusal says nothing about time ({@see self::tooManyAttempts()}, ST-8a).
+     */
+    public static function questionLimit(string $rule, string $message, \DateTimeImmutable $resetsAt): self
+    {
+        return new self(ProblemType::TooManyAttempts, $message, rule: $rule, ruleMessage: $message, resetsAt: $resetsAt);
+    }
+
+    /** Ask's allowance for the day is spent, ours or the provider's. */
+    public static function aiCapacityExhausted(\DateTimeImmutable $resetsAt): self
+    {
+        return new self(ProblemType::AiCapacityExhausted, 'Ask has used up its allowance for today. It works again at 00:00 UTC.', resetsAt: $resetsAt);
+    }
+
+    /** Ask is switched off, or can't answer now. The same body for every reason; the log says which. */
+    public static function aiUnavailable(): self
+    {
+        return new self(ProblemType::AiUnavailable, 'Ask isn\'t available right now.');
     }
 
     /**
@@ -251,6 +273,14 @@ final class ApiProblem extends \RuntimeException implements ProblemExceptionInte
     public function getRuleMessage(): ?string
     {
         return $this->ruleMessage;
+    }
+
+    /** In UTC. */
+    #[Groups(['jsonproblem'])]
+    #[SerializedName('resets_at')]
+    public function getResetsAt(): ?string
+    {
+        return $this->resetsAt?->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::RFC3339);
     }
 
     #[Groups(['jsonproblem'])]

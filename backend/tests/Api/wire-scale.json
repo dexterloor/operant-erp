@@ -2,6 +2,24 @@
     "ApprovePurchaseOrder $.total_amount": [
         4
     ],
+    "AskAssistant $.parts[].items_to_reorder[].qty_on_hand_total": [
+        6
+    ],
+    "AskAssistant $.parts[].items_to_reorder[].qty_on_order": [
+        6
+    ],
+    "AskAssistant $.parts[].items_to_reorder[].reorder_point": [
+        6
+    ],
+    "AskAssistant $.parts[].items_to_reorder[].reorder_quantity": [
+        6
+    ],
+    "AskAssistant $.parts[].items_to_reorder[].suggested_quantity": [
+        6
+    ],
+    "AskAssistant $.parts[].purchases_on_the_way[].quantity_outstanding": [
+        6
+    ],
     "CancelPurchaseOrder $.total_amount": [
         4
     ],

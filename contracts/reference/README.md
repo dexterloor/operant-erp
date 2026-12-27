@@ -30,12 +30,13 @@ Every refusal is sent as `application/problem+json` in the shape below. Each ope
 | `current` | object | On a 409 about stock figures that changed: the figures as they are now. |
 | `detail` | string | A sentence about this refusal, when there is one. |
 | `errors` | array of [ProblemFieldError](schemas.md#problemfielderror) | On 422: what was refused. |
-| `message` | string | On a 409 refused by a rule: the rule in plain words, fit to show a person. |
+| `message` | string | On a refusal by a rule: the rule in plain words, fit to show a person. |
 | `required_permission` | string | On 403: the permission the request needed. |
-| `rule` | string | On a 409 refused by a rule: the rule's name, which stays the same if its wording changes. |
+| `resets_at` | string (`date-time`) | On a refusal by one of Ask's limits: when the same question will be accepted, at the latest. |
+| `rule` | string | On a refusal by a rule: the rule's name, which stays the same if its wording changes. |
 | `status` | integer | The HTTP status, repeated. |
 | `title` | string | A short summary of the kind, the same for every refusal of that kind. |
-| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed` | Which kind of refusal this is. Read this, not `title`. |
+| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:ai-unavailable`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed` | Which kind of refusal this is. Read this, not `title`. |
 
 **[ProblemFieldError](schemas.md#problemfielderror)** — One field defect.
 
@@ -72,6 +73,10 @@ This request needs an `Idempotency-Key` header, and it was missing or empty. The
 ### 429
 
 Too many attempts from this network. This limit is shared with signing in. Wait before trying again; no wait time is given.
+
+### 503
+
+Ask is switched off or can't answer now (`ai-unavailable`), or its daily allowance is used up until `resets_at` (`ai-capacity-exhausted`).
 
 ## Paging and retries
 
@@ -165,6 +170,15 @@ Page: [purchasing.md](purchasing.md#purchasing)
 | [Delete purchase order line](purchasing.md#delete-purchase-order-line) | `DELETE /api/v1/purchase-orders/{id}/lines/{lineId}` | `purchase_order.edit` |
 | [Restore purchase order line](purchasing.md#restore-purchase-order-line) | `POST /api/v1/purchase-orders/{id}/lines/{lineId}/restoration` | `purchase_order.edit` |
 | [Restore purchase order](purchasing.md#restore-purchase-order) | `POST /api/v1/purchase-orders/{id}/restoration` | `purchase_order.delete` |
+
+### Questions
+
+Page: [ask.md](ask.md#questions)
+
+| Operation | Method and path | Permission |
+| --- | --- | --- |
+| [Ask](ask.md#ask) | `POST /api/v1/ai/ask` | `ai_assistant.use` |
+| [Get what Ask can answer](ask.md#get-what-ask-can-answer) | `GET /api/v1/ai/topics` | `ai_assistant.use` |
 
 ### Reorder forecast
 

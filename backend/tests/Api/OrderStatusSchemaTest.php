@@ -53,7 +53,10 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
         'Problem' => [['Problem'], 'integer'],
         'Invoice' => [['Invoice'], 'enum'],
         'RoleGrantProposal' => [['RoleGrantProposal'], 'plain'],
+        'Assistant.parts[].purchases_on_the_way[]' => [self::ASK_PURCHASES, 'enum'],
     ];
+
+    private const ASK_PURCHASES = ['Assistant', 'properties', 'parts', 'items', 'properties', 'purchases_on_the_way', 'items'];
 
     /**
      * schema name => [entity, Views::STATUSES, table, CHECK name, a status the CHECK must admit, how many it admits at
@@ -67,6 +70,18 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
 
     /** Any instant: `sales_order` carries no CHECK tying `ordered_at` to status, so every status accepts one. */
     private const ORDERED_AT = '2026-09-20T10:00:00Z';
+
+    /** Ask answers with purchase orders' statuses, and its module may not name Purchasing, so it holds a copy of the list. */
+    #[Test]
+    public function asksCopyOfThePurchaseStatusesIsTheOrdersOwn(): void
+    {
+        $node = $this->spec()['components']['schemas'];
+        foreach (self::ASK_PURCHASES as $key) {
+            $node = $node[$key] ?? null;
+            self::assertIsArray($node, 'Ask\'s purchases are not served: '.$key.' is missing.');
+        }
+        self::assertSame(PurchaseOrderViews::STATUSES, $node['properties']['status']['enum'] ?? null);
+    }
 
     /**
      * T-1. The served enum is the entity's vocabulary in declaration order and the live CHECK as a set — the truth, not

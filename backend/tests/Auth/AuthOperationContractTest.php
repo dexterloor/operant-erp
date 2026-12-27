@@ -166,6 +166,8 @@ final class AuthOperationContractTest extends ApiTestCase
             array_keys(\App\Tests\Api\BulkArchivalTest::PINNED_BULK_OPERATIONS),
             // G5-C1: `CreateBulkRoleAssignment` joins the `/bulk` family.
             array_keys(\App\Tests\Api\BulkRoleAssignmentTest::PINNED_BULK_OPERATIONS),
+            // Ask: the `/ai` path family.
+            array_keys(\App\Tests\Ask\AskAssistantTest::PINNED_ASK_OPERATIONS),
             array_keys(self::PINNED_AUTH_OPERATIONS),
         );
         sort($expected);

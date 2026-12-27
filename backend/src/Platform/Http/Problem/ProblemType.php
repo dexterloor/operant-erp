@@ -31,6 +31,7 @@ enum ProblemType: string
     case IdempotencyKeyConflict = 'idempotency-key-conflict';
     case IdempotencyKeyRequired = 'idempotency-key-required';
     case AiCapacityExhausted = 'ai-capacity-exhausted';
+    case AiUnavailable = 'ai-unavailable';
     case UnsupportedMediaType = 'unsupported-media-type';
     case NotAcceptable = 'not-acceptable';
     case MethodNotAllowed = 'method-not-allowed';
@@ -47,7 +48,7 @@ enum ProblemType: string
             self::TooManyAttempts, self::SignInPaused => 429,
             self::AuthenticationFailed => 401,
             self::IdempotencyKeyRequired => 428,
-            self::AiCapacityExhausted => 503,
+            self::AiCapacityExhausted, self::AiUnavailable => 503,
             self::UnsupportedMediaType => 415,
             self::NotAcceptable => 406,
             self::MethodNotAllowed => 405,

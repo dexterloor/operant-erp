@@ -18,11 +18,12 @@ use Symfony\Component\String\Inflector\EnglishInflector;
 final class OperationIdTest extends ApiTestCase
 {
     /**
-     * §12.3's one exception: `Settings` is a singleton resource whose name is a
-     * mass noun. Declared here so that adding a second is an edit somebody makes
-     * on purpose — the `PINNED_ALLOWLIST` mechanism.
+     * §12.3's exceptions: singleton resources with a plural name. `Settings` is a
+     * mass noun; `AssistantTopics` is one answer that holds a list of names.
+     * Declared here so that adding another is an edit somebody makes on purpose —
+     * the `PINNED_ALLOWLIST` mechanism.
      */
-    public const PINNED_SINGLETON_RESOURCES = ['Settings'];
+    public const PINNED_SINGLETON_RESOURCES = ['Settings', 'AssistantTopics'];
 
     /**
      * §12.3 — a `List` operation names a plural resource and every other verb a

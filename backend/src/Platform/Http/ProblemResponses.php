@@ -42,7 +42,7 @@ use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
  *   {@see self::QUEUED}.
  * - **422** — every operation: an undeclared query parameter is refused on every one, `/auth/` included.
  * - **428** — the operation demands an `Idempotency-Key` ({@see IdempotencyKeyGuard::OPERATION_FLAG}).
- * - Anything else (401 on an `/auth/` operation, 429) — only where the operation's own `openapi` attribute declares it,
+ * - Anything else (401 on an `/auth/` operation, 429, 503) — only where the operation's own `openapi` attribute declares it,
  *   read from the metadata, never from the merged spec. Its description is kept; its shape is replaced by `Problem`.
  *
  * ---------------------------------------------------------------------------
@@ -122,8 +122,9 @@ final readonly class ProblemResponses implements OpenApiFactoryInterface
         'status' => ['type' => 'integer', 'description' => 'The HTTP status, repeated.'],
         'detail' => ['type' => 'string', 'description' => 'A sentence about this refusal, when there is one.'],
         'errors' => ['type' => 'array', 'description' => 'On 422: what was refused.'],
-        'rule' => ['type' => 'string', 'description' => 'On a 409 refused by a rule: the rule\'s name, which stays the same if its wording changes.'],
-        'ruleMessage' => ['type' => 'string', 'description' => 'On a 409 refused by a rule: the rule in plain words, fit to show a person.'],
+        'rule' => ['type' => 'string', 'description' => 'On a refusal by a rule: the rule\'s name, which stays the same if its wording changes.'],
+        'ruleMessage' => ['type' => 'string', 'description' => 'On a refusal by a rule: the rule in plain words, fit to show a person.'],
+        'resetsAt' => [...Instant::SCHEMA, 'description' => 'On a refusal by one of Ask\'s limits: when the same question will be accepted, at the latest.'],
         'requiredPermission' => ['type' => 'string', 'description' => 'On 403: the permission the request needed.'],
         'current' => ['type' => 'object', 'description' => 'On a 409 about stock figures that changed: the figures as they are now.'],
         'allow' => ['type' => 'string', 'description' => 'On 405: the methods this address serves.'],

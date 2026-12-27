@@ -170,10 +170,13 @@ final readonly class FrameworkProblemTranslator
         }
     }
 
-    /** The setting in `framework.yaml` goes by class, so a 5xx problem would be dropped with the refusals. */
+    /**
+     * The setting in `framework.yaml` goes by class, so a 5xx problem would be dropped with the refusals. Not for `ai-unavailable`: Ask
+     * writes the reason itself when there is one, and being switched off is none.
+     */
     private function logServerFault(\Throwable $problem): void
     {
-        if ($problem instanceof ApiProblem && $problem->getStatusCode() >= 500) {
+        if ($problem instanceof ApiProblem && $problem->getStatusCode() >= 500 && ProblemType::AiUnavailable->uri() !== $problem->getType()) {
             $this->logger->error('A request was answered {status} ({problem}).', ['status' => $problem->getStatusCode(), 'problem' => $problem->getType()]);
         }
     }
