@@ -189,7 +189,8 @@ class Invoice
      * 60 s) in SQL, after the flush, in the same locked transaction — the database clock, the same clock as `issued_at`
      * and `invoice_payment_reversed_not_before_issue` (RED-3 F-1), clamped because that wall clock can step back between
      * the issue and the reversal (proposal clock fix, 2026-10-21). C7's `VoidInvoice` reads it (only an owner may void a
-     * reversed invoice). Not on the wire (`SEC` §17.2 permits a `payment_reversed` boolean; not built — see the build log).
+     * reversed invoice). The time is not on the wire; that
+     * it happened is, as the boolean `payment_ever_reversed` (`SEC` §17.2, FE-R46).
      */
     #[ORM\Column(name: 'payment_reversed_at', type: Types::DATETIMETZ_IMMUTABLE, nullable: true, insertable: false, updatable: false)]
     private ?\DateTimeImmutable $paymentReversedAt = null;

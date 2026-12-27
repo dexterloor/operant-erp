@@ -482,6 +482,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `paid_by` | object | yes | yes |  |  |
 | `paid_by.display_name` | string | yes | no |  |  |
 | `paid_by.id` | string (`uuid`) | yes | no |  |  |
+| `payment_ever_reversed` | boolean | yes | no |  | True once a payment on this invoice has ever been reversed. It stays true if another payment is recorded later, so it does not say whether the invoice is paid now: read `status` for that. |
 | `status` | string: `issued`, `paid`, `overdue`, `void` | yes | no |  |  |
 | `total_amount` | string | yes | no |  |  |
 | `version` | integer | yes | no |  | Changes whenever the invoice is paid, its payment is reversed or it is voided. A credit note does not change it. Compare it only for equality, and send it as `expected_version` when you record or reverse a payment. |

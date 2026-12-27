@@ -2152,6 +2152,10 @@
                             "null"
                         ]
                     },
+                    "payment_ever_reversed": {
+                        "description": "True once a payment on this invoice has ever been reversed. It stays true if another payment is recorded later, so it does not say whether the invoice is paid now: read `status` for that.",
+                        "type": "boolean"
+                    },
                     "status": {
                         "enum": [
                             "issued",
@@ -2184,6 +2188,7 @@
                     "amount_credited",
                     "amount_due",
                     "credited_in_full",
+                    "payment_ever_reversed",
                     "version"
                 ],
                 "type": "object"

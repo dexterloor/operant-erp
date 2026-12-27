@@ -36,7 +36,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * by API-23b clause (iii), BK-48). **Never
  * `issued_by`** (`SEC` §2). Since sales step 7 C0: `amount_credited` and `amount_due` (scale 4, derived from
  * `credit_note`; `amount_due` is 0 once paid or void — V2-C-10's second half, BK-56) and `credited_in_full` (boolean, never null:
- * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³), and `version` (BK-69). Every write here returns this same
+ * true exactly when the invoice is in the Credited segment, `IA.md` §5.4 ³), `payment_ever_reversed` (FE-R46) and `version` (BK-69). Every write here returns this same
  * shape under its own code (`SECURITY_MODEL.md` PC-17).
  *
  * `GetInvoice` is declared FIRST on purpose: API Platform's own `Location` names a resource's first item operation,
@@ -181,6 +181,10 @@ final class InvoiceResource
         public string $amountDue,
         #[SerializedName('credited_in_full')]
         public bool $creditedInFull,
+        /** A hint for a person, never the control: what a reversed payment forbids is decided under the lock (`SEC` §17.2). */
+        #[ApiProperty(description: 'True once a payment on this invoice has ever been reversed. It stays true if another payment is recorded later, so it does not say whether the invoice is paid now: read `status` for that.')]
+        #[SerializedName('payment_ever_reversed')]
+        public bool $paymentEverReversed,
         /** Moved by the database (BK-69, `Version20261223000300`). Kept last: it is the last column of the CSV export too. */
         #[ApiProperty(description: 'Changes whenever the invoice is paid, its payment is reversed or it is voided. A credit note does not change it. Compare it only for equality, and send it as `expected_version` when you record or reverse a payment.')]
         public int $version,
@@ -191,6 +195,6 @@ final class InvoiceResource
     {
         return new self($view->id, $view->invoiceNumber, $view->status, $view->totalAmount, $view->currencyCode,
             $view->issuedAt, $view->dueAt, $view->paidAt, $view->paidBy, $view->fulfilment, $view->customer,
-            $view->amountCredited, $view->amountDue, $view->creditedInFull, $view->version);
+            $view->amountCredited, $view->amountDue, $view->creditedInFull, $view->paymentEverReversed, $view->version);
     }
 }

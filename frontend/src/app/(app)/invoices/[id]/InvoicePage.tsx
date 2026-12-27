@@ -22,7 +22,7 @@ import { gateCode } from '@/lib/bff/surface';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import { formatList } from '@/lib/format/lists';
 import { renderMoney } from '@/lib/format/money';
-import { creditMoved, expectedInvoiceVersion, foundInStatus, invoiceEventsKey, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, paidAndReversedBetween, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
+import { creditMoved, expectedInvoiceVersion, foundInStatus, hadReversedPayment, invoiceEventsKey, invoiceStatusKey, isZeroAmount, loadInvoice, loadInvoiceLines, offersRecordPayment, offersReversePayment, paidAndReversedBetween, readsPayPastReturns, showsAmountDue, showsVoid, type InvoiceLinesLoad, type InvoiceTransitionDialogResult, type InvoiceTransitionResult, type InvoiceVoidResult, type VoidInvoiceDialogResult } from '@/lib/sales/invoices';
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
@@ -146,7 +146,9 @@ type LostPress = { readonly at: number; readonly landed: boolean; readonly noted
  * its notes, and speaks it once no window is open (`tellReversal`); each Record payment window opened after that says it too. It is
  * forgotten once the invoice is read paid or void, or the page is loaded again. A lost payment press sent at another version than
  * the one now read unpaid can't land any more: once a reading asked for after the press finds that, nothing later is announced as it.
- * With a History, the warning also says where to see who to ask.
+ * What the page didn't see happen, the API says (`payment_ever_reversed`, `hadReversedPayment`): after a reload, or once an invoice
+ * read as paid is unpaid again, the notes and the window say it in other words, never both. That one is never spoken by the page,
+ * and it also follows this person's own reversal. With a History, each also says where to see who to ask.
  *
  * The History section reads itself again when a payment, a reversal or a void is seen (`invoiceEventsKey`), also behind an open
  * window. The page never refreshes: a failed refresh would replace it, with an open window and what was typed there.
@@ -654,6 +656,8 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
     if (focusWasLost()) h1.current?.focus();
   };
   const showPay = canPay && offersRecordPayment(invoice);
+  // FE-R46: by what the API says, when the page itself didn't see it happen.
+  const reversedBefore = !reversedSince && hadReversedPayment(invoice);
   const showReverse = canReverse && offersReversePayment(invoice);
   const showVoid = canVoid && showsVoid(invoice);
   return (
@@ -689,6 +693,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           amountDue={renderMoney(invoice.amount_due, invoice.currency_code)}
           amountChanged={amountChanged}
           reversedSince={reversedSince}
+          reversedBefore={reversedBefore}
           seeHistory={seeHistory}
           run={payRun}
           payCode={gateCode('PayInvoice')}
@@ -756,7 +761,8 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
           <p key={sentence}>{sentence}</p>
         ))}
         {reversedSince && showPay ? <p data-payment-reversed="">{RECORD_PAYMENT.reversedSince(invoice.invoice_number)}</p> : null}
-        {reversedSince && showPay && seeHistory ? <p>{RECORD_PAYMENT.seeWhoReversed}</p> : null}
+        {reversedBefore && showPay ? <p data-payment-reversed-before="">{RECORD_PAYMENT.reversedBefore(invoice.invoice_number)}</p> : null}
+        {(reversedSince || reversedBefore) && showPay && seeHistory ? <p>{RECORD_PAYMENT.seeWhoReversed}</p> : null}
         {actionNote !== null ? <p data-action-note="">{actionNote}</p> : null}
       </div>
       {canCreditWithoutReturn && showsAmountDue(invoice) ? (

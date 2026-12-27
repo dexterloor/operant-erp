@@ -68,7 +68,7 @@ const isCursor = (x: unknown): x is string | null => x === null || typeof x === 
 const isActor = (x: unknown): x is SalesActorReference => isObject(x) && typeof x.id === 'string' && typeof x.display_name === 'string';
 const isItemRef = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.sku === 'string' && typeof x.name === 'string';
 
-/** The served invoice, every member the pages read checked (amounts as strings, QR-1's money twin). `version` is not: an older API serves none. */
+/** The served invoice, every member the pages read checked (amounts as strings, QR-1's money twin). `version` and `payment_ever_reversed` are not: an older API serves neither. */
 export const isInvoice = (x: unknown): x is Invoice =>
   isObject(x) &&
   typeof x.id === 'string' &&
@@ -280,6 +280,9 @@ export const paidAndReversedBetween = (before: Invoice, now: Invoice): boolean =
   const is = expectedInvoiceVersion(now);
   return isUnpaid(before) && isUnpaid(now) && was !== undefined && is !== undefined && was !== is;
 };
+
+/** FE-R46: the API says that a payment on this invoice was once reversed. False when it says nothing (an older API). */
+export const hadReversedPayment = (invoice: Invoice): boolean => invoice.payment_ever_reversed === true;
 
 /**
  * Changes whenever an event is added to an open invoice's History: a payment, a reversal, a void. A credit note and becoming overdue

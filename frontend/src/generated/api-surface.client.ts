@@ -1443,7 +1443,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'GoodsReceipt.lines[].purchase_order_line': ['id', 'line_number'],
   'GoodsReceipt.lines[].storage_location': ['code', 'id'],
   'GoodsReceipt.purchase_order': ['id', 'order_number'],
-  Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'status', 'total_amount', 'version'],
+  Invoice: ['amount_credited', 'amount_due', 'credited_in_full', 'currency_code', 'customer', 'due_at', 'fulfilment', 'id', 'invoice_number', 'issued_at', 'paid_at', 'paid_by', 'payment_ever_reversed', 'status', 'total_amount', 'version'],
   'Invoice.PayInvoiceInput': ['acknowledged_return_ids', 'expected_version', 'paid_at'],
   'Invoice.ReverseInvoicePaymentInput': ['expected_version', 'reason'],
   'Invoice.VoidInvoiceInput': ['reason'],

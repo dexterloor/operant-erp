@@ -18,7 +18,8 @@ use Symfony\Component\Uid\Uuid;
  * **The shape** is §4.4.3's Invoice row: `invoice_number`, `status`, `total_amount`, `issued_at`, `due_at`, `paid_at`,
  * plus `currency_code`, the billed shipment's `fulfilment = {id, fulfilment_number}` and `customer = {id, code, name}`
  * (V2-C-10's first half), and — since sales step 7 C0 — `amount_credited`, `amount_due` and `credited_in_full`
- * (V2-C-10's second half), all from {@see InvoiceCredit}, the one place "credited in full" is decided. Never
+ * (V2-C-10's second half), all from {@see InvoiceCredit}, the one place "credited in full" is decided —
+ * `payment_ever_reversed` (FE-R46: whether `payment_reversed_at` is set, never the time) and `version` (BK-69). Never
  * `issued_by` (`SEC` §2).
  *
  * **`status` is derived, total over the stored domain** (`ARCH` §5.1; owner ruling Q2): an invoice **credited in full**
@@ -256,6 +257,7 @@ final readonly class InvoiceReader
                         WHEN inv.status = ?::text OR (inv.status = ?::text AND inv.due_at < now())
                         THEN ?::text ELSE inv.status END AS status,
                    inv.total_amount, inv.currency_code, inv.issued_at, inv.due_at, inv.paid_at, inv.version,
+                   inv.payment_reversed_at IS NOT NULL AS payment_ever_reversed,
                    %2$s AS amount_credited, %3$s AS amount_due, %1$s AS credited_in_full,
                    pu.id AS paid_by_id, pu.display_name AS paid_by_display_name,
                    f.id AS fulfilment_id, f.fulfilment_number,
@@ -294,6 +296,7 @@ final readonly class InvoiceReader
             amountCredited: (string) $row['amount_credited'],
             amountDue: (string) $row['amount_due'],
             creditedInFull: (bool) $row['credited_in_full'],
+            paymentEverReversed: (bool) $row['payment_ever_reversed'],
             version: (int) $row['version'],
         );
     }

@@ -77,6 +77,49 @@ final class InvoicePaymentReversalTest extends PurchaseOrderTestCase
         self::assertSame($body, $this->json());
     }
 
+    /**
+     * **FE-R46: `payment_ever_reversed` says that a payment was reversed, for good, and only on that invoice.** False when
+     * issued and when first paid; true on the reversal's own 200, on a second payment's 200, and on Get. The List is read
+     * with a reversed and a never-reversed invoice side by side, matched by id. The CSV export: `ExportContractTest`.
+     * *Mutations:* `IS NULL` · a constant · derived from the status · one value for the whole page.
+     */
+    #[Test]
+    public function anInvoiceSaysThatAPaymentOnItWasEverReversed(): void
+    {
+        $other = $this->issuedInvoice('EVER-B');
+        [$i] = $this->paidInvoice('EVER-A');
+        self::assertFalse($this->everReversed($i['invoice']), 'Paid once, never reversed.');
+
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->reverse($i['invoice'], 'Bounced.');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertTrue($this->json()['payment_ever_reversed'], 'The reversal\'s own answer.');
+        self::assertTrue($this->everReversed($i['invoice']));
+
+        $this->send('GET', '/invoices?status=unpaid');
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $listed = array_column($this->json()['items'], 'payment_ever_reversed', 'id');
+        ksort($listed);
+        $expected = [$i['invoice'] => true, $other['invoice'] => false];
+        ksort($expected);
+        self::assertSame($expected, $listed, 'ListInvoices does not say it row by row.');
+
+        $this->actAsRole(DefaultRoles::FINANCE);
+        $this->pay($i['invoice']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(['paid', true], [$this->json()['status'], $this->json()['payment_ever_reversed']], 'A later payment cleared it.');
+        self::assertTrue($this->everReversed($i['invoice']));
+        self::assertFalse($this->everReversed($other['invoice']));
+    }
+
+    private function everReversed(string $invoice): mixed
+    {
+        $this->send('GET', '/invoices/'.$invoice);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        return $this->json()['payment_ever_reversed'];
+    }
+
     /** A2.3: the recorder may not reverse their own payment. Refused in the recorder's words (ST-4e); nothing changes. */
     #[Test]
     public function theRecorderCannotReverseTheirOwnPayment(): void

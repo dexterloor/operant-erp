@@ -300,6 +300,7 @@ final class InvoiceVoidTest extends PurchaseOrderTestCase
         }
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame('void', $this->json()['status']);
+        self::assertTrue($this->json()['payment_ever_reversed'], 'Voided, and a payment on it was reversed (FE-R46).');
         self::assertSame('0.0000', $this->json()['amount_due'], 'A void invoice owes nothing, even after a reversed payment (BK-56).');
     }
 

@@ -307,6 +307,29 @@ final class ExportContractTest extends PurchaseOrderTestCase
     }
 
     /**
+     * **FE-R46:** the invoice export says row by row that a payment was once reversed. The List's own fixtures never reverse
+     * one, so without this the cell `true` is never seen. *Mutation:* one value for every row → red.
+     */
+    #[Test]
+    public function theInvoiceExportSaysWhichInvoiceHadAPaymentReversed(): void
+    {
+        [, $seed] = ($this->listFixtures()['ListInvoices'])();
+        $seed(2);
+        $this->executeAsOwnerForTenant(self::TENANT_A,
+            "UPDATE invoice SET payment_reversed_at = issued_at + interval '1 day' WHERE invoice_number = 'INV-900002'", []);
+        $source = $this->sources()->get('invoice');
+        $header = $this->renderer()->header($source->rowClass());
+        $number = (int) array_search('invoice_number', $header, true);
+        $reversed = array_search('payment_ever_reversed', $header, true);
+        self::assertIsInt($reversed, 'The invoice export has no payment_ever_reversed column.');
+        self::assertNotContains('payment_reversed_at', $header, 'When it was reversed is not exported (SEC §17.2).');
+
+        $said = array_column($this->assertExportEqualsList($source, []), $reversed, $number);
+        ksort($said);
+        self::assertSame(['INV-900001' => 'false', 'INV-900002' => 'true'], $said);
+    }
+
+    /**
      * **A caller-dependent column is served as the List serves it** (final RED M-5; design R1.2 G6-C0/C1). `ListSalesReturns`
      * serves `credit_blocked_by_payment` and `adjustment_decision_owed` only to an `invoice.view` holder and leaves the keys
      * ABSENT otherwise (`SalesReturnResource`, `SKIP_NULL_VALUES`). The export runs the list's reader for the same caller, so

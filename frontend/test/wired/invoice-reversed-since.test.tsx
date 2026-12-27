@@ -7,7 +7,7 @@ import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
 import { INVOICE_CHANGED, NOT_RECORDED } from '@/copy/headings';
 import { RECORD_PAYMENT, REVERSE_PAYMENT, VOID_INVOICE } from '@/copy/sales';
 import type { Invoice } from '@/lib/api/sales';
-import { paidAndReversedBetween } from '@/lib/sales/invoices';
+import { hadReversedPayment, paidAndReversedBetween } from '@/lib/sales/invoices';
 import { held, json, later, page, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // FE-R46: an invoice read unpaid twice, at different versions, was paid and that payment reversed in between. The page and each
@@ -113,11 +113,11 @@ const lostThenBack = async (u: U) => {
   await dismiss(u, 'Go back');
 };
 /** After a failed reading: Record payment, then Retry, which stays unanswered behind the window that opens on `at`. */
-const openWithRetryBehind = async (u: U, opening: ReturnType<typeof held>, at: number) => {
+const openWithRetryBehind = async (u: U, opening: ReturnType<typeof held>, at: number | Invoice) => {
   await screen.findByText(REREAD_FAILED);
   await u.click(header('Record payment'));
   await u.click(header('Retry'));
-  opening.release(json(200, unpaid(at)));
+  opening.release(json(200, typeof at === 'number' ? unpaid(at) : at));
   await screen.findByRole('dialog');
 };
 
@@ -683,6 +683,162 @@ describe('With a History on the page, the warning also says where to see who to 
     await openPay(u);
     expect(paragraphs()).toContain(SINCE);
     expect([times(WHO), times(WHO_FROM_WINDOW)]).toEqual([0, 0]);
+  });
+});
+
+describe('The API says that a payment was once reversed, and the page didn’t see it happen', () => {
+  const BEFORE = 'A payment on INV-000001 was recorded and then reversed. Check why before you record another one.';
+  const WHO = 'To see who to ask, go to History at the end of this page.';
+  const WHO_FROM_WINDOW = 'To see who to ask, close this window, then go to History at the end of the page.';
+  const ever = (invoice: Invoice): Invoice => ({ ...invoice, payment_ever_reversed: true });
+  const before = () => document.querySelector('[data-payment-reversed-before]')?.textContent ?? null;
+  /** Which of the two sentences the page shows, then which the open window does: never both. */
+  const onPage = () => [since(), before()].filter((s) => s !== null);
+  const inWindow = () => paragraphs().filter((p) => p === SINCE || p === BEFORE);
+  const history: PageHistory = { subject: { type: 'invoice', id: ID }, load: { kind: 'ok', items: [], nextCursor: null, previousCursor: null }, readId: 'read-1', viewerId: 'me' };
+
+  // Plant: any truthy value counts → red.
+  it.each<[string, unknown, boolean]>([['true', true, true], ['false', false, false], ['absent', undefined, false], ['null', null, false], ['a string', 'false', false]])('hadReversedPayment: %s', (_, value, expected) => {
+    expect(hadReversedPayment({ ...unpaid(7), payment_ever_reversed: value } as Invoice)).toBe(expected);
+  });
+
+  // Plants: speak it on loading; don't pass it to the window; render it outside the description; use the page's pointer in the window; speak it.
+  it('loaded after it happened: on the page and in the window, with who to ask, and nothing is spoken', async () => {
+    serve({ invoice: [ever(unpaid(7))] });
+    show(ever(unpaid(7)), { history });
+    const u = userEvent.setup();
+    await pause();
+    // Before the window: opening it empties the region.
+    expect([onPage(), spoken()]).toEqual([[BEFORE], '']);
+    expect(screen.getAllByText(WHO)).toHaveLength(1);
+    await openPay(u);
+    expect(inWindow()).toEqual([BEFORE]);
+    expect(paragraphs().indexOf(WHO_FROM_WINDOW)).toBe(paragraphs().indexOf(BEFORE) + 1);
+    expect(dialog()).toHaveAccessibleDescription(expect.stringContaining(`${BEFORE} ${WHO_FROM_WINDOW}`));
+    expect(spoken()).toBe('');
+  });
+
+  it.each([['none', null], ['refused', { ...history, load: { kind: 'forbidden' } } as PageHistory]] as const)('a History the person can’t see (%s): the warning without the pointer', async (_, value) => {
+    serve({ invoice: [ever(unpaid(7))] });
+    show(ever(unpaid(7)), { history: value });
+    await openPay(userEvent.setup());
+    expect([onPage(), inWindow()]).toEqual([[BEFORE], [BEFORE]]);
+    expect([screen.queryByText(WHO), screen.queryByText(WHO_FROM_WINDOW)]).toEqual([null, null]);
+  });
+
+  it.each([['false', false], ['absent', undefined]] as const)('%s: nothing, on the page or in the window', async (_, value) => {
+    const invoice = { ...unpaid(7), ...(value === undefined ? {} : { payment_ever_reversed: value }) };
+    serve({ invoice: [invoice] });
+    show(invoice, { history });
+    await openPay(userEvent.setup());
+    expect([onPage(), inWindow(), screen.queryByText(WHO)]).toEqual([[], [], null]);
+  });
+
+  // Plant: show it without asking whether a payment can be recorded → red.
+  it.each<[string, Invoice, { canPay?: boolean }]>([
+    ['paid again', paid(8), {}],
+    ['void', voided(8), {}],
+    ['credited in full', credited(8), {}],
+    ['for someone who can’t record payments', unpaid(8), { canPay: false }],
+  ])('%s: nothing', (_, invoice, may) => {
+    show(ever(invoice), { ...may, history });
+    expect([onPage(), screen.queryByText(WHO)]).toEqual([[], null]);
+  });
+
+  // Plant: show both → red.
+  it('seen to happen on this page: only the "since this page was loaded" words, on the page and in the window', async () => {
+    serve({ pay: [lost], invoice: [unpaid(5), ever(unpaid(7)), ever(unpaid(7))] });
+    show(unpaid(5), { history });
+    const u = userEvent.setup();
+    await lostThenBack(u);
+    expect([onPage(), spoken()]).toEqual([[SINCE], `${SINCE} ${WHO}`]);
+    expect(screen.getAllByText(WHO)).toHaveLength(1);
+    await openPay(u);
+    expect(inWindow()).toEqual([SINCE]);
+  });
+
+  it('warned on loading, then it happens again: the "since" words take over', async () => {
+    serve({ pay: [lost], invoice: [ever(unpaid(5)), ever(unpaid(7)), ever(unpaid(7))] });
+    show(ever(unpaid(5)));
+    const u = userEvent.setup();
+    expect(onPage()).toEqual([BEFORE]);
+    await lostThenBack(u);
+    expect(onPage()).toEqual([SINCE]);
+    await openPay(u);
+    expect(inWindow()).toEqual([SINCE]);
+  });
+
+  // FE-R46 item 2. Nothing is spoken: the page can't tell this from a person's own reversal in another tab.
+  it('shown as paid, then found unpaid: the page and the window say it, silently', async () => {
+    serve({ void: [], reverse: [statusRefusal()], invoice: [ever(unpaid(8)), ever(unpaid(8)), ever(unpaid(8))] });
+    show(paid(6));
+    const u = userEvent.setup();
+    expect(onPage()).toEqual([]);
+    await openOther(u, 'Reverse payment');
+    await u.click(inDialog('Reverse payment'));
+    await waitFor(() => expect(inDialog('Close')).toBeInTheDocument());
+    await dismiss(u, 'Close');
+    expect([onPage(), spoken()]).toEqual([[BEFORE], '']);
+    await openPay(u);
+    expect(inWindow()).toEqual([BEFORE]);
+  });
+
+  // FE-R46 item 5: read as paid only behind the window that lost the press, by a reading asked for before it.
+  it('a lost payment, read as paid only behind its own window, then found reversed: the page and the next window say it, silently', async () => {
+    const opening = held();
+    const retry = held();
+    serve({ pay: [lost, lost], invoice: [unpaid(5), json(500, {}), opening.reply, retry.reply, ever(unpaid(7)), ever(unpaid(7))] });
+    show(unpaid(5));
+    const u = userEvent.setup();
+    await lostThenBack(u);
+    await openWithRetryBehind(u, opening, 5);
+    await pressLost(u);
+    retry.release(json(200, paid(6)));
+    await waitFor(() => expect(document.body.textContent).toContain('Cole Colleague'));
+    await dismiss(u, 'Go back');
+    expect([onPage(), spoken()]).toEqual([[BEFORE], '']);
+    await openPay(u);
+    expect(inWindow()).toEqual([BEFORE]);
+  });
+
+  // Plant: the window follows the page instead of what it opened with → red.
+  it('it happens again behind an open window: the window keeps the words it opened with, the page takes the "since" ones', async () => {
+    const opening = held();
+    const retry = held();
+    serve({ pay: [lost], invoice: [ever(unpaid(5)), json(500, {}), opening.reply, retry.reply] });
+    show(ever(unpaid(5)));
+    const u = userEvent.setup();
+    await lostThenBack(u);
+    await openWithRetryBehind(u, opening, ever(unpaid(5)));
+    expect(inWindow()).toEqual([BEFORE]);
+    retry.release(json(200, ever(unpaid(8))));
+    await waitFor(() => expect(since()).toBe(SINCE));
+    expect(before()).toBeNull();
+    expect(inWindow()).toEqual([BEFORE]);
+  });
+
+  // On purpose: it is what anyone opening the page sees. Only its own sentences are spoken (FE-R46 item 6).
+  it('the person’s own reversal: shown, and only its own sentences are spoken', async () => {
+    serve({ reverse: [json(200, ever(unpaid(8)))], invoice: [ever(unpaid(8)), ever(unpaid(8))] });
+    show(paid(6));
+    const u = userEvent.setup();
+    await openOther(u, 'Reverse payment');
+    await u.click(inDialog('Reverse payment'));
+    await waitFor(noDialog);
+    expect(spoken()).toBe(`${REVERSE_PAYMENT.after('INV-000001')} ${REVERSE_PAYMENT.afterVoid}`);
+    expect(onPage()).toEqual([BEFORE]);
+    await openPay(u);
+    expect(inWindow()).toEqual([BEFORE]);
+  });
+
+  it('paid from that window: the warning goes', async () => {
+    serve({ pay: [json(200, ever(paid(8)))], invoice: [ever(unpaid(7)), ever(paid(8))] });
+    show(ever(unpaid(7)));
+    const u = userEvent.setup();
+    await openPay(u);
+    await pressPay(u);
+    await waitFor(noDialog);
+    expect(onPage()).toEqual([]);
   });
 });
 

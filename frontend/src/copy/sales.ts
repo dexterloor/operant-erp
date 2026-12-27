@@ -1134,10 +1134,13 @@ export const RECORD_PAYMENT = {
   // spoken when the payment this person just recorded is read back already reversed, instead of `after` or `afterAnyway` (so the
   // returns left uncredited aren't named: the payment is gone), `afterUnpaidList` and `reversedSince`.
   reversedSince: (number: string) => `A payment on ${number} was recorded and then reversed since this page was loaded. Check why before you record another one.`,
+  // The API says so, and the page didn't see it happen: loaded after it, or read paid in between. Shown where `reversedSince` would
+  // be, never with it, and never spoken by the page (UX to confirm).
+  reversedBefore: (number: string) => `A payment on ${number} was recorded and then reversed. Check why before you record another one.`,
   ownReversed: (number: string) => `The payment you recorded for ${number} has since been reversed. Check why before you record another one.`,
   // The same when no other payment can be recorded: voided, or credited in full (UX to confirm).
   ownReversedOnly: (number: string) => `The payment you recorded for ${number} has since been reversed.`,
-  // After `reversedSince` or `ownReversed` when the page has a History (UX to confirm). It shows who, never why. The window's button
+  // After `reversedSince`, `reversedBefore` or `ownReversed` when the page has a History (UX to confirm). It shows who, never why. The window's button
   // is Go back or, once its answer is final, Close: "close this window" fits both.
   seeWhoReversed: 'To see who to ask, go to History at the end of this page.',
   seeWhoReversedFromWindow: 'To see who to ask, close this window, then go to History at the end of the page.',

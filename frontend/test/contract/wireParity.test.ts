@@ -186,7 +186,7 @@ const MIRRORED: Record<string, string[]> = {
   'Fulfilment.warehouse': keysOf<SalesNamedReference>()({ id: true, name: true }),
   FulfilmentCollection: keysOf<FulfilmentCollection>()({ items: true, next_cursor: true, previous_cursor: true, tenant_has_rows: true }),
   // Invoices F-2a test 3 (f2-fe-lead-design.md §9): the invoice, its nested members, the register's collection and the lines.
-  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true, version: true }),
+  Invoice: keysOf<Invoice>()({ id: true, invoice_number: true, status: true, total_amount: true, currency_code: true, issued_at: true, due_at: true, paid_at: true, paid_by: true, fulfilment: true, customer: true, amount_credited: true, amount_due: true, credited_in_full: true, payment_ever_reversed: true, version: true }),
   'Invoice.paid_by': keysOf<NonNullable<Invoice['paid_by']>>()({ id: true, display_name: true }),
   'Invoice.fulfilment': keysOf<InvoiceShipmentReference>()({ id: true, fulfilment_number: true }),
   'Invoice.customer': keysOf<Invoice['customer']>()({ id: true, code: true, name: true }),

@@ -403,6 +403,8 @@ export interface Invoice {
   amount_credited: string;
   amount_due: string;
   credited_in_full: boolean;
+  /** FE-R46: a payment on it was reversed at least once, whatever followed. Read only through `hadReversedPayment`: `isInvoice` doesn't check it, an older API serves none. */
+  payment_ever_reversed?: boolean;
   /** BK-69: rises whenever the invoice changes. A payment or a reversal sends the version that was read (`expectedInvoiceVersion`). `isInvoice` doesn't check it: an older API serves none. */
   version?: number;
 }
