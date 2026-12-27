@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/app/(app)/AppShell';
 import type { SignOutResult } from '@/lib/bff/authCalls';
+import { ACCOUNT_BUTTON } from './jsdomHelpers';
 
 // b3b-followup C-5c (design §6.8, L-11): a signed-in page brought back by Back from the browser's back-forward cache is
 // reloaded, so it never shows what an earlier session (signed out since, or replaced) left on screen. SEC to confirm.
@@ -42,7 +43,7 @@ const SIGN_OUT_FAILED = 'You may still be signed in on this device. Open your ac
 const later = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 20));
 
 async function signOutFromMenu(u: ReturnType<typeof userEvent.setup>) {
-  await u.click(screen.getByRole('button', { name: 'Sample Person · Account' }));
+  await u.click(screen.getByRole('button', { name: ACCOUNT_BUTTON }));
   await u.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
 }
 

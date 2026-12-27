@@ -10,6 +10,7 @@ import { FORGOT_LINK } from '@/copy/password';
 import { DELETE_PERSON, RESTORE_PERSON, SWITCH_PERSON } from '@/copy/people';
 import type { User } from '@/lib/api/users';
 import type { DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
+import { pressOutside } from '../jsdomHelpers';
 import {
   DELETE_REFUSALS,
   PERSON_ACTIVE,
@@ -388,18 +389,16 @@ function deferred<R>() {
   const promise = new Promise<R>((r) => (resolve = r));
   return { promise, resolve };
 }
-/** A pointer-down outside the dialog's content (Radix listens on the document; userEvent refuses under pointer-events: none). */
-const pointerDownOutside = () => fireEvent.pointerDown(document.body);
 
 describe('a request in flight keeps the dialog open (b4-final-red M-1, spar R-2)', () => {
-  it('control: with nothing in flight, a pointer-down outside closes the dialog (so the busy case below can fail)', async () => {
+  it('control: with nothing in flight, a press outside closes the dialog (so the busy case below can fail)', async () => {
     render(<Harness initial={PERSON_ACTIVE} />);
     await openDelete();
-    pointerDownOutside();
+    pressOutside();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('delete: no Cancel while pending; Escape and a pointer-down outside are ignored; unreachable → R1-1 banner, focused, Cancel back', async () => {
+  it('delete: no Cancel while pending; Escape and a press outside are ignored; unreachable → R1-1 banner, focused, Cancel back', async () => {
     const d = deferred<DeletePersonResult>();
     render(<Harness initial={PERSON_ACTIVE} deleteAnswer={() => d.promise} />);
     const { user, dialog } = await openDelete();
@@ -408,7 +407,7 @@ describe('a request in flight keeps the dialog open (b4-final-red M-1, spar R-2)
     expect(send).toHaveAttribute('aria-busy', 'true');
     expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
     await user.keyboard('{Escape}');
-    pointerDownOutside();
+    pressOutside();
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(send).toHaveFocus();
     d.resolve({ kind: 'unreachable' });
@@ -442,7 +441,7 @@ describe('a request in flight keeps the dialog open (b4-final-red M-1, spar R-2)
     await user.click(within(dialog).getByRole('button', { name: 'Restore person' }));
     expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
     await user.keyboard('{Escape}');
-    pointerDownOutside();
+    pressOutside();
     expect(screen.getByRole('dialog')).toBe(dialog);
     d.resolve({ kind: 'unreachable' });
     await settled();
@@ -720,7 +719,7 @@ describe('Switch an account off and on — refused, lost and busy (T2-6, T2-8)',
       expect(status().textContent).toBe('');
     });
 
-    it(`T2-8 switch ${d.to}, busy: no Cancel, Escape and a pointer-down outside ignored, a second press sends nothing`, async () => {
+    it(`T2-8 switch ${d.to}, busy: no Cancel, Escape and a press outside ignored, a second press sends nothing`, async () => {
       const pending = deferred<SwitchPersonResult>();
       const sent: boolean[] = [];
       render(<Harness initial={d.initial} canSwitch switchAnswer={() => pending.promise} onSend={(v) => sent.push(v)} />);
@@ -730,7 +729,7 @@ describe('Switch an account off and on — refused, lost and busy (T2-6, T2-8)',
       expect(send).toHaveAttribute('aria-busy', 'true');
       expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
       await user.keyboard('{Escape}');
-      pointerDownOutside();
+      pressOutside();
       fireEvent.click(send);
       expect(screen.getByRole('dialog')).toBe(dialog);
       expect(sent).toEqual([d.sends]);

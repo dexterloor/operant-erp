@@ -23,6 +23,7 @@ import { PickerHarness, scene as pickerScene } from './roles/harness';
 import { AppShell } from '@/app/(app)/AppShell';
 import { ArchivableList, ArchivedToggle, type ArchivableListHandle, type ListLoad, type PagedLoad } from '@/app/(app)/ArchivableList';
 import { later, renderWired, type Reply } from './wired/harness';
+import { ACCOUNT_BUTTON } from './jsdomHelpers';
 
 // The app shell (C-8 below) reads the path and signs out through these; stubbed for this file only.
 const shellIo = vi.hoisted(() => ({ signOut: vi.fn() }));
@@ -459,7 +460,7 @@ describe('DOM fitness — the app shell after a failed sign-out (b3b-followup C-
     const regions = trackRegions();
     expect(regions.firstRender).toEqual([]);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Sample Person · Account' }));
+    await user.click(screen.getByRole('button', { name: ACCOUNT_BUTTON }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByText('You may still be signed in on this device. Open your account menu and press Sign out again.')).toBeInTheDocument();
     expect(regions.check()).toEqual([]);

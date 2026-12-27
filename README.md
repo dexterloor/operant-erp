@@ -119,7 +119,7 @@ the network through one other.
 - Composer.
 - Docker with Compose.
 - `git`, `make` and `openssl`.
-- For the web app only: Node.js 20.9 or later, with npm. The browser tests in step 7 need 20.11 or later.
+- For the web app only: Node.js 20.19 or a later 20, 22.12 or a later 22, or 24 and up, with npm.
 - Free host ports for Postgres, PgBouncer, Redis and Mailpit. The defaults are in `.env.infra.example`. If you
   change one in `.env.infra`, change it too in every connection URL that uses it: Postgres in `.env` and
   `.env.test`; PgBouncer in `.env`, `.env.test` and `.env.worker`; Redis in `.env`; Mailpit's SMTP port in

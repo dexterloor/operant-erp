@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
   },
   "scripts": {
     "dev": "next dev",
@@ -43,7 +43,7 @@
     "axe-core": "4.14.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.5",
-    "jsdom": "26.1.0",
+    "jsdom": "27.4.0",
     "typescript": "5.9.3",
     "vite": "6.4.6",
     "vitest": "4.1.12"

@@ -1,11 +1,12 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { BulkResult, BulkRunAction } from '@/lib/bulk/results';
 import { COULD_NOT_REACH, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { BULK_CONTENTION, SUPPLIER_PAGES } from '@/components/preview/fixtures/bulk';
 import { BulkHarness, counterMint } from './harness';
+import { pressOutside } from '../jsdomHelpers';
 
 // B-4 step 3 behaviour, from the binding copy (b4-owed-copy.md Revision 2 > Revision 1: R1-3, R1-5, R1-7, R1-8, R1-9,
 // R1-10; ux-copy §3.1 + Rev 3 items 1 and 4; R4-1; round-6 §2c) and architecture (Revision 3 A-5; C-1; RED M-6, M-8).
@@ -171,7 +172,7 @@ describe('bulk — the Delete dialog (R1-10)', () => {
 });
 
 describe('bulk — a run in flight keeps the Delete dialog open (b4-final-red M-1, spar R-2)', () => {
-  it('no Cancel while pending; Escape and a pointer-down outside are ignored; unreachable → R1-1 banner, focused, Cancel back', async () => {
+  it('no Cancel while pending; Escape and a press outside are ignored; unreachable → R1-1 banner, focused, Cancel back', async () => {
     let answer!: (r: BulkResult) => void;
     const run = vi.fn<BulkRunAction>(() => new Promise<BulkResult>((r) => (answer = r)));
     render(<BulkHarness run={run} maxMembers={CAP} mintKey={counterMint()} />);
@@ -184,7 +185,7 @@ describe('bulk — a run in flight keeps the Delete dialog open (b4-final-red M-
     expect(send).toHaveAttribute('aria-busy', 'true');
     expect(within(d).queryByRole('button', { name: 'Cancel' })).toBeNull();
     await user.keyboard('{Escape}');
-    fireEvent.pointerDown(document.body);
+    pressOutside();
     expect(screen.getByRole('dialog')).toBe(d);
     expect(send).toHaveFocus();
     answer({ kind: 'unreachable' });
@@ -196,11 +197,11 @@ describe('bulk — a run in flight keeps the Delete dialog open (b4-final-red M-
     expect(bar()).toHaveTextContent('1 selected');
   });
 
-  it('control: with nothing in flight, a pointer-down outside closes it', async () => {
+  it('control: with nothing in flight, a press outside closes it', async () => {
     const { user } = setup([]);
     await selectRows(user, 1);
     await openDelete(user);
-    fireEvent.pointerDown(document.body);
+    pressOutside();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
