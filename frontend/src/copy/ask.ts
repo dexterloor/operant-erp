@@ -49,7 +49,7 @@ export const ASK = {
   /** Above the field, and its description. */
   privacy: "Your question is sent to an outside AI service, which works out what to look up. Your records and the answer aren't sent. Don't include personal details.",
   /** Under the field. */
-  kept: "We keep what you type for 30 days. After that, it's cleared the next time someone here asks a question or the server restarts. The audit log keeps that you asked and what about, not your words.",
+  kept: "We keep what you type for 30 days. After that, it's cleared by the next time someone here asks a question. The audit log keeps that you asked and what about, not your words.",
   field: 'Your question',
   waiting: 'Looking that up.',
   answered: (at: string) => `Answered ${at}`,

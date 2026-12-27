@@ -15,8 +15,8 @@ export const ASK_PAGES: Readonly<Record<AskLink, string>> = {
 
 /**
  * The page that shows a topic's records, offered when Ask can't answer. Every holder of the topic can open it, and isn't
- * kept from its rows by a permission. Stock leads to Items for that reason: Stock on hand has no rows for someone who can't see warehouses and locations, and only the
- * server's own link, in an answer, takes that into account.
+ * kept from its rows by a permission. Stock leads to Items for that reason: Stock on hand has no rows for someone who can't
+ * see warehouses and locations, and only the server's own link, in an answer, takes that into account.
  */
 const PAGE_OF_TOPIC: Readonly<Record<AskTopic, AskLink>> = { items_to_reorder: 'overview', item_stock: 'items', purchases_on_the_way: 'purchase_orders', sales_to_ship: 'sales_orders' };
 

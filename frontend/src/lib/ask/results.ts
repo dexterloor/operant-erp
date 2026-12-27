@@ -43,6 +43,9 @@ const LOST: AskResult = { kind: 'lost' };
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const isTextOrNull = (v: unknown): v is string | null => v === null || isText(v);
+/** What a person wrote in a record, such as a name. One made only of spaces is odd, not a broken answer: the question was counted. */
+const isWritten = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isWrittenOrNull = (v: unknown): v is string | null => v === null || isWritten(v);
 const isFigure = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v);
 const isUnit = (row: string, v: unknown): boolean => isText(v) && wireEnum(row, 'unit_of_measure_code').includes(v);
 /** A day that exists: 31 February is read as 3 March, so it must come back as it went in. */
@@ -58,11 +61,11 @@ function isReorderRow(value: unknown): value is AskReorderRow {
   return (
     r !== null &&
     r !== undefined &&
-    isText(r.sku) &&
-    isText(r.item_name) &&
+    isWritten(r.sku) &&
+    isWritten(r.item_name) &&
     isUnit('Assistant.parts[].items_to_reorder[]', r.unit_of_measure_code) &&
     [r.qty_on_hand_total, r.qty_on_order, r.reorder_point, r.suggested_quantity].every(isFigure) &&
-    isTextOrNull(r.preferred_supplier)
+    isWrittenOrNull(r.preferred_supplier)
   );
 }
 
@@ -72,10 +75,10 @@ function isStockRow(value: unknown): value is AskStockRow {
   return (
     r !== null &&
     r !== undefined &&
-    isText(r.sku) &&
-    isText(r.item_name) &&
+    isWritten(r.sku) &&
+    isWritten(r.item_name) &&
     isUnit('Assistant.parts[].item_stock[]', r.unit_of_measure_code) &&
-    isTextOrNull(r.warehouse) &&
+    isWrittenOrNull(r.warehouse) &&
     isFigure(r.qty_on_hand) &&
     (r.warehouse !== null || renderQuantity(r.qty_on_hand) === '0')
   );
@@ -87,10 +90,11 @@ function isPurchaseRow(value: unknown): value is AskPurchaseRow {
   return (
     r !== null &&
     r !== undefined &&
-    [r.order_number, r.sku, r.item_name, r.warehouse, r.status].every(isText) &&
+    [r.order_number, r.sku, r.item_name, r.warehouse].every(isWritten) &&
+    isText(r.status) &&
     isUnit('Assistant.parts[].purchases_on_the_way[]', r.unit_of_measure_code) &&
     isFigure(r.quantity_outstanding) &&
-    isTextOrNull(r.supplier) &&
+    isWrittenOrNull(r.supplier) &&
     (r.expected_day === null || isDay(r.expected_day)) &&
     (r.days_late === null || (typeof r.days_late === 'number' && Number.isInteger(r.days_late) && r.days_late >= 0))
   );
@@ -102,10 +106,11 @@ function isSalesRow(value: unknown): value is AskSalesRow {
   return (
     r !== null &&
     r !== undefined &&
-    [r.order_number, r.sku, r.item_name, r.warehouse, r.status].every(isText) &&
+    [r.order_number, r.sku, r.item_name, r.warehouse].every(isWritten) &&
+    isText(r.status) &&
     isUnit('Assistant.parts[].sales_to_ship[]', r.unit_of_measure_code) &&
     isFigure(r.quantity_outstanding) &&
-    ((r.customer_code === null && r.customer === null) || (isText(r.customer_code) && isText(r.customer)))
+    ((r.customer_code === null && r.customer === null) || (isWritten(r.customer_code) && isWritten(r.customer)))
   );
 }
 

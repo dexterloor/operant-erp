@@ -73,6 +73,14 @@ describe('a reply that agrees with itself is shown', () => {
     expect(read(salesPart([sale({ customer_code: null, customer: null }), sale({ status: 'on_hold' })]))).toMatchObject({ kind: 'answered' });
   });
 
+  // Fault: a name checked like a sentence. The question was counted, so one odd name must not cost the whole answer.
+  it.each([' ', '\u00a0\u00a0', '\u2003'])('names made only of spaces (%j) are shown, not a lost answer', (odd) => {
+    expect(read(reorderPart([reorder({ item_name: odd, preferred_supplier: odd })]))).toMatchObject({ kind: 'answered', parts: [{ rows: { rows: [{ item_name: odd }] } }] });
+    expect(read(stockPart([stock({ item_name: odd, warehouse: odd })]))).toMatchObject({ kind: 'answered', parts: [{ rows: { rows: [{ warehouse: odd }] } }] });
+    expect(read(part({ topic: 'purchases_on_the_way', total: 1, purchases_on_the_way: [purchase({ item_name: odd, supplier: odd, warehouse: odd })] }))).toMatchObject({ kind: 'answered', parts: [{ rows: { rows: [{ supplier: odd }] } }] });
+    expect(read(salesPart([sale({ item_name: odd, customer: odd, warehouse: odd })]))).toMatchObject({ kind: 'answered', parts: [{ rows: { rows: [{ customer: odd }] } }] });
+  });
+
   it('total may be above the rows sent, never below', () => {
     expect(read(reorderPart([reorder()], { total: 61 }))).toMatchObject({ kind: 'answered' });
   });
@@ -141,7 +149,7 @@ describe('a reply that contradicts itself is a lost answer', () => {
   it.each<[string, Record<string, unknown>]>([
     ['a customer code and no name', { customer: null }],
     ['a customer name and no code', { customer_code: null }],
-    ['a blank customer name', { customer: ' ' }],
+    ['a customer with no name', { customer: '' }],
     ['the customer’s name left out', { customer: undefined }],
     ['no warehouse', { warehouse: null }],
     ['no order number', { order_number: '' }],

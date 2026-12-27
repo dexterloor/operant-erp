@@ -273,11 +273,27 @@ describe('opening it', () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     await u.tab();
     expect(within(dialog()).getByRole('button', { name: 'Ask' })).toHaveFocus();
-    await u.tab();
     const close = within(dialog()).getByRole('button', { name: 'Close Ask' });
+    // jsdom doesn't count a focus moved by script after Tab as the keyboard's; browsers do.
+    vi.spyOn(close, 'matches').mockImplementation((s) => s === ':focus-visible');
+    await u.tab();
     expect(close).toHaveFocus();
     expect(scrolled.mock.contexts.at(-1)).toBe(close);
     expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+    scrolled.mockRestore();
+  });
+
+  // Fault: scrolling to whatever takes focus. A press gives focus too, and what is pressed must stay under the pointer.
+  it('focus from a press of the mouse scrolls nothing', async () => {
+    await opened();
+    const close = within(dialog()).getByRole('button', { name: 'Close Ask' });
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    scrolled.mockClear();
+    const matches = vi.spyOn(close, 'matches').mockImplementation((s) => s !== ':focus-visible');
+    act(() => close.focus());
+    expect(close).toHaveFocus();
+    expect(matches).toHaveBeenCalledWith(':focus-visible');
+    expect(scrolled).not.toHaveBeenCalled();
     scrolled.mockRestore();
   });
 

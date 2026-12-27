@@ -62,8 +62,11 @@ export function AskPanel({ topics, timeZone, question, onQuestion, onExample, fi
         onOpenAutoFocus={onOpenFocus}
         onCloseAutoFocus={onCloseFocus}
         // Tab from the last control goes round to the first, and Radix moves it there without scrolling: on a low screen, where the
-        // bar isn't kept in view, the close button would have focus and not be on the screen.
-        onFocus={(e) => e.target.scrollIntoView({ block: 'nearest' })}
+        // bar isn't kept in view, the close button would have focus and not be on the screen. Not for a press of the mouse, which
+        // gives focus too: what was pressed would move away before the button is let go, and the press would be lost.
+        onFocus={(e) => {
+          if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest' });
+        }}
       >
         <div className={styles.bar}>
           <Dialog.Title>{ASK.ask}</Dialog.Title>
