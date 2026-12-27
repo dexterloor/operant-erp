@@ -94,7 +94,7 @@ final class PublishedSpecText
     ];
 
     /** The installed `api-platform/openapi` the copied defaults were read from. */
-    public const VENDOR_VERSION = 'v4.3.18';
+    public const VENDOR_VERSION = 'v4.3.23';
 
     /** The kinds of location {@see self::walk()} tells apart; the walk test requires each but `other` and `tag`. */
     public const KINDS = [
@@ -370,7 +370,7 @@ final class PublishedSpecText
     /**
      * The framework's own default texts for this spec's resources, generated from the installed vendor: the operation
      * summaries from its private `getPathDescription()` (called by reflection; it reads nothing of the instance), and
-     * the inline defaults copied with their lines in `OpenApiFactory` v4.3.18: request body `'The %s %s resource'`
+     * the inline defaults copied with their lines in `OpenApiFactory` v4.3.23: request body `'The %s %s resource'`
      * (`:492`), tag `"Resource '%s' operations."` (`:260`), query parameter `"%s %s"` (`:368`), path parameter
      * `"%s identifier"` (`:299`), success `'%s collection'`/`'%s resource'` (`:426`) and `'%s resource
      * created|updated|deleted'` (`:430`, `:442`, `:453`), security schemes `'Value for the http %s parameter.'` (`:926`)

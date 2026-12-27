@@ -78,6 +78,9 @@ final class ApiConfigurationTest extends ApiTestCase
         // predicted from the purchase twin's shape before the operation was declared and then read off
         // this failure, which is the order that matters: the prediction was checked, not trusted.
         self::assertSame([
+            // The one `/.well-known/genid/{id}` route is shared by every resource without an item `GET`, and always answers 404.
+            // Since API Platform 4.3.23 it belongs to the first such resource (`ApiLoader`), which is Ask's; before, to the last.
+            '_api_/.well-known/genid/{id}{._format}_get' => \App\Modules\Ai\ApiResource\AssistantResource::class,
             // **2026-10-09, customers slice 1 C3 (final RED M-1)**, the same case again and permanent: `CustomerAddress` has
             // built writes at `/customers/{id}/addresses[/{addressId}]` and §4.2 declares no `GetCustomerAddress` (TB-1c).
             // Predicted from the line twins' shape, then read off `debug:router` before the test ran
@@ -96,11 +99,6 @@ final class ApiConfigurationTest extends ApiTestCase
             // `/warehouses/{id}/locations[/{locationId}]` and §4.2 declares no `GetStorageLocation` (a bounded sub-list).
             // Read off the failing run: the vendor's route order puts it after `.well-known/genid`.
             '_api_/storage_locations/{id}{._format}_get' => \App\Modules\Warehouses\ApiResource\StorageLocationResource::class,
-            // **2026-10-22, G5-C2:** the ONE skolem route is minted once and attributed to whichever item-GET-less resource the
-            // vendor meets last; `BulkArchivalRequest` (`Platform\Http\Bulk`, no row, no id) is now that resource, where
-            // `Token` was. Still one route, the same vendor behaviour -- read off this test's failure, not predicted (the vendor's route order puts it last).
-            // **2026-10-23, G5-C3:** and now `BulkRestorationRequest`, met after `BulkArchivalRequest` -- read off the failure again.
-            '_api_/.well-known/genid/{id}{._format}_get' => \App\Platform\Http\Bulk\ApiResource\BulkRestorationRequest::class,
         ], $notExposed,
             'A route was excluded from the count as "not exposed" that is not one of the API Platform mints listed here.');
 
