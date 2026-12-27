@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { dayOf, formatDate, formatDateTime, formatDay, formatInstant, instantOfDay } from '@/lib/format/dates';
+import { dayOf, formatDate, formatDateTime, formatDay, formatInstant, instantOfDay, isInstant } from '@/lib/format/dates';
 
 // STATES.md DT-1/DT-3. The zone is a parameter, so every assertion is deterministic whatever the machine's zone.
 const MANILA = 'Asia/Manila'; // +08:00, no DST
@@ -65,4 +65,16 @@ describe('a calendar day kept in an instant column (dayOf, instantOfDay, formatD
     expect(() => instantOfDay(day)).toThrow(RangeError);
   });
   it('dayOf refuses what is not an instant', () => expect(() => dayOf('soon')).toThrow(RangeError));
+});
+
+// Fault to catch: a served time that isn't one, passed on to a formatter that throws on it.
+describe('isInstant', () => {
+  it.each(['2026-12-28T00:00:00+00:00', '2026-12-28T00:00:00Z', '2026-12-28T08:00:00.123456+08:00'])('%s is one, and can be shown', (value) => {
+    expect(isInstant(value)).toBe(true);
+    expect(() => formatDateTime(value, MANILA)).not.toThrow();
+  });
+
+  it.each([undefined, null, 1_798_416_000_000, '', 'tomorrow', '2026-12-28', '2026-12-28T00:00:00', '2026-13-45T00:00:00Z', ' 2026-12-28T00:00:00Z'])('%j is not', (value) => {
+    expect(isInstant(value)).toBe(false);
+  });
 });

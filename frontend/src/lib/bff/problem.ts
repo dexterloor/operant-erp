@@ -1,4 +1,5 @@
-import type { Forbidden, NotFound, RateLimited, Refused, ServerError, SessionEnded, Unreachable, Violation } from '../results';
+import { isInstant } from '../format/dates';
+import type { AskProblem, Forbidden, NotFound, RateLimited, Refused, ServerError, SessionEnded, Unreachable, Violation } from '../results';
 
 // Pure: a /bff/api/* response → its result kind (b3b-design.md §6.3, keyed on problem `type`, never on status alone).
 // Two members are instructions for apiCall rather than results: `session-ended-navigate` (go to /login, then resolve
@@ -30,6 +31,7 @@ interface ProblemBody {
   message?: unknown;
   errors?: unknown;
   current?: unknown;
+  resets_at?: unknown;
 }
 
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -49,6 +51,24 @@ function violationsOf(errors: unknown): Violation[] {
   return out;
 }
 
+/** A served `resets_at` as an optional member. A time that can't be shown is left out: the date formatter throws on one. */
+const resetsAtOf = (body: ProblemBody): { resetsAt?: string } => (isInstant(body.resets_at) ? { resetsAt: body.resets_at } : {});
+
+/** Which of Ask's two problems a 503 is, or undefined. The proxy lets these two through for `AskAssistant` alone. */
+function askProblemOf(status: number, body: ProblemBody | null): AskProblem | undefined {
+  if (status !== 503 || body === null) return undefined;
+  if (body.type === `${P}ai-unavailable`) return { problem: 'ai-unavailable' };
+  if (body.type === `${P}ai-capacity-exhausted`) return { problem: 'ai-capacity-exhausted', ...resetsAtOf(body) };
+  return undefined;
+}
+
+/** A 429's own words, when it has them: only Ask's limits do. */
+function limitOf(body: ProblemBody): RateLimited['limit'] {
+  const rule = str(body.rule);
+  const message = str(body.message);
+  return rule === '' || message === '' ? undefined : { rule, message, ...resetsAtOf(body) };
+}
+
 async function bodyOf(response: Response): Promise<ProblemBody | null> {
   if (!(response.headers.get('content-type') ?? '').includes('application/problem+json')) return null;
   try {
@@ -63,7 +83,10 @@ async function bodyOf(response: Response): Promise<ProblemBody | null> {
 export async function classify(response: Response): Promise<Classified> {
   const body = await bodyOf(response);
   const status = response.status;
-  if (status >= 500) return { kind: 'server-error' };
+  if (status >= 500) {
+    const ask = askProblemOf(status, body);
+    return { kind: 'server-error', ...(ask === undefined ? {} : { ask }) };
+  }
   if (body === null) return { kind: 'server-error', fault: true };
   const type = str(body.type);
   switch (status) {
@@ -90,8 +113,10 @@ export async function classify(response: Response): Promise<Classified> {
       // `rule` and `message` stay the first served entry's, exactly as before; `violations` is set only here (a 409 has none).
       return { kind: 'refused', rule: str(first?.code), message: str(first?.message), violations: violationsOf(body.errors) };
     }
-    case 429:
-      return { kind: 'rate-limited' };
+    case 429: {
+      const limit = limitOf(body);
+      return { kind: 'rate-limited', ...(limit === undefined ? {} : { limit }) };
+    }
     default:
       // 405, 406, 412, 415, 428 and anything unlisted (final RED L-4).
       return { kind: 'server-error', fault: true };

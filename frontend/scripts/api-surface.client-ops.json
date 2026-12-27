@@ -1,5 +1,6 @@
 [
   "ApprovePurchaseOrder",
+  "AskAssistant",
   "AssignRole",
   "CancelPurchaseOrder",
   "CancelRoleGrantProposal",
@@ -46,6 +47,7 @@
   "DeleteSupplierProduct",
   "DeleteUser",
   "DeleteWarehouse",
+  "GetAssistantTopics",
   "GetCreditNote",
   "GetCustomer",
   "GetFulfilment",

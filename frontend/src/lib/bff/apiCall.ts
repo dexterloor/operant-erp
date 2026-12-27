@@ -14,7 +14,7 @@ import { sessionEndedHref } from '../session';
 // Rule I-1: an operation that requires an Idempotency-Key and gets none throws in development and tests; in production
 // it sends nothing and resolves `server-error`. A key is sent only when the operation requires one. No automatic retry.
 // `file` is the same call for an operation that answers with a file: the same headers and session handling, and the bytes
-// as they arrived. It reads two of the BFF's own problems before `classify`, which knows only `server-error` for a 5xx.
+// as they arrived. It reads two of the BFF's own problems before `classify`, which knows them only as `server-error`.
 
 export type ApiResult = { kind: 'ok'; status: number; body: unknown } | ApiFailure;
 
@@ -33,6 +33,8 @@ export interface CallOptions {
   readonly idempotencyKey?: string;
   readonly signal?: AbortSignal;
   readonly query?: URLSearchParams;
+  /** How long to wait, for an operation the server gives longer than the usual limit. It is the request's one timer: give no deadline `signal` beside it. */
+  readonly limitMs?: number;
 }
 
 export interface MarkerStore {
@@ -80,7 +82,7 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
       return { kind: 'server-error' };
     }
     const path = bffPathFor(op, params) + (options.query && [...options.query.keys()].length ? `?${new URLSearchParams(options.query).toString()}` : '');
-    const out = await bffFetch(path, requestInit(op, 'application/json', body, options.idempotencyKey), options.signal);
+    const out = await bffFetch(path, requestInit(op, 'application/json', body, options.idempotencyKey), options.signal, options.limitMs);
     if (!out.ok) return { kind: 'unreachable' };
     const r = out.response;
     if (r.status >= 200 && r.status < 300) {
@@ -151,7 +153,7 @@ export function createApiCaller(deps: CallerDeps): ApiCaller {
     }
     if (c.kind === 'server-error') {
       if ('fault' in c && c.fault) fault(`${r.status} ${op.method} ${op.template}`);
-      return { kind: 'server-error' };
+      return { kind: 'server-error', ...(c.ask === undefined ? {} : { ask: c.ask }) };
     }
     return c;
   }

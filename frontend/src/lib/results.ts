@@ -11,10 +11,22 @@ export interface Unreachable {
 /** 5xx or an unexpected status. Never carries the server's `detail` (ST-3: 5xx detail is for the log). */
 export interface ServerError {
   kind: 'server-error';
+  /** Set only when Ask itself said why it can't answer; absent on every other failure, Ask's lost answers included. */
+  ask?: AskProblem;
 }
-/** 429. No count, no window (ST-8a). */
+/**
+ * Why Ask can't answer: `ai-unavailable`, it is switched off or its provider is down; `ai-capacity-exhausted`, its allowance
+ * for the day is used up, until `resetsAt` when the server gave a usable time.
+ */
+export interface AskProblem {
+  problem: 'ai-unavailable' | 'ai-capacity-exhausted';
+  resetsAt?: string;
+}
+/** 429. No count, no window (ST-8a), except on Ask, whose limits say which one was reached and when it ends. */
 export interface RateLimited {
   kind: 'rate-limited';
+  /** Set only when the answer names its rule and says it in words; `message` is the server's sentence, rendered as sent. */
+  limit?: { rule: string; message: string; resetsAt?: string };
 }
 /** 401: the session has ended; the caller routes to sign-in (BFF note §8). */
 export interface SessionEnded {

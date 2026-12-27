@@ -1,4 +1,5 @@
 import 'server-only';
+import { isInstant } from '../../format/dates';
 import { apiBaseOrigin, apiFetch } from './apiClient';
 import { NO_STORE, bffProblem, isBffProblem, readRequestBody, refuseCrossSiteMutation, unsentProblem } from './origin';
 import { clearedSessionCookie, cookieValue, tokenOf, unsealSession } from './session';
@@ -19,7 +20,8 @@ import { allOperations, proxyAllowlist, serverOperation } from './surface';
 // a file's Content-Length goes on as X-File-Bytes, because Next never relays Content-Length and compresses CSV: without it the
 // browser couldn't tell a cut file from a whole one. Set-Cookie / WWW-Authenticate and every other upstream header are dropped; Location is rewritten from /api/v1/… to
 // /bff/api/… (Content-Location dropped). An API 401 becomes 401 session-ended WITHOUT deleting the cookie. A 5xx, or
-// an error whose body is not a problem document, becomes the BFF's generic problem (L-2). Every answer: no-store, private,
+// an error whose body is not a problem document, becomes the BFF's generic problem (L-2); the one exception is
+// AskAssistant's two 503s, rebuilt from their type and reset time alone (`askProblem`). Every answer: no-store, private,
 // X-Content-Type-Options: nosniff (code RED L-3).
 // Code RED hardening: a session key that cannot be read → 503 not-sent, zero API calls (L-1; config-refusal); a request body over
 // 1 MiB → 413, one not arrived in 10 s → 408 (L-2, origin.ts); a 1xx or 3xx answer → 502, whatever its body, since the
@@ -124,17 +126,19 @@ async function proxied(request: Request): Promise<Response> {
     // The screens still read any 5xx as server-error (problem.ts); only the server's answer is exact here.
     return unsentProblem();
   }
-  return translate(upstream, serverOperation(target.operationId).produces !== undefined);
+  return translate(upstream, target.operationId);
 }
 
-function translate(upstream: Response, isFile: boolean): Response {
+async function translate(upstream: Response, operationId: string): Promise<Response> {
   const status = upstream.status;
   const type = upstream.headers.get('content-type');
   const isProblem = (type ?? '').includes('application/problem+json');
   if (status === 401) return sessionEnded(false);
   if (status >= 500) {
-    // apiFetch's own 504 / 502 are already BFF problems; any upstream 5xx body is replaced (L-2).
-    return isBffProblem(upstream) ? upstream : bffProblem(502, 'urn:erp:bff:server-error');
+    // apiFetch's own 504 / 502 are already BFF problems; any other upstream 5xx body is replaced (L-2).
+    if (isBffProblem(upstream)) return upstream;
+    const ask = operationId === 'AskAssistant' && status === 503 && isProblem ? await askProblem(upstream) : null;
+    return ask ?? bffProblem(502, 'urn:erp:bff:server-error');
   }
   if (status < 200 || (status >= 300 && status < 400)) return bffProblem(502, 'urn:erp:bff:server-error');
   if (status >= 300 && !isProblem) return bffProblem(502, 'urn:erp:bff:server-error');
@@ -143,10 +147,29 @@ function translate(upstream: Response, isFile: boolean): Response {
   const disposition = upstream.headers.get('content-disposition');
   if (disposition) headers.set('content-disposition', disposition);
   const length = upstream.headers.get('content-length');
-  if (isFile && upstream.ok && length !== null) headers.set('x-file-bytes', length);
+  if (serverOperation(operationId).produces !== undefined && upstream.ok && length !== null) headers.set('x-file-bytes', length);
   const location = proxiedLocation(upstream.headers.get('location'));
   if (location !== null) headers.set('location', location);
   return new Response(status === 204 || status === 205 ? null : upstream.body, { status, headers });
+}
+
+/**
+ * AskAssistant's 503 when it is one of the two the panel has words for, or null. Rebuilt, never passed on: exactly `type`, and
+ * for a used-up allowance `resets_at` when it is a usable time. The upstream's `detail` stays here, as for any 5xx. It reads the
+ * body in its own `try`: `translate` runs outside the proxy's, so a body that isn't JSON would otherwise end as Next's raw 500.
+ */
+async function askProblem(upstream: Response): Promise<Response | null> {
+  let body: unknown;
+  try {
+    body = await upstream.json();
+  } catch {
+    return null;
+  }
+  if (typeof body !== 'object' || body === null) return null;
+  const { type, resets_at: resetsAt } = body as { type?: unknown; resets_at?: unknown };
+  if (type !== 'urn:erp:problem:ai-unavailable' && type !== 'urn:erp:problem:ai-capacity-exhausted') return null;
+  const until = type === 'urn:erp:problem:ai-capacity-exhausted' && isInstant(resetsAt) ? { resets_at: resetsAt } : {};
+  return new Response(JSON.stringify({ type, ...until }), { status: 503, headers: { 'content-type': 'application/problem+json', 'cache-control': NO_STORE } });
 }
 
 /**

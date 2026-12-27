@@ -35,6 +35,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
       codes: ['purchase_order.approve'],
     },
   },
+  AskAssistant: {
+    method: 'POST',
+    template: '/api/v1/ai/ask',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['ai_assistant.use'],
+    },
+  },
   AssignRole: {
     method: 'POST',
     template: '/api/v1/users/{id}/roles',
@@ -491,6 +501,16 @@ export const CLIENT_OPERATIONS: Readonly<Record<string, SurfaceOperation>> = {
     permission: {
       kind: 'all_of',
       codes: ['warehouse.delete'],
+    },
+  },
+  GetAssistantTopics: {
+    method: 'GET',
+    template: '/api/v1/ai/topics',
+    pathParams: [],
+    idempotencyKeyRequired: false,
+    permission: {
+      kind: 'all_of',
+      codes: ['ai_assistant.use'],
     },
   },
   GetCreditNote: {

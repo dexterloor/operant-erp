@@ -11,7 +11,7 @@ import { serverOperation } from './surface';
 //   module scope (`next build` loads every route module). Unset, empty or not exact-host loopback → the call throws,
 //   and no request is made. The same holds for APP_PUBLIC_ORIGIN (code RED M-3): until the deployment commit the app
 //   may only be served from this machine, so a self-hosted origin makes every API call throw too.
-// - 15 s per call (60 s for an operation that answers with a file), from setTimeout + AbortController, covering the response headers AND the whole body (code RED M-1):
+// - 15 s per call (60 s for an operation that answers with a file, and OPERATION_TIMEOUT_MS's own figure for the ones it names), from setTimeout + AbortController, covering the response headers AND the whole body (code RED M-1):
 //   the body is read inside the timed section and handed back as a buffered Response, so no caller reads an upstream
 //   body after the limit has gone. A timeout at either stage answers 504 urn:erp:bff:upstream-timeout. Never retries.
 //   A body over API_RESPONSE_MAX_BYTES, or a status a Response cannot carry (1xx), answers 502 urn:erp:bff:server-error; a
@@ -21,6 +21,11 @@ import { serverOperation } from './surface';
 // - Sends only Accept (JSON, or the operation's own file type), Accept-Encoding for a file, Content-Type, Idempotency-Key and, when a token is given, Authorization. `cache: 'no-store'`.
 
 export const API_TIMEOUT_MS = 15_000;
+/**
+ * Operations whose answer takes longer than the usual limit, by operationId. `AskAssistant` waits for an outside service; the
+ * API gives itself up to 28 s for it, and the browser waits 35 s (`ACTION_DEADLINES_MS.ask`), so each limit is above the one below it.
+ */
+const OPERATION_TIMEOUT_MS: Readonly<Record<string, number>> = { AskAssistant: 30_000 };
 /** The largest upstream body the BFF buffers, for an operation that doesn't answer with a file. */
 export const API_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 /** The same two limits for an operation that answers with a file (`produces` in the contract). */
@@ -112,7 +117,7 @@ export async function apiFetch(operationId: string, call: ApiCall = {}): Promise
     headers.set('content-type', 'application/json');
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), isFile ? API_FILE_TIMEOUT_MS : API_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), OPERATION_TIMEOUT_MS[operationId] ?? (isFile ? API_FILE_TIMEOUT_MS : API_TIMEOUT_MS));
   try {
     const upstream = await fetch(url, { method: op.method, headers, body, cache: 'no-store', redirect: 'manual', signal: controller.signal });
     if (upstream.status < 200 || upstream.status > 599) {

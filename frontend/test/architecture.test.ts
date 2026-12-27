@@ -235,6 +235,8 @@ const LITERAL_SCAN_DIRS = [
   'src/lib/audit',
   // CSV export: the button, its request and the save.
   'src/lib/exports',
+  // Ask: its calls.
+  'src/lib/ask',
   'src/components/exports',
   'src/components/sales',
   'src/components/roles',
@@ -476,7 +478,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // New role added: lib/permissions/roleName.ts.
   // Role proposals added: lib/roles/owner.ts.
   // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
-  'src/lib': 121,
+  // Ask's calls added: lib/ask/wired.ts.
+  'src/lib': 122,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -533,6 +536,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components': 114,
   'src/components/exports': 1,
   'src/lib/exports': 2,
+  // Ask: wired.ts (its two calls; no screen yet).
+  'src/lib/ask': 1,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
@@ -1628,6 +1633,8 @@ const BULK_LITERAL_DIRS = [
   'src/lib/audit',
   // CSV export (G-3): six of the resources a file is asked for under are bulk keys, so none may be typed.
   'src/lib/exports',
+  // Ask: its calls.
+  'src/lib/ask',
   'src/lib/api',
   'src/lib/auth',
   'src/lib/format',

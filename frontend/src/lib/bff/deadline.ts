@@ -242,6 +242,11 @@ export const ACTION_DEADLINES_MS = {
    * answer and not with the browser's.
    */
   listExport: 65_000,
+  /**
+   * Ask a question: the request alone. Above the 30 s the BFF gives this operation, so a slow answer ends with the BFF's and
+   * not with the browser's. It is passed as the request's own limit (`CallOptions.limitMs`), not as a deadline beside it.
+   */
+  ask: 35_000,
   /** A bulk run (its re-read is outside the busy dialog, A-5). */
   bulkRun: 30_000,
   /** A re-read started by a button (Load roles again, the pager). */

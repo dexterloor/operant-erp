@@ -2,7 +2,7 @@ import { ACTION_DEADLINES_MS } from './deadline';
 
 // The ONE browser fetch (b3b-design.md §6.1, §6.2 rule R-2 item 1; guard G-1 from C3). Same-origin `/bff/` paths only,
 // `credentials: 'same-origin'`, `cache: 'no-store'`, and a limit built from setTimeout + AbortController: 20 s for a text
-// answer (above the BFF's 15 s), `ACTION_DEADLINES_MS.listExport` for a file (above the BFF's 60 s). It never throws on a failed request, never maps a status and never navigates: callers do that.
+// answer (above the BFF's 15 s) unless the caller gives another, `ACTION_DEADLINES_MS.listExport` for a file (above the BFF's 60 s). It never throws on a failed request, never maps a status and never navigates: callers do that.
 // The limit and the caller's signal cover the response headers AND the whole body (code RED M-1): the body is read here,
 // inside the timed section, and handed back as a buffered Response, so a body that stalls ends as `unreachable` at the
 // first bound to pass, never as a hang or a `server-error`. Both forms below share that one section (`timed`). A file that
@@ -20,8 +20,8 @@ export type BytesOutcome = { readonly ok: true; readonly response: Response; rea
  * Text bodies only (b3b-followup C-5a, R-3): the body is decoded as UTF-8 and rebuilt, which would drop a file's
  * byte-order mark and corrupt any other encoding. A file goes through `bffFetchBytes`.
  */
-export async function bffFetch(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<RawOutcome> {
-  const out = await timed(path, init, signal, CLIENT_TIMEOUT_MS, (response) => response.text());
+export async function bffFetch(path: string, init: RequestInit = {}, signal?: AbortSignal, limitMs: number = CLIENT_TIMEOUT_MS): Promise<RawOutcome> {
+  const out = await timed(path, init, signal, limitMs, (response) => response.text());
   return out.ok ? { ok: true, response: out.response } : out;
 }
 
