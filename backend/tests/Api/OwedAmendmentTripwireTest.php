@@ -812,10 +812,10 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * and `GetPickList` is gated on `fulfilment.view` alone"*. The consequent is
      * asserted **unconditionally** (it is shipped), and its permission is read from
      * the **registry** (`TransactionBoundaryTest::contractOperations()`), because the
-     * spec carries none. V2-S-1b **ships in part** (owner ruling R8): clauses 1, 2, 3,
-     * 6 and clause 5's backend half are met, clause 4 is re-carried to `SEC` and clause
-     * 5's frontend half to `FE` + `UX` (see the sibling method), and the obligation is
-     * not called discharged anywhere.
+     * spec carries none. V2-S-1b **shipped in part** (owner ruling R8): clauses 1, 2, 3,
+     * 6 and clause 5's backend half were met, clause 4 was re-carried to `SEC` and clause
+     * 5's frontend half to `FE` + `UX` (see the sibling method). All six are met now, and
+     * `SEC` discharged it on 2026-12-27; this check keeps clause 3 met.
      *
      * **Mutations run for the conversion (2026-09-22):** see the progress note
      * `docs/session12/output9-sales-6-progress.md`, C3.
@@ -919,16 +919,16 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
 
         self::assertSame([], $defects, \sprintf(
             "V2-S-1b's pick read is missing or mis-gated:\n  %s\n\n"
-            ."THE OBLIGATION (V2-S-1b, owner re-anchor 2026-09-20; shipped IN PART on 2026-09-22 by owner ruling R8 --\n"
-            ."it is NOT closed, and nothing here may be read as a reduction):\n"
+            ."THE OBLIGATION (V2-S-1b, owner re-anchor 2026-09-20; shipped IN PART on 2026-09-22 by owner ruling R8,\n"
+            ."discharged as a whole on 2026-12-27 by SEC -- these six are what keeps it so):\n"
             ."  1. The money-free PICK READ exists as ITS OWN RESOURCE -- `GetPickList`, not a projection of a\n"
             ."     sales-order read and not a field set toggled by permission. Money-free is held by\n"
             ."     PickListReadTest::thePickReadCarriesNoMoneyColumn (server-derived).\n"
             ."  2. It has its own rows in `docs/API.md` 4.2 / 4.4.3 / 15.1.\n"
             ."  3. It is gated on `fulfilment.view` ALONE -- warehouse_operator holds no `sales_order.view` since\n"
             ."     the owner's cost-exposure ruling of 2026-09-15. THIS is what this method checks.\n"
-            ."  4. It confers NO `sales_order` table under PC-8 -- held by AiReadMapTest since 2026-12-26: no Ask\n"
-            ."     tool can read a sales table until SEC gives it an entry there, not met by anything here.\n"
+            ."  4. It confers NO `sales_order` table under PC-8 -- held by AiReadMapTest: `sales_to_ship` reads the\n"
+            ."     sales tables under `sales_order.view` only (2026-12-27), not met by anything here.\n"
             ."  5. IA N-3/N-8: it lives on `/sales-orders/[id]/fulfil`. The BACKEND half is this read; the\n"
             ."     FRONTEND half + B1N-12's screen, re-carried to FE + UX by R8, are met in code from the merge e4a75a1\n"
             ."     (S-1a + S-1b) and held by noFrontendShipsWithoutThePickRouteCarry's pin.\n"
@@ -951,7 +951,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * **History.** Until 2026-11-03 this asserted that no `frontend/` directory existed beside `backend/` (R8's
      * written trigger: "the first `frontend/` commit"). That trigger was crossed on 2026-10-27 on the frontend's
      * own branch, unenforced, because this test runs only in the backend suite. The owner re-anchored it when the
-     * frontend branch merged into main. **Nothing is discharged: V2-S-1b stays shipped IN PART.**
+     * frontend branch merged into main. **That discharged nothing; `SEC` discharged V2-S-1b on 2026-12-27.**
      *
      * **The implication now.** Every `page.{tsx,ts,jsx,js}` under `frontend/src/app` is given the URL Next.js
      * serves a static-segment page at ({@see self::frontendPageUrl()}). Antecedent (a): some page's URL is `/sales-orders` or below
@@ -1155,8 +1155,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."    the shipment as the back link's origin (b4-architecture.md R15-5).\n"
             ."The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n"
             ."render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n"
-            ."trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n"
-            ."not be called discharged.";
+            ."trigger line moves the pin in both twins deliberately. V2-S-1b was discharged on 2026-12-27 (SEC); this\n"
+            ."check keeps clause 5 met.";
 
         $defects = self::pickRouteCarryDefects($pages, $sources, $specOperationIds);
         self::assertSame([], $defects, "  ".implode("\n  ", $defects)."\n\n".$message);

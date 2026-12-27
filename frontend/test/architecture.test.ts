@@ -2492,8 +2492,8 @@ const PICK_ROUTE_MESSAGE =
   "    the shipment as the back link's origin (b4-architecture.md R15-5).\n" +
   'The screen was built in two commits (S-1a read-only, R1 hand-checked; S-1b Ship, B1N-12 checked on a stubbed\n' +
   'render and, for partly and fully shipped, live at the merge window). Any later commit that adds or removes a\n' +
-  'trigger line moves the pin in both twins deliberately. V2-S-1b stays shipped IN PART (clause 4, SEC) and must\n' +
-  'not be called discharged.';
+  'trigger line moves the pin in both twins deliberately. V2-S-1b was discharged on 2026-12-27 (SEC); this\n' +
+  'check keeps clause 5 met.';
 
 /** Pages under src/app allowed a dynamic first URL segment. Empty: none exists, and each one added needs a reason. */
 const DYNAMIC_ROOT_PAGES_ALLOWED: readonly string[] = [];

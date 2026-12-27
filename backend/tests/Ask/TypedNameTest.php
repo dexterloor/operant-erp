@@ -92,7 +92,7 @@ final class TypedNameTest extends AskToolTestCase
     }
 
     /**
-     * **A deleted record is never answered with another one's figures.** Each deleted one here is a live one's name or code with an "s"
+     * **A deleted record is never swapped for one with a shorter name.** Each deleted one here is a live one's name or code with an "s"
      * on the end, and only the live one has something to show, in all four lookups.
      *
      * *Mutations:* let the stock lookup try the shortened name when the typed one has no rows; look only among records that aren't

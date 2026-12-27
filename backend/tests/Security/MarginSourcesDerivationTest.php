@@ -46,7 +46,7 @@ use PHPUnit\Framework\Attributes\Test;
  * **Disclosed limits:** a money field is recognised by NAME (the money columns' names plus {@see self::WIRE_FIELDS}' field
  * names) in the spec, and by SCALE in `wire-scale.json` — which sees only the bodies `OperationSuccessRecipes` produce (CD-3).
  * A money field under a brand-new name inside an opaque array, on an operation whose recipe never fills it, escapes both.
- * Ask sources (clause 2's third bullet) are not derived: no AI module exists, and this test fails when one appears.
+ * Ask (clause 2's third bullet) adds none: no lookup reads a classified column, which this test checks.
  */
 final class MarginSourcesDerivationTest extends TenancyTestCase
 {

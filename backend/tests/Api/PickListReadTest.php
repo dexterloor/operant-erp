@@ -18,7 +18,8 @@ use Symfony\Component\Uid\Uuid;
  * **`GetPickList` — V2-S-1b's money-free pick read, sales step 5 commit 3.**
  * Owner rulings R1 (on-hand per candidate bin), R2 (only live, non-quarantine
  * locations are pickable), R7 (the 116th §4.2 row; `SEC` names the columns in
- * PC-9's second exception) and R8 (V2-S-1b ships in part).
+ * PC-9's second exception) and R8 (V2-S-1b shipped in part;
+ * discharged 2026-12-27).
  *
  * Which clause each test holds:
  *  - clause 1 (its own resource, money-free) — `thePickReadCarriesNoMoneyColumn`,

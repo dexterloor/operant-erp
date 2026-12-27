@@ -24,9 +24,10 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * 2026-09-22 (ruling R7 of sales step 5): V2-S-1b's money-free read, its own
  * resource rather than a projection of `SalesOrder` toggled by permission
  * (clause 1), with its own §4.2 and §4.4.3 additions rows (clause 2), gated on
- * `fulfilment.view` and not `sales_order.view` (clause 3). **V2-S-1b ships IN
- * PART here** (ruling R8): clause 4 (no `sales_order` table under PC-8) is
- * re-carried to `SEC` on `AiToolDtoTest`'s pin, and clause 5's frontend half to
+ * `fulfilment.view` and not `sales_order.view` (clause 3). **V2-S-1b shipped
+ * IN PART here** (ruling R8) and was discharged by `SEC` on 2026-12-27: clause 4
+ * (no `sales_order` table under PC-8) went to `SEC` and is held by
+ * `AiReadMapTest`, and clause 5's frontend half to
  * `FE` + `UX` on `OwedAmendmentTripwireTest::noFrontendShipsWithoutThePickRouteCarry`
  * (trigger re-anchored by the owner on 2026-11-03: a frontend page at
  * `/sales-orders` or below, or frontend use of `CreateFulfilment`/`GetPickList`,

@@ -50,7 +50,7 @@ final class AskPlanTest extends TenancyTestCase
         )));
 
         self::assertDoesNotMatchRegularExpression('/Seq Scan on sales_order(_line)?\b/', $plan, "Every order or every line of the workspace is read:\n$plan");
-        // Read through an index, all 2,000 lines would pass the check above. Only the five open orders' lines may be fetched.
+        // Read through an index, all 2,000 lines would pass the check above. Only the five open orders' lines may be returned.
         self::assertGreaterThan(0, preg_match_all('/ on sales_order_line\b[^\n]*rows=([\d.]+) loops=(\d+)/', $plan, $scans, \PREG_SET_ORDER), $plan);
         foreach ($scans as [, $rows, $loops]) {
             self::assertLessThanOrEqual(5, (float) $rows * (int) $loops, "Lines of closed orders are read:\n$plan");
