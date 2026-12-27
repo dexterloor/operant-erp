@@ -159,8 +159,8 @@ final readonly class BulkRoleAssignment
                 throw $failure;
             }
 
-            // `ApiProblem::contention()` (G-65, 2026-10-23): the bulk family's answer, with the driver failure chained so the
-            // logged exception keeps PostgreSQL's deadlock detail.
+            // `ApiProblem::contention()` (G-65, 2026-10-23): the bulk family's answer, with the driver failure chained, so
+            // that `FrameworkProblemTranslator` can log its class and SQLSTATE.
             throw ApiProblem::contention(BulkArchival::CONTENTION_RULE, BulkArchival::CONTENTION_MESSAGE, $failure);
         }
 

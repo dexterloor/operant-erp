@@ -10,6 +10,7 @@ use ApiPlatform\Validator\Exception\ValidationException;
 use App\Platform\Domain\IllegalTransition;
 use App\Platform\Http\NonObjectBodyRefusal;
 use Doctrine\DBAL\Exception\DriverException;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -116,6 +117,7 @@ final readonly class FrameworkProblemTranslator
         private ResourceMetadataCollectionFactoryInterface $operations,
         #[Autowire(service: 'api_platform.name_converter')]
         private NameConverterInterface $nameConverter,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -127,7 +129,10 @@ final readonly class FrameworkProblemTranslator
             return;
         }
 
-        $problem = $this->translate($event->getThrowable(), $request);
+        $thrown = $event->getThrowable();
+        $problem = $this->translate($thrown, $request);
+        $this->logContention($problem ?? $thrown);
+        $this->logServerFault($problem ?? $thrown);
         if (null === $problem) {
             return;
         }
@@ -147,6 +152,30 @@ final readonly class FrameworkProblemTranslator
         }
 
         $event->setThrowable($problem);
+    }
+
+    /**
+     * A lock conflict is answered 409 and leaves nothing else behind, and two writers that take their locks in different orders would show
+     * up only as these. Both rules end here: `bulk.contention` arrives already translated. The class and the state only, because the
+     * database's own message can quote a row.
+     */
+    private function logContention(\Throwable $problem): void
+    {
+        $cause = $problem instanceof ApiProblem ? $problem->getPrevious() : null;
+        if ($cause instanceof DriverException && TransactionContention::is($cause)) {
+            $this->logger->error('A request lost a lock conflict and was answered 409 ({exception_class}, SQLSTATE {sqlstate}).', [
+                'exception_class' => $cause::class,
+                'sqlstate' => $cause->getSQLState() ?? 'unknown',
+            ]);
+        }
+    }
+
+    /** The setting in `framework.yaml` goes by class, so a 5xx problem would be dropped with the refusals. */
+    private function logServerFault(\Throwable $problem): void
+    {
+        if ($problem instanceof ApiProblem && $problem->getStatusCode() >= 500) {
+            $this->logger->error('A request was answered {status} ({problem}).', ['status' => $problem->getStatusCode(), 'problem' => $problem->getType()]);
+        }
     }
 
     private function render(ApiProblem $problem): JsonResponse

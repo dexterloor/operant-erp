@@ -31,7 +31,7 @@ final class LogLineRules
     private const WORDS = ['getmessage', 'getprevious', 'gettrace', 'gettraceasstring', '__tostring'];
 
     /** All an exception may be asked for. Anything else can quote data: a mail exception's `getDebug()` holds the whole conversation, the recipient included. */
-    private const PLACE_AND_CODE = ['getfile', 'getline', 'getcode', 'getsqlstate', 'getstatuscode'];
+    private const PLACE_AND_CODE = ['getfile', 'getline', 'getcode', 'getsqlstate', 'getstatuscode', 'gettype'];
 
     /** The one class that writes to PHP's log itself, because it runs before there is a logger. Its line is fixed text. */
     private const WITHOUT_A_LOGGER = CredentialKeyBootCheck::class;

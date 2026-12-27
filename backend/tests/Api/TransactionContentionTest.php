@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Platform\Http\Bulk\BulkArchival;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Http\Problem\FrameworkProblemTranslator;
 use App\Platform\Http\Problem\TransactionContention;
 use App\Tests\Support\DeclaredRefusals;
+use App\Tests\Support\ReadsTheServerLog;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
@@ -49,6 +51,7 @@ use Symfony\Component\Uid\Uuid;
 final class TransactionContentionTest extends PurchaseOrderTestCase
 {
     use DeclaredRefusals;
+    use ReadsTheServerLog;
 
     private const PLANTED_FUNCTION = 'zz_g65_contention';
 
@@ -73,9 +76,13 @@ final class TransactionContentionTest extends PurchaseOrderTestCase
         $body = ['lines' => [['purchase_order_line_id' => $line, 'quantity' => '2', 'storage_location_id' => $bin]]];
         $audit = $this->auditRows();
 
-        $this->withPlantedFailure('stock_movement', $item, '40P01', function () use ($order, $body, $key): void {
+        $lines = $this->logged(fn () => $this->withPlantedFailure('stock_movement', $item, '40P01', function () use ($order, $body, $key): void {
             $this->send('POST', '/purchase-orders/'.$order.'/goods-receipts', $body, [IdempotencyKeyGuard::HEADER => $key]);
-        });
+        }));
+
+        // The class and the state, and none of the database's words. Nothing else is logged for it.
+        self::assertCount(1, $lines, implode("\n", $lines));
+        self::assertStringEndsWith('[error] A request lost a lock conflict and was answered 409 ('.DeadlockException::class.', SQLSTATE 40P01).', $lines[0]);
 
         $this->assertContention('CreateGoodsReceipt');
         self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM goods_receipt WHERE purchase_order_id = ?::uuid', [$order]));
@@ -156,8 +163,8 @@ final class TransactionContentionTest extends PurchaseOrderTestCase
     }
 
     /**
-     * RED F-1: the 409's body is the rule only, and the driver failure stays on the exception for code that reads it. The
-     * server's log does not show it: Symfony's own logger writes the outer message only.
+     * RED F-1: the 409's body is the rule only, and the driver failure stays on the exception, which is where the
+     * server's log gets the class and the SQLSTATE from.
      */
     #[Test]
     public function theTranslatedProblemKeepsTheDriverFailure(): void
@@ -176,17 +183,39 @@ final class TransactionContentionTest extends PurchaseOrderTestCase
         self::assertSame($deadlock, $problem->getPrevious(), 'The contention problem dropped its cause (RED F-1).');
     }
 
+    /** The bulk operations translate their own conflict before the listener sees it, and it is logged all the same. A state that is missing is said. */
+    #[Test]
+    public function aConflictTranslatedBeforeTheListenerIsLoggedToo(): void
+    {
+        $request = Request::create('/api/v1/bulk-archivals', 'POST');
+        $request->attributes->set('_api_resource_class', \stdClass::class);
+        $handle = fn (?\Throwable $cause) => self::getContainer()->get(FrameworkProblemTranslator::class)(new ExceptionEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST,
+            null === $cause ? ApiProblem::notFound() : ApiProblem::contention(BulkArchival::CONTENTION_RULE, BulkArchival::CONTENTION_MESSAGE, $cause)));
+
+        $lines = $this->logged(function () use ($handle): void {
+            $handle(new DriverException(self::driverFailure('55P03'), null));
+            $handle(new DeadlockException(self::driverFailure(null), null));
+            $handle(null);
+        });
+
+        self::assertCount(2, $lines, implode("\n", $lines));
+        self::assertStringEndsWith('('.DriverException::class.', SQLSTATE 55P03).', $lines[0]);
+        self::assertStringEndsWith('('.DeadlockException::class.', SQLSTATE unknown).', $lines[1]);
+    }
+
     /** The control: any other driver failure raised at the same point is still a 500 — the arm swallows nothing else. */
     #[Test]
     public function anyOtherDriverFailureIsStillAServerError(): void
     {
         [$order, $line, $bin, $item] = $this->orderedLine('G65-CTL');
 
-        $this->withPlantedFailure('stock_movement', $item, 'P0001', function () use ($order, $line, $bin): void {
+        $log = implode("\n", $this->logged(fn () => $this->withPlantedFailure('stock_movement', $item, 'P0001', function () use ($order, $line, $bin): void {
             $this->send('POST', '/purchase-orders/'.$order.'/goods-receipts', ['lines' => [
                 ['purchase_order_line_id' => $line, 'quantity' => '2', 'storage_location_id' => $bin],
             ]], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
-        });
+        })));
+        self::assertSame(1, substr_count($log, '[critical] Uncaught PHP Exception '), 'An error nobody expected must stay loud: '.$log);
+        self::assertStringNotContainsString('lost a lock conflict', $log);
 
         self::assertSame(500, $this->httpStatus(), $this->responseContent());
         self::assertStringNotContainsString(TransactionContention::RULE, $this->responseContent());

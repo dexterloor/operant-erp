@@ -7,6 +7,8 @@ namespace App\Tests\Api;
 use App\Modules\Inventory\Application\ItemWriter;
 use App\Platform\Http\Problem\TransactionContention;
 use App\SharedKernel\ValueObject\AuditEvent;
+use App\Tests\Support\ReadsTheServerLog;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
@@ -40,6 +42,7 @@ use Symfony\Component\Uid\Uuid;
 final class ItemUnitInUseTest extends PurchaseOrderTestCase
 {
     use BulkRaceHolder;
+    use ReadsTheServerLog;
 
     /** `KEY SHARE` on the item — what every leg's FK check and the writers' liveness reads take. */
     private const ITEM_KEY_SHARE = 'SELECT 1 FROM inventory_item WHERE id = ?::uuid FOR KEY SHARE';
@@ -231,12 +234,13 @@ final class ItemUnitInUseTest extends PurchaseOrderTestCase
         $item = $this->seedItem(self::TENANT_A, 'UIU-TIMEOUT');
         $started = 0.0;
         $elapsed = 0.0;
+        $lines = [];
 
         $holder = $this->raceAgainstAHolder(
             [[self::ITEM_KEY_SHARE, [$item]]],
-            function () use ($item, &$started, &$elapsed): void {
+            function () use ($item, &$started, &$elapsed, &$lines): void {
                 $started = microtime(true);
-                $this->send('PATCH', '/items/'.$item, ['unit_of_measure_code' => 'KG']);
+                $lines = $this->logged(fn () => $this->send('PATCH', '/items/'.$item, ['unit_of_measure_code' => 'KG']));
                 $elapsed = microtime(true) - $started;
             },
             [['SELECT pg_sleep(?::float8)', [(string) (2 * $timeout)]]],
@@ -246,6 +250,9 @@ final class ItemUnitInUseTest extends PurchaseOrderTestCase
         self::assertSame(409, $this->httpStatus(), 'The upgrade is not bounded (M29), or its timeout did not answer 409: '.$this->responseContent());
         self::assertSame(TransactionContention::RULE, $this->json()['rule']);
         self::assertSame(TransactionContention::MESSAGE, $this->json()['detail']);
+        // A conflict the database really had, in the server's log: one line, with its class and state.
+        self::assertCount(1, $lines, implode("\n", $lines));
+        self::assertStringEndsWith('[error] A request lost a lock conflict and was answered 409 ('.DriverException::class.', SQLSTATE 55P03).', $lines[0]);
         self::assertGreaterThanOrEqual($timeout - 0.5, $elapsed, 'The save gave up before its timeout.');
         self::assertLessThan(2 * $timeout - 0.5, $elapsed, 'The save waited out the holder instead of its own timeout.');
         self::assertSame('EA', $this->unitOf($item));

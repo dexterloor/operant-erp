@@ -9,6 +9,18 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
+    # A refusal is an answer and not a fault. Without this each one is logged as critical, because this class implements API Platform's
+    # HTTP exception and not Symfony's. Production's log drops a warning, so an answer that must leave a trace there needs
+    # a line of its own. The two classes of Symfony's are a wrong address outside `/api/v1`, whose line would hold the `Referer`. An
+    # error nobody expected is another class and stays critical. Held by `RefusalLogTest`.
+    exceptions:
+        App\Platform\Http\Problem\ApiProblem:
+            log_level: warning
+        Symfony\Component\HttpKernel\Exception\NotFoundHttpException:
+            log_level: warning
+        Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException:
+            log_level: warning
+
     #esi: true
     #fragments: true
 

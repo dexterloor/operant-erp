@@ -17,6 +17,7 @@ use App\Platform\Tenancy\TenantContext;
 use App\Tests\Support\DeclaredRefusals;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
@@ -207,6 +208,7 @@ final class BulkArchivalCoordinatorTest extends PurchaseOrderTestCase
             self::assertSame(409, $problem->getStatus());
             self::assertSame(BulkArchival::CONTENTION_RULE, $problem->getRule());
             self::assertSame(BulkArchival::CONTENTION_MESSAGE, $problem->getDetail());
+            self::assertInstanceOf(DriverException::class, $problem->getPrevious());
         }
         // T-3 (BK-18 R18-h C1): in-process, coordinator-level; asserted for `CreateBulkArchival` only. Its twin
         // `CreateBulkRestoration` shares the coordinator, but no drive here reaches it through its own operation.

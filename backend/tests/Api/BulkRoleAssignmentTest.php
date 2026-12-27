@@ -10,6 +10,7 @@ use App\Platform\Http\Bulk\BulkArchival;
 use App\Platform\Http\Idempotency\IdempotencyEnvelopeStore;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Idempotency\IdempotencyKeyHash;
+use App\Tests\Support\ReadsTheServerLog;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
 
@@ -27,6 +28,7 @@ final class BulkRoleAssignmentTest extends PurchaseOrderTestCase
 {
     use RoleGrantFixtures;
     use BulkRaceHolder;
+    use ReadsTheServerLog;
 
     /** The `/bulk` path family's second member (joined into `AuthOperationContractTest`'s shipped-surface union). */
     public const PINNED_BULK_OPERATIONS = [
@@ -310,9 +312,12 @@ final class BulkRoleAssignmentTest extends PurchaseOrderTestCase
         [$low, $high] = $this->sortedUsers();
         $insert = 'INSERT INTO user_role (id, tenant_id, user_id, role_id) VALUES (gen_random_uuid(), ?::uuid, ?::uuid, ?::uuid)';
 
+        $lines = [];
         $holder = $this->raceAgainstAHolder(
             [[$insert, [self::TENANT_A, $high, $role]]],
-            fn () => $this->bulk($role, [$low, $high]),
+            function () use ($role, $low, $high, &$lines): void {
+                $lines = $this->logged(fn () => $this->bulk($role, [$low, $high]));
+            },
             [[$insert, [self::TENANT_A, $low, $role]]],
         );
 
@@ -321,6 +326,8 @@ final class BulkRoleAssignmentTest extends PurchaseOrderTestCase
         fwrite(\STDERR, \sprintf("\n[G5-C1 deadlock measurement] bulk role assignment: victim = %s\n", $requestAborted ? 'the request' : 'the holder'));
         if ($requestAborted) {
             self::assertSame(BulkArchival::CONTENTION_RULE, $this->json()['rule'] ?? null, $this->responseContent());
+            self::assertCount(1, $lines, implode("\n", $lines));
+            self::assertStringEndsWith('SQLSTATE 40P01).', $lines[0]);
             self::assertTrue($holder['committed'], json_encode($holder));
             self::assertSame([], $this->auditRowsOf('role.assigned'), 'The aborted request left an audit row.');
             self::assertSame(0, $this->envelopes(), 'An aborted request stored an envelope.');
