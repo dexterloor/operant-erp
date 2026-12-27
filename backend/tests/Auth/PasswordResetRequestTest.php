@@ -296,6 +296,10 @@ final class PasswordResetRequestTest extends AuthTestCase
         $response = $this->client()->getResponse();
         $headers = $response->headers->all();
         unset($headers['date'], $headers['x-debug-token'], $headers['x-debug-token-link']);
+        // API Platform's address for an answer without a row: twenty random hex digits, new for each request. Its form is held, so
+        // nothing about the account can take its place.
+        self::assertMatchesRegularExpression('~^/api/v1/\.well-known/genid/[0-9a-f]{20}\.json$~D', implode(',', $headers['content-location'] ?? []));
+        $headers['content-location'] = ['(random)'];
         ksort($headers);
 
         return ['status' => $response->getStatusCode(), 'body' => (string) $response->getContent(), 'headers' => $headers];

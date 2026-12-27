@@ -76,6 +76,8 @@ final class TenantContextContainmentTest extends TestCase
             'It writes nothing: set_config is in the text of planted statements that Ask\'s SQL check must refuse.',
         'tests/Ask/AiReadConnectionTest.php' =>
             'It writes nothing: it compares the statements Ask\'s connection sent, the sanctioned set_config among them.',
+        'tests/Ask/AskAssistantTest.php' =>
+            'set_config on a second owner connection, inside its own transaction, to take a question away while it is being answered.',
         'tests/Tenancy/TenancyTestCase.php' =>
             'RESET, to clear the leak the bare-SET test deliberately creates; and set_config on the '
             .'owner connection, which needs its own context to read ground truth under FORCE RLS.',
