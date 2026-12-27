@@ -30,7 +30,7 @@ namespace App\Modules\UserManagement\Domain;
  * operation); the derivation went red on that commit until both were added. From it, a composed role holding
  * `supplier_product.view` with a sale source reads `margin_exposure: true` (the session-23 owner notice (b)). No default
  * role moves: every default holder of a `supplier_product.*` code already held a `purchase_order.*` cost source. Ask
- * (PC-12 clause 2's third bullet) reads no classified column in its first two lookups, so it adds no source; the derivation
+ * (PC-12 clause 2's third bullet) reads no classified column in any of its lookups, so it adds no source; the derivation
  * test fails if one ever does.
  *
  * **`sales_order.delete` became a sale source 2026-10-21 (order restores C2)** — `RestoreSalesOrder` returns the order,

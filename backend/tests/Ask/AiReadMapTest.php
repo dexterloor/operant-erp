@@ -59,6 +59,7 @@ final class AiReadMapTest extends TenancyTestCase
                     'storage_location' => ['id', 'tenant_id', 'warehouse_id'],
                     'warehouse' => ['id', 'name', 'tenant_id'],
                 ],
+                'FindItem' => ['inventory_item' => ['name', 'sku']],
             ],
             'with' => [],
         ],

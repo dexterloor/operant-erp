@@ -32,9 +32,10 @@ declare(strict_types=1);
  * The product answers all four topics, which is `--tools=full`. `--tools=first-release` stays only so that the scores written down for
  * two lookups can be repeated.
  *
- * There are two sets of held-out questions, each in its own file and each spent on its own. `held-out-2` is for the release that
- * answers all four topics, so it has no answers for `--tools=first-release`. `held-out` is the reserve: it is opened only after a
- * recorded failure of the other and a changed wording or model. The failed set then joins the development questions.
+ * There are two sets of held-out questions: the first is in `questions.json`, beside the development questions, and the second in
+ * `held-out-2.json`. Each is spent on its own. `held-out-2` is for the release that answers all four topics, so it has no answers for
+ * `--tools=first-release`. `held-out` is the reserve: it is opened only after a recorded failure of the other and a changed wording or
+ * model. The failed set then joins the development questions.
  *
  * ---------------------------------------------------------------------------
  * How the key stays private

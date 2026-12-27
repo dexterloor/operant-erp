@@ -13,7 +13,7 @@ use App\Modules\Ai\Application\AskStatement;
  *
  * A name is tried as typed first, and only when no record has it without its last "s", because "Widgets" also means "Widget".
  * **The shortened form has to end where a word ends**: "Widgets" finds "Blue Widget (large)", and "Atlas" doesn't find "Atlantic
- * Foods". A record that exists is never swapped for one with a shorter name.
+ * Foods". A record that exists, deleted or not, is never swapped for one with a shorter name.
  */
 final class TypedName
 {
@@ -31,7 +31,7 @@ final class TypedName
      *
      * @return non-empty-list<array<string, string|null>> each as {@see self::values()} gives it
      */
-    public static function forms(string $parameter, string $text): array
+    private static function forms(string $parameter, string $text): array
     {
         $forms = [self::values($parameter, $text)];
         if (1 === preg_match('/\A(.{2,}?)(?:[\'\x{2019}]s|s)\z/ius', $text, $match)) {

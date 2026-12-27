@@ -35,26 +35,28 @@ final readonly class ItemStock
             'How much of one item is in stock and in which warehouses. Use it when a question names an item and asks how many there are or where it is.',
             [AskParameter::typedAlways('item', "The item's name or code, exactly as the person typed it, without correcting the spelling.")],
             ['inventory_item.view', 'stock_level.view'],
-            [AskStatement::ItemStock],
+            [AskStatement::ItemStock, AskStatement::FindItem],
         );
     }
 
-    /** An item that matches always gives a row, so no row means no such item, and nothing has to look it up separately. */
+    /**
+     * Which item is meant is settled first, deleted ones included. The stock statement can't settle it: it gives no row for a deleted
+     * item of which nothing is left, and trying the name without its "s" then would give another item's figure.
+     */
     public function rows(#[BoundValue] string $item): AskRows
     {
-        foreach (TypedName::forms('item', $item) as $values) {
-            $found = $this->data->rows(AskStatement::ItemStock, $values);
-            if ([] !== $found) {
-                return new AskRows(array_map($this->row(...), $found), (int) $found[0]['matched'], AskNotice::Found, stock: new StockSummary(
-                    (int) $found[0]['items'],
-                    (int) $found[0]['warehouses'],
-                    (string) $found[0]['all_on_hand'],
-                    (string) $found[0]['unit_of_measure_code'],
-                ));
-            }
+        $known = TypedName::known($this->data, AskStatement::FindItem, 'item', $item);
+        $found = null === $known ? [] : $this->data->rows(AskStatement::ItemStock, $known);
+        if ([] === $found) {
+            return new AskRows([], 0, AskNotice::NoItemMatches);
         }
 
-        return new AskRows([], 0, AskNotice::NoItemMatches);
+        return new AskRows(array_map($this->row(...), $found), (int) $found[0]['matched'], AskNotice::Found, stock: new StockSummary(
+            (int) $found[0]['items'],
+            (int) $found[0]['warehouses'],
+            (string) $found[0]['all_on_hand'],
+            (string) $found[0]['unit_of_measure_code'],
+        ));
     }
 
     /** @param array<string, mixed> $row */

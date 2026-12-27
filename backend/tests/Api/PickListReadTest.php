@@ -28,8 +28,8 @@ use Symfony\Component\Uid\Uuid;
  *  - clause 6 (PC-9's second exception names these columns) —
  *    `pc9sSecondExceptionNamesExactlyTheColumnsThisReadProjects` (SKIPs without
  *    `docs/`, disclosed);
- *  - clause 2 is `ResponseShapeTest`'s; clause 4 is `AiToolDtoTest`'s pin
- *    (re-carried to `SEC`); clause 5's frontend half is
+ *  - clause 2 is `ResponseShapeTest`'s; clause 4 (Ask reads the sales tables
+ *    under `sales_order.view` only) is `AiReadMapTest`'s; clause 5's frontend half is
  *    `OwedAmendmentTripwireTest::noFrontendShipsWithoutThePickRouteCarry`
  *    (re-anchored 2026-11-03: it fires on a `/sales-orders` page, or on frontend
  *    use of `CreateFulfilment`/`GetPickList`, without the pick page).

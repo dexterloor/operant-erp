@@ -189,6 +189,8 @@ make deptrac    # module boundary check
 `composer install` and `make reset` regenerate `backend/config/reference.php`, which is tracked; `git status`
 shows it modified. The next test run (`APP_ENV=test`) writes it back; or `git checkout backend/config/reference.php`.
 
+After every `git pull`, run both `composer install` commands again, and `npm ci` in `frontend` if you use the web app: packages change too.
+
 `make reset` should end by printing `N migrations executed`. If it prints "Already at the latest version"
 instead, the database it reset is not the one the suite uses. Stop and check your Docker context.
 `make reset` prints each migration's SQL; the last lines are the ones to read.

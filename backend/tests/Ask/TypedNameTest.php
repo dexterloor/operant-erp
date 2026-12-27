@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Ask;
 
 use App\Modules\Ai\Application\AskNotice;
+use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -88,6 +89,38 @@ final class TypedNameTest extends AskToolTestCase
                 self::assertSame($notice, $this->askOne('Anything for '.$typed.'?', self::call($tool, [$argument => $typed]))->notice, $argument.' '.$typed);
             }
         }
+    }
+
+    /**
+     * **A deleted record is never answered with another one's figures.** Each deleted one here is a live one's name or code with an "s"
+     * on the end, and only the live one has something to show, in all four lookups.
+     *
+     * *Mutations:* let the stock lookup try the shortened name when the typed one has no rows; look only among records that aren't
+     * deleted, for items, suppliers or customers → red.
+     */
+    #[Test]
+    public function aDeletedRecordIsNotAnsweredWithAnotherOne(): void
+    {
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Harbour Mill');
+        $customer = $this->seedCustomer(self::TENANT_A, 'Harbour Mill');
+        $item = $this->managedItem('SHIRT-10', '100', '0', $supplier, name: 'Linen shirt');
+        $this->stock($item, $this->seedStorageLocation(self::TENANT_A, $warehouse, 'A-01'), '15');
+        $this->onTheWay('PO-900001', $supplier, $warehouse, $item);
+        $this->seedSalesOrderLine(self::TENANT_A, $this->seedSalesOrder(self::TENANT_A, 'SO-900001', $customer, $warehouse, SalesOrder::STATUS_CONFIRMED, '2026-02-01T10:00:00Z'), $item);
+        $asked = [['item_stock', 'item', 'SHIRT-10S'], ['purchases_on_the_way', 'item', 'SHIRT-10S'], ['purchases_on_the_way', 'supplier', 'Harbour Mills'],
+            ['sales_to_ship', 'item', 'SHIRT-10S'], ['sales_to_ship', 'customer', 'Harbour Mills'], ['items_to_reorder', 'supplier', 'Harbour Mills']];
+        $rows = fn (): array => array_map(fn (array $ask): int => \count($this->askOne('Anything for '.$ask[2].'?', self::call($ask[0], [$ask[1] => $ask[2]]))->rows), $asked);
+
+        $this->actAs(self::TENANT_A);
+        self::assertSame([1, 1, 1, 1, 1, 1], $rows(), 'Control: while no record has the typed name, the shortened one is meant.');
+
+        $this->archive('inventory_item', $this->managedItem('SHIRT-10S', name: 'Small cotton top'));
+        $this->archive('supplier', $this->seedSupplier(self::TENANT_A, 'Harbour Mills'));
+        $this->archive('customer', $this->seedCustomer(self::TENANT_A, 'Harbour Mills'));
+        $this->actAs(self::TENANT_A);
+        self::assertSame([0, 0, 0, 0, 0, 0], $rows());
+        self::assertSame(AskNotice::NoItemMatches, $this->askOne('How many SHIRT-10S?', self::call('item_stock', ['item' => 'SHIRT-10S']))->notice);
     }
 
     /** @return list<string> the codes of the items it finds */

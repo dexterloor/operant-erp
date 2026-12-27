@@ -12,7 +12,8 @@ use PHPUnit\Framework\Attributes\Test;
  * those (`sales_order_tenant_open_idx`, or the pick queue's, which the planner takes when there are few warehouses): the statement itself, explained under row-level
  * security. It is explained as `erp_app`, whose row rule is the one `erp_ai` has. (Its purchase twin shares `ReorderPlanTest`'s predicate.)
  *
- * *Mutation:* write the statuses as `NOT IN ('draft', 'fulfilled', 'cancelled')`, which neither index implies → red.
+ * *Mutation:* write the statuses as `NOT IN ('draft', 'fulfilled', 'cancelled')`, from which the planner can't prove either index's
+ * condition; make it join all the lines to the open orders instead of looking up each order's → red.
  */
 final class AskPlanTest extends TenancyTestCase
 {
@@ -49,6 +50,11 @@ final class AskPlanTest extends TenancyTestCase
         )));
 
         self::assertDoesNotMatchRegularExpression('/Seq Scan on sales_order(_line)?\b/', $plan, "Every order or every line of the workspace is read:\n$plan");
+        // Read through an index, all 2,000 lines would pass the check above. Only the five open orders' lines may be fetched.
+        self::assertGreaterThan(0, preg_match_all('/ on sales_order_line\b[^\n]*rows=([\d.]+) loops=(\d+)/', $plan, $scans, \PREG_SET_ORDER), $plan);
+        foreach ($scans as [, $rows, $loops]) {
+            self::assertLessThanOrEqual(5, (float) $rows * (int) $loops, "Lines of closed orders are read:\n$plan");
+        }
         self::assertMatchesRegularExpression('/(sales_order_tenant_open_idx|sales_order_tenant_warehouse_awaiting_pick_idx)[^\n]*\n\s*Index Cond:[^\n]*tenant_id/', $plan, "The open orders are not reached by workspace through an index that holds only them:\n$plan");
     }
 }
