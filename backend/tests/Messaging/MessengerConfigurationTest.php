@@ -564,16 +564,7 @@ final class MessengerConfigurationTest extends KernelTestCase
     #[Test]
     public function asyncAndFailedUseDistinctStreams(): void
     {
-        $dsn = null;
-        // Mail-C1 (FA-10): the DSN moved to the root `.env.example` with the web's first dispatch.
-        foreach ((array) file(self::backend().'/../.env.example', \FILE_IGNORE_NEW_LINES) as $line) {
-            if (1 === preg_match('/^MESSENGER_TRANSPORT_DSN=(.+)$/', (string) $line, $m)) {
-                $dsn = trim($m[1], '"\'');
-            }
-        }
-        self::assertIsString($dsn, '.env.example carries no MESSENGER_TRANSPORT_DSN.');
-        self::assertStringStartsWith('redis://', $dsn);
-
+        $dsn = self::exampleDsn();
         $blocks = self::configBlocks();
         foreach (['dev', 'prod'] as $env) {
             $streams = [];
@@ -600,6 +591,56 @@ final class MessengerConfigurationTest extends KernelTestCase
         $connection = \Symfony\Component\Messenger\Bridge\Redis\Transport\Connection::fromDsn($dsn, $options, new \Redis());
 
         return (string) (new \ReflectionProperty($connection, 'stream'))->getValue($connection);
+    }
+
+    /**
+     * 17. **The Redis extension builds nothing from an entry before `AllowlistSerializer` sees it.** Its own serializer is off on both
+     * transports, by our setting and not by the bridge's default, which used to be on. The second assertion reads what the bridge
+     * would set on the connection, so it also covers the address in `.env.example`: a `?serializer=1` there would win. No socket is
+     * opened. *Mutation:* the option taken out, or set to 1, on either transport → red.
+     */
+    #[Test]
+    public function theRedisExtensionDeserializesNothing(): void
+    {
+        self::assertSame(0, \Redis::SERIALIZER_NONE);
+        $dsn = self::exampleDsn();
+        $blocks = self::configBlocks();
+        foreach (['dev', 'prod'] as $env) {
+            foreach (['async', 'failed'] as $name) {
+                $options = array_replace(
+                    (array) ($blocks['framework']['transports'][$name]['options'] ?? []),
+                    (array) ($blocks['when@'.$env]['transports'][$name]['options'] ?? []),
+                );
+                self::assertSame(0, $options['serializer'] ?? null, "$env: transport $name does not pin the extension's serializer off.");
+                self::assertSame(0, self::extensionSerializerOf($dsn, $options), "$env: transport $name.");
+            }
+        }
+        self::assertSame(1, self::extensionSerializerOf($dsn, ['lazy' => true, 'serializer' => 1]), 'Control: the option no longer reaches the connection.');
+    }
+
+    /** @param array<string, mixed> $options */
+    private static function extensionSerializerOf(string $dsn, array $options): mixed
+    {
+        $connection = \Symfony\Component\Messenger\Bridge\Redis\Transport\Connection::fromDsn($dsn, $options, new \Redis());
+        $connect = (new \ReflectionProperty($connection, 'redisInitializer'))->getValue($connection);
+        \assert($connect instanceof \Closure);
+
+        return (new \ReflectionFunction($connect))->getClosureUsedVariables()['options']['serializer'] ?? null;
+    }
+
+    /** The queue's address in the root `.env.example` (Mail-C1, FA-10: it moved there with the web's first dispatch). */
+    private static function exampleDsn(): string
+    {
+        $dsn = null;
+        foreach ((array) file(self::backend().'/../.env.example', \FILE_IGNORE_NEW_LINES) as $line) {
+            if (1 === preg_match('/^MESSENGER_TRANSPORT_DSN=(.+)$/', (string) $line, $m)) {
+                $dsn = trim($m[1], '"\'');
+            }
+        }
+        self::assertIsString($dsn, '.env.example carries no MESSENGER_TRANSPORT_DSN.');
+        self::assertStringStartsWith('redis://', $dsn);
+
+        return $dsn;
     }
 
     // ---------------------------------------------------------------------------------------------------------------

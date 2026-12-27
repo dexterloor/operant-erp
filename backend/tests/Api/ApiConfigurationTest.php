@@ -52,9 +52,9 @@ final class ApiConfigurationTest extends ApiTestCase
             self::assertStringStartsWith($basePath.'/', $route->getPath(), $name.' is mounted outside the versioned base path.');
         }
 
-        // Two, and each is the same vendor behaviour for a different reason.
-        // `Token` has no row and no id, so its fallback lands on the skolem
-        // path. `PurchaseOrderLine` **does** have a row-level URI -- §4.2
+        // Each is the same vendor behaviour, for one of two reasons. A resource
+        // with no row and no id, such as `Token`, shares the one skolem path
+        // (the first entry below). `PurchaseOrderLine` **does** have a row-level URI -- §4.2
         // declares `PATCH` and `DELETE` at `/purchase-orders/{id}/lines/{lineId}`
         // -- but declares no item `GET` there, which is exactly the shape
         // §4.4.1's `AssignRole` paragraph rules legitimate, so API Platform

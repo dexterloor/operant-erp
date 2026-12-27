@@ -27,16 +27,17 @@ framework:
             # Redis (owner Q-1, confirmed 2026-10-23). The DSN carries NO path and no `stream`/`group` query: in the bridge a
             # DSN path overrides `options.stream`, so a path would put both transports on one stream (mail-c0-red.md M-1;
             # `asyncAndFailedUseDistinctStreams`). `lazy`: nothing connects until a message is sent or consumed, so the web
-            # process boots without the queue.
+            # process boots without the queue. `serializer: 0`: the Redis extension hands over each entry as it is. With its own
+            # serializer on (1, the default in older bridges) it built the objects in an entry before `AllowlistSerializer` saw it.
             async:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
                 serializer: App\Platform\Messaging\AllowlistSerializer
-                options: { stream: messages, delete_after_ack: true, lazy: true }
+                options: { stream: messages, delete_after_ack: true, lazy: true, serializer: 0 }
                 retry_strategy: { max_retries: 3, delay: 2000, multiplier: 3, max_delay: 60000 }
             failed:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
                 serializer: App\Platform\Messaging\AllowlistSerializer
-                options: { stream: failed, lazy: true }
+                options: { stream: failed, lazy: true, serializer: 0 }
         routing:
             App\Modules\UserManagement\Application\Contract\Message\PasswordResetRequested: async
             App\Modules\UserManagement\Application\Contract\Message\IssueInvitation: async

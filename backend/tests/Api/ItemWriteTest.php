@@ -141,6 +141,36 @@ final class ItemWriteTest extends PurchaseOrderTestCase
         self::assertSame('undeclared_field', $this->json()['errors'][0]['code']);
     }
 
+    /**
+     * A key with a dot or a bracket is one more undeclared field, named back whole, and never a path into the record. API Platform before
+     * 4.3.22 could follow one as a path. `allow_extra_attributes: false` already kept that out here: it checks each key against a list
+     * of names. *Mutation:* that setting to true → red.
+     */
+    #[Test]
+    public function aKeyShapedLikeAPathIsAnUndeclaredField(): void
+    {
+        foreach (['name.x', 'name[0]'] as $key) {
+            $this->send('POST', '/items', [...self::body(), $key => 'y'], self::KEY);
+            $this->assertUndeclared($key);
+        }
+
+        $this->send('POST', '/items', self::body(), self::KEY);
+        self::assertSame(201, $this->httpStatus(), 'A refused request used up the key, or saved the item.');
+        $id = $this->json()['id'];
+        foreach (['name.x', 'name[0]'] as $key) {
+            $this->send('PATCH', '/items/'.$id, [$key => 'y']);
+            $this->assertUndeclared($key);
+        }
+        $this->send('GET', '/items/'.$id);
+        self::assertSame('Widget', $this->json()['name']);
+    }
+
+    private function assertUndeclared(string $key): void
+    {
+        self::assertSame(422, $this->httpStatus(), $key.': '.$this->responseContent());
+        self::assertSame([['pointer' => '/'.$key, 'code' => 'undeclared_field', 'message' => 'The field "'.$key.'" is not accepted by this operation.']], $this->json()['errors']);
+    }
+
     /** API-14 — an operation §4.2 marks `Idem` refuses the request without the header. */
     #[Test]
     public function anIdempotentOperationRefusesARequestWithoutTheKey(): void

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b990ebaa35a0cb86ff3a31e78e953b29",
+    "content-hash": "b36afc8983b12642f1a7f135d9723f31",
     "packages": [
         {
             "name": "api-platform/doctrine-common",
@@ -1413,6 +1413,7 @@
                     "type": "tidelift"
                 }
             ],
+            "abandoned": true,
             "time": "2025-01-01T22:12:03+00:00"
         },
         {

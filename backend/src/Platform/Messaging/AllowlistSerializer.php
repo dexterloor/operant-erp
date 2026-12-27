@@ -35,10 +35,13 @@ use Symfony\Component\Serializer\Serializer as SymfonySerializer;
  * `docs/session13/mail-c0-build-plan.md` Revision 1 FINAL §R4; `mail-c0-red.md` H-2, H-3, M-3, M-7). The mail queue is
  * outside Postgres, so no grant stands between whoever can write to it and the worker: this class is the rule.
  *
- * `decode()` refuses, **before anything is deserialized**:
+ * `decode()` refuses, **before any object is built from the entry**:
  *   - a `type` header outside {@see MessageCatalogue::ALL};
  *   - any `X-Message-Stamp-*` header (compared case-insensitively) naming a class outside {@see self::STAMP_ALLOWLIST},
  *     or inside {@see self::DENIED_STAMPS}.
+ * That holds only while the Redis extension's own serializer is off, which `messenger.yaml` pins (`serializer: 0`): with it on, the
+ * extension builds an entry's objects before this class is called. An entry queued under the older default still holds a
+ * serialized string; the bridge reads it with no class allowed, so only text can come out.
  * Symfony's own decoder (from 7.4.18) already refuses a stamp header naming a non-`StampInterface` class, skips
  * `NonSendableStampInterface` stamps and strips `SerializerStamp`'s code-affecting context. What it does not refuse is a
  * `StampInterface` implementation WITH AN EFFECT: a forged `HandledStamp` makes the handler skip (the mail is silently

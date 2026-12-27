@@ -269,6 +269,32 @@ final class PurchaseOrderWriteTest extends PurchaseOrderTestCase
     }
 
     /**
+     * A key shaped like a path into the lines is an undeclared field. It must not reach the line beside it, whose quantity it names:
+     * the line would then be saved with a number its own field never held. See `ItemWriteTest::aKeyShapedLikeAPathIsAnUndeclaredField`.
+     */
+    #[Test]
+    public function aKeyShapedLikeAPathDoesNotReachALine(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Acme');
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $item = $this->seedItem(self::TENANT_A, 'SKU-1');
+        $this->seedSupplierProduct(self::TENANT_A, $supplier, $item);
+
+        foreach (['lines[0]' => 'x', 'lines[0][quantity]' => '99'] as $key => $value) {
+            $this->send('POST', '/purchase-orders', [
+                'supplier_id' => $supplier,
+                'warehouse_id' => $warehouse,
+                'lines' => [['inventory_item_id' => $item, 'quantity' => '2', 'unit_cost' => '3.0000']],
+                $key => $value,
+            ], [IdempotencyKeyGuard::HEADER => Uuid::v4()->toRfc4122()]);
+
+            self::assertSame(422, $this->httpStatus(), $key.': '.$this->responseContent());
+            self::assertSame([['/'.$key, 'undeclared_field']], array_map(static fn (array $error): array => [$error['pointer'], $error['code']], $this->json()['errors']));
+        }
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, 'SELECT count(*) FROM purchase_order'));
+    }
+
+    /**
      * **BK-36 (h), RED L-2: a draft whose lines arrived through `CreatePurchaseOrder`'s nested `lines[]` (the other insert
      * path, `insertLineInside()` with an index) → a move is 409.**
      */
