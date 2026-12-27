@@ -29,6 +29,23 @@ final class AiEvalScoringTest extends TestCase
 
     private const QUESTIONS = __DIR__.'/../Fixtures/ai/';
 
+    /** @var array{array<string, mixed>, array<string, mixed>} what the application's own settings put there */
+    private array $environment;
+
+    protected function setUp(): void
+    {
+        // The application reads the same two names from `.env`, and the script refuses to run when it sees them, even empty.
+        $this->environment = [$_ENV, $_SERVER];
+        foreach (Key::NAMES as $name) {
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        [$_ENV, $_SERVER] = $this->environment;
+    }
+
     /** @return iterable<string, array{bool, list<array<string, mixed>>, list<array<string, mixed>>}> */
     public static function replies(): iterable
     {
