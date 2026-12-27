@@ -30,6 +30,9 @@ import styles from './LiveRegion.module.css';
  * A list with bulk delete is the fourth: `BulkResultMessage` renders a region after the list's own for how many were deleted
  * or restored, or given a role, which stays until it is dismissed while the list's region goes on with loads and searches. The dialog
  * that gives a role has one more inside it, for the roles having loaded and what the chosen one would do: the page behind is hidden while it is open.
+ *
+ * The Ask panel is the fifth: it covers every page and hides it while it is open, so it has a region and a wait-only one of its own
+ * inside. An answer that comes while the panel is closed is not said.
  */
 export function LiveRegion({ message, visuallyHidden = false, className, id }: { message: string; visuallyHidden?: boolean; className?: string; id?: string }) {
   return (

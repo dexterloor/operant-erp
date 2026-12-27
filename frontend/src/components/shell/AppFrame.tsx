@@ -10,7 +10,7 @@ import { Sidebar, SidebarRail } from './Sidebar';
 import { MobileNav } from './MobileNav';
 import { UserMenu } from './UserMenu';
 import { RouteFocus } from './RouteFocus';
-import { PlainLink, type LinkComponent } from './types';
+import { PlainLink, TOP_BAR_SLOT_ID, type LinkComponent } from './types';
 import styles from './AppFrame.module.css';
 
 export interface AppFrameProps {
@@ -32,7 +32,8 @@ export interface AppFrameProps {
 
 /**
  * The app frame: skip link (first tab stop) → sidebar (≥ 1280 px), 64 px rail (768–1279 px) or menu button (< 768 px)
- * → top bar (workspace label per D14, user menu; no Ask button: FUTURE) → <main id="main-content">.
+ * → top bar (workspace label per D14, a slot, user menu) → <main id="main-content">. The slot is empty and takes no room; Ask puts
+ * its button there from below the frame (`AskHost`), once it knows that this person can ask about something.
  */
 export function AppFrame({ permissionCodes, currentPath, user, workspace, theme, onThemeChange, onChangePassword, onSignOut, Link = PlainLink, children, overlays }: AppFrameProps) {
   const label = workspaceLabel({ codes: permissionCodes, displayName: workspace.displayName, signInName: workspace.signInName });
@@ -56,6 +57,7 @@ export function AppFrame({ permissionCodes, currentPath, user, workspace, theme,
             <span className={styles.workspace} title={label}>
               {label}
             </span>
+            <div id={TOP_BAR_SLOT_ID} className={styles.slot} />
             <UserMenu displayName={user.displayName} email={user.email} theme={theme} onThemeChange={onThemeChange} onChangePassword={onChangePassword} onSignOut={onSignOut} />
           </header>
           <main id="main-content" tabIndex={-1} className={styles.main}>

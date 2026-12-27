@@ -64,6 +64,15 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.slot {
+  flex: none;
+}
+
+/* An empty slot leaves no gap of its own: without a button the bar is as if it weren't there. */
+.slot:empty {
+  display: none;
+}
+
 .main {
   flex: 1;
   width: 100%;

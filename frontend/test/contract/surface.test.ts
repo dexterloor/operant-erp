@@ -51,6 +51,16 @@ describe('generated API surface (b3b §4, A-7)', () => {
     expect(() => generate(withKind((k) => (k.enum = ['bin', 'bin'])))).toThrow(/non-empty list of distinct strings/);
     expect(() => generate(withKind((k) => (k.enum = [1])))).toThrow(/non-empty list of distinct strings/);
   });
+  it('a null in an enum is left out only where the property may be null', () => {
+    // The contract has three such properties, on a part of an answer: null means there is none, and is no value to choose from.
+    const served = inputs.openapi.components.schemas.Assistant.properties.parts.items.properties;
+    expect(served.topic.enum).toContain(null);
+    expect(out.clientData.WIRE_ENUMS['Assistant.parts[]'].topic).toEqual(served.topic.enum.filter((v: unknown) => v !== null));
+    expect(() => generate(withKind((k) => (k.enum = ['bin', null])))).toThrow(/non-empty list of distinct strings/);
+    expect(() => generate(withKind((k) => Object.assign(k, { type: ['string', 'null'], enum: ['bin', null] })))).not.toThrow();
+    expect(() => generate(withKind((k) => Object.assign(k, { type: ['string', 'null'], enum: [null] })))).toThrow(/non-empty list/);
+    expect(() => generate(withKind((k) => Object.assign(k, { type: ['string', 'null'], enum: ['bin', 1, null] })))).toThrow(/non-empty list of distinct strings/);
+  });
   it('no served default reaches the client projection, under any name (step 4.5 D-1: never preselected; RED-2 L-1)', () => {
     // The contract does serve one: the API's omitted-kind → bin behaviour is untouched (UX ruling).
     expect(inputs.openapi.components.schemas[CREATE_LOC].properties.kind.default).toBeDefined();

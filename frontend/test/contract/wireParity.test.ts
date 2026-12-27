@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditLogActor, AuditLogEntry, AuditRecord, ExpectedDateChange } from '@/lib/api/audit';
 import type { Collection } from '@/lib/api/envelope';
+import type { AskAssistantInput, AskLink, AskOutcome, AskPurchaseRow, AskReorderRow, AskSalesRow, AskStockRow, AskTopic, Assistant, AssistantPart, AssistantTopics } from '@/lib/api/ask';
 import type { ReorderSuggestion, ReorderSuggestionCollection, ReorderSuggestionItem, ReorderSuggestionSupplier, ReorderSummary } from '@/lib/api/overview';
 import type { Permission, SodRowRef } from '@/lib/api/permissions';
 import type { RoleGrantProposal, UserDisplayReference } from '@/lib/api/proposals';
@@ -15,6 +16,8 @@ import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation,
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueAdjustmentCreditNoteInput, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
 import type { AdjustmentDecision, CreateAdjustmentDecisionInput, CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UndecidedAdjustment, UpdateSalesOrderLineInput, VoidInvoiceInput, SalesNamedReference } from '@/lib/api/sales';
 import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
+// @ts-expect-error — plain ESM script without type declarations
+import { readInputs } from '../../scripts/api-surface-lib.mjs';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
 import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
 import { SALES_STATUS } from '@/copy/sales';
@@ -271,6 +274,15 @@ const MIRRORED: Record<string, string[]> = {
   'SalesOrder.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   'PickList.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
   'PickQueueEntry.customer': keysOf<SalesCustomerReference>()({ id: true, code: true, name: true }),
+  // Ask: an answer, its parts, the rows of the four lookups, a question's body and the topics.
+  Assistant: keysOf<Assistant>()({ parts: true }),
+  'Assistant.parts[]': keysOf<AssistantPart>()({ outcome: true, topic: true, answer: true, read_as: true, note: true, total: true, cut_off: true, link: true, items_to_reorder: true, item_stock: true, purchases_on_the_way: true, sales_to_ship: true }),
+  'Assistant.parts[].items_to_reorder[]': keysOf<AskReorderRow>()({ sku: true, item_name: true, unit_of_measure_code: true, qty_on_hand_total: true, qty_on_order: true, reorder_point: true, reorder_quantity: true, suggested_quantity: true, preferred_supplier: true, lead_time_days: true }),
+  'Assistant.parts[].item_stock[]': keysOf<AskStockRow>()({ sku: true, item_name: true, unit_of_measure_code: true, warehouse: true, qty_on_hand: true }),
+  'Assistant.parts[].purchases_on_the_way[]': keysOf<AskPurchaseRow>()({ order_number: true, status: true, supplier: true, warehouse: true, ordered_day: true, expected_day: true, days_late: true, sku: true, item_name: true, quantity_outstanding: true, unit_of_measure_code: true }),
+  'Assistant.parts[].sales_to_ship[]': keysOf<AskSalesRow>()({ order_number: true, status: true, customer_code: true, customer: true, warehouse: true, sku: true, item_name: true, quantity_outstanding: true, unit_of_measure_code: true }),
+  'Assistant.AskAssistantInput': keysOf<AskAssistantInput>()({ question: true }),
+  AssistantTopics: keysOf<AssistantTopics>()({ topics: true }),
   SalesOrderLine: keysOf<SalesOrderLine>()({ id: true, line_number: true, inventory_item: true, quantity: true, quantity_fulfilled: true, quantity_outstanding: true, unit_price: true, unit_of_measure_code: true, archived_at: true }),
 };
 
@@ -298,6 +310,19 @@ describe('C-1 — the literal unions of the hand-written lib/api types equal the
   it('Permission.margin_side has exactly the served values', () => {
     expect(Object.keys(MARGIN_SIDES).sort()).toEqual(wireEnum('Permission', 'margin_side').sort());
   });
+
+  // Ask. A topic or a link the server gains later turns this red on purpose: someone decides whether the panel shows its rows and
+  // gives it words. Until then the panel shows it as sentences, which test/ask/results.test.ts holds.
+  it('a part of an answer: its outcomes, topics and links are exactly the served values, and every topic can be offered', () => {
+    const outcomes: Record<AskOutcome, true> = { answered: true, nothing_found: true, not_allowed: true, not_covered: true, unclear: true };
+    const topics: Record<AskTopic, true> = { items_to_reorder: true, item_stock: true, purchases_on_the_way: true, sales_to_ship: true };
+    const links: Record<AskLink, true> = { overview: true, stock: true, items: true, purchase_orders: true, sales_orders: true, pick_queue: true };
+    expect(Object.keys(outcomes).sort()).toEqual(wireEnum('Assistant.parts[]', 'outcome').sort());
+    expect(Object.keys(topics).sort()).toEqual(wireEnum('Assistant.parts[]', 'topic').sort());
+    expect(Object.keys(links).sort()).toEqual(wireEnum('Assistant.parts[]', 'link').sort());
+    const offered = readInputs().openapi.components.schemas.AssistantTopics.properties.topics.items.enum as string[];
+    expect([...offered].sort()).toEqual(Object.keys(topics).sort());
+  });
 });
 
 // BK-51 + BK-37 (`3e335ce`): the served `status` of `SalesOrder`, `PickList` and `PurchaseOrder` is an enum. The two status
@@ -310,6 +335,14 @@ describe('C-1 — the status label maps cover exactly the served status enums', 
 
   it('every served PickList status has a SALES_STATUS label', () => {
     for (const s of wireEnum('PickList', 'status')) expect(Object.keys(SALES_STATUS), s).toContain(s);
+  });
+
+  it("every status of a purchase in Ask's answer has a PURCHASE_ORDER_STATUS label", () => {
+    for (const st of wireEnum('Assistant.parts[].purchases_on_the_way[]', 'status')) expect(Object.keys(PURCHASE_ORDER_STATUS), st).toContain(st);
+  });
+
+  it("every status of a sale in Ask's answer has a SALES_STATUS label", () => {
+    for (const st of wireEnum('Assistant.parts[].sales_to_ship[]', 'status')) expect(Object.keys(SALES_STATUS), st).toContain(st);
   });
 
   it('PURCHASE_ORDER_STATUS has exactly the served PurchaseOrder statuses', () => {

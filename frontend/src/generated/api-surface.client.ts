@@ -1388,6 +1388,14 @@ export type FileOperationId = 'CreateExport';
 /** Sorted served property names of each schema a hand-written lib/api type mirrors (checked by test C-1). */
 export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ActorReference: ['display_name', 'id'],
+  Assistant: ['parts'],
+  'Assistant.AskAssistantInput': ['question'],
+  'Assistant.parts[]': ['answer', 'cut_off', 'item_stock', 'items_to_reorder', 'link', 'note', 'outcome', 'purchases_on_the_way', 'read_as', 'sales_to_ship', 'topic', 'total'],
+  'Assistant.parts[].item_stock[]': ['item_name', 'qty_on_hand', 'sku', 'unit_of_measure_code', 'warehouse'],
+  'Assistant.parts[].items_to_reorder[]': ['item_name', 'lead_time_days', 'preferred_supplier', 'qty_on_hand_total', 'qty_on_order', 'reorder_point', 'reorder_quantity', 'sku', 'suggested_quantity', 'unit_of_measure_code'],
+  'Assistant.parts[].purchases_on_the_way[]': ['days_late', 'expected_day', 'item_name', 'order_number', 'ordered_day', 'quantity_outstanding', 'sku', 'status', 'supplier', 'unit_of_measure_code', 'warehouse'],
+  'Assistant.parts[].sales_to_ship[]': ['customer', 'customer_code', 'item_name', 'order_number', 'quantity_outstanding', 'sku', 'status', 'unit_of_measure_code', 'warehouse'],
+  AssistantTopics: ['topics'],
   AuditLogEntry: ['actor', 'actor_label', 'event_type', 'id', 'ip_address', 'metadata', 'occurred_at', 'subject_id', 'subject_type'],
   'AuditLogEntry.actor': ['display_name', 'id'],
   AuditRecord: ['actor', 'actor_label', 'event_type', 'expected_date_change', 'id', 'occurred_at', 'subject_id', 'subject_type'],
@@ -1542,6 +1550,25 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Each served `enum` of a mirrored schema's property, in served order (Revision 7 A-21). */
 export const WIRE_ENUMS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  'Assistant.parts[]': {
+    link: ['overview', 'stock', 'items', 'purchase_orders', 'sales_orders', 'pick_queue'],
+    outcome: ['answered', 'nothing_found', 'not_allowed', 'not_covered', 'unclear'],
+    topic: ['items_to_reorder', 'item_stock', 'purchases_on_the_way', 'sales_to_ship'],
+  },
+  'Assistant.parts[].item_stock[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'Assistant.parts[].items_to_reorder[]': {
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'Assistant.parts[].purchases_on_the_way[]': {
+    status: ['draft', 'ordered', 'partially_received', 'received', 'cancelled'],
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
+  'Assistant.parts[].sales_to_ship[]': {
+    status: ['confirmed', 'partially_fulfilled'],
+    unit_of_measure_code: ['EA', 'BOX', 'KG', 'L', 'M'],
+  },
   CreditNote: {
     reason: ['goods_returned', 'damaged_goods_kept', 'short_shipped'],
   },

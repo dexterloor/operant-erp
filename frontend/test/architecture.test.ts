@@ -235,8 +235,9 @@ const LITERAL_SCAN_DIRS = [
   'src/lib/audit',
   // CSV export: the button, its request and the save.
   'src/lib/exports',
-  // Ask: its calls.
+  // Ask: its calls, the check of an answer and its links; then the button and the panel.
   'src/lib/ask',
+  'src/components/ask',
   'src/components/exports',
   'src/components/sales',
   'src/components/roles',
@@ -313,6 +314,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // CSV export (csv-export-code-red.md M-2): too many rows, and a view the server finds too large. `EXPORT_REFUSAL`, compared in
   // lib/exports/request.ts only.
   'src/lib/api/exports.ts': ['export.too_many_rows', 'export.too_large'],
+  // Ask: the two limits that end at a set time, `ASK_DAY_LIMIT`, compared in lib/ask/results.ts only. Every other limit's sentence
+  // is shown without a time.
+  'src/lib/api/ask.ts': ['ask.person_day', 'ask.workspace_day'],
   // Edit person (edit-person-rename-design.md D-8) and the account switch (person-switch-design.md R19-3): `UpdateUser`'s
   // archived rule, `PERSON_SAVE_REFUSAL`, compared in lib/people/wired.ts only, by `renamePerson` and `switchPerson`. ARCH TO
   // CONFIRM this home (the customers family's precedent).
@@ -442,7 +446,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Workspace settings added: copy/settings.ts.
   // Audit log added: copy/audit.ts.
   // CSV export added: copy/exports.ts.
-  'src/copy': 21,
+  // Ask added: copy/ask.ts.
+  'src/copy': 22,
   // c10 commit B removed: lib/auth/unwired.ts (change password is wired).
   // Revision 7 step 3 (A-19 item 4) added: lib/forms/fieldErrors.ts.
   // Revision 7 step 4.1 added: lib/api/warehouses.ts, lib/warehouses/{load,results,wired}.ts.
@@ -479,7 +484,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Role proposals added: lib/roles/owner.ts.
   // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
   // Ask's calls added: lib/ask/wired.ts.
-  'src/lib': 122,
+  // The Ask panel added: lib/api/ask.ts and lib/ask/{results,links}.ts.
+  'src/lib': 125,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -533,17 +539,19 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // CSV export added: components/exports/ExportButton.tsx (its CSS module is not counted).
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
   // Bulk delete on the lists added: components/ui/focusWasLost.ts.
-  'src/components': 114,
+  // Ask added: components/ask/{Ask,AskPanel,AskAnswer}.tsx (Ask.module.css is not counted).
+  'src/components': 117,
+  'src/components/ask': 3,
   'src/components/exports': 1,
   'src/lib/exports': 2,
-  // Ask: wired.ts (its two calls; no screen yet).
-  'src/lib/ask': 1,
+  // Ask: wired.ts (its two calls), results.ts (what the server said, checked) and links.ts (where Ask leads).
+  'src/lib/ask': 3,
   // Revision 7 step 4.6 added: lib/api/problems.ts. Items I-1 added: lib/api/items.ts. Suppliers S-1 added: lib/api/suppliers.ts.
   // Purchase orders PO-1 added: lib/api/purchasing.ts. Stock ST-1 added: lib/api/stock.ts. Customers C-1: lib/api/customers.ts.
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
-  // CSV export added: lib/api/exports.ts.
-  'src/lib/api': 17,
+  // CSV export added: lib/api/exports.ts. Ask added: lib/api/ask.ts.
+  'src/lib/api': 18,
   // Role proposals added: lib/roles/owner.ts.
   // Give a role to several people added: lib/roles/bulkOffer.ts, lib/bulk/roles.ts, components/bulk/{BulkRoleBar,BulkRoleDialog}.tsx.
   'src/lib/roles': 13,
@@ -748,7 +756,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // same, for a shipment row).
   // Credit without a return added: app/(app)/invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx.
   // An order from the reorder list added: app/(app)/overview/OrderLinks.tsx and app/(app)/purchase-orders/new/ReorderOrderPage.tsx.
-  'src/app': 196, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Ask added: app/(app)/AskHost.tsx (beside every signed-in page; no route).
+  'src/app': 197, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -1414,6 +1423,8 @@ const NETWORK_SCAN_DIRS = [
   'src/components/sales',
   // CSV export: props-only as the rest; its one call goes through the caller it is given.
   'src/components/exports',
+  // Ask: props-only too; `AskHost` makes its calls.
+  'src/components/ask',
   'src/components/auth',
   'src/components/shell',
   'src/components/states',
@@ -2150,6 +2161,8 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/app/(app)/stock/CountLocationChoices.tsx',
       // Stock ST-3c-2 (G-F2 row): Move's form; it posts to its own page.
       'src/app/(app)/stock/MoveDialog.tsx',
+      // Ask: the question; it posts to its own page, so a question sent without our script never lands in the address.
+      'src/components/ask/AskPanel.tsx',
       'src/components/auth/ChangePasswordForm.tsx',
       'src/components/auth/ForgotPasswordForm.tsx',
       'src/components/auth/ResetPasswordForm.tsx',
@@ -2696,7 +2709,8 @@ describe('architecture — R8-3: components/records is props-only and names no f
 // Invoices F-2a: the invoices route dir (an invoice line's quantities, prices and amounts are served decimals).
 // Credit family F-3c (AC-6): the credit-notes route dir (a credit line's quantity and amount are served decimals).
 // Overview O-2: the two overview dirs (a suggestion's five quantities and its unit cost are served decimals).
-const QUANTITY_SCAN_DIRS = ['src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes', 'src/lib/overview', 'src/app/(app)/overview'] as const;
+// Ask: its two folders (a row's quantities are served decimals).
+const QUANTITY_SCAN_DIRS = ['src/lib/ask', 'src/components/ask', 'src/lib/items', 'src/components/items', 'src/app/(app)/items', 'src/lib/suppliers', 'src/components/suppliers', 'src/app/(app)/suppliers', 'src/lib/purchasing', 'src/components/purchasing', 'src/app/(app)/purchase-orders', 'src/app/(app)/goods-receipts', 'src/lib/stock', 'src/app/(app)/stock-movements', 'src/app/(app)/stock', 'src/lib/customers', 'src/components/customers', 'src/app/(app)/customers', 'src/lib/sales', 'src/components/sales', 'src/app/(app)/pick-queue', 'src/app/(app)/sales-orders', 'src/app/(app)/fulfilments', 'src/app/(app)/invoices', 'src/app/(app)/sales-returns', 'src/app/(app)/credit-notes', 'src/lib/overview', 'src/app/(app)/overview'] as const;
 // Shipments F-0 commit RED L-1: + the shared spoken-quantity component, where the one quantity markup now lives.
 const QUANTITY_SCAN_FILES = ['src/lib/format/quantity.ts', 'src/lib/format/money.ts', 'src/components/ui/SpokenQuantity.tsx'] as const;
 // Suppliers S-3 RED L-7: widened to the money names (`amount`, `unit_cost`, `unitCost`) now that `money.ts` is scanned.
@@ -2833,7 +2847,9 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1).
     // Credit without a return: invoices/ gains [id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx (+3, last; typed quantities
     // sent as text, served ones through SpokenQuantity and compared as text).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
+    // Ask: lib/ask and components/ask, counted by EXPECTED_COUNTS; the rows and their check are in the control.
+    expect(files).toEqual(expect.arrayContaining(['src/lib/ask/results.ts', 'src/components/ask/AskAnswer.tsx'].map((file) => expect.objectContaining({ file }))));
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/ask']! + EXPECTED_COUNTS['src/components/ask']! + EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -3244,6 +3260,9 @@ const COPY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   settings: ['settings'],
   // Audit log (R22-1).
   audit: ['audit'],
+  // Ask: its rows say what the pages say. Overview's words for a suggestion, the purchase order's and the sales order's
+  // statuses, and the order page's "Still to ship".
+  ask: ['ask', 'overview', 'purchasing', 'sales'],
 };
 const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   items: 'items', warehouses: 'warehouses', suppliers: 'suppliers', 'purchase-orders': 'purchasing', 'goods-receipts': 'purchasing',
@@ -3275,6 +3294,8 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
   // Audit log (R22-1): its own group too; there is no components/audit.
   'admin/audit-log': 'audit',
   'components/items': 'items', 'components/warehouses': 'warehouses', 'components/suppliers': 'suppliers',
+  // Ask: the button and the panel. AskHost, an (app)-root module, has no group and imports no words.
+  'components/ask': 'ask',
   'components/purchasing': 'purchasing', 'components/auth': 'account', 'components/people': 'admin', 'components/roles': 'admin',
   'components/permissions': 'admin', 'components/preview': 'admin', 'components/bulk': 'admin',
 };
@@ -8637,5 +8658,75 @@ describe('architecture — R24-1: every table sits in TableScroll, and the stack
     const cells = '<table><tbody><tr className={styles.struck}><td className={styles.wide} /></tr></tbody></table>';
     expect(classedParts([plant(`const a = <TableScroll label="x" stack="phone">${cells}</TableScroll>;`)])).toEqual(['src/app/(app)/x/X.tsx: <td className={styles.wide}>']);
     expect(classedParts([plant(`const a = <TableScroll label="x">${cells}</TableScroll>;`)])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ask is an extra: every page works, and is the same, without it. So no page, and nothing a page is made of, may import a file of
+// Ask's; the layout mounts it once, beside the page. And what a person asks stays in the panel's memory: no Ask file names a
+// store, the address or the console, or writes HTML.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ASK_HOST = 'src/app/(app)/AskHost';
+const ASK_LAYOUT = 'src/app/(app)/layout.tsx';
+const ASK_PLACES: readonly string[] = ['src/components/ask', 'src/lib/ask', 'src/lib/api/ask', 'src/copy/ask'];
+const isAskPlace = (p: string) => ASK_PLACES.some((d) => under(withoutExtension(p), d));
+const isAskHost = (p: string) => withoutExtension(p) === ASK_HOST;
+
+function askImportViolations(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    if (isAskPlace(sf.file)) continue;
+    for (const spec of specifiersOf(sf)) {
+      const t = targetOf(sf.file, spec);
+      if (isAskPlace(t) && !isAskHost(sf.file)) out.push(`${sf.file}: a page is the same without Ask: '${spec}'`);
+      if (isAskHost(t) && sf.file !== ASK_LAYOUT) out.push(`${sf.file}: only the layout mounts Ask: '${spec}'`);
+    }
+  }
+  return out;
+}
+
+const ASK_KEEPS_NOTHING = /\b(?:localStorage|sessionStorage|indexedDB|cookie|history|location|searchParams|URLSearchParams|tabStore|console|dangerouslySetInnerHTML)\b/;
+const askTermViolations = (files: readonly SourceFile[]) => files.filter((f) => (isAskPlace(f.file) || isAskHost(f.file)) && ASK_KEEPS_NOTHING.test(f.source)).map((f) => f.file);
+
+describe('architecture — Ask is an extra: no page depends on it, and it keeps nothing', () => {
+  it('only the host imports Ask, and only the layout imports the host', () => {
+    const files = walk('src');
+    expect(askImportViolations(files)).toEqual([]);
+    // The two edges are real, so the scan reads what it says.
+    const edges = files.flatMap((f) => specifiersOf(f).map((s) => `${f.file} -> ${withoutExtension(targetOf(f.file, s))}`));
+    expect(edges).toContain('src/app/(app)/AskHost.tsx -> src/components/ask/Ask');
+    expect(edges).toContain(`${ASK_LAYOUT} -> ${ASK_HOST}`);
+  });
+
+  it('planted: a page, a shell file or a shared control importing Ask is red, by any path; so is a page importing the host', () => {
+    const plant = (file: string, source: string): SourceFile => ({ file, source });
+    for (const [file, source] of [
+      ['src/app/(app)/overview/OverviewView.tsx', "import { Ask } from '@/components/ask/Ask';"],
+      ['src/app/(app)/items/ItemsList.tsx', "import { ASK } from '../../../copy/ask';"],
+      ['src/components/shell/AppFrame.tsx', "import { askTopics } from '@/lib/ask/results';"],
+      ['src/components/ui/Button.tsx', "import type { AskTopic } from '@/lib/api/ask';"],
+      ['src/app/(app)/overview/page.tsx', "const a = await import('@/components/ask/AskPanel');"],
+      ['src/app/(app)/overview/page.tsx', "import { AskHost } from '../AskHost';"],
+    ] as const) {
+      expect(askImportViolations([plant(file, source)]), source).toHaveLength(1);
+    }
+    expect(askImportViolations([plant('src/components/ask/New.tsx', "import { ASK } from '@/copy/ask';"), plant(ASK_LAYOUT, "import { AskHost } from './AskHost';")])).toEqual([]);
+  });
+
+  // Sales orders and invoices carry money and have their own readers. Ask's rows are the server's answer, and need none of them.
+  it('no Ask file reads through a page’s own readers of sales; a planted one is red', () => {
+    const readsSales = (files: readonly SourceFile[]) => files.filter((f) => isAskPlace(f.file) || isAskHost(f.file)).flatMap((f) => specifiersOf(f).filter((s) => under(withoutExtension(targetOf(f.file, s)), 'src/lib/sales')).map((s) => `${f.file}: '${s}'`));
+    expect(readsSales(walk('src'))).toEqual([]);
+    expect(readsSales([{ file: 'src/lib/ask/new.ts', source: "import { loadSalesOrders } from '../sales/orders';" }])).toHaveLength(1);
+  });
+
+  it('no Ask file names a store, the address, the console or raw HTML; planted ones are red', () => {
+    expect(askTermViolations(walk('src'))).toEqual([]);
+    const file = 'src/components/ask/New.tsx';
+    for (const source of ["localStorage.setItem('q', q);", 'window.history.pushState(q);', 'location.assign(q);', 'console.log(q);', '<p dangerouslySetInnerHTML={{ __html: a }} />;']) {
+      expect(askTermViolations([{ file, source }]), source).toEqual([file]);
+    }
+    expect(askTermViolations([{ file: 'src/app/(app)/items/X.tsx', source: 'console.log(1);' }])).toEqual([]);
   });
 });

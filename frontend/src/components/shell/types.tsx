@@ -15,3 +15,6 @@ export const PlainLink: LinkComponent = ({ href, children, ...rest }) => (
     {children}
   </a>
 );
+
+/** The element in the top bar, before the user menu, that a control from below the frame can be put in. */
+export const TOP_BAR_SLOT_ID = 'top-bar-slot';

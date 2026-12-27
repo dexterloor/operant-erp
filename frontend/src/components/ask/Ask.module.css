@@ -1,0 +1,210 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-slideover);
+  background: var(--bg-overlay);
+  animation: fade var(--motion-slow) var(--ease-enter);
+}
+
+/* On the right, over the page. No closing animation: focus moves to the page as the panel goes. */
+.panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: var(--z-slideover);
+  width: var(--size-slideover);
+  max-width: 100vw;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-surface-raised);
+  box-shadow: var(--elevation-e4);
+  animation: slide var(--motion-slow) var(--ease-emphasized);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-raised);
+}
+
+/* The title and the close button stay in view, but not on a very low screen (a phone on its side, or zoomed in), where they
+   would cover much of the answer. */
+@media (min-height: 480px) {
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  /* What takes focus is scrolled clear of the bar. */
+  .panel {
+    scroll-padding-block-start: calc(var(--size-topbar) + var(--space-5));
+  }
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-default);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--bg-hover);
+}
+
+/* Names, codes and what people typed can be long and without a space: they break anywhere, so nothing scrolls sideways. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+.intro,
+.form,
+.part,
+.instead,
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.answer {
+  gap: var(--space-5);
+}
+
+.topics,
+.pages,
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topics,
+.pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.topic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Reads as a link, and wraps like one. */
+.example {
+  min-height: var(--size-target-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-link);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.example:hover {
+  text-decoration-thickness: 2px;
+}
+
+.small {
+  color: var(--fg-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.part {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-default);
+}
+
+.said,
+.what {
+  font-weight: var(--font-weight-semibold);
+}
+
+.row {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+
+.values {
+  margin: var(--space-2) 0 0;
+}
+
+.value {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: var(--space-4);
+}
+
+.value dt {
+  color: var(--fg-muted);
+}
+
+.value dd {
+  margin: 0;
+  font-variant-numeric: var(--font-numeric);
+}
+
+.why {
+  display: block;
+  color: var(--fg-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+@media (max-width: 767px) {
+  .panel {
+    width: 100vw;
+  }
+}
+
+/* Each value under its label. */
+@media (max-width: 400px) {
+  .value {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .value + .value {
+    margin-top: var(--space-2);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: fade var(--motion-reduced) linear;
+  }
+}

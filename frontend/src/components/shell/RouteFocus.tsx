@@ -2,6 +2,18 @@
 
 import { useEffect, useRef } from 'react';
 
+/** Focus to the page's <h1> (made focusable), or to the page itself while it has none. */
+export function focusPageTop(containerId = 'main-content') {
+  const container = document.getElementById(containerId);
+  const h1 = container?.querySelector('h1');
+  if (h1) {
+    if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
+    h1.focus();
+  } else {
+    container?.focus();
+  }
+}
+
 /**
  * §10: after a route change, focus moves to the page <h1> (made focusable with tabindex −1) and the document title is
  * updated. Not on the first render: on arrival the skip link stays the first tab stop.
@@ -16,14 +28,7 @@ export function RouteFocus({ routeKey, title, containerId = 'main-content' }: { 
     if (previous.current === routeKey) return;
     previous.current = routeKey;
     if (title) document.title = title;
-    const container = document.getElementById(containerId);
-    const h1 = container?.querySelector('h1');
-    if (h1) {
-      if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
-      h1.focus();
-    } else {
-      container?.focus();
-    }
+    focusPageTop(containerId);
   }, [routeKey, title, containerId]);
   return null;
 }

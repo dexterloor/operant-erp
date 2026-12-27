@@ -232,6 +232,15 @@ const MIRRORED = {
   AuditRecord: ['AuditRecordCollection', 'properties', 'items', 'items'],
   'AuditRecord.actor': ['AuditRecordCollection', 'properties', 'items', 'items', 'properties', 'actor'],
   'AuditRecord.expected_date_change': ['AuditRecordCollection', 'properties', 'items', 'items', 'properties', 'expected_date_change'],
+  // Ask: an answer's parts, the rows of its four lookups, a question's body, and what a person can ask about.
+  Assistant: ['Assistant'],
+  'Assistant.parts[]': ['Assistant', 'properties', 'parts', 'items'],
+  'Assistant.parts[].items_to_reorder[]': ['Assistant', 'properties', 'parts', 'items', 'properties', 'items_to_reorder', 'items'],
+  'Assistant.parts[].item_stock[]': ['Assistant', 'properties', 'parts', 'items', 'properties', 'item_stock', 'items'],
+  'Assistant.parts[].purchases_on_the_way[]': ['Assistant', 'properties', 'parts', 'items', 'properties', 'purchases_on_the_way', 'items'],
+  'Assistant.parts[].sales_to_ship[]': ['Assistant', 'properties', 'parts', 'items', 'properties', 'sales_to_ship', 'items'],
+  'Assistant.AskAssistantInput': ['Assistant.AskAssistantInput'],
+  AssistantTopics: ['AssistantTopics'],
 };
 
 const BANNER =
@@ -304,7 +313,8 @@ function schemaAt(openapi, trail) {
 
 /**
  * Revision 7 A-21 (§2 step 4.5): each `enum` property of a mirrored schema, values in served order. Only schemas that
- * have one appear. An enum that is not a non-empty list of distinct strings throws. Served `default`s are not emitted:
+ * have one appear. An enum that is not a non-empty list of distinct strings throws. A `null` in the list is left out when the
+ * property's own `type` allows null (it says "may be empty", and is no value to show), and throws otherwise. Served `default`s are not emitted:
  * the web app never preselects a served default (UX, `kind-preselection-ux.md`, step 4.5 D-1).
  */
 function enumsOf(openapi) {
@@ -314,9 +324,11 @@ function enumsOf(openapi) {
     for (const prop of sortedKeys(props)) {
       const p = props[prop];
       if (p.enum === undefined) continue;
-      const ok = Array.isArray(p.enum) && p.enum.length > 0 && p.enum.every((v) => typeof v === 'string') && new Set(p.enum).size === p.enum.length;
+      const nullable = Array.isArray(p.type) && p.type.includes('null');
+      const values = Array.isArray(p.enum) && nullable ? p.enum.filter((v) => v !== null) : p.enum;
+      const ok = Array.isArray(values) && values.length > 0 && values.every((v) => typeof v === 'string') && new Set(values).size === values.length;
       if (!ok) throw new Error(`${name}.${prop}: enum must be a non-empty list of distinct strings`);
-      (WIRE_ENUMS[name] ??= {})[prop] = [...p.enum];
+      (WIRE_ENUMS[name] ??= {})[prop] = [...values];
     }
   }
   return WIRE_ENUMS;
