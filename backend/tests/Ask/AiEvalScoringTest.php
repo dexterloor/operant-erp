@@ -27,6 +27,8 @@ final class AiEvalScoringTest extends TestCase
 
     private const REORDER = ['name' => 'items_to_reorder', 'arguments' => []];
 
+    private const QUESTIONS = __DIR__.'/../Fixtures/ai/';
+
     /** @return iterable<string, array{bool, list<array<string, mixed>>, list<array<string, mixed>>}> */
     public static function replies(): iterable
     {
@@ -223,7 +225,7 @@ final class AiEvalScoringTest extends TestCase
         ], Report::lines('glm', $results, 'development', 'full'));
 
         $right = static fn (int $count): array => array_fill(0, $count, $result('A', 'reorder', true));
-        foreach ([['development', 'full', 36], ['development', 'first-release', 36], ['held-out', 'full', 17], ['held-out', 'first-release', 17]] as [$set, $tools, $mark]) {
+        foreach ([['development', 'full', 36], ['development', 'first-release', 36], ['held-out', 'full', 17], ['held-out', 'first-release', 17], ['held-out-2', 'full', 17]] as [$set, $tools, $mark]) {
             self::assertStringEndsWith(": passes, it needs {$mark}.", Report::lines('glm', $right($mark), $set, $tools)[0]);
             self::assertStringEndsWith(": does not pass, it needs {$mark}.", Report::lines('glm', $right($mark - 1), $set, $tools)[0]);
         }
@@ -252,6 +254,66 @@ final class AiEvalScoringTest extends TestCase
                 self::assertSame($tools->forProvider(), $sent['body']['tools']);
                 self::assertSame(['system', 'user'], array_column($sent['body']['messages'], 'role'));
                 self::assertSame(Models::OUTPUT_LIMIT, $sent['body']['max_completion_tokens'] ?? $sent['body']['max_tokens'] ?? null);
+            }
+        }
+    }
+
+    /**
+     * The second set is spent on its own: a record of one doesn't block the other, and each blocks itself. The questions are never
+     * looked at here.
+     *
+     * *Mutations:* look for `*-held-out-*`; let the second set run without a model; record the checksum of `questions.json` → red.
+     */
+    #[Test]
+    public function eachHeldOutSetIsSpentOnItsOwn(): void
+    {
+        $root = sys_get_temp_dir().'/ai-eval-'.bin2hex(random_bytes(6));
+        $records = $root.'/backend/var/ai-eval';
+        mkdir($records, 0o700, true);
+        file_put_contents($root.'/'.Key::FILE, 'AI_PROVIDER_ACCOUNT='.str_repeat('a', 32)."\nAI_PROVIDER_TOKEN=".str_repeat('b', 40)."\n");
+        $run = function (string ...$arguments) use ($root): array {
+            $transport = self::answering(static fn (): array => self::answer([self::REORDER]));
+            $stream = fopen('php://memory', 'w+');
+            self::assertIsResource($stream);
+            $exit = Main::run(['ai-eval.php', ...$arguments], $transport, $stream, $root);
+            rewind($stream);
+
+            return [$exit, (string) stream_get_contents($stream), \count($transport->sent)];
+        };
+        $second = ['--set=held-out-2', '--model=gemma', '--tools=full'];
+        $file = self::QUESTIONS.'held-out-2.json';
+        self::assertFileExists($file);
+        try {
+            foreach ([['--set=held-out-2'], ['--set=held-out-2', '--model=gemma'], ['--set=held-out-2', '--tools=full']] as $arguments) {
+                self::assertSame([Main::EXIT_REFUSED, Main::HELD_OUT_NEEDS."\n", 0], $run(...$arguments));
+            }
+            self::assertSame([Main::EXIT_REFUSED, Main::NO_ANSWERS."\n", 0], $run('--set=held-out-2', '--model=gemma', '--tools=first-release'));
+
+            foreach (['full', 'first-release'] as $tools) {
+                $used = $records.'/20260101-000000-glm-held-out-'.$tools.'.json';
+                touch($used);
+                [$exit, $printed, $sent] = $run('--set=held-out', '--model=glm', '--tools=full');
+                self::assertSame([Main::EXIT_REFUSED, 0, true], [$exit, $sent, str_contains($printed, basename($used))]);
+                [$exit, $printed, $sent] = $run(...$second);
+                self::assertStringNotContainsString('already used', $printed, 'A record of the first set blocked the second.');
+                self::assertSame([Main::EXIT_OK, 20], [$exit, $sent]);
+                array_map(unlink(...), glob($records.'/*') ?: []);
+            }
+
+            touch($records.'/20260101-000000-gemma-held-out-2-full.json');
+            [$exit, $printed, $sent] = $run(...$second);
+            self::assertSame([Main::EXIT_REFUSED, 0, true], [$exit, $sent, str_contains($printed, 'already used')]);
+            self::assertSame(Main::EXIT_OK, $run('--set=held-out', '--model=glm', '--tools=full')[0], 'A record of the second set blocked the first.');
+            unlink($records.'/20260101-000000-gemma-held-out-2-full.json');
+            $run(...$second);
+            $record = json_decode((string) file_get_contents((glob($records.'/*-held-out-2-full.json') ?: [''])[0]), true, flags: \JSON_THROW_ON_ERROR);
+            self::assertSame(hash_file('sha256', $file), $record['questions_sha256']);
+        } finally {
+            foreach ([...(glob($records.'/*') ?: []), $root.'/'.Key::FILE] as $path) {
+                unlink($path);
+            }
+            foreach (['/backend/var/ai-eval', '/backend/var', '/backend', ''] as $directory) {
+                @rmdir($root.$directory);
             }
         }
     }
@@ -289,6 +351,8 @@ final class AiEvalScoringTest extends TestCase
             self::assertSame([Main::EXIT_OK, 20], [$run('--again', ...$full)[0], $run('--again', ...$full)[2]]);
             self::assertSame(Main::EXIT_OK, $run('--again', '--set=held-out', '--model=glm', '--tools=full')[0], 'Either set of tools may be the one that ships.');
             self::assertSame(40, $run('--model=glm')[2], 'The development set can be run again at will.');
+            $record = json_decode((string) file_get_contents((glob($root.'/backend/var/ai-eval/*-held-out-full.json') ?: [''])[0]), true, flags: \JSON_THROW_ON_ERROR);
+            self::assertSame(hash_file('sha256', self::QUESTIONS.'questions.json'), $record['questions_sha256']);
         } finally {
             foreach ([...(glob($root.'/backend/var/ai-eval/*') ?: []), $root.'/'.Key::FILE] as $file) {
                 unlink($file);

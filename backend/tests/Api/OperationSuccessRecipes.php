@@ -1407,7 +1407,8 @@ trait OperationSuccessRecipes
                 return [200, 'rename the workspace'];
             }],
             // Ask: the model is a fake that asks for both lookups. An order with an expected day that has passed, and one without a
-            // day, so that every figure and day of both lists is served.
+            // day, so that every figure and day of both lists is served. An answer has at most two topics and an operation one recipe, so
+            // the other two lists are null here; `ResponseShapeTest` asks for them once more, and `AskAssistantTest` reads their decimals.
             'GetAssistantTopics' => [$none, function (): array {
                 $this->fakeModel()->willCall();
                 $this->send('GET', '/ai/topics');

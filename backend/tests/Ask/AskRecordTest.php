@@ -24,6 +24,7 @@ final class AskRecordTest extends AiQuestionLogTestCase
         yield 'a listed value' => [new AskCall('purchases_on_the_way', ['due' => 'northwind'])];
         yield 'an argument' => [new AskCall('purchases_on_the_way', ['due' => 'any', 'northwind' => 'any'])];
         yield 'a typed name' => [new AskCall('purchases_on_the_way', ['due' => 'any', 'supplier' => 'northwind'])];
+        yield 'a customer' => [new AskCall('sales_to_ship', ['customer' => 'northwind'])];
         yield 'a reason' => [new AskCall('cannot_answer', ['reason' => 'northwind'])];
     }
 
@@ -37,7 +38,7 @@ final class AskRecordTest extends AiQuestionLogTestCase
     #[DataProvider('inventions')]
     public function aWordFromTheModelIsNeverKept(AskCall $call): void
     {
-        $asker = $this->asker(['purchase_order.view', 'supplier.view']);
+        $asker = $this->asker(['customer.view', 'purchase_order.view', 'sales_order.view', 'supplier.view']);
         $id = $this->record($asker, 'What is late from Northwind?', $call);
         self::assertStringContainsStringIgnoringCase('northwind', $this->kept(), 'Control: the question holds the word.');
 
@@ -57,6 +58,7 @@ final class AskRecordTest extends AiQuestionLogTestCase
             [[], new AskCall('purchases_on_the_way', ['due' => 'late']), 'purchase_order.view'],
             [['forecast.view', 'inventory_item.view', 'purchase_order.view', 'stock_level.view', 'supplier.view'], new AskCall('items_to_reorder', []), 'supplier_product.view'],
             [['purchase_order.view'], new AskCall('purchases_on_the_way', ['due' => 'late', 'supplier' => 'Northwind']), 'supplier.view'],
+            [['sales_order.view'], new AskCall('sales_to_ship', ['customer' => 'Northwind']), 'customer.view'],
         ];
         foreach ($cases as [$codes, $call, $code]) {
             $asker = $this->asker($codes);

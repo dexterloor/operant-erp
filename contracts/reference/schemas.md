@@ -18,6 +18,12 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `parts` | array of object | yes | no | minItems `1`, maxItems `2` |  |
 | `parts[].answer` | string | yes | no |  | The answer in words, fit to show a person. |
 | `parts[].cut_off` | boolean | yes | no |  | Whether fewer rows were sent than matched. |
+| `parts[].item_stock` | array of object | yes | yes |  |  |
+| `parts[].item_stock[].item_name` | string | yes | no |  |  |
+| `parts[].item_stock[].qty_on_hand` | string | yes | no |  | Everything on hand in the warehouse, whether or not it can be picked. |
+| `parts[].item_stock[].sku` | string | yes | no |  |  |
+| `parts[].item_stock[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
+| `parts[].item_stock[].warehouse` | string | yes | yes |  | Null when none of the item is on hand anywhere. |
 | `parts[].items_to_reorder` | array of object | yes | yes |  |  |
 | `parts[].items_to_reorder[].item_name` | string | yes | no |  |  |
 | `parts[].items_to_reorder[].lead_time_days` | integer | yes | yes |  |  |
@@ -29,7 +35,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `parts[].items_to_reorder[].sku` | string | yes | no |  |  |
 | `parts[].items_to_reorder[].suggested_quantity` | string | yes | no |  |  |
 | `parts[].items_to_reorder[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
-| `parts[].link` | string: `overview`, `purchase_orders`, `pick_queue`, `null` | yes | yes |  | The name of the screen that shows more. |
+| `parts[].link` | string: `overview`, `stock`, `items`, `purchase_orders`, `sales_orders`, `pick_queue`, `null` | yes | yes |  | The name of the screen that shows more. |
 | `parts[].note` | string | yes | yes |  | One more sentence, when there is something to add. |
 | `parts[].outcome` | string: `answered`, `nothing_found`, `not_allowed`, `not_covered`, `unclear` | yes | no |  |  |
 | `parts[].purchases_on_the_way` | array of object | yes | yes |  |  |
@@ -45,7 +51,17 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `parts[].purchases_on_the_way[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
 | `parts[].purchases_on_the_way[].warehouse` | string | yes | no |  |  |
 | `parts[].read_as` | string | yes | yes |  | How the question was read, including what was not narrowed down. Null when nothing was looked up. |
-| `parts[].topic` | string: `items_to_reorder`, `purchases_on_the_way`, `null` | yes | yes |  | What was looked up, or would have been. Null when the question was about something else. |
+| `parts[].sales_to_ship` | array of object | yes | yes |  |  |
+| `parts[].sales_to_ship[].customer` | string | yes | yes |  | Null when the caller may not see customers. |
+| `parts[].sales_to_ship[].customer_code` | string | yes | yes |  | Null when the caller may not see customers. |
+| `parts[].sales_to_ship[].item_name` | string | yes | no |  |  |
+| `parts[].sales_to_ship[].order_number` | string | yes | no |  |  |
+| `parts[].sales_to_ship[].quantity_outstanding` | string | yes | no |  |  |
+| `parts[].sales_to_ship[].sku` | string | yes | no |  |  |
+| `parts[].sales_to_ship[].status` | string: `confirmed`, `partially_fulfilled` | yes | no |  |  |
+| `parts[].sales_to_ship[].unit_of_measure_code` | string: `EA`, `BOX`, `KG`, `L`, `M` | yes | no |  |  |
+| `parts[].sales_to_ship[].warehouse` | string | yes | no |  |  |
+| `parts[].topic` | string: `items_to_reorder`, `item_stock`, `purchases_on_the_way`, `sales_to_ship`, `null` | yes | yes |  | What was looked up, or would have been. Null when the question was about something else. |
 | `parts[].total` | integer | yes | yes |  | How many matched, which can be more than the rows sent. Null when nothing was looked up. |
 
 ## Assistant.AskAssistantInput
@@ -58,7 +74,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `topics` | array of string: `items_to_reorder`, `purchases_on_the_way` | yes | no |  |  |
+| `topics` | array of string: `items_to_reorder`, `item_stock`, `purchases_on_the_way`, `sales_to_ship` | yes | no |  |  |
 
 ## AuditLogEntryCollection
 

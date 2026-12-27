@@ -9,7 +9,7 @@ declare(strict_types=1);
  * no database, no workspace data.
  *
  *     php backend/bin/ai-eval.php [--model=glm|gemma|gpt-oss-20b|gpt-oss-120b] [--tools=full|first-release]
- *                                 [--set=development|held-out] [--address=chat|run] [--again]
+ *                                 [--set=development|held-out|held-out-2] [--address=chat|run] [--again]
  *
  * ---------------------------------------------------------------------------
  * Scoring
@@ -28,6 +28,13 @@ declare(strict_types=1);
  * chosen model, just before the panel ships: they need `--set=held-out`, one `--model` and the `--tools` that will ship, and a
  * second run is refused without `--again`. (The first trial, which decided whether to go on at all, asked for 34 of 40. What
  * ships needs 36 of the 40 development questions and 17 of the 20 held-out ones, with either set of tools.)
+ *
+ * The product answers all four topics, which is `--tools=full`. `--tools=first-release` stays only so that the scores written down for
+ * two lookups can be repeated.
+ *
+ * There are two sets of held-out questions, each in its own file and each spent on its own. `held-out-2` is for the release that
+ * answers all four topics, so it has no answers for `--tools=first-release`. `held-out` is the reserve: it is opened only after a
+ * recorded failure of the other and a changed wording or model. The failed set then joins the development questions.
  *
  * ---------------------------------------------------------------------------
  * How the key stays private
@@ -572,9 +579,6 @@ final class Trial
 /** Turns the results into the lines a person reads. */
 final class Report
 {
-    /** Set and tools => how many must be right. Other combinations have no mark. */
-    private const MARKS = ['development full' => 36, 'development first-release' => 36, 'held-out full' => 17, 'held-out first-release' => 17];
-
     private function __construct()
     {
     }
@@ -592,7 +596,7 @@ final class Report
         foreach ($results as $result) {
             $groups[$result['group']][] = $result;
         }
-        $mark = self::MARKS[$set.' '.$tools] ?? null;
+        $mark = \in_array($tools, Main::SETS[$set]['tools'] ?? [], true) ? Main::SETS[$set]['mark'] : null;
         $verdict = match (true) {
             null === $mark => 'there is no mark for this set and these tools',
             $right < $mark => "does not pass, it needs {$mark}",
@@ -652,7 +656,18 @@ final class Main
 
     public const EXIT_REFUSED = 2;
 
-    public const USAGE = 'refused: unknown argument or value. Usage: ai-eval.php [--model=glm|gemma|gpt-oss-20b|gpt-oss-120b] [--tools=full|first-release] [--set=development|held-out] [--address=chat|run] [--again]';
+    public const USAGE = 'refused: unknown argument or value. Usage: ai-eval.php [--model=glm|gemma|gpt-oss-20b|gpt-oss-120b] [--tools=full|first-release] [--set=development|held-out|held-out-2] [--address=chat|run] [--again]';
+
+    /** Each set: the file and the `set` of its questions, how many must be right, the tools it has answers for, and whether one run spends it. */
+    public const SETS = [
+        'development' => ['file' => 'questions', 'of' => 'development', 'mark' => 36, 'tools' => ['full', 'first-release'], 'once' => false],
+        'held-out' => ['file' => 'questions', 'of' => 'held_out', 'mark' => 17, 'tools' => ['full', 'first-release'], 'once' => true],
+        'held-out-2' => ['file' => 'held-out-2', 'of' => null, 'mark' => 17, 'tools' => ['full'], 'once' => true],
+    ];
+
+    public const NO_ANSWERS = 'refused: these questions have no answers for these tools.';
+
+    public const NO_FILE = 'refused: the file with these questions is not here.';
 
     public const HELD_OUT_NEEDS = 'refused: the held-out questions are for one run on the chosen model, as it would ship. Name it with --model, and name the tools that will ship with --tools.';
 
@@ -682,15 +697,19 @@ final class Main
             $key = Key::read($root, $_SERVER + $_ENV + getenv());
             $output->guard($key);
             $output->line(Key::FOUND);
-            $used = glob($root.'/'.self::RECORDS.'/*-held-out-*.json') ?: [];
-            if ('held-out' === $options['set'] && [] !== $used && !$options['again']) {
+            $set = self::SETS[$options['set']];
+            // The whole end of the name: `*-held-out-*` would take a record of one set for a record of the other.
+            $used = array_merge(...array_map(static fn (string $tools): array => glob($root.'/'.self::RECORDS.'/*-'.$options['set'].'-'.$tools.'.json') ?: [], $set['tools']));
+            if ($set['once'] && [] !== $used && !$options['again']) {
                 throw new Stop(\sprintf(self::HELD_OUT_USED, self::RECORDS.'/'.basename($used[0])));
+            }
+            if (!is_file(self::path($set['file']))) {
+                throw new Stop(self::NO_FILE);
             }
 
             $firstRelease = 'first-release' === $options['tools'];
             $tools = new Tools(self::fixture('tools'), $firstRelease);
-            $set = str_replace('-', '_', $options['set']);
-            $questions = array_values(array_filter(self::fixture('questions'), static fn (array $q): bool => $set === $q['set']));
+            $questions = array_values(array_filter(self::fixture($set['file']), static fn (array $q): bool => null === $set['of'] || $set['of'] === $q['set']));
             $trial = new Trial($transport ?? new StreamTransport(), $key, $tools, $options['address'], $wait ?? static function (int $seconds): void { sleep($seconds); }, static fn (): float => hrtime(true) / 1e9);
 
             $exit = self::EXIT_OK;
@@ -727,7 +746,7 @@ final class Main
      */
     private static function options(#[\SensitiveParameter] array $arguments): array
     {
-        $allowed = ['model' => array_keys(Models::ALL), 'tools' => ['full', 'first-release'], 'set' => ['development', 'held-out'], 'address' => ['chat', 'run']];
+        $allowed = ['model' => array_keys(Models::ALL), 'tools' => ['full', 'first-release'], 'set' => array_keys(self::SETS), 'address' => ['chat', 'run']];
         $options = ['model' => '', 'tools' => '', 'set' => 'development', 'address' => 'chat', 'again' => false];
         foreach ($arguments as $argument) {
             if ('--again' === $argument) {
@@ -739,10 +758,13 @@ final class Main
             }
             $options[$m[1]] = $m[2];
         }
-        if ('held-out' === $options['set'] && ('' === $options['model'] || '' === $options['tools'])) {
+        if (self::SETS[$options['set']]['once'] && ('' === $options['model'] || '' === $options['tools'])) {
             throw new Stop(self::HELD_OUT_NEEDS);
         }
         $options['tools'] = '' === $options['tools'] ? 'full' : $options['tools'];
+        if (!\in_array($options['tools'], self::SETS[$options['set']]['tools'], true)) {
+            throw new Stop(self::NO_ANSWERS);
+        }
 
         return $options;
     }
@@ -768,7 +790,7 @@ final class Main
     {
         $now = gmdate('Ymd-His');
         $text = json_encode(['model' => Models::ALL[$model]['id'], 'at' => $now, 'tools' => $options['tools'], 'set' => $options['set'], 'address' => $options['address'], 'settings' => Models::ALL[$model]['settings'],
-            'questions_sha256' => hash_file('sha256', self::path('questions')), 'tools_sha256' => hash_file('sha256', self::path('tools')), 'results' => $results],
+            'questions_sha256' => hash_file('sha256', self::path(self::SETS[$options['set']]['file'])), 'tools_sha256' => hash_file('sha256', self::path('tools')), 'results' => $results],
             \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE)."\n";
         if ($key->isIn($text)) {
             throw new Stop(self::NOT_RECORDED);

@@ -77,13 +77,17 @@ final class AskInterpreter
 
         $listed = [];
         $typed = [];
-        $invented = null;
+        $unnamed = null;
         foreach ($tool->parameters as $parameter) {
             $value = $arguments[$parameter->name] ?? null;
             if (null === $value && !$parameter->required) {
                 if (null !== $parameter->leftOut) {
                     $listed[$parameter->name] = $parameter->leftOut;
                 }
+                continue;
+            }
+            if (!$parameter->isListed() && (null === $value || (\is_string($value) && '' === trim($value)))) {
+                $unnamed ??= $parameter->name;
                 continue;
             }
             if (!\is_string($value)) {
@@ -100,11 +104,11 @@ final class AskInterpreter
             } elseif ($this->isIn($question, $value)) {
                 $typed[$parameter->name] = trim($value);
             } else {
-                $invented ??= $parameter->name;
+                $unnamed ??= $parameter->name;
             }
         }
 
-        return new AskTopic($tool, $listed, $typed, null === $invented ? null : AskNotice::NameNotInQuestion, $invented);
+        return new AskTopic($tool, $listed, $typed, null === $unnamed ? null : AskNotice::NameNotInQuestion, $unnamed);
     }
 
     /** @return array<string, AskParameter> none for an unknown lookup */

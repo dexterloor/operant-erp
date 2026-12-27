@@ -1381,6 +1381,8 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
      *   covers, so `lines[].return_decisions[]` and its `recorded_by` / `sales_return` references are served.
      * - `GetSalesReturn#owing-credit`: a return on a shipment with a live, unpaid invoice and no credit yet, so
      *   `credit_target` is an object.
+     * - `AskAssistant#stock-and-sales`: a question about the two topics the recipe's own question doesn't ask about, because an
+     *   answer has at most two.
      *
      * Each uses its own `SO-25x000` series tag.
      *
@@ -1389,6 +1391,23 @@ final class ResponseShapeTest extends PurchaseOrderTestCase
     private function extraDrives(): array
     {
         return [
+            'AskAssistant#stock-and-sales' => [function (): array {
+                $warehouse = $this->seedWarehouse(self::TENANT_A, 'Recipe Ask Stock');
+                $sku = 'SKU-ASK-'.strtoupper(bin2hex(random_bytes(3)));
+                $item = $this->seedItem(self::TENANT_A, $sku);
+                $this->insertAsOwnerForTenant(self::TENANT_A,
+                    'INSERT INTO stock_level (id, tenant_id, inventory_item_id, storage_location_id, qty_on_hand) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 4)',
+                    [Uuid::v4()->toRfc4122(), self::TENANT_A, $item, $this->seedStorageLocation(self::TENANT_A, $warehouse, 'A-01-ASK')]);
+                $order = $this->seedSalesOrder(self::TENANT_A, self::freshNumber('SO'), $this->seedCustomer(self::TENANT_A, 'Recipe Ask Customer'), $warehouse, 'confirmed', '2026-01-02T10:00:00Z');
+                $this->seedSalesOrderLine(self::TENANT_A, $order, $item);
+
+                return ['sku' => $sku];
+            }, function (array $c): array {
+                $this->fakeModel()->willCall(new \App\Modules\Ai\Application\AskCall('item_stock', ['item' => $c['sku']]), new \App\Modules\Ai\Application\AskCall('sales_to_ship', []));
+                $this->send('POST', '/ai/ask', ['question' => 'How many '.$c['sku'].' are there, and what is still to ship?']);
+
+                return [200, 'ask about stock and about sales still to ship'];
+            }],
             'ListAuditRecords#with-actor' => [function (): array {
                 $order = Uuid::v4()->toRfc4122();
                 $actor = Uuid::v4()->toRfc4122();

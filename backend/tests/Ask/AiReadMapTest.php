@@ -49,6 +49,19 @@ final class AiReadMapTest extends TenancyTestCase
             ],
             'with' => [],
         ],
+        // The location only leads from the stock to its warehouse: no code, no kind, nothing about it is returned (G-47).
+        'item_stock' => [
+            'codes' => ['inventory_item.view', 'stock_level.view'],
+            'statements' => [
+                'ItemStock' => [
+                    'inventory_item' => ['deleted_at', 'id', 'name', 'sku', 'tenant_id', 'unit_of_measure_code'],
+                    'stock_level' => ['inventory_item_id', 'qty_on_hand', 'storage_location_id', 'tenant_id'],
+                    'storage_location' => ['id', 'tenant_id', 'warehouse_id'],
+                    'warehouse' => ['id', 'name', 'tenant_id'],
+                ],
+            ],
+            'with' => [],
+        ],
         'purchases_on_the_way' => [
             'codes' => ['purchase_order.view'],
             'statements' => [
@@ -69,6 +82,33 @@ final class AiReadMapTest extends TenancyTestCase
                         'warehouse' => ['id', 'name', 'tenant_id'],
                     ],
                     'FindSupplier' => ['supplier' => ['code', 'name']],
+                ],
+                'inventory_item.view' => [
+                    'FindItem' => ['inventory_item' => ['name', 'sku']],
+                ],
+            ],
+        ],
+        // The two sales tables under this code and no other: not the picking permissions, whose own reads are never a lookup.
+        'sales_to_ship' => [
+            'codes' => ['sales_order.view'],
+            'statements' => [
+                'SalesLines' => [
+                    'inventory_item' => ['id', 'name', 'sku', 'tenant_id', 'unit_of_measure_code'],
+                    'sales_order' => ['deleted_at', 'id', 'order_number', 'ordered_at', 'status', 'tenant_id', 'warehouse_id'],
+                    'sales_order_line' => ['deleted_at', 'id', 'inventory_item_id', 'line_number', 'quantity', 'quantity_fulfilled', 'sales_order_id', 'tenant_id'],
+                    'warehouse' => ['id', 'name', 'tenant_id'],
+                ],
+            ],
+            'with' => [
+                'customer.view' => [
+                    'SalesLinesWithCustomer' => [
+                        'customer' => ['code', 'id', 'name', 'tenant_id'],
+                        'inventory_item' => ['id', 'name', 'sku', 'tenant_id', 'unit_of_measure_code'],
+                        'sales_order' => ['customer_id', 'deleted_at', 'id', 'order_number', 'ordered_at', 'status', 'tenant_id', 'warehouse_id'],
+                        'sales_order_line' => ['deleted_at', 'id', 'inventory_item_id', 'line_number', 'quantity', 'quantity_fulfilled', 'sales_order_id', 'tenant_id'],
+                        'warehouse' => ['id', 'name', 'tenant_id'],
+                    ],
+                    'FindCustomer' => ['customer' => ['code', 'name']],
                 ],
                 'inventory_item.view' => [
                     'FindItem' => ['inventory_item' => ['name', 'sku']],

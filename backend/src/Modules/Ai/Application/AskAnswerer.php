@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Ai\Application;
 
 use App\Modules\Ai\Application\Tool\CannotAnswer;
+use App\Modules\Ai\Application\Tool\ItemStock;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
+use App\Modules\Ai\Application\Tool\SalesToShip;
 use App\Modules\AuditLog\Application\Contract\AiPartOutcome;
 use App\Modules\AuditLog\Application\Contract\AiQuestionPart;
 use App\Platform\Security\RequestIdentity;
@@ -20,8 +22,13 @@ use App\Platform\Security\RequestIdentity;
  */
 final readonly class AskAnswerer
 {
-    public function __construct(private RequestIdentity $identity, private ItemsToReorder $itemsToReorder, private PurchasesOnTheWay $purchasesOnTheWay)
-    {
+    public function __construct(
+        private RequestIdentity $identity,
+        private ItemsToReorder $itemsToReorder,
+        private ItemStock $itemStock,
+        private PurchasesOnTheWay $purchasesOnTheWay,
+        private SalesToShip $salesToShip,
+    ) {
     }
 
     /**
@@ -81,7 +88,8 @@ final readonly class AskAnswerer
             $this->part($topic, 0 === $found->total ? AiPartOutcome::NothingFound : AiPartOutcome::Answered, $found->total, $found->total > \count($found->rows)),
             $found->notice,
             $found->rows,
-            suppliersHidden: $found->suppliersHidden,
+            hidden: $found->hidden,
+            stock: $found->stock,
         );
     }
 
@@ -109,7 +117,9 @@ final readonly class AskAnswerer
     {
         return match ($tool->name) {
             ItemsToReorder::NAME => $this->itemsToReorder->rows(...$arguments),
+            ItemStock::NAME => $this->itemStock->rows(...$arguments),
             PurchasesOnTheWay::NAME => $this->purchasesOnTheWay->rows(...$arguments),
+            SalesToShip::NAME => $this->salesToShip->rows(...$arguments),
             default => throw new \LogicException('A lookup in the list has nothing to run.'),
         };
     }

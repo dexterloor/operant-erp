@@ -45,38 +45,42 @@ final readonly class PurchasesOnTheWay
     public function rows(PurchaseDue $due, #[BoundValue] ?string $supplier = null, #[BoundValue] ?string $item = null): AskRows
     {
         $asker = $this->identity->authenticated();
-        $found = $this->lines($due, $supplier, $item);
+        [$bySupplier, $byItem] = [TypedName::values('supplier', $supplier), TypedName::values('item', $item)];
+        $found = $this->lines($due, $bySupplier, $byItem);
         // Nothing found: each name is looked up on its own, and a plural that no record has is tried without its "s". A person
         // who may not see items gets no second try on an item and is never told whether one exists.
-        [$knownSupplier, $knownItem] = [$supplier, $item];
+        [$knownSupplier, $knownItem] = [$bySupplier, $byItem];
         if ([] === $found && null !== $supplier) {
             $knownSupplier = TypedName::known($this->data, AskStatement::FindSupplier, 'supplier', $supplier);
         }
         if ([] === $found && null !== $item && $asker->holds('inventory_item.view')) {
             $knownItem = TypedName::known($this->data, AskStatement::FindItem, 'item', $item);
         }
-        $noSupplier = null !== $supplier && null === $knownSupplier;
-        $noItem = null !== $item && null === $knownItem;
-        if (!$noSupplier && !$noItem && [$knownSupplier, $knownItem] !== [$supplier, $item]) {
+        if (null !== $knownSupplier && null !== $knownItem && [$knownSupplier, $knownItem] !== [$bySupplier, $byItem]) {
             $found = $this->lines($due, $knownSupplier, $knownItem);
         }
 
         return new AskRows(array_map($this->row(...), $found), (int) ($found[0]['matched'] ?? 0), match (true) {
             [] !== $found => AskNotice::Found,
-            $noSupplier => AskNotice::NoSupplierMatches,
-            $noItem => AskNotice::NoItemMatches,
+            null === $knownSupplier => AskNotice::NoSupplierMatches,
+            null === $knownItem => AskNotice::NoItemMatches,
             default => AskNotice::NothingMatches,
-        }, !$asker->holds('supplier.view'));
+        }, [] === $found || $asker->holds('supplier.view') ? null : 'supplier');
     }
 
-    /** @return list<array<string, mixed>> */
-    private function lines(PurchaseDue $due, ?string $supplier, ?string $item): array
+    /**
+     * @param array<string, string|null> $supplier
+     * @param array<string, string|null> $item
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lines(PurchaseDue $due, array $supplier, array $item): array
     {
-        $values = ['due' => $due->value, ...TypedName::values('item', $item)];
+        $values = ['due' => $due->value, ...$item];
         if ($this->identity->authenticated()->holds('supplier.view')) {
-            return $this->data->rows(AskStatement::PurchaseLinesWithSupplier, [...$values, ...TypedName::values('supplier', $supplier)]);
+            return $this->data->rows(AskStatement::PurchaseLinesWithSupplier, [...$values, ...$supplier]);
         }
-        if (null !== $supplier) {
+        if (null !== $supplier['supplier']) {
             throw new \LogicException('A supplier was asked for by a person who may not see suppliers.');
         }
 

@@ -54,9 +54,12 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
         'Invoice' => [['Invoice'], 'enum'],
         'RoleGrantProposal' => [['RoleGrantProposal'], 'plain'],
         'Assistant.parts[].purchases_on_the_way[]' => [self::ASK_PURCHASES, 'enum'],
+        'Assistant.parts[].sales_to_ship[]' => [self::ASK_SALES, 'enum'],
     ];
 
     private const ASK_PURCHASES = ['Assistant', 'properties', 'parts', 'items', 'properties', 'purchases_on_the_way', 'items'];
+
+    private const ASK_SALES = ['Assistant', 'properties', 'parts', 'items', 'properties', 'sales_to_ship', 'items'];
 
     /**
      * schema name => [entity, Views::STATUSES, table, CHECK name, a status the CHECK must admit, how many it admits at
@@ -71,16 +74,21 @@ final class OrderStatusSchemaTest extends PurchaseOrderTestCase
     /** Any instant: `sales_order` carries no CHECK tying `ordered_at` to status, so every status accepts one. */
     private const ORDERED_AT = '2026-09-20T10:00:00Z';
 
-    /** Ask answers with purchase orders' statuses, and its module may not name Purchasing, so it holds a copy of the list. */
+    /**
+     * Ask answers with orders' statuses, and its module may not name Purchasing or Sales, so it holds a copy of each list. For sales
+     * it is only the open ones, because no other order has something left to ship.
+     */
     #[Test]
-    public function asksCopyOfThePurchaseStatusesIsTheOrdersOwn(): void
+    public function asksCopiesOfTheStatusesAreTheOrdersOwn(): void
     {
-        $node = $this->spec()['components']['schemas'];
-        foreach (self::ASK_PURCHASES as $key) {
-            $node = $node[$key] ?? null;
-            self::assertIsArray($node, 'Ask\'s purchases are not served: '.$key.' is missing.');
+        foreach ([[self::ASK_PURCHASES, PurchaseOrderViews::STATUSES], [self::ASK_SALES, SalesOrderViews::SEGMENTS['open']]] as [$path, $statuses]) {
+            $node = $this->spec()['components']['schemas'];
+            foreach ($path as $key) {
+                $node = $node[$key] ?? null;
+                self::assertIsArray($node, 'Ask\'s orders are not served: '.$key.' is missing.');
+            }
+            self::assertSame($statuses, $node['properties']['status']['enum'] ?? null);
         }
-        self::assertSame(PurchaseOrderViews::STATUSES, $node['properties']['status']['enum'] ?? null);
     }
 
     /**

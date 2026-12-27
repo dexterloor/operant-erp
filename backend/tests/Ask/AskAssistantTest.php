@@ -91,10 +91,12 @@ final class AskAssistantTest extends AskToolTestCase
                 'outcome' => 'answered', 'topic' => 'purchases_on_the_way', 'answer' => '1 purchase order line is late, for all items.',
                 'read_as' => 'I read this as: purchases on the way, late, supplier "northwind", any item.', 'note' => null, 'total' => 1, 'cut_off' => false, 'link' => 'purchase_orders',
                 'items_to_reorder' => null,
+                'item_stock' => null,
                 'purchases_on_the_way' => [[
                     'order_number' => 'PO-700001', 'status' => 'ordered', 'supplier' => 'Northwind', 'warehouse' => 'Main', 'ordered_day' => '2026-01-01', 'expected_day' => $this->day(-2), 'days_late' => 2,
                     'sku' => 'BRK-10', 'item_name' => 'Bracket', 'quantity_outstanding' => '2.500000', 'unit_of_measure_code' => 'EA',
                 ]],
+                'sales_to_ship' => null,
             ],
             [
                 'outcome' => 'answered', 'topic' => 'items_to_reorder', 'answer' => '1 item needs reordering.',
@@ -103,13 +105,103 @@ final class AskAssistantTest extends AskToolTestCase
                     'sku' => 'BRK-10', 'item_name' => 'Bracket', 'unit_of_measure_code' => 'EA', 'qty_on_hand_total' => '4.000000', 'qty_on_order' => '2.500000', 'reorder_point' => '10.000000',
                     'reorder_quantity' => '50.000000', 'suggested_quantity' => '50.000000', 'preferred_supplier' => 'Northwind', 'lead_time_days' => null,
                 ]],
+                'item_stock' => null,
                 'purchases_on_the_way' => null,
+                'sales_to_ship' => null,
             ],
         ], $parts);
         self::assertSame(['What is late from northwind, and what should I reorder?'], $this->model()->asked);
         self::assertSame([['status' => 'finished', 'cost_microusd' => FakeModelClient::COST]], $this->stored());
         self::assertCount(1, $this->auditRowsOf('ai.question.asked'));
         self::assertSame([], $this->auditRowsOf('authz.permission.denied'));
+    }
+
+    /**
+     * The other two topics, asked by a sales rep: one answer has at most two, so `WireScaleTest`'s recipe fills the first two lists and
+     * the figures here are written with their six decimals.
+     *
+     * *Mutations:* swap the customer's code and name; leave the caution out; say how much of it can be picked → red.
+     */
+    #[Test]
+    public function stockAndWhatIsStillToShip(): void
+    {
+        $main = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $gadget = $this->managedItem('WID-002', name: 'Gadget');
+        $this->stock($gadget, $this->seedStorageLocation(self::TENANT_A, $main, 'A-02'), '15');
+        $this->stock($gadget, $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'Overflow'), 'QUA-1', 'quarantine'), '5');
+        $order = $this->seedSalesOrder(self::TENANT_A, 'SO-700001', $this->seedCustomer(self::TENANT_A, 'Alder Hardware', code: 'CUS-001'), $main, 'partially_fulfilled', '2026-01-02T10:00:00Z');
+        $this->seedSalesOrderLine(self::TENANT_A, $order, $gadget, quantity: '8.000000', quantityFulfilled: '1.500000');
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::SALES_REP));
+
+        $parts = $this->asked('How many Gadgets do we have, and what is left for Alder?', self::call('item_stock', ['item' => 'Gadgets']), self::call('sales_to_ship', ['customer' => 'Alder']));
+
+        self::assertSame([
+            [
+                'outcome' => 'answered', 'topic' => 'item_stock', 'answer' => '20 EA on hand, in 2 warehouses.', 'read_as' => 'I read this as: stock on hand, item "Gadgets".',
+                'note' => AskWordingTest::STOCK_LINE, 'total' => 2, 'cut_off' => false, 'link' => 'items', 'items_to_reorder' => null,
+                'item_stock' => [
+                    ['sku' => 'WID-002', 'item_name' => 'Gadget', 'unit_of_measure_code' => 'EA', 'warehouse' => 'Main', 'qty_on_hand' => '15.000000'],
+                    ['sku' => 'WID-002', 'item_name' => 'Gadget', 'unit_of_measure_code' => 'EA', 'warehouse' => 'Overflow', 'qty_on_hand' => '5.000000'],
+                ],
+                'purchases_on_the_way' => null, 'sales_to_ship' => null,
+            ],
+            [
+                'outcome' => 'answered', 'topic' => 'sales_to_ship', 'answer' => '1 sales order line is still to ship, for any item.', 'read_as' => 'I read this as: sales still to ship, customer "Alder", any item.',
+                'note' => null, 'total' => 1, 'cut_off' => false, 'link' => 'sales_orders', 'items_to_reorder' => null, 'item_stock' => null, 'purchases_on_the_way' => null,
+                'sales_to_ship' => [[
+                    'order_number' => 'SO-700001', 'status' => 'partially_fulfilled', 'customer_code' => 'CUS-001', 'customer' => 'Alder Hardware', 'warehouse' => 'Main',
+                    'sku' => 'WID-002', 'item_name' => 'Gadget', 'quantity_outstanding' => '6.500000', 'unit_of_measure_code' => 'EA',
+                ]],
+            ],
+        ], $parts);
+    }
+
+    /**
+     * Where a stock answer leads, whether it carries the caution, and what a refusal about sales points to, for each built-in role. The
+     * caution is the same for people who can open the stock screen and for those who can't.
+     *
+     * *Mutation:* leave the caution out for somebody → red.
+     */
+    #[Test]
+    public function everyRoleGetsTheCautionAndALinkThatWorks(): void
+    {
+        $this->stock($this->managedItem('WID-002', name: 'Gadget'), $this->seedStorageLocation(self::TENANT_A, $this->seedWarehouse(self::TENANT_A, 'Main'), 'A-02'), '15');
+        $links = [];
+        foreach (DefaultRoles::names() as $role) {
+            $codes = DefaultRoles::codesFor($role);
+            $this->actAs(self::TENANT_A, $codes);
+            [$stock, $sales] = $this->asked('Any Gadget, and what must be shipped?', self::call('item_stock', ['item' => 'Gadget']), self::call('sales_to_ship', []));
+            $links[$role] = [$stock['link'], $sales['link'], $sales['note']];
+            self::assertSame(DefaultRoles::FINANCE === $role ? null : AskWordingTest::STOCK_LINE, $stock['note'], $role);
+        }
+        ksort($links);
+
+        self::assertSame([
+            'admin' => ['stock', 'sales_orders', null],
+            'buyer' => ['items', null, null],
+            'finance' => [null, null, null],
+            'owner' => ['stock', 'sales_orders', null],
+            'purchasing_manager' => ['items', null, null],
+            'sales_rep' => ['items', 'sales_orders', null],
+            'viewer' => ['stock', 'sales_orders', null],
+            'warehouse_operator' => ['stock', 'pick_queue', 'To see what to ship, open Orders to pick.'],
+        ], $links);
+    }
+
+    /** With stock and reorder in one answer, no words give the difference between their figures. *Mutation:* say it → red. */
+    #[Test]
+    public function noTextComparesTheTwoStockFigures(): void
+    {
+        $main = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $item = $this->managedItem('WID-002', '30', '0', name: 'Gadget');
+        $this->stock($item, $this->seedStorageLocation(self::TENANT_A, $main, 'A-02'), '11');
+        $this->stock($item, $this->seedStorageLocation(self::TENANT_A, $main, 'QUA-1', 'quarantine'), '6');
+        $this->actAs(self::TENANT_A, DefaultRoles::codesFor(DefaultRoles::BUYER));
+
+        [$stock, $reorder] = $this->asked('How many Gadgets, and what do I reorder?', self::call('item_stock', ['item' => 'Gadgets']), self::call('items_to_reorder', []));
+
+        self::assertSame(['17.000000', '11.000000'], [$stock['item_stock'][0]['qty_on_hand'], $reorder['items_to_reorder'][0]['qty_on_hand_total']], 'Control: the figures differ.');
+        self::assertSame(['17 EA on hand, in 1 warehouse.', AskWordingTest::STOCK_LINE, '1 item needs reordering.', null], [$stock['answer'], $stock['note'], $reorder['answer'], $reorder['note']]);
     }
 
     /** *Mutation:* refuse the whole request → red. */
@@ -497,13 +589,17 @@ final class AskAssistantTest extends AskToolTestCase
             $this->actAs(self::TENANT_A, $codes);
             $this->model()->ready = true;
             $offered[$role] = $this->topics();
-            $parts = $this->asked('What must I reorder, and what is on the way?', self::call('items_to_reorder', []), self::call('purchases_on_the_way', []));
+            $parts = [
+                ...$this->asked('What must I reorder, and how many Gadgets are there?', self::call('items_to_reorder', []), self::call('item_stock', ['item' => 'Gadgets'])),
+                ...$this->asked('What is on the way, and what is still to ship?', self::call('purchases_on_the_way', []), self::call('sales_to_ship', [])),
+            ];
             self::assertSame($offered[$role], array_values(array_column(array_filter($parts, static fn (array $part): bool => 'not_allowed' !== $part['outcome']), 'topic')), $role);
         }
-        self::assertSame(['items_to_reorder', 'purchases_on_the_way'], $offered[DefaultRoles::BUYER] ?? null);
-        self::assertSame(['purchases_on_the_way'], $offered[DefaultRoles::WAREHOUSE_OPERATOR] ?? null);
+        self::assertSame(['items_to_reorder', 'item_stock', 'purchases_on_the_way'], $offered[DefaultRoles::BUYER] ?? null);
+        self::assertSame(['item_stock', 'purchases_on_the_way'], $offered[DefaultRoles::WAREHOUSE_OPERATOR] ?? null);
+        self::assertSame(['item_stock', 'sales_to_ship'], $offered[DefaultRoles::SALES_REP] ?? null);
         self::assertSame([], $offered[DefaultRoles::FINANCE] ?? null);
-        self::assertSame(array_values(array_diff(array_keys(AskTools::definitions()), ['cannot_answer'])), ['items_to_reorder', 'purchases_on_the_way'], 'Every lookup is asked about here.');
+        self::assertSame(array_values(array_diff(array_keys(AskTools::definitions()), ['cannot_answer'])), ['items_to_reorder', 'item_stock', 'purchases_on_the_way', 'sales_to_ship'], 'Every lookup is asked about here.');
     }
 
     /**
@@ -521,8 +617,8 @@ final class AskAssistantTest extends AskToolTestCase
         $bodies[] = $this->responseContent();
 
         $this->model()->ready = true;
-        self::assertSame(['items_to_reorder', 'purchases_on_the_way'], $this->topics(), 'Control: it is the setting that empties the list.');
-        $this->asksWith(array_values(array_diff(self::REORDER_CODES, ['purchase_order.view'])));
+        self::assertSame(['items_to_reorder', 'item_stock', 'purchases_on_the_way'], $this->topics(), 'Control: it is the setting that empties the list.');
+        $this->asksWith(array_values(array_diff(self::REORDER_CODES, ['purchase_order.view', 'stock_level.view'])));
         $this->topics();
         $bodies[] = $this->responseContent();
 

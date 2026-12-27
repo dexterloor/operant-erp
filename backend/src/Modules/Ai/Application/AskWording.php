@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Ai\Application;
 
 use App\Modules\Ai\Application\Tool\DeclineReason;
+use App\Modules\Ai\Application\Tool\ItemStock;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchaseDue;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
+use App\Modules\Ai\Application\Tool\SalesToShip;
+use App\Modules\Ai\Application\Tool\StockSummary;
 use App\Modules\AuditLog\Application\Contract\AiPartOutcome;
+use App\SharedKernel\Display\QuantityRendering;
 
 /**
  * **Every sentence of an answer.** Pure: what was found and what the person may see go in, the wording comes out.
@@ -22,78 +26,151 @@ use App\Modules\AuditLog\Application\Contract\AiPartOutcome;
 final class AskWording
 {
     /** The screens an answer can lead to. The web app owns their addresses. */
-    public const LINKS = ['overview', 'purchase_orders', 'pick_queue'];
+    public const LINKS = ['overview', 'stock', 'items', 'purchase_orders', 'sales_orders', 'pick_queue'];
+
+    /** The permissions that change an answer's words or its link. They decide nothing about what is read. */
+    public const DEPENDS_ON = ['customer.view', 'fulfilment.create', 'storage_location.view', 'supplier.view', 'warehouse.view'];
 
     /** Permission => what the person can't see. Every code a lookup or a filter can need is here (`AskWordingTest`). */
     public const KINDS = [
+        'customer.view' => 'customers',
         'forecast.view' => 'reorder suggestions',
         'inventory_item.view' => 'items',
         'purchase_order.view' => 'purchase orders',
+        'sales_order.view' => 'sales orders',
         'stock_level.view' => 'stock',
         'supplier.view' => 'suppliers',
         'supplier_product.view' => 'supplier catalogues',
     ];
 
+    /** Lookup => what it can tell, in the order it is said. */
+    private const CAN = [
+        ItemsToReorder::NAME => 'what needs reordering',
+        ItemStock::NAME => 'how much of an item is on hand',
+        PurchasesOnTheWay::NAME => 'what is on the way from suppliers',
+        SalesToShip::NAME => 'which sales orders are still to ship',
+    ];
+
     /**
-     * @param list<string> $canAsk        the lookups this person can use ({@see AskAnswerer::open()})
-     * @param bool         $seesSuppliers whether the person may see suppliers
-     * @param bool         $ships         whether the person may open Orders to pick
-     * @param bool         $isOneOfTwo    whether the question had another part
+     * In every answer that has any stock, and in the same words whatever that stock is: said only when it applies, it would tell
+     * people who can't open the stock screen what is in quarantine (`RESIDUAL_GAPS.md` G-47).
      */
-    public function part(AskBlock $block, array $canAsk, bool $seesSuppliers, bool $ships, bool $isOneOfTwo): AskAnswerPart
+    private const STOCK_LINE = 'On hand counts everything, including any stock in quarantine or already promised on confirmed sales orders, so some of it may not be free to ship.';
+
+    /**
+     * @param list<string> $canAsk     the lookups this person can use ({@see AskAnswerer::open()})
+     * @param list<string> $holds      which of {@see self::DEPENDS_ON} the person has
+     * @param bool         $isOneOfTwo whether the question had another part
+     */
+    public function part(AskBlock $block, array $canAsk, array $holds, bool $isOneOfTwo): AskAnswerPart
     {
         $tool = $block->part->tool;
-        $topic = \in_array($tool, [ItemsToReorder::NAME, PurchasesOnTheWay::NAME], true) ? $tool : null;
-        $supplier = $block->part->typedFilters['supplier'] ?? null;
-        $item = $block->part->typedFilters['item'] ?? null;
+        $topic = null !== $tool && isset(self::CAN[$tool]) ? $tool : null;
 
         if (AiPartOutcome::Answered === $block->part->outcome || AiPartOutcome::NothingFound === $block->part->outcome) {
-            $total = $block->part->rowCount ?? 0;
-            $due = PurchaseDue::from($block->part->listedFilters['due'] ?? PurchaseDue::Any->value);
-            $isReorder = ItemsToReorder::NAME === $topic;
-            $nothing = match ($block->notice) {
-                AskNotice::NoSupplierMatches => \sprintf('No supplier matches "%s". Check the spelling.', $supplier ?? ''),
-                AskNotice::NoItemMatches => \sprintf('No item matches "%s". Check the spelling.', $item ?? ''),
-                AskNotice::NothingMatches => null !== $supplier || null !== $item ? 'Nothing matches.' : ($isReorder ? 'Nothing needs reordering.' : $this->noPurchases($due)),
-                default => null,
-            };
-            $answer = $nothing ?? ($isReorder ? $this->reorderCount($total) : $this->purchaseCount($due, $total, $this->scope($supplier, $item, $seesSuppliers)));
-
-            return new AskAnswerPart(
-                $block->part->outcome,
-                $topic,
-                $answer.($block->part->cutOff ? \sprintf(' Showing %d of %s.', \count($block->rows), number_format($total)) : ''),
-                $isReorder ? $this->reorderReading($supplier) : $this->purchaseReading($due, $supplier, $item),
-                match (true) {
-                    $isReorder && 0 === $total && null === $supplier => 'Items whose reorder point and reorder quantity are both 0 aren\'t counted.',
-                    $block->suppliersHidden => 'Suppliers aren\'t shown because you can\'t see them.',
-                    default => null,
-                },
-                $total,
-                $block->part->cutOff,
-                $isReorder ? 'overview' : 'purchase_orders',
-                $isReorder ? $block->rows : null,
-                $isReorder ? null : $block->rows,
-            );
+            return $this->looked($block, $topic ?? throw new \LogicException('Something else than a lookup was looked up.'), $holds);
         }
 
         $reason = DeclineReason::tryFrom($block->part->listedFilters['reason'] ?? '');
-        $offersPicking = AskNotice::NotCovered === $block->notice && DeclineReason::Other === $reason && $ships;
+        // Only for the reader's own permission: it says nothing about what is waiting.
+        $offersPicking = AskNotice::NotAllowed === $block->notice && 'sales_order.view' === $block->part->deniedPermission && \in_array('fulfilment.create', $holds, true);
 
         return new AskAnswerPart(
             $block->part->outcome,
             AiPartOutcome::NotCovered === $block->part->outcome ? null : $topic,
             match ($block->notice) {
                 AskNotice::NotAllowed => \sprintf('You can\'t see %s, so I can\'t answer that%s.', self::KINDS[$block->part->deniedPermission ?? ''] ?? throw new \LogicException('A permission has no words for what it shows.'), $isOneOfTwo ? ' part' : ''),
-                AskNotice::NameNotInQuestion => \sprintf('Which %s do you mean? Type its name or code in your question.', 'supplier' === $block->about ? 'supplier' : 'item'),
+                AskNotice::NameNotInQuestion => \sprintf('Which %s do you mean? Type its name or code in your question.', $block->about ?? 'item'),
                 AskNotice::NotCovered => $this->declined($reason ?? DeclineReason::Other, $canAsk),
                 AskNotice::OneOrTwoAtATime => 'I can answer one or two questions at a time. '.$this->can($canAsk),
                 AskNotice::NotUnderstood => 'I didn\'t understand that. Try asking it another way.',
                 default => throw new \LogicException('A topic that was not looked up needs a reason.'),
             },
-            note: $offersPicking ? 'If you want to see what to ship, open Orders to pick.' : null,
+            note: $offersPicking ? 'To see what to ship, open Orders to pick.' : null,
             link: $offersPicking ? 'pick_queue' : null,
         );
+    }
+
+    /**
+     * The answer to a topic that was looked up, whether or not anything was found.
+     *
+     * @param list<string> $holds
+     */
+    private function looked(AskBlock $block, string $topic, array $holds): AskAnswerPart
+    {
+        $typed = $block->part->typedFilters;
+        [$supplier, $customer, $item] = [$typed['supplier'] ?? null, $typed['customer'] ?? null, $typed['item'] ?? null];
+        $due = PurchaseDue::from($block->part->listedFilters['due'] ?? PurchaseDue::Any->value);
+        $total = $block->part->rowCount ?? 0;
+        if (ItemStock::NAME === $topic && [] !== $block->rows && null === $block->stock) {
+            throw new \LogicException('Stock is never answered without knowing whether to add its line.');
+        }
+
+        $nothing = match ($block->notice) {
+            AskNotice::NoSupplierMatches => \sprintf('No supplier matches "%s". Check the spelling.', $supplier ?? ''),
+            AskNotice::NoCustomerMatches => \sprintf('No customer matches "%s". Check the spelling.', $customer ?? ''),
+            AskNotice::NoItemMatches => \sprintf('No item matches "%s". Check the spelling.', $item ?? ''),
+            AskNotice::NothingMatches => [] !== $typed ? 'Nothing matches.' : match ($topic) {
+                ItemsToReorder::NAME => 'Nothing needs reordering.',
+                SalesToShip::NAME => 'No sales orders are waiting to be shipped.',
+                default => $this->noPurchases($due),
+            },
+            default => null,
+        };
+        [$found, $readAs, $link] = match ($topic) {
+            ItemsToReorder::NAME => [$this->reorderCount($total), $this->reorderReading($supplier), 'overview'],
+            ItemStock::NAME => [null === $block->stock ? '' : $this->stockCount($block->stock, $item ?? ''), \sprintf('I read this as: stock on hand, item "%s".', $item ?? ''),
+                // The stock screen has no rows for anyone without both.
+                \in_array('storage_location.view', $holds, true) && \in_array('warehouse.view', $holds, true) ? 'stock' : 'items'],
+            PurchasesOnTheWay::NAME => [$this->purchaseCount($due, $total, $this->purchaseScope($supplier, $item, \in_array('supplier.view', $holds, true))), $this->purchaseReading($due, $supplier, $item), 'purchase_orders'],
+            default => [$this->salesCount($total, $this->salesScope($customer, $item, \in_array('customer.view', $holds, true))), \sprintf('I read this as: sales still to ship, %s, %s.', $this->named('customer', $customer), $this->named('item', $item)), 'sales_orders'],
+        };
+
+        return new AskAnswerPart(
+            $block->part->outcome,
+            $topic,
+            ($nothing ?? $found).($block->part->cutOff ? \sprintf(' Showing %d of %s%s.', \count($block->rows), number_format($total), ItemStock::NAME === $topic ? ' lines' : '') : ''),
+            $readAs,
+            match (true) {
+                true === $block->stock?->isAnyOnHand() => self::STOCK_LINE,
+                ItemsToReorder::NAME === $topic && 0 === $total && null === $supplier => 'Items whose reorder point and reorder quantity are both 0 aren\'t counted.',
+                null !== $block->hidden => 'supplier' === $block->hidden ? 'Suppliers aren\'t shown because you can\'t see them.' : 'Customers aren\'t shown because you can\'t see them.',
+                default => null,
+            },
+            $total,
+            $block->part->cutOff,
+            $link,
+            itemsToReorder: ItemsToReorder::NAME === $topic ? $block->rows : null,
+            itemStock: ItemStock::NAME === $topic ? $block->rows : null,
+            purchasesOnTheWay: PurchasesOnTheWay::NAME === $topic ? $block->rows : null,
+            salesToShip: SalesToShip::NAME === $topic ? $block->rows : null,
+        );
+    }
+
+    /** The figure is for one item only: the units of two items can differ, so theirs are never added together. */
+    private function stockCount(StockSummary $stock, string $item): string
+    {
+        return match (true) {
+            $stock->items > 1 => \sprintf('%s items match "%s".', number_format($stock->items), $item),
+            !$stock->isAnyOnHand() => 'None on hand.',
+            default => \sprintf('%s %s on hand, in %s.', QuantityRendering::render($stock->onHand), $stock->unit, 1 === $stock->warehouses ? '1 warehouse' : number_format($stock->warehouses).' warehouses'),
+        };
+    }
+
+    private function salesCount(int $total, string $scope): string
+    {
+        return (1 === $total ? '1 sales order line is still to ship' : number_format($total).' sales order lines are still to ship').$scope.'.';
+    }
+
+    /** What the count was not narrowed down to. "To all customers" would read as if the goods went to everyone. */
+    private function salesScope(?string $customer, ?string $item, bool $seesCustomers): string
+    {
+        return match (true) {
+            null === $customer && null === $item => $seesCustomers ? ', for any customer and any item' : ', for any item',
+            null === $item => ', for any item',
+            null === $customer && $seesCustomers => ', for any customer',
+            default => '',
+        };
     }
 
     private function reorderCount(int $total): string
@@ -124,7 +201,7 @@ final class AskWording
     }
 
     /** What the count was not narrowed down to. A person who may not see suppliers isn't told that there are several. */
-    private function scope(?string $supplier, ?string $item, bool $seesSuppliers): string
+    private function purchaseScope(?string $supplier, ?string $item, bool $seesSuppliers): string
     {
         return match (true) {
             null === $supplier && null === $item => $seesSuppliers ? ', from all suppliers and for all items' : ', for all items',
@@ -173,14 +250,12 @@ final class AskWording
      */
     private function can(array $canAsk): string
     {
-        $reorder = \in_array(ItemsToReorder::NAME, $canAsk, true);
-        $purchases = \in_array(PurchasesOnTheWay::NAME, $canAsk, true);
+        $can = array_values(array_filter(self::CAN, static fn (string $lookup): bool => \in_array($lookup, $canAsk, true), \ARRAY_FILTER_USE_KEY));
+        if ([] === $can) {
+            return 'You can\'t see any of the records I answer from.';
+        }
+        $last = \count($can) - 1;
 
-        return match (true) {
-            $reorder && $purchases => 'I can tell you what needs reordering and what is on the way from suppliers.',
-            $reorder => 'I can tell you what needs reordering.',
-            $purchases => 'I can tell you what is on the way from suppliers.',
-            default => 'You can\'t see the records I answer from: reorder suggestions and purchase orders.',
-        };
+        return 'I can tell you '.(0 === $last ? '' : implode(', ', \array_slice($can, 0, $last)).' and ').$can[$last].'.';
     }
 }

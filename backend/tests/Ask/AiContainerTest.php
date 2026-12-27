@@ -13,8 +13,10 @@ use App\Modules\Ai\Application\AskDeadline;
 use App\Modules\Ai\Application\AskInterpreter;
 use App\Modules\Ai\Application\AskWording;
 use App\Modules\Ai\Application\ModelClient;
+use App\Modules\Ai\Application\Tool\ItemStock;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
+use App\Modules\Ai\Application\Tool\SalesToShip;
 use App\Modules\Ai\Infrastructure\CloudflareModelClient;
 use App\Modules\AuditLog\Application\Contract\AiQuestionLog;
 use App\Platform\Security\RequestIdentity;
@@ -70,7 +72,7 @@ final class AiContainerTest extends KernelTestCase
         $this->walk($container->get('test.ask.topics'), 'topics', $found);
         $this->walk($container->get('test.ask.cloudflare'), 'cloudflare', $found);
 
-        foreach ([AskAnswerer::class, AskInterpreter::class, AiReadConnection::class, ItemsToReorder::class, PurchasesOnTheWay::class, Ask::class, AskDeadline::class, AskWording::class,
+        foreach ([AskAnswerer::class, AskInterpreter::class, AiReadConnection::class, ItemsToReorder::class, ItemStock::class, PurchasesOnTheWay::class, SalesToShip::class, Ask::class, AskDeadline::class, AskWording::class,
             AskAssistantProcessor::class, AssistantTopicsProvider::class, CloudflareModelClient::class, ...array_keys(self::MAY_HOLD)] as $class) {
             self::assertArrayHasKey($class, $found, 'The walk never reached '.$class.', so it proves nothing about it.');
         }

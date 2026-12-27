@@ -36,6 +36,7 @@ use App\Modules\AuditLog\Application\Contract\AiQuestionResult;
 use App\Modules\AuditLog\Application\Contract\AiWorkspaceNotIncluded;
 use App\Modules\Inventory\Application\Contract\ManagedItemsSql;
 use App\Modules\Purchasing\Application\Contract\OpenPurchaseLinesSql;
+use App\Modules\Sales\Application\Contract\OpenSalesLinesSql;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Http\Problem\TransactionContention;
 use App\Platform\Security\PermissionGate;
@@ -68,7 +69,7 @@ final class AiSourceRules
     public const MODULE = 'App\\Modules\\Ai\\';
 
     /** Other modules' classes that hold only constants or pure calculation. `AiContainmentTest` checks that they still do. */
-    public const PURE_CONTRACTS = [ManagedItemsSql::class, OpenPurchaseLinesSql::class, ReorderRule::class];
+    public const PURE_CONTRACTS = [ManagedItemsSql::class, OpenPurchaseLinesSql::class, OpenSalesLinesSql::class, ReorderRule::class];
 
     private const CLASSES = [
         ...self::PURE_CONTRACTS,

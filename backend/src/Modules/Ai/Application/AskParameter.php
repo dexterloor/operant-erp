@@ -30,6 +30,12 @@ final readonly class AskParameter
         return new self($name, $description, false, [], $permission);
     }
 
+    /** Words without which the lookup makes no sense. When the model has none, the person is asked for them. */
+    public static function typedAlways(string $name, string $description): self
+    {
+        return new self($name, $description, true, [], null);
+    }
+
     public static function listed(string $name, string $description, \BackedEnum ...$values): self
     {
         return new self($name, $description, true, array_column($values, null, 'value'), null);

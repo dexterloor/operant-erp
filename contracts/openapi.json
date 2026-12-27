@@ -35,6 +35,51 @@
                                     "description": "Whether fewer rows were sent than matched.",
                                     "type": "boolean"
                                 },
+                                "item_stock": {
+                                    "items": {
+                                        "properties": {
+                                            "item_name": {
+                                                "type": "string"
+                                            },
+                                            "qty_on_hand": {
+                                                "description": "Everything on hand in the warehouse, whether or not it can be picked.",
+                                                "type": "string"
+                                            },
+                                            "sku": {
+                                                "type": "string"
+                                            },
+                                            "unit_of_measure_code": {
+                                                "enum": [
+                                                    "EA",
+                                                    "BOX",
+                                                    "KG",
+                                                    "L",
+                                                    "M"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "warehouse": {
+                                                "description": "Null when none of the item is on hand anywhere.",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        },
+                                        "required": [
+                                            "sku",
+                                            "item_name",
+                                            "unit_of_measure_code",
+                                            "warehouse",
+                                            "qty_on_hand"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "type": [
+                                        "array",
+                                        "null"
+                                    ]
+                                },
                                 "items_to_reorder": {
                                     "items": {
                                         "properties": {
@@ -105,7 +150,10 @@
                                     "description": "The name of the screen that shows more.",
                                     "enum": [
                                         "overview",
+                                        "stock",
+                                        "items",
                                         "purchase_orders",
+                                        "sales_orders",
                                         "pick_queue",
                                         null
                                     ],
@@ -222,11 +270,81 @@
                                         "null"
                                     ]
                                 },
+                                "sales_to_ship": {
+                                    "items": {
+                                        "properties": {
+                                            "customer": {
+                                                "description": "Null when the caller may not see customers.",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "customer_code": {
+                                                "description": "Null when the caller may not see customers.",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "item_name": {
+                                                "type": "string"
+                                            },
+                                            "order_number": {
+                                                "type": "string"
+                                            },
+                                            "quantity_outstanding": {
+                                                "type": "string"
+                                            },
+                                            "sku": {
+                                                "type": "string"
+                                            },
+                                            "status": {
+                                                "enum": [
+                                                    "confirmed",
+                                                    "partially_fulfilled"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "unit_of_measure_code": {
+                                                "enum": [
+                                                    "EA",
+                                                    "BOX",
+                                                    "KG",
+                                                    "L",
+                                                    "M"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "warehouse": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "order_number",
+                                            "status",
+                                            "customer_code",
+                                            "customer",
+                                            "warehouse",
+                                            "sku",
+                                            "item_name",
+                                            "quantity_outstanding",
+                                            "unit_of_measure_code"
+                                        ],
+                                        "type": "object"
+                                    },
+                                    "type": [
+                                        "array",
+                                        "null"
+                                    ]
+                                },
                                 "topic": {
                                     "description": "What was looked up, or would have been. Null when the question was about something else.",
                                     "enum": [
                                         "items_to_reorder",
+                                        "item_stock",
                                         "purchases_on_the_way",
+                                        "sales_to_ship",
                                         null
                                     ],
                                     "type": [
@@ -252,7 +370,9 @@
                                 "cut_off",
                                 "link",
                                 "items_to_reorder",
-                                "purchases_on_the_way"
+                                "item_stock",
+                                "purchases_on_the_way",
+                                "sales_to_ship"
                             ],
                             "type": "object"
                         },
@@ -287,7 +407,9 @@
                         "items": {
                             "enum": [
                                 "items_to_reorder",
-                                "purchases_on_the_way"
+                                "item_stock",
+                                "purchases_on_the_way",
+                                "sales_to_ship"
                             ],
                             "type": "string"
                         },

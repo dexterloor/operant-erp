@@ -8,10 +8,14 @@ use App\Modules\Ai\Application\AskParameter;
 use App\Modules\Ai\Application\AskStatement;
 use App\Modules\Ai\Application\AskTools;
 use App\Modules\Ai\Application\BoundValue;
+use App\Modules\Ai\Application\Tool\ItemStock;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchaseRow;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
 use App\Modules\Ai\Application\Tool\ReorderRow;
+use App\Modules\Ai\Application\Tool\SalesRow;
+use App\Modules\Ai\Application\Tool\SalesToShip;
+use App\Modules\Ai\Application\Tool\StockRow;
 use App\Modules\AuditLog\Application\Contract\AiQuestionPart;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -19,28 +23,29 @@ use PHPUnit\Framework\TestCase;
 /** The list of lookups: what the model is told, what each may take, and what each may give back. */
 final class AskToolsTest extends TestCase
 {
-    private const CLASSES = [ItemsToReorder::NAME => ItemsToReorder::class, PurchasesOnTheWay::NAME => PurchasesOnTheWay::class];
+    private const CLASSES = [
+        ItemsToReorder::NAME => ItemsToReorder::class,
+        ItemStock::NAME => ItemStock::class,
+        PurchasesOnTheWay::NAME => PurchasesOnTheWay::class,
+        SalesToShip::NAME => SalesToShip::class,
+    ];
 
     /**
-     * What was measured is what ships: the same names, descriptions and arguments that the trial sent.
+     * What was measured is what ships: the same names, descriptions and arguments that the trial sent, in the same order.
      *
      * *Mutation:* change one word of a description → red.
      */
     #[Test]
     public function theModelIsToldWhatTheTrialTold(): void
     {
-        /** @var array{tools: list<array{first_release: bool, type: string, function: array<string, mixed>}>} $file */
+        /** @var array{tools: list<array{type: string, function: array<string, mixed>}>} $file */
         $file = json_decode((string) file_get_contents(\dirname(__DIR__).'/Fixtures/ai/tools.json'), true, 512, \JSON_THROW_ON_ERROR);
-        $firstRelease = [];
-        foreach ($file['tools'] as $tool) {
-            if ($tool['first_release']) {
-                $firstRelease[] = ['type' => $tool['type'], 'function' => $tool['function']];
-            }
-        }
+        $measured = array_map(static fn (array $tool): array => ['type' => $tool['type'], 'function' => $tool['function']], $file['tools']);
 
-        self::assertCount(3, $firstRelease);
-        self::assertEquals($firstRelease, AskTools::schemas());
-        self::assertSame(['items_to_reorder', 'purchases_on_the_way', 'cannot_answer'], array_keys(AskTools::definitions()));
+        self::assertCount(5, $measured);
+        self::assertEquals($measured, AskTools::schemas());
+        self::assertSame(['items_to_reorder', 'item_stock', 'purchases_on_the_way', 'sales_to_ship', 'cannot_answer'], array_keys(AskTools::definitions()));
+        self::assertSame(array_values(array_diff(array_keys(AskTools::definitions()), ['cannot_answer'])), array_keys(self::CLASSES), 'The checks below look at every lookup.');
         foreach (AskTools::definitions() as $name => $tool) {
             self::assertSame($name, $tool->name);
         }
@@ -107,7 +112,7 @@ final class AskToolsTest extends TestCase
      * What a row can hold, by name. A column that is only an input (a bin, a minimum order, an archived date) must not come back
      * under another name.
      *
-     * *Mutation:* add `minimumOrder` to `ReorderRow` → red.
+     * *Mutations:* add `minimumOrder` to `ReorderRow`; add `locations` to `StockRow` → red.
      */
     #[Test]
     public function aRowHoldsOnlyWhatWasRuled(): void
@@ -116,6 +121,8 @@ final class AskToolsTest extends TestCase
 
         self::assertSame(['sku', 'itemName', 'unit', 'onHandPickable', 'onOrder', 'reorderPoint', 'reorderQuantity', 'suggestedQuantity', 'preferredSupplier', 'leadTimeDays'], $fields(ReorderRow::class));
         self::assertSame(['orderNumber', 'status', 'supplier', 'warehouse', 'orderedDay', 'expectedDay', 'daysLate', 'sku', 'itemName', 'quantityOutstanding', 'unit'], $fields(PurchaseRow::class));
+        self::assertSame(['sku', 'itemName', 'unit', 'warehouse', 'onHand'], $fields(StockRow::class));
+        self::assertSame(['orderNumber', 'status', 'customerCode', 'customer', 'warehouse', 'sku', 'itemName', 'quantityOutstanding', 'unit'], $fields(SalesRow::class));
     }
 
     #[Test]

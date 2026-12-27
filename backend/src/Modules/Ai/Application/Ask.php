@@ -114,8 +114,9 @@ final readonly class Ask
 
         $asker = $this->identity->authenticated();
         $canAsk = $this->answerer->open();
+        $holds = array_values(array_filter(AskWording::DEPENDS_ON, static fn (string $code): bool => $asker->holds($code)));
 
-        return array_map(fn (AskBlock $block): AskAnswerPart => $this->wording->part($block, $canAsk, $asker->holds('supplier.view'), $asker->holds('fulfilment.create'), \count($blocks) > 1), $blocks);
+        return array_map(fn (AskBlock $block): AskAnswerPart => $this->wording->part($block, $canAsk, $holds, \count($blocks) > 1), $blocks);
     }
 
     /** @return string the question's id */

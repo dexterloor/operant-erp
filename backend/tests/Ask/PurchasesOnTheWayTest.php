@@ -58,7 +58,7 @@ final class PurchasesOnTheWayTest extends AskToolTestCase
 
         self::assertCount(3, $expected, 'Control: the order pages show three lines with something outstanding.');
         self::assertSame($expected, array_map(static fn (PurchaseRow $row): array => array_values((array) $row), $block->rows));
-        self::assertSame([AskNotice::Found, AiPartOutcome::Answered, 3, false, false], [$block->notice, $block->part->outcome, $block->part->rowCount, $block->part->cutOff, $block->suppliersHidden]);
+        self::assertSame([AskNotice::Found, AiPartOutcome::Answered, 3, false, null], [$block->notice, $block->part->outcome, $block->part->rowCount, $block->part->cutOff, $block->hidden]);
     }
 
     /** *Mutation:* `<=` in "late" → red. */
@@ -192,8 +192,8 @@ final class PurchasesOnTheWayTest extends AskToolTestCase
             $without = $ask();
         });
 
-        self::assertSame(['Northwind', false], [$with->rows[0]->supplier, $with->suppliersHidden]);
-        self::assertSame([null, true], [$without?->rows[0]->supplier, $without?->suppliersHidden]);
+        self::assertSame(['Northwind', null], [$with->rows[0]->supplier, $with->hidden]);
+        self::assertSame([null, 'supplier'], [$without?->rows[0]->supplier, $without?->hidden]);
         self::assertSame(['supplier' => null] + (array) $without?->rows[0], ['supplier' => null] + (array) $with->rows[0], 'The lines differ in more than the supplier.');
         self::assertNotSame([], $sent);
         self::assertSame([], preg_grep('/supplier/i', $sent) ?: [], 'A statement mentioned suppliers.');

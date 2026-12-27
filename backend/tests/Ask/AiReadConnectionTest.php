@@ -8,6 +8,7 @@ use App\Modules\Ai\Application\AiReadConnection;
 use App\Modules\Ai\Application\AskDeadline;
 use App\Modules\Ai\Application\AskOutOfTime;
 use App\Modules\Ai\Application\AskStatement;
+use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 use App\Platform\Tenancy\DatabaseRoles;
 use App\Platform\Tenancy\SchemaManifest;
 use Doctrine\DBAL\Connection;
@@ -21,7 +22,7 @@ use Symfony\Component\Clock\MockClock;
 final class AiReadConnectionTest extends AskToolTestCase
 {
     /**
-     * Two workspaces have an item and a supplier of the same name. Each person sees their own.
+     * Two workspaces have an item, a supplier and a customer of the same name. Each person sees their own.
      *
      * *Mutation:* leave out `establishOn()` → red.
      */
@@ -30,18 +31,26 @@ final class AiReadConnectionTest extends AskToolTestCase
     {
         foreach ([self::TENANT_A => '3', self::TENANT_B => '8'] as $tenant => $point) {
             $supplier = $this->seedSupplier($tenant, 'Northwind');
-            $this->managedItem('SAME-1', $point, '1', $supplier, $tenant, 'Same widget');
+            $same = $this->managedItem('SAME-1', (string) (2 * (int) $point), '1', $supplier, $tenant, 'Same widget');
             $item = $this->seedItem($tenant, 'SAME-2');
-            $this->onTheWay('PO-90000'.$point, $supplier, $this->seedWarehouse($tenant, 'Main '.$point), $item, tenant: $tenant);
+            $warehouse = $this->seedWarehouse($tenant, 'Main '.$point);
+            $this->onTheWay('PO-90000'.$point, $supplier, $warehouse, $item, tenant: $tenant);
+            $this->stock($same, $this->seedStorageLocation($tenant, $warehouse, 'A-01'), $point, $tenant);
+            $order = $this->seedSalesOrder($tenant, 'SO-90000'.$point, $this->seedCustomer($tenant, 'Alder'), $warehouse, SalesOrder::STATUS_CONFIRMED, '2026-01-02T10:00:00Z');
+            $this->seedSalesOrderLine($tenant, $order, $item);
         }
 
         foreach ([self::TENANT_A => '3', self::TENANT_B => '8'] as $tenant => $point) {
             $this->actAs($tenant);
             $reorder = $this->askOne('What do I reorder from Northwind?', self::call('items_to_reorder', ['supplier' => 'Northwind']));
-            self::assertSame([$point.'.000000'], array_column($reorder->rows, 'reorderPoint'));
+            self::assertSame([(2 * (int) $point).'.000000'], array_column($reorder->rows, 'reorderPoint'));
             $coming = $this->askOne('What is coming from Northwind?', self::call('purchases_on_the_way', ['supplier' => 'Northwind', 'due' => 'any']));
             self::assertSame(['PO-90000'.$point], array_column($coming->rows, 'orderNumber'));
             self::assertSame(1, $coming->part->rowCount);
+            $stock = $this->askOne('How many of the Same widget are there?', self::call('item_stock', ['item' => 'Same widget']));
+            self::assertSame([['Main '.$point => $point.'.000000'], 1, $point.'.000000'], [array_column($stock->rows, 'onHand', 'warehouse'), $stock->part->rowCount, $stock->stock?->onHand]);
+            $sales = $this->askOne('What is left for Alder?', self::call('sales_to_ship', ['customer' => 'Alder']));
+            self::assertSame([['SO-90000'.$point], 1], [array_column($sales->rows, 'orderNumber'), $sales->part->rowCount]);
         }
     }
 

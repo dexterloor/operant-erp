@@ -15,23 +15,23 @@ use PHPUnit\Framework\Attributes\Test;
  * must be the server's `unit_of_measure` table. `StorageLocationKindSchemaTest` is the shape this follows (BK-19).
  *
  * Held here:
- *  - on the seventeen sites in {@see self::SITES} — `Item`, `Item.CreateItemInput`, the update patch, the supplier catalogue
+ *  - on the nineteen sites in {@see self::SITES} — `Item`, `Item.CreateItemInput`, the update patch, the supplier catalogue
  *    entry `SupplierProduct` (BK-31), the purchase-order line `PurchaseOrderLine`, the goods-receipt line
  *    `GoodsReceipt.lines[]` (BK-33), the credit family's lines `SalesReturn.lines[]` and `CreditNote.lines[]` (BK-57;
  *    PC-9's ninth exception), the sales lines `SalesOrderLine`, `PickList.lines[]` and `Fulfilment.lines[]` (BK-49; the
  *    second and tenth exceptions), and `StockMovement` (BK-41), the stock row `StockLevelCollection.items[]` (BK-42;
  *    the eleventh exception), the reorder suggestion `ReorderSuggestionCollection.items[]` (BK-64;
  *    `ListReorderSuggestions` itself requires `inventory_item.view`, the code the item's own unit is read under), and the
- *    invoice line `InvoiceLineCollection.items[]` (BK-54; the twelfth exception), and Ask's two lists
- *    in `Assistant.parts[]`, items to reorder (which requires `inventory_item.view`) and purchases on the way (as the order
- *    line serves it; all response schemas, so `REQUEST_ENUMS` is not involved) — the served `enum` is exactly {@see UnitsOfMeasure::CODES}, in order, and neither the type nor the enum admits `null` (create refuses a `null` unit
+ *    invoice line `InvoiceLineCollection.items[]` (BK-54; the twelfth exception), and Ask's four lists
+ *    in `Assistant.parts[]`, items to reorder and stock on hand (which require `inventory_item.view`), and purchases on the way
+ *    and sales still to ship (as the order lines serve it; all response schemas, so `REQUEST_ENUMS` is not involved) — the served `enum` is exactly {@see UnitsOfMeasure::CODES}, in order, and neither the type nor the enum admits `null` (create refuses a `null` unit
  *    `required`, update refuses it `not_nullable` — the writer accepts `null` for neither, so neither is served nullable;
  *    the catalogue entry, both purchasing lines, both credit-family lines, all three sales lines, both stock
  *    shapes and the invoice line read the item's `NOT NULL` column through an inner join, and the reorder suggestion
  *    reads it off the item);
- *  - those seventeen are EVERY site: {@see self::everyServedUnitIsAPinnedSite()} walks the whole regenerated spec
+ *  - those nineteen are EVERY site: {@see self::everyServedUnitIsAPinnedSite()} walks the whole regenerated spec
  *    (`components.schemas` and `paths`) generically and pins the set of nodes serving `unit_of_measure_code` two-way, so
- *    an eighteenth site added without a pin is red, and so is a pinned site the spec stops serving (`SECURITY_MODEL.md` PC-9's
+ *    a twentieth site added without a pin is red, and so is a pinned site the spec stops serving (`SECURITY_MODEL.md` PC-9's
  *    second and eighth to twelfth exceptions: the unit on any other resource needs its own exception there, unless every operation serving it requires `inventory_item.view`).
  *    `GoodsReceipt.lines[]`, `SalesReturn.lines[]`, `CreditNote.lines[]`, `PickList.lines[]` and `Fulfilment.lines[]` are
  *    hand-written inline schemas (each resource's `LINE_SCHEMA`), so `OpenApiContractTest`'s walk holds their `required`
@@ -64,6 +64,8 @@ final class ItemUnitSchemaTest extends ApiTestCase
         'InvoiceLineCollection.items[]' => ['InvoiceLineCollection', 'properties', 'items', 'items'],
         'Assistant.parts[].items_to_reorder[]' => ['Assistant', 'properties', 'parts', 'items', 'properties', 'items_to_reorder', 'items'],
         'Assistant.parts[].purchases_on_the_way[]' => ['Assistant', 'properties', 'parts', 'items', 'properties', 'purchases_on_the_way', 'items'],
+        'Assistant.parts[].item_stock[]' => ['Assistant', 'properties', 'parts', 'items', 'properties', 'item_stock', 'items'],
+        'Assistant.parts[].sales_to_ship[]' => ['Assistant', 'properties', 'parts', 'items', 'properties', 'sales_to_ship', 'items'],
     ];
 
     #[Test]

@@ -16,13 +16,16 @@ enum AskNotice
     /** No supplier has the name or code that was typed. Only for a person who may see suppliers. */
     case NoSupplierMatches;
 
+    /** No customer has the name or code that was typed. Only for a person who may see customers. */
+    case NoCustomerMatches;
+
     /** No item has the name or code that was typed. Only for a person who may see items. */
     case NoItemMatches;
 
     /** The person lacks a permission this topic needs. The sentence names the kind of record, never the words typed. */
     case NotAllowed;
 
-    /** The model gave a name that isn't in the question, so the person is asked to type it. */
+    /** The model gave a name that isn't in the question, or none where one is needed, so the person is asked to type it. */
     case NameNotInQuestion;
 
     /** Ask has no lookup for this. */

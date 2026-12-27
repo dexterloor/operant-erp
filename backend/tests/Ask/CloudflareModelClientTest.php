@@ -84,9 +84,9 @@ final class CloudflareModelClientTest extends TestCase
                 return ['status' => 200, 'body' => '{"choices":[{"message":{"tool_calls":[]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}'];
             }
         };
-        $trial = new Trial($transport, new Key($this->account, $this->token), new Tools($definition, true), 'chat', static function (int $seconds): void {}, static fn (): float => 0.0);
+        $trial = new Trial($transport, new Key($this->account, $this->token), new Tools($definition, false), 'chat', static function (int $seconds): void {}, static fn (): float => 0.0);
         $question = 'What is late from "O\'Brien" & Söhne/Co? 📦';
-        $trial->run('gemma', [['id' => 'X', 'group' => 'purchases', 'question' => $question, 'expected_first_release' => [['name' => 'cannot_answer', 'arguments' => ['reason' => 'other']]]]], true);
+        $trial->run('gemma', [['id' => 'X', 'group' => 'purchases', 'question' => $question, 'expected' => [['name' => 'cannot_answer', 'arguments' => ['reason' => 'other']]]]], false);
         self::assertNotNull($transport->sent);
 
         $this->client(new MockResponse(self::reply()))->ask($question);

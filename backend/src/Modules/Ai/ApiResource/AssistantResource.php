@@ -13,10 +13,14 @@ use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Modules\Ai\ApiResource\State\AskAssistantProcessor;
 use App\Modules\Ai\Application\AskAnswerPart;
 use App\Modules\Ai\Application\AskWording;
+use App\Modules\Ai\Application\Tool\ItemStock;
 use App\Modules\Ai\Application\Tool\ItemsToReorder;
 use App\Modules\Ai\Application\Tool\PurchaseRow;
 use App\Modules\Ai\Application\Tool\PurchasesOnTheWay;
 use App\Modules\Ai\Application\Tool\ReorderRow;
+use App\Modules\Ai\Application\Tool\SalesRow;
+use App\Modules\Ai\Application\Tool\SalesToShip;
+use App\Modules\Ai\Application\Tool\StockRow;
 use App\Platform\Security\PermissionGate;
 use App\SharedKernel\Reference\UnitsOfMeasure;
 
@@ -60,13 +64,16 @@ use App\SharedKernel\Reference\UnitsOfMeasure;
 final class AssistantResource
 {
     /** What Ask can look up: the names of its lookups. */
-    public const TOPICS = [ItemsToReorder::NAME, PurchasesOnTheWay::NAME];
+    public const TOPICS = [ItemsToReorder::NAME, ItemStock::NAME, PurchasesOnTheWay::NAME, SalesToShip::NAME];
 
     /** `AiPartOutcome`'s values, in order (`AskWordingTest`). */
     public const OUTCOMES = ['answered', 'nothing_found', 'not_allowed', 'not_covered', 'unclear'];
 
     /** Purchasing's own list, which this module may not name (`OrderStatusSchemaTest` holds the two equal). */
     public const PURCHASE_STATUSES = ['draft', 'ordered', 'partially_received', 'received', 'cancelled'];
+
+    /** The statuses of a sales order that still has goods to ship. Sales' own list, held equal in the same place. */
+    public const SALES_STATUSES = ['confirmed', 'partially_fulfilled'];
 
     private const REORDER_SCHEMA = [
         'type' => 'object',
@@ -82,6 +89,18 @@ final class AssistantResource
             'suggested_quantity' => ['type' => 'string'],
             'preferred_supplier' => ['type' => ['string', 'null']],
             'lead_time_days' => ['type' => ['integer', 'null']],
+        ],
+    ];
+
+    private const STOCK_SCHEMA = [
+        'type' => 'object',
+        'required' => ['sku', 'item_name', 'unit_of_measure_code', 'warehouse', 'qty_on_hand'],
+        'properties' => [
+            'sku' => ['type' => 'string'],
+            'item_name' => ['type' => 'string'],
+            'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
+            'warehouse' => ['type' => ['string', 'null'], 'description' => 'Null when none of the item is on hand anywhere.'],
+            'qty_on_hand' => ['type' => 'string', 'description' => 'Everything on hand in the warehouse, whether or not it can be picked.'],
         ],
     ];
 
@@ -103,9 +122,25 @@ final class AssistantResource
         ],
     ];
 
+    private const SALES_SCHEMA = [
+        'type' => 'object',
+        'required' => ['order_number', 'status', 'customer_code', 'customer', 'warehouse', 'sku', 'item_name', 'quantity_outstanding', 'unit_of_measure_code'],
+        'properties' => [
+            'order_number' => ['type' => 'string'],
+            'status' => ['type' => 'string', 'enum' => self::SALES_STATUSES],
+            'customer_code' => ['type' => ['string', 'null'], 'description' => 'Null when the caller may not see customers.'],
+            'customer' => ['type' => ['string', 'null'], 'description' => 'Null when the caller may not see customers.'],
+            'warehouse' => ['type' => 'string'],
+            'sku' => ['type' => 'string'],
+            'item_name' => ['type' => 'string'],
+            'quantity_outstanding' => ['type' => 'string'],
+            'unit_of_measure_code' => ['type' => 'string', 'enum' => UnitsOfMeasure::CODES],
+        ],
+    ];
+
     private const PART_SCHEMA = [
         'type' => 'object',
-        'required' => ['outcome', 'topic', 'answer', 'read_as', 'note', 'total', 'cut_off', 'link', 'items_to_reorder', 'purchases_on_the_way'],
+        'required' => ['outcome', 'topic', 'answer', 'read_as', 'note', 'total', 'cut_off', 'link', 'items_to_reorder', 'item_stock', 'purchases_on_the_way', 'sales_to_ship'],
         'properties' => [
             'outcome' => ['type' => 'string', 'enum' => self::OUTCOMES],
             'topic' => ['type' => ['string', 'null'], 'enum' => [...self::TOPICS, null], 'description' => 'What was looked up, or would have been. Null when the question was about something else.'],
@@ -116,7 +151,9 @@ final class AssistantResource
             'cut_off' => ['type' => 'boolean', 'description' => 'Whether fewer rows were sent than matched.'],
             'link' => ['type' => ['string', 'null'], 'enum' => [...AskWording::LINKS, null], 'description' => 'The name of the screen that shows more.'],
             'items_to_reorder' => ['type' => ['array', 'null'], 'items' => self::REORDER_SCHEMA],
+            'item_stock' => ['type' => ['array', 'null'], 'items' => self::STOCK_SCHEMA],
             'purchases_on_the_way' => ['type' => ['array', 'null'], 'items' => self::PURCHASE_SCHEMA],
+            'sales_to_ship' => ['type' => ['array', 'null'], 'items' => self::SALES_SCHEMA],
         ],
     ];
 
@@ -145,7 +182,9 @@ final class AssistantResource
             'cut_off' => $part->cutOff,
             'link' => $part->link,
             'items_to_reorder' => null === $part->itemsToReorder ? null : array_map(self::reorder(...), $part->itemsToReorder),
+            'item_stock' => null === $part->itemStock ? null : array_map(self::stock(...), $part->itemStock),
             'purchases_on_the_way' => null === $part->purchasesOnTheWay ? null : array_map(self::purchase(...), $part->purchasesOnTheWay),
+            'sales_to_ship' => null === $part->salesToShip ? null : array_map(self::sale(...), $part->salesToShip),
         ];
     }
 
@@ -163,6 +202,34 @@ final class AssistantResource
             'suggested_quantity' => $row->suggestedQuantity,
             'preferred_supplier' => $row->preferredSupplier,
             'lead_time_days' => $row->leadTimeDays,
+        ];
+    }
+
+    /** @return array<string, string|null> */
+    private static function stock(StockRow $row): array
+    {
+        return [
+            'sku' => $row->sku,
+            'item_name' => $row->itemName,
+            'unit_of_measure_code' => $row->unit,
+            'warehouse' => $row->warehouse,
+            'qty_on_hand' => $row->onHand,
+        ];
+    }
+
+    /** @return array<string, string|null> */
+    private static function sale(SalesRow $row): array
+    {
+        return [
+            'order_number' => $row->orderNumber,
+            'status' => $row->status,
+            'customer_code' => $row->customerCode,
+            'customer' => $row->customer,
+            'warehouse' => $row->warehouse,
+            'sku' => $row->sku,
+            'item_name' => $row->itemName,
+            'quantity_outstanding' => $row->quantityOutstanding,
+            'unit_of_measure_code' => $row->unit,
         ];
     }
 

@@ -60,6 +60,19 @@ final class AskInterpreterTest extends TestCase
         self::assertCount(1, $this->understand('What is coming?', new AskCall('purchases_on_the_way', []), new AskCall('purchases_on_the_way', ['due' => 'any'])));
     }
 
+    /** "How much stock do we have?" names no item, and stock is only looked up for one. *Mutation:* call it not understood → red. */
+    #[Test]
+    public function aNeededNameThatIsMissingIsAskedFor(): void
+    {
+        foreach ([null, [], ['item' => null], ['item' => ''], ['item' => "  \n"]] as $arguments) {
+            $topic = $this->understand('How much stock do we have?', new AskCall('item_stock', $arguments))[0];
+            self::assertSame([AskNotice::NameNotInQuestion, 'item', []], [$topic->problem, $topic->about, $topic->typed]);
+        }
+        self::assertSame(['item' => 'Gadget'], $this->understand('How many Gadgets are there?', new AskCall('item_stock', ['item' => 'Gadget']))[0]->typed);
+        $invented = $this->understand('What is still to ship?', new AskCall('sales_to_ship', ['customer' => 'Alder']))[0];
+        self::assertSame([AskNotice::NameNotInQuestion, 'customer', []], [$invented->problem, $invented->about, $invented->typed]);
+    }
+
     /** @return iterable<string, array{AskCall}> */
     public static function nonsense(): iterable
     {
@@ -78,6 +91,8 @@ final class AskInterpreterTest extends TestCase
         yield '"any" for a required argument' => [new AskCall('cannot_answer', ['reason' => 'any'])];
         yield 'text that is a number' => [new AskCall('items_to_reorder', ['supplier' => 7])];
         yield 'text that is a list' => [new AskCall('items_to_reorder', ['supplier' => ['Northwind']])];
+        yield 'a needed name that is a number' => [new AskCall('item_stock', ['item' => 7])];
+        yield 'an argument of another lookup' => [new AskCall('item_stock', ['item' => 'Northwind', 'supplier' => 'Northwind'])];
         yield 'text that is too long' => [new AskCall('items_to_reorder', ['supplier' => str_repeat('a', 101)])];
         yield 'text with a null character' => [new AskCall('items_to_reorder', ['supplier' => "North\0wind"])];
         yield 'bytes that are not text' => [new AskCall('items_to_reorder', ['supplier' => "\xC3\x28"])];
@@ -92,7 +107,7 @@ final class AskInterpreterTest extends TestCase
 
         self::assertCount(1, $topics);
         self::assertSame([AskNotice::NotUnderstood, [], []], [$topics[0]->problem, $topics[0]->listed, $topics[0]->typed]);
-        self::assertContains($topics[0]->tool?->name, [null, 'items_to_reorder', 'purchases_on_the_way', 'cannot_answer']);
+        self::assertContains($topics[0]->tool?->name, [null, 'items_to_reorder', 'item_stock', 'purchases_on_the_way', 'cannot_answer']);
     }
 
     /** *Mutation:* skip the check that a name is in the question → red. */
@@ -139,16 +154,16 @@ final class AskInterpreterTest extends TestCase
     {
         $names = 0;
         foreach (json_decode((string) file_get_contents(\dirname(__DIR__).'/Fixtures/ai/questions.json'), true, flags: \JSON_THROW_ON_ERROR) as $question) {
-            if ('development' !== $question['set'] || [] === $question['expected_first_release']) {
+            if ('development' !== $question['set']) {
                 continue;
             }
-            $calls = array_map(static fn (array $call): AskCall => new AskCall($call['name'], $call['arguments']), $question['expected_first_release']);
+            $calls = array_map(static fn (array $call): AskCall => new AskCall($call['name'], $call['arguments']), $question['expected']);
             foreach ($this->understand($question['question'], ...$calls) as $topic) {
                 self::assertNull($topic->problem, $question['id']);
                 $names += \count($topic->typed);
             }
         }
-        self::assertGreaterThanOrEqual(10, $names);
+        self::assertGreaterThanOrEqual(15, $names);
     }
 
     #[Test]

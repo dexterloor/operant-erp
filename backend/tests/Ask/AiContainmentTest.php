@@ -13,6 +13,9 @@ use App\Modules\Inventory\Application\ReorderStockReader;
 use App\Modules\Purchasing\Application\Contract\OpenPurchaseLinesSql;
 use App\Modules\Purchasing\Application\OpenPurchaseSupplyReader;
 use App\Modules\Purchasing\Application\PurchaseOrderLineRow;
+use App\Modules\Sales\Application\Contract\OpenSalesLinesSql;
+use App\Modules\Sales\Application\SalesOrderLineRow;
+use App\Modules\Sales\Application\SalesOrderViews;
 use App\Tests\Support\AiSourceRules;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,10 +34,10 @@ final class AiContainmentTest extends TestCase
     private const SRC = __DIR__.'/../../src';
 
     /** Words of SQL that come before a bracket without being functions, and the one alias that does. */
-    private const NOT_FUNCTIONS = ['select', 'and', 'or', 'in', 'join', 'over', 'from', 'where', 'on', 'as', 'when', 'then', 'case', 'between', 'p'];
+    private const NOT_FUNCTIONS = ['select', 'and', 'or', 'in', 'join', 'over', 'from', 'where', 'on', 'as', 'when', 'then', 'case', 'between', 'lateral', 'exists', 'p'];
 
     /** Every function a statement may call. None reads or changes a setting, a file, a lock or another session. */
-    private const SQL_FUNCTIONS = ['cast', 'count', 'greatest', 'lower', 'now', 'sum', 'unnest'];
+    private const SQL_FUNCTIONS = ['cast', 'coalesce', 'count', 'greatest', 'lower', 'now', 'numeric', 'sum', 'unnest'];
 
     /** @return iterable<string, array{string}> */
     public static function files(): iterable
@@ -213,7 +216,11 @@ final class AiContainmentTest extends TestCase
         }
     }
 
-    /** The API's readers use the same text, so a rule changed for one is changed for both. */
+    /**
+     * The API's readers use the same text, so a rule changed for one is changed for both.
+     *
+     * *Mutation:* add `draft` to the sales statuses → red.
+     */
     #[Test]
     public function askAndTheScreensShareTheirSql(): void
     {
@@ -225,6 +232,15 @@ final class AiContainmentTest extends TestCase
             self::assertStringContainsString(OpenPurchaseLinesSql::WHERE, $statement->value);
             self::assertStringContainsString(PurchaseOrderLineRow::OUTSTANDING.' > 0', $statement->value);
         }
+        self::assertSame('sol.quantity - sol.quantity_fulfilled', OpenSalesLinesSql::REMAINING);
+        self::assertStringContainsString(' ELSE '.OpenSalesLinesSql::REMAINING."\n", SalesOrderLineRow::QUANTITY_OUTSTANDING);
+        foreach ([AskStatement::SalesLines, AskStatement::SalesLinesWithCustomer] as $statement) {
+            self::assertStringContainsString(OpenSalesLinesSql::FROM, $statement->value);
+            self::assertStringContainsString(OpenSalesLinesSql::WHERE, $statement->value);
+            self::assertStringContainsString('('.OpenSalesLinesSql::REMAINING.')::text AS outstanding', $statement->value);
+        }
+        preg_match('/so\.status IN \(([^)]+)\)/', OpenSalesLinesSql::WHERE, $statuses);
+        self::assertSame("'".implode("', '", SalesOrderViews::SEGMENTS['open'])."'", $statuses[1] ?? null);
     }
 
     /**

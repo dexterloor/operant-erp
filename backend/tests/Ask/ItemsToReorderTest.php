@@ -115,7 +115,7 @@ final class ItemsToReorderTest extends AskToolTestCase
     }
 
     /**
-     * *Mutation:* try the name without its "s" whenever nothing is found → red.
+     * *Mutations:* try the name without its "s" whenever nothing is found; leave out the end of the word → red.
      */
     #[Test]
     public function aSupplierThatExistsIsNeverSwappedForAnother(): void
@@ -133,6 +133,7 @@ final class ItemsToReorderTest extends AskToolTestCase
         self::assertSame([AskNotice::NothingMatches, []], $ask('NWS'), 'The supplier exists by its code.');
         self::assertSame([AskNotice::Found, ['A-1']], $ask('Atlantic'), 'Control.');
         self::assertSame([AskNotice::NoSupplierMatches, []], $ask('Nobodys'));
+        self::assertSame([AskNotice::NoSupplierMatches, []], $ask('Atlants'), 'The shortened form was found inside a longer word.');
     }
 
     #[Test]

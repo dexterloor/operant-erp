@@ -6,6 +6,7 @@ namespace App\Modules\Sales\Application;
 
 use App\Modules\Sales\ApiResource\SalesItemReference;
 use App\Modules\Sales\ApiResource\SalesOrderLineResource;
+use App\Modules\Sales\Application\Contract\OpenSalesLinesSql;
 use App\Modules\Sales\Infrastructure\Entity\SalesOrder;
 
 /**
@@ -107,6 +108,7 @@ final class SalesOrderLineRow
      * where the bare subtraction comes back (design §4 C3; `SECURITY_MODEL.md` PC-9's second exception names
      * "a copy of the `quantity_outstanding` derivation" as a violation). It binds ONE positional parameter,
      * {@see self::columnParameters()}. Extracted from `COLUMNS` unchanged, byte for byte in its SQL.
+     * What is left to ship is {@see OpenSalesLinesSql::REMAINING}, which Ask's sales lookup uses too.
      */
     public const QUANTITY_OUTSTANDING = <<<'SQL'
         -- V2-C-14(b): 0 on a cancelled order, DERIVED, with no `quantity_cancelled`
@@ -115,9 +117,7 @@ final class SalesOrderLineRow
         -- before changing either half.
         CASE WHEN so.status = ?
              THEN 0::numeric(19,6)
-             ELSE sol.quantity - sol.quantity_fulfilled
-        END
-        SQL;
+        SQL."\n     ELSE ".OpenSalesLinesSql::REMAINING."\nEND";
 
     /**
      * **The join to `sales_order` is new relative to the purchase analogue and is

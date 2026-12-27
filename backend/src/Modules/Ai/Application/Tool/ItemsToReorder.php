@@ -40,15 +40,16 @@ final readonly class ItemsToReorder
     public function rows(#[BoundValue] ?string $supplier = null): AskRows
     {
         $due = $this->due();
-        $rows = $this->withTerms($due, $supplier);
-        $known = [] === $rows && null !== $supplier ? TypedName::known($this->data, AskStatement::FindSupplier, 'supplier', $supplier) : $supplier;
-        if (null !== $known && $known !== $supplier) {
+        $typed = TypedName::values('supplier', $supplier);
+        $rows = $this->withTerms($due, $typed);
+        $known = [] === $rows && null !== $supplier ? TypedName::known($this->data, AskStatement::FindSupplier, 'supplier', $supplier) : $typed;
+        if (null !== $known && $known !== $typed) {
             $rows = $this->withTerms($due, $known);
         }
 
         return new AskRows(\array_slice($rows, 0, AskRows::MAX_ROWS), \count($rows), match (true) {
             [] !== $rows => AskNotice::Found,
-            null !== $supplier && null === $known => AskNotice::NoSupplierMatches,
+            null === $known => AskNotice::NoSupplierMatches,
             default => AskNotice::NothingMatches,
         });
     }
@@ -75,16 +76,17 @@ final readonly class ItemsToReorder
 
     /**
      * @param list<array{item: array<string, mixed>, on_hand: string, on_order: string}> $due
+     * @param array<string, string|null>                                                 $supplier from {@see TypedName}
      *
-     * @return list<ReorderRow> only those of `$supplier`, when one was asked for
+     * @return list<ReorderRow> only those of the supplier, when one was asked for
      */
-    private function withTerms(array $due, ?string $supplier): array
+    private function withTerms(array $due, array $supplier): array
     {
         $supplierIds = array_filter(array_column(array_column($due, 'item'), 'supplier_id', 'id'), static fn (?string $id): bool => null !== $id);
         $terms = [] === $supplierIds ? [] : array_column($this->data->rows(AskStatement::PreferredSuppliers, [
             'item_ids' => '{'.implode(',', array_keys($supplierIds)).'}',
             'supplier_ids' => '{'.implode(',', $supplierIds).'}',
-            ...TypedName::values('supplier', $supplier),
+            ...$supplier,
         ]), null, 'item');
 
         $rows = [];
@@ -92,7 +94,7 @@ final readonly class ItemsToReorder
             $term = $terms[$item['id']] ?? null;
             // An archived supplier is never suggested. The item still is: it needs stock.
             $live = null === $term || $term['archived'] ? null : $term;
-            if (null !== $supplier && true !== ($live['asked_for'] ?? null)) {
+            if (null !== $supplier['supplier'] && true !== ($live['asked_for'] ?? null)) {
                 continue;
             }
             $rows[] = new ReorderRow(

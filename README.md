@@ -14,8 +14,8 @@ The API is built in PHP on Symfony 7.4, API Platform 4 and PostgreSQL 17; the we
 
 **What works today.** The API serves 135 operations. They include signing in, inviting a new user by email, password reset by emailed
 link, roles and permissions with separation-of-duty rules, and the order-to-invoice and purchase-to-receipt
-flows. Two of them are the AI assistant, Ask: a question in plain words about what to reorder or what is on the way
-from suppliers gets an answer. Ask is switched off until you set it up. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
+flows. Two of them are the AI assistant, Ask: a question in plain words about what to reorder, how much of an item
+is on hand, what is on the way from suppliers or what is still to ship gets an answer. Ask is switched off until you set it up. Email is sent by a background worker through a queue. Locally, every message lands in a mail catcher,
 not a real inbox.
 
 The web app, in `frontend/`, calls the API through its own server rather than from the browser. It has screens for
