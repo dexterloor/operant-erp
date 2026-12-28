@@ -8,7 +8,7 @@ import { IssueCreditNoteDialog } from '@/components/sales/IssueCreditNoteDialog'
 import { RecordDecisionDialog } from '@/components/sales/RecordDecisionDialog';
 import { UndoDecisionDialog } from '@/components/sales/UndoDecisionDialog';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { StatusChip } from '@/components/ui/StatusChip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
@@ -24,6 +24,7 @@ import { formatDateTime } from '@/lib/format/dates';
 import { renderQuantity } from '@/lib/format/quantity';
 import { decisionBody, decisionIdsOn, decisionLanded, decisionRows, didNotLand, isCovered, issueState, loadCreditedReturns, loadReturnCreditNotes, loadSalesReturn, returnCreditKey, sameUndecided, undecidedRows, type AdjustmentDecisionResult, type DecisionChoice, type DecisionDialogResult, type DecisionRow, type IssueCreditDialogResult, type IssueState, type ReturnCreditKey, type ReturnCreditNotesLoad, type UndecidedRow } from '@/lib/sales/returns';
 import { adjustmentDecisionSend, creditNoteIssue } from '@/lib/sales/wired';
+import { statusChip } from '@/styles/tokens';
 import { focusWasLost } from '../../ArchivableList';
 import { leaveArrivalMessage, useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -103,7 +104,7 @@ export function ReturnPage({ salesReturn: served, canOpenItem, canOpenCustomer =
         <h1 ref={h1} tabIndex={-1}>
           {SALES_RETURN_PAGE.title(r.sales_return_number)}
         </h1>
-        <Chip>{returnCreditLabel(key)}</Chip>
+        <StatusChip of={statusChip.sales_return} status={key}>{returnCreditLabel(key)}</StatusChip>
       </header>
       {/* Mounted from first render, empty, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />

@@ -8,7 +8,7 @@ import { ReversePaymentDialog } from '@/components/sales/ReversePaymentDialog';
 import { VoidInvoiceDialog } from '@/components/sales/VoidInvoiceDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { StatusChip } from '@/components/ui/StatusChip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion, useWaitStatus } from '@/components/ui/LiveRegion';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
@@ -26,6 +26,7 @@ import { creditMoved, expectedInvoiceVersion, foundInStatus, hadReversedPayment,
 import { invoicePay, invoiceReverse, invoiceVoid, type InvoiceTransitionWiring } from '@/lib/sales/wired';
 import { loadInvoiceCreditNotes, type InvoiceCreditNotesLoad } from '@/lib/sales/creditNotes';
 import { loadPayPastReturns } from '@/lib/sales/returns';
+import { statusChip } from '@/styles/tokens';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { focusWasLost } from '../../ArchivableList';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -683,7 +684,7 @@ export function InvoicePage({ invoice: initial, lines: initialLines, canOpenItem
         <h1 ref={h1} tabIndex={-1}>
           {INVOICE_PAGE.title(invoice.invoice_number)}
         </h1>
-        <Chip>{invoiceStatusLabel(key, invoice.status)}</Chip>
+        <StatusChip of={statusChip.invoice} status={key === 'credited' ? 'credited_in_full' : invoice.status}>{invoiceStatusLabel(key, invoice.status)}</StatusChip>
         {showPay ? (
           <Button loading={checking} onClick={() => void openPay()}>
             {RECORD_PAYMENT.action}

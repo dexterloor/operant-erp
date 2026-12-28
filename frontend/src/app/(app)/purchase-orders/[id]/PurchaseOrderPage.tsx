@@ -14,7 +14,7 @@ import { RestoreActions } from '@/components/records/RestoreActions';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { StatusChip } from '@/components/ui/StatusChip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_ADDED, NOT_DELETED, NOT_RESTORED, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
@@ -29,6 +29,7 @@ import { loadCatalogueChoices, loadDeletedLines, loadLines, loadPurchaseOrder, l
 import { expectedVersion, isAwaitingDelivery, type AddLineValues, type ApproveDialogResult, type CancelDialogResult, type LineChange, type NewLineState, type OrderChange, type RestoreOrderResult } from '@/lib/purchasing/results';
 import { lineCreate, lineDelete, lineRestore, lineSave, orderApprove, orderCancel, orderChangeExpected, orderDelete, orderRestore, orderSave } from '@/lib/purchasing/wired';
 import type { DeleteResult } from '@/lib/results';
+import { statusChip } from '@/styles/tokens';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { HistorySection, type PageHistory } from '../../HistorySection';
@@ -948,7 +949,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
         <h1 ref={h1} tabIndex={-1}>
           {PURCHASE_ORDER_PAGE.title(order.order_number, order.supplier.name)}
         </h1>
-        <Chip>{statusLabel(s)}</Chip>
+        <StatusChip of={statusChip.purchase_order} status={s}>{statusLabel(s)}</StatusChip>
         {canDelete && actionable ? (
           <Button variant="destructive" onClick={openDelete}>
             {DELETE_ORDER.action}

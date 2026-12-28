@@ -590,12 +590,12 @@ export const statusChip = {
       "variant": "subtle"
     },
     "partially_fulfilled": {
-      "label": "Partly fulfilled",
+      "label": "Partly shipped",
       "tone": "warning",
       "variant": "subtle"
     },
     "fulfilled": {
-      "label": "Fulfilled",
+      "label": "Fully shipped",
       "tone": "success",
       "variant": "subtle"
     },
@@ -607,7 +607,7 @@ export const statusChip = {
   },
   "invoice": {
     "issued": {
-      "label": "Unpaid",
+      "label": "Not due yet",
       "tone": "info",
       "variant": "subtle"
     },
@@ -631,6 +631,33 @@ export const statusChip = {
       "label": "Void",
       "tone": "neutral",
       "variant": "outline"
+    }
+  },
+  "sales_return": {
+    "toCredit": {
+      "label": "Credit owed",
+      "tone": "info",
+      "variant": "subtle"
+    },
+    "decisionOwed": {
+      "label": "Decision needed",
+      "tone": "warning",
+      "variant": "subtle"
+    },
+    "blockedByPayment": {
+      "label": "Invoice already paid",
+      "tone": "warning",
+      "variant": "subtle"
+    },
+    "deducted": {
+      "label": "Set against the bill",
+      "tone": "success",
+      "variant": "subtle"
+    },
+    "notOpen": {
+      "label": "Nothing to credit now",
+      "tone": "neutral",
+      "variant": "subtle"
     }
   },
   "role_proposal": {

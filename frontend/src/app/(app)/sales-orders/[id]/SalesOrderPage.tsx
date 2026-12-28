@@ -12,7 +12,7 @@ import { OrderHeaderForm } from '@/components/sales/OrderHeaderForm';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { StatusChip } from '@/components/ui/StatusChip';
 import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
@@ -29,6 +29,7 @@ import { loadDeletedSalesOrderLines, loadSalesCustomerChoices, loadSalesItemChoi
 import type { ShipmentsLoad } from '@/lib/sales/shipments';
 import { expectedVersion, isCancellable, isShippable, type AddLineState, type AddSalesLineValues, type SalesOrderCancelDialogResult, type SalesOrderConfirmDialogResult, type SalesOrderRestoreOutcome, type OrderHeaderChange, type SalesLineChange } from '@/lib/sales/results';
 import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestore, salesOrderLineCreate, salesOrderLineDelete, salesOrderLineRestore, salesOrderLineSave, salesOrderSave, shippedIn, type SalesOrderWiring } from '@/lib/sales/wired';
+import { statusChip } from '@/styles/tokens';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
@@ -897,7 +898,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         <h1 ref={h1} tabIndex={-1}>
           {SALES_ORDER_PAGE.title(order.order_number, order.customer.code, order.customer.name)}
         </h1>
-        <Chip>{salesStatusLabel(s)}</Chip>
+        <StatusChip of={statusChip.sales_order} status={s}>{salesStatusLabel(s)}</StatusChip>
         {canConfirm && actionable ? (
           <Button variant="primary" unavailableReason={confirmReason} unavailableReasonId={linesFailed ? linesFailedId : undefined} onClick={openConfirm}>
             {CONFIRM_SALES_ORDER.action}

@@ -545,7 +545,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Ask added: components/ask/{Ask,AskPanel,AskAnswer}.tsx (Ask.module.css is not counted).
   // The item's preferred supplier added: components/items/PreferredSupplierField.tsx.
   // The token and component sheet: five files in components/preview.
-  'src/components': 123,
+  // The status chip: components/ui/StatusChip.tsx.
+  'src/components': 124,
   'src/components/ask': 3,
   'src/components/exports': 1,
   'src/lib/exports': 2,
@@ -671,7 +672,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Revision 7 step 3 (A-19 item 1) added: TextField.tsx. Items I-2 (Revision 8 R8-5) added: SelectField.tsx.
   // Shipments F-0 (R15-4) added: SpokenQuantity.tsx. Wide lists (Revision 24) added: TableScroll.tsx.
   // Bulk delete on the lists added: focusWasLost.ts.
-  'src/components/ui': 16,
+  'src/components/ui': 17,
   [FIXTURE_DIR]: 5,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,
@@ -3324,8 +3325,6 @@ const COPY_EXCEPTIONS: readonly string[] = [
   'src/components/preview/BannersPreview.tsx -> src/copy/items',
   'src/components/preview/BannersPreview.tsx -> src/copy/overview',
   'src/components/preview/BannersPreview.tsx -> src/copy/stock',
-  'src/components/preview/TablePreview.tsx -> src/copy/purchasing',
-  'src/components/preview/TablePreview.tsx -> src/copy/sales',
   'src/components/preview/fixtures/stock.ts -> src/copy/stock',
 ];
 function copyFolderKey(p: string): string | null {

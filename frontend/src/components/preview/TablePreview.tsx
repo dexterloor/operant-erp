@@ -3,26 +3,28 @@
 import type { ReactNode } from 'react';
 import { Chip, type ChipTone } from '@/components/ui/Chip';
 import { SpokenQuantity } from '@/components/ui/SpokenQuantity';
+import { StatusChip } from '@/components/ui/StatusChip';
 import { TableScroll } from '@/components/ui/TableScroll';
 import { PERSON, USERS_LIST } from '@/copy/people';
 import { CHECKLIST } from '@/copy/permissionLabels';
-import { PURCHASE_ORDER_STATUS } from '@/copy/purchasing';
 import { WAITING } from '@/copy/roles';
-import { INVOICE_STATUS, SALES_RETURN_CREDIT, SALES_STATUS } from '@/copy/sales';
 import { renderSignedQuantity } from '@/lib/format/quantity';
+import { statusChip } from '@/styles/tokens';
 import listStyles from '@/app/(app)/Lists.module.css';
 import stockStyles from '@/app/(app)/stock/Stock.module.css';
 import { FIXTURE_ONLY } from './fixtures/people';
 import { STOCK_ROWS } from './fixtures/stock';
 import styles from './ComponentPreview.module.css';
 
-const labels = (words: Readonly<Record<string, { label: string }>>) => Object.values(words).map((w) => w.label);
-/** Every status word the app puts in a chip, in the colour it has there today. */
-const STATUSES: readonly { of: string; words: readonly string[]; tone?: ChipTone }[] = [
-  { of: 'Purchase orders', words: labels(PURCHASE_ORDER_STATUS) },
-  { of: 'Sales orders', words: labels(SALES_STATUS) },
-  { of: 'Invoices', words: labels(INVOICE_STATUS) },
-  { of: 'Returns', words: labels(SALES_RETURN_CREDIT) },
+/** Every status word of a record page, in its colour. */
+const STATUSES: readonly { name: string; of: typeof statusChip.purchase_order | typeof statusChip.sales_order | typeof statusChip.invoice | typeof statusChip.sales_return }[] = [
+  { name: 'Purchase orders', of: statusChip.purchase_order },
+  { name: 'Sales orders', of: statusChip.sales_order },
+  { name: 'Invoices', of: statusChip.invoice },
+  { name: 'Returns', of: statusChip.sales_return },
+];
+/** The other words the app puts in a chip, in the colour they have there. */
+const OTHERS: readonly { of: string; words: readonly string[]; tone?: ChipTone }[] = [
   { of: 'People and roles', words: [PERSON.deletedChip, USERS_LIST.switchedOff, CHECKLIST.builtInChip] },
   { of: 'Role proposals', words: [WAITING.expiredChip], tone: 'warning' },
 ];
@@ -122,7 +124,17 @@ export function TablePreview() {
       </TableScroll>
 
       <h3>Status chips</h3>
-      {STATUSES.map(({ of, words, tone }) => (
+      {STATUSES.map(({ name, of }) => (
+        <div key={name} className={styles.row}>
+          <span className={styles.muted}>{name}</span>
+          {Object.entries(of).map(([status, { label }]) => (
+            <StatusChip key={status} of={of} status={status}>
+              {label}
+            </StatusChip>
+          ))}
+        </div>
+      ))}
+      {OTHERS.map(({ of, words, tone }) => (
         <div key={of} className={styles.row}>
           <span className={styles.muted}>{of}</span>
           {words.map((w) => (
