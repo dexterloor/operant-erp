@@ -2215,7 +2215,7 @@ describe('architecture — G-F2: every form posts, to its own page (b3b-followup
       'src/components/sales/NewSalesOrderForm.tsx',
       // Sales S-4a (G-F2 row): the draft order's header editor (its customer dialog is a sibling after it, never in it).
       'src/components/sales/OrderHeaderForm.tsx',
-      // Credit family F-3b (G-F2 row): the Record return form, on its own page (posts to it).
+      // Credit family F-3b (G-F2 row): the Record return form, on its own page (posts to it; its confirm dialog is a sibling after it, never in it).
       'src/components/sales/RecordReturnForm.tsx',
       // Suppliers S-5 (G-F2 row): Add to catalogue's dialog is a <form> (its item list sits before it, never in it).
       'src/components/suppliers/AddEntryForm.tsx',

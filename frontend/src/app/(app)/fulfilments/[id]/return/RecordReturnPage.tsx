@@ -3,13 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { RecordReturnForm, RETURN_REASON_FIRST_ID, returnFieldId, type ReturnRowErrors } from '@/components/sales/RecordReturnForm';
+import { RecordReturnForm, RETURN_REASON_FIRST_ID, returnFieldId, type EarlierAttempt, type ReturnRowErrors } from '@/components/sales/RecordReturnForm';
 import { Banner } from '@/components/ui/Banner';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { RECORD_RETURN, SALES_FORBIDDEN } from '@/copy/sales';
-import type { Fulfilment, ReturnBin } from '@/lib/api/sales';
+import type { CreateSalesReturnInput, Fulfilment, ReturnBin } from '@/lib/api/sales';
 import { gateCode } from '@/lib/bff/surface';
 import { isAllZeros, isBlankQuantity, RETURN_QUANTITY, returnBody, type RecordReturnAction, type RecordReturnResult, type ReturnEntry } from '@/lib/sales/returns';
 import { salesReturnCreate } from '@/lib/sales/wired';
@@ -30,7 +30,8 @@ export interface RecordReturnPageProps {
   canListReturns: boolean;
 }
 
-type Notice = { gen: number; heading: string; body: ReactNode };
+/** `says`: what this notice already tells about an earlier attempt, so the page never says it twice. */
+type Notice = { gen: number; heading: string; body: ReactNode; says: EarlierAttempt };
 type Focus = { gen: number; to: 'banner' } | { gen: number; to: 'reason' } | { gen: number; to: 'field'; lineId: string; field: keyof ReturnEntry };
 
 /**
@@ -39,6 +40,11 @@ type Focus = { gen: number; to: 'banner' } | { gen: number; to: 'reason' } | { g
  * before any request: a reason, at least one filled line, each filled quantity in the server's own shape and not all zeros
  * (a pattern, never a comparison with what was shipped), and a location chosen on every filled line whose select starts empty
  * (FS-1). Every answer is mapped here by kind; the form stays editable after every answer, and keeps its entries.
+ *
+ * A return is permanent, so Record return first checks the form and opens a box; only the box sends, and it sends the body that
+ * was checked. Once an answer was lost, the page and the box say so until it is known what happened: `earlier` is kept apart
+ * from the notice, and nothing but another answer about that attempt changes it. Opening or leaving the box, a failed check, an
+ * edit and any other refusal leave it, and the held key, alone.
  */
 export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canListReturns }: RecordReturnPageProps) {
   const caller = useApiCaller();
@@ -54,6 +60,8 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
   );
   const [errors, setErrors] = useState<ReadonlyMap<string, ReturnRowErrors>>(new Map());
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [earlier, setEarlier] = useState<EarlierAttempt>('none');
+  const [confirming, setConfirming] = useState<CreateSalesReturnInput | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   // commit RED H-1 (gr-2-red.md L-8): a 201 that answers after the person left this page leaves its sentence but pulls nobody back.
@@ -68,6 +76,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
   const [focus, setFocus] = useState<Focus | null>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const { message: announced, clear: clearAnnounced } = useLiveRegion();
 
   useLayoutEffect(() => {
@@ -81,9 +90,9 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
     gen.current += 1;
     setFocus({ gen: gen.current, ...f });
   };
-  const show = (heading: string, body: ReactNode) => {
+  const show = (heading: string, body: ReactNode, says: EarlierAttempt = 'none') => {
     gen.current += 1;
-    setNotice({ gen: gen.current, heading, body });
+    setNotice({ gen: gen.current, heading, body, says });
     focusTo({ to: 'banner' });
   };
   const type = (lineId: string, field: keyof ReturnEntry, value: string) => {
@@ -106,6 +115,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
         return;
       }
       case 'earlier-recorded':
+        setEarlier('recorded');
         show(
           NOT_RECORDED,
           r.newest === null ? (
@@ -117,6 +127,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
               {RECORD_RETURN.earlierRecordedAfter}
             </>
           ),
+          'recorded',
         );
         return;
       case 'quantity-over':
@@ -178,20 +189,22 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
         show(NOT_RECORDED, RECORD_RETURN.changedSinceLoaded(shipment));
         return;
       case 'unreachable':
-        show(COULD_NOT_REACH, RECORD_RETURN.lostAnswer);
+        setEarlier('unsure');
+        show(COULD_NOT_REACH, RECORD_RETURN.lostAnswer, 'unsure');
         return;
       case 'server-error':
-        show(WENT_WRONG, RECORD_RETURN.lostAnswer);
+        setEarlier('unsure');
+        show(WENT_WRONG, RECORD_RETURN.lostAnswer, 'unsure');
         return;
       case 'session-ended':
         return;
     }
   };
 
-  const onSubmit = async () => {
+  /** Record return on the form: checks only. An old refusal goes; a notice about an earlier attempt stays. */
+  const check = () => {
     if (busyRef.current) return;
-    clearAnnounced();
-    setNotice(null);
+    setNotice((cur) => (cur !== null && cur.says === 'none' ? null : cur));
     const next = new Map<string, ReturnRowErrors>();
     let filled = 0;
     for (const l of lines) {
@@ -221,16 +234,26 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
       show(NOT_RECORDED, RECORD_RETURN.noLines);
       return;
     }
-    const body = returnBody(reason, lines, entries, bins !== null);
+    setConfirming(returnBody(reason, lines, entries, bins !== null));
+  };
+
+  /** Record return in the box: the only place a return is sent from. */
+  const send = async () => {
+    if (busyRef.current || confirming === null) return;
+    const body = confirming;
     const sentIds = body.lines.map((l) => l.fulfilment_line_id);
     busyRef.current = true;
     setBusy(true);
+    clearAnnounced();
+    setNotice(null);
     let r: RecordReturnResult;
     try {
       r = await record(body);
     } catch {
       r = { kind: 'unreachable' };
     }
+    // The box closes first: the answer's notice, its focus and the way to the return belong to the page.
+    setConfirming(null);
     if (r.kind === 'recorded') {
       // A 201 keeps the form busy: the page is navigating to the return, and another press would record a second return.
       settle(sentIds, r);
@@ -252,6 +275,7 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
           <p>{notice.body}</p>
         </Banner>
       ) : null}
+      {earlier !== 'none' && notice?.says !== earlier ? <p data-earlier-attempt="">{earlier === 'unsure' ? RECORD_RETURN.lostAnswer : RECORD_RETURN.earlierStands}</p> : null}
       <p>{RECORD_RETURN.intro}</p>
       <p>{bins !== null ? RECORD_RETURN.bodyStock : RECORD_RETURN.bodyStockFallback}</p>
       {locations.kind === 'fallback' ? <p data-locations-note="">{locations.why === 'no-warehouse' ? RECORD_RETURN.locationsNoWarehouse : locations.why === 'not-permitted' ? RECORD_RETURN.locationsNotPermitted : RECORD_RETURN.locationsLoadFailed}</p> : null}
@@ -271,10 +295,15 @@ export function RecordReturnPage({ fulfilment, locations, canOpenReturn, canList
         entries={entries}
         errors={errors}
         onType={type}
-        onSubmit={() => void onSubmit()}
+        onSubmit={check}
         busy={busy}
         cancel={<Link href={`/fulfilments/${fulfilment.id}`}>{RECORD_RETURN.cancel}</Link>}
         submitRef={submitRef}
+        confirming={confirming === null ? null : confirming.lines.length}
+        earlier={earlier}
+        onConfirm={() => void send()}
+        onDismiss={() => setConfirming(null)}
+        backRef={backRef}
       />
     </section>
   );

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
@@ -12,7 +12,7 @@ import { COULD_NOT_REACH, NOT_RECORDED, REFUSED_WITHOUT_MESSAGE } from '@/copy/h
 import { RECORD_RETURN } from '@/copy/sales';
 import { unitSpoken, unitSuffixSpoken } from '@/copy/units';
 import type { Fulfilment } from '@/lib/api/sales';
-import { atText, json, problem, refused, renderWired, shownText, stubFetch, type Recorded } from './harness';
+import { atText, held, json, problem, refused, renderWired, shownText, stubFetch, type Recorded } from './harness';
 
 // Credit family F-3b, the Record return page's client half (f3-fe-lead-design.md D-8 as replaced by R-4, R-5, FP-8, AC-8; UX
 // key 96 with RF-1, RF-2, FC-3, FS-1, FS-2; tests 25′, 26, 27′, 28′, 29, 30, 30b′). The real island, the real form, the REAL
@@ -46,6 +46,15 @@ const paragraphs = () => [...document.querySelectorAll('p')].map((p) => p.textCo
 const qty = (line: number) => screen.getByRole('textbox', { name: RECORD_RETURN.lineQuantity(line) });
 const loc = (line: number) => screen.getByRole('combobox', { name: RECORD_RETURN.lineLocation(line) }) as HTMLSelectElement;
 const press = () => userEvent.click(screen.getByRole('button', { name: RECORD_RETURN.submit }));
+const box = () => screen.getByRole('dialog', { name: RECORD_RETURN.confirmTitle });
+const confirm = () => userEvent.click(within(box()).getByRole('button', { name: RECORD_RETURN.confirmConfirm }));
+const goBack = () => userEvent.click(within(box()).getByRole('button', { name: RECORD_RETURN.confirmDismiss }));
+/** Record return on the form, then in the box. */
+const submit = async () => {
+  await press();
+  await confirm();
+};
+const key = (c: Recorded) => c.headers.get('idempotency-key');
 const writes = (calls: Recorded[]) => calls.filter((c) => c.method === 'POST' && c.url === URL);
 const reason = (label: string) => userEvent.click(screen.getByRole('radio', { name: label }));
 
@@ -176,7 +185,7 @@ describe('F-3b tests 27′, 29 — the exact request, and where a 201 goes', () 
     await reason('Defective');
     await userEvent.type(qty(2), ' 2.5 ');
     await userEvent.selectOptions(loc(2), Q);
-    await press();
+    await submit();
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/sales-returns/${RETURN}`));
     expect(writes(calls)).toHaveLength(1);
     expect(JSON.parse(writes(calls)[0]!.body!)).toEqual({ reason: 'defective', lines: [{ fulfilment_line_id: L2, quantity: '2.5', storage_location_id: Q }] });
@@ -189,7 +198,7 @@ describe('F-3b tests 27′, 29 — the exact request, and where a 201 goes', () 
     show({ canOpenReturn: false });
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/fulfilments/${SHIPMENT}`));
     expect(takeArrivalMessage(`/fulfilments/${SHIPMENT}`)).toBe(RECORD_RETURN.recordedStayed('RET-000004'));
   });
@@ -198,7 +207,7 @@ describe('F-3b tests 27′, 29 — the exact request, and where a 201 goes', () 
     show({ locations: { kind: 'fallback', why: 'load-failed' } });
     await reason('Other reason');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(JSON.parse(writes(calls)[0]!.body!).lines).toEqual([{ fulfilment_line_id: L1, quantity: '1', storage_location_id: ORIGIN }]);
   });
@@ -211,10 +220,13 @@ describe('commit RED H-1, M-1 — no second return after a 201; a fallback refus
     show();
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await press();
+    expect(screen.queryByRole('dialog')).toBeNull();
     await userEvent.type(qty(1), '{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(writes(calls)).toHaveLength(1);
     expect(screen.getByRole('button', { name: RECORD_RETURN.submit }).getAttribute('aria-busy')).toBe('true');
     expect(nav.push).toHaveBeenCalledTimes(1);
@@ -226,7 +238,7 @@ describe('commit RED H-1, M-1 — no second return after a 201; a fallback refus
     const view = show();
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     view.unmount();
     release(json(201, CREATED));
     await waitFor(() => expect(takeArrivalMessage(`/sales-returns/${RETURN}`)).toBe(RECORD_RETURN.recordedArrival('RET-000004')));
@@ -238,7 +250,7 @@ describe('commit RED H-1, M-1 — no second return after a 201; a fallback refus
     show({ locations: { kind: 'fallback', why: 'load-failed' } });
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(document.activeElement?.textContent).toBe(RECORD_RETURN.locationRefusedFallback('A-01')));
   });
 });
@@ -251,11 +263,11 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     await reason('Shipment recorded by mistake');
     await userEvent.type(qty(1), '1');
     await userEvent.selectOptions(loc(1), Q);
-    await press();
+    await submit();
     await screen.findByText(RECORD_RETURN.errorReturnsToOrigin);
     expect(screen.getByText(NOT_RECORDED, { selector: 'p' })).toBeTruthy();
     expect(document.body.textContent).not.toContain('of this request');
-    await press();
+    await submit();
     await screen.findByText(RECORD_RETURN.quantityOver);
     expect(document.body.textContent).not.toContain('Order line 1 shipped');
   });
@@ -266,7 +278,7 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     show();
     await reason('Defective');
     await userEvent.type(qty(2), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(loc(2).getAttribute('aria-invalid')).toBe('true'));
     expect(loc(1).getAttribute('aria-invalid')).toBeNull();
     expect(document.body.textContent).toContain(RECORD_RETURN.locationRefused);
@@ -283,11 +295,11 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     show();
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await screen.findByText(RECORD_RETURN.lostAnswer);
     expect(screen.getByText(COULD_NOT_REACH, { selector: 'p' })).toBeTruthy();
     await userEvent.type(qty(1), '5');
-    await press();
+    await submit();
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
     expect(writes(calls)[1]!.headers.get('idempotency-key')).toBe(writes(calls)[0]!.headers.get('idempotency-key'));
     expect(JSON.parse(writes(calls)[1]!.body!).lines[0].quantity).toBe('15');
@@ -300,12 +312,12 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     show();
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     const link = await screen.findByRole('link', { name: 'RET-000009' });
     expect(link.getAttribute('href')).toBe('/sales-returns/a7b2c3d4-0000-4000-8000-000000000009');
     expect(link.parentElement!.textContent).toBe(`${RECORD_RETURN.earlierRecordedBefore}RET-000009${RECORD_RETURN.earlierRecordedAfter}`);
     expect(link.parentElement!.textContent).not.toMatch(/recorded as/i);
-    await press();
+    await submit();
     await screen.findByText(REFUSED_WITHOUT_MESSAGE);
     expect(writes(calls)[1]!.headers.get('idempotency-key')).not.toBe(writes(calls)[0]!.headers.get('idempotency-key'));
   });
@@ -315,11 +327,258 @@ describe('F-3b tests 28′, 30, 30b′ — refusals, the lost answer and the ear
     show();
     await reason('Defective');
     await userEvent.type(qty(1), '1');
-    await press();
+    await submit();
     await waitFor(() => expect(document.body.textContent).toContain('Record sales returns'));
-    await press();
+    await submit();
     await screen.findByText(RECORD_RETURN.inErrorInvoiced('FUL-000003'));
     expect(within(document.body).queryByText('served')).toBeNull();
+  });
+});
+
+// A return is permanent, so Record return asks first. The box only stands in front of the write: what the page knows of an earlier
+// attempt, and the key that keeps it from being recorded twice, live on the page and outlast the box.
+describe('Record this return? — the box before the write', () => {
+  const lost = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const fill = async (quantity = '1') => {
+    await reason('Defective');
+    await userEvent.type(qty(1), quantity);
+  };
+
+  // Plants: send on the first press → red; focus Record return first → red; count every line → red.
+  it('Record return opens the box, on Go back, and sends nothing; the box says how many lines and that it is permanent', async () => {
+    const calls = stubFetch([]);
+    show();
+    await fill();
+    await press();
+    expect(calls).toHaveLength(0);
+    expect(document.activeElement).toBe(within(box()).getByRole('button', { name: RECORD_RETURN.confirmDismiss }));
+    expect(box()).toHaveAccessibleDescription(RECORD_RETURN.confirmBody(1));
+    await goBack();
+    await userEvent.type(qty(2), '1');
+    await press();
+    expect(box()).toHaveAccessibleDescription(RECORD_RETURN.confirmBody(2));
+    expect(calls).toHaveLength(0);
+  });
+
+  // Plants: focus the button always → red; clear the entries → red.
+  it.each([
+    ['Go back', goBack],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+  ] as const)('%s sends nothing, keeps every entry, and puts focus back where it was', async (_name, close) => {
+    const calls = stubFetch([]);
+    show();
+    await fill();
+    await userEvent.selectOptions(loc(1), Q);
+    await press();
+    await close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: RECORD_RETURN.submit })));
+    // Enter in the quantity box presses the button too, and focus was never on it.
+    await userEvent.type(qty(1), '{Enter}');
+    expect(box()).toBeTruthy();
+    await close();
+    await waitFor(() => expect(document.activeElement).toBe(qty(1)));
+    expect((qty(1) as HTMLInputElement).value).toBe('1');
+    expect(loc(1).value).toBe(Q);
+    expect((screen.getByRole('radio', { name: 'Defective' }) as HTMLInputElement).checked).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  // Plant: open the box before the checks → red.
+  it('a missing reason, location or quantity never opens the box', async () => {
+    const calls = stubFetch([]);
+    show({ locations: { kind: 'select', bins: [{ id: Q, code: 'Q-01', kind: 'quarantine' }] } });
+    await userEvent.type(qty(1), '1');
+    await press();
+    expect(document.body.textContent).toContain(RECORD_RETURN.reasonRequired);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await reason('Defective');
+    await press();
+    expect(document.body.textContent).toContain(RECORD_RETURN.locationRequired(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.clear(qty(1));
+    await press();
+    expect(document.body.textContent).toContain(RECORD_RETURN.noLines);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  // Plant: leave the old notice when the form is checked → red.
+  it('once the form is put right, the banner that said what was wrong is gone, behind the box and after Go back', async () => {
+    stubFetch([]);
+    show();
+    await reason('Defective');
+    await press();
+    expect(screen.getByText(RECORD_RETURN.noLines)).toBeTruthy();
+    await userEvent.type(qty(1), '1');
+    await press();
+    expect(box()).toBeTruthy();
+    expect(screen.queryByText(RECORD_RETURN.noLines)).toBeNull();
+    await goBack();
+    expect(screen.queryByText(RECORD_RETURN.noLines)).toBeNull();
+    expect(screen.queryByText(NOT_RECORDED, { selector: 'p' })).toBeNull();
+  });
+
+  // Plant: remove the busy guard → red. Both presses land before the page draws again, so the button can't be the guard.
+  it('two quick confirms, and Enter then a click, send one request', async () => {
+    const answer = held();
+    const calls = stubFetch([answer.reply, json(201, CREATED)]);
+    show();
+    await fill();
+    await press();
+    const button = within(box()).getByRole('button', { name: RECORD_RETURN.confirmConfirm });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(writes(calls)).toHaveLength(1);
+    act(() => button.focus());
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(button);
+    expect(writes(calls)).toHaveLength(1);
+    answer.release(json(201, CREATED));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    expect(writes(calls)).toHaveLength(1);
+  });
+
+  // Plant: let Escape close a busy box → red.
+  it('while sending, Go back is gone and Escape does nothing; the answer is then shown on the page', async () => {
+    const answer = held();
+    const calls = stubFetch([answer.reply]);
+    show();
+    await fill();
+    await submit();
+    expect(within(box()).queryByRole('button', { name: RECORD_RETURN.confirmDismiss })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(box()).toBeTruthy();
+    answer.release(refused('sales_return.quantity_within_shipped', 'served'));
+    await screen.findByText(RECORD_RETURN.quantityOver);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes(calls)).toHaveLength(1);
+  });
+
+  // Plant: move focus before the box closes → red.
+  it('a line refused: the box closes and focus stays on that field', async () => {
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/lines/0/storage_location_id', code: 'storage_location.is_live', message: 'served' }] })]);
+    show();
+    await fill();
+    await submit();
+    await waitFor(() => expect(loc(1).getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The box gives focus back on a timer of its own.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.activeElement).toBe(loc(1));
+  });
+
+  // Plants, one at a time, each → red: clear the notice when the form is checked, with no standing line; drop the standing line;
+  // forget the lost answer when the box opens or closes; make the key when the box opens, or on each send; make the action again
+  // when the box opens or closes.
+  it('after a lost answer the warning and the key survive the box, Go back, Escape and a failed check', async () => {
+    const calls = stubFetch([lost, json(201, CREATED)]);
+    show();
+    await fill();
+    await submit();
+    await screen.findByText(RECORD_RETURN.lostAnswer);
+
+    for (const close of [goBack, () => userEvent.keyboard('{Escape}')]) {
+      await press();
+      expect(within(box()).getByText(RECORD_RETURN.confirmUnsure)).toBeTruthy();
+      expect(box()).toHaveAccessibleDescription(expect.stringContaining(RECORD_RETURN.confirmUnsure));
+      expect(screen.getAllByText(RECORD_RETURN.lostAnswer)).toHaveLength(1);
+      await close();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getAllByText(RECORD_RETURN.lostAnswer)).toHaveLength(1);
+      expect((qty(1) as HTMLInputElement).value).toBe('1');
+      expect(writes(calls)).toHaveLength(1);
+    }
+
+    // A failed check shows its own banner, and the warning stays beside it.
+    await userEvent.clear(qty(1));
+    await press();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(RECORD_RETURN.noLines)).toBeTruthy();
+    expect(screen.getAllByText(RECORD_RETURN.lostAnswer)).toHaveLength(1);
+
+    await userEvent.type(qty(1), '1');
+    await press();
+    expect(within(box()).getByText(RECORD_RETURN.confirmUnsure)).toBeTruthy();
+    await confirm();
+    await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    expect(writes(calls)).toHaveLength(2);
+    expect(key(writes(calls)[1]!)).toBe(key(writes(calls)[0]!));
+    expect(writes(calls)[1]!.body).toBe(writes(calls)[0]!.body);
+  });
+
+  // Plant: let any refusal end the warning → red.
+  it.each([
+    ['no answer', lost],
+    ['an answer that says nothing', json(500, {})],
+  ] as const)('%s, then a refusal: the warning stands beside it, and the next send has the same key', async (_name, first) => {
+    const calls = stubFetch([first, refused('sales_return.quantity_within_shipped', 'served'), json(201, CREATED)]);
+    show();
+    await fill();
+    await submit();
+    await screen.findByText(RECORD_RETURN.lostAnswer);
+    await submit();
+    await screen.findByText(RECORD_RETURN.quantityOver);
+    expect(screen.getAllByText(RECORD_RETURN.lostAnswer)).toHaveLength(1);
+    await press();
+    expect(within(box()).getByText(RECORD_RETURN.confirmUnsure)).toBeTruthy();
+    await confirm();
+    await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    expect(new Set(writes(calls).map(key)).size).toBe(1);
+    expect(writes(calls)).toHaveLength(3);
+  });
+
+  // Plant: keep the old notice when the box sends → red.
+  it('a lost answer, then a line refused: the old banner goes, the warning stays once', async () => {
+    stubFetch([lost, problem(422, 'validation-failed', { errors: [{ pointer: '/lines/0/storage_location_id', code: 'storage_location.is_live', message: 'served' }] })]);
+    show();
+    await fill();
+    await submit();
+    await screen.findByText(COULD_NOT_REACH, { selector: 'p' });
+    await submit();
+    await waitFor(() => expect(loc(1)).toHaveFocus());
+    expect(screen.queryByText(COULD_NOT_REACH, { selector: 'p' })).toBeNull();
+    expect(screen.getAllByText(RECORD_RETURN.lostAnswer)).toHaveLength(1);
+  });
+
+  // Plants: don't keep that the earlier attempt was recorded → red; send the old key again → red.
+  it('a lost answer, an edit, then "your earlier attempt was recorded": the box says this is another return, and only a confirm sends it, under a new key', async () => {
+    const newest = { ...CREATED, id: 'a7b2c3d4-0000-4000-8000-000000000009', sales_return_number: 'RET-000009' };
+    const calls = stubFetch([lost, problem(409, 'idempotency-key-conflict'), json(200, { items: [newest], next_cursor: null, previous_cursor: null, tenant_has_rows: true }), json(201, CREATED)]);
+    show();
+    await fill();
+    await submit();
+    await screen.findByText(RECORD_RETURN.lostAnswer);
+    await userEvent.type(qty(1), '5');
+    await submit();
+    await screen.findByRole('link', { name: 'RET-000009' });
+    expect(key(writes(calls)[1]!)).toBe(key(writes(calls)[0]!));
+    expect(screen.queryByText(RECORD_RETURN.lostAnswer)).toBeNull();
+    // The notice says it already, so the page doesn't say it twice.
+    expect(screen.queryByText(RECORD_RETURN.earlierStands)).toBeNull();
+
+    await press();
+    expect(within(box()).getByText(RECORD_RETURN.confirmEarlier)).toBeTruthy();
+    expect(within(box()).queryByText(RECORD_RETURN.confirmUnsure)).toBeNull();
+    await goBack();
+    expect(writes(calls)).toHaveLength(2);
+
+    await userEvent.clear(qty(1));
+    await press();
+    expect(screen.getByText(RECORD_RETURN.noLines)).toBeTruthy();
+    expect(screen.getAllByText(RECORD_RETURN.earlierStands)).toHaveLength(1);
+
+    await userEvent.type(qty(1), '1');
+    await press();
+    expect(within(box()).getByText(RECORD_RETURN.confirmEarlier)).toBeTruthy();
+    await confirm();
+    await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    expect(writes(calls)).toHaveLength(3);
+    expect(key(writes(calls)[2]!)).not.toBe(key(writes(calls)[0]!));
   });
 });
 
@@ -367,6 +626,13 @@ describe('F-3b — key 96 byte for byte (UX R1, RF-1, RF-2, FC-3, FS-1, FS-2)', 
     expect(RECORD_RETURN.locationsNotPermitted).toBe("Other locations aren't offered, because choosing one needs the View warehouses and View locations permissions. Each line goes back to the location it was picked from.");
     expect(RECORD_RETURN.recordedArrival('RET-4')).toBe('RET-4 was recorded.');
     expect(RECORD_RETURN.recordedStayed('RET-4')).toBe('Recorded as RET-4. The goods were put back into the locations shown on the form.');
+    expect(RECORD_RETURN.confirmTitle).toBe('Record this return?');
+    expect(RECORD_RETURN.confirmBody(1)).toBe("This records a return of 1 line now, and puts the goods into the location shown on the form. A return can't be changed or deleted afterwards.");
+    expect(RECORD_RETURN.confirmBody(3)).toBe("This records a return of 3 lines now, and puts the goods into the locations shown on the form. A return can't be changed or deleted afterwards.");
+    expect(RECORD_RETURN.confirmUnsure).toBe("Your earlier attempt may already have been recorded. If it was, this won't record it again.");
+    expect(RECORD_RETURN.confirmEarlier).toBe('Your earlier attempt was already recorded. This records another return.');
+    expect(RECORD_RETURN.earlierStands).toBe("An earlier attempt from this page was recorded. Check this shipment's returns before you record another one.");
+    expect([RECORD_RETURN.confirmConfirm, RECORD_RETURN.confirmDismiss]).toEqual(['Record return', 'Go back']);
     expect(RECORD_RETURN.locationRefused).toBe("This location can't take the goods back: it's archived, or it's in a different warehouse from the one they were shipped from. Choose another.");
   });
 });

@@ -1824,4 +1824,17 @@ export const RECORD_RETURN = {
   recordedArrival: (number: string) => `${number} was recorded.`,
   /** On the shipment page, for a viewer who can't open the return (UX D-5): says where the goods went, never a stock state. */
   recordedStayed: (number: string) => `Recorded as ${number}. The goods were put back into the locations shown on the form.`,
+  /** On the page once an earlier attempt is known to have been recorded, whenever the notice doesn't already say so. */
+  earlierStands: "An earlier attempt from this page was recorded. Check this shipment's returns before you record another one.",
+  confirmTitle: 'Record this return?',
+  confirmBody: (n: number) =>
+    n === 1
+      ? "This records a return of 1 line now, and puts the goods into the location shown on the form. A return can't be changed or deleted afterwards."
+      : `This records a return of ${n} lines now, and puts the goods into the locations shown on the form. A return can't be changed or deleted afterwards.`,
+  /** First in the box after a lost answer. True after an edit too: the server then says the earlier attempt was recorded, and saves nothing new. */
+  confirmUnsure: "Your earlier attempt may already have been recorded. If it was, this won't record it again.",
+  /** First in the box once an earlier attempt is known to have been recorded: this one is a second return. */
+  confirmEarlier: 'Your earlier attempt was already recorded. This records another return.',
+  confirmConfirm: 'Record return',
+  confirmDismiss: 'Go back',
 } as const;
