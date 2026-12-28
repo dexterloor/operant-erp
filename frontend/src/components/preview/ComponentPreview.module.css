@@ -103,8 +103,7 @@
 }
 .table th,
 .table td {
-  height: var(--size-row-comfortable);
-  padding: 0 var(--space-6);
+  padding: 8px 12px;
   text-align: left;
   border-bottom: 1px solid var(--border-default);
 }

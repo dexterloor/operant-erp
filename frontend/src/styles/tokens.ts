@@ -473,8 +473,6 @@ export const size = {
   "control-sm": 28,
   "control-md": 36,
   "control-lg": 40,
-  "row-comfortable": 44,
-  "row-compact": 32,
   "icon-sm": 16,
   "icon-md": 20,
   "icon-stroke": 1.5,

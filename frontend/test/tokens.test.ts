@@ -85,4 +85,13 @@ describe('status chip — soft-deleted record (O-1)', () => {
     expect(text).toContain('"segments":"Archived view"');
     expect(text).not.toContain('"wire":"archived","label":"Archived"');
   });
+
+  it('names no row height: a row is as high as its text and the one padding of Lists.module.css make it', () => {
+    const t = loadTokens();
+    expect(Object.keys(t.size)).toContain('control-md');
+    expect(Object.keys(t.size).filter((k) => k.startsWith('row'))).toEqual([]);
+    const lists = readFileSync(`${__dirname}/../src/app/(app)/Lists.module.css`, 'utf8');
+    expect(lists).toMatch(/\.table td \{ padding: 8px 12px;/);
+    expect(lists).not.toMatch(/\.table (th|td|tr) \{[^}]*height/);
+  });
 });
