@@ -9,11 +9,9 @@ export const SIGN_IN = {
   emailLabel: 'Email',
   passwordLabel: 'Password',
   submit: 'Sign in',
-  /** RULED (§9, ST-7): every cause, one message, followed always by the second sentence. */
+  /** RULED (§9, ST-7): every cause, one message, the same words. */
   failureHeading: "Those details don't match an account.",
   failureBody: 'Check your workspace name, email and password.',
-  failureNever:
-    'We never explain sign-in problems on this screen. If there is something you need to know about your account, it goes to its email address.',
   /** RULED (§9, ST-8a): the IP rate limit. */
   rateLimitedHeading: 'Too many attempts.',
   rateLimitedBody: 'Try again in a few minutes.',

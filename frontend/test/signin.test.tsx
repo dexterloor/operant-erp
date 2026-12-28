@@ -4,11 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SignInCard } from '@/components/auth/SignInCard';
 
 // RULED copy from the brief §9, typed here independently of src/copy so a drift in either is caught.
-const FAILURE = [
-  "Those details don't match an account.",
-  'Check your workspace name, email and password.',
-  'We never explain sign-in problems on this screen. If there is something you need to know about your account, it goes to its email address.',
-];
+const FAILURE = ["Those details don't match an account.", 'Check your workspace name, email and password.'];
 
 describe('SignInCard', () => {
   it('F-2: the form submits as a post, so a submit before hydration never puts the password in the address bar', () => {
@@ -58,7 +54,9 @@ describe('SignInCard', () => {
       rerender(<SignInCard onSubmit={vi.fn()} notice="failure" attempt={1} />);
     });
     const status = screen.getByRole('status');
-    for (const s of FAILURE) expect(status).toHaveTextContent(s);
+    // The whole box, so nothing can be added for one cause. Plant: put a third sentence back → red.
+    expect([...status.querySelectorAll('p')].map((p) => p.textContent)).toEqual(FAILURE);
+    expect(status.textContent).toBe(FAILURE.join(''));
     expect(screen.getByLabelText('Workspace')).toHaveFocus();
     expect(screen.getByLabelText('Workspace')).toHaveValue('w');
     expect(screen.getByLabelText('Email')).toHaveValue('e@example.com');

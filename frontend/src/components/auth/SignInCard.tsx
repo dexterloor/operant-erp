@@ -89,7 +89,6 @@ export function SignInCard({ notice = null, attempt = 0, submitting = false, wor
         {notice === 'failure' ? (
           <Banner tone="danger" live="status" heading={SIGN_IN.failureHeading}>
             <p>{SIGN_IN.failureBody}</p>
-            <p className={styles.secondary}>{SIGN_IN.failureNever}</p>
           </Banner>
         ) : null}
         {notice === 'rate-limited' ? (
