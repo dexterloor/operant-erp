@@ -44,6 +44,10 @@ describe('C-2c — DECLARED_ROUTES are the built (app) pages, derived from navig
     expect(builtAppRoutes()).toContain('/account/password');
   });
 
+  it('every menu item has a page, and every built page is a menu item', () => {
+    expect([...BUILT_PAGE_HREFS].sort()).toEqual(NAV_ITEMS.map((i) => i.href).sort());
+  });
+
   it('planted control: an (app) folder in neither list, or a listed page with no folder, is red', () => {
     const onDisk = builtAppRoutes().filter((r) => r !== '/' && !/\[/.test(r));
     expect(unlisted([...onDisk, '/account/planted'], BUILT_PAGE_HREFS, ACCOUNT_PAGE_HREFS).notListed).toEqual(['/account/planted']);

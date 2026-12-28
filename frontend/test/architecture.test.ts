@@ -8741,6 +8741,28 @@ function askImportViolations(files: readonly SourceFile[]): string[] {
   return out;
 }
 
+// What Ask's own files may import, besides packages. It reads no record for itself: its rows are the server's answer.
+const ASK_MAY_IMPORT: readonly string[] = [
+  ...ASK_PLACES,
+  'src/lib/bff/apiCall', 'src/lib/bff/deadline', 'src/lib/bff/surface', 'src/lib/format/quantity', 'src/lib/format/dates', 'src/lib/overview/orderable',
+  'src/copy/overview', 'src/copy/purchasing', 'src/copy/sales', 'src/components/ui', 'src/components/shell/RouteFocus',
+];
+const ASK_HOST_MAY_IMPORT: readonly string[] = [...ASK_MAY_IMPORT, 'src/components/shell/types', 'src/lib/routes', 'src/app/(app)/BffProvider'];
+
+const askOwnImportViolations = (files: readonly SourceFile[]) =>
+  files
+    .filter((f) => isAskPlace(f.file) || isAskHost(f.file))
+    .flatMap((f) => {
+      const may = isAskHost(f.file) ? ASK_HOST_MAY_IMPORT : ASK_MAY_IMPORT;
+      return specifiersOf(f)
+        .filter((s) => targetOf(f.file, s).startsWith('src/') && !may.some((d) => under(withoutExtension(targetOf(f.file, s)), d)))
+        .map((s) => `${f.file}: '${s}'`);
+    });
+
+/** The first argument of every `.call(` in Ask's files, as written, each once. */
+const askCalledOperations = (files: readonly SourceFile[]) =>
+  [...new Set(files.filter((f) => isAskPlace(f.file) || isAskHost(f.file)).flatMap((f) => [...f.source.matchAll(/\.call\b(?:<[^>]*>)?\(\s*([^,)\s]+)/g)].map((m) => m[1]!)))].sort();
+
 const ASK_KEEPS_NOTHING = /\b(?:localStorage|sessionStorage|indexedDB|cookie|history|location|searchParams|URLSearchParams|tabStore|console|dangerouslySetInnerHTML)\b/;
 const askTermViolations = (files: readonly SourceFile[]) => files.filter((f) => (isAskPlace(f.file) || isAskHost(f.file)) && ASK_KEEPS_NOTHING.test(f.source)).map((f) => f.file);
 
@@ -8774,6 +8796,32 @@ describe('architecture — Ask is an extra: no page depends on it, and it keeps 
     const readsSales = (files: readonly SourceFile[]) => files.filter((f) => isAskPlace(f.file) || isAskHost(f.file)).flatMap((f) => specifiersOf(f).filter((s) => under(withoutExtension(targetOf(f.file, s)), 'src/lib/sales')).map((s) => `${f.file}: '${s}'`));
     expect(readsSales(walk('src'))).toEqual([]);
     expect(readsSales([{ file: 'src/lib/ask/new.ts', source: "import { loadSalesOrders } from '../sales/orders';" }])).toHaveLength(1);
+  });
+
+  it('Ask’s files import only their own places and the named shared ones; planted imports are red', () => {
+    const files = walk('src');
+    expect(askOwnImportViolations(files)).toEqual([]);
+    const ask = 'src/lib/ask/new.ts';
+    for (const [file, source] of [
+      [ask, "import { loadItems } from '../items/wired';"],
+      [ask, "import { readSession } from '../bff/server/session';"],
+      ['src/components/ask/New.tsx', "import { ITEMS } from '@/copy/items';"],
+      ['src/components/ask/New.tsx', "const m = await import('@/lib/overview/wired');"],
+      ['src/components/ask/New.tsx', "import { DECLARED_ROUTES } from '@/lib/routes';"],
+      [`${ASK_HOST}.tsx`, "import { ItemsList } from './items/ItemsList';"],
+    ] as const) {
+      expect(askOwnImportViolations([{ file, source }]), source).toHaveLength(1);
+    }
+    // The host's own three, and a package.
+    expect(askOwnImportViolations([{ file: `${ASK_HOST}.tsx`, source: "import { DECLARED_ROUTES } from '@/lib/routes';\nimport { useApiCaller } from './BffProvider';\nimport { useRef } from 'react';" }])).toEqual([]);
+  });
+
+  it('Ask calls exactly its two operations, by name; a third, or one whose name is worked out, is red', () => {
+    const files = walk('src');
+    expect(askCalledOperations(files)).toEqual(["'AskAssistant'", "'GetAssistantTopics'"]);
+    for (const source of ["caller.call('ListItems');", 'caller.call(name);', "caller?.call<Item>(\n  'ListItems', {});"]) {
+      expect(askCalledOperations([...files, { file: 'src/lib/ask/new.ts', source }]), source).toHaveLength(3);
+    }
   });
 
   it('no Ask file names a store, the address, the console or raw HTML; planted ones are red', () => {
