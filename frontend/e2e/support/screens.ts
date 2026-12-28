@@ -3,6 +3,12 @@ import { WEB } from './stack.ts';
 
 export const main = (page: Page): Locator => page.getByRole('main');
 export const heading = (page: Page): Locator => page.getByRole('heading', { level: 1 });
+export const button = (page: Page, name: string): Locator => main(page).getByRole('button', { name, exact: true });
+/** Words shown on the page, in full. */
+export const says = (page: Page, words: string): Locator => main(page).getByText(words, { exact: true });
+/** The window that is open over the page, and words shown in it. */
+export const box = (page: Page): Locator => page.getByRole('dialog');
+export const inBox = (page: Page, words: string): Locator => box(page).getByText(words, { exact: true });
 /** What a screen reader is told, from the page's live regions. Most of it isn't shown, so it never stands in for what is. */
 export const spoken = (page: Page, words: string): Locator => page.getByRole('status').filter({ hasText: words }).first();
 

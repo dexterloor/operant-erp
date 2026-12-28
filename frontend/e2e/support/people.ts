@@ -51,7 +51,7 @@ export async function signIn(person: Person): Promise<Session> {
 export type Json = Record<string, unknown>;
 
 /** One request as this person, through the web app's server. Set-up and reading back only: what is tested is done on screen. */
-export async function request<T = Json>(person: Person, method: 'GET' | 'POST', path: string, body?: Json): Promise<T> {
+export async function request<T = Json>(person: Person, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: Json): Promise<T> {
   const { cookie, sid } = await signIn(person);
   const answer = await fetch(`${WEB}/bff/api${path}`, {
     method,
@@ -60,11 +60,15 @@ export async function request<T = Json>(person: Person, method: 'GET' | 'POST', 
       origin: WEB,
       accept: 'application/json',
       'x-erp-session': sid,
-      ...(method === 'POST' ? { 'content-type': 'application/json', 'idempotency-key': randomUUID() } : {}),
+      ...(method === 'GET' ? {} : { 'content-type': 'application/json' }),
+      ...(method === 'POST' ? { 'idempotency-key': randomUUID() } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    // A server that hangs must not keep the next undo step from being tried.
+    signal: AbortSignal.timeout(30_000),
   });
   const text = await answer.text();
   if (!answer.ok) throw new Error(`${PEOPLE[person].name}: ${method} ${path} answered ${answer.status}. ${clean(text).slice(0, 300)}`);
-  return JSON.parse(text) as T;
+  // A deletion answers with nothing.
+  return (text === '' ? undefined : JSON.parse(text)) as T;
 }
