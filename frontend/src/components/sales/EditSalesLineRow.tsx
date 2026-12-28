@@ -263,7 +263,7 @@ export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber,
       <tr>
         <td>{n}</td>
         <td>{item}</td>
-        <td>
+        <td data-number>
           <TextField
             ref={quantityRef}
             id={`${base}-quantity`}
@@ -281,7 +281,7 @@ export function EditSalesLineRow({ line, unit, linesAsOf, linesGen, orderNumber,
             suffix={{ shown: unit, spoken: unitSuffixSpoken(unit) }}
           />
         </td>
-        <td>
+        <td data-number>
           <TextField
             ref={priceRef}
             id={`${base}-unit-price`}

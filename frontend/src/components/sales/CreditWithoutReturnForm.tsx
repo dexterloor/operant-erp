@@ -100,11 +100,11 @@ export function CreditWithoutReturnForm(props: CreditWithoutReturnFormProps) {
             <tr>
               <th scope="col">{CREDIT_WITHOUT_RETURN.orderLine}</th>
               <th scope="col">{CREDIT_WITHOUT_RETURN.item}</th>
-              <th scope="col">{CREDIT_WITHOUT_RETURN.unitPrice(currency)}</th>
-              <th scope="col">{CREDIT_WITHOUT_RETURN.shipped}</th>
-              <th scope="col">{CREDIT_WITHOUT_RETURN.billed}</th>
-              <th scope="col">{CREDIT_WITHOUT_RETURN.credited}</th>
-              <th scope="col">{CREDIT_WITHOUT_RETURN.credit}</th>
+              <th scope="col" data-number>{CREDIT_WITHOUT_RETURN.unitPrice(currency)}</th>
+              <th scope="col" data-number>{CREDIT_WITHOUT_RETURN.shipped}</th>
+              <th scope="col" data-number>{CREDIT_WITHOUT_RETURN.billed}</th>
+              <th scope="col" data-number>{CREDIT_WITHOUT_RETURN.credited}</th>
+              <th scope="col" data-number>{CREDIT_WITHOUT_RETURN.credit}</th>
             </tr>
           </thead>
           <tbody>
@@ -112,17 +112,17 @@ export function CreditWithoutReturnForm(props: CreditWithoutReturnFormProps) {
               <tr key={r.id}>
                 <td data-label={CREDIT_WITHOUT_RETURN.orderLine}>{r.line}</td>
                 <td data-label={CREDIT_WITHOUT_RETURN.item}>{r.item}</td>
-                <td data-label={CREDIT_WITHOUT_RETURN.unitPrice(currency)}>{r.unitPrice}</td>
-                <td data-label={CREDIT_WITHOUT_RETURN.shipped}>
+                <td data-number data-label={CREDIT_WITHOUT_RETURN.unitPrice(currency)}>{r.unitPrice}</td>
+                <td data-number data-label={CREDIT_WITHOUT_RETURN.shipped}>
                   <SpokenQuantity served={r.shipped} unit={r.unit} />
                 </td>
-                <td data-label={CREDIT_WITHOUT_RETURN.billed}>
+                <td data-number data-label={CREDIT_WITHOUT_RETURN.billed}>
                   <SpokenQuantity served={r.billed} unit={r.unit} />
                 </td>
-                <td data-label={CREDIT_WITHOUT_RETURN.credited}>
+                <td data-number data-label={CREDIT_WITHOUT_RETURN.credited}>
                   <SpokenQuantity served={r.credited} unit={r.unit} />
                 </td>
-                <td>
+                <td data-number>
                   <TextField
                     id={creditFieldId(r.id)}
                     name="quantity"

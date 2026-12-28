@@ -78,10 +78,10 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
               <tr>
                 <th scope="col">{FULFIL.line}</th>
                 <th scope="col">{FULFIL.item}</th>
-                <th scope="col">{FULFIL.ordered}</th>
-                <th scope="col">{FULFIL.shippedSoFar}</th>
-                <th scope="col">{FULFIL.stillToShip}</th>
-                <th scope="col">{FULFIL.shippingNow}</th>
+                <th scope="col" data-number>{FULFIL.ordered}</th>
+                <th scope="col" data-number>{FULFIL.shippedSoFar}</th>
+                <th scope="col" data-number>{FULFIL.stillToShip}</th>
+                <th scope="col" data-number>{FULFIL.shippingNow}</th>
                 <th scope="col">{FULFIL.pickFrom}</th>
               </tr>
             </thead>
@@ -92,7 +92,7 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
                   return (
                     <tr key={id}>
                       {cells(l)}
-                      <td />
+                      <td data-number />
                       <td data-label={FULFIL.pickFrom}>{restOf(l)}</td>
                     </tr>
                   );
@@ -103,7 +103,7 @@ export function FulfilForm({ headingId, lines, shippable, cells, restOf, binLabe
                 return (
                   <tr key={id}>
                     {cells(l)}
-                    <td>
+                    <td data-number>
                       <TextField
                         id={shipFieldId(id, 'quantity')}
                         name="quantity"

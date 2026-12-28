@@ -385,15 +385,15 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
                     <th scope="col">{SALES_ORDER_LINES.line}</th>
                     <th scope="col">{SALES_ORDER_LINES.item}</th>
                     {draft ? (
-                      <th scope="col">{SALES_ORDER_LINES.quantity}</th>
+                      <th scope="col" data-number>{SALES_ORDER_LINES.quantity}</th>
                     ) : (
                       <>
-                        <th scope="col">{SALES_ORDER_LINES.ordered}</th>
-                        <th scope="col">{SALES_ORDER_LINES.shippedSoFar}</th>
-                        <th scope="col">{SALES_ORDER_LINES.stillToShip}</th>
+                        <th scope="col" data-number>{SALES_ORDER_LINES.ordered}</th>
+                        <th scope="col" data-number>{SALES_ORDER_LINES.shippedSoFar}</th>
+                        <th scope="col" data-number>{SALES_ORDER_LINES.stillToShip}</th>
                       </>
                     )}
-                    <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
+                    <th scope="col" data-number>{SALES_ORDER_LINES.unitPrice(currency)}</th>
                     {actions ? <th scope="col">{SALES_ORDER_LINES.actions}</th> : null}
                   </tr>
                 </thead>
@@ -431,23 +431,23 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
                         <td>{l.line_number}</td>
                         <td>{item}</td>
                         {draft ? (
-                          <td>
+                          <td data-number>
                             <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                           </td>
                         ) : (
                           <>
-                            <td>
+                            <td data-number>
                               <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                             </td>
-                            <td>
+                            <td data-number>
                               <Qty served={l.quantity_fulfilled} unit={l.unit_of_measure_code} />
                             </td>
-                            <td>
+                            <td data-number>
                               <Qty served={l.quantity_outstanding} unit={l.unit_of_measure_code} />
                             </td>
                           </>
                         )}
-                        <td>{renderMoney(l.unit_price, currency)}</td>
+                        <td data-number>{renderMoney(l.unit_price, currency)}</td>
                         {actions ? <td /> : null}
                       </tr>
                     );
@@ -494,8 +494,8 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
                         <tr>
                           <th scope="col">{SALES_ORDER_LINES.line}</th>
                           <th scope="col">{SALES_ORDER_LINES.item}</th>
-                          <th scope="col">{SALES_ORDER_LINES.quantity}</th>
-                          <th scope="col">{SALES_ORDER_LINES.unitPrice(currency)}</th>
+                          <th scope="col" data-number>{SALES_ORDER_LINES.quantity}</th>
+                          <th scope="col" data-number>{SALES_ORDER_LINES.unitPrice(currency)}</th>
                           <th scope="col">{RESTORE_SALES_LINE.action}</th>
                         </tr>
                       </thead>
@@ -504,10 +504,10 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
                           <tr key={l.id}>
                             <td>{l.line_number}</td>
                             <td>{itemLink(l.inventory_item.sku, l.inventory_item.name, l.inventory_item.id)}</td>
-                            <td>
+                            <td data-number>
                               <Qty served={l.quantity} unit={l.unit_of_measure_code} />
                             </td>
-                            <td>{renderMoney(l.unit_price, currency)}</td>
+                            <td data-number>{renderMoney(l.unit_price, currency)}</td>
                             <td>
                               <Button type="button" size="sm" aria-label={RESTORE_SALES_LINE.name(l.line_number, l.inventory_item.sku)} loading={busyLine === l.id} onClick={() => void restoreLine(l.line_number, l.inventory_item.sku, l.id)}>
                                 {RESTORE_SALES_LINE.action}

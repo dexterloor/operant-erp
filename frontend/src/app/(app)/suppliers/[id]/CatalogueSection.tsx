@@ -404,9 +404,9 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
                 <tr>
                   <th scope="col">{CATALOGUE.supplierSku}</th>
                   <th scope="col">{CATALOGUE.item}</th>
-                  <th scope="col">{CATALOGUE.unitCost}</th>
-                  <th scope="col">{CATALOGUE.leadTime}</th>
-                  <th scope="col">{CATALOGUE.minimumOrder}</th>
+                  <th scope="col" data-number>{CATALOGUE.unitCost}</th>
+                  <th scope="col" data-number>{CATALOGUE.leadTime}</th>
+                  <th scope="col" data-number>{CATALOGUE.minimumOrder}</th>
                   <th scope="col">{CATALOGUE.unit}</th>
                   {mayEdit || mayRemove ? <th scope="col">{CATALOGUE.actions}</th> : null}
                 </tr>
@@ -421,9 +421,9 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
                         {canOpenItem ? <Link href={`/items/${e.inventory_item.id}`}>{item}</Link> : item}
                         {e.item_archived === true ? <> <Chip>{CATALOGUE.itemArchived}</Chip></> : null}
                       </td>
-                      <td>{renderMoney(e.unit_cost, e.currency_code)}</td>
-                      <td>{CATALOGUE.days(e.lead_time_days)}</td>
-                      <td>{renderQuantity(e.minimum_order_quantity)}</td>
+                      <td data-number>{renderMoney(e.unit_cost, e.currency_code)}</td>
+                      <td data-number>{CATALOGUE.days(e.lead_time_days)}</td>
+                      <td data-number>{renderQuantity(e.minimum_order_quantity)}</td>
                       <td>{e.unit_of_measure_code}</td>
                       {mayEdit || mayRemove ? (
                         <td>

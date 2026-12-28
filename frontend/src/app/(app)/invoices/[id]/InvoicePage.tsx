@@ -914,11 +914,11 @@ function LinesTable({ headingId, lines, canOpenItem, currency, creditedColumns }
           <tr>
             <th scope="col">{INVOICE_PAGE.orderLine}</th>
             <th scope="col">{INVOICE_PAGE.item}</th>
-            <th scope="col">{INVOICE_PAGE.quantity}</th>
-            <th scope="col">{INVOICE_PAGE.unitPrice(currency)}</th>
-            <th scope="col">{INVOICE_PAGE.amount}</th>
-            {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedQuantity}</th> : null}
-            {creditedColumns ? <th scope="col">{INVOICE_PAGE.creditedAmount}</th> : null}
+            <th scope="col" data-number>{INVOICE_PAGE.quantity}</th>
+            <th scope="col" data-number>{INVOICE_PAGE.unitPrice(currency)}</th>
+            <th scope="col" data-number>{INVOICE_PAGE.amount}</th>
+            {creditedColumns ? <th scope="col" data-number>{INVOICE_PAGE.creditedQuantity}</th> : null}
+            {creditedColumns ? <th scope="col" data-number>{INVOICE_PAGE.creditedAmount}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -928,17 +928,17 @@ function LinesTable({ headingId, lines, canOpenItem, currency, creditedColumns }
               <tr key={l.id}>
                 <td>{l.fulfilment_line.sales_order_line.line_number}</td>
                 <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                <td>
+                <td data-number>
                   <SpokenQuantity served={l.quantity_billed} unit={l.unit_of_measure_code} />
                 </td>
-                <td>{renderMoney(l.unit_price, currency)}</td>
-                <td>{renderMoney(l.amount_billed, currency)}</td>
+                <td data-number>{renderMoney(l.unit_price, currency)}</td>
+                <td data-number>{renderMoney(l.amount_billed, currency)}</td>
                 {creditedColumns ? (
-                  <td>
+                  <td data-number>
                     <SpokenQuantity served={l.quantity_credited} unit={l.unit_of_measure_code} />
                   </td>
                 ) : null}
-                {creditedColumns ? <td>{renderMoney(l.amount_credited, currency)}</td> : null}
+                {creditedColumns ? <td data-number>{renderMoney(l.amount_credited, currency)}</td> : null}
               </tr>
             );
           })}

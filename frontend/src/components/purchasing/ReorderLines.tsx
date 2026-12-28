@@ -87,11 +87,11 @@ export function ReorderLines({ lines, ticked, onTick, onSelectAll, onClearAll, l
             <tr>
               <th scope="col">{REORDER_ORDER.order}</th>
               <th scope="col">{REORDER_ORDER.item}</th>
-              <th scope="col">{REORDER_ORDER.onHand}</th>
-              <th scope="col">{REORDER_ORDER.onOrder}</th>
-              <th scope="col">{REORDER_ORDER.reorderPoint}</th>
-              <th scope="col">{REORDER_ORDER.suggestedQuantity}</th>
-              <th scope="col">{REORDER_ORDER.unitCost}</th>
+              <th scope="col" data-number>{REORDER_ORDER.onHand}</th>
+              <th scope="col" data-number>{REORDER_ORDER.onOrder}</th>
+              <th scope="col" data-number>{REORDER_ORDER.reorderPoint}</th>
+              <th scope="col" data-number>{REORDER_ORDER.suggestedQuantity}</th>
+              <th scope="col" data-number>{REORDER_ORDER.unitCost}</th>
             </tr>
           </thead>
           <tbody>
@@ -138,13 +138,13 @@ export function ReorderLines({ lines, ticked, onTick, onSelectAll, onClearAll, l
                       </div>
                     ) : null}
                   </td>
-                  <td data-label={REORDER_ORDER.onHand}>{renderQuantity(l.onHand)}</td>
-                  <td data-label={REORDER_ORDER.onOrder}>{renderQuantity(l.onOrder)}</td>
-                  <td data-label={REORDER_ORDER.reorderPoint}>{renderQuantity(l.reorderPoint)}</td>
-                  <td data-label={REORDER_ORDER.suggestedQuantity}>
+                  <td data-number data-label={REORDER_ORDER.onHand}>{renderQuantity(l.onHand)}</td>
+                  <td data-number data-label={REORDER_ORDER.onOrder}>{renderQuantity(l.onOrder)}</td>
+                  <td data-number data-label={REORDER_ORDER.reorderPoint}>{renderQuantity(l.reorderPoint)}</td>
+                  <td data-number data-label={REORDER_ORDER.suggestedQuantity}>
                     <SpokenQuantity served={l.suggested} unit={l.unit} />
                   </td>
-                  <td data-label={REORDER_ORDER.unitCost}>{renderMoney(l.unitCost, l.currency)}</td>
+                  <td data-number data-label={REORDER_ORDER.unitCost}>{renderMoney(l.unitCost, l.currency)}</td>
                 </tr>
               );
             })}

@@ -7993,7 +7993,7 @@ describe('architecture — credit family F-3c: the family, the credit-note money
     expect(rawCreditAmounts(real)).toEqual([]);
     // Plant (AC-7): a credit-note line `amount` rendered without renderMoney is red.
     const page = real.find((f) => f.file === 'src/app/(app)/credit-notes/[id]/CreditNotePage.tsx')!;
-    const planted = { file: page.file, source: page.source.replace('<td>{renderMoney(l.amount, creditNote.currency_code)}</td>', '<td>{l.amount}</td>') };
+    const planted = { file: page.file, source: page.source.replace('<td data-number>{renderMoney(l.amount, creditNote.currency_code)}</td>', '<td>{l.amount}</td>') };
     expect(planted.source).not.toBe(page.source);
     expect(rawCreditAmounts([...real.filter((f) => f.file !== page.file), planted])).toEqual(['src/app/(app)/credit-notes/[id]/CreditNotePage.tsx: l.amount']);
     // Plant: the register's total as a bare cell is red.

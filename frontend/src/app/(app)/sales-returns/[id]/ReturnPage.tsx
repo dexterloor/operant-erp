@@ -271,9 +271,9 @@ function ReturnLinesSection({ salesReturn, canOpenItem }: { salesReturn: SalesRe
             <tr>
               <th scope="col">{SALES_RETURN_PAGE.orderLine}</th>
               <th scope="col">{SALES_RETURN_PAGE.item}</th>
-              <th scope="col">{SALES_RETURN_PAGE.quantity}</th>
-              <th scope="col">{SALES_RETURN_PAGE.credited}</th>
-              {covered ? <th scope="col">{SALES_RETURN_PAGE.covered}</th> : null}
+              <th scope="col" data-number>{SALES_RETURN_PAGE.quantity}</th>
+              <th scope="col" data-number>{SALES_RETURN_PAGE.credited}</th>
+              {covered ? <th scope="col" data-number>{SALES_RETURN_PAGE.covered}</th> : null}
               <th scope="col">{SALES_RETURN_PAGE.putBackInto}</th>
             </tr>
           </thead>
@@ -284,13 +284,13 @@ function ReturnLinesSection({ salesReturn, canOpenItem }: { salesReturn: SalesRe
                 <tr key={l.id}>
                   <td>{l.fulfilment_line.sales_order_line.line_number}</td>
                   <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                  <td>
+                  <td data-number>
                     <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
                   </td>
-                  <td>
+                  <td data-number>
                     <SpokenQuantity served={l.quantity_credited} unit={l.unit_of_measure_code} />
                   </td>
-                  {covered ? <td>{l.quantity_covered_by_adjustment !== undefined ? <SpokenQuantity served={l.quantity_covered_by_adjustment} unit={l.unit_of_measure_code} /> : null}</td> : null}
+                  {covered ? <td data-number>{l.quantity_covered_by_adjustment !== undefined ? <SpokenQuantity served={l.quantity_covered_by_adjustment} unit={l.unit_of_measure_code} /> : null}</td> : null}
                   <td>{l.storage_location.code}</td>
                 </tr>
               );
@@ -323,7 +323,7 @@ function DecisionsSection({ salesReturn, canOpenCreditNote, canDecide, onUndo }:
             <tr>
               <th scope="col">{RETURN_DECISIONS.orderLine}</th>
               <th scope="col">{RETURN_DECISIONS.what}</th>
-              <th scope="col">{RETURN_DECISIONS.quantity}</th>
+              <th scope="col" data-number>{RETURN_DECISIONS.quantity}</th>
               <th scope="col">{RETURN_DECISIONS.creditNote}</th>
               <th scope="col">{RETURN_DECISIONS.shippedFrom}</th>
               <th scope="col">{RETURN_DECISIONS.recordedBy}</th>
@@ -343,7 +343,7 @@ function DecisionsSection({ salesReturn, canOpenCreditNote, canDecide, onUndo }:
                   <td>
                     <DecisionWords row={row} timeZone={timeZone} />
                   </td>
-                  <td>{d.quantity !== null ? <SpokenQuantity served={d.quantity} unit={row.unit} /> : null}</td>
+                  <td data-number>{d.quantity !== null ? <SpokenQuantity served={d.quantity} unit={row.unit} /> : null}</td>
                   <td>{canOpenCreditNote ? <Link href={`/credit-notes/${d.credit_note.id}`}>{cn}</Link> : cn}</td>
                   <td>{from === null ? row.location.code : RETURN_DECISIONS.shippedFromBoth(row.location.code, from)}</td>
                   <td>{d.recorded_by.display_name}</td>

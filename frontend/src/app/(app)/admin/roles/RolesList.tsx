@@ -58,7 +58,7 @@ export function RolesList({ initial, initialArchived = false, canCreate = false 
   const columns = (archived: boolean): Column<Role>[] =>
     archived
       ? [name, { header: PERSON.deletedOnColumn, cell: (r) => (r.archived_at !== null ? <DateTime value={r.archived_at} form="date" timeZone={timeZone} /> : null) }]
-      : [name, { header: ROLES_LIST.people, cell: (r) => String(r.holder_count) }, { header: ROLES_LIST.permissions, cell: (r) => String(r.permission_codes.length) }];
+      : [name, { header: ROLES_LIST.people, number: true, cell: (r) => String(r.holder_count) }, { header: ROLES_LIST.permissions, number: true, cell: (r) => String(r.permission_codes.length) }];
   return (
     <ArchivableList
       initial={asList(initial)}

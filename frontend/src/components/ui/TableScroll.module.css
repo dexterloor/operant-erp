@@ -10,6 +10,17 @@
   overflow-x: auto;
 }
 
+/*
+ * A number stands at the right of its column, under a heading at the right (`data-number` on both; held by
+ * test/number-columns.test.tsx). `--number-side` carries the side into a field in the cell (TextField.module.css). In a
+ * stacked row the number stands beside its label again, at the left.
+ */
+.scroll > table th[data-number],
+.scroll > table td[data-number] {
+  --number-side: end;
+  text-align: end;
+}
+
 @media print {
   .scroll {
     overflow: visible;
@@ -56,6 +67,11 @@
     overflow-wrap: anywhere;
   }
 
+  .phone > table > tbody > tr > td[data-number] {
+    --number-side: start;
+    text-align: start;
+  }
+
   .phone > table > tbody > tr > td button {
     min-height: 44px;
   }
@@ -99,6 +115,11 @@
     padding: var(--space-1) 0;
     border: 0;
     overflow-wrap: anywhere;
+  }
+
+  .tablet > table > tbody > tr > td[data-number] {
+    --number-side: start;
+    text-align: start;
   }
 
   .tablet > table > tbody > tr > td button {

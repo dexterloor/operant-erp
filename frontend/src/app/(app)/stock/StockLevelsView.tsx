@@ -699,7 +699,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <thead>
                 <tr>
                   <th scope="col">{STOCK_LEVELS.item}</th>
-                  <th scope="col" aria-describedby={hintId}>
+                  <th scope="col" aria-describedby={hintId} data-number>
                     {STOCK_LEVELS.onHand}
                   </th>
                   <th scope="col">{STOCK_LEVELS.unit}</th>
@@ -712,7 +712,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                   return (
                     <tr key={r.id}>
                       <td data-label={STOCK_LEVELS.item}>{props.canOpenItem ? <Link href={`/items/${r.inventory_item.id}`}>{text}</Link> : text}</td>
-                      <td data-label={STOCK_LEVELS.onHand}>{onHandOf(r)}</td>
+                      <td data-number data-label={STOCK_LEVELS.onHand}>{onHandOf(r)}</td>
                       <td data-label={STOCK_LEVELS.unit}>{r.unit_of_measure_code}</td>
                       {actions ? (
                         <td data-label={STOCK_COUNT.actions}>
@@ -792,7 +792,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
               <tr>
                 <th scope="col">{STOCK_LEVELS.warehouse}</th>
                 <th scope="col">{STOCK_LEVELS.location}</th>
-                <th scope="col" aria-describedby={hintId}>
+                <th scope="col" aria-describedby={hintId} data-number>
                   {STOCK_LEVELS.onHand}
                 </th>
                 <th scope="col">{STOCK_LEVELS.unit}</th>
@@ -815,7 +815,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                       {byItemOnly === undefined ? <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link> : row.storage_location.code}
                       <LocationBadges marker={marker} />
                     </td>
-                    <td data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
+                    <td data-number data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
                     <td data-label={STOCK_LEVELS.unit}>{row.unit_of_measure_code}</td>
                     {actions ? (
                       <td data-label={STOCK_COUNT.actions}>

@@ -146,9 +146,9 @@ export function InvoicesList({ initial, initialSegment = DEFAULT_SEGMENT, canOpe
   const issued: Column<Invoice> = { header: INVOICES_LIST.issued, cell: (i) => date(i.issued_at) };
   const due: Column<Invoice> = { header: INVOICES_LIST.due, cell: (i) => date(i.due_at) };
   const paid: Column<Invoice> = { header: INVOICES_LIST.paid, cell: (i) => date(i.paid_at) };
-  const total: Column<Invoice> = { header: INVOICES_LIST.total, cell: (i) => renderMoney(i.total_amount, i.currency_code) };
-  const credited: Column<Invoice> = { header: INVOICES_LIST.credited, cell: (i) => renderMoney(i.amount_credited, i.currency_code) };
-  const amountDue: Column<Invoice> = { header: INVOICES_LIST.amountDue, cell: (i) => (showsAmountDue(i) ? renderMoney(i.amount_due, i.currency_code) : null) };
+  const total: Column<Invoice> = { header: INVOICES_LIST.total, number: true, cell: (i) => renderMoney(i.total_amount, i.currency_code) };
+  const credited: Column<Invoice> = { header: INVOICES_LIST.credited, number: true, cell: (i) => renderMoney(i.amount_credited, i.currency_code) };
+  const amountDue: Column<Invoice> = { header: INVOICES_LIST.amountDue, number: true, cell: (i) => (showsAmountDue(i) ? renderMoney(i.amount_due, i.currency_code) : null) };
   const columns = (_archived: boolean, segment?: string): Column<Invoice>[] => {
     const s = segmentOf(segment);
     const sortedBy = party !== undefined ? [issued] : [];

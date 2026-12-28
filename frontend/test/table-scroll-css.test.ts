@@ -107,6 +107,22 @@ describe('T-2 — the scroll box and the stacked rows, as written', () => {
     expect(valueOf(css, '.tablet > table > tbody > tr > td button', 'min-height', '@media (max-width: 1023px)')).toBe('44px');
   });
 
+  it('a number and its heading stand at the right, a field in the cell with them, and beside its label in a stacked row', () => {
+    const sides = (selector: string, media: string | null) => [valueOf(css, selector, 'text-align', media), valueOf(css, selector, '--number-side', media)];
+    expect(sides('.scroll > table th[data-number]', null)).toEqual(['end', 'end']);
+    expect(sides('.scroll > table td[data-number]', null)).toEqual(['end', 'end']);
+    expect(sides('.phone > table > tbody > tr > td[data-number]', '@media (max-width: 640px)')).toEqual(['start', 'start']);
+    expect(sides('.tablet > table > tbody > tr > td[data-number]', '@media (max-width: 1023px)')).toEqual(['start', 'start']);
+    const field = read('src/components/ui/TextField.module.css');
+    for (const input of ['.field > input', '.withSuffix > input']) expect(valueOf(field, input, 'text-align', null), input).toBe('var(--number-side, start)');
+    for (const row of ['.withSuffix', '.field > .error']) expect(valueOf(field, row, 'justify-content', null), row).toBe('var(--number-side, start)');
+    // `.table th` sets a side too, and weighs less than one class more.
+    const others = rulesOf(SOURCE).filter((r) => r.declarations.some((d) => d.property === 'text-align')).flatMap((r) => r.selectors).filter((x) => /\b(th|td)$/.test(x));
+    expect(others.length).toBeGreaterThan(0);
+    const weigh = (x: string) => (parseSelector as (s: string) => { weight: number[] })(x).weight;
+    for (const x of others) expect([weigh(x)[0], weigh(x)[1]! < 2], x).toEqual([0, true]);
+  });
+
   it('no other stylesheet keeps a stacked layout of its own', () => {
     expect(cssFiles('src').filter((f) => f !== TABLE_SCROLL && /data-label/.test(read(f)))).toEqual([]);
   });

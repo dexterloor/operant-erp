@@ -150,7 +150,7 @@ export function PurchaseOrdersList({ initial, initialArchived = false, initialSe
   const status: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.status, cell: (o) => statusLabel(o.status) };
   const orderedOn: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.orderedOn, cell: (o) => date(o.ordered_at, PURCHASE_ORDERS_LIST.notOrdered) };
   const expected: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.expected, cell: (o) => <ExpectedDay value={o.expected_at} /> };
-  const total: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.total, cell: (o) => renderMoney(o.total_amount, o.currency_code) };
+  const total: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.total, number: true, cell: (o) => renderMoney(o.total_amount, o.currency_code) };
   const deletedOn: Column<PurchaseOrder> = { header: PURCHASE_ORDERS_LIST.deletedOn, cell: (o) => date(o.archived_at, '') };
   const columns = (archived: boolean, segment?: string): Column<PurchaseOrder>[] => {
     if (archived) return [order, supplier, deletedOn];

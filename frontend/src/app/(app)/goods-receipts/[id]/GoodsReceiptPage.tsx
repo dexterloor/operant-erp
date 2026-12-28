@@ -61,7 +61,7 @@ export function GoodsReceiptPage({ receipt, canOpenOrder, canOpenItem }: GoodsRe
               <tr>
                 <th scope="col">{GOODS_RECEIPT_PAGE.orderLine}</th>
                 <th scope="col">{GOODS_RECEIPT_PAGE.item}</th>
-                <th scope="col">{GOODS_RECEIPT_PAGE.quantity}</th>
+                <th scope="col" data-number>{GOODS_RECEIPT_PAGE.quantity}</th>
                 <th scope="col">{GOODS_RECEIPT_PAGE.unit}</th>
                 <th scope="col">{GOODS_RECEIPT_PAGE.location}</th>
               </tr>
@@ -73,7 +73,7 @@ export function GoodsReceiptPage({ receipt, canOpenOrder, canOpenItem }: GoodsRe
                   <tr key={l.id}>
                     <td>{l.purchase_order_line.line_number}</td>
                     <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                    <td>{renderQuantity(l.quantity)}</td>
+                    <td data-number>{renderQuantity(l.quantity)}</td>
                     <td>{l.unit_of_measure_code}</td>
                     <td>{l.storage_location.code}</td>
                   </tr>

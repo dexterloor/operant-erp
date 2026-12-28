@@ -59,7 +59,7 @@ export function CreditNotesSection({ invoiceId, invoiceNumber, initial, canOpenC
       cell: (c) => (c.sales_return === null ? CREDIT_NOTES_FOR_INVOICE.noneNo : canOpenReturn ? <Link href={`/sales-returns/${c.sales_return.id}`}>{c.sales_return.sales_return_number}</Link> : c.sales_return.sales_return_number),
     },
     { header: CREDIT_NOTES_LIST.issued, cell: (c) => <DateTime value={c.issued_at} form="date" timeZone={timeZone} /> },
-    { header: CREDIT_NOTES_LIST.total, cell: (c) => renderMoney(c.total_amount, c.currency_code) },
+    { header: CREDIT_NOTES_LIST.total, number: true, cell: (c) => renderMoney(c.total_amount, c.currency_code) },
   ];
   const heading = (
     <h2 id={headingId} tabIndex={-1}>

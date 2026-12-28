@@ -522,12 +522,12 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
                     <th scope="col">{ORDER_LINES.line}</th>
                     <th scope="col">{ORDER_LINES.item}</th>
                     {quantities.map((q) => (
-                      <th key={q.key} scope="col">
+                      <th key={q.key} scope="col" data-number>
                         {q.header}
                       </th>
                     ))}
                     <th scope="col">{ORDER_LINES.unit}</th>
-                    <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
+                    <th scope="col" data-number>{ORDER_LINES.unitCost(currency)}</th>
                     {actions ? <th scope="col">{ORDER_LINES.actions}</th> : null}
                   </tr>
                 </thead>
@@ -575,10 +575,10 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
                         <td>{l.line_number}</td>
                         <td>{itemNode}</td>
                         {quantities.map((q) => (
-                          <td key={q.key}>{quantityOf(l, q.key)}</td>
+                          <td data-number key={q.key}>{quantityOf(l, q.key)}</td>
                         ))}
                         <td>{l.unit_of_measure_code}</td>
-                        <td>{renderMoney(l.unit_cost, currency)}</td>
+                        <td data-number>{renderMoney(l.unit_cost, currency)}</td>
                         {actions ? <td>{deleteButton}</td> : null}
                       </tr>
                     );
@@ -610,9 +610,9 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
                   <tr>
                     <th scope="col">{ORDER_LINES.line}</th>
                     <th scope="col">{ORDER_LINES.item}</th>
-                    <th scope="col">{ORDER_LINES.quantity}</th>
+                    <th scope="col" data-number>{ORDER_LINES.quantity}</th>
                     <th scope="col">{ORDER_LINES.unit}</th>
-                    <th scope="col">{ORDER_LINES.unitCost(currency)}</th>
+                    <th scope="col" data-number>{ORDER_LINES.unitCost(currency)}</th>
                     <th scope="col">{ORDER_LINES.actions}</th>
                   </tr>
                 </thead>
@@ -623,9 +623,9 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
                       <tr key={l.id} className={listStyles.struck}>
                         <td>{l.line_number}</td>
                         <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                        <td>{renderQuantity(l.quantity)}</td>
+                        <td data-number>{renderQuantity(l.quantity)}</td>
                         <td>{l.unit_of_measure_code}</td>
-                        <td>{renderMoney(l.unit_cost, currency)}</td>
+                        <td data-number>{renderMoney(l.unit_cost, currency)}</td>
                         <td>
                           <Button size="sm" aria-label={RESTORE_LINE.name(l.line_number, l.inventory_item.sku)} loading={restoring === l.id} onClick={() => void onRestore(l)}>
                             {RESTORE_LINE.action}

@@ -127,7 +127,7 @@ export function CreditNotesList({ initial, canOpenCreditNote, canOpenCustomer, c
     },
     { header: CREDIT_NOTES_LIST.reason, cell: (c) => creditReasonLabel(c.reason) },
     { header: CREDIT_NOTES_LIST.issued, cell: (c) => <DateTime value={c.issued_at} form="date" timeZone={timeZone} /> },
-    { header: CREDIT_NOTES_LIST.total, cell: (c) => renderMoney(c.total_amount, c.currency_code) },
+    { header: CREDIT_NOTES_LIST.total, number: true, cell: (c) => renderMoney(c.total_amount, c.currency_code) },
   ];
   return (
     <ArchivableList<CreditNote>

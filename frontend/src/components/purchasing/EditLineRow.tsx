@@ -277,7 +277,7 @@ export function EditLineRow({ line, linesAsOf, linesGen, orderNumber, currency, 
       <tr>
         <td>{n}</td>
         <td>{item}</td>
-        <td>
+        <td data-number>
           <TextField
             ref={quantityRef}
             id={`${base}-quantity`}
@@ -297,7 +297,7 @@ export function EditLineRow({ line, linesAsOf, linesGen, orderNumber, currency, 
           />
         </td>
         <td>{code}</td>
-        <td>
+        <td data-number>
           <TextField
             ref={costRef}
             id={`${base}-unit-cost`}

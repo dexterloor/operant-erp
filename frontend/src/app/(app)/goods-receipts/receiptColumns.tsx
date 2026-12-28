@@ -16,6 +16,6 @@ export function receiptColumns({ timeZone, canOpenReceipt, canOpenOrder, withOrd
   const order: Column<GoodsReceipt> = { header: GOODS_RECEIPTS_LIST.purchaseOrder, cell: (r) => (canOpenOrder ? <Link href={`/purchase-orders/${r.purchase_order.id}`}>{r.purchase_order.order_number}</Link> : r.purchase_order.order_number) };
   const received: Column<GoodsReceipt> = { header: GOODS_RECEIPTS_LIST.received, cell: (r) => <DateTime value={r.received_at} form="date-time" timeZone={timeZone} /> };
   const receivedBy: Column<GoodsReceipt> = { header: GOODS_RECEIPTS_LIST.receivedBy, cell: (r) => r.received_by?.display_name ?? GOODS_RECEIPTS_LIST.receivedByUnknown };
-  const lines: Column<GoodsReceipt> = { header: GOODS_RECEIPTS_LIST.lines, cell: (r) => String(r.lines.length) };
+  const lines: Column<GoodsReceipt> = { header: GOODS_RECEIPTS_LIST.lines, number: true, cell: (r) => String(r.lines.length) };
   return withOrder ? [receipt, order, received, receivedBy, lines] : [receipt, received, receivedBy, lines];
 }

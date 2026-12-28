@@ -129,7 +129,7 @@ export function SuppliersList({ initial, initialArchived = false, canCreate = fa
           code,
           { header: SUPPLIERS_LIST.country, cell: (s) => s.country_code },
           { header: SUPPLIERS_LIST.currency, cell: (s) => s.currency_code },
-          { header: SUPPLIERS_LIST.paymentTerms, cell: (s) => SUPPLIERS_LIST.days(s.payment_terms_days) },
+          { header: SUPPLIERS_LIST.paymentTerms, number: true, cell: (s) => SUPPLIERS_LIST.days(s.payment_terms_days) },
         ];
   return (
     <ArchivableList

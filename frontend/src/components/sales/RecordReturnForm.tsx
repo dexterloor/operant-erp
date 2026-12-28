@@ -107,8 +107,8 @@ export function RecordReturnForm({ headingId, lines, bins, reason, reasonError, 
               <tr>
                 <th scope="col">{RECORD_RETURN.line}</th>
                 <th scope="col">{RECORD_RETURN.item}</th>
-                <th scope="col">{RECORD_RETURN.shipped}</th>
-                <th scope="col">{RECORD_RETURN.cameBack}</th>
+                <th scope="col" data-number>{RECORD_RETURN.shipped}</th>
+                <th scope="col" data-number>{RECORD_RETURN.cameBack}</th>
                 <th scope="col">{RECORD_RETURN.putBackInto}</th>
               </tr>
             </thead>
@@ -124,10 +124,10 @@ export function RecordReturnForm({ headingId, lines, bins, reason, reasonError, 
                   <tr key={l.id}>
                     <td>{n}</td>
                     <td>{RECORD_RETURN.itemCell(l.inventory_item.sku, l.inventory_item.name)}</td>
-                    <td>
+                    <td data-number>
                       <SpokenQuantity served={l.quantity} unit={code} />
                     </td>
-                    <td>
+                    <td data-number>
                       <TextField
                         id={returnFieldId(l.id, 'quantity')}
                         name="quantity"

@@ -401,7 +401,7 @@ export function AddSalesLineRow({ orderNumber, currency, held, setHeld, warningR
             </Dialog>
           ) : null}
         </td>
-        <td>
+        <td data-number>
           <TextField
             ref={quantityRef}
             id={`${base}-quantity`}
@@ -422,7 +422,7 @@ export function AddSalesLineRow({ orderNumber, currency, held, setHeld, warningR
             suffix={unit !== null ? { shown: unit, spoken: unitSuffixSpoken(unit) } : undefined}
           />
         </td>
-        <td>
+        <td data-number>
           <TextField
             ref={priceRef}
             id={`${base}-unit-price`}

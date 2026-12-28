@@ -71,6 +71,8 @@ export interface ListCopy {
 
 export interface Column<T> {
   header: string;
+  /** Quantities, money and counts: the column stands at the right. */
+  number?: true;
   cell: (item: T) => ReactNode;
 }
 
@@ -946,7 +948,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                     <tr>
                       <BulkHeaderCheckbox bulk={bulk} pageIds={rows.map((item) => item.id)} />
                       {cols.map((c) => (
-                        <th key={c.header} scope="col">
+                        <th key={c.header} scope="col" data-number={c.number}>
                           {c.header}
                         </th>
                       ))}
@@ -957,7 +959,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
                       <tr key={item.id} className={struck}>
                         {bulkOption !== undefined ? <BulkRowCheckbox bulk={bulk} id={item.id} firstColumn={bulkOption.firstColumn(item)} /> : null}
                         {cols.map((c) => (
-                          <td key={c.header}>{c.cell(item)}</td>
+                          <td key={c.header} data-number={c.number}>{c.cell(item)}</td>
                         ))}
                       </tr>
                     ))}

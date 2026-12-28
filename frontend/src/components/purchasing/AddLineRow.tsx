@@ -431,7 +431,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             error={fieldErrors.inventory_item_id}
           />
         </td>
-        <td>
+        <td data-number>
           <TextField
             ref={quantityRef}
             id={`${base}-quantity`}
@@ -454,7 +454,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
         </td>
         {/* po-4b-ux-unit.md §2: the chosen entry's unit code, empty until an item is chosen (the Line cell's precedent). */}
         <td>{unit ?? ''}</td>
-        <td>
+        <td data-number>
           <TextField
             ref={costRef}
             id={`${base}-unit-cost`}

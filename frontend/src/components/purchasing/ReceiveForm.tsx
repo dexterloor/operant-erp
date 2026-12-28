@@ -345,10 +345,10 @@ export function ReceiveForm({ headingId, order, lines: firstLines, locations: fi
               <tr>
                 <th scope="col">{RECEIVE.line}</th>
                 <th scope="col">{RECEIVE.item}</th>
-                <th scope="col">{RECEIVE.ordered}</th>
-                <th scope="col">{RECEIVE.receivedSoFar}</th>
-                <th scope="col">{RECEIVE.stillToCome}</th>
-                <th scope="col">{RECEIVE.receivingNow}</th>
+                <th scope="col" data-number>{RECEIVE.ordered}</th>
+                <th scope="col" data-number>{RECEIVE.receivedSoFar}</th>
+                <th scope="col" data-number>{RECEIVE.stillToCome}</th>
+                <th scope="col" data-number>{RECEIVE.receivingNow}</th>
                 <th scope="col">{RECEIVE.location}</th>
               </tr>
             </thead>
@@ -364,10 +364,10 @@ export function ReceiveForm({ headingId, order, lines: firstLines, locations: fi
                     <td>
                       {l.inventory_item.sku} — {l.inventory_item.name}
                     </td>
-                    <td>{`${renderQuantity(l.quantity)} ${code}`}</td>
-                    <td>{`${renderQuantity(l.quantity_received)} ${code}`}</td>
-                    <td>{`${renderQuantity(l.quantity_outstanding)} ${code}`}</td>
-                    <td>
+                    <td data-number>{`${renderQuantity(l.quantity)} ${code}`}</td>
+                    <td data-number>{`${renderQuantity(l.quantity_received)} ${code}`}</td>
+                    <td data-number>{`${renderQuantity(l.quantity_outstanding)} ${code}`}</td>
+                    <td data-number>
                       <TextField
                         id={`receive-${l.id}-quantity`}
                         name="quantity"

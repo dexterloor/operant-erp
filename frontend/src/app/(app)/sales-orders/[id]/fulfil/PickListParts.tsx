@@ -66,13 +66,13 @@ export function LineCells({ line, unit }: { line: PickListLine; unit: string }) 
     <>
       <td data-label={FULFIL.line}>{line.sales_order_line.line_number}</td>
       <td data-label={FULFIL.item}>{FULFIL.itemCell(line.inventory_item.sku, line.inventory_item.name)}</td>
-      <td data-label={FULFIL.ordered}>
+      <td data-number data-label={FULFIL.ordered}>
         <Qty served={line.quantity} unit={unit} />
       </td>
-      <td data-label={FULFIL.shippedSoFar}>
+      <td data-number data-label={FULFIL.shippedSoFar}>
         <Qty served={line.quantity_fulfilled} unit={unit} />
       </td>
-      <td data-label={FULFIL.stillToShip}>
+      <td data-number data-label={FULFIL.stillToShip}>
         <Qty served={line.quantity_outstanding} unit={unit} />
       </td>
     </>
@@ -113,9 +113,9 @@ export function ReadOnlyLines({ list, headingId }: { list: PickList; headingId: 
           <tr>
             <th scope="col">{FULFIL.line}</th>
             <th scope="col">{FULFIL.item}</th>
-            <th scope="col">{FULFIL.ordered}</th>
-            <th scope="col">{FULFIL.shippedSoFar}</th>
-            <th scope="col">{FULFIL.stillToShip}</th>
+            <th scope="col" data-number>{FULFIL.ordered}</th>
+            <th scope="col" data-number>{FULFIL.shippedSoFar}</th>
+            <th scope="col" data-number>{FULFIL.stillToShip}</th>
             <th scope="col">{FULFIL.pickFrom}</th>
           </tr>
         </thead>

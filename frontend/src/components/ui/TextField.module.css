@@ -48,5 +48,15 @@
   flex: none;
   margin-top: 2px;
 }
-.withSuffix { display: inline-flex; align-items: center; gap: var(--space-3); }
+.withSuffix { display: inline-flex; align-items: center; justify-content: var(--number-side, start); gap: var(--space-3); }
 .suffix { color: var(--fg-default); }
+
+/* At the right in a table's column of numbers (TableScroll.module.css). */
+.field > input,
+.withSuffix > input {
+  text-align: var(--number-side, start);
+}
+
+.field > .error {
+  justify-content: var(--number-side, start);
+}

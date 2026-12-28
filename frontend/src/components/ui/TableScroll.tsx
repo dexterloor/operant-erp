@@ -46,6 +46,18 @@ export function TableScroll({ label, labelledBy, stack, children }: TableScrollP
     if (document.getElementById(labelledBy) === null) throw new Error(`TableScroll's labelledBy must name the table's heading: there is no element with the id "${labelledBy}".`);
   }, [labelledBy]);
 
+  // A number stands at the right of its column (`data-number`), and so must the column's heading.
+  useEffect(() => {
+    const table = ref.current?.firstElementChild;
+    if (process.env.NODE_ENV === 'production' || !(table instanceof HTMLTableElement)) return;
+    const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+    for (const row of [...table.tBodies].flatMap((b) => [...b.rows])) {
+      if (row.cells.length !== heads.length) continue;
+      const wrong = heads.find((th, i) => th.hasAttribute('data-number') !== row.cells[i]!.hasAttribute('data-number'));
+      if (wrong !== undefined) throw new Error(`The heading "${wrong.textContent}" and a cell under it must both have data-number, or neither.`);
+    }
+  });
+
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget && !overflows(e.currentTarget)) setScrolls(false);
   };

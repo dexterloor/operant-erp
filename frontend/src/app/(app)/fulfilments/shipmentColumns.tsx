@@ -30,6 +30,6 @@ export function shipmentColumns({ timeZone, canOpenShipment, canOpenOrder, canOp
   const order: Column<ShipmentRow> = { header: SHIPMENTS_LIST.salesOrder, cell: (r) => (canOpenOrder ? <Link href={`/sales-orders/${r.sales_order.id}`}>{r.sales_order.order_number}</Link> : r.sales_order.order_number) };
   const shipped: Column<ShipmentRow> = { header: SHIPMENTS_LIST.shipped, cell: (r) => <DateTime value={r.shipped_at} form="date-time" timeZone={timeZone} /> };
   const shippedBy: Column<ShipmentRow> = { header: SHIPMENTS_LIST.shippedBy, cell: (r) => r.shipped_by.display_name };
-  const lines: Column<ShipmentRow> = { header: SHIPMENTS_LIST.lines, cell: (r) => String(r.line_count) };
+  const lines: Column<ShipmentRow> = { header: SHIPMENTS_LIST.lines, number: true, cell: (r) => String(r.line_count) };
   return withOrder ? [shipment, customer, order, warehouse, shipped, shippedBy, lines] : [shipment, shipped, shippedBy, lines];
 }

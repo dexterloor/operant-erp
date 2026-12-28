@@ -232,7 +232,7 @@ export function ShipmentPage({ fulfilment, canOpenOrder, canOpenCustomer = false
               <tr>
                 <th scope="col">{SHIPMENT_PAGE.orderLine}</th>
                 <th scope="col">{SHIPMENT_PAGE.item}</th>
-                <th scope="col">{SHIPMENT_PAGE.quantity}</th>
+                <th scope="col" data-number>{SHIPMENT_PAGE.quantity}</th>
                 <th scope="col">{SHIPMENT_PAGE.pickedFrom}</th>
               </tr>
             </thead>
@@ -243,7 +243,7 @@ export function ShipmentPage({ fulfilment, canOpenOrder, canOpenCustomer = false
                   <td>
                     <Link href={`/items/${l.inventory_item.id}`}>{SHIPMENT_PAGE.itemCell(l.inventory_item.sku, l.inventory_item.name)}</Link>
                   </td>
-                  <td>
+                  <td data-number>
                     <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
                   </td>
                   <td>{l.storage_location.code}</td>

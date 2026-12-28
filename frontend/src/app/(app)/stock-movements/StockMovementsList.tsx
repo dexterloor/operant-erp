@@ -68,7 +68,7 @@ export function movementColumns({ timeZone, gates, canOpenItem }: { timeZone: st
       },
     },
     { header: STOCK_MOVEMENTS_LIST.location, cell: (m) => m.storage_location.code },
-    { header: STOCK_MOVEMENTS_LIST.change, cell: (m) => renderSignedQuantity(m.quantity) },
+    { header: STOCK_MOVEMENTS_LIST.change, number: true, cell: (m) => renderSignedQuantity(m.quantity) },
     { header: STOCK_MOVEMENTS_LIST.unit, cell: (m) => m.unit_of_measure_code },
     {
       header: STOCK_MOVEMENTS_LIST.source,

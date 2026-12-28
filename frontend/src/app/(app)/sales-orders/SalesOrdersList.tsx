@@ -168,7 +168,7 @@ export function SalesOrdersList({ initial, initialArchived = false, initialSegme
   const warehouse: Column<SalesOrder> = { header: SALES_ORDERS_LIST.warehouse, cell: (o) => o.warehouse.name };
   const status: Column<SalesOrder> = { header: SALES_ORDERS_LIST.status, cell: (o) => salesStatusLabel(o.status) };
   const orderedOn: Column<SalesOrder> = { header: SALES_ORDERS_LIST.orderedOn, cell: (o) => date(o.ordered_at, SALES_ORDERS_LIST.notConfirmed) };
-  const total: Column<SalesOrder> = { header: SALES_ORDERS_LIST.total, cell: (o) => renderMoney(o.total_amount, o.currency_code) };
+  const total: Column<SalesOrder> = { header: SALES_ORDERS_LIST.total, number: true, cell: (o) => renderMoney(o.total_amount, o.currency_code) };
   const deletedOn: Column<SalesOrder> = { header: SALES_ORDERS_LIST.deletedOn, cell: (o) => date(o.archived_at, '') };
   const columns = (archived: boolean, segment?: string): Column<SalesOrder>[] => {
     if (archived) return [order, customer, deletedOn];

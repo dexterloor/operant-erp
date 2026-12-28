@@ -130,7 +130,7 @@ export function CustomersList({ initial, initialArchived = false, canCreate = fa
           code,
           { header: CUSTOMERS_LIST.country, cell: (c) => c.country_code },
           { header: CUSTOMERS_LIST.currency, cell: (c) => c.currency_code },
-          { header: CUSTOMERS_LIST.paymentTerms, cell: (c) => CUSTOMERS_LIST.days(c.payment_terms_days) },
+          { header: CUSTOMERS_LIST.paymentTerms, number: true, cell: (c) => CUSTOMERS_LIST.days(c.payment_terms_days) },
         ];
   return (
     <ArchivableList

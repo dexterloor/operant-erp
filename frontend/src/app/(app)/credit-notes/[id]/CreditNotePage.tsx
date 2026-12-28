@@ -100,8 +100,8 @@ function CreditNoteLinesSection({ creditNote, canOpenItem }: { creditNote: Credi
             <tr>
               <th scope="col">{CREDIT_NOTE_PAGE.orderLine}</th>
               <th scope="col">{CREDIT_NOTE_PAGE.item}</th>
-              <th scope="col">{CREDIT_NOTE_PAGE.credited}</th>
-              <th scope="col">{CREDIT_NOTE_PAGE.lineAmount}</th>
+              <th scope="col" data-number>{CREDIT_NOTE_PAGE.credited}</th>
+              <th scope="col" data-number>{CREDIT_NOTE_PAGE.lineAmount}</th>
             </tr>
           </thead>
           <tbody>
@@ -111,10 +111,10 @@ function CreditNoteLinesSection({ creditNote, canOpenItem }: { creditNote: Credi
                 <tr key={l.id}>
                   <td>{l.fulfilment_line.sales_order_line.line_number}</td>
                   <td>{canOpenItem ? <Link href={`/items/${l.inventory_item.id}`}>{item}</Link> : item}</td>
-                  <td>
+                  <td data-number>
                     <SpokenQuantity served={l.quantity} unit={l.unit_of_measure_code} />
                   </td>
-                  <td>{renderMoney(l.amount, creditNote.currency_code)}</td>
+                  <td data-number>{renderMoney(l.amount, creditNote.currency_code)}</td>
                 </tr>
               );
             })}

@@ -44,7 +44,7 @@ const head = (names: readonly string[]): ReactNode => (
   <thead>
     <tr>
       {names.map((n) => (
-        <th key={n} scope="col">
+        <th key={n} scope="col" data-number={n === 'On hand' || n === 'Last change' || undefined}>
           {n}
         </th>
       ))}
@@ -68,10 +68,10 @@ export function TablePreview() {
                 <td>
                   <Place row={r} />
                 </td>
-                <td>
+                <td data-number>
                   <SpokenQuantity served={r.held} unit={r.unit} />
                 </td>
-                <td>{renderSignedQuantity(r.change)}</td>
+                <td data-number>{renderSignedQuantity(r.change)}</td>
               </tr>
             ))}
           </tbody>
@@ -89,10 +89,10 @@ export function TablePreview() {
                 <td>
                   <Place row={r} />
                 </td>
-                <td>
+                <td data-number>
                   <SpokenQuantity served={r.held} unit={r.unit} />
                 </td>
-                <td>{renderSignedQuantity(r.change)}</td>
+                <td data-number>{renderSignedQuantity(r.change)}</td>
                 <td>Sample item</td>
                 <td>Sample warehouse</td>
                 <td>{r.unit}</td>
@@ -113,10 +113,10 @@ export function TablePreview() {
                 <td>
                   <Place row={r} />
                 </td>
-                <td data-label="On hand">
+                <td data-number data-label="On hand">
                   <SpokenQuantity served={r.held} unit={r.unit} />
                 </td>
-                <td data-label="Last change">{renderSignedQuantity(r.change)}</td>
+                <td data-number data-label="Last change">{renderSignedQuantity(r.change)}</td>
               </tr>
             ))}
           </tbody>
