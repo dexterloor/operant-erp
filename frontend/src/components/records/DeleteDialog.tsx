@@ -5,7 +5,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { COULD_NOT_REACH, NOT_DELETED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_DELETED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
 import type { DeleteResult } from '@/lib/results';
@@ -79,7 +79,7 @@ interface Notice {
  * P1 (`{ kind: 'contention' }`, mapped in the family's `wired.ts`) shows its sentence and keeps Delete (B-7
  * "Exception"). A 403 keeps Delete; an interrupted request keeps Delete unless the caller sets `finalWhenInterrupted`, when
  * an interrupted request leaves Close only; a 404 leaves Close only (the record can't be found, so a
- * repeat cannot succeed — 4.6 RED L-2, UX `items-i3-ux.md` §3.1). This component branches on `kind`, never on a code.
+ * repeat cannot succeed — 4.6 RED L-2, UX `items-i3-ux.md` §3.1). Either of those two with `earlierUnknown` is headed `CANT_TELL`. This component branches on `kind`, never on a code.
  *
  * Shared by families (Revision 8 R8-3, items plan I-0a; moved from `components/warehouses/`): props only, the family's
  * copy and result come in as props, and nothing here imports a family's `copy/` or `lib/` (architecture.test.ts).
@@ -124,7 +124,7 @@ export function DeleteDialog({ copy, run, deleteCode, onClose, fallbackFocusRef,
       case 'forbidden': {
         const label = (deleteCode !== null ? PERMISSION_LABELS[deleteCode]?.label : undefined) ?? '';
         show(
-          notDone,
+          r.earlierUnknown ? CANT_TELL : notDone,
           <>
             {copy.forbidden.before}
             <em>{label}</em>
@@ -135,7 +135,7 @@ export function DeleteDialog({ copy, run, deleteCode, onClose, fallbackFocusRef,
       }
       case 'not-found':
         setFinal(true);
-        show(notDone, PAGE_STATES.notFoundInline);
+        show(r.earlierUnknown ? CANT_TELL : notDone, PAGE_STATES.notFoundInline);
         return;
       case 'unreachable':
         if (finalWhenInterrupted) setFinal(true);

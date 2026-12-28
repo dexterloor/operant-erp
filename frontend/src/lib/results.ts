@@ -93,12 +93,17 @@ export interface Contention {
   message: string;
 }
 
+/** A refusal that doesn't say what an earlier press did, when that press got no answer: it may have been done, so no "Not …" heading. */
+export interface EarlierUnknown {
+  earlierUnknown?: boolean;
+}
+
 /**
  * A record-level `DELETE` (204, no body, no key), any family (R8-3). `deleted` resolves after the caller's re-read is
  * committed, or after the page was told the re-read failed. `refused` is any other 409, shown in the dialog as sent, which
  * then offers Close only (ST-9b). `contention` keeps Delete.
  */
-export type DeleteResult = { kind: 'deleted' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type DeleteResult = { kind: 'deleted' } | Contention | Refused | ((Forbidden | NotFound) & EarlierUnknown) | SessionEnded | Unreachable | ServerError;
 
 /**
  * A record-level restore (`POST …/restoration`, no body, no key), any family (R8-3). `S` is the family's payload, e.g.
@@ -108,4 +113,4 @@ export type DeleteResult = { kind: 'deleted' } | Contention | Refused | Forbidde
 export type RestoreResult<S> = ({ kind: 'restored' } & S) | ({ kind: 'already-live'; message: string } & S) | RestoreFailure;
 
 /** Every answer of a record-level restore that leaves the record archived. */
-export type RestoreFailure = Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type RestoreFailure = Refused | ((Forbidden | NotFound) & EarlierUnknown) | SessionEnded | Unreachable | ServerError;

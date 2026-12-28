@@ -171,6 +171,21 @@ describe('Delete purchase order — pressed again after an answer was lost', () 
     expect(document.body.textContent).not.toContain('was deleted');
   });
 
+  it.each([
+    ['a 403', () => problem(403, 'permission-denied'), 'Delete and restore draft purchase orders', ['Go back', 'Delete purchase order']],
+    ['a 404', () => problem(404, 'not-found'), "We couldn't find that.", ['Close']],
+  ] as const)('%s after it: "can’t tell", never "Not deleted" (FE-R89)', async (_, answer, body, buttons) => {
+    stubFetch([lost, answer()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText("We can't tell whether this was done.")).toHaveFocus());
+    expect(dialog()).toHaveTextContent(body);
+    expect(dialog()).not.toHaveTextContent('Not deleted');
+    expect(within(dialog()).getAllByRole('button').map((b) => b.textContent)).toEqual(buttons);
+  });
+
   it('busy in between says nothing about the lost press: "can’t tell", never "Not deleted"; the next one still knows', async () => {
     stubFetch([lost, refused('transaction.contention', P1), ARCHIVED(), json(200, DELETED)]);
     const u = userEvent.setup();
@@ -559,6 +574,8 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
     show();
     await confirmDelete(u);
     await waitFor(() => expect(dialog()).toHaveTextContent("We couldn't find that. It may have been deleted, or you may not have access."));
+    // No answer was lost, so this one says it wasn't done.
+    expect(within(dialog()).getByText('Not deleted')).toHaveFocus();
     expect(within(dialog()).queryByRole('button', { name: 'Delete purchase order' })).toBeNull();
     await u.click(inDialog('Close'));
     await waitFor(() => expect(screen.getByRole('heading', { name: "We couldn't find that." })).toBeInTheDocument());

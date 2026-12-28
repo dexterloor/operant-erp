@@ -5,7 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
-import { COULD_NOT_REACH, NOT_CANCELLED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_CANCELLED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { CANCEL_ORDER, PURCHASING_FORBIDDEN } from '@/copy/purchasing';
 import { PAGE_STATES } from '@/copy/shell';
@@ -108,7 +108,7 @@ export function CancelOrderDialog({ order, raisedByViewer, run, cancelCode, onCl
       case 'forbidden': {
         const label = (cancelCode !== null ? PERMISSION_LABELS[cancelCode]?.label : undefined) ?? '';
         show(
-          NOT_CANCELLED,
+          r.earlierUnknown ? CANT_TELL : NOT_CANCELLED,
           <>
             {PURCHASING_FORBIDDEN.before}
             <em>{label}</em>
@@ -119,7 +119,7 @@ export function CancelOrderDialog({ order, raisedByViewer, run, cancelCode, onCl
       }
       case 'not-found':
         setFinal(true);
-        show(NOT_CANCELLED, PAGE_STATES.notFoundInline);
+        show(r.earlierUnknown ? CANT_TELL : NOT_CANCELLED, PAGE_STATES.notFoundInline);
         return;
       case 'unreachable':
         show(COULD_NOT_REACH, CANCEL_ORDER.interrupted(opened.number));

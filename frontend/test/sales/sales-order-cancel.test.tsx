@@ -582,6 +582,21 @@ describe('S-5b — a lost answer, then one that says nothing about it', () => {
   };
 
   it.each([
+    ['a 403', () => problem(403, 'permission-denied'), 'Cancel sales orders', ['Keep order', 'Cancel order']],
+    ['a 404', () => problem(404, 'not-found'), "We couldn't find that.", ['Close']],
+  ] as const)('%s: "can’t tell", never "Not cancelled" or "this wasn’t done" (FE-R89, FE-R91)', async (_, answer, body, buttons) => {
+    stubFetch([lost, answer()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await refusedWith("We can't tell whether this was done.");
+    expect(dialog()).toHaveTextContent(body);
+    expect(dialog()).not.toHaveTextContent(/Not cancelled|this wasn't done/);
+    expect(dialogButtons()).toEqual(buttons);
+  });
+
+  it.each([
     ['busy', () => refused('transaction.contention', CONTENTION)],
     ['a refusal that names no reason', () => refused('', '')],
   ])('%s in between: "can’t tell", never "Not cancelled"; the next press still closes as a success, never "cancelled elsewhere"', async (_, answer) => {

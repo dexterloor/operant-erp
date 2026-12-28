@@ -458,6 +458,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (r.kind === 'unreachable' || r.kind === 'server-error') restoreInterrupted.current = stamps.current;
     // Still deleted, by its re-read (which is not committed) or by its rule: the earlier press restored nothing.
     else if (r.kind === 'refused') restoreInterrupted.current = null;
+    else if (r.kind === 'forbidden' || r.kind === 'not-found') return { ...r, earlierUnknown: prior };
     return r;
   }, [caller, id, stamp, canReadLines, readDeleted, commit, failed]);
   const onRestored = useCallback(() => {
@@ -549,6 +550,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     }
     // Whether the earlier press deleted it is still not known. Not so for "no longer a draft": the server saw it live.
     if (prior && saysNothing(r)) return { kind: 'server-error' };
+    // Neither says what became of the earlier press.
+    if (r.kind === 'forbidden' || r.kind === 'not-found') return { ...r, earlierUnknown: prior };
     if (r.kind === 'already-deleted' || r.kind === 'deleted') {
       deletedByEither.current = r.kind === 'already-deleted';
       // Settled and about to be said, also when the order couldn't be read again: a later Retry has nothing to add.
@@ -590,6 +593,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       }
       // Whether the earlier press cancelled it is still not known: the order couldn't be read, or the refusal doesn't say.
       if (prior && (saysNothing(r) || r.kind === 'changed-since-loaded')) return { kind: 'server-error' };
+      // Neither says what became of the earlier press.
+      if (r.kind === 'forbidden' || r.kind === 'not-found') return { ...r, earlierUnknown: prior };
       if (r.kind === 'cancelled' || (r.kind === 'already-cancelled' && prior)) {
         cancelledByEither.current = r.kind === 'already-cancelled';
         return { kind: 'cancelled' };

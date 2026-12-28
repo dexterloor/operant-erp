@@ -17,7 +17,7 @@ import { DateTime } from '@/components/ui/DateTime';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, DELETE_SALES_ORDER, RESTORE_SALES_ORDER, SALES_FORBIDDEN, SALES_ORDER_PAGE, SALES_STATUS, salesCustomerRef, salesStatusLabel } from '@/copy/sales';
-import { pageTitle } from '@/copy/shell';
+import { PAGE_STATES, pageTitle } from '@/copy/shell';
 import { SALES_ORDER_RESTORE_REFUSAL, SALES_ORDER_TRANSITION_REFUSAL, type SalesOrder, type SalesOrderLine } from '@/lib/api/sales';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { heldKey } from '@/lib/bff/heldKey';
@@ -449,16 +449,20 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           return { kind: 'refused', message: CANCEL_SALES_ORDER.shippedInFull(number), final: true };
         case 'source-status':
           return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
-        case 'changed-since-loaded':
         case 'not-found':
+          // Neither this nor a 403 says what became of the earlier press.
+          if (prior) return { kind: 'refused', message: PAGE_STATES.notFoundInline, final: true, earlierUnknown: true };
+          return { kind: 'refused', message: SALES_ORDER_PAGE.changedSinceLoaded(number), final: true };
+        case 'changed-since-loaded':
           return { kind: 'refused', message: SALES_ORDER_PAGE.changedSinceLoaded(number), final: true };
         case 'contention':
           return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
         case 'refused':
           return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
         case 'reason-refused':
-        case 'forbidden':
           return r;
+        case 'forbidden':
+          return { ...r, earlierUnknown: prior };
       }
     },
     [caller, id, stamp, canReadLines, commit, failed, initial.order_number],
@@ -724,6 +728,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       restoreInterrupted.current = stamps.current;
       return r;
     }
+    // Neither says what became of the earlier press.
+    if (r.kind === 'forbidden' || r.kind === 'not-found') return { ...r, earlierUnknown: prior };
     if (r.kind !== 'refused') return r;
     const o = committedOrder.current;
     const n = o.order_number;
@@ -797,6 +803,9 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
         return { kind: 'refused', rule: '', message: SALES_ORDER_PAGE.changedSinceLoaded(n) };
       case 'refused':
         return { ...r, message: '' };
+      case 'forbidden':
+      case 'not-found':
+        return { ...r, earlierUnknown: prior };
       default:
         return r;
     }

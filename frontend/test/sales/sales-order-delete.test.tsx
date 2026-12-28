@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: nav.refresh, replace: nav.replace }), usePathname: () => '/sales-orders/5a1b2c3d-0000-4000-8000-0000000000a1', useSearchParams: () => new URLSearchParams() }));
 import { SalesOrderPage, type SalesOrderEdit, type SalesOrderPageProps } from '@/app/(app)/sales-orders/[id]/SalesOrderPage';
-import { COULD_NOT_REACH, NOT_DELETED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_DELETED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { ADD_SALES_LINE, CANCEL_SALES_ORDER, CONFIRM_SALES_ORDER, DELETE_SALES_ORDER, EDIT_SALES_LINE, RESTORE_SALES_ORDER, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { PAGE_STATES } from '@/copy/shell';
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
@@ -594,11 +594,22 @@ describe('S-6b — a lost answer and the repeat press (T-B13, T-B14, T-B27)', ()
     await deleteIt(u);
     await refusedWith(INTERRUPTED, COULD_NOT_REACH);
     await u.click(inDialog(DELETE_SALES_ORDER.confirm));
-    await refusedWith(FORBIDDEN);
+    await refusedWith(FORBIDDEN, CANT_TELL);
     await u.click(inDialog(DELETE_SALES_ORDER.confirm));
     await waitFor(() => expect(region().textContent).toBe(AFTER));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 404 after a lost answer: "can’t tell", never "Not deleted" (FE-R89)', async () => {
+    stubFetch([lost, problem(404, 'not-found')]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await deleteIt(u);
+    await refusedWith(INTERRUPTED, COULD_NOT_REACH);
+    await u.click(inDialog(DELETE_SALES_ORDER.confirm));
+    await refusedWith(PAGE_STATES.notFoundInline, CANT_TELL);
+    expect(dialog()).not.toHaveTextContent('Not deleted');
   });
 
   it('T-B27 (row 3) — flag set, then 409 is_archived whose re-read fails → closes as deleted: after plus key 45; a 404 re-read → a silent swap (mut: map to changedSinceLoaded when flagged → red)', async () => {

@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh:
 import { BffProvider } from '@/app/(app)/BffProvider';
 import { SalesOrderPage, type SalesOrderEdit, type SalesOrderPageProps } from '@/app/(app)/sales-orders/[id]/SalesOrderPage';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import { COULD_NOT_REACH, NOT_RESTORED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_RESTORED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { CONFIRM_SALES_ORDER, EDIT_SALES_LINE, NEW_SALES_ORDER, RESTORE_SALES_ORDER, SALES_ORDER_LINES, SALES_ORDER_PAGE } from '@/copy/sales';
 import { PAGE_STATES } from '@/copy/shell';
 import type { SalesOrder, SalesOrderLine } from '@/lib/api/sales';
@@ -404,9 +404,20 @@ describe('S-6a — Restore order: refusals (T-A12…T-A17, T-A42)', () => {
     await restoreIt(u);
     await notRestored(INTERRUPTED, COULD_NOT_REACH);
     await restoreIt(u);
-    await notRestored(FORBIDDEN);
+    await notRestored(FORBIDDEN, CANT_TELL);
     await restoreIt(u);
     await waitFor(() => expect(region().textContent).toBe(AFTER_NULL));
+  });
+
+  it('a 404 after a lost answer: "can’t tell", never "Not restored" (FE-R89)', async () => {
+    stubFetch([lost, problem(404, 'not-found')]);
+    const u = userEvent.setup();
+    show(LINELESS);
+    await restoreIt(u);
+    await notRestored(INTERRUPTED, COULD_NOT_REACH);
+    await restoreIt(u);
+    await notRestored(PAGE_STATES.notFoundInline, CANT_TELL);
+    expect(screen.queryByText('Not restored')).toBeNull();
   });
 
   it.each([

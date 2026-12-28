@@ -204,14 +204,27 @@ describe('Cancel order — pressed again after an answer was lost', () => {
     await expectCancelled(`${AFTER} ${EITHER}`);
   });
 
-  it('a 403 in between is said as it is, and the lost press is still remembered', async () => {
+  it('a 404 after it: "can’t tell", never "Not cancelled"; only Close (FE-R89)', async () => {
+    stubFetch([lost, problem(404, 'not-found')]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await pressAgain(u);
+    await waitFor(() => expect(within(dialog()).getByText("We can't tell whether this was done.")).toHaveFocus());
+    expect(dialog()).toHaveTextContent("We couldn't find that.");
+    expect(dialog()).not.toHaveTextContent('Not cancelled');
+    expect(within(dialog()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+  });
+
+  it('a 403 in between: "can’t tell", with the permission it needs (FE-R89), and the lost press is still remembered', async () => {
     stubFetch([lost, problem(403, 'permission-denied'), refused(C2_RULE, C2), json(200, CANCELLED), LINES_REPLY()]);
     const u = userEvent.setup();
     show();
     await loseTheAnswer(u);
     await pressAgain(u);
-    await waitFor(() => expect(within(dialog()).getByText('Not cancelled')).toHaveFocus());
+    await waitFor(() => expect(within(dialog()).getByText("We can't tell whether this was done.")).toHaveFocus());
     expect(dialog()).toHaveTextContent('Cancel purchase orders');
+    expect(dialog()).not.toHaveTextContent('Not cancelled');
     await pressAgain(u);
     await expectCancelled(`${AFTER} ${EITHER}`);
   });
@@ -304,7 +317,7 @@ describe('Cancel order — pressed again after an answer was lost', () => {
       show();
       await loseTheAnswer(u);
       await pressAgain(u);
-      await waitFor(() => expect(within(dialog()).getByText('Not cancelled')).toHaveFocus());
+      await waitFor(() => expect(within(dialog()).getByText("We can't tell whether this was done.")).toHaveFocus());
       await keep(u);
       await expectCancelled(`${AFTER} ${EITHER}`);
     });
@@ -751,6 +764,8 @@ describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
     show();
     await confirmCancel(u);
     await waitFor(() => expect(dialog()).toHaveTextContent("We couldn't find that. It may have been deleted, or you may not have access."));
+    // No answer was lost, so this one says it wasn't done.
+    expect(within(dialog()).getByText('Not cancelled')).toHaveFocus();
     expect(within(dialog()).queryByRole('button', { name: 'Cancel order' })).toBeNull();
     await u.click(inDialog('Close'));
     await waitFor(() => expect(screen.getByRole('heading', { name: "We couldn't find that." })).toBeInTheDocument());

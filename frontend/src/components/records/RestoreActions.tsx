@@ -6,7 +6,7 @@ import { ArchiveRestore } from 'lucide-react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { DateTime } from '@/components/ui/DateTime';
-import { COULD_NOT_REACH, NOT_RESTORED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_RESTORED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
 import type { RestoreFailure, RestoreResult } from '@/lib/results';
@@ -111,12 +111,12 @@ export function RestoreActions<S, C extends { kind: string } = never>({ archived
       case 'refused':
         return { id, heading: NOT_RESTORED, body: failure.message !== '' ? failure.message : REFUSED_WITHOUT_MESSAGE };
       case 'not-found':
-        return { id, heading: NOT_RESTORED, body: PAGE_STATES.notFoundInline };
+        return { id, heading: failure.earlierUnknown ? CANT_TELL : NOT_RESTORED, body: PAGE_STATES.notFoundInline };
       case 'forbidden': {
         const label = (restoreCode !== null ? PERMISSION_LABELS[restoreCode]?.label : undefined) ?? '';
         return {
           id,
-          heading: NOT_RESTORED,
+          heading: failure.earlierUnknown ? CANT_TELL : NOT_RESTORED,
           body: (
             <>
               {copy.forbidden.before}

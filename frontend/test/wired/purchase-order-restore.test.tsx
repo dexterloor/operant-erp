@@ -103,6 +103,20 @@ describe('Restore purchase order — pressed again after an answer was lost', ()
     await expectLive(EITHER);
   });
 
+  it.each([
+    ['a 403', () => problem(403, 'permission-denied'), 'Delete and restore draft purchase orders'],
+    ['a 404', () => problem(404, 'not-found'), "We couldn't find that."],
+  ] as const)('%s after it: "can’t tell", never "Not restored" (FE-R89)', async (_, answer, body) => {
+    stubFetch([lost, answer()]);
+    const u = userEvent.setup();
+    show();
+    await loseTheAnswer(u);
+    await u.click(restore());
+    await waitFor(() => expect(screen.getByText("We can't tell whether this was done.")).toHaveFocus());
+    expect(document.body).toHaveTextContent(body);
+    expect(screen.queryByText('Not restored')).toBeNull();
+  });
+
   it('refused for its warehouse, and it reads live: the server had just seen it deleted, so the earlier press isn’t named', async () => {
     stubFetch([lost, WAREHOUSE(), ...LIVE_AGAIN()]);
     const u = userEvent.setup();
@@ -344,6 +358,7 @@ describe('/purchase-orders/[id] — a deleted draft, and Restore purchase order 
     const { unmount } = show();
     await u.click(restore());
     expect(await screen.findByText(/which you no longer have/)).toHaveTextContent('This needs the Delete and restore draft purchase orders permission, which you no longer have. Your workspace administrator can grant it.');
+    expect(screen.getByText('Not restored')).toHaveFocus();
     unmount();
     vi.stubGlobal(
       'fetch',

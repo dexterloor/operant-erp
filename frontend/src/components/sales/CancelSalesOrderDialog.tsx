@@ -5,7 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
-import { COULD_NOT_REACH, NOT_CANCELLED, WENT_WRONG } from '@/copy/headings';
+import { CANT_TELL, COULD_NOT_REACH, NOT_CANCELLED, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { CANCEL_SALES_ORDER, SALES_FORBIDDEN } from '@/copy/sales';
 import type { SalesOrder } from '@/lib/api/sales';
@@ -99,12 +99,12 @@ export function CancelSalesOrderDialog({ order, run, cancelCode, onClose, fallba
         return;
       case 'refused':
         if (r.final) setFinal(true);
-        show(NOT_CANCELLED, r.message);
+        show(r.earlierUnknown ? CANT_TELL : NOT_CANCELLED, r.message);
         return;
       case 'forbidden': {
         const label = (cancelCode !== null ? PERMISSION_LABELS[cancelCode]?.label : undefined) ?? '';
         show(
-          NOT_CANCELLED,
+          r.earlierUnknown ? CANT_TELL : NOT_CANCELLED,
           <>
             {SALES_FORBIDDEN.before}
             <em>{label}</em>

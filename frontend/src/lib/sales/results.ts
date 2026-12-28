@@ -1,5 +1,5 @@
 import type { PickList, SalesOrder, SalesOrderLine, UpdateSalesOrderInput } from '../api/sales';
-import type { DeleteResult, Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
+import type { DeleteResult, EarlierUnknown, Forbidden, NotFound, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 // The sales family's gate sets and pure decisions (b4-architecture.md Revision 14 R14-1 "Gate sets"). Pure: no read, no
 // write, nothing kept between calls.
@@ -356,7 +356,7 @@ export type SalesOrderCancelAction = (reason: string) => Promise<SalesOrderCance
  * `refused` with its sentence and whether it is final (Close only; the purchasing `refused` / `contention` split, carried as
  * a flag). `forbidden`, `reason-refused` (shown at the Reason box) and an interrupted request keep Cancel order.
  */
-export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | ({ kind: 'refused'; message: string; final: boolean } & EarlierUnknown) | (Forbidden & EarlierUnknown) | SessionEnded | Unreachable | ServerError;
 
 // ---- Sales S-5a: Confirm order on a live draft's page (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-3, F-4, F-6, with its
 // "Final-check fixes applied" A-1…A-5; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----

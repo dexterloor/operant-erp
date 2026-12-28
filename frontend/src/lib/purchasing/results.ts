@@ -2,7 +2,7 @@
 // kinds in `lib/results.ts`. Framework-free (architecture.test.ts). A thrown action is treated as `unreachable`.
 
 import type { CreatePurchaseOrderInput, CreatePurchaseOrderNestedLine, GoodsReceipt, CreatePurchaseOrderLineInput, PurchaseOrder, PurchaseOrderLine, UpdatePurchaseOrderInput, UpdatePurchaseOrderLineInput } from '../api/purchasing';
-import type { Contention, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
+import type { Contention, EarlierUnknown, FieldErrors, Forbidden, NotFound, Refused, RestoreResult, ServerError, SessionEnded, Unreachable } from '../results';
 
 /**
  * `POST /purchase-orders/{id}/restoration` (PO-2; no body, no key). `restored` carries the 200 body. `refused` is a 409
@@ -228,7 +228,7 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
  * `refused` with UX D-2's sentence. `refused` and `not-found` leave Close only; `contention`, `forbidden`,
  * `reason-refused` (shown at the Reason box) and an interrupted request keep Cancel order.
  */
-export type CancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type CancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | Contention | Refused | ((Forbidden | NotFound) & EarlierUnknown) | SessionEnded | Unreachable | ServerError;
 
 /** An ordered or partly received live order: goods are still to come, so it can be received, cancelled or given another expected day. */
 export const isAwaitingDelivery = (o: PurchaseOrder): boolean => o.archived_at === null && (o.status === 'ordered' || o.status === 'partially_received');
@@ -308,7 +308,7 @@ export type ApproveOrderAction = (version: number | undefined) => Promise<Approv
  * earlier press or someone else did it, and the approval's own answers don't say which. `earlierUnknown`: an earlier press got no answer, and this
  * refusal doesn't say what became of it.
  */
-export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder; byThisPress: boolean } | ((Contention | Forbidden | NotFound) & { earlierUnknown?: boolean }) | Refused | SessionEnded | Unreachable | ServerError;
+export type ApproveDialogResult = { kind: 'approved'; order: PurchaseOrder; byThisPress: boolean } | ((Contention | Forbidden | NotFound) & EarlierUnknown) | Refused | SessionEnded | Unreachable | ServerError;
 
 /**
  * GR-2 (final RED M-7 with L-9): the one zero rule. A Receiving-now box whose text, with leading and trailing spaces
