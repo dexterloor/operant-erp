@@ -8703,6 +8703,9 @@ function attributeOf(opening: ts.JsxOpeningLikeElement, name: string, tree: ts.S
 /** The one table whose name depends on its props: the shared list, named by its page heading or by its section's. */
 const LIST_TABLE = { file: 'src/app/(app)/ArchivableList.tsx', label: '{headingText ?? undefined}', labelledBy: '{headingText === null ? headingId : undefined}' };
 
+/** A name that can be missing: worked out by a condition, or nothing. */
+const SOMETIMES = /\?|&&|\|\||\bundefined\b|\bnull\b/;
+
 /**
  * FE-R57: the tables that a screen reader would call only "table". A table is named by the heading its box is named by
  * (`aria-labelledby`), or by a `<caption>` that is always there.
@@ -8719,7 +8722,7 @@ function unnamedTables(files: readonly SourceFile[]): string[] {
         const box = ts.isJsxElement(node.parent) && tagOf(node.parent, tree) === 'TableScroll' ? attributeOf(node.parent.openingElement, 'labelledBy', tree) : null;
         const caption = ts.isJsxElement(node) && node.children.some((c) => ts.isJsxElement(c) && tagOf(c, tree) === 'caption' && c.children.some((x) => x.getText(tree).trim() !== ''));
         const isList = sf.file === LIST_TABLE.file && label === LIST_TABLE.label && labelledBy === LIST_TABLE.labelledBy;
-        const byHeading = label === null && labelledBy !== null && (box === null || box === labelledBy);
+        const byHeading = label === null && labelledBy !== null && !SOMETIMES.test(labelledBy) && (box === null || box === labelledBy);
         if (!isList && !byHeading && !(caption && label === null && labelledBy === null)) out.push(`${sf.file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
       }
       ts.forEachChild(node, visit);
@@ -8765,6 +8768,11 @@ describe('architecture — R24-1: every table sits in TableScroll, and the stack
     expect(at('<table aria-labelledby="" />')).toEqual(found);
     expect(at('<table aria-labelledby={undefined} />')).toEqual(found);
     expect(at('<TableScroll labelledBy={h}><table aria-labelledby={other} /></TableScroll>')).toEqual(found);
+    // A name that is only sometimes there, alone or with its box's under the same condition.
+    for (const some of ['a ? h : undefined', 'a ? null : h', 'a && h', "a ? h : ''"]) {
+      expect(at(`<table aria-labelledby={${some}} />`), some).toEqual(found);
+      expect(at(`<TableScroll labelledBy={${some}}><table aria-labelledby={${some}} /></TableScroll>`), some).toEqual(found);
+    }
     expect(at('<table><caption></caption></table>')).toEqual(found);
     expect(at('<table>{archived ? <caption>x</caption> : null}</table>')).toEqual(found);
     // Words typed on the table instead of the page's own heading.
@@ -8835,9 +8843,12 @@ const askOwnImportViolations = (files: readonly SourceFile[]) =>
         .map((s) => `${f.file}: '${s}'`);
     });
 
-/** The first argument of every `.call(` in Ask's files, as written, each once. */
+/**
+ * The first argument of every `.call(` in Ask's files, as written, each once. Any other use of the word (taken out of the caller,
+ * renamed, or reached by its name) is listed as itself, so the list grows.
+ */
 const askCalledOperations = (files: readonly SourceFile[]) =>
-  [...new Set(files.filter((f) => isAskPlace(f.file) || isAskHost(f.file)).flatMap((f) => [...f.source.matchAll(/\.call\b(?:<[^>]*>)?\(\s*([^,)\s]+)/g)].map((m) => m[1]!)))].sort();
+  [...new Set(files.filter((f) => isAskPlace(f.file) || isAskHost(f.file)).flatMap((f) => [...f.source.matchAll(/(?:\.call\b(?:<[^>]*>)?\(\s*([^,)\s]+)|\bcall\b)/g)].map((m) => m[1] ?? m[0])))].sort();
 
 const ASK_KEEPS_NOTHING = /\b(?:localStorage|sessionStorage|indexedDB|cookie|history|location|searchParams|URLSearchParams|tabStore|console|dangerouslySetInnerHTML)\b/;
 const askTermViolations = (files: readonly SourceFile[]) => files.filter((f) => (isAskPlace(f.file) || isAskHost(f.file)) && ASK_KEEPS_NOTHING.test(f.source)).map((f) => f.file);
@@ -8895,8 +8906,11 @@ describe('architecture — Ask is an extra: no page depends on it, and it keeps 
   it('Ask calls exactly its two operations, by name; a third, or one whose name is worked out, is red', () => {
     const files = walk('src');
     expect(askCalledOperations(files)).toEqual(["'AskAssistant'", "'GetAssistantTopics'"]);
-    for (const source of ["caller.call('ListItems');", 'caller.call(name);', "caller?.call<Item>(\n  'ListItems', {});"]) {
-      expect(askCalledOperations([...files, { file: 'src/lib/ask/new.ts', source }]), source).toHaveLength(3);
+    const others = ["caller.call('ListItems');", 'caller.call(name);', "caller?.call<Item>(\n  'ListItems', {});"];
+    // Without the dot: taken out of the caller, renamed on the way, reached by its name, or handed on.
+    others.push("const { call } = caller; call('ListItems');", "const { call: run } = caller; run('ListItems');", "caller['call']('ListItems');", 'const run = caller.call;');
+    for (const source of others) {
+      expect(askCalledOperations([...files, { file: 'src/lib/ask/new.ts', source }]).length, source).toBeGreaterThan(2);
     }
   });
 
