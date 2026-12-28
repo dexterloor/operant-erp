@@ -331,7 +331,7 @@ export interface AroundFigure {
  * it opens, and what is said once the form has closed. A phrase that holds a figure with its unit is given as its parts, so
  * the figure is shown as the unit's code and read as its word. The page joins the parts: on screen with the code, announced
  * with `quantitySpoken` (`copy/units`). No sentence says what can be picked, and none says where else
- * an item is stored or held.
+ * an item is stored or held; `heldHint` says only that some of it is, and only where the page's own rows already show it.
  */
 export const STOCK_COUNT = {
   /** The row's button, in both views. */
@@ -370,6 +370,8 @@ export const STOCK_COUNT = {
   /** Added under Counted for every reader: a rule of the location, never a statement about the reader. */
   quarantineHint: 'This is a quarantine location, so only an owner can count its stock down.',
   quarantineUnknownHint: 'If this is a quarantine location, only an owner can count its stock down.',
+  /** Added under Counted, in the one-item view only, while one of the rows shown is stock in quarantine. Never for the quarantine location itself. */
+  heldHint: 'Some of this item is in quarantine, so only an owner can count it up.',
   /** `preview(change, from, to)`: *"Change: {change}. The record would go from {from} to {to}."*, as its parts. */
   preview: { change: (change: string) => `Change: ${change}. The record would go from `, to: ' to ', end: '.' },
   previewSame: 'Same as the record. Record count checks it and changes nothing, so no reason is needed.',

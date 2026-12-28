@@ -8,7 +8,7 @@ import { leaveArrivalMessage } from '@/app/(app)/arrivalMessage';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import type { LinesLoad, WarehouseChoice, WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf, type Reply } from './harness';
+import { VIEWER_ID, held, json, page, problem, refused, renderWired, stubFetch, textsOf, wired, type Reply } from './harness';
 
 // Purchase orders PO-7 — Cancel an ordered or partly received purchase order (purchase-orders-final-red.md apply list PO-7;
 // plan Revision 1 R1-1 row 7 / R1-5 "dismiss Keep order" over Revision 0 §2.5 and §4 PO-7; UX R1a-1 row 7 over B-7
@@ -57,8 +57,9 @@ const LINES: LinesLoad = { kind: 'ok', lines: [line(1), line(2)], nextCursor: nu
 const LINES_REPLY = () => json(200, page([line(1), line(2)]));
 const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', warehouses: [W1, W2] } };
 
-const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
-  renderWired(<PurchaseOrderPage order={ORDERED} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canCancel {...over} />);
+const MINE: PurchaseOrder = { ...ORDERED, created_by: { id: VIEWER_ID, display_name: 'Me Myself' } };
+const pageOf = (over: Partial<PurchaseOrderPageProps> = {}) => <PurchaseOrderPage order={ORDERED} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canCancel {...over} />;
+const show = (over: Partial<PurchaseOrderPageProps> = {}) => renderWired(pageOf(over));
 
 const URL = `/bff/api/purchase-orders/${OID}`;
 const CANCEL_URL = `${URL}/cancellation`;
@@ -87,6 +88,10 @@ const CLOSED_CANCELLED = 'This order is closed: it was cancelled.';
 /** C1 (`PurchaseOrderDutySeparation::MESSAGES`), C2 (`PurchaseOrder::CANCEL_REFUSALS`), C3, P1. */
 const C1_RULE = 'purchase_order.canceller_is_not_the_creator';
 const C1 = "You raised this order, so you can't cancel it yourself.";
+/** Said first to the person who raised the order. It excepts an owner, whom the page can't tell apart. */
+const OWN_NOTE = "You raised this order, so someone else has to cancel it, unless you're an owner.";
+/** The words the note and the refusal share. */
+const OWN_START = 'You raised this order';
 const C2_RULE = 'purchase_order.status_transition_is_legal';
 const C2 = 'This purchase order is already cancelled.';
 /** C2's sentence for an order that was received in full. */
@@ -380,7 +385,7 @@ describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
     }
   });
 
-  it('rendered and enabled for the person who raised the order (ST-4f third arm: C1 is said after the press, never pre-empted)', () => {
+  it('rendered and enabled for the person who raised the order: the rule never disables the button', () => {
     show({ order: { ...ORDERED, created_by: { id: VIEWER_ID, display_name: 'Me Myself' } } });
     expect(screen.getByText('Me Myself (you)')).toBeInTheDocument();
     expect(cancelOrder()).toBeInTheDocument();
@@ -407,6 +412,65 @@ describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls).toEqual([]);
     expect(cancelOrder()).toHaveFocus();
+  });
+
+  it('raised by the person looking: the dialog says the rule first, the button works, and one press sends one request', async () => {
+    const calls = stubFetch([refused(C1_RULE, C1)]);
+    const u = userEvent.setup();
+    show({ order: MINE });
+    expect(document.body.textContent).not.toContain(OWN_NOTE);
+    await u.click(cancelOrder());
+    expect(dialog()).toHaveAccessibleDescription(`${OWN_NOTE} ${BODY_ORDERED}`);
+    expect(inDialog('Cancel order')).toBeEnabled();
+    expect(inDialog('Cancel order')).not.toHaveAttribute('aria-disabled');
+    expect(calls).toEqual([]);
+    await u.click(inDialog('Cancel order'));
+    await waitFor(() => expect(within(dialog()).getByText('Not cancelled')).toHaveFocus());
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    // The refusal is said in full, and the note goes: the two would say one thing twice.
+    expect(dialog()).toHaveTextContent(C1);
+    expect(dialog()).not.toHaveTextContent(OWN_NOTE);
+    expect(dialog().textContent!.split(OWN_START)).toHaveLength(2);
+  });
+
+  it('raised by the person looking, and the answer is lost: the note stays, as the button does', async () => {
+    stubFetch([
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ]);
+    const u = userEvent.setup();
+    show({ order: MINE });
+    await confirmCancel(u);
+    await waitFor(() => expect(dialog()).toHaveTextContent(INTERRUPTED));
+    expect(dialog()).toHaveTextContent(OWN_NOTE);
+    expect(inDialog('Cancel order')).toBeEnabled();
+  });
+
+  it('raised by someone else, or with nobody recorded: no note', async () => {
+    const u = userEvent.setup();
+    for (const order of [ORDERED, { ...ORDERED, created_by: null }]) {
+      const { unmount } = show({ order });
+      await u.click(cancelOrder());
+      expect(dialog()).toHaveAccessibleDescription(BODY_ORDERED);
+      unmount();
+    }
+  });
+
+  it('the note is settled when the dialog opens: a later reading of the page neither takes it away nor adds it', async () => {
+    const u = userEvent.setup();
+    for (const [viewer, later, said] of [
+      [VIEWER_ID, 'e1b2c3d4-0000-4000-8000-000000000009', true],
+      ['e1b2c3d4-0000-4000-8000-000000000009', VIEWER_ID, false],
+    ] as const) {
+      const r = show({ order: MINE, viewerId: viewer });
+      await u.click(cancelOrder());
+      expect(dialog().textContent!.includes(OWN_NOTE)).toBe(said);
+      r.rerender(wired(pageOf({ order: MINE, viewerId: later })));
+      expect(document.body.textContent!.includes('Me Myself (you)')).toBe(!said);
+      expect(dialog().textContent!.includes(OWN_NOTE)).toBe(said);
+      r.unmount();
+    }
   });
 
   it('a partly received order: the dialog says what happens to the goods already received', async () => {

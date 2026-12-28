@@ -16,6 +16,8 @@ import styles from './Purchasing.module.css';
 export interface CancelOrderDialogProps {
   /** The order as the page shows it when the dialog opens: its number, supplier and status (the body) are taken once, then. */
   order: PurchaseOrder;
+  /** The person looking raised this order. Read once, when the dialog opens; it adds a note and never stops the press. */
+  raisedByViewer: boolean;
   /** The cancel itself, with the Reason box's text as typed (`''` = none); never throws past here (a throw is `unreachable`). */
   run: (reason: string) => Promise<CancelDialogResult>;
   /** `gateCode('CancelPurchaseOrder')`, for B-12's permission label on a 403 (null when the contract names none). */
@@ -48,10 +50,10 @@ interface Notice {
  * A refusal renders inside under **Not cancelled**, its heading takes focus (the shared `Dialog`), and the dialog stays
  * open. `refused` (C1 DSoD-1 as sent; the page's UX D-2 sentences after C2; C3 as sent) and `not-found` remove Cancel order
  * and leave **Close** (ST-9b); `contention` (P1) and a 403 keep Cancel order; an interrupted request keeps it under its own
- * heading with `interrupted`. The person who raised the order is never told before the press (ST-4f's third arm): nothing
- * here reads `created_by`. Props only; branches on `kind`, never on a code (architecture.test.ts).
+ * heading with `interrupted`. The person who raised the order is told the rule before the press (`raisedByViewer`), and
+ * Cancel order stays enabled: the server decides (ST-4f). The note goes once a refusal has ended the dialog, which says why itself. Props only; branches on `kind`, never on a code (architecture.test.ts).
  */
-export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFocusRef, onCancelStarted }: CancelOrderDialogProps) {
+export function CancelOrderDialog({ order, raisedByViewer, run, cancelCode, onClose, fallbackFocusRef, onCancelStarted }: CancelOrderDialogProps) {
   const keep = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
@@ -60,7 +62,7 @@ export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFoc
   const gen = useRef(0);
   const reasonId = useId();
   // Taken once, when the dialog opens: a re-read committed under it (C2) must not rewrite what the person read.
-  const [opened] = useState(() => ({ number: order.order_number, supplier: order.supplier.name, partly: order.status === 'partially_received' }));
+  const [opened] = useState(() => ({ own: raisedByViewer, number: order.order_number, supplier: order.supplier.name, partly: order.status === 'partially_received' }));
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -140,7 +142,12 @@ export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFoc
       }}
       tone="danger"
       title={CANCEL_ORDER.title(opened.number)}
-      description={<p>{opened.partly ? CANCEL_ORDER.bodyPartly(opened.supplier) : CANCEL_ORDER.bodyOrdered(opened.supplier)}</p>}
+      description={
+        <>
+          {opened.own && !final ? <p>{CANCEL_ORDER.ownOrder}</p> : null}
+          <p>{opened.partly ? CANCEL_ORDER.bodyPartly(opened.supplier) : CANCEL_ORDER.bodyOrdered(opened.supplier)}</p>
+        </>
+      }
       initialFocusRef={keep}
       fallbackFocusRef={fallbackFocusRef}
       busy={busy}

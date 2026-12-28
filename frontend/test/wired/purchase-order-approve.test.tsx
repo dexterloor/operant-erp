@@ -8,7 +8,7 @@ import { leaveArrivalMessage } from '@/app/(app)/arrivalMessage';
 import { PurchaseOrderPage, type PurchaseOrderPageProps } from '@/app/(app)/purchase-orders/[id]/PurchaseOrderPage';
 import type { PurchaseOrder, PurchaseOrderLine } from '@/lib/api/purchasing';
 import type { CatalogueChoicesLoad, LinesLoad, WarehouseChoice, WarehouseChoicesLoad } from '@/lib/purchasing/load';
-import { VIEWER_ID, empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf } from './harness';
+import { VIEWER_ID, empty, held, json, page, problem, refused, renderWired, stubFetch, textsOf, wired } from './harness';
 
 // Purchase orders PO-8 — Approve a draft purchase order (purchase-orders-final-red.md apply list PO-8 and L-6; plan Revision 1
 // R1-1 row 9 / R1-5 PO-8 over Revision 0 §2.5 and §4 PO-8; UX R1a-1 row 9 over B-6 `APPROVE_ORDER` and Rev 1a `summary`). The
@@ -65,8 +65,9 @@ const EDIT: { warehouses: WarehouseChoicesLoad } = { warehouses: { kind: 'ok', w
 const ADD: { catalogue: CatalogueChoicesLoad } = { catalogue: { kind: 'ok', entries: [] } };
 const EMPTY_CATALOGUE = "Acme Supplies's catalogue lists no items, so no lines can be added yet. Items can be added to it on the supplier's page.";
 
-const show = (over: Partial<PurchaseOrderPageProps> = {}) =>
-  renderWired(<PurchaseOrderPage order={DRAFT} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canApprove {...over} />);
+const MINE: PurchaseOrder = { ...DRAFT, created_by: { id: VIEWER_ID, display_name: 'Me Myself' } };
+const pageOf = (over: Partial<PurchaseOrderPageProps> = {}) => <PurchaseOrderPage order={DRAFT} lines={LINES} viewerId={VIEWER_ID} canRestore canReadLines canOpenSupplier={false} canOpenWarehouse={false} canOpenItem={false} canApprove {...over} />;
+const show = (over: Partial<PurchaseOrderPageProps> = {}) => renderWired(pageOf(over));
 
 const URL = `/bff/api/purchase-orders/${OID}`;
 const APPROVE_URL = `${URL}/approval`;
@@ -105,6 +106,10 @@ const ORDERED_NOTE = "This order has been approved, so only its expected deliver
 /** A1 (`PurchaseOrderDutySeparation::MESSAGES`), A2 (`PurchaseOrder::APPROVE_REFUSALS`), A3 (`NO_LINES`), A6 (`PurchaseOrderApproval::ARCHIVED`), P1. */
 const A1_RULE = 'purchase_order.approver_is_not_the_creator';
 const A1 = 'You raised this order. It needs a different approver.';
+/** Said first to the person who raised the order. It excepts an owner, whom the page can't tell apart. */
+const OWN_NOTE = "You raised this order, so someone else has to approve it, unless you're an owner.";
+/** The words the note and the refusal share. */
+const OWN_START = 'You raised this order';
 const A2_RULE = 'purchase_order.status_transition_is_legal';
 const A2 = 'This purchase order has already been approved.';
 /** A2's sentence for an order that was cancelled. */
@@ -139,7 +144,7 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(approve()).toBeInTheDocument();
   });
 
-  it('rendered and enabled for the person who raised the order (ST-4f third arm: A1 is said after the press, never pre-empted)', () => {
+  it('rendered and enabled for the person who raised the order: the rule never disables the button', () => {
     show({ order: { ...DRAFT, created_by: { id: VIEWER_ID, display_name: 'Me Myself' } } });
     expect(screen.getByText('Me Myself (you)')).toBeInTheDocument();
     expect(approve()).not.toHaveAttribute('aria-disabled');
@@ -164,6 +169,65 @@ describe('/purchase-orders/[id] — Approve (PO-8; UX B-6)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls).toEqual([]);
     expect(approve()).toHaveFocus();
+  });
+
+  it('raised by the person looking: the dialog says the rule before the summary, the button works, and one press sends one request', async () => {
+    const calls = stubFetch([refused(A1_RULE, A1)]);
+    const u = userEvent.setup();
+    show({ order: MINE });
+    expect(document.body.textContent).not.toContain(OWN_NOTE);
+    await u.click(approve());
+    expect(dialog()).toHaveAccessibleDescription(`${OWN_NOTE} ${SUPPLIER_LINE} ${WAREHOUSE_LINE} ${EXPECTED_LINE} ${TOTAL_LINE} ${BODY}`);
+    expect(inDialog('Approve')).toBeEnabled();
+    expect(inDialog('Approve')).not.toHaveAttribute('aria-disabled');
+    expect(calls).toEqual([]);
+    await u.click(inDialog('Approve'));
+    await waitFor(() => expect(within(dialog()).getByText('Not approved')).toHaveFocus());
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    // The refusal is said in full, and the note goes: the two would say one thing twice.
+    expect(dialog()).toHaveTextContent(A1);
+    expect(dialog()).not.toHaveTextContent(OWN_NOTE);
+    expect(dialog().textContent!.split(OWN_START)).toHaveLength(2);
+  });
+
+  it('raised by the person looking, and the answer is lost: the note stays, as the button does', async () => {
+    stubFetch([
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ]);
+    const u = userEvent.setup();
+    show({ order: MINE });
+    await confirmApprove(u);
+    await waitFor(() => expect(dialog()).toHaveTextContent(INTERRUPTED));
+    expect(dialog()).toHaveTextContent(OWN_NOTE);
+    expect(inDialog('Approve')).toBeEnabled();
+  });
+
+  it('raised by someone else, or with nobody recorded: no note', async () => {
+    const u = userEvent.setup();
+    for (const order of [DRAFT, { ...DRAFT, created_by: null }]) {
+      const { unmount } = show({ order });
+      await u.click(approve());
+      expect(dialog()).toHaveAccessibleDescription(`${SUPPLIER_LINE} ${WAREHOUSE_LINE} ${EXPECTED_LINE} ${TOTAL_LINE} ${BODY}`);
+      unmount();
+    }
+  });
+
+  it('the note is settled when the dialog opens: a later reading of the page neither takes it away nor adds it', async () => {
+    const u = userEvent.setup();
+    for (const [viewer, later, said] of [
+      [VIEWER_ID, 'e1b2c3d4-0000-4000-8000-000000000009', true],
+      ['e1b2c3d4-0000-4000-8000-000000000009', VIEWER_ID, false],
+    ] as const) {
+      const r = show({ order: MINE, viewerId: viewer });
+      await u.click(approve());
+      expect(dialog().textContent!.includes(OWN_NOTE)).toBe(said);
+      r.rerender(wired(pageOf({ order: MINE, viewerId: later })));
+      expect(document.body.textContent!.includes('Me Myself (you)')).toBe(!said);
+      expect(dialog().textContent!.includes(OWN_NOTE)).toBe(said);
+      r.unmount();
+    }
   });
 
   it('the dialog of an order with no expected date says so', async () => {

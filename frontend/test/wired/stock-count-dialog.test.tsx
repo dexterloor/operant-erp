@@ -189,6 +189,98 @@ describe('Count — who sees it, and where it can’t be used', () => {
   });
 });
 
+// Only an owner can count an item up while any of it is in quarantine. The one-item page shows where all of it is, so the form
+// says so before the press; one location's page can't tell, so it says nothing.
+describe('Count — some of the item is in quarantine', () => {
+  const HELD = 'Some of this item is in quarantine, so only an owner can count it up.';
+  const OWN_LOCATION = 'This is a quarantine location, so only an owner can count its stock down.';
+  const HELD_MARK: Marker = { ...NONE, quarantine: true };
+  /** A-01 is an ordinary place; B-02 is as given. */
+  const withB = (marker: Marker, row: StockLevel = B2) => itemView({ rows: [...rowsOf(A1), { row, marker, warehouseCode: 'WH-2' }] });
+
+  it('said under Counted on the item’s other places, and the count is sent as usual', async () => {
+    const { sent, reads } = server([movement()]);
+    const u = userEvent.setup();
+    show(withB(HELD_MARK));
+    expect(document.body.textContent).not.toContain(HELD);
+    await open(u);
+    expect(counted()).toHaveAccessibleDescription(expect.stringContaining(HELD));
+    expect(submit()).toBeEnabled();
+    await record(u, '8');
+    await gone();
+    expect(sent).toHaveLength(1);
+    expect(reads).toEqual([]);
+  });
+
+  it('not on the quarantine location itself, which has its own hint, nor on one whose status isn’t known', async () => {
+    server([]);
+    const { unmount } = show(withB(HELD_MARK));
+    await open(userEvent.setup(), COUNT_B);
+    expect(counted()).toHaveAccessibleDescription(expect.stringContaining(OWN_LOCATION));
+    expect(dialog().textContent).not.toContain(HELD);
+    unmount();
+    show(itemView({ rows: [{ row: A1, marker: { ...NONE, unknown: true }, warehouseCode: 'WH-1' }, { row: B2, marker: HELD_MARK, warehouseCode: 'WH-2' }] }));
+    await open(userEvent.setup());
+    expect(dialog().textContent).not.toContain(HELD);
+  });
+
+  it.each([
+    ['none left there', HELD_MARK, '0.000000', false],
+    ['an archived location', { ...HELD_MARK, locationArchived: true }, '2.000000', false],
+    ['an archived warehouse', { ...HELD_MARK, warehouseArchived: true }, '2.000000', true],
+    ['a location not in quarantine', NONE, '2.000000', false],
+  ] as const)('as the server counts it: %s', async (_name, marker, qty, said) => {
+    server([]);
+    show(withB(marker, { ...B2, qty_on_hand: qty }));
+    await open(userEvent.setup());
+    expect(dialog().textContent!.includes(HELD)).toBe(said);
+  });
+
+  it('a Retry that finds the quarantine location is enough: the marks on screen count, not the ones the page came with', async () => {
+    const list = (items: unknown[]) => json(200, { items, next_cursor: null, previous_cursor: null, tenant_has_rows: true });
+    server([], (url) => {
+      const archived = url.includes('archived=true');
+      if (url.includes(`/warehouses/${W1}/locations`)) return list(archived ? [] : [{ id: L1, code: 'A-01', kind: 'bin', archived_at: null }]);
+      if (url.includes(`/warehouses/${W2}/locations`)) return list(archived ? [] : [{ id: L2, code: 'B-02', kind: 'quarantine', archived_at: null }]);
+      return list(archived ? [] : [{ id: W1, code: 'WH-1', name: 'Main', archived_at: null }, { id: W2, code: 'WH-2', name: 'Old', archived_at: null }]);
+    });
+    const u = userEvent.setup();
+    show(withB({ ...NONE, unknown: true }));
+    await open(u);
+    expect(dialog().textContent).not.toContain(HELD);
+    await u.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await u.click(button('Retry'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    await open(u);
+    expect(counted()).toHaveAccessibleDescription(expect.stringContaining(HELD));
+  });
+
+  it.each([
+    ['some put there: said', '0.000000', '1500', true],
+    ['none left there: not said', '2.000000', '0', false],
+  ] as const)('a figure just counted in quarantine counts before the page has new rows: %s', async (_name, before, count, said) => {
+    server([movement()]);
+    const u = userEvent.setup();
+    show(withB(HELD_MARK, { ...B2, qty_on_hand: before }));
+    await open(u, COUNT_B);
+    await record(u, count);
+    await gone();
+    // The page was asked for again, and no new rows have come.
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button(COUNT_A)).not.toHaveAttribute('aria-busy', 'true'));
+    await open(u);
+    expect(dialog().textContent!.includes(HELD)).toBe(said);
+  });
+
+  it('one location’s page says nothing and asks for nothing more, though its rows say one of them is held', async () => {
+    const { reads } = server([]);
+    show(locationView({ canOpenItem: false, rows: [{ ...A1, place_status: { quarantine: true, location_archived: false, warehouse_archived: false } }] }));
+    await open(userEvent.setup(), COUNT_WIDGET);
+    expect(dialog().textContent).not.toMatch(/quarantine/i);
+    expect(reads).toEqual([]);
+  });
+});
+
 describe('Count — the form', () => {
   it('opens on an empty Counted, with the facts and the figure on record, and sends nothing', async () => {
     const { sent, reads } = server([]);
@@ -792,6 +884,7 @@ describe('Count — the form on its own', () => {
           location={{ code: 'A-01', badges: null }}
           warehouse={{ code: null, name: 'Main' }}
           marker={NONE}
+          itemHeld={false}
           opened={{ figure: '5.000000', version: 4 }}
           unit={null}
           itemArchived={false}

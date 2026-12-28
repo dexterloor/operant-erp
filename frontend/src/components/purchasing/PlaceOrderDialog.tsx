@@ -20,6 +20,8 @@ export interface PlaceOrderDialogProps {
   newLine: NewLineState;
   /** The person may no longer read the lines, so the notes don't send them to the lines or to Add line. */
   linesHidden: boolean;
+  /** The person looking raised this order. Read once, when the dialog opens; it adds a note and never stops the press. */
+  raisedByViewer: boolean;
   /** The approval itself; never throws past here (a throw is `unreachable`). */
   run: () => Promise<ApproveDialogResult>;
   /** `gateCode('ApprovePurchaseOrder')`, for B-12's permission label on a 403 (null when the contract names none). */
@@ -67,15 +69,15 @@ interface Notice {
  * `refused` (A1 DSoD-1 and A3 as sent; the page's UX D-2 sentences after A2; A6 and an order changed since it was read, as sent) and `not-found` remove Approve and
  * leave **Go back** only (B-6: ST-9b's Close shape); `contention` (P1) and a 403 keep Approve; an interrupted request keeps it
  * under its own heading with `interrupted`. After an earlier press that got no answer, a refusal that doesn't settle it
- * (`earlierUnknown`) is headed *"We can't tell whether {number} was approved."*, never **Not approved**. The person who raised the order is never told before the press (ST-4f's third
- * arm): nothing here reads `created_by`. Props only; branches on `kind`, never on a code (architecture.test.ts).
+ * (`earlierUnknown`) is headed *"We can't tell whether {number} was approved."*, never **Not approved**. The person who raised the order is told the rule before the press
+ * (`raisedByViewer`), and Approve stays enabled: the server decides (ST-4f). The note goes once a refusal has ended the dialog, which says why itself. Props only; branches on `kind`, never on a code (architecture.test.ts).
  */
-export function PlaceOrderDialog({ order, newLine, linesHidden, run, approveCode, onClose, fallbackFocusRef, onApproveStarted }: PlaceOrderDialogProps) {
+export function PlaceOrderDialog({ order, newLine, linesHidden, raisedByViewer, run, approveCode, onClose, fallbackFocusRef, onApproveStarted }: PlaceOrderDialogProps) {
   const back = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const gen = useRef(0);
   // Taken once, when the dialog opens: a re-read committed under it (A2) must not rewrite what the person read.
-  const [opened] = useState(() => ({ linesHidden, unsure: newLine === 'unsure' || newLine === 'unsure-and-unadded', unadded: newLine === 'unadded' || newLine === 'unsure-and-unadded', number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id, supplierId: order.supplier.id, expectedAt: order.expected_at }));
+  const [opened] = useState(() => ({ linesHidden, own: raisedByViewer, unsure: newLine === 'unsure' || newLine === 'unsure-and-unadded', unadded: newLine === 'unadded' || newLine === 'unsure-and-unadded', number: order.order_number, supplier: order.supplier.name, warehouse: order.warehouse.name, total: renderMoney(order.total_amount, order.currency_code), rawTotal: order.total_amount, warehouseId: order.warehouse.id, supplierId: order.supplier.id, expectedAt: order.expected_at }));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [final, setFinal] = useState(false);
@@ -151,6 +153,7 @@ export function PlaceOrderDialog({ order, newLine, linesHidden, run, approveCode
           {opened.unsure && opened.unadded ? <p>{opened.linesHidden ? APPROVE_ORDER.earlierLineUnsureHidden : APPROVE_ORDER.earlierLineUnsure}</p> : null}
           {opened.unsure && !opened.unadded ? <p>{opened.linesHidden ? APPROVE_ORDER.unaddedLineUnsureHidden : APPROVE_ORDER.unaddedLineUnsure}</p> : null}
           {opened.unadded ? <p>{opened.linesHidden ? APPROVE_ORDER.unaddedLineHidden : APPROVE_ORDER.unaddedLine}</p> : null}
+          {opened.own && !final ? <p>{APPROVE_ORDER.ownOrder}</p> : null}
           <p>{APPROVE_ORDER.summarySupplier(opened.supplier)}</p>
           <p>{APPROVE_ORDER.summaryWarehouse(opened.warehouse)}</p>
           <p>{APPROVE_ORDER.summaryExpected(opened.expectedAt === null ? null : formatDay(dayOf(opened.expectedAt)))}</p>

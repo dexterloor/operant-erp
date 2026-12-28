@@ -133,14 +133,17 @@ export function testCaller(): ApiCaller {
   });
 }
 
+/** The page inside what every page has around it, for `renderWired` and for drawing it again with new props. */
+export const wired = (ui: ReactElement) => (
+  <TooltipProvider>
+    <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
+      {ui}
+    </BffProvider>
+  </TooltipProvider>
+);
+
 export function renderWired(ui: ReactElement) {
-  return render(
-    <TooltipProvider>
-      <BffProvider session={{ sid: SID, tz: TZ }} reload={() => {}}>
-        {ui}
-      </BffProvider>
-    </TooltipProvider>,
-  );
+  return render(wired(ui));
 }
 
 /** Every text a status region has held, in order (a MutationObserver: the region's text is what a screen reader is given). */

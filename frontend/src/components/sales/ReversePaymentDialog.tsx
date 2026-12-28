@@ -44,7 +44,7 @@ interface Notice {
  * sets one. There is no form element: Enter in the Reason sends nothing.
  *
  * Enabled for every holder: who recorded the payment is the server's to compare (`notTheRecorder` answers after the click,
- * ST-4f), so the body states the rule for every reader; nothing here knows who the viewer is. A refusal renders under **Not reversed**, its heading takes focus, and the
+ * ST-4f), so the body states the rule for every reader, until a refusal has ended the dialog and says why itself; nothing here knows who the viewer is. A refusal renders under **Not reversed**, its heading takes focus, and the
  * dialog stays open: a final one removes Reverse payment and leaves **Close**. The typed reason is kept on every answer.
  * Props only; branches on `kind`, never on a code.
  */
@@ -144,7 +144,7 @@ export function ReversePaymentDialog({ invoiceNumber, run, reverseCode, onClose,
           <p>{REVERSE_PAYMENT.body(opened)}</p>
           <p>{REVERSE_PAYMENT.bodyFinal}</p>
           <p>{REVERSE_PAYMENT.bodyVoid(opened)}</p>
-          <p>{REVERSE_PAYMENT.ownPayment}</p>
+          {final ? null : <p>{REVERSE_PAYMENT.ownPayment}</p>}
           <p>{REVERSE_PAYMENT.bodyRecord}</p>
         </>
       }

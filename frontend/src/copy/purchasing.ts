@@ -202,7 +202,7 @@ export const PURCHASE_ORDER_PAGE = {
   total: 'Total',
   /** An expected date not set, here and in the list's cells: a word, never a dash. */
   notSet: 'Not set',
-  /** `raisedByYou(name)` (display only; it pre-empts nothing, ST-4f) · `raisedByUnknown` (`created_by` null). */
+  /** `raisedByYou(name)` (it stops nothing, ST-4f) · `raisedByUnknown` (`created_by` null). */
   raisedByYou: (name: string) => `${name} (you)`,
   raisedByUnknown: 'Not recorded',
   /**
@@ -295,6 +295,8 @@ export const CANCEL_ORDER = {
   dismiss: 'Keep order',
   close: 'Close',
   title: (number: string) => `Cancel ${number}?`,
+  /** First in the box, for the person who raised the order only. The page can't tell an owner, so the words except them. */
+  ownOrder: "You raised this order, so someone else has to cancel it, unless you're an owner.",
   bodyOrdered: (supplier: string) => `Nothing more will be expected on it, and it can't be reopened. The app doesn't tell ${supplier}: let them know yourself.`,
   bodyPartly: (supplier: string) => `Goods already received stay in stock, and their receipts stay as they are. Nothing more will be expected on it, and it can't be reopened. The app doesn't tell ${supplier}: let them know yourself.`,
   reason: 'Reason (optional)',
@@ -348,6 +350,8 @@ export const APPROVE_ORDER = {
   unaddedLineHidden: "The new line you started isn't on this order. You can no longer see this order's lines, so you can't add it now.",
   unaddedLineUnsureHidden: "We can't tell whether your new line was added, and you can no longer see this order's lines to check.",
   earlierLineUnsureHidden: "We can't tell whether a line you tried to add earlier was added, and you can no longer see this order's lines to check.",
+  /** Before the summary, for the person who raised the order only. The page can't tell an owner, so the words except them. */
+  ownOrder: "You raised this order, so someone else has to approve it, unless you're an owner.",
   body: (supplier: string) => `Once it's approved, only its expected delivery can be changed. It can't be deleted, only cancelled, and deliveries can be received against it. You're recorded as the person who approved it. The app doesn't send it to ${supplier}: send it to them yourself.`,
   after: (number: string) => `${number} is approved and now ordered. Deliveries can be received against it.`,
   /**

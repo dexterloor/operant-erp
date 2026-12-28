@@ -479,6 +479,13 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   );
   /** Stock ST-3c-2: a row with none on record offers no move (ST-4f middle arm, a served fact). */
   const nothingOnRecord = (row: StockLevel) => quantityChange(row.qty_on_hand, '0') === '0';
+  /** What a row holds as the page now shows it: the figure just counted, until the page has been read again. */
+  const figureOf = (row: StockLevel) => (patch !== null && patch.forRows === props.rows && patch.rowId === row.id ? patch.figure : row.qty_on_hand);
+  /**
+   * Some of the item is in quarantine, by the figures and marks on screen now (a figure just counted and a Retry's marks included), as the server counts it:
+   * a live quarantine location holding any, in an archived warehouse too. One location's rows don't say where else an item is.
+   */
+  const itemHeld = props.scope === 'item' && props.rows.some(({ row }, n) => markers[n]!.quarantine && !markers[n]!.locationArchived && quantityChange(figureOf(row), '0') !== '0');
   const nothingId = `${reasonId}-nothing`;
   /** One row's Move. `blocked` is the id of the visible reason it can't be used, if there is one. */
   const moveButton = (row: StockLevel, marker: Marker, warehouseCode: string | null, name: string, blocked: string | undefined) => (
@@ -550,6 +557,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
         location={{ code: target.location.code, badges: <LocationBadges marker={target.marker} /> }}
         warehouse={{ code: target.warehouseCode, name: target.warehouseName }}
         marker={target.marker}
+        itemHeld={itemHeld}
         opened={target.opened}
         unit={target.unit}
         itemArchived={target.itemArchived}

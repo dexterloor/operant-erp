@@ -1175,6 +1175,13 @@ describe('/purchase-orders/[id] — a half-typed new line outlives a failed line
     expect(all).toContain('Supplier: Acme Supplies');
     return all.slice(0, all.indexOf('Supplier: Acme Supplies'));
   };
+
+  it('raised by the person looking, with a line not added: the line comes first, because only that can still be put right', async () => {
+    const u = userEvent.setup();
+    show({ canApprove: true, order: { ...DRAFT, created_by: { id: VIEWER_ID, display_name: 'Me Myself' } } });
+    await u.type(quantity(), '3');
+    expect(notes(await openApprove(u))).toEqual([UNADDED, "You raised this order, so someone else has to approve it, unless you're an owner."]);
+  });
   const close = (u: U) => u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }));
 
   it('a new line typed but not added: the Approve dialog says so first; Approve still sends; an empty row says nothing', async () => {

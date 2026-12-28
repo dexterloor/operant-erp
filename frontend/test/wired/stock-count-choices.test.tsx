@@ -534,6 +534,23 @@ describe('ST-3b — Count in another location', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toMatchObject({ storage_location_id: L1, version: 4 });
   });
+
+  it('some of the item is in quarantine elsewhere: said for a new place chosen here too', async () => {
+    server(route);
+    const u = userEvent.setup();
+    const heldRow: StockLevel = { ...A1, id: 'd9000000-0000-4000-8000-000000000009', storage_location: { id: L3, code: 'Q-09' }, warehouse: { id: W2, name: 'North' } };
+    render(page(itemView({ rows: [...rowsOf(A1), { row: heldRow, marker: { ...NONE, quarantine: true }, warehouseCode: 'WH-2' }] })));
+    await u.click(screen.getByRole('button', { name: STOCK_COUNT.countElsewhere }));
+    const w = await waitFor(() => within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.warehouse }));
+    await waitFor(() => expect(within(w).getByRole('option', { name: 'WH-2 — North' })).toBeInTheDocument());
+    await u.selectOptions(w, W2);
+    const l = within(dialog()).getByRole('combobox', { name: STOCK_COUNT_LOCATION_CHOICES.location });
+    await waitFor(() => expect(within(l).getByRole('option', { name: 'B-02 — Bin' })).toBeInTheDocument());
+    await u.selectOptions(l, L2);
+    await u.click(within(dialog()).getByRole('button', { name: STOCK_COUNT_LOCATION_CHOICES.next }));
+    expect(within(dialog()).getByRole('heading', { name: STOCK_COUNT.title('WIDGET-1', 'B-02') })).toBeInTheDocument();
+    expect(within(dialog()).getByRole('textbox', { name: STOCK_COUNT.counted })).toHaveAccessibleDescription(expect.stringContaining('Some of this item is in quarantine, so only an owner can count it up.'));
+  });
 });
 
 describe('ST-3b — where no entry is offered (archived)', () => {

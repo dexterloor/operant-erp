@@ -45,7 +45,7 @@ export interface PurchaseOrderPageProps {
   order: PurchaseOrder;
   /** ListPurchaseOrderLines on first render, or null for a deleted draft (not read: po-2-progress.md D-1) or a viewer without the read. */
   lines: LinesLoad | null;
-  /** The signed-in person's id, from `currentViewer()` on the server (final RED L-2): *Raised by* reads "(you)" only when it equals `created_by.id`. */
+  /** The signed-in person's id, from `currentViewer()` on the server (final RED L-2): *Raised by* reads "(you)", and the Approve and Cancel order dialogs say that someone else has to do it, only when it equals `created_by.id`. */
   viewerId: string;
   /** Holds RestorePurchaseOrder's codes (ST-4c): without it a deleted draft shows its banner, no button. */
   canRestore: boolean;
@@ -78,7 +78,7 @@ export interface PurchaseOrderPageProps {
   canCancel?: boolean;
   /** Holds ChangePurchaseOrderExpectedDate's codes: an ordered or partly received order offers **Change expected delivery** beside the day. */
   canChangeExpected?: boolean;
-  /** PO-8: holds ApprovePurchaseOrder's codes — a live draft offers **Approve** (UX B-6; plan §2.5), to its creator too (ST-4f). */
+  /** PO-8: holds ApprovePurchaseOrder's codes — a live draft offers **Approve** (UX B-6; plan §2.5), to its creator too, whose dialog says the rule first (ST-4f). */
   canApprove?: boolean;
   /**
    * GR-2: holds CreateGoodsReceipt's, GetPurchaseOrder's and ListStorageLocations' codes (R1-3, UX S-7): the page offers
@@ -144,7 +144,7 @@ const saysNothing = (r: { kind: string; rule?: string }) => r.kind === 'contenti
  * `RESTORE_ORDER`, R1a-1 rows 1–2). Read-only for a live order of any status: the title `{number} — {supplier}`, the
  * status badge, and the facts — Supplier (a link for a GetSupplier holder), Deliver to (the warehouse; a link for a
  * GetWarehouse holder), Currency, Expected delivery (a day in UTC, no time, or *Not set*), Ordered on (once ordered, DT-3), Raised by
- * (`created_by.display_name`; *"{name} (you)"* when it is the viewer, display only — it pre-empts nothing, ST-4f; *Not
+ * (`created_by.display_name`; *"{name} (you)"* when it is the viewer; it stops nothing, ST-4f; *Not
  * recorded* when null) and Total (`renderMoney`, the order's currency). Then the status's note (a live draft: "This is a
  * draft."; ordered / partly received: the PO-1 `orderedNote` and `noSupplierContact`; received / cancelled: `closedNote`)
  * and the lines section.
@@ -186,7 +186,7 @@ const saysNothing = (r: { kind: string; rule?: string }) => r.kind === 'contenti
  * While a line write is in flight the press opens nothing (one write at a time, po-6-progress.md D-3).
  *
  * From PO-7 an ordered or partly received order offers **Cancel order** in the header (`canCancel`, UX B-7; never on a
- * draft, D-2; rendered for the person who raised it too — C1 is said after the press, ST-4f's third arm) through
+ * draft, D-2; rendered for the person who raised it too — the dialog says the rule first, and the server's refusal still answers the press) through
  * `components/purchasing/CancelOrderDialog` (one optional single-line Reason, dismiss **Keep order**), rendered on its open
  * state alone. A 200 raises the page's cancel floor to the cancel's re-read stamp (`onCancelled`: a reading asked for
  * before it is dropped, and a Save sent before it is silenced exactly as before a 204 — its answer body, its sentence, its
@@ -198,7 +198,7 @@ const saysNothing = (r: { kind: string; rule?: string }) => r.kind === 'contenti
  * nothing (po-7-progress.md, the cancel floor).
  *
  * From PO-8 a live draft offers **Approve** in the header (`canApprove`, UX B-6; rendered and enabled for the person who
- * raised it too — A1 is said after the press, ST-4f's third arm) through `components/purchasing/PlaceOrderDialog` (the
+ * raised it too — the dialog says the rule first, and the server's refusal still answers the press) through `components/purchasing/PlaceOrderDialog` (the
  * summary and B-6's body; no field: the expected date is shown; dismiss **Go back**), rendered on its open state
  * alone. A 200 raises the page's approve floor to the approval's re-read stamp (`onApproved`: a reading asked for before it is
  * dropped), commits the re-read (or the 200 body when that
@@ -919,7 +919,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
 
   const deliverTo = canOpenWarehouse ? <Link href={`/warehouses/${order.warehouse.id}`}>{order.warehouse.name}</Link> : order.warehouse.name;
   const supplierName = canOpenSupplier ? <Link href={`/suppliers/${order.supplier.id}`}>{order.supplier.name}</Link> : order.supplier.name;
-  const raisedBy = order.created_by === null ? PURCHASE_ORDER_PAGE.raisedByUnknown : order.created_by.id === viewerId ? PURCHASE_ORDER_PAGE.raisedByYou(order.created_by.display_name) : order.created_by.display_name;
+  // No recorded creator is nobody, as on the server.
+  const raisedByViewer = order.created_by?.id === viewerId;
+  const raisedBy = order.created_by === null ? PURCHASE_ORDER_PAGE.raisedByUnknown : raisedByViewer ? PURCHASE_ORDER_PAGE.raisedByYou(order.created_by.display_name) : order.created_by.display_name;
   const s = order.status;
   return (
     <section className={listStyles.page}>
@@ -1118,9 +1120,9 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
           fallbackFocusRef={h1}
         />
       ) : null}
-      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine.state} linesHidden={newLine.linesHidden} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.approved); void closeApprove(o); }} fallbackFocusRef={h1} /> : null}
+      {approving !== null ? <PlaceOrderDialog order={order} newLine={newLine.state} linesHidden={newLine.linesHidden} raisedByViewer={raisedByViewer} run={() => approveRun(approving.version)} approveCode={gateCode('ApprovePurchaseOrder')} onApproveStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.approved); void closeApprove(o); }} fallbackFocusRef={h1} /> : null}
       {changing ? <ChangeExpectedDialog order={order} run={changeExpectedRun} changeCode={gateCode('ChangePurchaseOrderExpectedDate')} onChangeStarted={clear} onClose={(o) => { holdRefresh(o.reread && o.saved === null); void closeChangeExpected(o); }} fallbackFocusRef={h1} /> : null}
-      {cancelling ? <CancelOrderDialog order={order} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.cancelled); void closeCancel(o); }} fallbackFocusRef={h1} /> : null}
+      {cancelling ? <CancelOrderDialog order={order} raisedByViewer={raisedByViewer} run={cancelRun} cancelCode={gateCode('CancelPurchaseOrder')} onCancelStarted={clear} onClose={(o) => { holdRefresh(o.reread && !o.cancelled); void closeCancel(o); }} fallbackFocusRef={h1} /> : null}
     </section>
   );
 }

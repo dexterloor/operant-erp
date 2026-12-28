@@ -305,6 +305,8 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
     await waitFor(() => expect(bannerText()).toContain(NOT_THE_RECORDER));
     expect(bannerHeading(NOT_REVERSED)).toHaveFocus();
     expect(dialog().textContent).not.toContain('SERVED');
+    // The rule stated beforehand goes once the refusal has said it.
+    expect(dialog().textContent).not.toContain(REV_BODY[3]!);
     expect(within(dialog()).queryByRole('button', { name: 'Reverse payment' })).toBeNull();
     unmount();
     vi.unstubAllGlobals();
@@ -381,6 +383,9 @@ describe('F-2c test 45 — refusals and lost answers (D-8 as replaced by R-3; UX
     await waitFor(() => expect(bannerText()).toContain(REV_INTERRUPTED));
     expect(bannerHeading(WENT_WRONG)).toBeInTheDocument();
     expect(within(dialog()).getByRole('textbox', { name: 'Reason' })).toHaveValue('why');
+    // The button is still there, so who may reverse is still said.
+    expect(within(dialog()).getByRole('button', { name: 'Reverse payment' })).toBeInTheDocument();
+    expect(dialog().textContent).toContain(REV_BODY[3]!);
   });
 
   it('a signed-out answer changes nothing on the page: no banner, no sentence, no re-read (the caller takes over)', async () => {

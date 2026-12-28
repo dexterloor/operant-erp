@@ -36,6 +36,8 @@ export interface CountDialogProps {
   /** `code` is null where the warehouse's state didn't load. */
   warehouse: { readonly code: string | null; readonly name: string };
   marker: Marker;
+  /** The page shows some of this item in quarantine: only an owner can count it up. False where the page can't tell. */
+  itemHeld: boolean;
   /** The row's figure and version, both from the one row the form was opened on. Read once: a later read of the page never changes them. */
   opened: OnRecord;
   /** The item's unit code, or null while (or if) it isn't known. It may arrive while the form is being filled in. */
@@ -93,7 +95,7 @@ const Figure = ({ served, unit }: { served: string; unit: string | null }) => (u
  * earlier press out is never headed Not recorded. When the record moved, Count again takes the figure and version the answer
  * carried, empties Counted and keeps the note; with no figure in the answer there is only Close.
  */
-export function CountDialog({ item, location, warehouse, marker, opened, unit, itemArchived, count, permission, changesHref, onSending, onClose, onBack, fallbackFocusRef }: CountDialogProps) {
+export function CountDialog({ item, location, warehouse, marker, itemHeld, opened, unit, itemArchived, count, permission, changesHref, onSending, onClose, onBack, fallbackFocusRef }: CountDialogProps) {
   const [onRecord, setOnRecord] = useState(opened);
   const [counted, setCounted] = useState('');
   const [note, setNote] = useState('');
@@ -269,7 +271,7 @@ export function CountDialog({ item, location, warehouse, marker, opened, unit, i
 
   const entered = counted.trim();
   const change = stage.kind === 'form' ? quantityChange(onRecord.figure, entered) : null;
-  const hint = [unit === null ? STOCK_COUNT.quantityHintNoUnit : STOCK_COUNT.countedHint, marker.quarantine ? STOCK_COUNT.quarantineHint : marker.unknown ? STOCK_COUNT.quarantineUnknownHint : null]
+  const hint = [unit === null ? STOCK_COUNT.quantityHintNoUnit : STOCK_COUNT.countedHint, marker.quarantine ? STOCK_COUNT.quarantineHint : marker.unknown ? STOCK_COUNT.quarantineUnknownHint : itemHeld ? STOCK_COUNT.heldHint : null]
     .filter((h) => h !== null)
     .join(' ');
   const moved = stage.kind === 'moved';
