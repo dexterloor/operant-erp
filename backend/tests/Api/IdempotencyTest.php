@@ -528,9 +528,9 @@ final class IdempotencyTest extends PurchaseOrderTestCase
 
         $this->send('POST', '/suppliers', $body, $key);
         self::assertSame(409, $this->httpStatus(), 'A repeated CreateSupplier was replayed, not refused.');
-        // Both live uniques collide on an identical repeat; Postgres reports whichever index it checks first, so either rule
-        // is a refusal (never a replay). Each rule alone is pinned in `SupplierWriteTest`.
-        self::assertContains($this->json()['rule'] ?? null, ['supplier.code_is_unique_per_workspace', 'supplier.name_is_unique_per_workspace'], $why);
+        // Both live uniques collide on an identical repeat; the code is checked first. Each rule alone is pinned in
+        // `SupplierWriteTest`.
+        self::assertSame('supplier.code_is_unique_per_workspace', $this->json()['rule'] ?? null, $why);
 
         self::assertCount(1, $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT id FROM supplier'), $why);
         self::assertCount(1, $this->fetchAsOwnerForTenant(self::TENANT_A, "SELECT id FROM audit_log WHERE event_type = 'supplier.created'"), $why);

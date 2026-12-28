@@ -98,11 +98,14 @@ final class BulkRestorationTest extends PurchaseOrderTestCase
         $this->assertParity('supplier', 'supplier.restored', function (string $t): array {
             $taken = $this->archivedRow('supplier', $this->seedSupplier(self::TENANT_A, 'Sup RS DUP '.$t));
             $this->seedSupplier(self::TENANT_A, 'Sup RS DUP '.$t);
+            // A live supplier has this archived one's name in capitals: restored alone it asks, and in bulk it is left out.
+            $this->seedSupplier(self::TENANT_A, 'SUP RS NAME '.$t);
 
             return [
                 'good' => [$this->archivedRow('supplier', $this->seedSupplier(self::TENANT_A, 'Sup RS OK '.$t)), '/suppliers/%s', 200],
                 'live' => [$this->seedSupplier(self::TENANT_A, 'Sup RS LIVE '.$t), '/suppliers/%s', 409],
                 'code and name now held by a live supplier' => [$taken, '/suppliers/%s', 409],
+                'name shared' => [$this->archivedRow('supplier', $this->seedSupplier(self::TENANT_A, 'Sup RS Name '.$t)), '/suppliers/%s', 409],
                 'foreign' => [$this->archivedRow('supplier', $this->seedSupplier(self::TENANT_B, 'Sup RS FOR '.$t), self::TENANT_B), '/suppliers/%s', 404],
                 'absent' => [Uuid::v4()->toRfc4122(), '/suppliers/%s', 404],
             ];
@@ -149,6 +152,22 @@ final class BulkRestorationTest extends PurchaseOrderTestCase
         self::assertTrue($this->isArchived('customer', $first));
         self::assertTrue($this->isArchived('customer', $second));
         self::assertSame([], $this->auditRowsOf('customer.restored'));
+    }
+
+    /** Suppliers' twin: two archived namesakes restored in one request each see the other, so neither comes back. */
+    #[Test]
+    public function twoArchivedSuppliersOfOneNameAreNeverRestoredTogether(): void
+    {
+        $first = $this->archivedRow('supplier', $this->seedSupplier(self::TENANT_A, 'Sup RS TWIN'));
+        $second = $this->archivedRow('supplier', $this->seedSupplier(self::TENANT_A, 'Sup RS Twin'));
+
+        $this->bulk('supplier', [$first, $second]);
+
+        self::assertSame(200, $this->httpStatus(), $this->responseContent());
+        self::assertSame(['requested' => 2, 'applied' => 0], $this->json());
+        self::assertTrue($this->isArchived('supplier', $first));
+        self::assertTrue($this->isArchived('supplier', $second));
+        self::assertSame([], $this->auditRowsOf('supplier.restored'));
     }
 
     #[Test]

@@ -10,6 +10,7 @@ use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use App\Modules\Suppliers\ApiResource\State\CreateSupplierProcessor;
 use App\Modules\Suppliers\ApiResource\State\DeleteSupplierProcessor;
@@ -20,6 +21,7 @@ use App\Modules\Suppliers\Application\SupplierView;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
@@ -39,6 +41,9 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * **`CreateSupplier` / `UpdateSupplier`** (suppliers slice 1 C2): `SupplierWriter` behind both, `CustomerResource`'s
  * operation shape. Each writes one audit row in its transaction (`supplier.created` / `supplier.updated` with field names
  * only; owner Q-S5). Two live uniques (code, name), each refused, never replayed.
+ *
+ * **`CreateSupplier`, `UpdateSupplier` and `RestoreSupplier` each take the query parameter `allow_shared_name`** (API-19e):
+ * it skips the shared-name refusal (`supplier.name_is_shared`) and nothing else.
  *
  * **`RestoreSupplier`** (C5 C2a): `SupplierWriter::restore()`, `supplier.restored` in its transaction.
  *
@@ -69,6 +74,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
                 'api_assign_object_to_populate' => false,
             ],
             processor: CreateSupplierProcessor::class,
+            parameters: [SharedNameSwitch::PARAMETER => new QueryParameter(description: self::SHARED_NAME_DESCRIPTION, schema: ['type' => 'boolean', 'default' => false])],
             // §4.2: `unique:supplier_tenant_code_live`. API-14 demands the header; a repeat is refused by the code's live
             // unique, never replayed (`CreateCustomer`'s precedent).
             extraProperties: [
@@ -91,6 +97,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             // The row is read first, so a PATCH at an id no row answers is `GetSupplier`'s 404 (§5.3 clause 2).
             provider: SupplierProvider::class,
             processor: UpdateSupplierProcessor::class,
+            parameters: [SharedNameSwitch::PARAMETER => new QueryParameter(description: self::SHARED_NAME_DESCRIPTION, schema: ['type' => 'boolean', 'default' => false])],
             extraProperties: [PermissionGate::OPERATION_PERMISSION => 'supplier.edit'],
         ),
         // C5 C2b — `DeleteSupplier`, API-21 branch 3: 204, no body (`DeleteItem`'s shape). The row is read first, so a
@@ -117,6 +124,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
             deserialize: false,
             read: false,
             processor: RestoreSupplierProcessor::class,
+            parameters: [SharedNameSwitch::PARAMETER => new QueryParameter(description: self::SHARED_NAME_DESCRIPTION, schema: ['type' => 'boolean', 'default' => false])],
             // §4.2: `supplier.delete` (undoing an archive is the same authority as making one; `RestoreItem`'s reason).
             // **No `IdempotencyKeyGuard::OPERATION_FLAG`:** §4.2's cell is `guard:supplier.deleted_at` — a replayed restore
             // hits a live row and is refused `supplier.is_not_archived` (`RestoreItem`'s reason; `IdempotencyContractTest`).
@@ -126,6 +134,9 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 )]
 final class SupplierResource
 {
+    /** The switch's published description, one copy for its three operations. */
+    public const SHARED_NAME_DESCRIPTION = 'Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier\'s exact name or code to be used twice.';
+
     public function __construct(
         #[ApiProperty(schema: ['type' => 'string', 'format' => 'uuid'])]
         public string $id,

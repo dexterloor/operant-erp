@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\Customers\Application\CustomerWriter;
-use App\Modules\Customers\Application\SharedNameSwitch;
 use App\SharedKernel\ValueObject\AuditEvent;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
@@ -15,7 +15,7 @@ use Symfony\Component\Uid\Uuid;
  * **BK-47 — the shared customer-name refusal** (`docs/session13/bk47-design.md` Revision 1 — FINAL R1-3 / R1-4, as corrected
  * by `bk47-final-red.md`; `RESIDUAL_GAPS.md` G-48). `CreateCustomer`, `UpdateCustomer` (a name change beyond capitals and
  * outer white space) and `RestoreCustomer` refuse 409 `customer.name_is_shared` when another customer in the workspace,
- * live or archived, has the same name under `lower(btrim(name, CustomerWriter::NAME_TRIM_CHARACTERS))`, unless the request
+ * live or archived, has the same name under `lower(btrim(name, SharedNameSwitch::NAME_TRIM_CHARACTERS))`, unless the request
  * carries the query parameter `?allow_shared_name=true`. Names stay non-unique (`s34-ruling.md` D-2): the switch always
  * gets through, apart from races. A code collision is answered first, so the name 409 is offered only when the resend
  * would succeed.
@@ -516,7 +516,7 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
 
     /**
      * **P-1 (a) — one normalisation, two copies** (option A, `bk47-option-a-design.md` Revision 1 item 5): the trim set is
-     * the PHP constant {@see CustomerWriter::NAME_TRIM_CHARACTERS} (bound in every statement) AND the `chr()` list in
+     * the PHP constant {@see SharedNameSwitch::NAME_TRIM_CHARACTERS} (bound in every statement) AND the `chr()` list in
      * `Version20261125000100`'s generation expression. The catalogue's expression, as PostgreSQL deparses it, must equal
      * the one built from the constant's characters in order. *Mutations:* drop or add a `chr()` in the migration, or drop a
      * character from the constant → red.
@@ -524,7 +524,7 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
     #[Test]
     public function theStoredNormalisationIsTheConstantsTrimSet(): void
     {
-        $characters = mb_str_split(CustomerWriter::NAME_TRIM_CHARACTERS);
+        $characters = mb_str_split(SharedNameSwitch::NAME_TRIM_CHARACTERS);
         $set = ' ' === $characters[0] ? "' '::text" : 'chr('.mb_ord($characters[0]).')';
         foreach (\array_slice($characters, 1) as $character) {
             $set = '('.$set.' || chr('.mb_ord($character).'))';
@@ -537,7 +537,7 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
             SQL)[0]['expression'] ?? null;
 
         self::assertSame('lower(btrim(name, '.$set.'))', $expression,
-            'customer.name_normalised is not lower(btrim(name)) over exactly CustomerWriter::NAME_TRIM_CHARACTERS.');
+            'customer.name_normalised is not lower(btrim(name)) over exactly SharedNameSwitch::NAME_TRIM_CHARACTERS.');
     }
 
     /**
@@ -558,7 +558,7 @@ final class CustomerSharedNameTest extends PurchaseOrderTestCase
 
         $rows = $this->fetchAsOwnerForTenant(self::TENANT_A,
             'SELECT name, name_normalised, name_normalised IS NOT DISTINCT FROM lower(btrim(name, ?::text)) AS same FROM customer ORDER BY name',
-            [CustomerWriter::NAME_TRIM_CHARACTERS]);
+            [SharedNameSwitch::NAME_TRIM_CHARACTERS]);
         self::assertCount(\count($names), $rows);
         foreach ($rows as $row) {
             self::assertTrue($row['same'], 'Stored and statement normalisation differ for '.json_encode($row['name']).': '.json_encode($row['name_normalised']));

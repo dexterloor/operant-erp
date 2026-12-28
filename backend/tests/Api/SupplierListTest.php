@@ -134,11 +134,11 @@ final class SupplierListTest extends PurchaseOrderTestCase
     }
 
     /**
-     * TB-5a's reason, observed: the name unique is case-sensitive, so a case-variant near-twin is ACCEPTED (owner notice,
-     * suppliers slice 1 ruling) — and a folded search finds both, which is what lets a user see the existing row first.
+     * TB-5a's reason, observed: the name unique is case-sensitive, so a case-variant near-twin can exist (the writes ask
+     * first and let it through with `?allow_shared_name=true`) — and a folded search finds both.
      */
     #[Test]
-    public function aCaseVariantTwinIsAcceptedAndTheSearchFindsBoth(): void
+    public function aCaseVariantTwinCanExistAndTheSearchFindsBoth(): void
     {
         $this->seedSupplier(self::TENANT_A, 'Globex');
         $this->seedSupplier(self::TENANT_A, 'GLOBEX');

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Modules\Customers\Application\CustomerWriter;
-use App\Modules\Customers\Application\SharedNameSwitch;
 use App\Modules\Inventory\Infrastructure\Entity\InventoryItem;
 use App\Platform\Http\Bulk\BulkArchival;
 use App\Platform\Http\Bulk\BulkArchiveMember;
@@ -14,6 +13,7 @@ use App\Platform\Http\Idempotency\IdempotencyEnvelopeStore;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use App\Tests\Support\DeclaredRefusals;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DeadlockException;

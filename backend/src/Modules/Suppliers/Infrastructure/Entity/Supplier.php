@@ -35,6 +35,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\UniqueConstraint(name: 'supplier_tenant_code_live', columns: ['tenant_id', 'code'], options: ['where' => '(deleted_at IS NULL)'])]
 // C5 C2a (Version20261013000500): the /suppliers Archived view's index, IA §5.7 D-a, with `id` for the keyset tie.
 #[ORM\Index(name: 'supplier_tenant_archived_idx', columns: ['tenant_id', 'deleted_at', 'id'], options: ['where' => '(deleted_at IS NOT NULL)'])]
+// Version20261230000100: the shared-name check's index, over live AND archived rows (not partial).
+#[ORM\Index(name: 'supplier_tenant_name_normalised', columns: ['tenant_id', 'name_normalised'])]
 class Supplier
 {
     #[ORM\Id]
@@ -46,6 +48,15 @@ class Supplier
 
     #[ORM\Column(type: Types::TEXT)]
     private string $name;
+
+    /**
+     * A stored generated column (Version20261230000100), computed by the database as
+     * `lower(btrim(name, <SharedNameSwitch::NAME_TRIM_CHARACTERS>))`. Mapped read-only only so the mapping matches the
+     * catalogue; nothing reads it through the ORM. `SupplierWriter::NAME_SHARED` compares it in SQL
+     * (`Customer::$nameNormalised`'s twin). It follows every change of `name` and is readable wherever `name` is.
+     */
+    #[ORM\Column(name: 'name_normalised', type: Types::TEXT, nullable: true, insertable: false, updatable: false, generated: 'ALWAYS')]
+    private ?string $nameNormalised = null;
 
     #[ORM\Column(type: Types::TEXT)]
     private string $code;

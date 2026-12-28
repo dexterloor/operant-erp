@@ -12,6 +12,7 @@ use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\Display\Counted;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -41,12 +42,20 @@ use Symfony\Component\Uid\Uuid;
  *     equal to `CustomerWriter`'s by `SupplierWriteTest`; `RESIDUAL_GAPS.md` G-37);
  *  4. (update) `currency_code` CHANGED while the supplier has catalogue entries → 409
  *     `supplier.currency_is_fixed_while_terms_exist` (C3, owner Q-S4 (ii); counted under the row lock, final RED M-B);
- *  5. **two live uniques, each refused, never replayed** (and, on `restore()`, each refused with a restore sentence), translated **by constraint name** from the 23505 **outside**
- *     `TenantContext::run()` (the failed statement aborted the transaction): `supplier_tenant_code_live` → 409
- *     `supplier.code_is_unique_per_workspace` (the §4.2 `Idem` mechanism; the `Idempotency-Key` header is demanded and
- *     unused) and `supplier_tenant_name_live` → 409 `supplier.name_is_unique_per_workspace`. **The name unique compares
- *     the name as stored** (case-sensitive; LEAD 2026-10-12, owner notice): `ACME` beside `Acme` is accepted, so the
- *     refusal copy says "this name", never "a name like this". Any other 23505 is not ours and is rethrown.
+ *  5. **two live uniques, each refused, never replayed** (and, on `restore()`, each refused with a restore sentence): the
+ *     code first → 409 `supplier.code_is_unique_per_workspace` (the §4.2 `Idem` mechanism; the `Idempotency-Key` header is
+ *     demanded and unused), then the name, compared **exactly as stored** → 409 `supplier.name_is_unique_per_workspace`.
+ *     Each is asked before the write ({@see self::CODE_TAKEN}, {@see self::NAME_TAKEN}), so a request that collides on both
+ *     is told the code. `supplier_tenant_code_live` and `supplier_tenant_name_live` stay behind them: a code or name taken
+ *     after the check is a 23505, translated **by constraint name**, **outside** `TenantContext::run()` (the failed
+ *     statement aborted the transaction), to the same rule and sentence. Any other 23505 is not ours and is rethrown;
+ *  6. **another supplier, live or archived, with this name apart from capitals and outer spaces** → 409
+ *     `supplier.name_is_shared` ({@see self::NAME_SHARED}), unless the request carries `?allow_shared_name=true`
+ *     ({@see SharedNameSwitch}). It is a warning a caller can pass, and it comes **last**, so "go ahead anyway" is offered
+ *     only when going ahead would work; the switch skips this refusal and no other. A malformed switch is refused in step
+ *     1's 422, beside the body's field errors. An update asks only when the name changes apart from capitals and outer
+ *     spaces; a restore always asks; a bulk restore never lets it pass (`SupplierBulkArchiveMember`). Two requests at the
+ *     same moment may both succeed: the check reads what is committed and locks nothing.
  *
  * One row lock, taken by the first read of every update (`FOR NO KEY UPDATE`, the lock the `UPDATE` would take anyway):
  * last writer still wins, and there is no `stale-record`; the lock exists so `supplier.updated`'s field list is exact —
@@ -110,6 +119,33 @@ final readonly class SupplierWriter
     /** `UX` BE-S2, `suppliers-ux-copy.md` Revision 1 FINAL (BK-29); passive (R-3): `supplier.edit` does not imply `supplier_product.edit`. */
     public const CURRENCY_FIXED = 'This supplier\'s catalogue is priced in its current currency, so the currency can be changed only once its catalogue is empty.';
 
+    /*
+     * The three shared-name refusals. They say what the server checked and name the switch, and never give the other
+     * supplier's id, code or name: every caller is asked, one who may only create suppliers included.
+     */
+    public const NAME_SHARED_ON_CREATE = 'Another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. To create this one anyway, send the request again with allow_shared_name=true.';
+
+    public const NAME_SHARED_ON_UPDATE = 'Another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. To save it anyway, send the request again with allow_shared_name=true.';
+
+    public const NAME_SHARED_ON_RESTORE = 'Another supplier, live or archived, has this supplier\'s name or one that differs only in capitals or outer spaces. To restore it anyway, send the request again with allow_shared_name=true.';
+
+    /** The code unique's question, asked before the write. Compared exactly as stored, as `supplier_tenant_code_live` does. */
+    public const CODE_TAKEN = 'SELECT EXISTS (SELECT 1 FROM supplier WHERE code = ? AND deleted_at IS NULL AND id <> ?::uuid)';
+
+    /** The name unique's question, asked before the write. Compared exactly as stored, as `supplier_tenant_name_live` does. */
+    public const NAME_TAKEN = 'SELECT EXISTS (SELECT 1 FROM supplier WHERE name = ? AND deleted_at IS NULL AND id <> ?::uuid)';
+
+    /**
+     * **The shared-name check** — public so tests run THIS statement. Parameters: the name, the characters trimmed, this
+     * supplier's id. The functions apply to the bound value only and the stored column is compared bare, so under row
+     * security it is an index condition on `supplier_tenant_name_normalised` (`SchemaQueryPlanTest`). No `deleted_at`
+     * predicate: archived suppliers count. No `tenant_id` predicate: row security scopes it.
+     */
+    public const NAME_SHARED = 'SELECT EXISTS (SELECT 1 FROM supplier WHERE name_normalised = lower(btrim(?::text, ?::text)) AND id <> ?::uuid)';
+
+    /** Whether a rename changes the name beyond capitals and outer spaces — decided by the database, never PHP. */
+    public const NAME_CHANGES = 'SELECT lower(btrim(?::text, ?::text)) IS DISTINCT FROM lower(btrim(?::text, ?::text))';
+
     public const TERMS_OUT_OF_RANGE = 'Payment terms must be a whole number of days from 0 to %d.';
 
     public const COUNTRY_UNSUPPORTED = 'This country isn\'t supported yet.';
@@ -149,17 +185,22 @@ final readonly class SupplierWriter
     }
 
     /** @param array<string, mixed> $values wire name => value, for the fields the body carried */
-    public function create(array $values): SupplierView
+    public function create(array $values, SharedNameSwitch $switch): SupplierView
     {
-        self::refuseMalformed($values, self::REQUIRED_ON_CREATE);
+        self::refuseMalformed($values, self::REQUIRED_ON_CREATE, $switch);
 
         $id = Uuid::v4()->toRfc4122();
         $tenantId = $this->tenant->tenantId();
         $identity = $this->identities->authenticated();
 
         try {
-            return $this->tenants->run($tenantId, function (EntityManagerInterface $em) use ($id, $tenantId, $values, $identity): SupplierView {
+            return $this->tenants->run($tenantId, function (EntityManagerInterface $em) use ($id, $tenantId, $values, $identity, $switch): SupplierView {
                 self::refuseUnsupportedReferences($em, $values);
+                self::refuseIfCodeTaken($em, (string) $values['code'], $id, self::CODE_TAKEN_ON_CREATE);
+                self::refuseIfNameTaken($em, (string) $values['name'], $id, self::NAME_TAKEN_ON_CREATE);
+                if (!$switch->isOn()) {
+                    self::refuseIfNameShared($em, (string) $values['name'], $id, self::NAME_SHARED_ON_CREATE);
+                }
 
                 $columns = ['id', 'tenant_id', 'code', 'name', 'country_code', 'currency_code'];
                 $parameters = [$id, $tenantId, $values['code'], $values['name'], $values['country_code'], $values['currency_code']];
@@ -185,24 +226,24 @@ final readonly class SupplierWriter
             });
         } catch (UniqueConstraintViolationException $e) {
             // Outside `run()`: the failed INSERT aborted the transaction. The id is minted here, so only the two live
-            // uniques can fire; each is answered by its own rule.
+            // uniques can fire, and only for a code or name taken after its check; each is answered by its own rule.
             throw self::translated($e, self::CODE_TAKEN_ON_CREATE, self::NAME_TAKEN_ON_CREATE);
         }
     }
 
     /** @param array<string, mixed> $submitted wire name => value, exactly the fields the body carried */
-    public function update(string $id, array $submitted): SupplierView
+    public function update(string $id, array $submitted, SharedNameSwitch $switch): SupplierView
     {
         if (!Uuid::isValid($id)) {
             throw ApiProblem::notFound();
         }
         $id = Uuid::fromString($id)->toRfc4122();
 
-        self::refuseMalformed($submitted, []);
+        self::refuseMalformed($submitted, [], $switch);
         $identity = $this->identities->authenticated();
 
         try {
-            return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id, $submitted, $identity): SupplierView {
+            return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id, $submitted, $identity, $switch): SupplierView {
                 $connection = $em->getConnection();
                 // The row lock: the diff below is taken against a row no concurrent update can move until this transaction
                 // ends, so `supplier.updated` names exactly what this request changed.
@@ -226,6 +267,18 @@ final readonly class SupplierWriter
                 if (\in_array('currency_code', $changed, true)
                     && false !== $connection->fetchOne('SELECT 1 FROM supplier_product WHERE supplier_id = ?::uuid LIMIT 1', [$id])) {
                     throw ApiProblem::businessRuleViolated('supplier.currency_is_fixed_while_terms_exist', self::CURRENCY_FIXED);
+                }
+                if (\in_array('code', $changed, true)) {
+                    self::refuseIfCodeTaken($em, (string) $submitted['code'], $id, self::CODE_TAKEN_ON_UPDATE);
+                }
+                if (\in_array('name', $changed, true)) {
+                    // Every real change of the name, capitals included: the live unique compares it exactly.
+                    self::refuseIfNameTaken($em, (string) $submitted['name'], $id, self::NAME_TAKEN_ON_UPDATE);
+                    // The question, last: only when the name changes beyond capitals and outer spaces.
+                    if (!$switch->isOn()
+                        && true === $connection->fetchOne(self::NAME_CHANGES, [$submitted['name'], SharedNameSwitch::NAME_TRIM_CHARACTERS, $row['name'], SharedNameSwitch::NAME_TRIM_CHARACTERS])) {
+                        self::refuseIfNameShared($em, (string) $submitted['name'], $id, self::NAME_SHARED_ON_UPDATE);
+                    }
                 }
                 if ([] !== $changed) {
                     $set = [];
@@ -278,34 +331,47 @@ final readonly class SupplierWriter
      *     `FOR KEY SHARE` readers, and it conflicts with `DeleteSupplier`'s `FOR UPDATE` and with `UpdateSupplier`'s lock;
      *  3. live → 409 `supplier.is_not_archived` — the §4.2 `guard:supplier.deleted_at` mechanism: a replayed restore is
      *     told the first one committed (no `Idempotency-Key` demanded, `RestoreItem`'s reason);
-     *  4. `UPDATE supplier SET deleted_at = NULL, updated_at = now()` — the column grant `Version20261013000500` adds;
-     *  5. `supplier.restored`, `{}`, after the UPDATE, in its transaction;
-     *  6. the row read back.
+     *  4. another live supplier holding this row's code, then its exact name → 409 with a restore sentence;
+     *  5. another supplier, live or archived, with this name apart from capitals and outer spaces → 409
+     *     `supplier.name_is_shared`, unless `?allow_shared_name=true` (a malformed switch is a 422 after the uuid 404, before
+     *     anything is read);
+     *  6. `UPDATE supplier SET deleted_at = NULL, updated_at = now()` — the column grant `Version20261013000500` adds;
+     *  7. `supplier.restored`, `{}`, after the UPDATE, in its transaction;
+     *  8. the row read back.
      *
      * **The restore collision** (design §2.5): `supplier_tenant_code_live` and `supplier_tenant_name_live` are partial on
-     * `deleted_at IS NULL`, so a live supplier may have taken the archived one's code or name while it was archived. The
-     * 23505 is translated **outside** `run()` by constraint name to the existing rule codes with restore sentences; the
-     * failed UPDATE aborted the transaction, so no audit row is written. **No open-work check**: restoring creates no
+     * `deleted_at IS NULL`, so a live supplier may have taken the archived one's code or name while it was archived. Step 4
+     * answers it before the write; one taken after that check still meets the 23505, translated **outside** `run()` by
+     * constraint name to the same rule and sentence (the failed UPDATE aborted the transaction, so no audit row is written). **No open-work check**: restoring creates no
      * work. Children (`supplier_product`, `hard`) were never touched by archiving, so nothing is resurrected.
      */
-    public function restore(string $id): SupplierView
+    public function restore(string $id, SharedNameSwitch $switch): SupplierView
     {
         if (!Uuid::isValid($id)) {
             throw ApiProblem::notFound();
         }
         $id = Uuid::fromString($id)->toRfc4122();
+        // The one shape error a restore can have (it has no body), after the uuid 404 as `update()`'s shape check sits.
+        if (null !== $error = $switch->error()) {
+            throw ApiProblem::validationFailed([$error]);
+        }
         $identity = $this->identities->authenticated();
 
         try {
-            return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id, $identity): SupplierView {
+            return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id, $identity, $switch): SupplierView {
                 $connection = $em->getConnection();
                 // fetchAssociative, never fetchOne: a live row's  would read as "no row".
-                $row = $connection->fetchAssociative('SELECT deleted_at IS NOT NULL AS archived FROM supplier WHERE id = ?::uuid FOR NO KEY UPDATE', [$id]);
+                $row = $connection->fetchAssociative('SELECT deleted_at IS NOT NULL AS archived, code, name FROM supplier WHERE id = ?::uuid FOR NO KEY UPDATE', [$id]);
                 if (false === $row) {
                     throw ApiProblem::notFound();
                 }
                 if (true !== $row['archived']) {
                     throw ApiProblem::businessRuleViolated('supplier.is_not_archived', self::NOT_ARCHIVED);
+                }
+                self::refuseIfCodeTaken($em, (string) $row['code'], $id, self::CODE_TAKEN_ON_RESTORE);
+                self::refuseIfNameTaken($em, (string) $row['name'], $id, self::NAME_TAKEN_ON_RESTORE);
+                if (!$switch->isOn()) {
+                    self::refuseIfNameShared($em, (string) $row['name'], $id, self::NAME_SHARED_ON_RESTORE);
                 }
 
                 $connection->executeStatement('UPDATE supplier SET deleted_at = NULL, updated_at = now() WHERE id = ?::uuid', [$id]);
@@ -431,12 +497,13 @@ final readonly class SupplierWriter
     }
 
     /**
-     * Shape, and only shape: decidable without the database, so it runs before a transaction is opened.
+     * Shape, and only shape: decidable without the database, so it runs before a transaction is opened. The switch's error
+     * joins the same list, after the body's field errors, so one 422 names everything.
      *
      * @param array<string, mixed> $values
      * @param list<string>         $required
      */
-    private static function refuseMalformed(array $values, array $required): void
+    private static function refuseMalformed(array $values, array $required, SharedNameSwitch $switch): void
     {
         $errors = [];
 
@@ -480,8 +547,33 @@ final readonly class SupplierWriter
             }
         }
 
+        if (null !== $error = $switch->error()) {
+            $errors[] = $error;
+        }
+
         if ([] !== $errors) {
             throw ApiProblem::validationFailed($errors);
+        }
+    }
+
+    private static function refuseIfCodeTaken(EntityManagerInterface $em, string $code, string $id, string $sentence): void
+    {
+        if (true === $em->getConnection()->fetchOne(self::CODE_TAKEN, [$code, $id])) {
+            throw ApiProblem::businessRuleViolated('supplier.code_is_unique_per_workspace', $sentence);
+        }
+    }
+
+    private static function refuseIfNameTaken(EntityManagerInterface $em, string $name, string $id, string $sentence): void
+    {
+        if (true === $em->getConnection()->fetchOne(self::NAME_TAKEN, [$name, $id])) {
+            throw ApiProblem::businessRuleViolated('supplier.name_is_unique_per_workspace', $sentence);
+        }
+    }
+
+    private static function refuseIfNameShared(EntityManagerInterface $em, string $name, string $id, string $sentence): void
+    {
+        if (true === $em->getConnection()->fetchOne(self::NAME_SHARED, [$name, SharedNameSwitch::NAME_TRIM_CHARACTERS, $id])) {
+            throw ApiProblem::businessRuleViolated('supplier.name_is_shared', $sentence);
         }
     }
 

@@ -65,7 +65,7 @@ class Customer
 
     /**
      * **BK-47 (Version20261125000100): a stored generated column, computed by the database** as
-     * `lower(btrim(name, <CustomerWriter::NAME_TRIM_CHARACTERS>))`. Mapped read-only only so the mapping matches the
+     * `lower(btrim(name, <SharedNameSwitch::NAME_TRIM_CHARACTERS>))`. Mapped read-only only so the mapping matches the
      * catalogue (unmapped, SchemaTool proposes to drop the column and its index); nothing reads it through the ORM —
      * `CustomerWriter::NAME_SHARED` compares it in SQL, which is why the check can use `customer_tenant_name_normalised`
      * under row security where an expression index on `lower(btrim(name))` cannot be used.

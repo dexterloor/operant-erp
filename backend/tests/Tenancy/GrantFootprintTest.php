@@ -1397,9 +1397,19 @@ final class GrantFootprintTest extends TenancyTestCase
     #[Test]
     public function theApplicationCanWriteOnlyTheSupplierColumnsTheSupplierWriterNames(): void
     {
+        // A generated column can't be written by anyone, which is not a permission refusal, so it is asked by privilege below
+        // and left out of the statements (the customer method's split, derived from the server).
         $columns = $this->owner()->fetchFirstColumn(
-            "SELECT a.attname FROM pg_attribute a WHERE a.attrelid = 'supplier'::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum");
+            "SELECT a.attname FROM pg_attribute a WHERE a.attrelid = 'supplier'::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' ORDER BY a.attnum");
         self::assertContains('country_code', $columns, 'The column domain was not read from the server.');
+        $generated = $this->owner()->fetchFirstColumn(
+            "SELECT a.attname FROM pg_attribute a WHERE a.attrelid = 'supplier'::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = 's' ORDER BY a.attnum");
+        self::assertSame(['name_normalised'], $generated,
+            'supplier\'s generated columns are not exactly name_normalised: a new one needs its own decision here.');
+        foreach (['INSERT', 'UPDATE'] as $privilege) {
+            self::assertFalse((bool) $this->owner()->fetchOne('SELECT has_column_privilege(?, ?, ?, ?)', [DatabaseRoles::APP, 'supplier', 'name_normalised', $privilege]),
+                sprintf('erp_app holds %s on the generated column supplier.name_normalised.', $privilege));
+        }
 
         $run = function (string $key, string $sql) use (&$outcomes): void {
             $connection = $this->secondClient();

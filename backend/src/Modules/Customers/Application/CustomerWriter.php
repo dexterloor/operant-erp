@@ -12,6 +12,7 @@ use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use App\SharedKernel\Display\Counted;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -49,7 +50,7 @@ use Symfony\Component\Uid\Uuid;
  *     backstop for a code taken between the pre-check and the write;
  *  5. **(BK-47) another customer, live or archived, with the same name** → 409 `customer.name_is_shared`
  *     ({@see self::NAME_SHARED}: the stored `customer.name_normalised` — `lower(btrim(name))` over
- *     {@see self::NAME_TRIM_CHARACTERS}, computed by the database — scoped to the workspace by RLS, never this customer's
+ *     {@see SharedNameSwitch::NAME_TRIM_CHARACTERS}, computed by the database — scoped to the workspace by RLS, never this customer's
  *     own id), unless the request carries `?allow_shared_name=true`
  *     ({@see SharedNameSwitch}). Customer names are still not unique (`s34-ruling.md` D-2): the refusal is a warning a
  *     caller can pass. It runs **last**, after the code check, so "go ahead anyway" is offered only when going ahead would
@@ -128,16 +129,6 @@ final readonly class CustomerWriter
     public const NAME_SHARED_ON_UPDATE = 'Another customer, live or archived, already has this name, so the change was not saved. Two customers can share a name: to save it anyway, send the request again with allow_shared_name=true.';
 
     public const NAME_SHARED_ON_RESTORE = 'Another customer, live or archived, has this customer\'s name, so it was not restored. Two customers can share a name: to restore it anyway, send the request again with allow_shared_name=true.';
-
-    /**
-     * The characters the name comparison ignores at either end (BK-47, `DATA` TO CONFIRM): PHP `trim()`'s set minus `\0`
-     * (which `text` cannot hold), i.e. exactly what the `blank` check already treats as nothing. **Bound as a parameter**
-     * in every statement; its one other copy is the `chr()` list in `Version20261125000100`'s generation expression,
-     * held equal to this constant by `CustomerSharedNameTest` P-1 — never written into a statement as a literal (a standard-string `' \t\n…'`
-     * would trim the letters `t`, `n`, `r`, `B`; final RED L-5). No-break and other Unicode spaces are NOT trimmed, by
-     * choice (G-48's bounds, pinned by `CustomerSharedNameTest`).
-     */
-    public const NAME_TRIM_CHARACTERS = " \t\n\r\x0B";
 
     /**
      * **The shared-name check** (BK-47) — public so tests run THIS statement. Parameters: the name, the trim set, this
@@ -303,7 +294,7 @@ final readonly class CustomerWriter
                 // A rename that changes only capitals or outer white space creates no new collision: written and audited,
                 // never checked. The database decides "changes", with the check's own expression (design §2.2).
                 if (!$switch->isOn() && \array_key_exists('name', $submitted)
-                    && true === $connection->fetchOne(self::NAME_CHANGES, [$submitted['name'], self::NAME_TRIM_CHARACTERS, $row['name'], self::NAME_TRIM_CHARACTERS])) {
+                    && true === $connection->fetchOne(self::NAME_CHANGES, [$submitted['name'], SharedNameSwitch::NAME_TRIM_CHARACTERS, $row['name'], SharedNameSwitch::NAME_TRIM_CHARACTERS])) {
                     self::refuseIfNameShared($em, (string) $submitted['name'], $id, self::NAME_SHARED_ON_UPDATE);
                 }
                 if ([] !== $changed) {
@@ -582,7 +573,7 @@ final readonly class CustomerWriter
     /** BK-47: the shared-name check ({@see self::NAME_SHARED}); the trim set is bound, never a literal. */
     private static function refuseIfNameShared(EntityManagerInterface $em, string $name, string $id, string $sentence): void
     {
-        if (true === $em->getConnection()->fetchOne(self::NAME_SHARED, [$name, self::NAME_TRIM_CHARACTERS, $id])) {
+        if (true === $em->getConnection()->fetchOne(self::NAME_SHARED, [$name, SharedNameSwitch::NAME_TRIM_CHARACTERS, $id])) {
             throw ApiProblem::businessRuleViolated('customer.name_is_shared', $sentence);
         }
     }

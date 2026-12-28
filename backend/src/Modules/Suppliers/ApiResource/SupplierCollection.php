@@ -25,7 +25,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * (`SupplierListCriteria::SORTS`).
  * **`q`** is TB-5's two columns: a case-insensitive prefix of `supplier.name` or an as-stored prefix of `supplier.code`
  * (TB-5a, `supplier.name` decided 2026-10-12, signed by `UX`). ⚠ `supplier_tenant_name_live` is unique **as stored**, so
- * `ACME` beside `Acme` is accepted; folding case in the search is what lets a user find the existing row first.
+ * `ACME` beside `Acme` can exist (the writes ask first, `supplier.name_is_shared`); folding case in the search is what lets
+ * a user find the existing row.
  */
 #[ApiResource(
     shortName: 'SupplierCollection',

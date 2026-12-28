@@ -8,7 +8,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Modules\Customers\ApiResource\CustomerResource;
 use App\Modules\Customers\Application\CustomerWriter;
-use App\Modules\Customers\Application\SharedNameSwitch;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use Symfony\Component\HttpFoundation\Request;
 
 /**

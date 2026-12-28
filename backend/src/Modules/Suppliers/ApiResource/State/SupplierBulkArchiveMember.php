@@ -7,6 +7,7 @@ namespace App\Modules\Suppliers\ApiResource\State;
 use App\Modules\Suppliers\ApiResource\SupplierResource;
 use App\Modules\Suppliers\Application\SupplierWriter;
 use App\Platform\Http\Bulk\BulkArchiveMember;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 
 /**
  * **`supplier` in `CreateBulkArchival`** (G5-C2, 2026-10-22; design §5.2, D-12): each member runs exactly what `DeleteSupplier`'s
@@ -48,9 +49,14 @@ final readonly class SupplierBulkArchiveMember implements BulkArchiveMember
         return 'RestoreSupplier';
     }
 
-    /** G5-C3 (2026-10-23): exactly what `RestoreSupplier`'s processor runs — one copy of every restore rule and collision translation. */
+    /**
+     * G5-C3 (2026-10-23): exactly what `RestoreSupplier`'s processor runs — one copy of every restore rule and collision
+     * translation — **with the shared-name switch off, always**: a bulk request can't be asked a question. A supplier that
+     * shares its name with another one, live or archived, is not applied, so two archived namesakes never come back
+     * together; each is restored on its own with `?allow_shared_name=true`.
+     */
     public function restore(string $id): void
     {
-        $this->writer->restore($id);
+        $this->writer->restore($id, SharedNameSwitch::off());
     }
 }

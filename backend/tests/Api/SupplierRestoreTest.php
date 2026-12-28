@@ -16,8 +16,8 @@ use Symfony\Component\Uid\Uuid;
  *
  * 200 with `GetSupplier`'s body in its new state; a live supplier → 409 `supplier.is_not_archived` (the guard that makes
  * a replay safe); a foreign, absent or malformed id → the same 404; a live supplier that took the archived one's code or
- * name meanwhile → 409 on the existing unique rules with restore sentences (the 23505 translated outside the
- * transaction); one `supplier.restored` row, `{}`, on success and none on any refusal. Archived suppliers are seeded by
+ * name meanwhile → 409 on the existing unique rules with restore sentences (a near-namesake asks instead,
+ * `SupplierSharedNameTest`); one `supplier.restored` row, `{}`, on success and none on any refusal. Archived suppliers are seeded by
  * owner SQL (a fixture; `DeleteSupplier`, C5 C2b, archives through the API — the round trip is
  * `SupplierDeleteTest::anArchivedSupplierIsRestoredByTheOperationThatPairsWithIt`). Copy is `UX`'s final (`owed-ux-c5.md` FINAL (a1)).
  */

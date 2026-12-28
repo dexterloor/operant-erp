@@ -36,6 +36,12 @@ Creates one supplier.
 
 **Idempotency-Key:** required: send a fresh key with each new request, and the same key to retry it.
 
+**Parameters**
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `allow_shared_name` | query | boolean | no | Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice. |
+
 **Request body:** [Supplier.CreateSupplierInput](schemas.md#suppliercreatesupplierinput) (`application/json`) — The supplier to create.
 
 **Responses**
@@ -75,6 +81,7 @@ Changes one supplier.
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | string (`uuid`) | yes | The supplier's id. |
+| `allow_shared_name` | query | boolean | no | Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice. |
 
 **Request body:** [Supplier.UpdateSupplierInput](schemas.md#supplierupdatesupplierinput) (`application/json`) — Only the fields to change. A field left out is not changed.
 
@@ -199,6 +206,7 @@ Restores one archived supplier.
 | Name | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | string (`uuid`) | yes | The supplier's id. |
+| `allow_shared_name` | query | boolean | no | Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice. |
 
 **Responses**
 

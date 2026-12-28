@@ -41,7 +41,9 @@ use App\Modules\Sales\Application\WarehouseOpenSalesOrdersCount;
 use App\Modules\Suppliers\Application\ItemCatalogueEntriesAnswer;
 use App\Modules\Suppliers\Application\SupplierListCriteria;
 use App\Modules\Suppliers\Application\SupplierReader;
+use App\Modules\Suppliers\Application\SupplierWriter;
 use App\Platform\Http\Pagination\Cursor;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -538,7 +540,7 @@ final class SchemaQueryPlanTest extends TenancyTestCase
     #[Test]
     public function theSharedNameCheckUsesTheNormalisedNameIndex(): void
     {
-        $plan = $this->plan(CustomerWriter::NAME_SHARED, ['Nobody Has This Name', CustomerWriter::NAME_TRIM_CHARACTERS, '00000000-0000-4000-8000-000000000000']);
+        $plan = $this->plan(CustomerWriter::NAME_SHARED, ['Nobody Has This Name', SharedNameSwitch::NAME_TRIM_CHARACTERS, '00000000-0000-4000-8000-000000000000']);
 
         $this->assertPlan('Customers — the shared-name check (BK-47), live and archived', $plan, 'customer_tenant_name_normalised');
         self::assertMatchesRegularExpression('/Index Cond:[^\n]*name_normalised =/', $plan,
@@ -749,6 +751,23 @@ final class SchemaQueryPlanTest extends TenancyTestCase
             'Suppliers — alphabetical list, live rows only (the reader\'s keyset page)',
             $this->plan($sql, $parameters),
             'supplier_tenant_name_live');
+    }
+
+    /**
+     * **The suppliers' shared-name check is an index condition on `supplier_tenant_name_normalised`**, live and archived
+     * (`theSharedNameCheckUsesTheNormalisedNameIndex`'s twin, for its reasons). The statement is
+     * {@see SupplierWriter::NAME_SHARED} itself, bound as the writer binds it. Red when the index is dropped or made partial,
+     * or when a function is applied to the stored name.
+     */
+    #[Test]
+    public function theSuppliersSharedNameCheckUsesTheNormalisedNameIndex(): void
+    {
+        $plan = $this->plan(SupplierWriter::NAME_SHARED, ['Nobody Has This Name', SharedNameSwitch::NAME_TRIM_CHARACTERS, '00000000-0000-4000-8000-000000000000']);
+
+        $this->assertPlan('Suppliers — the shared-name check, live and archived', $plan, 'supplier_tenant_name_normalised');
+        self::assertMatchesRegularExpression('/Index Cond:[^\n]*name_normalised =/', $plan,
+            "The normalised name is not an index condition:\n$plan");
+        self::assertStringNotContainsString('btrim(name', $plan, "The plan applies a function to the stored name:\n$plan");
     }
 
     /**

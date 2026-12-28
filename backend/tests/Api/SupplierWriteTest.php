@@ -24,8 +24,8 @@ use Symfony\Component\Uid\Uuid;
  * derived from {@see SupplierPaymentTerms}.
  *
  * **Two live uniques** (`supplier_tenant_code_live`, `supplier_tenant_name_live`), each answered by its own rule, on create
- * AND update (final RED L-1 of the first attack). **The name unique compares the name as stored** (LEAD 2026-10-12, owner
- * notice in the ruling): a case variant is accepted, and the refusal copy never claims otherwise.
+ * AND update (final RED L-1 of the first attack). **The name unique compares the name as stored**: a case variant is a
+ * different name to it. The writes ask before saving one (`supplier.name_is_shared`, `SupplierSharedNameTest`).
  *
  * **The trail** (`supplier.created` / `supplier.updated`): one row per create and per CHANGING update, read back cell by
  * cell, no row on any refusal or no-op; the race test is a real second connection holding the row. A supplier event is
@@ -66,8 +66,8 @@ final class SupplierWriteTest extends PurchaseOrderTestCase
         $this->send('POST', '/suppliers', $body, ['Idempotency-Key' => $key]);
         self::assertSame(201, $this->httpStatus());
 
-        // An identical repeat is refused too, but by whichever live unique Postgres checks first (both collide; pinned in
-        // `IdempotencyTest`); the name is changed here so the code's rule — the §4.2 `Idem` mechanism — is the one observed.
+        // An identical repeat is refused by the code too, which is checked first (`IdempotencyTest`); the name is changed
+        // here so only the code's rule — the §4.2 `Idem` mechanism — can answer.
         $this->send('POST', '/suppliers', array_replace($body, ['name' => 'Second']), ['Idempotency-Key' => $key]);
         self::assertSame(409, $this->httpStatus(), 'A repeat with the same key was replayed, not refused.');
         self::assertSame('supplier.code_is_unique_per_workspace', $this->json()['rule']);
@@ -91,17 +91,17 @@ final class SupplierWriteTest extends PurchaseOrderTestCase
     }
 
     /**
-     * The name unique is **case-sensitive** (`supplier_tenant_name_live` on `name` as stored; LEAD decision 2026-10-12, owner
-     * notice): `GLOBEX` beside `Globex` is accepted. If `UX`+`DATA` move the unique to `lower(name)`, this test is the one
-     * to change, with the 409 copy.
+     * The name unique is **case-sensitive** (`supplier_tenant_name_live` on `name` as stored): `GLOBEX` beside `Globex` is
+     * its own supplier. The create asks first since 28 December 2026, so it is sent with the switch; without it the answer
+     * is `supplier.name_is_shared` (`SupplierSharedNameTest`).
      */
     #[Test]
-    public function aCaseVariantNameIsAcceptedAsItsOwnSupplier(): void
+    public function aCaseVariantNameIsAcceptedAsItsOwnSupplierWithTheSwitch(): void
     {
         $this->create(['code' => 'S-LOW', 'name' => 'Globex', 'country_code' => 'GB', 'currency_code' => 'GBP']);
         self::assertSame(201, $this->httpStatus());
 
-        $this->create(['code' => 'S-UP', 'name' => 'GLOBEX', 'country_code' => 'GB', 'currency_code' => 'GBP']);
+        $this->create(['code' => 'S-UP', 'name' => 'GLOBEX', 'country_code' => 'GB', 'currency_code' => 'GBP'], '?allow_shared_name=true');
 
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         self::assertSame(2, $this->countAsOwnerForTenant(self::TENANT_A, "SELECT count(*) FROM supplier WHERE lower(name) = 'globex'"));
@@ -115,7 +115,8 @@ final class SupplierWriteTest extends PurchaseOrderTestCase
         $this->insertAsOwnerForTenant(self::TENANT_A, "UPDATE supplier SET code = 'S-FREE', deleted_at = now() WHERE id = ?::uuid", [$archived]);
         $this->insertAsOwnerForTenant(self::TENANT_B, "UPDATE supplier SET code = 'S-THEIRS' WHERE id = ?::uuid", [$this->seedSupplier(self::TENANT_B, 'Their Name')]);
 
-        $this->create(['code' => 'S-FREE', 'name' => 'Freed Name', 'country_code' => 'GB', 'currency_code' => 'GBP']);
+        // The archived supplier still has the name, so the create asks (`SupplierSharedNameTest`); the switch shows the name is free.
+        $this->create(['code' => 'S-FREE', 'name' => 'Freed Name', 'country_code' => 'GB', 'currency_code' => 'GBP'], '?allow_shared_name=true');
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         $this->create(['code' => 'S-THEIRS', 'name' => 'Their Name', 'country_code' => 'GB', 'currency_code' => 'GBP']);
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
@@ -407,7 +408,7 @@ final class SupplierWriteTest extends PurchaseOrderTestCase
         self::assertSame([], $this->auditRowsOf(AuditEvent::SUPPLIER_UPDATED), 'A create wrote an update row.');
     }
 
-    /** A create refused for a taken code or name (409, caught outside `run()`) or for its shape (422) writes no row. */
+    /** A create refused for a taken code or name (409) or for its shape (422) writes no row. */
     #[Test]
     public function aCreateRefusedForATakenCodeOrNameWritesNoRow(): void
     {
@@ -535,12 +536,64 @@ final class SupplierWriteTest extends PurchaseOrderTestCase
             'The request\'s supplier.updated row does not name the terms it changed back.');
     }
 
+    /** @return iterable<string, array{string, string, string, string}> operation, what is taken, the rule, the sentence */
+    public static function takenAfterTheCheck(): iterable
+    {
+        yield 'create, code' => ['create', 'code', 'supplier.code_is_unique_per_workspace', SupplierWriter::CODE_TAKEN_ON_CREATE];
+        yield 'create, name' => ['create', 'name', 'supplier.name_is_unique_per_workspace', SupplierWriter::NAME_TAKEN_ON_CREATE];
+        yield 'update, code' => ['update', 'code', 'supplier.code_is_unique_per_workspace', SupplierWriter::CODE_TAKEN_ON_UPDATE];
+        yield 'update, name' => ['update', 'name', 'supplier.name_is_unique_per_workspace', SupplierWriter::NAME_TAKEN_ON_UPDATE];
+        yield 'restore, code' => ['restore', 'code', 'supplier.code_is_unique_per_workspace', SupplierWriter::CODE_TAKEN_ON_RESTORE];
+        yield 'restore, name' => ['restore', 'name', 'supplier.name_is_unique_per_workspace', SupplierWriter::NAME_TAKEN_ON_RESTORE];
+    }
+
+    /**
+     * **The two live uniques stay behind the checks made before the write.** A second connection inserts a supplier with the
+     * code or name and holds its transaction open; the request's check can't see it and passes, its write waits at the index,
+     * the holder commits, and the answer is still that rule's 409 with the operation's own sentence, never a 500. Red when the
+     * translation by index name is removed.
+     */
+    #[Test]
+    #[DataProvider('takenAfterTheCheck')]
+    public function aCodeOrNameTakenAfterTheCheckIsStillThatRefusal(string $operation, string $taken, string $rule, string $sentence): void
+    {
+        $target = $this->seedSupplier(self::TENANT_A, 'Race Target');
+        if ('restore' === $operation) {
+            $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE supplier SET deleted_at = now() WHERE id = ?::uuid', [$target]);
+        }
+        $before = $this->stored($target);
+        $values = 'restore' === $operation ? ['code' => $before['code'], 'name' => $before['name']] : ['code' => 'S-RACED', 'name' => 'Raced Name'];
+        $held = array_replace(['code' => 'S-HOLDER', 'name' => 'Holder Name'], [$taken => $values[$taken]]);
+
+        $holder = $this->raceAgainstAHolder(
+            [[
+                "INSERT INTO supplier (id, tenant_id, code, name, country_code, currency_code) VALUES (?::uuid, ?::uuid, ?, ?, 'GB', 'GBP')",
+                [Uuid::v4()->toRfc4122(), self::TENANT_A, $held['code'], $held['name']],
+            ]],
+            function () use ($operation, $target, $values): void {
+                match ($operation) {
+                    'create' => $this->create($values + ['country_code' => 'GB', 'currency_code' => 'GBP']),
+                    'update' => $this->update($target, $values),
+                    'restore' => $this->send('POST', '/suppliers/'.$target.'/restoration'),
+                };
+            },
+        );
+
+        self::assertTrue($holder['waiter_seen'], 'The request never waited on the holder, so nothing here was a race: '.json_encode($holder));
+        self::assertTrue($holder['committed'], 'The holder did not commit: '.json_encode($holder));
+        self::assertSame([409, $rule, $sentence], [$this->httpStatus(), $this->json()['rule'] ?? null, $this->json()['detail'] ?? null], $this->responseContent());
+        self::assertSame($before, $this->stored($target));
+        foreach ([AuditEvent::SUPPLIER_CREATED, AuditEvent::SUPPLIER_UPDATED, AuditEvent::SUPPLIER_RESTORED] as $event) {
+            self::assertSame([], $this->auditRowsOf($event), 'A refused write wrote a trail row.');
+        }
+    }
+
     // -----------------------------------------------------------------------
 
     /** @param array<string, mixed> $body */
-    private function create(array $body): void
+    private function create(array $body, string $query = ''): void
     {
-        $this->send('POST', '/suppliers', $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
+        $this->send('POST', '/suppliers'.$query, $body, ['Idempotency-Key' => Uuid::v4()->toRfc4122()]);
     }
 
     /** @param array<string, mixed> $body */

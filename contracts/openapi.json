@@ -17302,7 +17302,21 @@
             "post": {
                 "description": "Creates one supplier.",
                 "operationId": "CreateSupplier",
-                "parameters": [],
+                "parameters": [
+                    {
+                        "deprecated": false,
+                        "description": "Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice.",
+                        "explode": true,
+                        "in": "query",
+                        "name": "allow_shared_name",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "type": "boolean"
+                        },
+                        "style": "form"
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -17585,6 +17599,19 @@
                             "type": "string"
                         },
                         "style": "simple"
+                    },
+                    {
+                        "deprecated": false,
+                        "description": "Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice.",
+                        "explode": true,
+                        "in": "query",
+                        "name": "allow_shared_name",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "type": "boolean"
+                        },
+                        "style": "form"
                     }
                 ],
                 "requestBody": {
@@ -18119,6 +18146,19 @@
                             "type": "string"
                         },
                         "style": "simple"
+                    },
+                    {
+                        "deprecated": false,
+                        "description": "Set to true to go ahead although another supplier, live or archived, has this name or one that differs only in capitals or outer spaces. It never allows a live supplier's exact name or code to be used twice.",
+                        "explode": true,
+                        "in": "query",
+                        "name": "allow_shared_name",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "type": "boolean"
+                        },
+                        "style": "form"
                     }
                 ],
                 "responses": {

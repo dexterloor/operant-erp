@@ -6,8 +6,8 @@ namespace App\Modules\Customers\ApiResource\State;
 
 use App\Modules\Customers\ApiResource\CustomerResource;
 use App\Modules\Customers\Application\CustomerWriter;
-use App\Modules\Customers\Application\SharedNameSwitch;
 use App\Platform\Http\Bulk\BulkArchiveMember;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 
 /**
  * **`customer` in `CreateBulkArchival`** (G5-C2, 2026-10-22; design §5.2, D-12): each member runs exactly what `DeleteCustomer`'s

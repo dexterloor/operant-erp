@@ -18,10 +18,10 @@ use App\Modules\Customers\ApiResource\State\DeleteCustomerProcessor;
 use App\Modules\Customers\ApiResource\State\RestoreCustomerProcessor;
 use App\Modules\Customers\ApiResource\State\UpdateCustomerProcessor;
 use App\Modules\Customers\Application\CustomerView;
-use App\Modules\Customers\Application\SharedNameSwitch;
 use App\Platform\Http\Idempotency\IdempotencyKeyGuard;
 use App\Platform\Http\Instant;
 use App\Platform\Security\PermissionGate;
+use App\SharedKernel\ValueObject\SharedNameSwitch;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /**
