@@ -11,6 +11,7 @@ const v = vi.hoisted(() => ({ codes: [] as string[], operations: [] as string[],
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/items',
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
   redirect: (to: string) => {
     throw new Error(`redirect ${to}`);
   },

@@ -1,9 +1,9 @@
 'use client';
 
-import { createElement, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { Lock, SearchX, RefreshCcw } from 'lucide-react';
 import { PAGE_STATES } from '@/copy/shell';
-import { AppLinkContext, PlainLink } from '@/components/shell/types';
+import { LeaveRefusedContext } from '@/components/shell/types';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { Spinner } from '@/components/ui/Spinner';
@@ -11,12 +11,16 @@ import styles from './PageStates.module.css';
 
 type LinkRenderer = (props: { href: string; className: string | undefined; children: ReactNode }) => ReactNode;
 /**
- * The start page's link is the app's own (FE-R70): a plain one loads the document again, and a document load moves no focus,
- * so a keyboard user would start over from the top. A list's link stays plain.
+ * To the start page or back to a list (FE-R70). Followed by the browser it would load the document again, and a document load
+ * moves no focus, so a keyboard user would start over from the top. The app's shell takes the press instead.
  */
 function StateLink({ href, className, children }: Parameters<LinkRenderer>[0]) {
-  const appLink = useContext(AppLinkContext);
-  return createElement(href === '/' ? appLink : PlainLink, { href, className }, children);
+  const leave = useContext(LeaveRefusedContext);
+  return (
+    <a href={href} className={className} onClick={leave === null ? undefined : (event) => leave(event, href)}>
+      {children}
+    </a>
+  );
 }
 const stateLink: LinkRenderer = (props) => <StateLink {...props} />;
 

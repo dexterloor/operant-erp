@@ -10,7 +10,7 @@ import { Sidebar, SidebarRail } from './Sidebar';
 import { MobileNav } from './MobileNav';
 import { UserMenu } from './UserMenu';
 import { RouteFocus } from './RouteFocus';
-import { AppLinkContext, PlainLink, TOP_BAR_SLOT_ID, type LinkComponent } from './types';
+import { PlainLink, TOP_BAR_SLOT_ID, type LinkComponent } from './types';
 import styles from './AppFrame.module.css';
 
 export interface AppFrameProps {
@@ -61,7 +61,7 @@ export function AppFrame({ permissionCodes, currentPath, user, workspace, theme,
             <UserMenu displayName={user.displayName} email={user.email} theme={theme} onThemeChange={onThemeChange} onChangePassword={onChangePassword} onSignOut={onSignOut} />
           </header>
           <main id="main-content" tabIndex={-1} className={styles.main}>
-            <AppLinkContext.Provider value={Link}>{children}</AppLinkContext.Provider>
+            {children}
           </main>
         </div>
       </div>

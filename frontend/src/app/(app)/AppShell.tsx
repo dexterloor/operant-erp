@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { AppFrame } from '@/components/shell/AppFrame';
+import { LeaveRefusedContext } from '@/components/shell/types';
 import { Banner } from '@/components/ui/Banner';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { SHELL } from '@/copy/shell';
@@ -11,6 +12,7 @@ import { useThemePreference } from '@/components/theme/useThemePreference';
 import { assignLocation } from '@/lib/auth/results';
 import { signOut } from '@/lib/bff/authCalls';
 import { clearTabStores } from '@/lib/bff/tabStore';
+import { isPlainPrimaryClick } from './arrivalTarget';
 
 const reloadDocument = () => window.location.reload();
 
@@ -29,6 +31,10 @@ const reloadDocument = () => window.location.reload();
  * person may still be signed in here, under R1-1's heading by cause. Its heading takes focus — after the menu's own
  * return-focus, which Radix runs on a timer when the menu unmounts — so it carries no live role (a surface that moves
  * focus takes none, R1-1; final-red M-3). Each failure bumps a counter, so a second identical one moves focus again.
+ *
+ * A refused page's link moves inside the app, so that `RouteFocus` moves the focus (FE-R70), and reads the server's parts again
+ * with it: this layout is not drawn again on a move, and the menu would keep an item the person has just lost. The start page is
+ * passed through even when the server leads back to the same address, so the focus moves and the page starts again then too.
  */
 export function AppShell({ viewer, workspaceSignInName, workspaceDisplayName, children, reload = reloadDocument }: { viewer: { displayName: string; email: string; permissionCodes: readonly string[] }; workspaceSignInName: string; workspaceDisplayName?: string | null; children: ReactNode; reload?: () => void }) {
   const pathname = usePathname();
@@ -51,6 +57,13 @@ export function AppShell({ viewer, workspaceSignInName, workspaceDisplayName, ch
       assignLocation(r.redirect);
     }
     else setSignOutFailure((cur) => ({ n: (cur?.n ?? 0) + 1, cause: r.kind }));
+  };
+  const router = useRouter();
+  const leaveRefused = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (!isPlainPrimaryClick(event)) return;
+    event.preventDefault();
+    router.push(href);
+    router.refresh();
   };
   const failureCount = signOutFailure?.n ?? 0;
   useEffect(() => {
@@ -76,7 +89,9 @@ export function AppShell({ viewer, workspaceSignInName, workspaceDisplayName, ch
           <p>{SHELL.signOutFailedBody}</p>
         </Banner>
       ) : null}
-      {children}
+      <LeaveRefusedContext.Provider value={leaveRefused}>
+        {children}
+      </LeaveRefusedContext.Provider>
     </AppFrame>
   );
 }

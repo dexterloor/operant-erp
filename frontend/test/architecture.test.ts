@@ -7246,7 +7246,8 @@ describe('architecture — sales S-1a: R14-1, the sales family’s imports, the 
     const importers = (files: readonly SourceFile[]) => files.filter((f) => specifiersOf(f).some((s) => targetOf(f.file, s).replace(/\.tsx?$/, '') === ARRIVAL_TARGET_FILE.replace(/\.ts$/, '')));
     // Sales S-2: the order page's Ship / Pick list link leaves the `order` target (a client file). Shipments F-1a (R15-5, test
     // 34d): the shipment page's Pick list link leaves the `shipment` target (a client file).
-    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
+    // The shell takes only the check for a plain press from it, for a refused page's link.
+    expect(importers(real).map((f) => f.file)).toEqual(['src/app/(app)/AppShell.tsx', 'src/app/(app)/fulfilments/[id]/ShipmentPage.tsx', 'src/app/(app)/pick-queue/PickQueueList.tsx', 'src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/fulfil/FulfilPage.tsx']);
     expect(importers(real).filter((f) => !isClientFile(f))).toEqual([]);
     expect(isClientFile(real.find((f) => f.file === ARRIVAL_TARGET_FILE)!)).toBe(true);
     const plantedServer = { file: 'src/app/(app)/pick-queue/page.tsx', source: "import { peekArrivalTarget } from '../arrivalTarget';\nexport default function P() { return null; }" };

@@ -7,7 +7,7 @@ import { ACCOUNT_BUTTON } from './jsdomHelpers';
 
 // b3b-followup C-5c (design §6.8, L-11): a signed-in page brought back by Back from the browser's back-forward cache is
 // reloaded, so it never shows what an earlier session (signed out since, or replaced) left on screen. SEC to confirm.
-vi.mock('next/navigation', () => ({ usePathname: () => '/admin/users' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/users', useRouter: () => ({ push: () => {}, refresh: () => {} }) }));
 
 // C-8: the sign-out call and the document navigation are stubbed; only the shell's handling of the answer is under test.
 const io = vi.hoisted(() => ({ signOut: vi.fn(), assign: vi.fn() }));
