@@ -303,7 +303,7 @@ describe('/customers — the list page', () => {
 
 // Customers C-3 T-1 (customers-c3-design.md D-9; the supplier-gate.test.ts S-2 shape): `/customers/new` checks GetCustomer
 // first (a creator who cannot view customers would land on ST-4b right after a create), then CreateCustomer (ST-4b naming
-// new customers). The list's create offer reads CreateCustomer's gate alone (D-8). Every default creator also holds
+// adding customers). The list's create offer reads CreateCustomer's gate alone (D-8). Every default creator also holds
 // customer.view, so the order is only told apart by a withheld gate (the A-20 shape above).
 const { default: NewPage, metadata: newMetadata } = await import('@/app/(app)/customers/new/page');
 const { CustomerCreateDenied } = await import('@/app/(app)/customers/CustomerStates');
@@ -324,7 +324,7 @@ describe('C-3 T-1 — /customers/new is gated on GetCustomer, then CreateCustome
     expect(newMetadata.title).toBe('New customer');
   });
 
-  it('CreateCustomer without GetCustomer → ST-4b for customers; GetCustomer without CreateCustomer → ST-4b for new customers; both → the page', async () => {
+  it('CreateCustomer without GetCustomer → ST-4b for customers; GetCustomer without CreateCustomer → ST-4b for adding customers; both → the page', async () => {
     expect(await at([])).toBe(CustomersDenied);
     expect(await at(['customer.create'])).toBe(CustomersDenied);
     expect(await at(['customer.view', 'customer.create'], ['GetCustomer'])).toBe(CustomersDenied);

@@ -177,7 +177,7 @@ export const NEW_ITEM = {
   /** h1 · `<title>` (NEW). */
   heading: 'New item',
   /** ST-4b's `{resource}` on `/items/new` without `inventory_item.create` (NEW; `UX` TO CONFIRM the noun). */
-  deniedResource: 'new items',
+  deniedResource: 'adding items',
   /** Submit · cancel (RULED, §3). */
   submit: 'Create item',
   cancel: 'Cancel',

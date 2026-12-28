@@ -78,7 +78,7 @@ describe('/purchase-orders/new — the gates', () => {
     expect(v.warehouseCalls).toEqual([]);
   });
 
-  it.each(['CreatePurchaseOrder', 'ListSuppliers', 'ListWarehouses'])('without %s → ST-4b for new purchase orders naming that operation’s permission, never an empty choice; nothing is read', async (missing) => {
+  it.each(['CreatePurchaseOrder', 'ListSuppliers', 'ListWarehouses'])('without %s → ST-4b for creating purchase orders naming that operation’s permission, never an empty choice; nothing is read', async (missing) => {
     const el = await at(ALL.filter((o) => o !== missing));
     expect(el.type).toBe(NewPurchaseOrderDenied);
     expect(el.props).toEqual({ operation: missing });

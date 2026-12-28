@@ -196,7 +196,7 @@ export const NEW_SUPPLIER = {
   /** `heading`: h1 and `<title>`. */
   heading: 'New supplier',
   /** `deniedResource`: ST-4b's noun for `/suppliers/new` without `CreateSupplier`'s codes. */
-  deniedResource: 'new suppliers',
+  deniedResource: 'adding suppliers',
   /**
    * `currencyHintNew` (suppliers-ux-copy.md Revision 1 S-2, full text from S-3 per suppliers-final-red.md L-1: S-2 shipped
    * the first sentence only, before the catalogue was on the supplier page).

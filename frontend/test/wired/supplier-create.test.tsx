@@ -234,9 +234,9 @@ describe('/suppliers/new — an unexpected 429 (items F-4 / T-5)', () => {
 });
 
 describe('/suppliers/new without CreateSupplier (ST-4b)', () => {
-  it('names new suppliers and the Create suppliers permission', () => {
+  it('names adding suppliers and the Create suppliers permission', () => {
     renderWired(<SupplierCreateDenied />);
-    expect(document.body.textContent).toContain('new suppliers');
+    expect(document.body.textContent).toContain('access to adding suppliers.');
     expect(document.body.textContent).toContain('Create suppliers');
   });
 });

@@ -191,7 +191,7 @@ export const NEW_CUSTOMER = {
   /** `heading`: h1 and `<title>`. */
   heading: 'New customer',
   /** `deniedResource`: ST-4b's noun for `/customers/new` without `CreateCustomer`'s codes. */
-  deniedResource: 'new customers',
+  deniedResource: 'adding customers',
   /** `countryHint` (U-3): passive, because adding an address needs `customer.edit` (R-3). */
   countryHint: 'Two letters, for example GB. Each address added later keeps its own country.',
   /** `termsHint` (U-1): the column default is a database fact the contract does not serve, so it is not stated (TB-5a). */

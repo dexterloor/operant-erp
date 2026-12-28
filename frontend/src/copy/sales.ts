@@ -632,7 +632,7 @@ export const SALES_ITEM_CHOICES = {
 export const NEW_SALES_ORDER = {
   /** Key 46 `heading` (h1, `<title>`) · `deniedResource` (ST-4b's noun). */
   heading: 'New sales order',
-  deniedResource: 'new sales orders',
+  deniedResource: 'creating sales orders',
   /** Key 46: the customer field (chosen in `CUSTOMER_CHOICES`). */
   customer: 'Customer',
   customerHint: "Deleted customers can't be chosen.",
@@ -996,8 +996,10 @@ export const CUSTOMER_INVOICES = {
   caption: 'Issued longest ago first',
   shown: (n: number, q: string, segment: string, c: FilteredCustomer) =>
     `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} for ${thisCustomer(c)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
-  empty: (segment: string, c: FilteredCustomer) => stopped(`No ${invoiceWord(segment)} invoices for ${thisCustomer(c)}`),
-  noMatch: (q: string, segment: string, c: FilteredCustomer) => `No ${invoiceWord(segment)} invoice for ${thisCustomer(c)} has a number starting with “${q}”.`,
+  /** "Credited in full" can't stand before the noun, as "unpaid", "paid" and "void" can. */
+  empty: (segment: string, c: FilteredCustomer) => (segment === 'credited' ? `No invoices for ${thisCustomer(c)} have been credited in full.` : stopped(`No ${invoiceWord(segment)} invoices for ${thisCustomer(c)}`)),
+  noMatch: (q: string, segment: string, c: FilteredCustomer) =>
+    segment === 'credited' ? `No invoice for ${thisCustomer(c)} that is credited in full has a number starting with “${q}”.` : `No ${invoiceWord(segment)} invoice for ${thisCustomer(c)} has a number starting with “${q}”.`,
   range: (n: number, first: string, last: string, c: FilteredCustomer) => (n === 1 ? `1 invoice for ${thisCustomer(c)} shown, ${first}.` : `${n} invoices for ${thisCustomer(c)} shown, ${first} to ${last}.`),
 } as const;
 

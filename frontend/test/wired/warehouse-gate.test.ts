@@ -104,11 +104,11 @@ describe('/warehouses and /warehouses/new — the create gate is CreateWarehouse
     expect(((await NewPage()) as ReactElement).type).toBe(WarehousesDenied);
   });
 
-  it('the create ST-4b reads "You don\u2019t have access to new warehouses." and names Create warehouses (RED M-2)', async () => {
+  it('the create ST-4b reads "You don\u2019t have access to adding warehouses." and names Create warehouses (RED M-2)', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { WarehouseCreateDenied } = await import('@/app/(app)/warehouses/WarehouseStates');
     render(WarehouseCreateDenied());
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/access to new warehouses\./);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/access to adding warehouses\./);
     expect(document.body.textContent).toContain('Create warehouses');
   });
 });

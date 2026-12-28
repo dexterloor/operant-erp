@@ -183,7 +183,7 @@ describe('/items/new — GetItem first, then CreateItem (A-8)', () => {
     const el = await at(['inventory_item.view', 'inventory_item.edit']);
     expect(el.type).toBe(ItemCreateDenied);
     const { container, unmount } = renderDom(el);
-    expect(container.textContent).toContain("You don't have access to new items.");
+    expect(container.textContent).toContain("You don't have access to adding items.");
     expect(container.textContent).toContain('Create items');
     unmount();
   });

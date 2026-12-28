@@ -608,7 +608,7 @@ export const NEW_PURCHASE_ORDER = {
   /** `heading` (h1, `<title>`). */
   heading: 'New purchase order',
   /** `deniedResource`: ST-4b's noun for `/purchase-orders/new` without one of its operations. */
-  deniedResource: 'new purchase orders',
+  deniedResource: 'creating purchase orders',
   /** `supplier` · `supplierHint` (archived suppliers are never listed: the choice reads the live view only). */
   supplier: 'Supplier',
   supplierHint: "Only suppliers that aren't archived can be chosen.",
@@ -870,6 +870,8 @@ export const GOODS_RECEIPT_PAGE = {
  */
 export const RECEIVE = {
   action: 'Receive',
+  /** ST-4b's `{resource}` on the receive page without one of its operations. */
+  deniedResource: 'receiving deliveries',
   heading: (number: string) => `Receive a delivery for ${number}`,
   intro: (supplier: string, warehouse: string) => `From ${supplier}, into ${warehouse}.`,
   /** Columns: Line · Item · Ordered · Received so far · Still to come · Receiving now · Location (quantities with the line's unit, BK-33). */

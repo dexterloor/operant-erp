@@ -285,17 +285,28 @@ describe('/invoices?customer_id — the statuses', () => {
 
   // The server sorts one customer's invoices by issue date in every status, so the date has to be on screen in every status.
   it.each([
-    ['unpaid', 'unpaid', ['Invoice', 'Customer', 'Issued', 'Status', 'Due', 'Amount due']],
-    ['paid', 'paid', ['Invoice', 'Customer', 'Issued', 'Paid', 'Total']],
-    ['credited', 'credited in full', ['Invoice', 'Customer', 'Issued', 'Total', 'Credited']],
-    ['void', 'void', ['Invoice', 'Customer', 'Issued', 'Total']],
-  ] as const)('%s: the order line, the Issued column and the empty sentence', (segment, word, columns) => {
+    ['unpaid', 'No unpaid invoices for C-001 — Acme.', ['Invoice', 'Customer', 'Issued', 'Status', 'Due', 'Amount due']],
+    ['paid', 'No paid invoices for C-001 — Acme.', ['Invoice', 'Customer', 'Issued', 'Paid', 'Total']],
+    ['credited', 'No invoices for C-001 — Acme have been credited in full.', ['Invoice', 'Customer', 'Issued', 'Total', 'Credited']],
+    ['void', 'No void invoices for C-001 — Acme.', ['Invoice', 'Customer', 'Issued', 'Total']],
+  ] as const)('%s: the order line, the Issued column and the empty sentence', (segment, sentence, columns) => {
     const { unmount } = render(list({ initialSegment: segment }));
     expect(screen.getByText('Issued longest ago first', { selector: 'p' })).toBeInTheDocument();
     expect(headers()).toEqual(columns);
     unmount();
     render(list({ initialSegment: segment, initial: okPage([]) }));
-    expect(screen.getByText(`No ${word} invoices for C-001 — Acme.`)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['credited', 'No invoice for C-001 — Acme that is credited in full has a number starting with “INV-9”.'],
+    ['void', 'No void invoice for C-001 — Acme has a number starting with “INV-9”.'],
+  ] as const)('%s, a search with no match: "credited in full" follows the invoice, the other words stand before it', async (segment, sentence) => {
+    stubFetch([json(200, page([]))]);
+    const u = userEvent.setup();
+    render(list({ initialSegment: segment }));
+    await u.type(screen.getByRole('searchbox'), 'INV-9');
+    expect(await screen.findByText(sentence, { selector: 'p' }, { timeout: 2000 })).toBeInTheDocument();
   });
 
   it('the whole register keeps its own columns and order lines', () => {

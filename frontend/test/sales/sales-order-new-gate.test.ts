@@ -72,15 +72,15 @@ describe('/sales-orders/new — the gates', () => {
     expect(v.warehouseCalls).toEqual([['read']]);
   });
 
-  // Deviations RED L-1 (UX §2.1: every missing gate → ST-4b with `deniedResource`, "new sales orders").
-  it('without GetSalesOrder → ST-4b for new sales orders naming GetSalesOrder, even with every other operation, and nothing is read', async () => {
+  // Deviations RED L-1 (UX §2.1: every missing gate → ST-4b with `deniedResource`, "creating sales orders").
+  it('without GetSalesOrder → ST-4b for creating sales orders naming GetSalesOrder, even with every other operation, and nothing is read', async () => {
     const el = await at(ALL.filter((o) => o !== 'GetSalesOrder'));
     expect(el.type).toBe(NewSalesOrderDenied);
     expect(el.props).toEqual({ operation: 'GetSalesOrder' });
     expect(v.warehouseCalls).toEqual([]);
   });
 
-  it.each(['CreateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses'])('without %s → ST-4b for new sales orders naming that operation’s permission, never an empty choice; nothing is read', async (missing) => {
+  it.each(['CreateSalesOrder', 'ListCustomers', 'ListCustomerAddresses', 'ListWarehouses'])('without %s → ST-4b for creating sales orders naming that operation’s permission, never an empty choice; nothing is read', async (missing) => {
     const el = await at(ALL.filter((o) => o !== missing));
     expect(el.type).toBe(NewSalesOrderDenied);
     expect(el.props).toEqual({ operation: missing });

@@ -346,7 +346,7 @@ describe('/suppliers — the list page', () => {
 
 // Suppliers S-2 (suppliers-plan.md §R1-4 S-2): the list offers the create link on CreateSupplier, and `/suppliers/new`
 // checks GetSupplier first (a creator who cannot view suppliers would land on ST-4b right after a create: the warehouse
-// 4.3 RED M-1 precedent), then CreateSupplier (ST-4b naming new suppliers).
+// 4.3 RED M-1 precedent), then CreateSupplier (ST-4b naming adding suppliers).
 const { default: NewPage, metadata: newMetadata } = await import('@/app/(app)/suppliers/new/page');
 const { SupplierCreateDenied } = await import('@/app/(app)/suppliers/SupplierStates');
 const { NewSupplierPage } = await import('@/app/(app)/suppliers/new/NewSupplierPage');
@@ -366,7 +366,7 @@ describe('S-2 — the create gates', () => {
     }
   });
 
-  it('/suppliers/new: title New supplier; without GetSupplier → ST-4b for suppliers (even with CreateSupplier); without CreateSupplier → ST-4b for new suppliers; with both → the page', async () => {
+  it('/suppliers/new: title New supplier; without GetSupplier → ST-4b for suppliers (even with CreateSupplier); without CreateSupplier → ST-4b for adding suppliers; with both → the page', async () => {
     expect(newMetadata.title).toBe('New supplier');
     const at = async (ops: string[]) => {
       v.byOperation = (op) => ops.includes(op);

@@ -704,9 +704,9 @@ describe('/customers/new — the other first-send outcomes (§2)', () => {
 });
 
 describe('/customers/new without CreateCustomer (ST-4b)', () => {
-  it('names new customers and the Create customers permission', () => {
+  it('names adding customers and the Create customers permission', () => {
     renderWired(<CustomerCreateDenied />);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('new customers');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('access to adding customers.');
     expect(document.body.textContent).toContain('Create customers');
   });
 });

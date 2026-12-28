@@ -196,7 +196,7 @@ describe('Name and description — after a lost answer', () => {
     await retype(u, nameField(), 'Buyer');
     expect(screen.getByText(LOST)).toBeInTheDocument();
     await u.click(saveButton());
-    await waitFor(() => expect(pageRegion()).toHaveTextContent('The name is Buyer.'));
+    await waitFor(() => expect(pageRegion()).toHaveTextContent('This role is called Buyer.'));
     expect(pageRegion()).not.toHaveTextContent('Nothing was changed');
     expect(bodies(calls)).toEqual(['{"name":"Purchasing"}', '{"name":"Buyer"}']);
     expect(screen.queryByText(LOST)).toBeNull();
@@ -209,7 +209,7 @@ describe('Name and description — after a lost answer', () => {
     expect(await screen.findByText(SPLIT)).toBeInTheDocument();
     await retype(u, nameField(), 'Buyer');
     await u.click(saveButton());
-    await waitFor(() => expect(pageRegion()).toHaveTextContent('The name is Buyer.'));
+    await waitFor(() => expect(pageRegion()).toHaveTextContent('This role is called Buyer.'));
     expect(bodies(calls)[2]).toBe('{"name":"Buyer"}');
   });
 
@@ -241,7 +241,7 @@ describe('Name and description — one save at a time with the permission boxes'
   const PURCHASING: Role = { ...BUYER, name: 'Purchasing' };
   const CODED: Role = { ...BUYER, permission_codes: CODES };
   const BOTH: Role = { ...PURCHASING, permission_codes: CODES };
-  const OTHER_OUT = 'Your other changes to this role were still being saved. Press the button again.';
+  const OTHER_OUT = "This wasn't sent, because your other changes to this role were still being saved. Try again in a moment.";
   type Label = 'Save details' | 'Save changes';
   const button = (name: Label) => screen.getByRole('button', { name });
   const writes = (calls: ReturnType<typeof stubFetch>) => calls.filter((c) => c.method === 'PATCH').map((c) => Object.keys(JSON.parse(c.body!) as object).join());

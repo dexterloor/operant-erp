@@ -270,8 +270,8 @@ export const ROLES_LIST = {
 
 /** NEW (ux-copy-b3b.md C7-2, RED M-4): the role page's read failed after first paint, incl. after a save. */
 export const ROLE_PAGE = {
-  /** Under "Not saved", for Save changes or Save details pressed while the other is out. Still true once that one ends. */
-  otherSaveOut: 'Your other changes to this role were still being saved. Press the button again.',
+  /** Under "Not saved", for Save changes or Save details pressed while the other is out. Still true once that one ends. "This", because the other one was sent. */
+  otherSaveOut: "This wasn't sent, because your other changes to this role were still being saved. Try again in a moment.",
   rereadFailed: "We couldn't load this role again, so what's shown may be out of date.",
   /**
    * CONFIRMED (ux-confirm-followup.md §4). "This role was deleted on {date}." split around the date (DT-1, rendered by
@@ -368,7 +368,7 @@ export const ROLE_DETAILS = {
   /** A 200 whose name is the one shown before, when only the name was sent. */
   unchanged: (name: string) => `The name is still ${name}. Nothing was changed.`,
   /** The same after a lost answer: the earlier request may have changed the name, so "Nothing was changed" could be false. */
-  nameIs: (name: string) => `The name is ${name}.`,
+  nameIs: (name: string) => `This role is called ${name}.`,
   interrupted: (name: string) => `We can't tell whether your changes to ${name} were saved. Press Save details to try again.`,
   forbidden: { before: RESTORE_ROLE.forbidden.before, after: RESTORE_ROLE.forbidden.after },
 } as const;

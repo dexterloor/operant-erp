@@ -1,6 +1,6 @@
 import { NotFound, PermissionDenied } from '@/components/states/PageStates';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
-import { GOODS_RECEIPTS_LIST, NEW_PURCHASE_ORDER, PURCHASE_ORDERS_LIST, REORDER_ORDER, SUPPLIER_PURCHASE_ORDERS } from '@/copy/purchasing';
+import { NEW_PURCHASE_ORDER, PURCHASE_ORDERS_LIST, RECEIVE, REORDER_ORDER, SUPPLIER_PURCHASE_ORDERS } from '@/copy/purchasing';
 import { gateCode } from '@/lib/bff/surface';
 import type { NEW_ORDER_GATES } from '@/lib/purchasing/gates';
 import { UnknownFilter } from '../FilteredView';
@@ -40,11 +40,11 @@ export const RECEIVE_GATES = ['ListPurchaseOrderLines', 'CreateGoodsReceipt', 'L
 
 /**
  * `/purchase-orders/[id]/receive` without one of `RECEIVE_GATES`: ST-4b naming that operation's permission. Its resource is
- * `GOODS_RECEIPTS_LIST.resourcePlural` (B-0's *goods receipts*; B-8 names none — UX TO CONFIRM).
+ * what the page does, not goods receipts: someone who may read those can still be refused here.
  */
 export function ReceiveDenied({ operation }: { operation: (typeof RECEIVE_GATES)[number] }) {
   const code = gateCode(operation);
-  return <PermissionDenied resourcePlural={GOODS_RECEIPTS_LIST.resourcePlural} permissionName={(code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? ''} />;
+  return <PermissionDenied resourcePlural={RECEIVE.deniedResource} permissionName={(code !== null ? PERMISSION_LABELS[code]?.label : undefined) ?? ''} />;
 }
 
 export function PurchaseOrderNotFound() {

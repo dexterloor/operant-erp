@@ -134,7 +134,7 @@ export const NEW_WAREHOUSE = {
   /** h1 and title (NEW). */
   heading: 'New warehouse',
   /** ST-4b heading noun for `/warehouses/new` without `warehouse.create` (D-3, UX TO CONFIRM). */
-  deniedResource: 'new warehouses',
+  deniedResource: 'adding warehouses',
   /** Submit · cancel (RULED §3). */
   submit: 'Create warehouse',
   cancel: 'Cancel',
