@@ -485,9 +485,12 @@ final class Plan
         $this->call('paul', 'CancelPurchaseOrder', ['id' => $po4['id']], 200, ['reason' => 'Ordered twice by mistake.']);
         $this->say($po2['order_number'].' is approved and not yet received, '.$po3['order_number'].' is a draft, and Paul cancelled '.$po4['order_number'].'.');
         // With PO-2, which has no expected day: one is late and one is due in the coming week, whenever this is run.
+        // The day ordered is kept to the second, and the Open list shows the longest ago first: each is approved in a second of its own.
         $po5 = $this->raisePurchaseOrder('bea', 'SUP-001', ['WID-002' => ['5', '7.25']], -5);
+        self::waitForTheNextSecond();
         $this->call('paul', 'ApprovePurchaseOrder', ['id' => $po5['id']], 200, []);
         $po6 = $this->raisePurchaseOrder('bea', 'SUP-002', ['WID-004' => ['50', '3.10']], 5);
+        self::waitForTheNextSecond();
         $this->call('paul', 'ApprovePurchaseOrder', ['id' => $po6['id']], 200, []);
         $this->say($po5['order_number'].' was expected five days ago and is late; '.$po6['order_number'].' is expected in five days.');
 
@@ -629,15 +632,18 @@ final class Plan
         // H-1: the redemption floors the account's session stamp to the whole second it ran in, and a token is good only
         // when issued AFTER that second (`PasswordChangeSessionTest` T-P2), so wait until the host clock has passed it. The
         // API is on this machine (`php -S` on the host), so its clock and this one are the same clock.
-        ($this->afterRedeem ?? static function (): void {
-            $now = microtime(true);
-            usleep((int) ((floor($now) + 1.05 - $now) * 1_000_000));
-        })();
+        ($this->afterRedeem ?? self::waitForTheNextSecond(...))();
         $this->signIn($person);
         if ((string) $this->call($person, 'GetCurrentUser', [], 200, label: 'first call')['id'] !== $this->userIds[$person]) {
             throw new Stop(self::EXIT_UNEXPECTED, 'first call: '.$name.' signed in as someone else.');
         }
         $this->say(self::PEOPLE[$actor][0].' added '.$name.'; the invitation set their password and they signed in.');
+    }
+
+    private static function waitForTheNextSecond(): void
+    {
+        $now = microtime(true);
+        usleep((int) ((floor($now) + 1.05 - $now) * 1_000_000));
     }
 
     // -----------------------------------------------------------------------------------------------------------------
