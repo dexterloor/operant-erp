@@ -41,6 +41,7 @@ const level = (n: number, over: Partial<StockLevel> = {}): StockLevel => ({
   // One unit per item across rows, the item view and GetItem (merge commit RED L-3; A-2: a stocked item's unit can't change).
   unit_of_measure_code: 'BOX',
   version: 4,
+  place_status: { quarantine: false, location_archived: false, warehouse_archived: false },
   ...over,
 });
 const A1 = level(1);

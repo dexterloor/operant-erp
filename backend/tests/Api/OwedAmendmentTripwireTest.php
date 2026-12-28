@@ -1758,11 +1758,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * Movements (`/stock-movements`, `GetStockMovement`) are out of G-47's scope (FINAL R-4), but a new member on the
      * shared location schema reaches them too.
      *
-     * **Row-shape control (G-47 RED A-M5).** While this pin stands, the generated spec's stock row carries exactly
-     * `id, inventory_item, qty_on_hand, storage_location, version, warehouse`, and its location and warehouse
-     * references exactly `{id, code}` and `{id, name}`. A marker field arriving on the row (or a `kind` on the
-     * shared location reference) turns this red in that backend commit, so the closing design starts there. This
-     * twin reads the spec it regenerates; the frontend twin reads the committed `contracts/openapi.json`.
+     * **Row-shape control.** The generated spec's stock row carries exactly `id, inventory_item, place_status, qty_on_hand,
+     * storage_location, unit_of_measure_code, version, warehouse`; `place_status` is exactly three required booleans,
+     * `location_archived`, `quarantine` and `warehouse_archived`; and the location and warehouse references are exactly
+     * `{id, code}` and `{id, name}`. The location reference is pinned on the movement rows too: a `kind` or a mark on that
+     * shared reference would reach every movement reader, so the marks stay on the stock row. This twin reads the spec it regenerates; the frontend twin reads the committed `contracts/openapi.json`.
      *
      * **Where it runs.** Merge-time backstop. Its frontend twin is the G-47 block of `frontend/test/architecture.test.ts`
      * (FE-LEAD), so the rule also runs on every frontend gate; that gate runs only locally. The backend twin is at C1′
@@ -2245,7 +2245,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         self::assertIsArray($clientOps, 'Positive control: the client wiring list is not a JSON list, so trigger (d) reads nothing.');
         self::assertContains('ListUsers', $clientOps, 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list trigger (d) means.');
 
-        // Row-shape control (A-M5): a marker field on the stock row is G-47's closing work arriving -- design it here.
+        // Row-shape control: the row's marks are `place_status`, three booleans, and nothing is added to the location reference.
         $spec = GeneratedSpec::regenerate(self::$kernel ?? throw new \LogicException('The kernel is booted in setUp().'));
         $row = self::stockRowSchema($spec);
         $shape = static function (array $schema): array {
@@ -2254,13 +2254,21 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
 
             return $names;
         };
-        $rowShape = "The stock row (ListStockLevels' items) changed shape. If this is G-47's marker field (or a member on the\n"
-            ."shared location reference, which StockMovement reuses), the closing design starts in THIS backend commit:\n"
-            ."move this pin to the implication docs/design/g47-ruling.md describes, and close or re-put G-47 in\n"
-            ."docs/RESIDUAL_GAPS.md. Otherwise update the expected shape with a stated reason.";
-        // BK-42: the item's unit. Not G-47's marker; G-47 is untouched.
-        self::assertSame(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'], $shape($row), $rowShape);
+        $rowShape = "The stock row (ListStockLevels' items) or a reference it shares with the movement rows changed shape. The web\n"
+            ."app marks a row from place_status, which is exactly three required booleans, and the location reference stays\n"
+            ."{id, code}: a mark or a kind there would reach every movement reader. Dropping or loosening a mark reopens G-47\n"
+            ."(docs/RESIDUAL_GAPS.md). Otherwise update the expected shape with a stated reason, in both twins.";
+        self::assertSame(['id', 'inventory_item', 'place_status', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'], $shape($row), $rowShape);
+        $placeStatus = self::resolveRef($spec, (array) ($row['properties']['place_status'] ?? []));
+        self::assertSame(['location_archived', 'quarantine', 'warehouse_archived'], $shape($placeStatus), $rowShape);
+        self::assertSame(['boolean', 'boolean', 'boolean'], array_values(array_map(static fn (mixed $p): mixed => ((array) $p)['type'] ?? null, (array) $placeStatus['properties'])), $rowShape);
+        $marksRequired = (array) ($placeStatus['required'] ?? []);
+        sort($marksRequired);
+        self::assertSame(['location_archived', 'quarantine', 'warehouse_archived'], $marksRequired, $rowShape);
+        self::assertContains('place_status', (array) ($row['required'] ?? []), $rowShape);
         self::assertSame(['code', 'id'], $shape(self::resolveRef($spec, (array) ($row['properties']['storage_location'] ?? []))), $rowShape);
+        $movement = (array) ($spec['components']['schemas']['StockMovement'] ?? []);
+        self::assertSame(['code', 'id'], $shape(self::resolveRef($spec, (array) ($movement['properties']['storage_location'] ?? []))), $rowShape);
         self::assertSame(['id', 'name'], $shape(self::resolveRef($spec, (array) ($row['properties']['warehouse'] ?? []))), $rowShape);
 
         // Real-tree controls for the entry set (BK-45 Amendment 2 step 5): both halves see real files, and every
@@ -2291,9 +2299,8 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."dead; if it is a Next convention, add its name to NEXT_ENTRY_NAMES (and the frontend twin's), or add it here "
             .'with a reason.');
 
-        $message = "G-47 is open (docs/RESIDUAL_GAPS.md G-47, Low; owner UX + SEC): a stock row (ListStockLevels) does not say\n"
-            ."whether its bin can be picked -- quarantine bins, archived bins and bins of an archived warehouse look like\n"
-            ."pickable ones. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n"
+        $message = "G-47's server half is done: each stock row says in `place_status` whether its place is in quarantine or archived.\n"
+            ."The web app does not use it yet, so the rule below still holds. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n"
             ."2026-11-20 (docs/design/stock-st2-plan.md §5), both adopted under the owner's delegation; the owner may strike\n"
             ."them. Stock rows may render in the web app ONLY to a viewer holding BOTH storage_location.view and\n"
             ."warehouse.view, with a text badge (Quarantine / Archived) drawn client-side from ListStorageLocations (live\n"
@@ -2331,7 +2338,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."     'use cache' or module-level memo around a stock loader; React's per-request cache() is allowed, it is\n"
             ."     not a cross-viewer cache);\n"
             ."  9. no BFF route serves the joined value;\n"
-            ." 10. no export or Ask path carries it (no Export on /stock while G-47 is open).\n"
+            ." 10. no Ask path carries it, and the web app offers no Export on /stock.\n"
             ."G-47 itself stays open: closing it needs SEC's ruling on a row field, the owner's word, and UX's badge\n"
             ."(RESIDUAL_GAPS.md G-47).";
 

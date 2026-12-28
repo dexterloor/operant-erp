@@ -15,7 +15,7 @@ import type { ActorReference, ApprovePurchaseOrderInput, CancelPurchaseOrderInpu
 import type { CreateStorageLocationInput, CreateWarehouseInput, StorageLocation, UpdateStorageLocationInput, UpdateWarehouseInput, Warehouse } from '@/lib/api/warehouses';
 import type { CreditNote, CreditNoteCollection, CreditNoteLine, CreditNoteShipmentLine, IssueAdjustmentCreditNoteInput, IssueCreditNoteInput, IssueCreditNoteLineInput } from '@/lib/api/sales';
 import type { AdjustmentDecision, CreateAdjustmentDecisionInput, CreateFulfilmentInput, CreateFulfilmentLineInput, CreateSalesOrderInput, CreateSalesOrderLineInput, CancelSalesOrderInput, ConfirmSalesOrderInput, Fulfilment, FulfilmentCollection, FulfilmentLine, FulfilmentOrderReference, Invoice, InvoiceCollection, SalesReturn, SalesReturnCollection, SalesReturnLine, SalesReturnShipmentLine, CreateSalesReturnInput, CreateSalesReturnLineInput, InvoiceLine, InvoiceLineCollection, InvoiceShipmentLine, InvoiceShipmentReference, PayInvoiceInput, ReverseInvoicePaymentInput, PickList, PickListBin, PickListLine, PickQueueEntry, ReturnBin, ReturnWarehouse, SalesActorReference, SalesCustomerReference, SalesOrder, SalesOrderLine, UpdateSalesOrderInput, UndecidedAdjustment, UpdateSalesOrderLineInput, VoidInvoiceInput, SalesNamedReference } from '@/lib/api/sales';
-import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
+import type { CreateStockAdjustmentInput, CreateStockTransferInput, StockLevel, StockLevelItemReference, StockLevelLocationReference, StockLevelPlaceStatus, StockLevelWarehouseReference, StockMovement, StockMovementItemReference, StockMovementLocationReference } from '@/lib/api/stock';
 // @ts-expect-error — plain ESM script without type declarations
 import { readInputs } from '../../scripts/api-surface-lib.mjs';
 import { mirroredSchemas, wireEnum, wireFields } from '@/lib/bff/surface';
@@ -159,11 +159,12 @@ const MIRRORED: Record<string, string[]> = {
   // Stock ST-3a-1: Record count's body.
   'StockMovement.CreateStockAdjustmentInput': keysOf<CreateStockAdjustmentInput>()({ inventory_item_id: true, storage_location_id: true, counted_quantity: true, version: true, note: true }),
   'StockMovement.CreateStockTransferInput': keysOf<CreateStockTransferInput>()({ inventory_item_id: true, source_storage_location_id: true, destination_storage_location_id: true, quantity: true, note: true }),
-  // Stock ST-2 (stock-st2-plan.md §7.6): the stock-on-hand row (served inline in its collection) and its three references.
-  StockLevel: keysOf<StockLevel>()({ id: true, inventory_item: true, storage_location: true, warehouse: true, qty_on_hand: true, unit_of_measure_code: true, version: true }),
+  // Stock ST-2 (stock-st2-plan.md §7.6): the stock-on-hand row (served inline in its collection) and its four parts.
+  StockLevel: keysOf<StockLevel>()({ id: true, inventory_item: true, storage_location: true, warehouse: true, qty_on_hand: true, unit_of_measure_code: true, version: true, place_status: true }),
   'StockLevel.inventory_item': keysOf<StockLevelItemReference>()({ id: true, sku: true, name: true }),
   'StockLevel.storage_location': keysOf<StockLevelLocationReference>()({ id: true, code: true }),
   'StockLevel.warehouse': keysOf<StockLevelWarehouseReference>()({ id: true, name: true }),
+  'StockLevel.place_status': keysOf<StockLevelPlaceStatus>()({ quarantine: true, location_archived: true, warehouse_archived: true }),
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row (served inline) and the pick list, with its line and bin.
   PickQueueEntry: keysOf<PickQueueEntry>()({ id: true, order_number: true, status: true, ordered_at: true, customer: true, warehouse: true }),
   PickList: keysOf<PickList>()({ id: true, order_number: true, status: true, customer: true, warehouse: true, ship_to_line: true, ship_to_city: true, ship_to_postal_code: true, ship_to_country_code: true, lines: true }),

@@ -154,7 +154,9 @@ final class ItemStockTest extends AskToolTestCase
         $part = json_decode($bodies['both'], true, flags: \JSON_THROW_ON_ERROR)['parts'][0];
         self::assertSame(['6 EA on hand, in 1 warehouse.', AskWordingTest::STOCK_LINE, 'items'], [$part['answer'], $part['note'], $part['link']]);
         self::assertStringNotContainsString('BINCODE', $bodies['both']);
-        self::assertDoesNotMatchRegularExpression('/available|reserved|pickable|location/i', $bodies['both']);
+        self::assertDoesNotMatchRegularExpression('/available|reserved|pickable|location|place_status|archived/i', $bodies['both']);
+        // The fixed line is the one place that says "quarantine", and it says it whether or not there is any.
+        self::assertStringNotContainsStringIgnoringCase('quarantine', str_replace(AskWordingTest::STOCK_LINE, '', $bodies['both']));
     }
 
     private function stockOf(string $typed): AskBlock

@@ -65,6 +65,7 @@ const row = (over: { w?: string; l?: string; i?: string } = {}): StockLevel => (
   qty_on_hand: '3.000000',
   unit_of_measure_code: 'EA',
   version: 1,
+  place_status: { quarantine: false, location_archived: false, warehouse_archived: false },
 });
 const page = (items: unknown[], over: Record<string, unknown> = {}) => ok({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
 

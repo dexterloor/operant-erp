@@ -43,6 +43,7 @@ const lv = (id: string, w: string, l: string, code: string, sku = 'WID-001', nam
   qty_on_hand: qty,
   unit_of_measure_code: 'EA',
   version: 1,
+  place_status: { quarantine: false, location_archived: false, warehouse_archived: false },
 });
 const R_Q = lv('d1000000-0000-4000-8000-000000000001', W1, LQ, 'Q-01');
 const R_A = lv('d2000000-0000-4000-8000-000000000002', W1, LA, 'A-01');

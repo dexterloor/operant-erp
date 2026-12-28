@@ -51,6 +51,7 @@ const level = (n: number, over: Partial<StockLevel> = {}): StockLevel => ({
   qty_on_hand: '12.000000',
   unit_of_measure_code: 'BOX',
   version: 4,
+  place_status: { quarantine: false, location_archived: false, warehouse_archived: false },
   ...over,
 });
 const A1 = level(1);

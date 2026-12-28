@@ -54,7 +54,7 @@ describe('which lists can be asked for (S-3, L-2)', () => {
       'ListItems',
       // @ts-expect-error — no such list.
       'ListItem',
-      // @ts-expect-error — stock on hand has no file while G-47 is open.
+      // @ts-expect-error — stock on hand offers no file here.
       'ListStockLevels',
       // @ts-expect-error — the queue has no file: the server refuses it.
       'ListPickQueueEntries',

@@ -3707,7 +3707,8 @@ describe('architecture — FE-R2: no /sales-orders screen or pick operation with
 //      no control plants it (P-41 pins only the exports text).
 // Movements (/stock-movements, GetStockMovement) are out of G-47's scope (FINAL R-4), but a new member on the shared
 // location schema reaches them too.
-// Row-shape control (G-47 RED A-M5): read here from the committed contract ../contracts/openapi.json (the backend reads
+// Row-shape control: the row's marks are `place_status`, exactly three required booleans; the location reference stays
+// {id, code} here and on the movement rows. Read here from the committed contract ../contracts/openapi.json (the backend reads
 // the spec it regenerates; `npm run surface -- --check` ties src/generated/ to the same file).
 
 /** G-47 trigger (b): the stock read's operationId. */
@@ -4112,9 +4113,8 @@ function stockRowSchema(spec: Json): Json | null {
 const schemaShape = (schema: Json) => Object.keys(asObject(schema.properties)).map(String).sort(byteOrder);
 
 const G47_MESSAGE =
-  'G-47 is open (docs/RESIDUAL_GAPS.md G-47, Low; owner UX + SEC): a stock row (ListStockLevels) does not say\n' +
-  'whether its bin can be picked -- quarantine bins, archived bins and bins of an archived warehouse look like\n' +
-  'pickable ones. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n' +
+  "G-47's server half is done: each stock row says in `place_status` whether its place is in quarantine or archived.\n" +
+  'The web app does not use it yet, so the rule below still holds. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n' +
   "2026-11-20 (docs/design/stock-st2-plan.md §5), both adopted under the owner's delegation; the owner may strike\n" +
   'them. Stock rows may render in the web app ONLY to a viewer holding BOTH storage_location.view and\n' +
   'warehouse.view, with a text badge (Quarantine / Archived) drawn client-side from ListStorageLocations (live\n' +
@@ -4152,15 +4152,15 @@ const G47_MESSAGE =
   "     'use cache' or module-level memo around a stock loader; React's per-request cache() is allowed, it is\n" +
   '     not a cross-viewer cache);\n' +
   '  9. no BFF route serves the joined value;\n' +
-  ' 10. no export or Ask path carries it (no Export on /stock while G-47 is open).\n' +
+  ' 10. no Ask path carries it, and the web app offers no Export on /stock.\n' +
   "G-47 itself stays open: closing it needs SEC's ruling on a row field, the owner's word, and UX's badge\n" +
   '(RESIDUAL_GAPS.md G-47).';
 
 const G47_ROW_SHAPE_MESSAGE =
-  "The stock row (ListStockLevels' items) changed shape. If this is G-47's marker field (or a member on the\n" +
-  'shared location reference, which StockMovement reuses), the closing design starts in THIS backend commit:\n' +
-  'move this pin to the implication docs/design/g47-ruling.md describes, and close or re-put G-47 in\n' +
-  'docs/RESIDUAL_GAPS.md. Otherwise update the expected shape with a stated reason.';
+  "The stock row (ListStockLevels' items) or a reference it shares with the movement rows changed shape. The web\n" +
+  'app marks a row from place_status, which is exactly three required booleans, and the location reference stays\n' +
+  '{id, code}: a mark or a kind there would reach every movement reader. Dropping or loosening a mark reopens G-47\n' +
+  '(docs/RESIDUAL_GAPS.md). Otherwise update the expected shape with a stated reason, in both twins.';
 
 const realClientOps = (): unknown => JSON.parse(readFileSync(path.join(ROOT, CLIENT_OPS_FILE), 'utf8'));
 /** (d), (e): a test file read by fixed path from `frontend/`; null when it is not a file. */
@@ -4635,16 +4635,23 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
     expect(Array.isArray(clientOps), 'Positive control: the client wiring list is not a JSON list, so trigger (d) reads nothing.').toBe(true);
     expect(clientOps as unknown[], 'Positive control: the client wiring list no longer holds ListUsers, so it is not the list trigger (d) means.').toContain('ListUsers');
 
-    // Row-shape control (A-M5): a marker field on the stock row is G-47's closing work arriving -- design it there.
+    // Row-shape control: the row's marks are `place_status`, three booleans, and nothing is added to the location reference.
     const contract = path.join(ROOT, '../contracts/openapi.json');
     expect(existsSync(contract), 'Positive control: ../contracts/openapi.json is not where the row-shape control looks, so it reads nothing.').toBe(true);
     const spec = asObject(JSON.parse(readFileSync(contract, 'utf8')));
     const row = stockRowSchema(spec);
     expect(row, 'ListStockLevels has no 200 response schema in the committed contract, so the row-shape control reads nothing.').not.toBeNull();
     const rowProperties = asObject(row!.properties);
-    // BK-42: the item's unit. Not G-47's marker; G-47 is untouched.
-    expect(schemaShape(row!), G47_ROW_SHAPE_MESSAGE).toEqual(['id', 'inventory_item', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse']);
+    expect(schemaShape(row!), G47_ROW_SHAPE_MESSAGE).toEqual(['id', 'inventory_item', 'place_status', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse']);
+    const marks = ['location_archived', 'quarantine', 'warehouse_archived'];
+    const placeStatus = resolveRef(spec, asObject(rowProperties.place_status));
+    expect(schemaShape(placeStatus), G47_ROW_SHAPE_MESSAGE).toEqual(marks);
+    expect(Object.values(asObject(placeStatus.properties)).map((p) => asObject(p).type), G47_ROW_SHAPE_MESSAGE).toEqual(['boolean', 'boolean', 'boolean']);
+    expect([...(placeStatus.required as string[])].sort(byteOrder), G47_ROW_SHAPE_MESSAGE).toEqual(marks);
+    expect(row!.required, G47_ROW_SHAPE_MESSAGE).toContain('place_status');
     expect(schemaShape(resolveRef(spec, asObject(rowProperties.storage_location))), G47_ROW_SHAPE_MESSAGE).toEqual(['code', 'id']);
+    const movement = asObject(asObject(asObject(spec.components).schemas).StockMovement);
+    expect(schemaShape(resolveRef(spec, asObject(asObject(movement.properties).storage_location))), G47_ROW_SHAPE_MESSAGE).toEqual(['code', 'id']);
     expect(schemaShape(resolveRef(spec, asObject(rowProperties.warehouse))), G47_ROW_SHAPE_MESSAGE).toEqual(['id', 'name']);
   });
 
@@ -4773,7 +4780,7 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
     const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(backend.length).toBeGreaterThan(1000);
     expect(G47_MESSAGE.length).toBeGreaterThan(1000);
-    expect(backend.startsWith('G-47 is open')).toBe(true);
+    expect(backend.startsWith("G-47's server half is done")).toBe(true);
   });
 
   it("parity: G47_MESSAGE equals the backend check's message, character for character", () => {
@@ -4800,7 +4807,7 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
     // one literal real-file call, so the twin roster goes red if that comparison test is removed.
     const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
     const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
-    expect(G47_MESSAGE.replace('G-47 is open', 'G-47 is opem')).not.toBe(backend);
+    expect(G47_MESSAGE.replace('server half is done', 'server half is dome')).not.toBe(backend);
     const unterminated = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b"\n            .$x;\n    }\n}\n`;
     expect(() => phpInlineMessage(unterminated, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toThrow(/G-47 parity: the message is not followed by `;`/);
     const ok = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b";\n    }\n}\n`;

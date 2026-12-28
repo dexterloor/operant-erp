@@ -456,7 +456,7 @@ describe('axe — stock on hand (stock ST-2)', () => {
   const W = 'a1000000-0000-4000-8000-000000000001';
   const L = 'b1000000-0000-4000-8000-000000000001';
   const I = 'c1000000-0000-4000-8000-000000000001';
-  const ROW = { id: 'd1000000-0000-4000-8000-000000000001', inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: L, code: 'Q-01' }, warehouse: { id: W, name: 'Main' }, qty_on_hand: '2.500000', unit_of_measure_code: 'EA', version: 1 };
+  const ROW = { id: 'd1000000-0000-4000-8000-000000000001', inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: L, code: 'Q-01' }, warehouse: { id: W, name: 'Main' }, qty_on_hand: '2.500000', unit_of_measure_code: 'EA', version: 1, place_status: { quarantine: false, location_archived: false, warehouse_archived: false } };
   const NONE = { quarantine: false, locationArchived: false, warehouseArchived: false, unknown: false };
   const run = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
 

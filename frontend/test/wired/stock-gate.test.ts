@@ -105,7 +105,7 @@ const BUYER = ['stock_level.view', 'warehouse.view']; // V-2
 const NO_STOCK = ['storage_location.view', 'warehouse.view']; // V-4
 const NO_WAREHOUSE = ['stock_level.view', 'storage_location.view']; // V-5
 
-const row = (id: string, w: string, l: string, code: string): StockLevel => ({ id, inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: l, code }, warehouse: { id: w, name: w === W1 ? 'Main' : 'Old' }, qty_on_hand: '1.000000', unit_of_measure_code: 'EA', version: 1 });
+const row = (id: string, w: string, l: string, code: string): StockLevel => ({ id, inventory_item: { id: I, sku: 'WID-001', name: 'Widget' }, storage_location: { id: l, code }, warehouse: { id: w, name: w === W1 ? 'Main' : 'Old' }, qty_on_hand: '1.000000', unit_of_measure_code: 'EA', version: 1, place_status: { quarantine: false, location_archived: false, warehouse_archived: false } });
 const ROWS = [row('d1000000-0000-4000-8000-000000000001', W1, LQ, 'Q-01'), row('d2000000-0000-4000-8000-000000000002', W1, LA, 'A-01'), row('d3000000-0000-4000-8000-000000000003', W1, LP, 'A-02'), row('d4000000-0000-4000-8000-000000000004', W2, L2, 'B-01')];
 const NONE = { quarantine: false, locationArchived: false, warehouseArchived: false, unknown: false };
 

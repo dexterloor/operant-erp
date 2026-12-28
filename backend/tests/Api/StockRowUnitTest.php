@@ -83,6 +83,32 @@ final class StockRowUnitTest extends PurchaseOrderTestCase
         $this->assertExportedUnits($w, ['resource' => 'stock_level', 'filters' => ['storage_location_id' => $w['bin']]]);
     }
 
+    /** The three marks are the stock file's last columns, so a file read by column position still reads; a quarantined row carries its mark. */
+    #[Test]
+    public function theStockExportEndsWithWhetherThePlaceIsInQuarantineOrArchived(): void
+    {
+        $w = $this->stockedWorld();
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'WH Marks');
+        $held = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'Q-01', 'quarantine');
+        $this->insertAsOwnerForTenant(self::TENANT_A,
+            'INSERT INTO stock_level (id, tenant_id, inventory_item_id, storage_location_id, qty_on_hand, version) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 3, 1)',
+            [Uuid::v4()->toRfc4122(), self::TENANT_A, $w['kg'], $held]);
+        $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
+
+        $this->export(['resource' => 'stock_level', 'filters' => ['inventory_item_id' => $w['kg']]]);
+        $rows = $this->exportRows();
+        $header = array_shift($rows) ?? [];
+        self::assertSame(['version', 'place_status.quarantine', 'place_status.location_archived', 'place_status.warehouse_archived'], \array_slice($header, -4));
+
+        $code = array_search('storage_location.code', $header, true);
+        self::assertIsInt($code);
+        $marks = [];
+        foreach ($rows as $row) {
+            $marks[$row[$code]] = \array_slice($row, -3);
+        }
+        self::assertSame(['A-01' => ['false', 'false', 'false'], 'Q-01' => ['true', 'false', 'false']], $marks);
+    }
+
     /**
      * One warehouse, two bins, and 10 of each of two items in the first: `kg` in KG, `box` in BOX.
      *

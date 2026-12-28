@@ -6,8 +6,10 @@ namespace App\Tests\Api;
 
 use App\Modules\Inventory\ApiResource\State\StockLevelCollectionProvider;
 use App\Modules\Inventory\ApiResource\StockLevelResource;
+use App\Modules\Inventory\Application\Contract\PickableStockSql;
 use App\Modules\Purchasing\Infrastructure\Entity\PurchaseOrder;
 use App\Modules\UserManagement\Domain\DefaultRoles;
+use App\Modules\Warehouses\Application\Contract\LocationKinds;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Uid\Uuid;
@@ -26,7 +28,8 @@ use Symfony\Component\Uid\Uuid;
  *  - the literal body, whole (`assertSame` on the decoded row — two agreeing analyses are one analysis): no
  *    `qty_reserved`, no `qty_available` (Q1); `warehouse`'s keys are exactly `id`, `name` (PC-9's fourth exception);
  *  - rows at 0, in an archived item, in quarantine and archived bins and in a bin of an archived warehouse are SERVED
- *    (unfiltered joins; G-47), and an archived bin or item is scoped like a live one;
+ *    (unfiltered joins) and each says so in `place_status`, whose three flags are all false exactly when stock there can be
+ *    picked; an archived bin or item is scoped like a live one;
  *  - an unknown and another workspace's id are byte-equal empty pages; `tenant_has_rows` tells an empty workspace from an
  *    empty scope (M13);
  *  - `version` is the row's and moves when a receipt posts into the bin;
@@ -44,7 +47,7 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
     ];
 
     /** `StockLevelResource`'s serialized members — §4.4.3's StockLevel row (owner ruling Q1). */
-    public const PINNED_STOCK_LEVEL_FIELDS = ['id', 'inventory_item', 'storage_location', 'warehouse', 'qty_on_hand', 'unit_of_measure_code', 'version'];
+    public const PINNED_STOCK_LEVEL_FIELDS = ['id', 'inventory_item', 'storage_location', 'warehouse', 'qty_on_hand', 'unit_of_measure_code', 'version', 'place_status'];
 
     #[Test]
     public function theStockPathDeclaresExactlyThePinnedOperations(): void
@@ -78,6 +81,11 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
         self::assertSame($members, StockLevelResource::WIRE_SCHEMA['required']);
         self::assertSame(['id', 'name'], array_keys(StockLevelResource::WIRE_SCHEMA['properties']['warehouse']['properties']));
         self::assertSame('integer', StockLevelResource::WIRE_SCHEMA['properties']['version']['type']);
+        self::assertSame([
+            'type' => 'object',
+            'required' => ['quarantine', 'location_archived', 'warehouse_archived'],
+            'properties' => ['quarantine' => ['type' => 'boolean'], 'location_archived' => ['type' => 'boolean'], 'warehouse_archived' => ['type' => 'boolean']],
+        ], StockLevelResource::WIRE_SCHEMA['properties']['place_status']);
     }
 
     /**
@@ -164,11 +172,12 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
         $warehouseRef = ['id' => $warehouse, 'name' => 'Stock Main'];
         $binRef = ['id' => $bin, 'code' => 'A-01'];
+        $live = self::placeStatus(false, false, false);
         self::assertSame([
             'items' => [
-                ['id' => $rowA, 'inventory_item' => ['id' => $a, 'sku' => 'SKU-STK-A', 'name' => 'SKU-STK-A'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '0.000000', 'unit_of_measure_code' => 'EA', 'version' => 1],
-                ['id' => $rowB, 'inventory_item' => ['id' => $b, 'sku' => 'SKU-STK-B', 'name' => 'SKU-STK-B'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '5.000000', 'unit_of_measure_code' => 'EA', 'version' => 1],
-                ['id' => $rowGone, 'inventory_item' => ['id' => $gone, 'sku' => 'SKU-STK-C', 'name' => 'SKU-STK-C'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '2.500000', 'unit_of_measure_code' => 'EA', 'version' => 1],
+                ['id' => $rowA, 'inventory_item' => ['id' => $a, 'sku' => 'SKU-STK-A', 'name' => 'SKU-STK-A'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '0.000000', 'unit_of_measure_code' => 'EA', 'version' => 1, 'place_status' => $live],
+                ['id' => $rowB, 'inventory_item' => ['id' => $b, 'sku' => 'SKU-STK-B', 'name' => 'SKU-STK-B'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '5.000000', 'unit_of_measure_code' => 'EA', 'version' => 1, 'place_status' => $live],
+                ['id' => $rowGone, 'inventory_item' => ['id' => $gone, 'sku' => 'SKU-STK-C', 'name' => 'SKU-STK-C'], 'storage_location' => $binRef, 'warehouse' => $warehouseRef, 'qty_on_hand' => '2.500000', 'unit_of_measure_code' => 'EA', 'version' => 1, 'place_status' => $live],
             ],
             'next_cursor' => null,
             'previous_cursor' => null,
@@ -218,10 +227,83 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
             array_column($items, 'warehouse'),
         );
         self::assertSame(['1.000000', '2.000000', '3.000000', '4.000000'], array_column($items, 'qty_on_hand'));
+        self::assertSame(
+            [self::placeStatus(true, false, false), self::placeStatus(false, true, false), self::placeStatus(false, false, false), self::placeStatus(false, false, true)],
+            array_column($items, 'place_status'),
+        );
         foreach ($items as $row) {
             self::assertArrayNotHasKey('qty_reserved', $row);
             self::assertArrayNotHasKey('qty_available', $row);
         }
+    }
+
+    /**
+     * Each row says why stock in its place can't be picked: every kind of bin, live and archived, in a live and an archived
+     * warehouse. The three flags are independent (a quarantine bin that is also archived says both), and they are all false
+     * exactly for the bins {@see PickableStockSql::WHERE}, the definition the pick read uses, accepts. A flag a viewer can't
+     * check against that rule would be worse than none.
+     *
+     * *Mutations:* swap the two archived expressions; compare the kind with `<>`; read the archived flags from the item → red.
+     */
+    #[Test]
+    public function aRowSaysWhetherItsPlaceIsInQuarantineOrArchived(): void
+    {
+        $item = $this->seedItem(self::TENANT_A, 'SKU-STK-PLACES');
+        $expected = [];
+        foreach ([false, true] as $warehouseArchived) {
+            $warehouse = $this->seedWarehouse(self::TENANT_A, $warehouseArchived ? 'Places Closed' : 'Places Open');
+            foreach (LocationKinds::ALL as $kind) {
+                foreach ([false, true] as $locationArchived) {
+                    $bin = $this->seedStorageLocation(self::TENANT_A, $warehouse, $kind.($locationArchived ? '-OLD' : '-NOW'), $kind);
+                    if ($locationArchived) {
+                        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE storage_location SET deleted_at = now() WHERE id = ?::uuid', [$bin]);
+                    }
+                    $expected[$this->level($item, $bin, '1')] = self::placeStatus(LocationKinds::QUARANTINE === $kind, $locationArchived, $warehouseArchived);
+                }
+            }
+            if ($warehouseArchived) {
+                $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE warehouse SET deleted_at = now() WHERE id = ?::uuid', [$warehouse]);
+            }
+        }
+
+        $this->send('GET', '/stock?inventory_item_id='.$item);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $served = array_column($this->json()['items'], 'place_status', 'id');
+        ksort($served);
+        ksort($expected);
+        self::assertCount(20, $served);
+        self::assertSame($expected, $served);
+
+        $pickable = array_column($this->fetchAsOwnerForTenant(self::TENANT_A,
+            'SELECT sl.id FROM stock_level sl '.PickableStockSql::FROM.' WHERE '.PickableStockSql::WHERE.' AND sl.inventory_item_id = ?::uuid', [$item]), 'id');
+        $unmarked = array_keys($served, self::placeStatus(false, false, false), true);
+        sort($pickable);
+        sort($unmarked);
+        self::assertCount(4, $pickable, 'Fixture: the live bins of the live warehouse that are not in quarantine.');
+        self::assertSame($pickable, $unmarked, 'An unmarked row is stock that can be picked, and only that.');
+    }
+
+    /** A holder of `stock_level.view` alone gets the flags, and nothing more about the place: no kind, no date. */
+    #[Test]
+    public function aHolderOfTheStockCodeAloneGetsTheFlagsAndNothingMoreAboutThePlace(): void
+    {
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Stock Marks');
+        $bin = $this->seedStorageLocation(self::TENANT_A, $warehouse, 'Q-01', LocationKinds::QUARANTINE);
+        $item = $this->seedItem(self::TENANT_A, 'SKU-STK-MARKS');
+        $this->level($item, $bin, '4');
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE storage_location SET deleted_at = now() WHERE id = ?::uuid', [$bin]);
+        $this->insertAsOwnerForTenant(self::TENANT_A, 'UPDATE warehouse SET deleted_at = now() WHERE id = ?::uuid', [$warehouse]);
+        $this->actAs(self::TENANT_A, ['stock_level.view']);
+
+        $this->send('GET', '/stock?storage_location_id='.$bin);
+
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $row = $this->json()['items'][0];
+        self::assertSame(self::PINNED_STOCK_LEVEL_FIELDS, array_keys($row));
+        self::assertSame(self::placeStatus(true, true, true), $row['place_status']);
+        self::assertSame(['id' => $bin, 'code' => 'Q-01'], $row['storage_location']);
+        self::assertSame(['id' => $warehouse, 'name' => 'Stock Marks'], $row['warehouse']);
+        self::assertDoesNotMatchRegularExpression('/"(kind|deleted_at|archived_at)"/', (string) $this->client()->getResponse()->getContent());
     }
 
     /** R-H3: an archived bin and an archived item are scoped like live ones — their rows are served. */
@@ -354,6 +436,12 @@ final class StockLevelReadTest extends PurchaseOrderTestCase
             }
         }
         self::assertGreaterThanOrEqual(7, $holders, 'Fewer default roles hold stock_level.view than SEC §1.1 derived.');
+    }
+
+    /** @return array{quarantine: bool, location_archived: bool, warehouse_archived: bool} */
+    private static function placeStatus(bool $quarantine, bool $locationArchived, bool $warehouseArchived): array
+    {
+        return ['quarantine' => $quarantine, 'location_archived' => $locationArchived, 'warehouse_archived' => $warehouseArchived];
     }
 
     private function assertScopeRefusal(string $message): void

@@ -25,9 +25,9 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * **Bounded (TB-1c)**: both cursors always null; no `limit`, `after`, `before` or `sort` (the manifest's orders are
  * client-side). The server returns a bin's rows by item `sku`, an item's rows by bin `code`, then the row id.
  *
- * Each row is `{id, inventory_item, storage_location, warehouse, qty_on_hand, unit_of_measure_code, version}` — **no reserved
- * or available figure** (Q1). `warehouse` is PC-9's fourth named exception (`SEC`, 2026-10-14). Quarantine and archived bins are not
- * marked (`RESIDUAL_GAPS.md` G-47).
+ * Each row is `{id, inventory_item, storage_location, warehouse, qty_on_hand, unit_of_measure_code, version, place_status}` — **no
+ * reserved or available figure** (Q1). `warehouse` is PC-9's fourth named exception (`SEC`, 2026-10-14). `place_status` marks a row
+ * whose bin is a quarantine bin, is archived, or is in an archived warehouse.
  */
 #[ApiResource(
     shortName: 'StockLevelCollection',

@@ -1247,6 +1247,10 @@ One field defect.
 | `items[].inventory_item.id` | string (`uuid`) | yes | no |  |  |
 | `items[].inventory_item.name` | string | yes | no |  |  |
 | `items[].inventory_item.sku` | string | yes | no |  |  |
+| `items[].place_status` | object | yes | no |  |  |
+| `items[].place_status.location_archived` | boolean | yes | no |  |  |
+| `items[].place_status.quarantine` | boolean | yes | no |  |  |
+| `items[].place_status.warehouse_archived` | boolean | yes | no |  |  |
 | `items[].qty_on_hand` | string | yes | no |  |  |
 | `items[].storage_location` | object | yes | no |  |  |
 | `items[].storage_location.code` | string | yes | no |  |  |

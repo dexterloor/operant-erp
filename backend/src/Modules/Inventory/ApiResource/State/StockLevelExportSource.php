@@ -15,7 +15,8 @@ use App\Platform\Http\Export\ExportedRows;
  *
  * A bounded list (TB-1c): the parse is the list's own ({@see StockLevelCollectionProvider::scopeFrom()} — exactly one of
  * `storage_location_id` / `inventory_item_id`), and the read is the list's statement with `LIMIT cap + 1` (design M-7), so
- * "over the cap" comes from the same statement as the rows.
+ * "over the cap" comes from the same statement as the rows. The header follows the row resource, so the file ends with the three
+ * `place_status` columns.
  */
 final readonly class StockLevelExportSource implements ExportSource
 {

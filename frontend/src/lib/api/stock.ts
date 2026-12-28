@@ -49,18 +49,25 @@ export interface StockLevelItemReference {
 }
 
 /**
- * A stock-on-hand row's `storage_location` (served inline): the location, by id and code. No kind and no archived state
- * are served on the row: the page reads them from the location lists (G-47).
+ * A stock-on-hand row's `storage_location` (served inline): the location, by id and code, the same shape a movement's
+ * location has. Whether it is in quarantine or archived is on the row, in `place_status`.
  */
 export interface StockLevelLocationReference {
   id: string;
   code: string;
 }
 
-/** A stock-on-hand row's `warehouse` (served inline): by id and name only. No code and no archived state on the row. */
+/** A stock-on-hand row's `warehouse` (served inline): by id and name only. No code; whether it is archived is in `place_status`. */
 export interface StockLevelWarehouseReference {
   id: string;
   name: string;
+}
+
+/** Why stock in a row's place can't be picked: its location is a quarantine location, is archived, or is in an archived warehouse. All false: it can be. */
+export interface StockLevelPlaceStatus {
+  quarantine: boolean;
+  location_archived: boolean;
+  warehouse_archived: boolean;
 }
 
 /**
@@ -76,6 +83,8 @@ export interface StockLevel {
   /** The item's current unit code, served on every stock-on-hand row beside the item reference, never inside it (BK-42). */
   unit_of_measure_code: string;
   version: number;
+  /** On every row, whoever reads it. */
+  place_status: StockLevelPlaceStatus;
 }
 
 /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Application;
 
+use App\Modules\Inventory\Application\Contract\PickableStock;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,8 +21,9 @@ use Symfony\Component\Uid\Uuid;
  * keys, and none carries a `deleted_at` or `kind` predicate: stock physically in an archived item, an archived or quarantine
  * bin, or a bin of an archived warehouse is still stock someone has to count (PC-15 condition 3's "a document keeps naming
  * what it named"; `SEC` §1.5 Edit B: *"filtering the join so an archived warehouse's row disappears"* violates PC-9's fourth
- * exception). Such rows are **unmarked** — `RESIDUAL_GAPS.md` G-47. Rows at `qty_on_hand = 0` are served (`UX`, 2026-10-14):
- * an emptied bin must stay on screen to be counted into.
+ * exception). Such rows are served and **marked**: `place_status` says whether the bin is a quarantine bin, is archived, or is
+ * in an archived warehouse, and nothing else about either. Rows at `qty_on_hand = 0` are served (`UX`, 2026-10-14): an emptied
+ * bin must stay on screen to be counted into.
  *
  * The bin and warehouse tables are `Modules\Warehouses`'; reading them by SQL here is the A-2 residual
  * `PickableStockReader` already carries — no PHP edge to that module.
@@ -89,7 +91,9 @@ final readonly class StockLevelReader
                i.id AS inventory_item_id, i.sku AS inventory_item_sku, i.name AS inventory_item_name,
                i.unit_of_measure_code AS inventory_item_unit_of_measure_code,
                loc.id AS storage_location_id, loc.code AS storage_location_code,
-               w.id AS warehouse_id, w.name AS warehouse_name
+               w.id AS warehouse_id, w.name AS warehouse_name,
+               loc.deleted_at IS NOT NULL AS location_archived, w.deleted_at IS NOT NULL AS warehouse_archived,
+        SQL." loc.kind = '".PickableStock::NEVER_PICKABLE_KIND."' AS quarantine ".<<<'SQL'
           FROM stock_level sl
           JOIN inventory_item i ON i.tenant_id = sl.tenant_id AND i.id = sl.inventory_item_id
           JOIN storage_location loc ON loc.tenant_id = sl.tenant_id AND loc.id = sl.storage_location_id
@@ -107,6 +111,7 @@ final readonly class StockLevelReader
             qtyOnHand: (string) $row['qty_on_hand'],
             unitOfMeasureCode: (string) $row['inventory_item_unit_of_measure_code'],
             version: (int) $row['version'],
+            placeStatus: new StockPlaceStatus((bool) $row['quarantine'], (bool) $row['location_archived'], (bool) $row['warehouse_archived']),
         );
     }
 }

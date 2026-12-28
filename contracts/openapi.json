@@ -5190,6 +5190,25 @@
                                     ],
                                     "type": "object"
                                 },
+                                "place_status": {
+                                    "properties": {
+                                        "location_archived": {
+                                            "type": "boolean"
+                                        },
+                                        "quarantine": {
+                                            "type": "boolean"
+                                        },
+                                        "warehouse_archived": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "quarantine",
+                                        "location_archived",
+                                        "warehouse_archived"
+                                    ],
+                                    "type": "object"
+                                },
                                 "qty_on_hand": {
                                     "type": "string"
                                 },
@@ -5246,7 +5265,8 @@
                                 "warehouse",
                                 "qty_on_hand",
                                 "unit_of_measure_code",
-                                "version"
+                                "version",
+                                "place_status"
                             ],
                             "type": "object"
                         },

@@ -30,7 +30,7 @@ const I1 = 'c1000000-0000-4000-8000-000000000001';
 const I2 = 'c2000000-0000-4000-8000-000000000002';
 const I3 = 'c3000000-0000-4000-8000-000000000003';
 const NONE: Marker = { quarantine: false, locationArchived: false, warehouseArchived: false, unknown: false };
-const A1: StockLevel = { id: 'd1000000-0000-4000-8000-000000000001', inventory_item: { id: I1, sku: 'WIDGET-1', name: 'Widget' }, storage_location: { id: L1, code: 'A-01' }, warehouse: { id: W1, name: 'Main' }, qty_on_hand: '5.000000', unit_of_measure_code: 'BOX', version: 4 };
+const A1: StockLevel = { id: 'd1000000-0000-4000-8000-000000000001', inventory_item: { id: I1, sku: 'WIDGET-1', name: 'Widget' }, storage_location: { id: L1, code: 'A-01' }, warehouse: { id: W1, name: 'Main' }, qty_on_hand: '5.000000', unit_of_measure_code: 'BOX', version: 4, place_status: { quarantine: false, location_archived: false, warehouse_archived: false } };
 const COUNTS = { canCount: true, countPermission: 'stock_movement.adjust', canListMovements: true, locationChoicePermissions: { warehouses: 'warehouse.view', locations: 'storage_location.view' } } as const;
 const locationView = (over: Partial<LocationViewProps> = {}): LocationViewProps => ({
   scope: 'location',

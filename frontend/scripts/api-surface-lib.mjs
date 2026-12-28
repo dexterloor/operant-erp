@@ -30,7 +30,7 @@ const HANDLER_OWNED = ['ChangePassword'];
 
 /**
  * Resources the server can export and this web app doesn't offer, so the browser never learns their names:
- * - `stock_level`: a file of stock rows can't say which are in quarantine or archived (RESIDUAL_GAPS.md G-47);
+ * - `stock_level`: stock on hand offers no file here;
  * - `permission`: the permission list has no page of its own.
  */
 const NOT_EXPORTED = ['permission', 'stock_level'];
@@ -121,6 +121,7 @@ const MIRRORED = {
   'StockLevel.inventory_item': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'inventory_item'],
   'StockLevel.storage_location': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'storage_location'],
   'StockLevel.warehouse': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'warehouse'],
+  'StockLevel.place_status': ['StockLevelCollection', 'properties', 'items', 'items', 'properties', 'place_status'],
   // Sales S-1a (sales-plan.md Revision 1c §1c-5 item 2): the queue row, served inline in its collection, and the pick list.
   PickQueueEntry: ['PickQueueEntryCollection', 'properties', 'items', 'items'],
   PickList: ['PickList'],
