@@ -286,8 +286,8 @@ it refuses an API or a public address that is not local.
 **7. Optional: run the browser tests.**
 
 These run in Chromium against the app from steps 5 and 6: signing in and out; the acceptance scenarios for purchasing, from
-an order received in two deliveries to a draft whose answer is lost on purpose; selling, shipped in two parts, then invoiced
-and paid; and the refusals, on the page, by the API and across workspaces. They need the second workspace too. With `make serve` and the web app running, from the
+raising an order to restoring one; selling, shipped in two parts, then invoiced and paid; and the refusals, on the page, by
+the API and across workspaces. They need the second workspace too. With `make serve` and the web app running, from the
 repository root:
 
 ```sh
@@ -296,12 +296,13 @@ make demo-seed WORKSPACE=demo-b                        # once, if step 5 did not
 make e2e-run
 ```
 
-Each run adds its own records to the demo and resets nothing. A failed run leaves screenshots, the error and, except
-for signing in, the browser's messages in `~/.cache/erp-e2e/last-run`. The web app must be on port 3000. On a Mac the run refuses on battery, where
-slowness looks like failure; `E2E_ANY_POWER=1` runs it anyway. It stops after ten failures, so what it
-lists then isn't everything that is broken. To run one test: `make e2e-run E2E_ARGS='-g "PUR-1.a"'`.
-Not covered yet: Ask, invitations and password resets, returns and credit notes, exports, suppliers and customers, settings,
-other browsers, phone widths and keyboard-only use.
+Each run adds its own records to the demo and resets nothing. Fill the demo again before you show it or test by hand. A
+failed run leaves screenshots, the error and, except for signing in, the browser's messages in `~/.cache/erp-e2e/last-run`.
+The web app must be on port 3000. On a Mac the run refuses on battery, where slowness looks like failure;
+`E2E_ANY_POWER=1` runs it anyway. It stops after ten failures, so what it lists then isn't everything that is broken. To run
+one test: `make e2e-run E2E_ARGS='-g "PUR-1.a"'`.
+Not covered yet: Ask, invitations and password resets, returns and credit notes, exports other than purchase orders,
+suppliers and customers, settings, other browsers, phone widths and keyboard-only use.
 
 ### Checks
 

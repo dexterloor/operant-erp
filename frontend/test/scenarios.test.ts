@@ -4,12 +4,12 @@ import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-// Every acceptance scenario of a finished story has exactly one browser test, titled with its id, and every such test has a
+// Every acceptance scenario of a finished area has exactly one browser test, titled with its id, and every such test has a
 // scenario. The scenarios are in docs/uat, which is private: a copy without docs/ skips that half and says so. The tests' own
 // half always runs. The browser tests themselves need a running demo and are not run here.
 
-/** The stories whose browser tests are finished. */
-const FINISHED: readonly string[] = ['PUR-1', 'PUR-2', 'PUR-3', 'PUR-4', 'PUR-5', 'PUR-6', 'PUR-7', 'PUR-8'];
+/** The areas whose browser tests are finished: every scenario has one. */
+const FINISHED: readonly string[] = ['PUR'];
 
 interface Spec {
   readonly file: string;
@@ -55,13 +55,13 @@ const specs = readdirSync(SPECS, { recursive: true, encoding: 'utf8' })
   .map((f) => ({ file: path.basename(f), source: readFileSync(path.join(SPECS, f), 'utf8') }));
 const tests = read(specs);
 
-const storyOf = (id: string) => id.slice(0, id.indexOf('.'));
+const areaOf = (id: string) => id.slice(0, id.indexOf('-'));
 function compare(scenarios: readonly string[], ids: readonly string[], finished: readonly string[]): string[] {
   return [
     ...ids.filter((id) => !scenarios.includes(id)).map((id) => `${id} has a test and no scenario`),
-    ...scenarios.filter((id) => finished.includes(storyOf(id)) && !ids.includes(id)).map((id) => `${id} has no test`),
+    ...scenarios.filter((id) => finished.includes(areaOf(id)) && !ids.includes(id)).map((id) => `${id} has no test`),
     ...scenarios.filter((id, i) => scenarios.indexOf(id) !== i).map((id) => `${id} is written twice`),
-    ...finished.filter((story) => !scenarios.some((id) => storyOf(id) === story)).map((story) => `${story} has no scenario`),
+    ...finished.filter((area) => !scenarios.some((id) => areaOf(id) === area)).map((area) => `${area} has no scenario`),
   ];
 }
 
@@ -73,7 +73,7 @@ describe('the browser tests and the acceptance scenarios', () => {
 
   // A worktree has no docs/ of its own and reads the main checkout's.
   const docs = [path.resolve(__dirname, '../../docs'), path.resolve(__dirname, '../../../01-erp-saas-ai-powered/docs')].find((d) => existsSync(d));
-  it.skipIf(docs === undefined)('has a test for every scenario of a finished story, and a scenario for every test (skipped where docs/ is not in this copy)', () => {
+  it.skipIf(docs === undefined)('has a test for every scenario of a finished area, and a scenario for every test (skipped where docs/ is not in this copy)', () => {
     const uat = path.join(docs!, 'uat');
     const scenarios = readdirSync(uat)
       .filter((f) => /^UAT-.*\.md$/.test(f))
@@ -113,14 +113,14 @@ describe('the browser tests and the acceptance scenarios', () => {
     });
     it('PUR-1 taken for PUR-10', () => {
       expect(spec("test('PUR-1.a One', async () => {});", 'pur-10-x.spec.ts').faults).toHaveLength(1);
-      expect(compare(['PUR-1.a', 'PUR-10.a'], ['PUR-1.a'], ['PUR-1'])).toEqual([]);
+      expect(compare(['PUR-1.a', 'PUR-10.a'], ['PUR-1.a'], ['PUR'])).toEqual(['PUR-10.a has no test']);
     });
-    it('a missing test, a missing scenario, a scenario written twice and an unknown story', () => {
-      expect(compare(['PUR-1.a', 'PUR-1.b', 'PUR-1.a'], ['PUR-1.a', 'PUR-1.c'], ['PUR-1', 'PUR-99'])).toEqual([
+    it('a missing test, a missing scenario, a scenario written twice and an unknown area', () => {
+      expect(compare(['PUR-1.a', 'PUR-1.b', 'PUR-1.a'], ['PUR-1.a', 'PUR-1.c'], ['PUR', 'XYZ'])).toEqual([
         'PUR-1.c has a test and no scenario',
         'PUR-1.b has no test',
         'PUR-1.a is written twice',
-        'PUR-99 has no scenario',
+        'XYZ has no scenario',
       ]);
     });
   });
