@@ -29,8 +29,8 @@ export interface Item {
 }
 
 /**
- * `CreateItem`'s body (served `Item.CreateItemInput`). Mirrored at I-1 (Revision 8 R8-2); first sent at I-2. The item
- * forms never send `supplier_id` (S-B′: the supplier is shown, never edited, in this build).
+ * `CreateItem`'s body (served `Item.CreateItemInput`). Mirrored at I-1 (Revision 8 R8-2); first sent at I-2. The create
+ * form never sends `supplier_id`: the preferred supplier is chosen on the item's own page.
  */
 export interface CreateItemInput {
   sku?: string;
@@ -44,7 +44,7 @@ export interface CreateItemInput {
 
 /**
  * `UpdateItem`'s merge-patch body (served `Item.UpdateItemInput.jsonMergePatch`). Every member is optional; the item page
- * sends only the changed ones, never `null` and never `supplier_id` (S-B′). Since I-4 the unit is sent when the person
+ * sends only the changed ones, and `null` only to remove the preferred supplier. Since I-4 the unit is sent when the person
  * changed it (the server refuses the change once anything records quantities of the item, IO-3).
  */
 export interface UpdateItemInput {

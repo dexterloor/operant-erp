@@ -17,7 +17,7 @@ import { SID, TZ, atText, empty, expectSuffix, held, json, later, problem, refus
 // Items I-1 (items-plan.md §4 I-1 as amended by R1-1…R1-9 and Revision 1 — FINAL; items-ux-copy.md B-3, B-5 as amended
 // by R1-1, R1-2, R1-6, R1-9, R1-17, F-4; Revision 8 R8-2): the item page is the editor. SKU, Name, the Unit (since I-4,
 // items-i4-design.md Revision 1 — FINAL) and the three numbers are editable for an UpdateItem holder; the Preferred
-// supplier is text in every state and never sent; the Unit is its saved code as text wherever there is no form. Each
+// supplier is text here, for someone who may not see suppliers (choosing it: item-supplier.test.tsx); the Unit is its saved code as text wherever there is no form. Each
 // number starts as its QR-2 rendering and is sent exactly as typed; in edit the unit the form will save follows it. An
 // archived item is read-only under its ST-9 banner with Restore item for a RestoreItem holder.
 
@@ -854,7 +854,7 @@ describe('/items/[id] — the editor banner (ItemForm)', () => {
   it('two out-of-form violations with the same sentence: both shown, no duplicate-key warning', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'x', message: 'Same.' }, { pointer: '', code: 'y', message: 'Same.' }] })]);
+      stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier', code: 'x', message: 'Same.' }, { pointer: '', code: 'y', message: 'Same.' }] })]);
       const u = userEvent.setup();
       show();
       await u.type(field('Name'), 'x');
@@ -874,7 +874,7 @@ const bannerBody = (heading: HTMLElement) => [...heading.parentElement!.children
 
 describe('/items/[id] (ItemForm) — the mixed-422 line (I-2 follow-up)', () => {
   it('a 422 with an out-of-form sentence and a field sentence: the banner ends with "Check the marked fields below too."', async () => {
-    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'x', message: 'Out of form.' }, { pointer: '/name', code: 'blank', message: 'This field may not be blank.' }] })]);
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier', code: 'x', message: 'Out of form.' }, { pointer: '/name', code: 'blank', message: 'This field may not be blank.' }] })]);
     const u = userEvent.setup();
     show();
     await u.type(field('Name'), 'x');
@@ -884,7 +884,7 @@ describe('/items/[id] (ItemForm) — the mixed-422 line (I-2 follow-up)', () => 
   });
 
   it('a banner-only 422 and a 409 carry no such line', async () => {
-    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'x', message: 'Out of form.' }, { pointer: '', code: 'y', message: 'Also out of form.' }] }), refused('some.rule', 'Refused here.')]);
+    stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/supplier', code: 'x', message: 'Out of form.' }, { pointer: '', code: 'y', message: 'Also out of form.' }] }), refused('some.rule', 'Refused here.')]);
     const u = userEvent.setup();
     show();
     await u.type(field('Name'), 'x');

@@ -7,10 +7,10 @@ import type { DeleteResult, FieldErrors, Forbidden, NotFound, Refused, RestoreRe
 /**
  * The item page's editable fields, in screen order (the first field with a 422 sentence takes focus). The unit is one of
  * them since I-4 (items-i4-design.md Revision 1 — FINAL §3.2): like every field it is sent only when it differs from the
- * saved one, so a Save that leaves the unit alone never asks the server to change it. NOT `supplier_id` (S-B′: shown,
- * never edited, in this build), so `changedFields` can never send it. A name the mirrored input lacks is a type error.
+ * saved one, so a Save that leaves the unit alone never asks the server to change it. The preferred
+ * supplier follows the same rule, compared by id; `null` removes it. A name the mirrored input lacks is a type error.
  */
-export const ITEM_FIELDS = ['sku', 'name', 'unit_of_measure_code', 'reorder_point', 'reorder_quantity', 'safety_stock'] as const satisfies readonly (keyof UpdateItemInput & string)[];
+export const ITEM_FIELDS = ['sku', 'name', 'unit_of_measure_code', 'supplier_id', 'reorder_point', 'reorder_quantity', 'safety_stock'] as const satisfies readonly (keyof UpdateItemInput & string)[];
 export type ItemField = (typeof ITEM_FIELDS)[number];
 /** The three numbers, rendered by QR-2 into their inputs and checked for an emptied field before Save (UX R1-9). */
 export const QUANTITY_FIELDS = ['reorder_point', 'reorder_quantity', 'safety_stock'] as const satisfies readonly ItemField[];
@@ -51,8 +51,8 @@ export type RestoreItemResult = RestoreResult<{ item: Item }>;
 export type RestoreItemAction = () => Promise<RestoreItemResult>;
 
 /**
- * `/items/new`'s fields, in screen order (items-i2-design.md Revision 1 — FINAL A-5). NOT `supplier_id` (S-B′: never
- * sent in this build). Every one is always sent, exactly as typed, so the body is these six keys and nothing else. A name
+ * `/items/new`'s fields, in screen order (items-i2-design.md Revision 1 — FINAL A-5). NOT `supplier_id`: the
+ * preferred supplier is chosen on the item's own page. Every one is always sent, exactly as typed, so the body is these six keys and nothing else. A name
  * the mirrored input lacks is a type error.
  */
 export const CREATE_ITEM_FIELDS = ['sku', 'name', 'unit_of_measure_code', 'reorder_point', 'reorder_quantity', 'safety_stock'] as const satisfies readonly (keyof CreateItemInput & string)[];

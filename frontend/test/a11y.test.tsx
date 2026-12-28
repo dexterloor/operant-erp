@@ -389,6 +389,32 @@ describe('axe — Delete item (items I-3)', () => {
   });
 });
 
+describe("axe — the item's preferred supplier", () => {
+  it('the field with none and with one, its sentence, and the choice dialog: no violations', async () => {
+    const { ItemPage } = await import('@/app/(app)/items/[id]/ItemPage');
+    const { json, page, problem, renderWired, stubFetch } = await import('./wired/harness');
+    const S = { id: 'c1b2c3d4-0000-4000-8000-000000000001', code: 'ACME', name: 'Acme Supplies', currency_code: 'GBP', archived_at: null };
+    const I = { id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e', sku: 'A-1', name: 'Bolt', unit_of_measure_code: 'EA', reorder_point: '0.000000', reorder_quantity: '0.000000', safety_stock: '0.000000', supplier: null, archived_at: null, holds_stock: false };
+    stubFetch([json(200, page([S])), problem(422, 'validation-failed', { errors: [{ pointer: '/supplier_id', code: 'unknown_reference', message: 'x' }] })]);
+    renderWired(
+      <main>
+        <ItemPage initial={I} canEdit canRestore canChooseSupplier />
+      </main>,
+    );
+    const run = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
+    const u = userEvent.setup();
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Choose a supplier' }));
+    await screen.findByRole('dialog');
+    expect(await run()).toEqual([]);
+    await u.click(screen.getByRole('button', { name: 'Choose ACME' }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('This supplier was deleted after you opened the list. Choose another one.');
+    expect(await run()).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+});
+
 // Stock ST-1 (stock-plan.md §3.1, §6.7): the movement list with rows, a filtered empty state, and the movement page,
 // each inside the frame's <main> as the app renders it.
 describe('axe — stock movements (stock ST-1)', () => {

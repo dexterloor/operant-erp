@@ -29,3 +29,51 @@
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
 }
+
+/* The preferred supplier as a choice: a group named by its legend, the supplier, then its buttons. */
+.choiceField {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choiceField legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+
+.choiceField p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--danger-subtle-fg);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* The choice dialog's list, a full row above its Go back. */
+.choices {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}

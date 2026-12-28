@@ -5,7 +5,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { isItem, loadItem } from './load';
-import { CREATE_ITEM_FIELDS, ITEM_FIELDS, type CreateItemAction, type DeleteItemAction, type ItemChange, type RestoreItemAction, type SaveItemAction } from './results';
+import { CREATE_ITEM_FIELDS, ITEM_FIELDS, type CreateItemAction, type DeleteItemAction, type ItemChange, type ItemField, type RestoreItemAction, type SaveItemAction } from './results';
 
 // The item page's Save, Restore and Delete over the BFF (Revision 8 R8-2; the lib/warehouses/wired.ts shape). Neither takes an
 // Idempotency-Key: the update is a merge patch (a repeat finds nothing to change) and the restore is guarded by
@@ -18,8 +18,8 @@ import { CREATE_ITEM_FIELDS, ITEM_FIELDS, type CreateItemAction, type DeleteItem
 // before the person's own 204: the page drops its region error, never the swap; po-6-red.md, the :384 residual).
 //
 // Blind spot, stated (the warehouses X-2 precedent): C-2's body-key check reads object-literal bodies only; the Save body
-// is built by `changedFields` over `ITEM_FIELDS` and copied by name below, which is what keeps `supplier_id` out of it
-// and the unit in it only when the person changed it. The unit's own refusal (in use) is not compared here either: it
+// is built by `changedFields` over `ITEM_FIELDS` and copied by name below, which is what keeps the supplier and the unit
+// in it only when the person changed them (`null` removes the supplier). The unit's own refusal (in use) is not compared here either: it
 // takes the shared `refused` path and is shown as sent (items-i4-design.md Revision 1 — FINAL §3.2, option A).
 //
 // Blind spot, stated: C-2's body-key check reads object-literal bodies only; the create body is built by name over
@@ -60,7 +60,10 @@ export function itemSave(w: ItemWiring): SaveItemAction {
     try {
       // The changed members only, copied by name from the editable fields, never from a spread: nothing else is sent.
       const body: ItemChange = {};
-      for (const f of ITEM_FIELDS) if (changes[f] !== undefined) body[f] = changes[f];
+      const copy = <K extends ItemField>(f: K) => {
+        if (changes[f] !== undefined) body[f] = changes[f];
+      };
+      for (const f of ITEM_FIELDS) copy(f);
       const sent = w.stamp();
       const r = await w.caller.call('UpdateItem', { id: w.id }, body, { signal: deadline.signal });
       if (r.kind !== 'ok') {

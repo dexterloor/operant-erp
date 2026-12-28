@@ -13,9 +13,11 @@ import { PAGE_STATES } from '@/copy/shell';
 import type { Item, UpdateItemInput } from '@/lib/api/items';
 import { renderQuantity } from '@/lib/format/quantity';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
+import type { ItemSupplierChoice, ItemSupplierChoicesLoad } from '@/lib/items/load';
 import { ITEM_FIELDS, QUANTITY_FIELDS, type ItemField, type SaveItemAction, type SaveItemResult } from '@/lib/items/results';
 import type { FieldErrors } from '@/lib/results';
 import styles from './Items.module.css';
+import { PreferredSupplierField, SupplierChoiceDialog, type SupplierChoice } from './PreferredSupplierField';
 
 export interface ItemFormProps {
   /** The served item (`GetItem`); a new one after a save's re-read resets the fields to it. */
@@ -53,6 +55,8 @@ export interface ItemFormProps {
    * restore committed after this Save's archived reading was asked for, so that reading was dropped (FE-R7).
    */
   onRefusedArchived: (message: string, sentAsOf: number) => void;
+  /** The list the preferred supplier is chosen from, for a viewer who may see suppliers. Absent: the supplier is text. */
+  supplierChoice?: SupplierChoice | undefined;
 }
 
 type Values = Required<Pick<UpdateItemInput, ItemField>>;
@@ -67,6 +71,7 @@ const valuesOf = (i: Item): Values => ({
   sku: i.sku,
   name: i.name,
   unit_of_measure_code: i.unit_of_measure_code,
+  supplier_id: i.supplier?.id ?? null,
   reorder_point: renderQuantity(i.reorder_point),
   reorder_quantity: renderQuantity(i.reorder_quantity),
   safety_stock: renderQuantity(i.safety_stock),
@@ -80,8 +85,8 @@ const NUMBER_LABELS: Record<(typeof QUANTITY_FIELDS)[number], { label: string; h
 
 /**
  * The item page's editor (items-ux-copy.md B-3 as amended by R1-1, R1-2, R1-6, R1-9; Revision 8 R8-2; items I-4), props-only.
- * SKU, Name, the Unit and the three numbers are editable; the Preferred supplier is plain text (S-B′: never edited here,
- * never in the body). The Unit is a select over the served units with no empty option, starting at the saved unit; a
+ * SKU, Name, the Unit and the three numbers are editable. So is the Preferred supplier with `supplierChoice`, chosen in a
+ * dialog drawn after the form; only its id is compared and sent. Without `supplierChoice` it is text. The Unit is a select over the served units with no empty option, starting at the saved unit; a
  * saved unit the served list lacks stays offered first, even after another is picked, so it can be picked back. It is
  * sent only when it differs from the saved one, and its refusals take the shared paths below (option A: no code is
  * compared). Each number starts as its QR-2 rendering and is sent exactly as typed (QR-5: echo; no trim, no client
@@ -92,9 +97,14 @@ const NUMBER_LABELS: Record<(typeof QUANTITY_FIELDS)[number], { label: string; h
  * the region says *"{sku} was saved."* and focus goes to the `h1`; after a refusal to the banner heading; after `invalid`
  * (the server's, or the empty-number check) to the first field with an error, once that error is on screen.
  */
-export function ItemForm({ item, units, save, editCode, announce, fallbackFocusRef, onSaved, onSaveStarted, onBusyChange, onRefusedArchived }: ItemFormProps) {
+export function ItemForm({ item, units, save, editCode, announce, fallbackFocusRef, onSaved, onSaveStarted, onBusyChange, onRefusedArchived, supplierChoice }: ItemFormProps) {
   const [loadedKey, setLoadedKey] = useState(item);
   const [values, setValues] = useState<Values>(() => valuesOf(item));
+  // The name shown for `values.supplier_id`; the two are always set together.
+  const [supplierName, setSupplierName] = useState(item.supplier?.name ?? null);
+  // The supplier list: `opening` while its first page is read, `choices` while the dialog is open on that answer.
+  const [opening, setOpening] = useState(false);
+  const [choices, setChoices] = useState<ItemSupplierChoicesLoad | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<ItemField>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,6 +113,7 @@ export function ItemForm({ item, units, save, editCode, announce, fallbackFocusR
   const skuRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const unitRef = useRef<HTMLSelectElement>(null);
+  const supplierRef = useRef<HTMLButtonElement>(null);
   const pointRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
   const safetyRef = useRef<HTMLInputElement>(null);
@@ -113,6 +124,7 @@ export function ItemForm({ item, units, save, editCode, announce, fallbackFocusR
   if (loadedKey !== item) {
     setLoadedKey(item);
     setValues(valuesOf(item));
+    setSupplierName(item.supplier?.name ?? null);
   }
 
   // After the commit that renders the error or banner (4.5 RED2 M-1: focus never runs ahead of what it lands on).
@@ -120,7 +132,7 @@ export function ItemForm({ item, units, save, editCode, announce, fallbackFocusR
     if (focusTarget === null) return;
     if (focusTarget.to === 'banner') bannerRef.current?.focus();
     else if (focusTarget.to === 'h1') fallbackFocusRef.current?.focus();
-    else ({ sku: skuRef, name: nameRef, unit_of_measure_code: unitRef, reorder_point: pointRef, reorder_quantity: quantityRef, safety_stock: safetyRef })[focusTarget.to].current?.focus();
+    else ({ sku: skuRef, name: nameRef, unit_of_measure_code: unitRef, supplier_id: supplierRef, reorder_point: pointRef, reorder_quantity: quantityRef, safety_stock: safetyRef })[focusTarget.to].current?.focus();
     // Once per target generation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTarget]);
@@ -228,64 +240,112 @@ export function ItemForm({ item, units, save, editCode, announce, fallbackFocusR
     settle(r, item.sku);
   };
 
+  const openSuppliers = async () => {
+    if (supplierChoice === undefined || opening || choices !== null) return;
+    setOpening(true);
+    let r: ItemSupplierChoicesLoad;
+    try {
+      r = await supplierChoice.read();
+    } catch {
+      r = { kind: 'unreachable' };
+    }
+    setOpening(false);
+    // An ended session has its own notice: no dialog.
+    if (r.kind !== 'session-ended') setChoices(r);
+  };
+  // Handed to the list while rendering, so these read no ref.
+  const focusSupplier = () => setFocusTarget((cur) => ({ gen: (cur?.gen ?? 0) + 1, to: 'supplier_id' }));
+  // Leaving the dialog without a choice keeps the supplier shown before it.
+  const closeSuppliers = () => {
+    setChoices(null);
+    focusSupplier();
+  };
+  const setSupplier = (s: ItemSupplierChoice | null) => {
+    setChoices(null);
+    setValues((cur) => ({ ...cur, supplier_id: s?.id ?? null }));
+    setSupplierName(s?.name ?? null);
+    // The sentence was about the supplier just replaced.
+    setFieldErrors((cur) => {
+      const next = { ...cur };
+      delete next.supplier_id;
+      return next;
+    });
+    focusSupplier();
+  };
+
   const set = (f: ItemField, v: string) => setValues((cur) => ({ ...cur, [f]: v }));
   // The saved unit stays offered when the served list lacks it, whatever is picked now (I-4 RED L-3).
   const unitOptions = units.includes(item.unit_of_measure_code) ? units : [item.unit_of_measure_code, ...units];
 
   return (
-    <form method="post" noValidate className={styles.form} onSubmit={(e) => void onSubmit(e)}>
-      {notice ? (
-        <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
-          {typeof notice.body === 'string' ? <p>{notice.body}</p> : notice.body}
-        </Banner>
-      ) : null}
-      <TextField ref={skuRef} id="item-sku" name="sku" label={ITEM_PAGE.sku} hint={ITEM_PAGE.skuHint} error={fieldErrors.sku} value={values.sku} onChange={(e) => set('sku', e.target.value)} autoComplete="off" spellCheck={false} />
-      <TextField ref={nameRef} id="item-name" name="name" label={ITEM_PAGE.name} hint={ITEM_PAGE.nameHint} error={fieldErrors.name} value={values.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />
-      {/* No empty option: an existing item always has a unit. */}
-      <SelectField
-        ref={unitRef}
-        id="item-unit"
-        name="unit_of_measure_code"
-        label={ITEM_PAGE.unit}
-        options={unitOptions}
-        labelOf={unitLabel}
-        value={values.unit_of_measure_code}
-        onChange={(v) => set('unit_of_measure_code', v)}
-        hints={[ITEM_PAGE.unitHint]}
-        error={fieldErrors.unit_of_measure_code}
-      />
-      {/* R1-6: read-only text in edit too; never a control, never in the body. */}
-      <dl className={styles.fields}>
-        <dt>{ITEM_PAGE.supplier}</dt>
-        <dd>{item.supplier !== null ? item.supplier.name : ITEMS_LIST.noSupplier}</dd>
-      </dl>
-      {QUANTITY_FIELDS.map((f) => (
-        <TextField
-          key={f}
-          ref={numberRefs[f]}
-          id={`item-${f.replaceAll('_', '-')}`}
-          name={f}
-          label={NUMBER_LABELS[f].label}
-          hint={NUMBER_LABELS[f].hint}
-          error={fieldErrors[f]}
-          // QR-8 / R1-2 / F-4 as amended by I-4 H-1: the unit the form will save, in edit, after the number, outside the
-          // input. It follows the select; the read-only and archived pages show the saved unit instead. S-3 (FE-R5): the
-          // code is shown, and the unit's name is what is read.
-          suffix={{ shown: values.unit_of_measure_code, spoken: unitSuffixSpoken(values.unit_of_measure_code) }}
-          value={values[f]}
-          onChange={(e) => set(f, e.target.value)}
-          // Never type="number" (locale-mangled, spinner, `e` notation): text, with a decimal keypad on touch.
-          inputMode="decimal"
-          autoComplete="off"
-          spellCheck={false}
+    <>
+      <form method="post" noValidate className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+        {notice ? (
+          <Banner key={notice.gen} tone="danger" heading={notice.heading} ref={bannerRef}>
+            {typeof notice.body === 'string' ? <p>{notice.body}</p> : notice.body}
+          </Banner>
+        ) : null}
+        <TextField ref={skuRef} id="item-sku" name="sku" label={ITEM_PAGE.sku} hint={ITEM_PAGE.skuHint} error={fieldErrors.sku} value={values.sku} onChange={(e) => set('sku', e.target.value)} autoComplete="off" spellCheck={false} />
+        <TextField ref={nameRef} id="item-name" name="name" label={ITEM_PAGE.name} hint={ITEM_PAGE.nameHint} error={fieldErrors.name} value={values.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />
+        {/* No empty option: an existing item always has a unit. */}
+        <SelectField
+          ref={unitRef}
+          id="item-unit"
+          name="unit_of_measure_code"
+          label={ITEM_PAGE.unit}
+          options={unitOptions}
+          labelOf={unitLabel}
+          value={values.unit_of_measure_code}
+          onChange={(v) => set('unit_of_measure_code', v)}
+          hints={[ITEM_PAGE.unitHint]}
+          error={fieldErrors.unit_of_measure_code}
         />
-      ))}
-      <p className={styles.note}>{ITEM_PAGE.numbersNote}</p>
-      <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={busy} unavailableReason={nothing ? ITEM_PAGE.saveNothing : undefined}>
-          {ITEM_PAGE.save}
-        </Button>
-      </div>
-    </form>
+        {supplierChoice !== undefined ? (
+          <PreferredSupplierField
+            ref={supplierRef}
+            name={supplierName}
+            opening={opening}
+            // Whatever the server said, in its own terms: the id came from the list, so the supplier has gone since.
+            error={fieldErrors.supplier_id !== undefined ? ITEM_PAGE.supplierGone : undefined}
+            onOpen={() => void openSuppliers()}
+            onRemove={() => setSupplier(null)}
+          />
+        ) : (
+          <dl className={styles.fields}>
+            <dt>{ITEM_PAGE.supplier}</dt>
+            <dd>{supplierName ?? ITEMS_LIST.noSupplier}</dd>
+          </dl>
+        )}
+        {QUANTITY_FIELDS.map((f) => (
+          <TextField
+            key={f}
+            ref={numberRefs[f]}
+            id={`item-${f.replaceAll('_', '-')}`}
+            name={f}
+            label={NUMBER_LABELS[f].label}
+            hint={NUMBER_LABELS[f].hint}
+            error={fieldErrors[f]}
+            // QR-8 / R1-2 / F-4 as amended by I-4 H-1: the unit the form will save, in edit, after the number, outside the
+            // input. It follows the select; the read-only and archived pages show the saved unit instead. S-3 (FE-R5): the
+            // code is shown, and the unit's name is what is read.
+            suffix={{ shown: values.unit_of_measure_code, spoken: unitSuffixSpoken(values.unit_of_measure_code) }}
+            value={values[f]}
+            onChange={(e) => set(f, e.target.value)}
+            // Never type="number" (locale-mangled, spinner, `e` notation): text, with a decimal keypad on touch.
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        ))}
+        <p className={styles.note}>{ITEM_PAGE.numbersNote}</p>
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" loading={busy} unavailableReason={nothing ? ITEM_PAGE.saveNothing : undefined}>
+            {ITEM_PAGE.save}
+          </Button>
+        </div>
+      </form>
+      {/* After the form, never inside it: a submit event in the list's search would travel up React's tree and save the item. */}
+      {supplierChoice !== undefined && choices !== null ? <SupplierChoiceDialog load={choices} list={supplierChoice.list} onChoose={setSupplier} onClose={closeSuppliers} fallbackFocusRef={supplierRef} /> : null}
+    </>
   );
 }

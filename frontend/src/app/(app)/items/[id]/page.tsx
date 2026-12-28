@@ -13,7 +13,7 @@ import { ItemPage } from './ItemPage';
 
 // `/items/[id]` (items-ux-copy.md B-3; Revision 8 R8-2; Revision 7 A-15, A-20). First render: GetItem over the server
 // transport, once per request (shared with the title). `canEdit` = UpdateItem's codes; `canRestore` = RestoreItem's;
-// `canDelete` = DeleteItem's (items I-3).
+// `canDelete` = DeleteItem's (items I-3). `canChooseSupplier` = ListSuppliers', the list the preferred supplier is chosen from.
 // 401 → the session-ended notice; 403 → ST-4b; 404 or a non-record id → ST-5 (`not-found.tsx`); any other failure throws
 // to the error page. No stock is read here; the page links to this item's stock on hand only for a viewer
 // `stockRowsVisible` admits (`canSeeStock`, stock ST-2: the gate helper, never the stock read; G-47), and a
@@ -47,5 +47,5 @@ export default async function Page({ params }: Params) {
   if (first.kind === 'not-found') notFound();
   if (first.kind !== 'ok') throw new Error('The item could not be read.');
   const codes = viewer.permissionCodes;
-  return <ItemPage initial={first.item} canEdit={viewerMay('UpdateItem', codes)} canRestore={viewerMay('RestoreItem', codes)} canDelete={viewerMay('DeleteItem', codes)} canListMovements={viewerMay('ListStockMovements', codes)} canSeeStock={stockRowsVisible(codes)} />;
+  return <ItemPage initial={first.item} canEdit={viewerMay('UpdateItem', codes)} canRestore={viewerMay('RestoreItem', codes)} canDelete={viewerMay('DeleteItem', codes)} canListMovements={viewerMay('ListStockMovements', codes)} canSeeStock={stockRowsVisible(codes)} canChooseSupplier={viewerMay('ListSuppliers', codes)} />;
 }

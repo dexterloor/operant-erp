@@ -80,6 +80,17 @@ export const ITEM_PAGE = {
   name: 'Name',
   unit: 'Unit of measure',
   supplier: 'Preferred supplier',
+  /** The supplier as a choice, for someone who may edit the item and see suppliers. */
+  supplierHint: 'Optional. The supplier this item is usually bought from. When the item needs reordering, Overview can suggest an order from them, if their catalogue lists it.',
+  supplierNone: 'No preferred supplier',
+  supplierChoose: 'Choose a supplier',
+  supplierChange: 'Change',
+  supplierRemove: 'Remove',
+  /** What Change and Remove are called when read aloud. */
+  supplierChangeName: 'Change preferred supplier',
+  supplierRemoveName: 'Remove preferred supplier',
+  /** The server refused the chosen supplier: it came from the list, so it has been deleted since. */
+  supplierGone: 'This supplier was deleted after you opened the list. Choose another one.',
   reorderPoint: 'Reorder point',
   reorderQuantity: 'Reorder quantity',
   safetyStock: 'Safety stock',
@@ -129,6 +140,36 @@ export const ITEM_PAGE = {
    * may see stock rows and every location check, on a live and an archived item. A link, not a stock panel.
    */
   stockLink: 'Stock on hand of this item',
+} as const;
+
+/**
+ * The dialog that chooses an item's preferred supplier. Its words are the ones a new purchase order uses for the same choice
+ * (`SUPPLIER_CHOICES` in copy/purchasing.ts), kept equal by test/wired/item-supplier.test.tsx, except
+ * `noneYet`, which is about an item.
+ */
+export const ITEM_SUPPLIER_CHOICES = {
+  title: 'Choose a supplier',
+  dismiss: 'Go back',
+  heading: 'Suppliers',
+  archivedNote: "Archived suppliers aren't listed.",
+  search: 'Search by name or code',
+  placeholder: 'Start of a name or code',
+  hint: "Capitals don't matter for names. For codes they do, and so do spaces.",
+  code: 'Code',
+  name: 'Name',
+  currency: 'Currency',
+  choose: 'Choose',
+  chooseSupplier: (code: string) => `Choose ${code}`,
+  shown: (n: number, q: string) => [n === 1 ? '1 supplier shown.' : `${n} suppliers shown.`, q !== '' ? `Name or code starts with “${q}”.` : null].filter(Boolean).join(' '),
+  pageShown: (n: number, first: string, last: string) => (n === 1 ? `1 supplier shown, ${first}.` : `${n} suppliers shown, ${first} to ${last}.`),
+  searched: (q: string) => `Name or code starts with “${q}”.`,
+  pager: { previous: 'Previous', next: 'Next' },
+  noMore: { heading: 'There are no more suppliers here.', body: 'The list changed after the page you were on was loaded.', action: 'Back to the first page' },
+  noneYet: 'No suppliers yet. One can be chosen here once it has been added on the Suppliers page.',
+  allArchived: 'No suppliers to choose from. Every supplier here is archived, and an archived supplier can be restored from the archived suppliers.',
+  noMatch: (q: string) => `No supplier's name or code starts with “${q}”.`,
+  clearSearch: 'Clear search',
+  loadFailed: "The suppliers couldn't be loaded.",
 } as const;
 
 /** B-4: `/items/new` (create), as amended by R1-1 (the Unit is a select over the served units, BK-22). */

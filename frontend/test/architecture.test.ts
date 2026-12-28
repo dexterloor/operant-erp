@@ -540,7 +540,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit without a return added: components/sales/{CreditWithoutReturnForm,CreditWithoutReturnDialog}.tsx.
   // Bulk delete on the lists added: components/ui/focusWasLost.ts.
   // Ask added: components/ask/{Ask,AskPanel,AskAnswer}.tsx (Ask.module.css is not counted).
-  'src/components': 117,
+  // The item's preferred supplier added: components/items/PreferredSupplierField.tsx.
+  'src/components': 118,
   'src/components/ask': 3,
   'src/components/exports': 1,
   'src/lib/exports': 2,
@@ -566,7 +567,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Items I-1 (Revision 8 R8-2, R8-3) added: the item loaders, results, Save and Restore; the item page's editor.
   'src/lib/items': 3,
   // Items I-2 added: ItemCreateForm.tsx (the create page's form).
-  'src/components/items': 2,
+  // The preferred supplier added: PreferredSupplierField.tsx.
+  'src/components/items': 3,
   // Suppliers S-1 (Revision 8 R8-2) added: the supplier loaders, results, Save and Restore; the supplier page's editor.
   'src/lib/suppliers': 3,
   // Customers C-1 (Revision 8 R8-2) added: the customer loaders. Customers C-2a added: results.ts and wired.ts (Save).
@@ -757,7 +759,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Credit without a return added: app/(app)/invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx.
   // An order from the reorder list added: app/(app)/overview/OrderLinks.tsx and app/(app)/purchase-orders/new/ReorderOrderPage.tsx.
   // Ask added: app/(app)/AskHost.tsx (beside every signed-in page; no route).
-  'src/app': 197, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // The item's preferred supplier added: app/(app)/items/SupplierChoiceList.tsx.
+  'src/app': 198, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2849,7 +2852,8 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // sent as text, served ones through SpokenQuantity and compared as text).
     // Ask: lib/ask and components/ask, counted by EXPECTED_COUNTS; the rows and their check are in the control.
     expect(files).toEqual(expect.arrayContaining(['src/lib/ask/results.ts', 'src/components/ask/AskAnswer.tsx'].map((file) => expect.objectContaining({ file }))));
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/ask']! + EXPECTED_COUNTS['src/components/ask']! + EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 8 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
+    // The item's preferred supplier: items/ gains SupplierChoiceList.tsx (8 → 9; no quantity in it).
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/ask']! + EXPECTED_COUNTS['src/components/ask']! + EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 9 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 

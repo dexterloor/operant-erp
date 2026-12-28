@@ -18,15 +18,16 @@ import { PAGE_STATES } from '@/copy/shell';
 import { DELETE_ITEM, ITEM_FORBIDDEN, ITEM_PAGE, ITEMS_LIST, RESTORE_ITEM } from '@/copy/items';
 import type { Item } from '@/lib/api/items';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
-import { readOf, type ReadFailure } from '@/lib/bff/reads';
+import { readOf, type PageRequest, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { loadItem } from '@/lib/items/load';
+import { loadItem, loadSupplierChoices } from '@/lib/items/load';
 import type { ItemChange } from '@/lib/items/results';
 import { itemDelete, itemRestore, itemSave } from '@/lib/items/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { useCommittedState } from '../../useCommittedState';
 import { ItemNotFound, ItemsDenied } from '../ItemStates';
+import { SupplierChoiceList } from '../SupplierChoiceList';
 import listStyles from '../../Lists.module.css';
 
 export interface ItemPageProps {
@@ -45,7 +46,12 @@ export interface ItemPageProps {
    * this item's stock on hand is shown, live or archived. The page computes it; this file computes no gate.
    */
   canSeeStock?: boolean;
+  /** Holds ListSuppliers' codes (from the contract): in edit, the preferred supplier is a choice. Without it, its name as text. */
+  canChooseSupplier?: boolean;
 }
+
+/** The first page of suppliers, no search: what every opening of the choice reads. */
+const FIRST_SUPPLIERS: PageRequest = { q: '', cursor: null };
 
 type Cause = 'unreachable' | 'server-error';
 
@@ -61,8 +67,8 @@ const withUnit = (served: string, code: string) => <SpokenQuantity served={serve
 
 /**
  * The item page (items-ux-copy.md B-3, B-5; IA L-4: the detail page is the editor; Revision 8 R8-2). It holds the item in
- * state and passes the re-read one to the form without a remount. Editable (SKU, Name, the Unit, the three numbers) for
- * an UpdateItem holder on a live item; the same values as plain text otherwise, the Unit as its saved code. An archived item is read-only whatever the
+ * state and passes the re-read one to the form without a remount. Editable (SKU, Name, the Unit, the three numbers,
+ * and the preferred supplier when the viewer may also see suppliers) for an UpdateItem holder on a live item; the same values as plain text otherwise, the Unit as its saved code. An archived item is read-only whatever the
  * viewer holds, under the ST-9 banner *"This item was archived on {date}."* with **Restore item** for a RestoreItem holder
  * (`components/records/RestoreActions`): a restore sets the re-read item here, so the page turns live without a remount.
  * A refused Save whose re-read finds the item archived (UX-I2 on a stale page) turns the page archived and shows the
@@ -79,7 +85,7 @@ const withUnit = (served: string, code: string) => <SpokenQuantity served={serve
  * access is still shown). After a save's, restore's or delete's message is on screen the router cache is refreshed
  * once.
  */
-export function ItemPage({ initial, canEdit, canRestore, canDelete = false, canListMovements = false, canSeeStock = false }: ItemPageProps) {
+export function ItemPage({ initial, canEdit, canRestore, canDelete = false, canListMovements = false, canSeeStock = false, canChooseSupplier = false }: ItemPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -175,6 +181,14 @@ export function ItemPage({ initial, canEdit, canRestore, canDelete = false, canL
     setStaleRefusal(null);
   }, []);
   const remove = useCallback(() => itemDelete({ caller, id, stamp, setItem: commit, onRereadFailed: failed, onDeleted })(), [caller, id, stamp, commit, failed, onDeleted]);
+  const readSuppliers = useCallback(async () => {
+    const d = startDeadline(ACTION_DEADLINES_MS.reread);
+    try {
+      return await loadSupplierChoices(readOf(caller), FIRST_SUPPLIERS, d.signal);
+    } finally {
+      d.cancel();
+    }
+  }, [caller]);
   const onSaved = useCallback(() => router.refresh(), [router]);
   const onRefusedArchived = useCallback((message: string, sentAsOf: number) => {
     if (sentAsOf < deletedAsOf.current) return;
@@ -312,7 +326,7 @@ export function ItemPage({ initial, canEdit, canRestore, canDelete = false, canL
         />
       ) : null}
       {canEdit && !actionsArchived ? (
-        <ItemForm item={item} units={UNITS} save={save} editCode={gateCode('UpdateItem')} announce={announceSaved} fallbackFocusRef={h1} onSaved={onSaved} onSaveStarted={region.clear} onBusyChange={setSaving} onRefusedArchived={onRefusedArchived} />
+        <ItemForm item={item} units={UNITS} save={save} editCode={gateCode('UpdateItem')} announce={announceSaved} fallbackFocusRef={h1} onSaved={onSaved} onSaveStarted={region.clear} onBusyChange={setSaving} onRefusedArchived={onRefusedArchived} supplierChoice={canChooseSupplier ? { read: readSuppliers, list: (load, onChoose) => <SupplierChoiceList initial={load} onChoose={onChoose} /> } : undefined} />
       ) : (
         <dl className={styles.fields}>
           <dt>{ITEM_PAGE.sku}</dt>
