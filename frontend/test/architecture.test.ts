@@ -544,8 +544,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Bulk delete on the lists added: components/ui/focusWasLost.ts.
   // Ask added: components/ask/{Ask,AskPanel,AskAnswer}.tsx (Ask.module.css is not counted).
   // The item's preferred supplier added: components/items/PreferredSupplierField.tsx.
-  // The token sheet: components/preview/TokenSheet.tsx.
-  'src/components': 119,
+  // The token and component sheet: five files in components/preview.
+  'src/components': 123,
   'src/components/ask': 3,
   'src/components/exports': 1,
   'src/lib/exports': 2,
@@ -662,8 +662,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/shell': 11,
   'src/components/states': 1,
   'src/components/theme': 2,
-  // The token sheet added: TokenSheet.
-  'src/components/preview': 6,
+  // The token and component sheet added: TokenSheet, FieldsPreview, BannersPreview, TablePreview and fixtures/stock.ts.
+  'src/components/preview': 10,
   'src/lib/auth': 2,
   // Items I-1 (Revision 8 R8-2) added: lib/format/quantity.ts (renderQuantity, the one screen-side QR-2).
   // Suppliers S-3 added: lib/format/money.ts (renderMoney, the QR-6 interim's one home; Revision 9 R9-2).
@@ -672,7 +672,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Shipments F-0 (R15-4) added: SpokenQuantity.tsx. Wide lists (Revision 24) added: TableScroll.tsx.
   // Bulk delete on the lists added: focusWasLost.ts.
   'src/components/ui': 16,
-  [FIXTURE_DIR]: 4,
+  [FIXTURE_DIR]: 5,
   // B-3b C1 added: src/generated/api-surface.{server,client}.ts; lib/bff/surface.ts, lib/bff/server/surface.ts.
   'src/generated': 2,
   // B-3b C2 added: lib/bff/{loopback,transport,authCalls}.ts, lib/bff/server/{session,origin,apiClient,handlers}.ts,
@@ -3317,7 +3317,17 @@ const GROUP_OF_FOLDER: Readonly<Record<string, string>> = {
 // ReceiveForm, ST-2's LocationLinks) are gone: both take the label from the shared copy/kinds.
 // A record's History (Revision 31) says its events in the audit log's words, and it is the one shared section that does: the section
 // belongs to no record's group, so it reads that group's copy by name. The pages that show it don't import it.
-const COPY_EXCEPTIONS: readonly string[] = ['src/app/(app)/HistorySection.tsx -> src/copy/audit'];
+// The component preview, a development page, shows the product's own words in its empty lists, its "someone else changed it" and its
+// status chips, so that it can't show words the product no longer has.
+const COPY_EXCEPTIONS: readonly string[] = [
+  'src/app/(app)/HistorySection.tsx -> src/copy/audit',
+  'src/components/preview/BannersPreview.tsx -> src/copy/items',
+  'src/components/preview/BannersPreview.tsx -> src/copy/overview',
+  'src/components/preview/BannersPreview.tsx -> src/copy/stock',
+  'src/components/preview/TablePreview.tsx -> src/copy/purchasing',
+  'src/components/preview/TablePreview.tsx -> src/copy/sales',
+  'src/components/preview/fixtures/stock.ts -> src/copy/stock',
+];
 function copyFolderKey(p: string): string | null {
   if (under(p, APP_ROOT)) return routeFolderOf(p);
   const m = /^src\/components\/([^/]+)\//.exec(p);

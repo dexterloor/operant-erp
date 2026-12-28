@@ -118,3 +118,16 @@
   flex-direction: column;
   gap: var(--space-6);
 }
+
+/* The sidebar's ground, for the icon button that sits on it. */
+.shellPatch {
+  display: inline-flex;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--shell-solid);
+}
+
+/* Wider than any page it is shown on, so its box slides. */
+.wide {
+  min-inline-size: calc(1.25 * var(--size-content-max));
+}

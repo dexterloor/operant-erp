@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Download } from 'lucide-react';
 import { NAVIGATION } from '@/lib/navigation';
 import { AppFrame } from '@/components/shell/AppFrame';
 import { useThemePreference } from '@/components/theme/useThemePreference';
+import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Chip, type ChipTone } from '@/components/ui/Chip';
@@ -23,7 +24,7 @@ import { useBulkSelection } from '@/components/bulk/useBulkSelection';
 import type { BulkResult } from '@/lib/bulk/results';
 import { BULK_PREVIEW_ANSWERS, SUPPLIER_ARCHIVED, SUPPLIER_NOUNS, SUPPLIER_PAGES } from './fixtures/bulk';
 import { PERSON, USERS_LIST } from '@/copy/people';
-import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
+import { COULD_NOT_REACH, NOT_DELETED, WENT_WRONG } from '@/copy/headings';
 import { LIST_STATES } from '@/copy/shell';
 import type { User } from '@/lib/api/users';
 import type { CreatePersonResult, DeletePersonResult, RestorePersonResult, SwitchPersonResult } from '@/lib/people/results';
@@ -78,6 +79,9 @@ import {
   SELF_ADMIN,
   page,
 } from './fixtures/roles';
+import { BannersPreview } from './BannersPreview';
+import { FieldsPreview } from './FieldsPreview';
+import { TablePreview } from './TablePreview';
 import { TokenSheet } from './TokenSheet';
 import { SignInCard, type SignInNotice } from '@/components/auth/SignInCard';
 import { NotFound, PermissionDenied, RefetchFailedBanner, Refetchable, RegionError, RegionLoading, Skeleton } from '@/components/states/PageStates';
@@ -86,11 +90,11 @@ import styles from './ComponentPreview.module.css';
 // Neutral placeholders only — no business sample data (G-37: never the export's DKK/NL/JP samples).
 const PLACEHOLDER_USER = { displayName: 'Sample Person', email: 'person@example.com' };
 const PLACEHOLDER_WORKSPACE = { displayName: 'Sample Workspace', signInName: 'sample-workspace' };
-const ALL_NAV_CODES = NAVIGATION.flatMap((g) => g.items.map((i) => i.permission));
+const ALL_NAV_CODES = [...new Set(NAVIGATION.flatMap((g) => g.items.map((i) => i.permission)))];
 
 /**
- * COMPONENT PREVIEW — NOT A SCREEN. Renders the B-3a components with illustrative props so they can be checked by eye,
- * by keyboard and by axe. The permission checkboxes drive the sidebar exactly as GetCurrentUser's codes will in B-3b.
+ * COMPONENT PREVIEW — NOT A SCREEN. Renders the design tokens and the components with illustrative props so they can be checked by eye,
+ * by keyboard and by axe. The permission checkboxes drive the sidebar exactly as GetCurrentUser's codes do.
  */
 export function ComponentPreview() {
   const [theme, setTheme] = useThemePreference();
@@ -98,6 +102,7 @@ export function ComponentPreview() {
   const [messages, setMessages] = useState<StatusMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [pressed, setPressed] = useState(true);
   const [counter, setCounter] = useState(0);
 
   const dismiss = useCallback((id: string) => setMessages((m) => m.filter((x) => x.id !== id)), []);
@@ -128,14 +133,14 @@ export function ComponentPreview() {
       workspace={PLACEHOLDER_WORKSPACE}
       theme={theme}
       onThemeChange={setTheme}
-      onChangePassword={() => setMessages((m) => [...m, { id: `cp-${Date.now()}`, text: 'Preview: Change password was chosen (wired in B-3b).' }])}
-      onSignOut={() => setMessages((m) => [...m, { id: `so-${Date.now()}`, text: 'Preview: Sign out was chosen (wired in B-3b).' }])}
+      onChangePassword={() => setMessages((m) => [...m, { id: `cp-${Date.now()}`, text: 'Preview: Change password was chosen.' }])}
+      onSignOut={() => setMessages((m) => [...m, { id: `so-${Date.now()}`, text: 'Preview: Sign out was chosen.' }])}
       overlays={<StatusMessages messages={messages} onDismiss={dismiss} />}
     >
       <div className={styles.page}>
         <header className={styles.header}>
           <p className={styles.overline}>Component preview — not a screen</p>
-          <h1>B-3a shell components</h1>
+          <h1>Tokens and components</h1>
           <p className={styles.muted}>Illustrative props only. Nothing here calls an API. Resize the window to see the 248 px sidebar (≥ 1280 px), the 64 px rail and the menu button (&lt; 768 px).</p>
         </header>
 
@@ -169,6 +174,11 @@ export function ComponentPreview() {
               Destructive secondary
             </Button>
             <Button variant="link">Link button</Button>
+          </div>
+          <div className={styles.row}>
+            <Button aria-pressed={pressed} onClick={() => setPressed((p) => !p)}>
+              Pressed: a view or a filter that is on
+            </Button>
           </div>
           <div className={styles.row}>
             <Button variant="primary" size="sm">
@@ -231,6 +241,9 @@ export function ComponentPreview() {
           </Refetchable>
         </section>
 
+        <FieldsPreview />
+        <BannersPreview />
+        <TablePreview />
         <PrimitivesPreview />
 
         <PeoplePreview />
@@ -249,7 +262,7 @@ export function ComponentPreview() {
         </section>
 
         <section className={styles.section} aria-labelledby="pv-signin">
-          <h2 id="pv-signin">Sign-in card, every ruled outcome</h2>
+          <h2 id="pv-signin">Sign-in card, every outcome</h2>
           <div className={styles.grid}>
             {signInVariants.map((v) => (
               <figure key={v.label} className={styles.figure}>
@@ -270,7 +283,7 @@ export function ComponentPreview() {
 
 const CHIP_TONES: ChipTone[] = ['neutral', 'info', 'success', 'warning', 'danger', 'accent', 'violet'];
 
-/** B-4 step 1 primitives with illustrative props (no B-4 copy exists in `copy/` yet; these strings are preview-only). */
+/** The small parts and the windows with illustrative props (these strings are preview-only). */
 function PrimitivesPreview() {
   const live = useLiveRegion();
   const [a, setA] = useState<boolean | 'mixed'>(false);
@@ -278,10 +291,19 @@ function PrimitivesPreview() {
   const [open, setOpen] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The dangerous window: as it opens, while its request is out, and refused.
+  const [risky, setRisky] = useState<'asking' | 'busy' | 'refused' | null>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const refused = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (risky !== 'busy') return;
+    const timer = setTimeout(() => setRisky(null), 4000);
+    return () => clearTimeout(timer);
+  }, [risky]);
   return (
     <section className={styles.section} aria-labelledby="pv-primitives">
       <h2 id="pv-primitives" ref={heading} tabIndex={-1}>
-        B-4 primitives
+        Checkboxes, chips, dates and windows
       </h2>
       <LiveRegion message={live.message} />
       <div className={styles.row}>
@@ -302,6 +324,9 @@ function PrimitivesPreview() {
       </p>
       <div className={styles.row}>
         <Button onClick={() => setOpen(true)}>Open a preview dialog</Button>
+        <Button onClick={() => setRisky('asking')}>Open a dangerous window</Button>
+        <Button onClick={() => setRisky('busy')}>Open a busy window</Button>
+        <Button onClick={() => setRisky('refused')}>Open a refused window</Button>
       </div>
       <Dialog
         open={open}
@@ -317,6 +342,42 @@ function PrimitivesPreview() {
         <Button variant="primary" onClick={() => setOpen(false)}>
           Done
         </Button>
+      </Dialog>
+      <Dialog
+        open={risky !== null}
+        onOpenChange={(next) => {
+          if (!next) setRisky(null);
+        }}
+        tone="danger"
+        busy={risky === 'busy'}
+        title="Delete the sample record?"
+        description={<p>{risky === 'busy' ? 'Escape and a press outside do nothing while it is busy. It ends by itself after 4 seconds.' : 'What will happen, and whether it can be undone.'}</p>}
+        initialFocusRef={risky === 'refused' ? refused : keep}
+        fallbackFocusRef={heading}
+        refusal={
+          risky === 'refused'
+            ? {
+                id: 'pv-refused',
+                headingRef: refused,
+                content: (
+                  <Banner tone="danger" live="none" heading={NOT_DELETED} ref={refused}>
+                    <p>Why it was refused. The window stays open, and only Close is left.</p>
+                  </Banner>
+                ),
+              }
+            : null
+        }
+      >
+        {risky === 'busy' ? null : (
+          <Button ref={keep} onClick={() => setRisky(null)}>
+            {risky === 'refused' ? 'Close' : 'Cancel'}
+          </Button>
+        )}
+        {risky === 'refused' ? null : (
+          <Button variant="destructive" loading={risky === 'busy'} onClick={() => setRisky('busy')}>
+            Delete
+          </Button>
+        )}
       </Dialog>
     </section>
   );
@@ -368,7 +429,7 @@ function PeoplePreview() {
   };
   return (
     <section className={styles.section} aria-labelledby="pv-people" data-fixture={FIXTURE_ONLY}>
-      <h2 id="pv-people">B-4 delete and restore a person, switch their account off and on</h2>
+      <h2 id="pv-people">Delete and restore a person, switch their account off and on</h2>
       <div className={styles.row}>
         {PEOPLE_SCENARIOS.map((s) => (
           <Button key={s.label} size="sm" aria-pressed={person.id === s.person.id} onClick={() => pick(s.person)}>
@@ -480,7 +541,7 @@ function BulkPreview() {
 
   return (
     <section className={styles.section} aria-labelledby="pv-bulk" data-fixture={FIXTURE_ONLY}>
-      <h2 id="pv-bulk">B-4 bulk selection</h2>
+      <h2 id="pv-bulk">Acting on several records</h2>
       <div className={styles.row}>
         <Button size="sm" aria-pressed={!archivedView} onClick={() => { setArchivedView(false); setPage(0); }}>
           Preview view: live
@@ -585,7 +646,7 @@ function PermissionsPreview() {
   };
   return (
     <section className={styles.section} aria-labelledby="pv-perms" data-fixture={FIXTURE_ONLY}>
-      <h2 id="pv-perms">B-4 permission checklist</h2>
+      <h2 id="pv-perms">Permission list</h2>
       <div className={styles.row}>
         {CHECKLIST_SCENARIOS.map((s, i) => (
           <Button key={s.label} size="sm" aria-pressed={scenario === i} onClick={() => pick(i)}>
@@ -711,7 +772,7 @@ function RolePickerPreview() {
   const pendingRoleIds = new Set(proposals.filter((p) => !p.is_expired).map((p) => p.role.id));
   return (
     <section className={styles.section} aria-labelledby="pv-roles" data-fixture={FIXTURE_ONLY}>
-      <h2 id="pv-roles">B-4 role picker and Waiting for an owner</h2>
+      <h2 id="pv-roles">Role choice and Waiting for an owner</h2>
       <div className={styles.row}>
         {PICKER_SCENARIOS.map((x, i) => (
           <Button key={x.label} size="sm" aria-pressed={scenario === i} onClick={() => pick(i)}>
