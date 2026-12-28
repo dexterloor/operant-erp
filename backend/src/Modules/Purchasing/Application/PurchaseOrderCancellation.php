@@ -12,6 +12,7 @@ use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\WrittenText;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -206,11 +207,24 @@ final readonly class PurchaseOrderCancellation
      * is a permanent record that says nothing while looking like a record that
      * says something. Absent, null and blank therefore collapse to the same
      * answer, which is the one case the empty `metadata` object already means.
+     *
+     * The text is served on the order's History, so it has a limit, counted after
+     * trimming, and no control characters. Both are refused here, before any lock
+     * or write.
      */
     private static function reason(CancelPurchaseOrderInput $input): ?string
     {
         $reason = trim((string) $input->reason);
+        if ('' === $reason) {
+            return null;
+        }
 
-        return '' === $reason ? null : $reason;
+        $error = match (true) {
+            mb_strlen($reason) > CancelPurchaseOrderInput::REASON_MAX => ['too_long', \sprintf('The reason must be at most %d characters.', CancelPurchaseOrderInput::REASON_MAX)],
+            1 === preg_match(WrittenText::FORBIDDEN, $reason) => ['invalid_character', 'The reason can\'t contain control characters other than tabs and line breaks.'],
+            default => null,
+        };
+
+        return null === $error ? $reason : throw ApiProblem::validationFailed([['pointer' => '/reason', 'code' => $error[0], 'message' => $error[1]]]);
     }
 }

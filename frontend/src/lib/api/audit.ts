@@ -44,4 +44,6 @@ export interface AuditRecord {
   subject_id: string;
   /** Set only on the event that changes a purchase order's expected delivery after approval. */
   expected_date_change: ExpectedDateChange | null;
+  /** What the person wrote: a cancelled order's reason, or a count's or a move's note. Null on every other event, and when nothing was written. */
+  note: string | null;
 }

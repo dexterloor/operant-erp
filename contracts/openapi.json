@@ -583,6 +583,13 @@
                                     "format": "uuid",
                                     "type": "string"
                                 },
+                                "note": {
+                                    "description": "What the person wrote when they cancelled an order, counted stock or moved it. Plain text, which can hold line breaks. Null when nothing was written, and for every other event.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
                                 "occurred_at": {
                                     "format": "date-time",
                                     "type": "string"
@@ -603,7 +610,8 @@
                                 "actor_label",
                                 "subject_type",
                                 "subject_id",
-                                "expected_date_change"
+                                "expected_date_change",
+                                "note"
                             ],
                             "type": "object"
                         },
@@ -3395,6 +3403,8 @@
                 "additionalProperties": false,
                 "properties": {
                     "reason": {
+                        "description": "Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted.",
+                        "maxLength": 500,
                         "type": [
                             "string",
                             "null"
@@ -4288,6 +4298,8 @@
                 "additionalProperties": false,
                 "properties": {
                     "reason": {
+                        "description": "Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted.",
+                        "maxLength": 500,
                         "type": [
                             "string",
                             "null"

@@ -210,6 +210,7 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
         yield 'a blank note' => [['note' => '   '], '/note', 'blank', 'Say why the stock is being corrected.'];
         yield 'no note' => [['note' => null], '/note', 'required', 'Say why the stock is being corrected.'];
         yield 'a note of 501 characters' => [['note' => str_repeat('x', 501)], '/note', 'too_long', 'The note must be at most 500 characters.'];
+        yield 'a note with a control character' => [['note' => "Shelf\x07 three"], '/note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.'];
         yield 'a version of 0' => [['version' => 0], '/version', 'not_an_integer', 'The version must be a whole number of at least 1, or null.'];
         yield 'a version sent as a string' => [['version' => '3'], '/version', 'not_an_integer', 'The version must be a whole number of at least 1, or null.'];
         yield 'an item id that is not a uuid' => [['inventory_item_id' => 'nope'], '/inventory_item_id', 'not_a_uuid', 'This field must be a UUID naming a row in this workspace.'];
@@ -294,6 +295,24 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
         self::assertSame([['pointer' => '/storage_location_id', 'code' => 'unknown_reference', 'message' => 'No storage location in this workspace has this id.']],
             json_decode($bodies['storage_location_id'][0], true)['errors']);
         $this->assertNothingWritten($s, '10.000000', 3);
+    }
+
+    /**
+     * The note is kept as it was typed and shown, trimmed, in the movement's History. Tabs and line breaks are accepted.
+     * *Mutation:* the text served as it is stored.
+     */
+    #[Test]
+    public function theNoteIsShownTrimmedInTheMovementsHistory(): void
+    {
+        $s = $this->stocked('10', 3);
+        $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
+
+        $this->recount($s, '7.5', 3, "\n\nCycle count:\r\n\taisle 4\n");
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->send('GET', '/audit-log/records?subject_type=stock_movement&subject_id='.$this->json()['id']);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame(["Cycle count:\r\n\taisle 4"], array_column($this->json()['items'], 'note'));
     }
 
     /**

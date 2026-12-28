@@ -29,10 +29,11 @@ use Doctrine\ORM\EntityManagerInterface;
  * subject (`authz.permission.denied` rows carry one) never appear, and `role.*` — SECURITY events subjecting `app_user`
  * and `role` — make those Histories an empty page.
  *
- * **No `ip_address`, and of `metadata` only the two days of `purchase_order.expected_date_changed`** (§4.4.3;
- * `docs/session13/supplier-delay-sec.md`: a stored value may be served when it was the subject row's own column and this
- * History's read code serves that column today). The statement selects those two keys and never the object, and
- * {@see self::view()} refuses them on a row of any other event. **Code-level, not row-level** (H-3 (ii)): no
+ * **No `ip_address`, and of `metadata` only two things** (§4.4.3): the two days of `purchase_order.expected_date_changed`
+ * (`docs/session13/supplier-delay-sec.md`: a stored value may be served when it was the subject row's own column and this
+ * History's read code serves that column today), and what a person wrote to explain their own act: the reason for a cancellation
+ * and the note on a count or a move ({@see self::WRITTEN_BY_A_PERSON}). The statement selects those keys and
+ * never the object, and {@see self::view()} refuses each on a row of any other event. **Code-level, not row-level** (H-3 (ii)): no
  * "is the row still openable" filter — a deleted record's History is served by id to its type's code holders
  * (`RESIDUAL_GAPS.md` G-52; mutation N16).
  *
@@ -190,16 +191,29 @@ final readonly class AuditRecordReader
 
     private const SELECT = <<<'SQL'
         SELECT a.id, a.occurred_at, a.event_type, a.actor_user_id, u.display_name AS actor_display_name, a.actor_label,
-               a.subject_type, a.subject_id, a.old_expected_at, a.new_expected_at
+               a.subject_type, a.subject_id, a.old_expected_at, a.new_expected_at, a.written_note
         SQL;
+
+    /** The events whose written text History serves, and the key each stores it under. Another event needs a security decision of its own. */
+    private const WRITTEN_BY_A_PERSON = [
+        AuditEvent::PURCHASE_ORDER_CANCELLED => 'reason',
+        AuditEvent::SALES_ORDER_CANCELLED => 'reason',
+        AuditEvent::STOCK_MOVEMENT_ADJUSTED => 'note',
+    ];
 
     /**
      * What the derived page carries: never `ip_address`, and never the `metadata` object. The two days are read as JSON, so a
-     * missing key (SQL NULL) and a day that was not set (JSON `null`) stay apart, and are NULL for every other event.
+     * missing key (SQL NULL) and a day that was not set (JSON `null`) stay apart, and are NULL for every other event. The
+     * written text is read as JSON too, so a value that isn't a text is told from one that is, and is NULL for every other event.
      */
     private const RECORD_COLUMNS = 'a.id, a.tenant_id, a.occurred_at, a.event_type, a.actor_user_id, a.actor_label, a.subject_type, a.subject_id, '
         ."CASE WHEN a.event_type = '".AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED."' THEN a.metadata->'from' END AS old_expected_at, "
-        ."CASE WHEN a.event_type = '".AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED."' THEN a.metadata->'to' END AS new_expected_at";
+        ."CASE WHEN a.event_type = '".AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED."' THEN a.metadata->'to' END AS new_expected_at, "
+        .'CASE a.event_type'
+        ." WHEN '".AuditEvent::PURCHASE_ORDER_CANCELLED."' THEN a.metadata->'".self::WRITTEN_BY_A_PERSON[AuditEvent::PURCHASE_ORDER_CANCELLED]."'"
+        ." WHEN '".AuditEvent::SALES_ORDER_CANCELLED."' THEN a.metadata->'".self::WRITTEN_BY_A_PERSON[AuditEvent::SALES_ORDER_CANCELLED]."'"
+        ." WHEN '".AuditEvent::STOCK_MOVEMENT_ADJUSTED."' THEN a.metadata->'".self::WRITTEN_BY_A_PERSON[AuditEvent::STOCK_MOVEMENT_ADJUSTED]."'"
+        .' END AS written_note';
 
     private const JOINS = 'LEFT JOIN app_user u ON u.tenant_id = a.tenant_id AND u.id = a.actor_user_id';
 
@@ -219,6 +233,9 @@ final readonly class AuditRecordReader
         if (AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED !== $eventType && (null !== $row['old_expected_at'] || null !== $row['new_expected_at'])) {
             throw new \LogicException(\sprintf('audit_log %s (%s) reached a History page with values that only %s may serve.', (string) $row['id'], $eventType, AuditEvent::PURCHASE_ORDER_EXPECTED_DATE_CHANGED));
         }
+        if (!isset(self::WRITTEN_BY_A_PERSON[$eventType]) && null !== $row['written_note']) {
+            throw new \LogicException(\sprintf('audit_log %s (%s) reached a History page with a written text that only %s may serve.', (string) $row['id'], $eventType, implode(', ', array_keys(self::WRITTEN_BY_A_PERSON))));
+        }
         $hasActor = null !== $row['actor_user_id'];
 
         return new AuditRecordView(
@@ -231,7 +248,20 @@ final readonly class AuditRecordReader
             subjectType: (string) $row['subject_type'],
             subjectId: (string) $row['subject_id'],
             expectedDateChange: self::expectedDateChange($row['old_expected_at'], $row['new_expected_at']),
+            note: self::writtenNote($row['written_note']),
         );
+    }
+
+    /**
+     * What the person wrote, trimmed, or null when the row holds no text: none given, blank, or a value that isn't a text. Never
+     * an exception, for {@see self::expectedDateChange()}'s reason. A text longer than today's limit is served whole.
+     */
+    private static function writtenNote(?string $json): ?string
+    {
+        $text = null === $json ? null : json_decode($json, true);
+        $text = \is_string($text) ? trim($text) : '';
+
+        return '' === $text ? null : $text;
     }
 
     /**

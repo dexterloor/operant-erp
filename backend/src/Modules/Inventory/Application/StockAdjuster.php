@@ -14,6 +14,7 @@ use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\WrittenText;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -377,6 +378,8 @@ final readonly class StockAdjuster implements AdjustStock
             $errors[] = self::error('note', 'blank', 'Say why the stock is being corrected.');
         } elseif (mb_strlen($note) > self::NOTE_MAX) {
             $errors[] = self::error('note', 'too_long', 'The note must be at most 500 characters.');
+        } elseif (1 === preg_match(WrittenText::FORBIDDEN, $note)) {
+            $errors[] = self::error('note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.');
         }
 
         if ([] !== $errors) {

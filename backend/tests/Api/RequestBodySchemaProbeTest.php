@@ -261,12 +261,12 @@ final class RequestBodySchemaProbeTest extends PurchaseOrderTestCase
     private const LINE_BREAK_TRIMMED = [
         'CreatePasswordReset.email' => 'trimmed (`PasswordResetRequest.php:59` → `EmailAddress::fromInput()`); unobservable: the answer is always 202',
         'CreatePasswordReset.workspace' => 'trimmed (`PasswordResetRequest.php:54` → `WorkspaceSlug::fromInput()`); unobservable: the answer is always 202',
-        'CreateRole.name' => 'the role name is trimmed: `RoleDefinitionFields.php:96` (`EDGE_SPACE`); shown over HTTP by TrailingLineBreakTest E-15',
+        'CreateRole.name' => 'the role name is trimmed: `RoleDefinitionFields.php:94` (`EDGE_SPACE`); shown over HTTP by TrailingLineBreakTest E-15',
         'CreateUser.display_name' => 'a display name is trimmed: `UserDisplayName.php:25` (`RoleDefinitionFields::trimmed()`)',
         'CreateUser.email' => 'the address is trimmed and lower-cased: `UserCreation.php:190` → `EmailAddress::fromInput()` → `PreAuthKeys.php:37`',
         'IssueToken.email' => 'the sign-in email is trimmed and lower-cased before the lookup: `SignIn.php:110` → `PreAuthKeys.php:37`; shown by E-17',
         'IssueToken.workspace' => 'the sign-in workspace is trimmed and lower-cased before the lookup: `SignIn.php:109` → `PreAuthKeys.php:32`',
-        'UpdateRole.name' => 'the role name is trimmed: `RoleDefinitionFields.php:96` (`EDGE_SPACE`), the same predicate as CreateRole',
+        'UpdateRole.name' => 'the role name is trimmed: `RoleDefinitionFields.php:94` (`EDGE_SPACE`), the same predicate as CreateRole',
         'UpdateSettings.display_name' => 'the workspace name is trimmed: `SettingsWriter.php:116` (`RoleDefinitionFields::trimmed()`)',
         'UpdateUser.display_name' => 'a display name is trimmed: `UserDisplayName.php:25` (`RoleDefinitionFields::trimmed()`); shown by E-16',
     ];

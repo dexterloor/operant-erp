@@ -267,7 +267,7 @@ const MIRRORED: Record<string, string[]> = {
   AuditLogEntry: keysOf<AuditLogEntry>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, metadata: true, ip_address: true }),
   'AuditLogEntry.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   // A record's History: one row (no details and no address are served), and the person on it.
-  AuditRecord: keysOf<AuditRecord>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, expected_date_change: true }),
+  AuditRecord: keysOf<AuditRecord>()({ id: true, occurred_at: true, event_type: true, actor: true, actor_label: true, subject_type: true, subject_id: true, expected_date_change: true, note: true }),
   'AuditRecord.actor': keysOf<AuditLogActor>()({ id: true, display_name: true }),
   'AuditRecord.expected_date_change': keysOf<ExpectedDateChange>()({ old_expected_at: true, new_expected_at: true }),
   // Sales S-2c (BK-48): the customer on an order, a pick list and a queue row is `{id, code, name}`; the warehouse stays

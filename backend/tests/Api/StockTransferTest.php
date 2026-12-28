@@ -214,6 +214,7 @@ final class StockTransferTest extends PurchaseOrderTestCase
         yield 'a quantity sent as a JSON number' => [['quantity' => 5], '/quantity', 'not_a_decimal', 'Enter the quantity to move as a number, for example 12 or 12.5.'];
         yield 'no quantity' => [['quantity' => null], '/quantity', 'required', 'Enter the quantity to move.'];
         yield 'a note of 501 characters' => [['note' => str_repeat('x', 501)], '/note', 'too_long', 'The note must be at most 500 characters.'];
+        yield 'a note with a control character' => [['note' => "Shelf\x07 three"], '/note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.'];
         yield 'a note that is not a string' => [['note' => 7], '/note', 'not_a_string', 'This field must be a string.'];
         yield 'a source that is not a uuid' => [['source_storage_location_id' => 'nope'], '/source_storage_location_id', 'not_a_uuid', 'This field must be a UUID naming a row in this workspace.'];
         yield 'no destination' => [['destination_storage_location_id' => null], '/destination_storage_location_id', 'required', 'This field is required.'];

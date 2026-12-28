@@ -12,6 +12,7 @@ use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Security\RequestIdentity;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\WrittenText;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -244,15 +245,28 @@ final readonly class SalesOrderCancellation
      * something. Absent, null and blank therefore collapse to the same answer,
      * which is the one case the empty `metadata` object already means.
      *
-     * `PurchaseOrderCancellation::reason()` is the same three lines, and the
-     * duplication is deliberate rather than extracted: the two live in different
-     * modules, and a shared helper would be a `Modules\Sales` → `Modules\Purchasing`
-     * edge (or a new `SharedKernel` member) bought for a `trim()`.
+     * The text is served on the order's History, so it has a limit, counted after
+     * trimming, and no control characters. Both are refused here, before any lock
+     * or write.
+     *
+     * `PurchaseOrderCancellation::reason()` is the same method, and the duplication
+     * is deliberate rather than extracted: the two live in different modules, each
+     * reads its own input, and what must not drift (which characters are refused)
+     * already has one home, `WrittenText`.
      */
     private static function reason(CancelSalesOrderInput $input): ?string
     {
         $reason = trim((string) $input->reason);
+        if ('' === $reason) {
+            return null;
+        }
 
-        return '' === $reason ? null : $reason;
+        $error = match (true) {
+            mb_strlen($reason) > CancelSalesOrderInput::REASON_MAX => ['too_long', \sprintf('The reason must be at most %d characters.', CancelSalesOrderInput::REASON_MAX)],
+            1 === preg_match(WrittenText::FORBIDDEN, $reason) => ['invalid_character', 'The reason can\'t contain control characters other than tabs and line breaks.'],
+            default => null,
+        };
+
+        return null === $error ? $reason : throw ApiProblem::validationFailed([['pointer' => '/reason', 'code' => $error[0], 'message' => $error[1]]]);
     }
 }

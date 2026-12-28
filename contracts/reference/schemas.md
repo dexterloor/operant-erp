@@ -110,6 +110,7 @@ Every body the API reads or sends. A field is required when the schema says so; 
 | `items[].expected_date_change.new_expected_at` | string (`date-time`) | yes | yes |  |  |
 | `items[].expected_date_change.old_expected_at` | string (`date-time`) | yes | yes |  |  |
 | `items[].id` | string (`uuid`) | yes | no |  |  |
+| `items[].note` | string | yes | yes |  | What the person wrote when they cancelled an order, counted stock or moved it. Plain text, which can hold line breaks. Null when nothing was written, and for every other event. |
 | `items[].occurred_at` | string (`date-time`) | yes | no |  |  |
 | `items[].subject_id` | string (`uuid`) | yes | no |  |  |
 | `items[].subject_type` | string | yes | no |  |  |
@@ -784,7 +785,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `reason` | string | no | yes |  |  |
+| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted. |
 
 ## PurchaseOrder.ChangePurchaseOrderExpectedDateInput
 
@@ -1035,7 +1036,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `reason` | string | no | yes |  |  |
+| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted. |
 
 ## SalesOrder.ConfirmSalesOrderInput
 

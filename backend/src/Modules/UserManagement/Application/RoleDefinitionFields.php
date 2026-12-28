@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\UserManagement\Application;
 
 use App\Platform\Http\Problem\ApiProblem;
+use App\SharedKernel\Display\WrittenText;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,7 +19,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * `validated()` validates exactly the keys it is given, every field error at once in body order (422):
  *  - `name`: required (null is `required`) / string / not blank after trimming Unicode white space / ≤ 100 characters / no
  *    control or listed format character (the `role_name_shape` CHECK's set, mirrored exactly);
- *  - `description`: null → `''`; string; ≤ 500; no control character but tab, newline, carriage return;
+ *  - `description`: null → `''`; string; ≤ 500; no control character but tab, newline, carriage return ({@see WrittenText});
  *  - `permission_codes`: required (null is `required`), a list (may be empty), each a string, no duplicate.
  * `CreateRole` passes all three (absent and null are one case at creation); `UpdateRole` passes only the members its PATCH
  * body carried (absent = unchanged).
@@ -51,9 +52,6 @@ final class RoleDefinitionFields
      * `tenant_settings_display_name_shape` is `role_name_shape`'s predicate byte for byte (design L-8) — one copy, not two.
      */
     public const NAME_FORBIDDEN = '/[\x{0}-\x{1F}\x{7F}-\x{9F}\x{AD}\x{61C}\x{180E}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{206F}\x{FEFF}]/u';
-
-    /** `role_description_shape`: controls but tab, newline, carriage return. */
-    private const DESCRIPTION_FORBIDDEN = '/[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{7F}-\x{9F}]/u';
 
     private const NAME_UNIQUE = 'role_tenant_name_live';
 
@@ -112,7 +110,7 @@ final class RoleDefinitionFields
                 $errors[] = self::error('/description', 'not_a_string', 'This field must be a string.');
             } elseif (mb_strlen($description, 'UTF-8') > self::DESCRIPTION_MAX) {
                 $errors[] = self::error('/description', 'too_long', sprintf('A description can be at most %d characters.', self::DESCRIPTION_MAX));
-            } elseif (1 === preg_match(self::DESCRIPTION_FORBIDDEN, $description)) {
+            } elseif (1 === preg_match(WrittenText::FORBIDDEN, $description)) {
                 $errors[] = self::error('/description', 'invalid_character', 'A description can\'t contain control characters other than tabs and line breaks.');
             } else {
                 $valid['description'] = $description;

@@ -1398,7 +1398,7 @@ export const WIRE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   AssistantTopics: ['topics'],
   AuditLogEntry: ['actor', 'actor_label', 'event_type', 'id', 'ip_address', 'metadata', 'occurred_at', 'subject_id', 'subject_type'],
   'AuditLogEntry.actor': ['display_name', 'id'],
-  AuditRecord: ['actor', 'actor_label', 'event_type', 'expected_date_change', 'id', 'occurred_at', 'subject_id', 'subject_type'],
+  AuditRecord: ['actor', 'actor_label', 'event_type', 'expected_date_change', 'id', 'note', 'occurred_at', 'subject_id', 'subject_type'],
   'AuditRecord.actor': ['display_name', 'id'],
   'AuditRecord.expected_date_change': ['new_expected_at', 'old_expected_at'],
   Collection: ['items', 'next_cursor', 'previous_cursor', 'tenant_has_rows'],

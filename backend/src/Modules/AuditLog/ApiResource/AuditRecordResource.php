@@ -13,8 +13,10 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * colleague-readable half, `audit_log.view_record`).
  *
  * `AuditLogEntryResource`'s members **minus `metadata` and `ip_address`**: an IP address is the personal datum API-16
- * restricts to security events, and `metadata` is withheld. The one exception is `expected_date_change`, the two days of a
- * `purchase_order.expected_date_changed` row, `null` on every other row. Another event's values need their own ruling: a
+ * restricts to security events, and `metadata` is withheld. There are two exceptions, each `null` on every other row:
+ * `expected_date_change`, the two days of a `purchase_order.expected_date_changed` row, and `note`, what a person wrote to explain
+ * their own act: the reason on `purchase_order.cancelled` and `sales_order.cancelled`, the note on `stock_movement.adjusted`. It is
+ * free text and may name people, so it goes nowhere else: no other list, export or log. Another event's values need their own ruling: a
  * value may be served when it was the subject row's own column and the History's read code serves that column today
  * (`docs/session13/supplier-delay-sec.md`), and never a `*_id` key. Not an `ApiResource` of its own: no operation reads one row,
  * so `AuditRecordCollection` publishes the schema INLINE ({@see self::WIRE_SCHEMA}), held equal to these members by
@@ -25,7 +27,7 @@ final readonly class AuditRecordResource
     /** The published item schema — the members below, nothing more. */
     public const WIRE_SCHEMA = [
         'type' => 'object',
-        'required' => ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change'],
+        'required' => ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change', 'note'],
         'properties' => [
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'occurred_at' => Instant::SCHEMA,
@@ -42,6 +44,10 @@ final readonly class AuditRecordResource
                     'old_expected_at' => ['type' => ['string', 'null'], 'format' => Instant::FORMAT],
                     'new_expected_at' => ['type' => ['string', 'null'], 'format' => Instant::FORMAT],
                 ],
+            ],
+            'note' => [
+                'type' => ['string', 'null'],
+                'description' => 'What the person wrote when they cancelled an order, counted stock or moved it. Plain text, which can hold line breaks. Null when nothing was written, and for every other event.',
             ],
         ],
     ];
@@ -61,6 +67,7 @@ final readonly class AuditRecordResource
         public string $subjectId,
         #[SerializedName('expected_date_change')]
         public ?ExpectedDateChangeReference $expectedDateChange,
+        public ?string $note,
     ) {
     }
 
@@ -75,6 +82,7 @@ final readonly class AuditRecordResource
             subjectType: $view->subjectType,
             subjectId: $view->subjectId,
             expectedDateChange: null === $view->expectedDateChange ? null : new ExpectedDateChangeReference($view->expectedDateChange['old'], $view->expectedDateChange['new']),
+            note: $view->note,
         );
     }
 }

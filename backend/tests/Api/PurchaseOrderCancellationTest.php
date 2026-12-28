@@ -9,6 +9,7 @@ use App\Modules\UserManagement\Domain\DefaultRoles;
 use App\Modules\UserManagement\Domain\OwnerMarker;
 use App\Platform\Domain\IllegalTransition;
 use App\SharedKernel\ValueObject\AuditEvent;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
 
@@ -488,6 +489,52 @@ final class PurchaseOrderCancellationTest extends PurchaseOrderTestCase
             [AuditEvent::PURCHASE_ORDER_CANCELLED]);
 
         self::assertSame('{}', $rows[0]['metadata']);
+    }
+
+    /** @return iterable<string, array{string, string, string}> the reason sent, the code, the sentence */
+    public static function refusedReasons(): iterable
+    {
+        yield '501 characters' => [str_repeat('x', 501), 'too_long', 'The reason must be at most 500 characters.'];
+        yield 'a control character' => ["Too\x07late", 'invalid_character', 'The reason can\'t contain control characters other than tabs and line breaks.'];
+    }
+
+    /** @return iterable<string, array{string, string}> the reason sent, and the one History serves */
+    public static function acceptedReasons(): iterable
+    {
+        // Two bytes each, so a limit counted in bytes refuses them.
+        yield '500 characters' => [str_repeat('é', 500), str_repeat('é', 500)];
+        yield '500 characters with spaces around them' => ['   '.str_repeat('x', 500)."\n  ", str_repeat('x', 500)];
+        yield 'a tab and line breaks' => ["Late:\tagain\r\nCancel it", "Late:\tagain\r\nCancel it"];
+    }
+
+    /** *Mutations:* the check removed, or made after the order is cancelled; the length counted before trimming, or in bytes. */
+    #[Test]
+    #[DataProvider('refusedReasons')]
+    public function aReasonThatIsRefusedCancelsNothing(string $reason, string $code, string $message): void
+    {
+        $order = $this->placedOrder();
+
+        $this->cancel($order, ['reason' => $reason]);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([['pointer' => '/reason', 'code' => $code, 'message' => $message]], $this->json()['errors']);
+        self::assertSame([['status' => PurchaseOrder::STATUS_ORDERED]], $this->fetchAsOwnerForTenant(
+            self::TENANT_A, 'SELECT status FROM purchase_order WHERE id = ?::uuid', [$order]));
+        self::assertSame([], $this->auditRowsOf(AuditEvent::PURCHASE_ORDER_CANCELLED));
+    }
+
+    #[Test]
+    #[DataProvider('acceptedReasons')]
+    public function aReasonIsAcceptedAndShownInTheOrdersHistory(string $sent, string $served): void
+    {
+        $order = $this->placedOrder();
+
+        $this->cancel($order, ['reason' => $sent]);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+
+        $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$order);
+        self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([$served], array_column($this->json()['items'], 'note'));
     }
 
     /** A refused cancellation writes no trail row: the trail records what happened. */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Sales\ApiResource;
 
+use ApiPlatform\Metadata\ApiProperty;
+
 /**
  * `CancelSalesOrder`'s accepted request fields (§4.2): one field, `reason`.
  *
@@ -44,14 +46,19 @@ namespace App\Modules\Sales\ApiResource;
  * **It is operator-supplied free text**, which is the one value on the audit trail
  * that is not server-generated, so it is stored as a jsonb **string value** and
  * never interpolated into anything — §9.2's own rule for
- * `CreateStockAdjustment.note`.
+ * `CreateStockAdjustment.note`. `ListAuditRecords` serves it as `note` on the order's
+ * own History, and nowhere else.
  */
 final class CancelSalesOrderInput
 {
+    /** The longest reason accepted, in characters, counted after trimming. */
+    public const REASON_MAX = 500;
+
     /**
      * Why the order is being cancelled, in the operator's words. Null or absent
      * means none was given, and the audit row then carries an empty `metadata`
      * rather than a key with a null in it.
      */
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'maxLength' => self::REASON_MAX, 'description' => 'Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order\'s History, and can\'t be changed or deleted.'])]
     public ?string $reason = null;
 }

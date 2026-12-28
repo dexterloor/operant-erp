@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Purchasing\ApiResource;
 
+use ApiPlatform\Metadata\ApiProperty;
+
 /**
  * `CancelPurchaseOrder`'s accepted request fields (§4.2): one field, `reason`.
  *
@@ -24,9 +26,8 @@ namespace App\Modules\Purchasing\ApiResource;
  * inherits it rather than deciding it."* The precedent it cites is
  * `STOCK_MOVEMENT_ADJUSTED`, where `stock_movement` has no free-text column
  * (nine columns then, eleven since stock count C0 added the retry-key hashes), so F-6a's operator reason lives in `metadata` under the key `note`
- * and was to surface through L-7's History section. *(Since audit reads C2, 2026-10-21, it does not: `ListAuditRecords` serves
- * no `metadata` (`audit-reads-sec-po.md` C.2) until `SEC` rules a per-event key list; the reason is read through
- * `ListAuditLogEntries`, `owner`/`admin`.)*
+ * and surfaces through L-7's History section. So does this one: `ListAuditRecords` serves it as `note` on the order's own History,
+ * to whoever may read the order and its History, and nowhere else.
  *
  * **So the field is accepted, and accepting it is the whole point.** Dropping it
  * would be the silent shape this project has now recorded finding nineteen
@@ -50,10 +51,14 @@ namespace App\Modules\Purchasing\ApiResource;
  */
 final class CancelPurchaseOrderInput
 {
+    /** The longest reason accepted, in characters, counted after trimming. */
+    public const REASON_MAX = 500;
+
     /**
      * Why the order is being withdrawn, in the operator's words. Null or absent
      * means none was given, and the audit row then carries an empty `metadata`
      * rather than a key with a null in it.
      */
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'maxLength' => self::REASON_MAX, 'description' => 'Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order\'s History, and can\'t be changed or deleted.'])]
     public ?string $reason = null;
 }

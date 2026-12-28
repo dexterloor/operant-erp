@@ -23,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
  * `audit-reads-owner-q-ruling.md` §3 and §5 C2, H-3 = (ii) code-level).
  *
  * Pins (the path family is pinned in `AuditLogReadTest::PINNED_AUDIT_OPERATIONS`):
- *  - the row's members (no `metadata`, no `ip_address`; of a changed expected delivery, its two days and nothing else), and its inline wire schema equal to them (N6, N17);
+ *  - the row's members (no `metadata`, no `ip_address`; of a changed expected delivery, its two days and nothing else; of a cancellation, a count or a move, what the person wrote and nothing else), and its inline wire schema equal to them (N6, N17);
  *  - **refusal order:** the gate's 403 first (a non-holder with no parameters, N9), then 422 `required` on each missing
  *    parameter (`subject_id` may be left out for `tenant_settings` only: `everyOtherTypeStillNeedsItsId`), then the subject's own code (E-5): 403 naming it and one E-3 row on the query's pair (N1, N10), before
  *    any History statement runs;
@@ -45,7 +45,7 @@ use Symfony\Component\Uid\Uuid;
 final class AuditRecordReadTest extends PurchaseOrderTestCase
 {
     /** `AuditRecordResource`'s serialized members — §4.4.3's AuditRecord row, plus `id`. */
-    public const PINNED_RECORD_FIELDS = ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change'];
+    public const PINNED_RECORD_FIELDS = ['id', 'occurred_at', 'event_type', 'actor', 'actor_label', 'subject_type', 'subject_id', 'expected_date_change', 'note'];
 
     /** The reader's own page statement — `FROM (SELECT … FROM audit_log a WHERE a.subject_type` — never the bare table name. */
     private const READER_SHAPE = '/FROM \\(SELECT a\\.id[^)]* FROM audit_log a WHERE a\\.subject_type = /';
@@ -74,7 +74,7 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
     public function aRowIsServedWithoutItsMetadataOrAddress(): void
     {
         $order = Uuid::v4()->toRfc4122();
-        $row = $this->entry(AuditEvent::PURCHASE_ORDER_CANCELLED, '2026-05-01 10:00:00+00', null, 'Ann', 'purchase_order', $order, '{"reason":"secret reason"}');
+        $row = $this->entry(AuditEvent::PURCHASE_ORDER_PLACED, '2026-05-01 10:00:00+00', null, 'Ann', 'purchase_order', $order, '{"reason":"secret reason"}');
         $this->actAs(self::TENANT_A, [self::VIEW_RECORD, 'purchase_order.view']);
 
         $this->send('GET', '/audit-log/records?subject_type=purchase_order&subject_id='.$order);
@@ -154,6 +154,126 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         $raw = (string) $this->client()->getResponse()->getContent();
         self::assertStringNotContainsString('PRIVATE', $raw);
         self::assertStringNotContainsString(self::DAY, $raw);
+    }
+
+    /** @return iterable<string, array{string, string, ?string}> event, its stored object, and the text served for it */
+    public static function writtenTexts(): iterable
+    {
+        $purchase = AuditEvent::PURCHASE_ORDER_CANCELLED;
+        $sales = AuditEvent::SALES_ORDER_CANCELLED;
+        $stock = AuditEvent::STOCK_MOVEMENT_ADJUSTED;
+        yield 'a purchase order cancelled' => [$purchase, '{"reason":"Supplier is late"}', 'Supplier is late'];
+        yield 'a purchase order cancelled, no reason given' => [$purchase, '{}', null];
+        yield 'a sales order cancelled' => [$sales, '{"reason":"Customer withdrew"}', 'Customer withdrew'];
+        yield 'a sales order cancelled, no reason given' => [$sales, '{}', null];
+        yield 'a count, without the quantity counted' => [$stock, '{"counted_quantity":"7.123456","note":"Shelf recount"}', 'Shelf recount'];
+        yield 'a move' => [$stock, '{"note":"Front shelf restock"}', 'Front shelf restock'];
+        yield 'a move, no note given' => [$stock, '{"note":null}', null];
+        yield 'markup is a text like any other' => [$purchase, '{"reason":"<b>Late</b>"}', '<b>Late</b>'];
+        yield 'line breaks inside are kept' => [$sales, '{"reason":"One\\nTwo"}', "One\nTwo"];
+        yield 'space around it is dropped' => [$stock, '{"note":"\\n\\n  Recount \\n"}', 'Recount'];
+        yield 'longer than the limit, written before there was one' => [$purchase, '{"reason":"'.str_repeat('x', 900).'"}', str_repeat('x', 900)];
+        // The other event's key is not this event's text, alone or beside its own.
+        yield 'a note on a cancelled purchase order' => [$purchase, '{"note":"PRIVATE"}', null];
+        yield 'a note beside a sales order\'s reason' => [$sales, '{"reason":"Withdrew","note":"PRIVATE"}', 'Withdrew'];
+        yield 'a reason on a count' => [$stock, '{"counted_quantity":"7.123456","reason":"PRIVATE"}', null];
+        // A row that can't be read is served without its text: a refusal would close the record's History for good.
+        yield 'a number' => [$purchase, '{"reason":5}', null];
+        yield 'an object' => [$sales, '{"reason":{"x":"PRIVATE"}}', null];
+        yield 'a list' => [$stock, '{"note":["PRIVATE"]}', null];
+        yield 'blank' => [$stock, '{"note":"  \\n "}', null];
+    }
+
+    /**
+     * What a person wrote to explain their own act is served, and only that: not another key of the same row.
+     *
+     * *Mutations:* the wrong key, or an event left out of the reader's list; the two keys merged with `COALESCE`; `metadata`
+     * served whole; an exception for a value that isn't a text.
+     */
+    #[Test]
+    #[DataProvider('writtenTexts')]
+    public function whatAPersonWroteIsServedAndNothingElseOfTheRow(string $event, string $metadata, ?string $served): void
+    {
+        $type = AuditEvent::SUBJECT_TYPES[$event];
+        $subject = Uuid::v4()->toRfc4122();
+        $row = $this->entry($event, '2026-05-01 10:00:00+00', null, 'Ann', $type, $subject, $metadata);
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, RecordHistorySubjects::READ_CODES[$type]]);
+
+        self::assertSame([$row], $this->history($subject, '', $type));
+
+        self::assertSame($served, $this->json()['items'][0]['note']);
+        $raw = (string) $this->client()->getResponse()->getContent();
+        self::assertStringNotContainsString('PRIVATE', $raw);
+        self::assertStringNotContainsString('7.123456', $raw, 'The quantity counted is not part of the note.');
+    }
+
+    /**
+     * Every other event a History admits serves no text, though its row holds one under both keys. An invoice voided or a
+     * payment reversed stores a real `reason`, which History has not been cleared to serve.
+     *
+     * *Mutation:* the reader's `CASE` replaced by the bare key.
+     */
+    #[Test]
+    public function everyOtherEventsWrittenTextStaysPrivate(): void
+    {
+        $others = array_values(array_diff(AuditRecordReader::admittedEvents(),
+            [AuditEvent::PURCHASE_ORDER_CANCELLED, AuditEvent::SALES_ORDER_CANCELLED, AuditEvent::STOCK_MOVEMENT_ADJUSTED]));
+        self::assertContains(AuditEvent::INVOICE_VOIDED, $others, 'Control: an event that stores a reason is not in the list.');
+        self::assertContains(AuditEvent::INVOICE_PAYMENT_REVERSED, $others, 'Control: an event that stores a reason is not in the list.');
+        $this->actAs(self::TENANT_A, [self::VIEW_RECORD, ...array_values(array_unique(RecordHistorySubjects::READ_CODES))]);
+
+        foreach ($others as $event) {
+            $type = AuditEvent::SUBJECT_TYPES[$event];
+            $subject = Uuid::v4()->toRfc4122();
+            $row = $this->entry($event, '2026-05-01 10:00:00+00', null, 'Ann', $type, $subject, '{"reason":"PRIVATE","note":"PRIVATE"}');
+
+            self::assertSame([$row], $this->history($subject, '', $type), $event);
+            self::assertNull($this->json()['items'][0]['note'], $event);
+            self::assertStringNotContainsString('PRIVATE', (string) $this->client()->getResponse()->getContent(), $event);
+        }
+    }
+
+    /**
+     * Who reads each text: whoever may read the record's History and the record itself, and nobody else. A role that lacks the
+     * record's own code is told so; one without `audit_log.view_record` is refused first.
+     */
+    #[Test]
+    public function aWrittenTextIsReadByThoseWhoMayOpenTheRecord(): void
+    {
+        $texts = [];
+        foreach ([
+            [AuditEvent::PURCHASE_ORDER_CANCELLED, 'reason', [DefaultRoles::OWNER, DefaultRoles::ADMIN, DefaultRoles::BUYER, DefaultRoles::PURCHASING_MANAGER, DefaultRoles::WAREHOUSE_OPERATOR]],
+            [AuditEvent::SALES_ORDER_CANCELLED, 'reason', [DefaultRoles::OWNER, DefaultRoles::ADMIN, DefaultRoles::SALES_REP, DefaultRoles::VIEWER]],
+            [AuditEvent::STOCK_MOVEMENT_ADJUSTED, 'note', [DefaultRoles::OWNER, DefaultRoles::ADMIN, DefaultRoles::WAREHOUSE_OPERATOR, DefaultRoles::VIEWER]],
+        ] as [$event, $key, $readers]) {
+            $subject = Uuid::v4()->toRfc4122();
+            $type = AuditEvent::SUBJECT_TYPES[$event];
+            $this->entry($event, '2026-05-01 10:00:00+00', null, 'Ann', $type, $subject, '{"'.$key.'":"Written by Ann"}');
+            $texts[] = [$type, $subject, $readers];
+        }
+
+        foreach (DefaultRoles::names() as $role) {
+            $this->actAs(self::TENANT_A, DefaultRoles::codesFor($role));
+            foreach ($texts as [$type, $subject, $readers]) {
+                $this->send('GET', '/audit-log/records?subject_type='.$type.'&subject_id='.$subject);
+                $raw = (string) $this->client()->getResponse()->getContent();
+                $mayRead = \in_array($role, $readers, true);
+                self::assertSame($mayRead ? 200 : 403, $this->httpStatus(), $role.', '.$type.': '.$raw);
+                if ($mayRead) {
+                    self::assertSame(['Written by Ann'], array_column($this->json()['items'], 'note'), $role.', '.$type);
+                } else {
+                    self::assertSame(RecordHistorySubjects::READ_CODES[$type], $this->json()['required_permission'] ?? null, $role.', '.$type);
+                    self::assertStringNotContainsString('Written by Ann', $raw, $role.', '.$type);
+                }
+            }
+        }
+
+        foreach ($texts as [$type, $subject]) {
+            $this->actAs(self::TENANT_A, [RecordHistorySubjects::READ_CODES[$type]]);
+            $this->send('GET', '/audit-log/records?subject_type='.$type.'&subject_id='.$subject);
+            self::assertSame(403, $this->httpStatus(), $type);
+            self::assertSame(self::VIEW_RECORD, $this->json()['required_permission'] ?? null, $type);
+        }
     }
 
     /** Newest first; the live actor name beside the label as recorded. */
@@ -1015,7 +1135,7 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         $id = Uuid::v4()->toRfc4122();
         $row = static fn (string $event, string $type, string $subject): array => ['id' => Uuid::v4()->toRfc4122(), 'occurred_at' => '2026-03-01 00:00:00+00',
             'event_type' => $event, 'actor_user_id' => null, 'actor_display_name' => null, 'actor_label' => 'system', 'subject_type' => $type, 'subject_id' => $subject,
-            'old_expected_at' => null, 'new_expected_at' => null];
+            'old_expected_at' => null, 'new_expected_at' => null, 'written_note' => null];
         $alone = new AuditRecordCriteria('customer', $id);
         $withParts = new AuditRecordCriteria('customer', $id, includeParts: true);
         $part = $row(AuditEvent::CUSTOMER_CONTACT_UPDATED, 'customer_contact', Uuid::v4()->toRfc4122());
@@ -1047,6 +1167,12 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
             } catch (\LogicException $e) {
                 self::assertStringContainsString('with values that only purchase_order.expected_date_changed may serve', $e->getMessage());
             }
+        }
+        try {
+            $view->invoke(null, ['written_note' => '"A text"'] + $row(AuditEvent::CUSTOMER_UPDATED, 'customer', $id), $alone);
+            self::fail('The written text of another event was mapped onto the History.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('with a written text that only purchase_order.cancelled, sales_order.cancelled, stock_movement.adjusted may serve', $e->getMessage());
         }
     }
 

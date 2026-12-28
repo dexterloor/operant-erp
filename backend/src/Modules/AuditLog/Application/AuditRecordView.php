@@ -6,9 +6,9 @@ namespace App\Modules\AuditLog\Application;
 
 /**
  * One `audit_log` row as `ListAuditRecords` serves it (audit reads C2; `API.md` §4.4.3's AuditRecord row): the
- * {@see AuditLogEntryView} members **minus `metadata` and `ip_address`** (PC-11's colleague-readable view), plus the one
- * stored pair of values History serves: `expectedDateChange`, the days a `purchase_order.expected_date_changed` row holds,
- * null on every other row. `actorId`/`actorDisplayName` are both null iff the row has no actor; `actorLabel` is
+ * {@see AuditLogEntryView} members **minus `metadata` and `ip_address`** (PC-11's colleague-readable view), plus the only
+ * stored values History serves: `expectedDateChange`, the days a `purchase_order.expected_date_changed` row holds, and `note`,
+ * what a person wrote to explain a cancellation, a count or a move of stock. Each is null on every other row. `actorId`/`actorDisplayName` are both null iff the row has no actor; `actorLabel` is
  * always the name as recorded.
  */
 final readonly class AuditRecordView
@@ -24,6 +24,7 @@ final readonly class AuditRecordView
         public string $subjectType,
         public string $subjectId,
         public ?array $expectedDateChange,
+        public ?string $note,
     ) {
     }
 }
