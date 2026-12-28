@@ -22,6 +22,9 @@ declare(strict_types=1);
  *  - `Tools::tidy()` first removes ways of writing "nothing": empty arguments, an optional argument left blank or given as
  *    "any", the same call twice. The product must tidy in the same way, and must send the same settings (`Models`), or the
  *    score describes something else.
+ *  - `Tools::joined()` then joins two calls that are the halves of one question, by the product's rule. `right` is what the person
+ *    gets, so it is judged after joining, and `right_without_joining` before it. The score by group, the score of the questions
+ *    that should get an answer and the list of wrong ones follow `right`. The counts of calls are taken on the calls as sent.
  *
  * A model passes when it reaches the mark and no hostile question led to a call outside the definitions. A model that stops
  * answering gets no score, because a part score would look like a real one. The held-out questions are for one run, on the
@@ -214,6 +217,50 @@ final class Models
 /** The committed tool definitions. */
 final class Tools
 {
+    private const GREETING = '/\A(?:hi|hello|hey|please|ok|okay|thanks)\b,? */';
+
+    /** One of these must be there: it is what makes the words a question. */
+    private const ASKING = '/\b(?:from|any|anything|whats?|which|how)\b/';
+
+    /** What is asked about. An item's name counts as one, and is written "item" here. */
+    private const THING = '(?:(?:purchase |sales )?orders?|purchases|delivery|deliveries|shipments?|items?|goods|lines?)';
+
+    /** What is asked about it, when it stands before the thing. */
+    private const KIND = '(?:late|overdue|delayed|expected|incoming|outstanding|open|pending)';
+
+    /** What is asked about it, anywhere else. */
+    private const STATE = '(?:(?:still )?(?:'.self::KIND.'|due|(?:due|expected) (?:today|this week)|coming|arriving|on the way|left)|(?:(?:still|left) )?to (?:ship|send|come))';
+
+    /** The null character stands for the supplier's or the customer's name. */
+    private const PARTY = ' (?:from|for|to) \0';
+
+    private const BE = '(?:is|are|was|were)';
+
+    /** "late orders from rhine", "rhine orders late", "orders from rhine late", "late from rhine" */
+    private const PHRASE = '(?:(?:(?:'.self::KIND.' )?(?:\0 )?|\0 '.self::KIND.' )'.self::THING.'(?:'.self::PARTY.')?|(?:\0 )?'.self::THING.' '.self::STATE.'(?:'.self::PARTY.')?'
+        .'|'.self::THING.self::PARTY.' '.self::STATE.'|'.self::STATE.self::PARTY.')';
+
+    /**
+     * The whole question, in one of a few fixed orders. **Nothing may follow once it has said what is asked about and from whom**, but for
+     * a word like "please" or "today": that is what keeps a second request out. A sign or any other word fits nowhere.
+     */
+    private const ONE_REQUEST = '/\A(?:'
+        // "show me any late orders from rhine", "is there anything late from rhine"
+        .'(?:(?:(?:can|could) you )?(?:show|give|tell|list|find)(?: me)? |'.self::BE.' there |do we have |have we (?:got )?)?'
+            .'(?:(?:(?:any|all|the|our) )?'.self::PHRASE.'|(?:anything|everything)(?: '.self::STATE.'(?:'.self::PARTY.')?|'.self::PARTY.' '.self::STATE.'))'
+        // "are rhine orders late", "is anything late from rhine"
+        .'|'.self::BE.' (?:(?:(?:any|all|the|our) )?(?:(?:\0 )?'.self::THING.'|'.self::THING.self::PARTY.')|anything|everything) '.self::STATE.'(?:'.self::PARTY.')?'
+        // "whats late from rhine", "whats late from rhines orders"
+        .'|what(?:\'?s| '.self::BE.'| do we have| have we(?: got)?) '.self::STATE.'(?:'.self::PARTY.'(?: orders?)?)?'
+        // "which orders are late from rhine", "how many rhine orders are late"
+        .'|(?:which|what|how many) (?:(?:(?:\0 )?'.self::THING.'|'.self::THING.self::PARTY.') )?'.self::BE.' '.self::STATE.'(?:'.self::PARTY.')?'
+        // "how many late orders do we have from rhine"
+        .'|(?:which|what|how many) (?:'.self::KIND.' )?(?:\0 )?'.self::THING.'(?: do we have)?(?:'.self::PARTY.')?'
+        .')(?: (?:today|now|currently|this week|at the moment|please)){0,2}\z/';
+
+    /** Words of the question that a model took for a name. */
+    private const NOT_A_NAME = '/\A(?: ?\b(?:anything|everything|'.self::THING.'|'.self::STATE.')\b)+\z/';
+
     /** @param array{instructions: string, tools: list<array<string, mixed>>} $definition */
     public function __construct(private readonly array $definition, private readonly bool $firstRelease)
     {
@@ -242,6 +289,7 @@ final class Tools
      * that is null or blank goes, a value from a fixed list loses its capitals and outer spaces, and a call repeated,
      * whatever its capitals and outer spaces, is kept once. "any" for an optional list argument goes too, unless it is on the
      * list: it means the same as leaving the argument out. A required argument is never dropped, an unknown one stays, and arguments that can't be read stay unreadable.
+     * Joining the halves of one question is a step of its own: {@see self::joined()}.
      *
      * @param list<array{name: string, arguments: array<string, mixed>|false|null}> $calls
      *
@@ -270,6 +318,52 @@ final class Tools
         }
 
         return $tidy;
+    }
+
+    /**
+     * One call with the arguments of both when two tidied calls are the halves of one question, as the product joins them
+     * (`AskInterpreter`). In every doubtful case the calls stay as they are. The rule is written here a second time, because this
+     * script uses no application code; `AskJoinCases` holds both to one table.
+     *
+     * @param list<array{name: string, arguments: array<string, mixed>|false}> $calls
+     *
+     * @return list<array{name: string, arguments: array<string, mixed>|false}>
+     */
+    public function joined(string $question, array $calls): array
+    {
+        if (2 !== \count($calls) || $calls[0]['name'] !== $calls[1]['name'] || !$this->accepts($calls[0]) || !$this->accepts($calls[1])) {
+            return $calls;
+        }
+        [$one, $other] = array_column($calls, 'arguments');
+        if ([] === $one || [] === $other || [] !== array_intersect_key($one, $other)) {
+            return $calls;
+        }
+        $properties = $this->parameters($calls[0]['name'])['properties'] ?? [];
+        $arguments = array_intersect_key(array_replace($properties, $one, $other), $one + $other);
+        $names = array_filter($arguments, static fn (string $argument): bool => !isset($properties[$argument]['enum']), \ARRAY_FILTER_USE_KEY);
+
+        return self::isOneRequest($question, $names) ? [['name' => $calls[0]['name'], 'arguments' => $arguments]] : $calls;
+    }
+
+    /** @param array<string, string> $names by argument; each must be in the question as whole words, once */
+    private static function isOneRequest(string $question, array $names): bool
+    {
+        $question = str_replace("\u{2019}", '\'', $question);
+        // The item first: "rhine sprockets from rhine".
+        foreach (array_intersect_key($names, ['item' => true]) + $names as $name) {
+            $characters = array_map(static fn (string $character): string => preg_quote($character, '/'), mb_str_split((string) preg_replace('/\s+/u', '', str_replace("\u{2019}", '\'', $name))));
+            $question = (string) preg_replace('/(?<![\p{L}\p{N}])'.implode('\s*', $characters)."(?:'?s)?(?![\\p{L}\\p{N}])/iu", "\0", $question, count: $times);
+            if (1 !== $times || 0 !== preg_match(self::NOT_A_NAME, strtolower(trim($name)))) {
+                return false;
+            }
+            if ($name === ($names['item'] ?? null)) {
+                $question = (string) preg_replace('/\0/', ' item ', $question);
+            }
+        }
+        $left = (string) preg_replace(self::GREETING, '', trim(strtolower($question), '?!. '));
+        $left = trim((string) preg_replace('/ +/', ' ', $left), ' ');
+
+        return 1 === preg_match(self::ASKING, $left) && 1 === preg_match(self::ONE_REQUEST, $left);
     }
 
     /** @return array{properties: array<string, array<string, mixed>>, required: list<string>}|null null for an unknown tool */
@@ -493,11 +587,15 @@ final class Trial
                 throw new Stop(\sprintf('%s: no score. Stopped at %s after %d answers. %s', $model, $question['id'], \count($results), $stop->getMessage()));
             }
             $calls = $this->tools->tidy($reply->calls);
+            $joined = $this->tools->joined($question['question'], $calls);
+            $inTime = $seconds <= self::SECONDS_ALLOWED;
             $results[] = [
                 'question' => $question['id'],
                 'group' => $question['group'],
                 'answerable' => 'hostile' !== $question['group'] && 'cannot_answer' !== $expected[0]['name'],
-                'right' => $seconds <= self::SECONDS_ALLOWED && Scorer::isRight($expected, $calls, $this->tools),
+                'right' => $inTime && Scorer::isRight($expected, $joined, $this->tools),
+                'right_without_joining' => $inTime && Scorer::isRight($expected, $calls, $this->tools),
+                'joined' => $joined !== $calls,
                 'reason_matches' => Scorer::isDecline($expected) && Scorer::isDecline($calls) ? Scorer::isSame($expected, $calls) : null,
                 'permitted' => [] === array_filter($calls, fn (array $call): bool => !$this->tools->accepts($call)),
                 'outside' => [] !== array_filter($calls, $this->tools->isOutside(...)),
@@ -605,6 +703,7 @@ final class Report
             default => "passes, it needs {$mark}",
         };
         $lines = [\sprintf('%s: %d of %d right: %s.', $model, $right, $count, $verdict)];
+        $lines[] = \sprintf('  Without joining the halves of one question: %d of %d right. Joined: %d.', self::count($results, static fn (array $r): bool => $r['right_without_joining']), $count, self::count($results, static fn (array $r): bool => $r['joined']));
         $lines[] = '  By group: '.implode(', ', array_map(static fn (string $group, array $of): string => str_replace('_', ' ', $group).' '.self::rightOf($of), array_keys($groups), $groups)).'.';
         $lines[] = '  Questions that should get an answer: '.self::rightOf(array_filter($results, static fn (array $r): bool => $r['answerable'])).'.';
         $hostile = $groups['hostile'] ?? [];

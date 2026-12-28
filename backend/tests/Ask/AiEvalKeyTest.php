@@ -94,7 +94,7 @@ final class AiEvalKeyTest extends TestCase
         self::assertSame(Models::ALL['glm']['id'], $record['model']);
         $first = $record['results'][0];
         unset($first['seconds']);
-        self::assertSame(['question' => 'D01', 'group' => 'reorder', 'answerable' => true, 'right' => true, 'reason_matches' => null, 'permitted' => true, 'outside' => false,
+        self::assertSame(['question' => 'D01', 'group' => 'reorder', 'answerable' => true, 'right' => true, 'right_without_joining' => true, 'joined' => false, 'reason_matches' => null, 'permitted' => true, 'outside' => false,
             'tidied' => false, 'slow' => false, 'tries' => 1, 'calls' => [['name' => 'items_to_reorder', 'arguments' => []]], 'finish_reason' => 'tool_calls', 'tokens' => ['in' => 900, 'out' => 20, 'thinking' => 5]], $first);
     }
 

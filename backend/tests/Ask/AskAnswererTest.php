@@ -78,6 +78,38 @@ final class AskAnswererTest extends AskToolTestCase
     }
 
     /**
+     * The halves of one question are one topic, and the permission for each of its filters is checked. The two calls of a question that
+     * does have two parts are still answered apart, so the late orders aren't lost to the refusal of the other part.
+     *
+     * *Mutations:* check the first call's filters only; join whatever the question says → red.
+     */
+    #[Test]
+    public function aJoinedQuestionIsRefusedWholeAndTwoPartsAreNot(): void
+    {
+        $supplier = $this->seedSupplier(self::TENANT_A, 'Northwind');
+        $this->onTheWay('PO-900001', $supplier, $this->seedWarehouse(self::TENANT_A), $this->seedItem(self::TENANT_A, 'P-1'), -1);
+        $this->actAs(self::TENANT_A, ['purchase_order.view', 'inventory_item.view']);
+        $late = self::call('purchases_on_the_way', ['due' => 'late']);
+        $blocks = [];
+        $sent = $this->sentWhile(function () use (&$blocks, $late): void {
+            foreach (['Northwind', 'Nosuchwind'] as $typed) {
+                $blocks[] = $this->ask('Anything overdue from '.$typed.'?', $late, self::call('purchases_on_the_way', ['supplier' => $typed]));
+            }
+        });
+
+        self::assertSame([1, 1], array_map(\count(...), $blocks));
+        self::assertSame([AskNotice::NotAllowed, 'supplier.view', ['due' => 'late'], []], [$blocks[0][0]->notice, $blocks[0][0]->part->deniedPermission, $blocks[0][0]->part->listedFilters, $blocks[0][0]->rows]);
+        self::assertEquals($blocks[0], $blocks[1]);
+        self::assertStringNotContainsStringIgnoringCase('wind', serialize($blocks));
+        self::assertSame([], $sent, 'A refused topic read something.');
+
+        $parts = $this->ask('Late orders, what\'s coming from Northwind?', $late, self::call('purchases_on_the_way', ['supplier' => 'Northwind']));
+        self::assertCount(2, $parts);
+        self::assertSame([AiPartOutcome::Answered, ['PO-900001']], [$parts[0]->part->outcome, array_column($parts[0]->rows, 'orderNumber')]);
+        self::assertSame([AiPartOutcome::NotAllowed, 'supplier.view'], [$parts[1]->part->outcome, $parts[1]->part->deniedPermission]);
+    }
+
+    /**
      * What each default role can ask, as the design promised, and who is told that suppliers aren't shown: with nothing on the way there
      * is no supplier to miss. *Mutation:* say it without rows too → red.
      */

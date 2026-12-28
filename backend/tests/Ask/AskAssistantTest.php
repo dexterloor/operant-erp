@@ -117,6 +117,37 @@ final class AskAssistantTest extends AskToolTestCase
     }
 
     /**
+     * The model asks for the late orders and for the supplier's orders in two calls. The person asked one question and gets one answer,
+     * for that supplier only, and is told so when there is nothing too.
+     *
+     * *Mutations:* don't join; lose either filter; leave the reading out when nothing is found → red.
+     */
+    #[Test]
+    public function aQuestionTheModelSplitGetsOneAnswer(): void
+    {
+        $warehouse = $this->seedWarehouse(self::TENANT_A, 'Main');
+        $item = $this->seedItem(self::TENANT_A, 'BRK-10');
+        $northwind = $this->seedSupplier(self::TENANT_A, 'Northwind');
+        $this->onTheWay('PO-700001', $northwind, $warehouse, $item, -2);
+        $this->onTheWay('PO-700002', $northwind, $warehouse, $item, 5);
+        $this->onTheWay('PO-700003', $this->seedSupplier(self::TENANT_A, 'Rhine'), $warehouse, $item, -3);
+        $this->onTheWay('PO-700004', $this->seedSupplier(self::TENANT_A, 'Alpine'), $warehouse, $item, 5);
+
+        $answers = [];
+        foreach (['northwind', 'alpine'] as $supplier) {
+            $this->asksWith(['purchase_order.view', 'supplier.view', 'inventory_item.view']);
+            $parts = $this->asked('anything overdue from '.$supplier.'?', self::call('purchases_on_the_way', ['due' => 'late']), self::call('purchases_on_the_way', ['due' => 'any', 'supplier' => $supplier]));
+            self::assertCount(1, $parts);
+            $answers[] = [$parts[0]['outcome'], $parts[0]['answer'], $parts[0]['read_as'], array_column($parts[0]['purchases_on_the_way'], 'order_number')];
+        }
+
+        self::assertSame([
+            ['answered', '1 purchase order line is late, for all items.', 'I read this as: purchases on the way, late, supplier "northwind", any item.', ['PO-700001']],
+            ['nothing_found', 'Nothing matches.', 'I read this as: purchases on the way, late, supplier "alpine", any item.', []],
+        ], $answers);
+    }
+
+    /**
      * The other two topics, asked by a sales rep: one answer has at most two, so `WireScaleTest`'s recipe fills the first two lists and
      * the figures here are written with their six decimals.
      *

@@ -67,7 +67,7 @@ final class RegexEndAnchorTest extends TestCase
     /** `Class::method` => reason. Two-way: an entry that is no longer an unreadable site is red. */
     private const UNREADABLE_PATTERN_SITES = [
         PathParameterDescriptions::class.'::described' => 'built from the server\'s own route names for the published spec; no end anchor',
-        AskInterpreter::class.'::isIn' => 'built from the name to look for, each character quoted; it searches a question and ends in a look-ahead, not at an end',
+        AskInterpreter::class.'::withoutName' => 'built from the name to look for, each character quoted; it searches a question and ends in a look-ahead, not at an end',
     ];
 
     /**

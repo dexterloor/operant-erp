@@ -10,7 +10,9 @@ use App\Modules\Ai\Application\AskNotice;
 use App\Modules\Ai\Application\AskTopic;
 use App\Modules\Ai\Application\Tool\DeclineReason;
 use App\Modules\Ai\Application\Tool\PurchaseDue;
+use App\Tests\Support\AskJoinCases;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -178,6 +180,39 @@ final class AskInterpreterTest extends TestCase
             self::assertSame([1, AskNotice::OneOrTwoAtATime, null], [\count($topics), $topics[0]->problem, $topics[0]->tool]);
         }
         self::assertCount(2, $this->understand('What is late, and what must I reorder?', $late, $reorder, $late));
+    }
+
+    /**
+     * Two calls that are the halves of one question become one topic, whichever comes first. In every doubtful case they stay apart.
+     *
+     * *Mutations:* never join; always join; drop any one condition or word; keep only the first call → red.
+     *
+     * @param list<array{name: string, arguments: array<string, mixed>|false|null}> $calls
+     */
+    #[Test]
+    #[DataProviderExternal(AskJoinCases::class, 'all')]
+    public function onlyTheHalvesOfOneQuestionAreJoined(bool $isJoined, string $question, array $calls): void
+    {
+        $asked = array_map(static fn (array $call): AskCall => new AskCall($call['name'], $call['arguments']), $calls);
+        $topics = $this->understand($question, ...$asked);
+        $turned = $this->understand($question, ...array_reverse($asked));
+
+        if (!$isJoined) {
+            self::assertCount(2 === \count($calls) ? 2 : 1, $topics);
+            self::assertEquals(array_reverse($topics), $turned);
+
+            return;
+        }
+        self::assertCount(1, $topics, 'The two halves were not joined.');
+        self::assertSame(serialize($topics), serialize($turned), 'The order of the calls made a difference.');
+        self::assertSame([$calls[0]['name'], null], [$topics[0]->tool?->name, $topics[0]->problem]);
+        $expected = array_merge(...array_column($calls, 'arguments'));
+        $given = [...array_map(static fn (\BackedEnum $value): string => (string) $value->value, $topics[0]->listed), ...$topics[0]->typed];
+        if ('purchases_on_the_way' === $calls[0]['name']) {
+            $expected['due'] = array_values(array_diff(array_column(array_column($calls, 'arguments'), 'due'), ['any']))[0] ?? 'any';
+        }
+        self::assertEquals($expected, $given);
+        self::assertSame(array_values(array_intersect(['supplier', 'customer', 'item'], array_keys($topics[0]->typed))), array_keys($topics[0]->typed), 'The arguments are in the order the lookup gives them.');
     }
 
     #[Test]

@@ -71,6 +71,24 @@ final class AskRecordTest extends AiQuestionLogTestCase
         self::assertStringNotContainsStringIgnoringCase('northwind', $this->trail());
     }
 
+    /**
+     * The halves of one question are kept as the one part they were answered as, and the typed name stays out of the audit trail.
+     *
+     * *Mutations:* record two parts; put the name among the listed filters → red.
+     */
+    #[Test]
+    public function aJoinedQuestionIsRecordedAsOnePart(): void
+    {
+        $asker = $this->asker(['purchase_order.view', 'supplier.view']);
+        $this->record($asker, 'Anything overdue from northwind?', new AskCall('purchases_on_the_way', ['due' => 'late']), new AskCall('purchases_on_the_way', ['supplier' => 'northwind']));
+
+        $parts = json_decode((string) $this->fetchAsOwnerForTenant(self::TENANT_A, 'SELECT parts FROM ai_question')[0]['parts'], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertCount(1, $parts);
+        self::assertSame(['purchases_on_the_way', ['due' => 'late'], ['supplier' => 'northwind']], [$parts[0]['tool'], $parts[0]['listed'], $parts[0]['typed']]);
+        self::assertStringContainsString('ai.question.asked', $this->trail(), 'Control: the audit row is there.');
+        self::assertStringNotContainsStringIgnoringCase('northwind', $this->trail());
+    }
+
     /** @param list<string> $codes */
     private function asker(array $codes): Identity
     {
@@ -80,7 +98,7 @@ final class AskRecordTest extends AiQuestionLogTestCase
         return $asker;
     }
 
-    private function record(Identity $asker, string $question, AskCall $call): string
+    private function record(Identity $asker, string $question, AskCall ...$calls): string
     {
         $interpreter = self::getContainer()->get('test.ask.interpreter');
         \assert($interpreter instanceof AskInterpreter);
@@ -88,7 +106,7 @@ final class AskRecordTest extends AiQuestionLogTestCase
         \assert($answerer instanceof AskAnswerer);
 
         $id = $this->questions()->reserve($asker, $question, self::WORST);
-        $parts = array_map(static fn (AskBlock $block): AiQuestionPart => $block->part, $answerer->answer($interpreter->understand($question, [$call])));
+        $parts = array_map(static fn (AskBlock $block): AiQuestionPart => $block->part, $answerer->answer($interpreter->understand($question, array_values($calls))));
         $this->questions()->finish($asker, $id, AiQuestionResult::finished('a-model', 1, 1, 1, ...$parts), null);
 
         return $id;

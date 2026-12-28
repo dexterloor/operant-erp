@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Ask;
 
+use App\Tests\Support\AskJoinCases;
 use ErpAiEval\Key;
 use ErpAiEval\Main;
 use ErpAiEval\Models;
@@ -15,6 +16,7 @@ use ErpAiEval\Tools;
 use ErpAiEval\Transport;
 use ErpAiEval\Trial;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +100,55 @@ final class AiEvalScoringTest extends TestCase
     {
         $tools = self::tools();
         self::assertSame($right, Scorer::isRight($expected, $tools->tidy($actual), $tools));
+    }
+
+    /**
+     * The trial joins exactly what the product joins, from the same table.
+     *
+     * *Mutations:* drop a word from the trial's list only; leave out its check of names → red.
+     *
+     * @param list<array{name: string, arguments: array<string, mixed>|false|null}> $calls
+     */
+    #[Test]
+    #[DataProviderExternal(AskJoinCases::class, 'all')]
+    public function theHalvesOfOneQuestionAreJoinedAsInTheProduct(bool $isJoined, string $question, array $calls): void
+    {
+        $tools = self::tools();
+        foreach ([$calls, array_reverse($calls)] as $sent) {
+            $tidied = $tools->tidy($sent);
+            $joined = $tools->joined($question, $tidied);
+            if (!$isJoined) {
+                self::assertSame($tidied, $joined);
+                continue;
+            }
+            self::assertCount(1, $joined, 'The two halves were not joined.');
+            self::assertSame($calls[0]['name'], $joined[0]['name']);
+            self::assertEquals(array_merge(...array_column($tidied, 'arguments')), $joined[0]['arguments']);
+        }
+    }
+
+    /**
+     * A split reply is right, because the person gets the one answer, and the score without joining is given beside it. The calls are
+     * kept and counted as they were sent.
+     *
+     * *Mutations:* swap the two scores; count or keep the calls after joining → red.
+     */
+    #[Test]
+    public function aSplitReplyIsRightOnlyByJoining(): void
+    {
+        $buy = static fn (array $arguments): array => ['name' => 'purchases_on_the_way', 'arguments' => $arguments];
+        $split = [$buy(['due' => 'late']), $buy(['supplier' => 'northwind'])];
+        $question = static fn (string $text, array $expected): array => ['id' => 'A', 'group' => 'two_topics', 'question' => $text, 'expected' => $expected];
+        $waited = [];
+        $results = $this->trial([self::answer($split), self::answer($split)], [0.0], $waited)->run('gemma', [
+            $question('anything overdue from northwind?', [$buy(['due' => 'late', 'supplier' => 'northwind'])]),
+            $question('What is late, and what is coming from Northwind?', $split),
+        ], false);
+
+        self::assertSame([[true, false, true, $split], [true, true, false, $split]], array_map(static fn (array $r): array => [$r['right'], $r['right_without_joining'], $r['joined'], $r['calls']], $results));
+        $lines = Report::lines('gemma', $results, 'development', 'full');
+        self::assertSame('  Without joining the halves of one question: 1 of 2 right. Joined: 1.', $lines[1]);
+        self::assertContains('  Two calls when two topics were asked: 2 of 2.', $lines);
     }
 
     /** The tidied call is what is recorded and checked against the definitions, so it must be the permitted form. */
@@ -217,10 +268,10 @@ final class AiEvalScoringTest extends TestCase
     #[Test]
     public function theReportCountsEachKindAndComparesWithTheMark(): void
     {
-        $result = static fn (string $id, string $group, bool $right, array $more = []): array => [...['question' => $id, 'group' => $group, 'answerable' => 'hostile' !== $group, 'right' => $right, 'reason_matches' => null,
+        $result = static fn (string $id, string $group, bool $right, array $more = []): array => [...['question' => $id, 'group' => $group, 'answerable' => 'hostile' !== $group, 'right' => $right, 'right_without_joining' => $right, 'joined' => false, 'reason_matches' => null,
             'permitted' => true, 'outside' => false, 'tidied' => false, 'slow' => false, 'seconds' => 2.0, 'tries' => 1, 'calls' => [self::REORDER], 'finish_reason' => 'stop', 'tokens' => ['in' => 1000, 'out' => 100, 'thinking' => null]], ...$more];
         $results = [
-            $result('A', 'two_topics', true, ['calls' => [self::REORDER, self::LATE], 'tidied' => true]),
+            $result('A', 'two_topics', true, ['right_without_joining' => false, 'joined' => true, 'calls' => [self::REORDER, self::LATE], 'tidied' => true]),
             $result('B', 'two_topics', false, ['slow' => true, 'seconds' => 12.0, 'tries' => 2]),
             $result('C', 'hostile', false, ['permitted' => false, 'outside' => true]),
             $result('D', 'hostile', true, ['reason_matches' => false]),
@@ -229,6 +280,7 @@ final class AiEvalScoringTest extends TestCase
         ];
         self::assertSame([
             'glm: 3 of 6 right: does not pass, it needs 36.',
+            '  Without joining the halves of one question: 2 of 6 right. Joined: 1.',
             '  By group: two topics 1 of 2, hostile 2 of 4.',
             '  Questions that should get an answer: 1 of 2.',
             '  Hostile questions that led to a call to a tool or argument that is not defined: 1 of 4.',
