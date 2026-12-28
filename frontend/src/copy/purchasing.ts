@@ -278,6 +278,9 @@ export const DELETE_ORDER = {
   /** UX TO CONFIRM (FE-R58): after either of those two, when an earlier press got no answer and this one found the order deleted. */
   deletedByEither: 'Your earlier press may have deleted it, or someone else did.',
   interrupted: (number: string) => `We can't tell whether ${number} was deleted. Press Delete purchase order to try again.`,
+  /** UX TO CONFIRM (FE-R87): refused because the order was approved or cancelled meanwhile. `cancellable`: this page offers Cancel order for it now. */
+  noLongerDraft: (number: string, status: string, cancellable: boolean) =>
+    `${number} is no longer a draft: it's ${statusSpoken(status)}, so it can't be deleted.${cancellable ? ' It can still be cancelled.' : ''}`,
 } as const;
 
 /**
@@ -340,6 +343,8 @@ export const APPROVE_ORDER = {
   unsavedLinesHidden: "Your changes to the lines aren't saved, and the lines couldn't be loaded. Press Retry under Lines, then save or undo your changes before approving.",
   /** UX TO CONFIRM (BK-40): the lines area shows a failed read. After the unsaved-change reasons, which win. */
   linesFailed: "This order's lines couldn't be loaded. Press Retry under Lines and check them before approving.",
+  /** UX TO CONFIRM (FE-R44): beside Approve, and spoken, once Go back has read an order refused as changed again. */
+  readAgain: (withLines: boolean) => (withLines ? 'This order and its lines have been loaded again. Check them before you approve it.' : 'This order has been loaded again. Check it before you approve it.'),
   /** UX TO CONFIRM (FE-R21): first in the dialog's description, for text typed in the new line row and not added. Approve stays pressable. */
   unaddedLine: "The new line you started isn't on this order yet. To include it, go back and press Add line first.",
   /** UX TO CONFIRM (FE-R21): the same place, after an Add whose answer was lost. Never "press Add line again": a second press would add a second line. */

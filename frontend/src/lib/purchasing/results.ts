@@ -280,14 +280,16 @@ export function expectedVersion(order: PurchaseOrder, linesVersion: number | nul
  * with `byStatus` true when the status rule refused it and false when A1's did (this person can't have approved it then),
  * `no-longer-draft` (cancelled elsewhere: UX D-2's edit sentence, built from it; the same `byStatus`) or `changed-since-loaded` (the re-read
  * failed). A1's rule (DSoD-1) gets the same re-read and names (po-8-red.md L-1), but a draft reading or a failed re-read
- * leaves A1 as sent. `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a draft, A3 no live line,
- * A4 / A5, A6 archived, changed since it was read), final.
+ * leaves A1 as sent. `changed-since-read`: the order or a line changed since the version sent, with the served sentence, no
+ * re-read here (the page's Go back reads it). `contention` is P1 (Approve kept); `refused` any other 409 as sent (A1 on a
+ * draft, A3 no live line, A4 / A5, A6 archived), final.
  */
 export type ApproveOrderResult =
   | { kind: 'approved'; order: PurchaseOrder }
   | { kind: 'already-approved'; order: PurchaseOrder; byStatus: boolean }
   | { kind: 'no-longer-draft'; order: PurchaseOrder; byStatus: boolean }
   | { kind: 'changed-since-loaded' }
+  | { kind: 'changed-since-read'; message: string }
   | Contention
   | Refused
   | Forbidden

@@ -294,6 +294,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
   // own value stays the failed one): Approve asks for no Retry then.
   const [answeredGen, setAnsweredGen] = useState<number | null>(null);
   const linesFailedId = useId();
+  // FE-R44: what Go back says once it has read again an order that was refused as changed; the next commit clears it.
+  const [readAgain, setReadAgain] = useState<string | null>(null);
+  // Whether the last answer of the Approve dialog was that refusal.
+  const approveChanged = useRef(false);
   // PO-8 M-1 (b): the header editor holds a change not yet saved (`OrderHeaderForm`'s `onDirtyChange`): Approve says why it is unavailable.
   const [headerDirty, setHeaderDirty] = useState(false);
   // po-4b-red.md H-1 (PO-8 M-1 (b) extended to the line rows): the ids of the live rows holding a change not yet saved
@@ -421,6 +425,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       // A commit that is not dropped is newer than a 204 seen here: it clears that fact (a restore then turns the page live).
       setDeletedHere(false);
       setRereadError(null);
+      setReadAgain(null);
       setAwaitingReading(false);
       // An editable draft by any path (a restore): a stale Save's sentence describes nothing on screen.
       if (committedEditable.current) setStaleRefusal(null);
@@ -533,7 +538,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     setStaleRefusal(null);
   }, []);
   // PO-6: Delete purchase order. P9's two stale kinds become the dialog's own refusal (Close only) in UX D-2's words, built
-  // from the re-read (`noLongerDraft`) or, when it failed, `changedSinceLoaded`; the order number never changes.
+  // from the re-read (Delete's own `noLongerDraft`) or, when it failed, `changedSinceLoaded`; the order number never changes.
   const remove = useCallback(async (): Promise<DeleteResult> => {
     // FE-R58: taken before the re-read is committed (which clears it).
     const prior = deleteInterrupted.current !== null;
@@ -550,10 +555,10 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       deleteInterrupted.current = null;
       return { kind: 'deleted' };
     }
-    if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
+    if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: DELETE_ORDER.noLongerDraft(r.order.order_number, r.order.status, canCancel && cancellable(r.order)) };
     if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
     return r;
-  }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, onDeleted, initial.order_number]);
+  }, [caller, id, stamp, canReadLines, readDeleted, canCancel, commit, failed, onDeleted, initial.order_number]);
   // PO-6 (po-6-progress.md D-3): Delete purchase order joins the one line write at a time — while an Add or a line Delete is
   // in flight the press opens nothing and sends nothing (PO-5 L-3's refused press). While the dialog is open the lines are
   // under it, so no line write starts.
@@ -635,6 +640,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     // Taken before the re-read is committed (which clears it).
     const prior = approveInterrupted.current;
     const r = await orderApprove({ caller, id, stamp, readLines: canReadLines, readDeleted, setOrder: commit, onRereadFailed: failed, onApproved })(version);
+    approveChanged.current = r.kind === 'changed-since-read';
     if (r.kind === 'unreachable' || r.kind === 'server-error') {
       approveInterrupted.current = stamps.current;
       return r;
@@ -651,6 +657,7 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (r.kind === 'already-approved') return { kind: 'refused', rule: '', message: APPROVE_ORDER.alreadyApproved(r.order.order_number) };
     if (r.kind === 'no-longer-draft') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.noLongerDraft(r.order.order_number, r.order.status) };
     if (r.kind === 'changed-since-loaded') return { kind: 'refused', rule: '', message: PURCHASE_ORDER_PAGE.changedSinceLoaded(initial.order_number) };
+    if (r.kind === 'changed-since-read') return { kind: 'refused', rule: '', message: r.message };
     if (r.kind === 'approved') return { kind: 'approved', order: r.order, byThisPress: true };
     return r;
   }, [caller, id, stamp, canReadLines, readDeleted, commit, failed, onApproved, initial.order_number]);
@@ -661,6 +668,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
     if (lineWriting.current || headerSaving.current) return;
     // The rendered order and lines, never a ref: what the person can see at the press.
     const o = shown.order;
+    approveChanged.current = false;
+    setReadAgain(null);
     setApproving({ version: expectedVersion(o, linesVersion), opened: { openedTotal: o.total_amount, openedWarehouseId: o.warehouse.id, openedSupplierId: o.supplier.id, openedExpectedAt: o.expected_at } });
   };
   const reloadCatalogue = useCallback(async () => {
@@ -908,9 +917,14 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
       h1.current?.focus();
       // One deleted, or cancelled as a draft, was not approved. After the focus, as after a success (FE-D1).
       if (lost && approving !== null && r.order.archived_at === null && r.order.ordered_at !== null && lines?.kind !== 'session-ended') announce(foundApproved(r.order, approving.opened, approving.version));
-    } else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden' && lines.kind !== 'session-ended') {
-      // Approve turned unavailable under the focus: its reason is said, as a description may not be read again.
-      announce(APPROVE_ORDER.linesFailed);
+    } else if (lines !== null && lines.kind === 'session-ended') return;
+    // Approve turned unavailable under the focus: its reason is said, as a description may not be read again.
+    else if (lines !== null && lines.kind !== 'ok' && lines.kind !== 'forbidden') announce(APPROVE_ORDER.linesFailed);
+    else if (approveChanged.current) {
+      // FE-R44: the page changed under the closed dialog, so it says so.
+      const said = APPROVE_ORDER.readAgain(lines !== null && lines.kind === 'ok');
+      setReadAgain(said);
+      announce(said);
     }
   };
 
@@ -952,6 +966,8 @@ export function PurchaseOrderPage({ order: initial, lines: initialLines, viewerI
             {CANCEL_ORDER.action}
           </Button>
         ) : null}
+        {/* Last, on its own row: it comes after Go back, so it never moves the buttons. */}
+        {canApprove && actionable && readAgain !== null ? <p className={listStyles.subtitle}>{readAgain}</p> : null}
       </header>
       {/* Mounted from first render, above every branch below, so it never arrives already speaking. */}
       <LiveRegion message={message} visuallyHidden />

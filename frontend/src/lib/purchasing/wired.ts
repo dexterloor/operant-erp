@@ -631,6 +631,7 @@ export function orderApprove(w: OrderWiring): ApproveOrderAction {
       switch (r.kind) {
         case 'refused': {
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          if (r.rule === PURCHASE_ORDER_REFUSAL.changedSinceRead) return { kind: 'changed-since-read', message: r.message };
           const stale = r.rule === PURCHASE_ORDER_REFUSAL.illegalTransition;
           // A1 (DSoD-1) is checked before the status guard, so it is also what a creator on a stale page is told about an
           // order approved elsewhere (po-8-red.md L-1): it gets the same re-read. Its own sentence stays true when the reading

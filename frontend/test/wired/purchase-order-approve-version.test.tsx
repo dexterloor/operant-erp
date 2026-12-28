@@ -77,6 +77,8 @@ async function pressApprove(u: U) {
   await u.click(inDialog('Approve'));
 }
 const LINES_FAILED = "This order's lines couldn't be loaded. Press Retry under Lines and check them before approving.";
+const READ_AGAIN = 'This order and its lines have been loaded again. Check them before you approve it.';
+const READ_AGAIN_ORDER = 'This order has been loaded again. Check it before you approve it.';
 const approve = () => screen.getByRole('button', { name: 'Approve' });
 /** The lines area shows a failed read: Approve says why it is unavailable, and a press opens nothing and sends nothing. */
 async function expectBlocked(u: U, calls: readonly Recorded[]) {
@@ -249,8 +251,9 @@ describe('/purchase-orders/[id] — an approval names the version of the order a
     await waitFor(() => expect(region()).not.toHaveTextContent(LINES_FAILED));
   });
 
-  it('refused, then Go back with the lines re-read "not allowed", or working: nothing is spoken, Approve is still offered', async () => {
-    for (const answer of [problem(403, 'permission-denied'), json(200, page(SWAPPED))]) {
+  // FE-R44: the page changed under the closed dialog, so it says so, beside the button and spoken.
+  it('refused, then Go back with the lines re-read "not allowed", or working: the page says what was loaded again, Approve is offered and keeps the focus', async () => {
+    for (const [answer, words] of [[problem(403, 'permission-denied'), READ_AGAIN_ORDER], [json(200, page(SWAPPED)), READ_AGAIN]] as const) {
       const calls = stubFetch([stale(), json(200, orderAt(8)), answer]);
       const u = userEvent.setup();
       const { unmount } = show();
@@ -258,8 +261,49 @@ describe('/purchase-orders/[id] — an approval names the version of the order a
       await u.click(await within(dialog()).findByRole('button', { name: 'Go back' }));
       await waitFor(() => expect(calls).toHaveLength(3));
       await waitFor(() => expect(screen.queryByText('SKU-2 — Item 2')).toBeNull());
+      await waitFor(() => expect(region()).toHaveTextContent(words));
+      expect(screen.getByText(words, { selector: 'p' })).toBeInTheDocument();
       expectOffered();
-      expect(region().textContent).toBe('');
+      expect(approve()).toHaveFocus();
+      // Opening the dialog again ends it; a dismiss with nothing pressed does not bring it back.
+      await u.click(approve());
+      expect(screen.queryByText(words, { selector: 'p' })).toBeNull();
+      await u.click(inDialog('Go back'));
+      expect(screen.queryByText(words, { selector: 'p' })).toBeNull();
+      expect(calls).toHaveLength(3);
+      unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('another refusal, then Go back: nothing says the order was loaded again; and a later line Save clears that sentence', async () => {
+    const both = () => json(200, page([line(1), line(2)]));
+    const calls = stubFetch([refused('transaction.contention', 'Try again.'), json(200, orderAt(5)), both(), stale(), json(200, orderAt(8)), both(), json(200, SAVED_1), json(200, orderAt(9)), json(200, page([SAVED_1, line(2)]))]);
+    const u = userEvent.setup();
+    show();
+    await pressApprove(u);
+    await within(dialog()).findByText('Try again.');
+    await u.click(inDialog('Go back'));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    await act(async () => new Promise((done) => setTimeout(done, 0)));
+    expect(document.body.textContent).not.toContain(READ_AGAIN);
+    await pressApprove(u);
+    await within(dialog()).findByText('Not approved');
+    await u.click(inDialog('Go back'));
+    expect(await screen.findByText(READ_AGAIN, { selector: 'p' })).toBeInTheDocument();
+    await saveLine1(u);
+    expect(screen.queryByText(READ_AGAIN, { selector: 'p' })).toBeNull();
+  });
+
+  it('refused as changed, then Go back finds the order approved, cancelled or deleted: there is nothing to check before approving', async () => {
+    for (const now of [orderAt(9, { status: 'ordered', ordered_at: '2026-03-05T09:00:00Z' }), orderAt(9, { status: 'cancelled' }), orderAt(9, { archived_at: '2026-03-04T11:00:00Z' })]) {
+      stubFetch([stale(), json(200, now), json(200, page(SWAPPED))]);
+      const u = userEvent.setup();
+      const { unmount } = show();
+      await pressApprove(u);
+      await u.click(await within(dialog()).findByRole('button', { name: 'Go back' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull());
+      expect(document.body.textContent).not.toContain('loaded again');
       unmount();
       vi.unstubAllGlobals();
     }

@@ -444,14 +444,30 @@ describe('/purchase-orders/[id] — Delete purchase order (PO-6; UX B-14; ST-9b)
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('P11 (P9’s rule: approved elsewhere): the dialog says UX D-2’s sentence from the re-read, never the server’s; only Close; the page under it turns read-only while it stays open; Close re-reads, focus on the h1', async () => {
+  it.each([
+    ['ordered, by someone who may cancel', ORDERED, true, "it's ordered, so it can't be deleted. It can still be cancelled."],
+    ['received in full', { ...ORDERED, status: 'received' }, true, "it's received in full, so it can't be deleted."],
+    ['cancelled', { ...DRAFT, status: 'cancelled' }, true, "it's cancelled, so it can't be deleted."],
+  ] as const)('no longer a draft, %s: only an order this page offers Cancel order for is said to be cancellable', async (_, now, canCancel, words) => {
+    stubFetch([refused(NOT_DRAFT_RULE, P11), json(200, now), json(200, page([line(1), line(2)]))]);
+    const u = userEvent.setup();
+    show({ canCancel });
+    await confirmDelete(u);
+    await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
+    expect(within(dialog()).getByText(`PO-000001 is no longer a draft: ${words}`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel order', hidden: true }) !== null).toBe(words.endsWith('It can still be cancelled.'));
+  });
+
+  it('P11 (P9’s rule: approved elsewhere): the dialog says so in Delete’s own words from the re-read, never the server’s; only Close; the page under it turns read-only while it stays open; Close re-reads, focus on the h1', async () => {
     const calls = stubFetch([refused(NOT_DRAFT_RULE, P11), json(200, ORDERED), json(200, page([line(1), line(2)])), json(200, ORDERED), json(200, page([line(1), line(2)]))]);
     const u = userEvent.setup();
     showEditor();
     await confirmDelete(u);
     await waitFor(() => expect(within(dialog()).getByText('Not deleted')).toHaveFocus());
-    expect(dialog()).toHaveTextContent("PO-000001 is no longer a draft: it's ordered, so only its expected delivery can be changed.");
+    expect(dialog()).toHaveTextContent("PO-000001 is no longer a draft: it's ordered, so it can't be deleted.");
     expect(dialog()).not.toHaveTextContent(P11);
+    // This seat can't cancel, so it isn't told to.
+    expect(dialog()).not.toHaveTextContent('cancelled');
     expect(within(dialog()).queryByRole('button', { name: 'Delete purchase order' })).toBeNull();
     // The dialog renders on its open state alone: the reading committed under it removed the page's own Delete.
     expect(screen.queryByRole('button', { name: 'Delete purchase order', hidden: true })).toBeNull();
