@@ -12,12 +12,17 @@
 
 /*
  * A number stands at the right of its column, under a heading at the right (`data-number` on both; held by
- * test/number-columns.test.tsx). `--number-side` carries the side into a field in the cell (TextField.module.css). In a
- * stacked row the number stands beside its label again, at the left.
+ * test/number-columns.test.tsx). `--number-side` carries the side into a field in the cell (TextField.module.css), and
+ * `--unit-room` keeps one width for the units after the fields, so the fields share both edges. `--field-width` and
+ * `--field-start` keep the words under a field as wide as the field and its unit. In a stacked row the number stands beside
+ * its label again, at the left.
  */
 .scroll > table th[data-number],
 .scroll > table td[data-number] {
   --number-side: end;
+  --unit-room: 1;
+  --field-width: min-content;
+  --field-start: auto;
   text-align: end;
 }
 
@@ -28,6 +33,9 @@
 @media screen and (max-width: 640px) {
   .scroll > table:has(td[data-number] input) [data-number] {
     --number-side: start;
+    --unit-room: 0;
+    --field-width: auto;
+    --field-start: 0;
     text-align: start;
   }
 }
@@ -80,6 +88,9 @@
 
   .phone > table > tbody > tr > td[data-number] {
     --number-side: start;
+    --unit-room: 0;
+    --field-width: auto;
+    --field-start: 0;
     text-align: start;
   }
 
@@ -130,6 +141,9 @@
 
   .tablet > table > tbody > tr > td[data-number] {
     --number-side: start;
+    --unit-room: 0;
+    --field-width: auto;
+    --field-start: 0;
     text-align: start;
   }
 

@@ -49,7 +49,9 @@
   margin-top: 2px;
 }
 .withSuffix { display: inline-flex; align-items: center; justify-content: var(--number-side, start); gap: var(--space-3); }
-.suffix { color: var(--fg-default); }
+/* In a column of numbers every unit takes the width of the longest: "BOX", or "per BOX" after a price. */
+.suffix { min-inline-size: calc(var(--unit-room, 0) * 4ch); color: var(--fg-default); text-align: start; white-space: nowrap; }
+.suffixLong { min-inline-size: calc(var(--unit-room, 0) * 7ch); }
 
 /* At the right in a table's column of numbers (TableScroll.module.css). */
 .field > input,
@@ -57,6 +59,13 @@
   text-align: var(--number-side, start);
 }
 
+/* There the block is as wide as the field and its unit, so the words under the field start at the field's own edge. */
+.field:has(> .withSuffix) {
+  inline-size: var(--field-width, auto);
+  margin-inline-start: var(--field-start, 0);
+}
+
+.field > .hint,
 .field > .error {
-  justify-content: var(--number-side, start);
+  text-align: start;
 }

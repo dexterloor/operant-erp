@@ -84,6 +84,20 @@ describe('T-2 — the scroll box and the stacked rows, as written', () => {
     }
   });
 
+  it('the units after the fields keep one width where numbers stand at the right, and none where they stand at the left', () => {
+    const sides = rulesOf(css).filter((r) => r.declarations.some((d) => d.property === '--number-side'));
+    const of = (r: Rule, property: string) => r.declarations.find((d) => d.property === property)?.value;
+    expect(sides.map((r) => `${of(r, '--number-side')} ${of(r, '--unit-room')}`).sort()).toEqual(['end 1', 'start 0', 'start 0', 'start 0']);
+    expect(sides.map((r) => `${of(r, '--field-width')} ${of(r, '--field-start')}`).sort()).toEqual(['auto 0', 'auto 0', 'auto 0', 'min-content auto']);
+    const field = read('src/components/ui/TextField.module.css');
+    expect(valueOf(field, '.suffix', 'min-inline-size', null)).toBe('calc(var(--unit-room, 0) * 4ch)');
+    expect(valueOf(field, '.suffixLong', 'min-inline-size', null)).toBe('calc(var(--unit-room, 0) * 7ch)');
+    const order = rulesOf(field).flatMap((r) => r.selectors);
+    expect(order.indexOf('.suffix')).toBeLessThan(order.indexOf('.suffixLong'));
+    expect(valueOf(field, '.field:has(> .withSuffix)', 'inline-size', null)).toBe('var(--field-width, auto)');
+    expect(valueOf(field, '.field:has(> .withSuffix)', 'margin-inline-start', null)).toBe('var(--field-start, 0)');
+  });
+
   it('both blocks hold the same declarations', () => {
     const block = (media: string, name: string) => rulesOf(css).filter((r) => r.media.join() === media).map((r) => ({ selectors: r.selectors.map((s) => s.replace(`.${name}`, '.box')), declarations: r.declarations }));
     expect(block('@media (max-width: 640px)', 'phone')).toEqual(block('@media (max-width: 1023px)', 'tablet'));
@@ -117,7 +131,9 @@ describe('T-2 — the scroll box and the stacked rows, as written', () => {
     expect(sides('.scroll > table:has(td[data-number] input) [data-number]', '@media screen and (max-width: 640px)')).toEqual(['start', 'start']);
     const field = read('src/components/ui/TextField.module.css');
     for (const input of ['.field > input', '.withSuffix > input']) expect(valueOf(field, input, 'text-align', null), input).toBe('var(--number-side, start)');
-    for (const row of ['.withSuffix', '.field > .error']) expect(valueOf(field, row, 'justify-content', null), row).toBe('var(--number-side, start)');
+    expect(valueOf(field, '.withSuffix', 'justify-content', null)).toBe('var(--number-side, start)');
+    // Sentences under the field start at the left.
+    for (const words of ['.field > .hint', '.field > .error']) expect(valueOf(field, words, 'text-align', null), words).toBe('start');
     // `.table th` sets a side too, and weighs less than one class more.
     const others = rulesOf(SOURCE).filter((r) => r.declarations.some((d) => d.property === 'text-align')).flatMap((r) => r.selectors).filter((x) => /\b(th|td)$/.test(x));
     expect(others.length).toBeGreaterThan(0);

@@ -78,6 +78,14 @@ describe('TextField', () => {
     expect(input.compareDocumentPosition(shown) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('text with a space in it takes the longer width, a bare unit does not', () => {
+    render(<><TextField id="price" label="Price" suffix={{ shown: 'per KG', spoken: 'per kilogram.' }} /><TextField id="point" label="Point" suffix={{ shown: 'KG', spoken: 'kilograms.' }} /></>);
+    const unitOf = (id: string) => document.getElementById(`${id}-suffix`)!.parentElement!.className;
+    expect(unitOf('price')).toContain('suffixLong');
+    expect(unitOf('point')).toContain('suffix');
+    expect(unitOf('point')).not.toContain('suffixLong');
+  });
+
   it('T-S3-5: a suffix without its spoken text is a type error', () => {
     // @ts-expect-error — `spoken` is required wherever a suffix is shown (S-3).
     render(<TextField id="t5" label="T5" suffix="KG" />);

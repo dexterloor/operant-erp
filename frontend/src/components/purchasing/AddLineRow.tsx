@@ -449,7 +449,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
-            suffix={unit !== null ? { shown: unit, spoken: unitSuffixSpoken(unit) } : undefined}
+            suffix={unit !== null ? { shown: unit, spoken: unitSuffixSpoken(unit) } : { shown: '', spoken: '' }}
           />
         </td>
         {/* po-4b-ux-unit.md §2: the chosen entry's unit code, empty until an item is chosen (the Line cell's precedent). */}
@@ -473,7 +473,7 @@ export function AddLineRow({ order, catalogue: firstCatalogue, reloadCatalogue, 
             autoComplete="off"
             spellCheck={false}
             // po-4b-ux-unit.md §2 (UX's recommendation, taken at PO-4b): the edit rows' `per {code}` suffix, from the chosen entry.
-            suffix={unit !== null ? { shown: EDIT_LINE.perUnit(unit), spoken: `${unitPerSpoken(unit)}.` } : undefined}
+            suffix={unit !== null ? { shown: EDIT_LINE.perUnit(unit), spoken: `${unitPerSpoken(unit)}.` } : { shown: ' ', spoken: '' }}
           />
         </td>
         <td>

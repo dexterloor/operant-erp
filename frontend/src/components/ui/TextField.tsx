@@ -25,6 +25,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
    * description, verbatim as the caller gives it (the field adds no punctuation), and is required wherever a suffix is
    * shown (S-3, FE-R5). An empty `shown` still renders the wrapper. Absent = the field renders exactly as before.
    */
+  /* In a column of numbers, text with a space in it ("per KG", or " " until the unit is known) takes the longer width. */
   suffix?: { shown: string; spoken: string };
   /** The id of text elsewhere on the screen that describes the field (Ask's first paragraph). Absent = as before. */
   describedBy?: string;
@@ -39,7 +40,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const suffixId = `${id}-suffix`;
-  const describedBy = [outside ?? null, suffix ? suffixId : null, hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [outside ?? null, suffix?.spoken ? suffixId : null, hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   const field = <input ref={ref} id={id} type={type} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...input} />;
   return (
     <div className={styles.field}>
@@ -47,7 +48,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       {suffix ? (
         <span className={styles.withSuffix}>
           {field}
-          <span className={styles.suffix}>
+          <span className={/ /.test(suffix.shown) ? `${styles.suffix} ${styles.suffixLong}` : styles.suffix}>
             <span aria-hidden="true">{suffix.shown}</span>
             <span className="visually-hidden" id={suffixId}>
               {suffix.spoken}

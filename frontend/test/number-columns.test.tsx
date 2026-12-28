@@ -7,7 +7,7 @@ import { TableScroll } from '@/components/ui/TableScroll';
 
 // Numbers in a table stand at the right of their column, under a heading at the right: quantities, money and counts. Not numbers
 // that name something (a line, an order, a postcode, a phone) and not dates. The mark is `data-number` on `<th>` and `<td>`, and
-// `number: true` on a column of the shared list; styles/globals.css moves what is marked. Two checks hold it:
+// `number: true` on a column of the shared list; components/ui/TableScroll.module.css moves what is marked. Two checks hold it:
 //  - here: every cell that shows a number has the mark, and no other cell has;
 //  - components/ui/TableScroll.tsx, outside production: a heading and the cells under it agree, in every table a test draws.
 

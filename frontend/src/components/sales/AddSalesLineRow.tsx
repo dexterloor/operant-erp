@@ -419,7 +419,7 @@ export function AddSalesLineRow({ orderNumber, currency, held, setHeld, warningR
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
-            suffix={unit !== null ? { shown: unit, spoken: unitSuffixSpoken(unit) } : undefined}
+            suffix={unit !== null ? { shown: unit, spoken: unitSuffixSpoken(unit) } : { shown: '', spoken: '' }}
           />
         </td>
         <td data-number>
@@ -440,7 +440,7 @@ export function AddSalesLineRow({ orderNumber, currency, held, setHeld, warningR
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
-            suffix={unit !== null ? { shown: ADD_SALES_LINE.perUnit(unit), spoken: `${unitPerSpoken(unit)}.` } : undefined}
+            suffix={unit !== null ? { shown: ADD_SALES_LINE.perUnit(unit), spoken: `${unitPerSpoken(unit)}.` } : { shown: ' ', spoken: '' }}
           />
         </td>
         <td>

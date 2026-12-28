@@ -86,7 +86,7 @@ describe('status chip — soft-deleted record (O-1)', () => {
     expect(text).not.toContain('"wire":"archived","label":"Archived"');
   });
 
-  it('names no row height: a row is as high as its text and the one padding of Lists.module.css make it', () => {
+  it('names no row height: the row of a list is as high as its text and the padding in Lists.module.css make it', () => {
     const t = loadTokens();
     expect(Object.keys(t.size)).toContain('control-md');
     expect(Object.keys(t.size).filter((k) => k.startsWith('row'))).toEqual([]);
