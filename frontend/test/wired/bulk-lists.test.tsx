@@ -395,12 +395,28 @@ describe('bulk on a list — an answer that lands after the person moved on', ()
     await vi.waitFor(() => expect(srv.open).toHaveLength(2));
     await srv.fail();
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent("We can't tell whether these items were restored. The list shows each record as it is now.");
+    expect(alert).toHaveTextContent("We can't tell whether these items were restored. Check the list once it has been updated.");
     expect(params(await srv.rows([item(3, true)], { previous_cursor: 'c0' }))).toMatchObject({ after: 'c1' });
     expect(bar()).toBeNull();
     expect(screen.getByRole('alert')).toBe(alert);
     expect(params(await srv.rows([item(3, true)], { previous_cursor: 'c0' }))).toMatchObject({ after: 'c1' });
     expect(screen.getByRole('alert')).toBe(alert);
+  });
+
+  it('the same, and the list can’t be read again either: nothing says that the list is up to date', async () => {
+    const srv = server();
+    const u = userEvent.setup();
+    renderWired(itemsList([item(1, true)], { archived: true, next: 'c1' }));
+    await u.click(box('SKU-1'));
+    await u.click(press('Restore'));
+    await vi.waitFor(() => expect(srv.open).toHaveLength(1));
+    await u.click(screen.getByRole('button', { name: 'Older' }));
+    await vi.waitFor(() => expect(srv.open).toHaveLength(2));
+    await srv.fail();
+    await srv.rows([item(3, true)], { previous_cursor: 'c0' });
+    await srv.fail();
+    expect(screen.getByText("We can't tell whether these items were restored. Check the list once it has been updated.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('as it is now');
   });
 
   it('a restore, then the live list, then no answer: it says so without asking for Restore, still there after the re-read, gone with the next move', async () => {
@@ -417,7 +433,7 @@ describe('bulk on a list — an answer that lands after the person moved on', ()
     srv.open.unshift(run);
     await srv.fail();
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent("We can't tell whether these items were restored. The list shows each record as it is now.");
+    expect(alert).toHaveTextContent("We can't tell whether these items were restored. Check the list once it has been updated.");
     expect(alert).not.toHaveTextContent('Press Restore');
     expect(search()).toHaveFocus();
     expect(params(await srv.rows([item(1), item(2)]))).toEqual({});
