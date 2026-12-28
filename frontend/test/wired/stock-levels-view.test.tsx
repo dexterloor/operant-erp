@@ -9,7 +9,7 @@ import { LocationLinks } from '@/app/(app)/stock/LocationLinks';
 import { StockLevelsView, StockLoadFailed, type ItemRow, type ItemViewProps, type LocationViewProps } from '@/app/(app)/stock/StockLevelsView';
 import { COULD_NOT_REACH, WENT_WRONG } from '@/copy/headings';
 import { PAGE_STATES } from '@/copy/shell';
-import { STOCK_LEVELS } from '@/copy/stock';
+import { STOCK_LEVELS, STOCK_LOCATION_MARKER } from '@/copy/stock';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import type { StockLevel } from '@/lib/api/stock';
 import type { Marker } from '@/lib/stock/marker';
@@ -112,6 +112,31 @@ describe('/stock — the one-item view', () => {
     const cells = cellsOf(within(screen.getByRole('table')).getAllByRole('row')[1]!);
     expect(badgeTexts(cells[0]!)).toEqual(['Archived']);
     expect(badgeTexts(cells[1]!)).toEqual([]);
+  });
+
+  it('by item only: the badges stay; a location is text; the way out is another item; one note about shipping; no location or warehouse is read', () => {
+    const calls = routedFetch(() => list([]));
+    const { unmount } = renderWired(<StockLevelsView {...itemProps({ rows: ITEM_ROWS.map((r) => ({ ...r, warehouseCode: null })), byItemOnly: { canChooseItem: true } })} />);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((r) => cellsOf(r).slice(0, 2).map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).sort()).toEqual([['Main', 'A-01 Archived'], ['Main', 'A-02'], ['Main', 'Q-01 Quarantine'], ['Old Archived', 'A-01']]);
+    expect([...document.querySelectorAll('a')].filter((a) => /storage_location_id|warehouse_id/.test(a.getAttribute('href') ?? ''))).toEqual([]);
+    expect(screen.getByRole('link', { name: 'Choose another item' })).toHaveAttribute('href', '/stock');
+    expect(screen.queryByRole('link', { name: STOCK_LEVELS.chooseLocationInstead })).toBeNull();
+    expect(screen.getByText(STOCK_LEVELS.shippingNote)).toBeInTheDocument();
+    expect(screen.queryByText(STOCK_LOCATION_MARKER.markerNote)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try again|Count|Move/ })).toBeNull();
+    expect(calls).toEqual([]);
+    unmount();
+    renderWired(<StockLevelsView {...itemProps({ rows: [], byItemOnly: { canChooseItem: false } })} />);
+    expect(screen.queryByRole('link', { name: 'Choose another item' })).toBeNull();
+    expect(screen.queryByText(STOCK_LEVELS.shippingNote)).toBeNull();
+  });
+
+  it('by item only: two warehouses with the same location code come in the order of their names, whatever their rows’ ids', () => {
+    const rows = [{ ...ITEM_ROWS[3]!, row: { ...R_2, id: R_A.id }, warehouseCode: null }, { ...ITEM_ROWS[1]!, row: { ...R_A, id: R_2.id }, warehouseCode: null }];
+    expect([R_A.id, R_2.id].sort()).toEqual([R_A.id, R_2.id]);
+    renderWired(<StockLevelsView {...itemProps({ rows, byItemOnly: { canChooseItem: true } })} />);
+    expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => cellsOf(r)[0]!.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Main', 'Old Archived']);
   });
 
   it('7.5-4: with the item or without it → On hand + a Unit column (BK-42 serves the unit on every row; D-2 ends the fallback interim)', () => {

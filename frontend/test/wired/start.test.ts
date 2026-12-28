@@ -1,9 +1,10 @@
 import { isValidElement, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@/components/preview/fixtures/roles';
+import { gateCode } from '@/lib/bff/surface';
 import { NAVIGATION, deriveNavigation } from '@/lib/navigation';
 import { BUILT_PAGE_HREFS, startDestination } from '@/lib/routes';
-import { missingMarkerCodes, stockRowsVisible } from '@/lib/stock/visibility';
+import { stockRowsVisible } from '@/lib/stock/visibility';
 
 // Where `/` sends a signed-in person (owner, 2026-12-23): Overview for everyone who may open it; otherwise the first page of
 // their own work; otherwise the start page. `/` is where sign-in, "Go to your start page" and a refused return address all
@@ -61,28 +62,28 @@ describe('/ — a person who may not open Overview', () => {
   });
 });
 
-describe('/ — Stock on hand waits behind any other page while it holds its rows back', () => {
-  const MARKERS = ['storage_location.view', 'warehouse.view'];
-
-  it('the codes used here are the ones the stock page asks for', () => {
-    expect(missingMarkerCodes(['stock_level.view'])).toEqual(MARKERS);
-  });
-
+describe('/ — Stock on hand waits behind any other page while it has nothing to start from', () => {
   it('with another page to open, that page', async () => {
     v.codes = ['stock_level.view', 'customer.view'];
     await expect(Page()).rejects.toThrow(/^redirect \/customers$/);
   });
 
-  it('with no other page, Stock on hand, which names the missing permissions', async () => {
+  it('with no other page, Stock on hand, which names the missing permission', async () => {
     v.codes = ['stock_level.view'];
     await expect(Page()).rejects.toThrow(/^redirect \/stock$/);
   });
 
-  it('for every combination with another page open, / chooses /stock exactly when the page would show rows', () => {
-    for (const held of [[], [MARKERS[0]!], [MARKERS[1]!], MARKERS]) {
+  it('without the items, / chooses /stock exactly when it starts from a warehouse', () => {
+    const [L, W] = ['storage_location.view', 'warehouse.view'] as const;
+    for (const held of [[], [L], [W], [L, W]]) {
       const codes = ['stock_level.view', 'customer.view', ...held];
       expect(startDestination(codes) === '/stock', codes.join(' ')).toBe(stockRowsVisible(codes));
     }
+  });
+
+  it('a person who may see items has the Items page first, whatever else they hold', () => {
+    expect(gateCode('ListItems')).toBe('inventory_item.view');
+    for (const more of [[], ['storage_location.view', 'warehouse.view']]) expect(startDestination(['stock_level.view', 'inventory_item.view', ...more])).toBe('/items');
   });
 
   it('only a person with no page to open gets the start page', () => {

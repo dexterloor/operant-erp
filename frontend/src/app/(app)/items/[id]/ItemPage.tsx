@@ -42,7 +42,7 @@ export interface ItemPageProps {
   /** Holds ListStockMovements' codes (from the contract): the link to this item's movements (stock ST-1), live or archived. */
   canListMovements?: boolean;
   /**
-   * The server's `stockRowsVisible(codes)` (stock ST-2): the viewer may see stock rows and every marker read, so the link to
+   * The server's `stockByItemVisible(codes)`: the viewer may see one item's stock in each location, so the link to
    * this item's stock on hand is shown, live or archived. The page computes it; this file computes no gate.
    */
   canSeeStock?: boolean;
@@ -75,7 +75,7 @@ const withUnit = (served: string, code: string) => <SpokenQuantity served={serve
  * server's sentence under **Not saved**, its heading focused. Not when that reading was dropped because a newer live
  * reading was committed first (FE-R7): the refusal is not kept. A failed re-read → the region error (focus on its heading),
  * Retry re-reads; 403 → ST-4b; 404 → ST-5. No stock is read here; a link to this item's stock on hand only for a
- * viewer `stockRowsVisible` admits (stock ST-2), and a link to this item's movements for a ListStockMovements holder
+ * viewer `stockByItemVisible` admits, and a link to this item's movements for a ListStockMovements holder
  * (stock ST-1), both on a live and an archived item; no History (plan §2e). **Delete
  * item** (items I-3, the warehouse step-4.6 shape) on a live item for a DeleteItem holder: the shared danger dialog, its
  * stock line when the committed item's `holds_stock` is true (the only place the page shows it, I3-4); after a 204 the

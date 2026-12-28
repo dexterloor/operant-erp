@@ -209,7 +209,7 @@ describe('what a person can ask about', () => {
     expect(pagesInstead([LATER])).toEqual([]);
   });
 
-  // Fault: stock sent to Stock on hand, which has no rows for some of the people who can ask about it.
+  // Fault: stock sent to Stock on hand, which for some of the people who can ask starts from the items again.
   it('under a limit stock leads to items, and sales to sales orders', () => {
     expect(pagesInstead(['item_stock', 'sales_to_ship'])).toEqual(['items', 'sales_orders']);
   });

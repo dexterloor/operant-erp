@@ -59,6 +59,7 @@ const LABELS = (page: { itemMovementsLink: (sku: string) => string; backToList: 
   STOCK_LEVELS.itemMovementsLink,
   STOCK_LEVELS.backToItem,
   STOCK_LEVELS.chooseLocationInstead,
+  STOCK_LEVELS.chooseItemInstead,
   STOCK_SCOPE.warehouseOption('WH-1', 'Main'),
   STOCK_SCOPE.locationOption('A-01', 'Bin'),
   STOCK_SCOPE.noWarehousesYetLink,
@@ -131,11 +132,18 @@ describe('the reason and source words (UX B-1, B-2)', () => {
 });
 
 describe('stock ST-2 — the stock-on-hand copy (UX stock-st2-ux-copy.md Revision 1)', () => {
-  const ST2 = [STOCK_LEVELS, STOCK_SCOPE, STOCK_LOCATION_MARKER, STOCK_WITHHELD, ITEM_PAGE.stockLink].flatMap(strings);
+  const ST2 = [STOCK_LEVELS, STOCK_SCOPE, STOCK.STOCK_ITEMS, STOCK_LOCATION_MARKER, STOCK_WITHHELD, ITEM_PAGE.stockLink].flatMap(strings);
 
   it('the word ban widens for the new groups: also "out of stock" and "free" (UX B-0)', () => {
     expect(ST2.length).toBeGreaterThan(50);
     expect(ST2.filter((x) => BANNED.test(x) || /\b(out of stock|free)\b/i.test(x))).toEqual([]);
+  });
+
+  it('stock by item only: what the page says to a viewer who can’t list locations', () => {
+    expect(STOCK_LEVELS.shippingNote).toBe("Stock marked Quarantine or Archived can't be shipped from where it is. This doesn't show how much is already promised to customers.");
+    expect(STOCK_SCOPE.introItems).toBe('Choose an item to see how much is on hand in each location.');
+    expect(STOCK_SCOPE.locationNeeds(['View locations'])).toBe('Looking at one location needs the View locations permission. You can choose an item instead.');
+    expect(STOCK_SCOPE.locationNeeds(['View locations', 'View warehouses'])).toBe('Looking at one location needs the View locations and View warehouses permissions. You can choose an item instead.');
   });
 
   it('the Quarantine badge is the location kind’s label (UX rule 4)', () => {

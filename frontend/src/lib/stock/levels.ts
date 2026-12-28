@@ -15,6 +15,9 @@ import type { Loaded, LocationFact, MarkerInputs, WarehouseMarkerInputs } from '
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
 const isIdCode = (x: unknown): boolean => isObject(x) && typeof x.id === 'string' && typeof x.code === 'string';
 
+/** The row's own marks: three booleans. A missing or odd one is never read as "not marked": it refuses the whole answer. */
+const isPlaceStatus = (x: unknown): boolean => isObject(x) && typeof x.quarantine === 'boolean' && typeof x.location_archived === 'boolean' && typeof x.warehouse_archived === 'boolean';
+
 /** A stock-on-hand row, checked member by member as served. */
 export const isStockLevel = (x: unknown): x is StockLevel =>
   isObject(x) &&
@@ -31,7 +34,8 @@ export const isStockLevel = (x: unknown): x is StockLevel =>
   typeof x.qty_on_hand === 'string' &&
   // The item's unit code, as served on every row (BK-42); required, and rendered as sent (not checked against the five).
   typeof x.unit_of_measure_code === 'string' &&
-  typeof x.version === 'number';
+  typeof x.version === 'number' &&
+  isPlaceStatus(x.place_status);
 
 export type StockLevelsLoad = { readonly kind: 'ok'; readonly rows: StockLevel[]; readonly tenantHasRows: boolean } | { readonly kind: ReadFailure };
 

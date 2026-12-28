@@ -53,7 +53,7 @@ final class AskWording
 
     /**
      * In every answer that has any stock, and in the same words whatever that stock is: said only when it applies, it would tell
-     * people who can't open the stock screen what is in quarantine (`RESIDUAL_GAPS.md` G-47).
+     * whoever asks what is in quarantine, and Ask never carries that (`RESIDUAL_GAPS.md` G-47).
      */
     private const STOCK_LINE = 'On hand counts everything, including any stock in quarantine or already promised on confirmed sales orders, so some of it may not be free to ship.';
 
@@ -120,7 +120,7 @@ final class AskWording
         [$found, $readAs, $link] = match ($topic) {
             ItemsToReorder::NAME => [$this->reorderCount($total), $this->reorderReading($supplier), 'overview'],
             ItemStock::NAME => [null === $block->stock ? '' : $this->stockCount($block->stock, $item ?? ''), \sprintf('I read this as: stock on hand, item "%s".', $item ?? ''),
-                // The stock screen has no rows for anyone without both.
+                // Without both, the stock screen shows stock by item only, and the Items page leads there.
                 \in_array('storage_location.view', $holds, true) && \in_array('warehouse.view', $holds, true) ? 'stock' : 'items'],
             PurchasesOnTheWay::NAME => [$this->purchaseCount($due, $total, $this->purchaseScope($supplier, $item, \in_array('supplier.view', $holds, true))), $this->purchaseReading($due, $supplier, $item), 'purchase_orders'],
             default => [$this->salesCount($total, $this->salesScope($customer, $item, \in_array('customer.view', $holds, true))), \sprintf('I read this as: sales still to ship, %s, %s.', $this->named('customer', $customer), $this->named('item', $item)), 'sales_orders'],

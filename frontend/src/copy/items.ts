@@ -137,7 +137,7 @@ export const ITEM_PAGE = {
   movementsLink: 'Stock movements of this item',
   /**
    * `stockLink` (stock-st2-ux-copy.md B-7, NEW; stock ST-2): a link to this item's stock on hand, only for a viewer who
-   * may see stock rows and every location check, on a live and an archived item. A link, not a stock panel.
+   * may see stock on hand, on a live and an archived item. A link, not a stock panel.
    */
   stockLink: 'Stock on hand of this item',
 } as const;

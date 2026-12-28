@@ -1,7 +1,9 @@
+import { cleanup, screen, within } from '@testing-library/react';
 import Link from 'next/link';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockLevel } from '@/lib/api/stock';
+import { renderWired } from './harness';
 
 // Stock ST-2 (stock-st2-plan.md §7.4; G-47's pin, rule (d)): the /stock server page, with the viewer's codes and the
 // address as its only inputs. It mocks the viewer, next/navigation and the server transport; the two STOCK READS of
@@ -29,6 +31,7 @@ const v = vi.hoisted(() => ({
   locations: {} as Record<string, string>, // `${id}:${archived}` → kind (default ok)
   warehouses: {} as Record<string, string>, // `${archived}` → kind (default ok)
   item: 'ok' as string,
+  items: 'ok' as string,
   itemArchivedAt: null as string | null,
 }));
 
@@ -44,6 +47,7 @@ vi.mock('next/navigation', () => ({
     throw new Error('not found');
   },
   useRouter: () => ({ refresh: () => undefined }),
+  usePathname: () => '/stock',
 }));
 vi.mock('@/lib/bff/server/reads', () => ({ serverRead: () => 'read' }));
 vi.mock('@/lib/stock/levels', async (actual) => {
@@ -84,6 +88,10 @@ vi.mock('@/lib/stock/load', async (actual) => {
       const kind = v.warehouses[`${archived}`] ?? 'ok';
       return kind === 'ok' ? { kind, warehouses: archived ? WAREHOUSES.archived : WAREHOUSES.live, tenantHasRows: true } : { kind };
     },
+    loadStockItemChoices: async (_read: unknown, page: { q: string; cursor: string | null }) => {
+      v.calls.push(['loadStockItemChoices', page.q, page.cursor]);
+      return v.items === 'ok' ? { kind: 'ok', items: [{ id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA' }], nextCursor: null, previousCursor: null, tenantHasRows: true } : { kind: v.items };
+    },
     loadStockItem: async (_read: unknown, i: string) => {
       v.calls.push(['loadStockItem', i]);
       return v.item === 'ok' ? { kind: 'ok', item: { id: I, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA', archived_at: v.itemArchivedAt } } : { kind: v.item };
@@ -92,16 +100,18 @@ vi.mock('@/lib/stock/load', async (actual) => {
 });
 
 const { default: Page, generateMetadata, dynamic } = await import('@/app/(app)/stock/page');
-const { stockRowsVisible } = await import('@/lib/stock/visibility');
+const { stockByItemVisible, stockRowsVisible } = await import('@/lib/stock/visibility');
 const { StockLevelsView } = await import('@/app/(app)/stock/StockLevelsView');
+const { StockItemStep } = await import('@/app/(app)/stock/StockItemStep');
 const { StockLocationStep, StockWarehouseStep } = await import('@/app/(app)/stock/StockPicker');
 const { LocationLinks } = await import('@/app/(app)/stock/LocationLinks');
 const { StockDenied, StockFailed, StockUnknownItem, StockUnknownLocation, StockUnknownWarehouse, StockWithheld } = await import('@/app/(app)/stock/StockStates');
 const { StockMoveHost } = await import('@/app/(app)/stock/StockMoveHost');
-const { STOCK_LEVELS, STOCK_SCOPE } = await import('@/copy/stock');
+const { STOCK_LEVELS, STOCK_SCOPE, STOCK_WITHHELD } = await import('@/copy/stock');
 
 const OPERATOR = ['stock_level.view', 'storage_location.view', 'warehouse.view', 'inventory_item.view']; // V-1 (+ the item read)
 const BUYER = ['stock_level.view', 'warehouse.view']; // V-2
+const BUYER_WITH_ITEMS = [...BUYER, 'inventory_item.view']; // buyer, purchasing_manager, sales_rep as seeded
 const NO_STOCK = ['storage_location.view', 'warehouse.view']; // V-4
 const NO_WAREHOUSE = ['stock_level.view', 'storage_location.view']; // V-5
 
@@ -118,7 +128,12 @@ beforeEach(() => {
   v.locations = {};
   v.warehouses = {};
   v.item = 'ok';
+  v.items = 'ok';
   v.itemArchivedAt = null;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
 type Q = Record<string, string | string[] | undefined>;
@@ -171,24 +186,29 @@ describe('/stock — the G-47 gate on the server page', () => {
   it('preconditions: the fixture codes mean what the cases say (the real gate, not a mock)', () => {
     expect(stockRowsVisible(OPERATOR)).toBe(true);
     expect(stockRowsVisible(BUYER)).toBe(false);
+    expect(stockByItemVisible(BUYER)).toBe(true);
     expect(stockRowsVisible(NO_STOCK)).toBe(false);
+    expect(stockByItemVisible(NO_STOCK)).toBe(false);
     expect(dynamic).toBe('force-dynamic');
   });
 
-  it('G-47 gate (i): without a marker code nothing is read, for every address; the withheld page names what is missing; the title reads nothing', async () => {
+  it('G-47 gate (i): without a marker code no address reads a location or a warehouse, in the title either; without the items either, any address but an item is withheld and reads nothing', async () => {
     v.stockRows = ROWS;
-    for (const [codes, missing] of [
-      [BUYER, ['storage_location.view']],
-      [NO_WAREHOUSE, ['warehouse.view']],
-    ] as const) {
+    for (const codes of [BUYER, NO_WAREHOUSE, ['stock_level.view']]) {
+      for (const query of ADDRESSES.filter((q) => q.inventory_item_id === undefined)) {
+        v.calls = [];
+        const el = await page(codes, query);
+        expect(el.type, JSON.stringify(query)).toBe(StockWithheld);
+        expect(el.props).toMatchObject({ missing: ['inventory_item.view'], toChooseItem: true });
+        expect(contains(el, StockLevelsView)).toBe(false);
+        expect(await title(codes, query)).toBe(STOCK_LEVELS.heading);
+        expect(v.calls, JSON.stringify(query)).toEqual([]);
+      }
       for (const query of ADDRESSES) {
         v.calls = [];
-        const el = await page([...codes], query);
-        expect(el.type, JSON.stringify(query)).toBe(StockWithheld);
-        expect(el.props.missing).toEqual(missing);
-        expect(contains(el, StockLevelsView)).toBe(false);
-        expect(await title([...codes], query)).toBe(STOCK_LEVELS.heading);
-        expect(v.calls, JSON.stringify(query)).toEqual([]);
+        await page([...codes, 'inventory_item.view'], query);
+        await title([...codes, 'inventory_item.view'], query);
+        expect(v.calls.filter((c) => String(c[0]).startsWith('loadMarker') || c[0] === 'loadStockForLocation'), JSON.stringify(query)).toEqual([]);
       }
     }
     for (const query of ADDRESSES) {
@@ -204,7 +224,9 @@ describe('/stock — the G-47 gate on the server page', () => {
     for (const codes of [['stock_level.view'], NO_WAREHOUSE]) expect(withheldLink(await page([...codes])), codes.join(' ')).toBeNull();
     // BUYER may open Warehouses; the last seat, Overview.
     for (const codes of [BUYER, ['stock_level.view', 'forecast.view']]) expect(withheldLink(await page([...codes]))?.props, codes.join(' ')).toMatchObject({ href: '/' });
-    // A marker read refused mid-session: the codes in hand are out of date, and `/` reads them again.
+    // A read refused mid-session: the codes in hand are out of date, and `/` reads them again.
+    v.items = 'forbidden';
+    expect(withheldLink(await page(BUYER_WITH_ITEMS))?.props).toMatchObject({ href: '/' });
     v.warehouses = { false: 'forbidden' };
     expect(withheldLink(await page(OPERATOR))?.props).toMatchObject({ href: '/' });
   });
@@ -322,6 +344,101 @@ describe('/stock — the G-47 gate on the server page', () => {
     expect(archivedBin.props.marker).toEqual({ ...NONE, locationArchived: true });
     expect((archivedBin.props.marker as typeof NONE).unknown).toBe(false);
   });
+
+  // Each row's own marks, as the server gives them for these four places.
+  const MARKED = [
+    { ...ROWS[0]!, place_status: { quarantine: true, location_archived: false, warehouse_archived: false } },
+    { ...ROWS[1]!, place_status: { quarantine: false, location_archived: true, warehouse_archived: false } },
+    ROWS[2]!,
+    { ...ROWS[3]!, place_status: { quarantine: false, location_archived: false, warehouse_archived: true } },
+  ];
+  const cellTexts = () =>
+    within(screen.getByRole('table'))
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell').slice(0, 2).map((c) => c.textContent?.replace(/\s+/g, ' ').trim()))
+      .sort();
+
+  it('G-47 gate (iv): a buyer sees one item’s rows with their words, from one stock read, and nothing to count, move or follow to a location', async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      fetched.push(String(input));
+      return new Response('{}', { status: 500 });
+    });
+    v.stockRows = MARKED;
+    for (const codes of [BUYER, BUYER_WITH_ITEMS, NO_WAREHOUSE, [...BUYER_WITH_ITEMS, 'stock_movement.adjust']]) {
+      const items = codes.includes('inventory_item.view');
+      v.calls = [];
+      const el = await pageRaw(codes, { inventory_item_id: I });
+      expect(el.type, codes.join(' ')).toBe(StockLevelsView);
+      expect(el.key).toBe(`item:${I}`);
+      expect(v.calls).toEqual([['loadStockForItem', I], ...(items ? [['loadStockItem', I]] : [])]);
+      expect(el.props).toMatchObject({ canCount: false, canCountNew: false, countPermission: null, byItemOnly: { canChooseItem: items } });
+      const view = renderWired(el);
+      expect(cellTexts()).toEqual([['Main', 'A-01 Archived'], ['Main', 'A-02'], ['Main', 'Q-01 Quarantine'], ['Old Archived', 'B-01']]);
+      expect(screen.queryByRole('button', { name: /Count|Move|Try again/ })).toBeNull();
+      expect([...document.querySelectorAll('a')].filter((a) => /storage_location_id|warehouse_id/.test(a.getAttribute('href') ?? ''))).toEqual([]);
+      expect(screen.queryByRole('link', { name: STOCK_LEVELS.chooseItemInstead }) !== null).toBe(items);
+      view.unmount();
+      v.calls = [];
+      expect(await title(codes, { inventory_item_id: I })).toBe(STOCK_LEVELS.titleItem('WID-001'));
+      expect(v.calls.every((c) => ['loadStockForItem', 'loadStockItem'].includes(String(c[0])))).toBe(true);
+    }
+    expect(fetched).toEqual([]);
+  });
+
+  it('by item only: any other address starts from the items, and says what a location needs, naming only what is missing', async () => {
+    for (const [codes, missing] of [
+      [BUYER_WITH_ITEMS, ['storage_location.view']],
+      [[...NO_WAREHOUSE, 'inventory_item.view'], ['warehouse.view']],
+    ] as const) {
+      for (const [query, badAddress, names] of [
+        [{}, false, []],
+        [{ warehouse_id: W1 }, false, missing],
+        [LOCATION_Q(LP), false, missing],
+        [{ warehouse_id: 'nope' }, true, []],
+      ] as const) {
+        v.calls = [];
+        const el = await pageRaw([...codes, 'stock_movement.adjust'], query);
+        expect(el.type, JSON.stringify(query)).toBe(StockItemStep);
+        expect(el.props).toMatchObject({ badAddress, missing: names, permission: 'inventory_item.view' });
+        expect(v.calls).toEqual([['loadStockItemChoices', '', null]]);
+        expect(await title([...codes], query)).toBe(STOCK_LEVELS.heading);
+        expect(v.calls).toHaveLength(1);
+      }
+    }
+    renderWired(await pageRaw(BUYER_WITH_ITEMS, { warehouse_id: W1 }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Stock on hand' })).toBeInTheDocument();
+    expect(screen.getByText('Looking at one location needs the View locations permission. You can choose an item instead.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'WID-001' })).toHaveAttribute('href', `/stock?inventory_item_id=${I}`);
+  });
+
+  it('by item only: the answers that aren’t rows', async () => {
+    const item = { inventory_item_id: I };
+    v.item = 'not-found';
+    let el = await page(BUYER_WITH_ITEMS, item);
+    expect([el.type, el.props.byItemOnly]).toEqual([StockUnknownItem, true]);
+    v.stockRows = MARKED;
+    el = await page(BUYER_WITH_ITEMS, item);
+    expect(el.type).toBe(StockLevelsView);
+    expect(el.props).toMatchObject({ item: null, canOpenItem: false });
+    v.item = 'ok';
+    v.stock = 'forbidden';
+    expect((await page(BUYER, item)).type).toBe(StockDenied);
+    v.stock = 'server-error';
+    el = await page(BUYER, item);
+    expect([el.type, el.props.body]).toEqual([StockFailed, STOCK_LEVELS.loadFailed]);
+    v.stock = 'session-ended';
+    await expect(page(BUYER, item)).rejects.toThrow(/^redirect /);
+    v.items = 'session-ended';
+    await expect(page(BUYER_WITH_ITEMS)).rejects.toThrow(/^redirect /);
+    v.items = 'forbidden';
+    el = await page(BUYER_WITH_ITEMS);
+    expect(el.type).toBe(StockWithheld);
+    renderWired(el);
+    expect(screen.getByText(STOCK_WITHHELD.whyItems)).toBeInTheDocument();
+    expect(screen.queryByText(STOCK_WITHHELD.why)).toBeNull();
+  });
 });
 
 describe('/stock — (iv) the rest of the check order, the item read and the picker', () => {
@@ -352,6 +469,8 @@ describe('/stock — (iv) the rest of the check order, the item read and the pic
     expect((await page(NO_STOCK, bad)).type).toBe(StockDenied);
     expect((await page(BUYER, bad)).type).toBe(StockWithheld);
     expect(v.calls).toEqual([]);
+    const items = await page(BUYER_WITH_ITEMS, bad);
+    expect([items.type, items.props.badAddress, items.props.missing]).toEqual([StockItemStep, true, []]);
     const el = await page(OPERATOR, bad);
     expect(el.type).toBe(StockWarehouseStep);
     expect(el.props.badAddress).toBe(true);

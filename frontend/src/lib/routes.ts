@@ -32,9 +32,10 @@ for (const href of BUILT_PAGE_HREFS) if (!NAV_ITEMS.some((i) => i.href === href)
 export const DECLARED_ROUTES: readonly string[] = ['', ...new Set(BUILT_PAGE_HREFS.map((h) => h.split('/')[1]!))];
 
 /**
- * Codes a page needs beyond its menu entry's before it has anything to show: `/stock` holds its rows back without these two.
- * Data, not a gate: the page decides for itself (`stockRowsVisible`, server pages only), and test/wired/start.test.ts holds the
- * two equal.
+ * Codes a page needs beyond its menu entry's before it has anything to show. `/stock` starts from an item, or from a warehouse
+ * for a person who holds these two. Whoever may see items lands on Items, which comes first, so only these two are named. Data,
+ * not a gate: the page decides for itself (`stockRowsVisible`, server pages only), and test/wired/start.test.ts holds the two
+ * equal.
  */
 const START_ALSO_NEEDS: Readonly<Record<string, readonly string[]>> = { '/stock': ['storage_location.view', 'warehouse.view'] };
 

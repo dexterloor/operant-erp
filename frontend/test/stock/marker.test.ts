@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { LOCATION_KIND_LABELS } from '@/copy/kinds';
 import { STOCK_LOCATION_MARKER } from '@/copy/stock';
+import type { StockLevel } from '@/lib/api/stock';
 import { gateCode, wireEnum } from '@/lib/bff/surface';
-import { liveLocationMarker, PICKABLE_KINDS, stockRowMarker, type Loaded, type LocationFact, type Marker, type MarkerInputs, type WarehouseMarkerInputs } from '@/lib/stock/marker';
-import { missingMarkerCodes, stockRowsVisible } from '@/lib/stock/visibility';
+import { liveLocationMarker, PICKABLE_KINDS, servedRowMarker, stockRowMarker, type Loaded, type LocationFact, type Marker, type MarkerInputs, type WarehouseMarkerInputs } from '@/lib/stock/marker';
+import { missingMarkerCodes, stockByItemVisible, stockRowsVisible } from '@/lib/stock/visibility';
 
 // Stock ST-2 (stock-st2-plan.md §7.2; G-47's pin, rule (e)): the two helpers' truth tables, pure. Nothing is mocked or
 // spied on: the gates are the contract's own (`viewerMay` over the generated surface), and the kind pin reads the served
@@ -28,6 +29,11 @@ describe('stockRowsVisible — rows only for a viewer who may read the stock and
     expect(stockRowsVisible(new Set(V1))).toBe(true);
     expect(stockRowsVisible([...V1])).toBe(true);
     expect(stockRowsVisible([...V1, 'invoice.view', 'role.view'])).toBe(true);
+  });
+
+  it('stockByItemVisible: the stock read’s own code, with or without the marker codes, and nothing else', () => {
+    for (const codes of [V1, V2, V5, ['stock_level.view'], new Set(V2)]) expect(stockByItemVisible(codes)).toBe(true);
+    for (const codes of [V3, V4, ['inventory_item.view', 'stock_movement.view']]) expect(stockByItemVisible(codes)).toBe(false);
   });
 
   it('contract pin: the four gates are the three codes (a gate change on the server is red here, not silent)', () => {
@@ -108,6 +114,42 @@ describe('stockRowMarker — fails closed: no badge only when all three facts lo
   it('T-24 W archived; archived list failed; L live bin → warehouse Archived and unknown', () =>
     expect(one({ archivedAt: loaded(ARCHIVED_AT), archived: FAILED, live: loaded([at(L, 'bin')]) })).toEqual(mark({ warehouseArchived: true, unknown: true })));
   it('T-25 L live twice, kinds bin and quarantine → unknown', () => expect(one({ live: loaded([at(L, 'bin'), at(L, 'quarantine')]) })).toEqual(mark({ unknown: true })));
+});
+
+// --- servedRowMarker -----------------------------------------------------------------------------------------------------
+
+describe('servedRowMarker — the row’s own marks, for a viewer who can’t read the locations', () => {
+  const served = (flags: Partial<StockLevel['place_status']> = {}): StockLevel => ({
+    id: 'f0000000-0000-4000-8000-00000000000f',
+    inventory_item: { id: 'e0000000-0000-4000-8000-00000000000e', sku: 'WID-001', name: 'Widget' },
+    storage_location: { id: L, code: 'A-01' },
+    warehouse: { id: W, name: 'Main' },
+    qty_on_hand: '1.000000',
+    unit_of_measure_code: 'EA',
+    version: 1,
+    place_status: { quarantine: false, location_archived: false, warehouse_archived: false, ...flags },
+  });
+
+  it('each flag sets its own badge and no other; none set, no badge; never Status unknown', () => {
+    expect(servedRowMarker(served())).toEqual(mark());
+    expect(servedRowMarker(served({ quarantine: true }))).toEqual(mark({ quarantine: true }));
+    expect(servedRowMarker(served({ location_archived: true }))).toEqual(mark({ locationArchived: true }));
+    expect(servedRowMarker(served({ warehouse_archived: true }))).toEqual(mark({ warehouseArchived: true }));
+  });
+
+  it('says what stockRowMarker says of the same place, for every kind and both archivings', () => {
+    for (const kind of wireEnum('StorageLocation', 'kind')) {
+      for (const locationArchived of [false, true]) {
+        for (const warehouseArchived of [false, true]) {
+          const here = loaded([at(L, kind)]);
+          const none = loaded<LocationFact[]>([]);
+          const joined = one({ archivedAt: loaded(warehouseArchived ? ARCHIVED_AT : null), live: locationArchived ? none : here, archived: locationArchived ? here : none });
+          const own = servedRowMarker(served({ quarantine: kind === 'quarantine', location_archived: locationArchived, warehouse_archived: warehouseArchived }));
+          expect(own, `${kind} ${locationArchived} ${warehouseArchived}`).toEqual(joined);
+        }
+      }
+    }
+  });
 });
 
 describe('the kind pin and the badge word', () => {

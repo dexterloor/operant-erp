@@ -101,6 +101,18 @@ describe('the stock loaders — a row of another scope is a server error', () =>
     expect(await loadStockForLocation(recorder({ ListStockLevels: page([{ ...bare, unit_of_measure_code: null }]) }).read, W, L)).toEqual({ kind: 'server-error' });
   });
 
+  it('a row whose own marks are missing, partial or not booleans fails the whole read, in both scopes', async () => {
+    const good = row();
+    const { place_status: marks, ...bare } = good;
+    const { quarantine: _q, ...partial } = marks;
+    void _q;
+    const bad = [bare, ...[null, [], partial, { ...marks, quarantine: 'false' }, { ...marks, location_archived: null }, { ...marks, warehouse_archived: 0 }].map((place_status) => ({ ...bare, place_status }))];
+    for (const b of bad) {
+      expect(await loadStockForItem(recorder({ ListStockLevels: page([good, b]) }).read, I), JSON.stringify(b)).toEqual({ kind: 'server-error' });
+      expect(await loadStockForLocation(recorder({ ListStockLevels: page([good, b]) }).read, W, L), JSON.stringify(b)).toEqual({ kind: 'server-error' });
+    }
+  });
+
   it('a failed read passes through', async () => {
     expect(await loadStockForItem(recorder({ ListStockLevels: { kind: 'forbidden' } }).read, I)).toEqual({ kind: 'forbidden' });
   });

@@ -65,6 +65,10 @@ import styles from './Stock.module.css';
 // with its reason beside it, on an archived item, location or warehouse, and on a row with none on record. The count adopts
 // M-A's two rules: after a press that couldn't reach the server, closing doesn't read the page again (the line offers Refresh
 // figures), and the outcome is written to the tab before any read, so the host says it again once if this view goes away.
+//
+// By item only (`byItemOnly`): a viewer who can't list locations. The rows arrive marked from their own `place_status`, never
+// Status unknown, so there is no Retry; a location is its code, not a link; and the page passes no Count and no host, so this
+// view reads no location and no warehouse for them.
 
 /** One item-scope row: its marker and its warehouse's code (known only where the warehouse's state loaded). */
 export interface ItemRow {
@@ -116,6 +120,8 @@ export interface ItemViewProps extends CountProps {
   /** `backToItem`: holds GetItem's codes, and `GetItem` did not answer 404 or 403. */
   readonly canOpenItem: boolean;
   readonly canListOrders: boolean;
+  /** Set for a viewer who can't list locations. `canChooseItem`: `/stock` has items to offer them. */
+  readonly byItemOnly?: { readonly canChooseItem: boolean } | undefined;
 }
 
 export type StockLevelsViewProps = LocationViewProps | ItemViewProps;
@@ -585,6 +591,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       </Dialog>
     ) : null;
 
+  const byItemOnly = props.scope === 'item' ? props.byItemOnly : undefined;
   const banner = anyUnknown ? (
     <Banner
       tone="warning"
@@ -602,7 +609,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       <p id={hintId} className={styles.hint}>
         {STOCK_LEVELS.onHandHint}
       </p>
-      {props.rows.length > 0 ? <p className={styles.hint}>{STOCK_LOCATION_MARKER.markerNote}</p> : null}
+      {props.rows.length > 0 && byItemOnly === undefined ? <p className={styles.hint}>{STOCK_LOCATION_MARKER.markerNote}</p> : null}
       {banner}
     </>
   );
@@ -721,7 +728,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
   const sku = item?.sku ?? props.rows[0]?.row.inventory_item.sku ?? null;
   const name = item?.name ?? props.rows[0]?.row.inventory_item.name ?? null;
   const shown = props.rows.map((r, n) => ({ row: r.row, marker: markers[n]!, code: fresh !== null ? (fresh.codes[n] ?? null) : r.warehouseCode }));
-  shown.sort((a, b) => byCodeUnits(a.row.storage_location.code, b.row.storage_location.code) || byCodeUnits(a.code ?? '', b.code ?? '') || byCodeUnits(a.row.id, b.row.id));
+  shown.sort((a, b) => byCodeUnits(a.row.storage_location.code, b.row.storage_location.code) || byCodeUnits(a.code ?? '', b.code ?? '') || byCodeUnits(a.row.warehouse.name, b.row.warehouse.name) || byCodeUnits(a.row.id, b.row.id));
   const itemBlocked = props.canCount && item !== null && item.archived ? STOCK_COUNT.archivedItem(item.sku) : null;
   const itemMoveBlocked = canMove && item !== null && item.archived ? STOCK_MOVE.archivedItem(item.sku) : null;
   const itemMoveReasonId = `${reasonId}-move`;
@@ -737,7 +744,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
       <p className={styles.links}>
         {props.canListMovements ? <Link href={`/stock-movements?inventory_item_id=${itemId}`}>{STOCK_LEVELS.itemMovementsLink}</Link> : null}
         {props.canOpenItem ? <Link href={`/items/${itemId}`}>{STOCK_LEVELS.backToItem}</Link> : null}
-        <Link href="/stock">{STOCK_LEVELS.chooseLocationInstead}</Link>
+        {byItemOnly === undefined ? <Link href="/stock">{STOCK_LEVELS.chooseLocationInstead}</Link> : byItemOnly.canChooseItem ? <Link href="/stock">{STOCK_LEVELS.chooseItemInstead}</Link> : null}
       </p>
       {notes}
       {itemBlocked !== null && shown.length > 0 ? (
@@ -797,7 +804,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
                       <WarehouseBadge marker={marker} />
                     </td>
                     <td data-label={STOCK_LEVELS.location}>
-                      <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link>
+                      {byItemOnly === undefined ? <Link href={`/stock?warehouse_id=${row.warehouse.id}&storage_location_id=${row.storage_location.id}`}>{row.storage_location.code}</Link> : row.storage_location.code}
                       <LocationBadges marker={marker} />
                     </td>
                     <td data-label={STOCK_LEVELS.onHand}>{onHandOf(row)}</td>
@@ -825,6 +832,7 @@ export function StockLevelsView(props: StockLevelsViewProps) {
           </table>
         </TableScroll>
       )}
+      {byItemOnly !== undefined && !refreshing && shown.length > 0 ? <p className={styles.hint}>{STOCK_LEVELS.shippingNote}</p> : null}
       {countDialog}
     </section>
   );

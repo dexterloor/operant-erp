@@ -19,11 +19,11 @@ export function StockDenied() {
 }
 
 /**
- * S-7 / S-15 (UX §B-6): the viewer may read stock on hand but lacks a marker read's code, so no row is shown and nothing
- * is read. `missing` is computed by the page, never empty: the codes the viewer lacks (S-7), or the gates of the reads
- * that answered 403 (S-15). `canGoToStart` is false when `/` would send this person straight back here: then there is no link.
+ * S-7 / S-15 (UX §B-6): the viewer may read stock on hand, but no row is shown. Either they see it by item only and can't list
+ * the items (`toChooseItem`), or a marker read answered 403 although they hold its code. `missing` is computed by the page, never
+ * empty: the gate of the item list, or the gates of the reads that answered 403. `canGoToStart` is false when `/` would send this person straight back here: then there is no link.
  */
-export function StockWithheld({ missing, canGoToStart = true }: { missing: readonly string[]; canGoToStart?: boolean }) {
+export function StockWithheld({ missing, toChooseItem = false, canGoToStart = true }: { missing: readonly string[]; toChooseItem?: boolean; canGoToStart?: boolean }) {
   const labels = missing.map((code) => PERMISSION_LABELS[code]?.label ?? code);
   return (
     <section className={listStyles.page}>
@@ -31,7 +31,7 @@ export function StockWithheld({ missing, canGoToStart = true }: { missing: reado
         <h1 tabIndex={-1}>{STOCK_WITHHELD.heading(labels.length)}</h1>
       </header>
       <p>{STOCK_WITHHELD.body(labels)}</p>
-      <p>{STOCK_WITHHELD.why}</p>
+      <p>{toChooseItem ? STOCK_WITHHELD.whyItems : STOCK_WITHHELD.why}</p>
       <p className={styles.hint}>{STOCK_LEVELS.onHandHint}</p>
       {canGoToStart ? (
         <p>
@@ -67,9 +67,9 @@ export function StockUnknownLocation({ warehouseId, warehouse }: { warehouseId: 
   return <StockNotFound heading={STOCK_SCOPE.unknownLocation(warehouse)} href={`/stock?warehouse_id=${warehouseId}`} link={STOCK_LEVELS.changeLocation} />;
 }
 
-/** S-10: the item read answered 404. */
-export function StockUnknownItem() {
-  return <StockNotFound heading={STOCK_SCOPE.unknownItem} href="/stock" link={STOCK_LEVELS.chooseLocationInstead} />;
+/** S-10: the item read answered 404. `byItemOnly`: `/stock` offers this viewer items, not warehouses. */
+export function StockUnknownItem({ byItemOnly = false }: { byItemOnly?: boolean }) {
+  return <StockNotFound heading={STOCK_SCOPE.unknownItem} href="/stock" link={byItemOnly ? STOCK_LEVELS.chooseItemInstead : STOCK_LEVELS.chooseLocationInstead} />;
 }
 
 /**

@@ -90,7 +90,7 @@ describe('/items/[id] — the link to this item’s movements (stock ST-1)', () 
 });
 
 // Stock ST-2 (stock-st2-plan.md §2.5, §7.6; UX B-7): one link to this item's stock on hand, only for a viewer the server's
-// `stockRowsVisible(codes)` admits (`canSeeStock`), on a live AND an archived item. A link, not a stock panel.
+// `stockByItemVisible(codes)` admits (`canSeeStock`), on a live AND an archived item. A link, not a stock panel.
 describe('/items/[id] — the link to this item’s stock on hand (stock ST-2)', () => {
   const STOCK = 'Stock on hand of this item';
   it('canSeeStock gets the link, href exactly /stock?inventory_item_id=<id>, live and archived; without it there is none', () => {

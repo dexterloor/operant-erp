@@ -1,10 +1,10 @@
 import type { StockLevel } from '../api/stock';
 
 // The row marker for Stock on hand (stock-st2-plan.md §3.3; UX `stock-st2-ux-copy.md` §B-5; G-47 re-put, g47-ruling.md
-// R-3). PURE: it imports only stock types, calls nothing and reads nothing (G-47's pin, rule (c2)). A stock row does not
-// say whether its location can be picked, so the page reads the location's kind and archived state, and the warehouse's
-// archived state, from the location and warehouse lists, and this function turns those facts into badges. It FAILS
-// CLOSED: no badge is a claim, made only when all three facts loaded and exactly one live location of a pickable kind
+// R-3). PURE: it imports only stock types, calls nothing and reads nothing (G-47's pin, rule (c2)). There are two markers.
+// `stockRowMarker` is for a viewer who may see locations and warehouses: the page reads the location's kind and archived
+// state, and the warehouse's archived state, from their lists, and this function turns those facts into badges.
+// `servedRowMarker` is for everyone else: it takes the same facts from the row itself. `stockRowMarker` FAILS CLOSED: no badge is a claim, made only when all three facts loaded and exactly one live location of a pickable kind
 // matched; anything else adds Status unknown. Known badges are never hidden behind Status unknown (UX rule 1).
 
 /** One read's outcome: its value, or that it did not load. */
@@ -90,6 +90,15 @@ export function stockRowMarker(place: MarkedPlace, inputs: MarkerInputs): Marker
     hits.some((f) => !knownKind(f.kind)) ||
     hits.some((f) => f.kind !== hits[0]!.kind);
   return { quarantine, locationArchived, warehouseArchived, unknown };
+}
+
+/**
+ * The badges for one row from its own `place_status`, for a viewer who may not read the locations and warehouses. Never
+ * Status unknown: a row whose marks are missing or not booleans never gets this far (`isStockLevel` refuses the answer).
+ */
+export function servedRowMarker(row: StockLevel): Marker {
+  const { quarantine, location_archived: locationArchived, warehouse_archived: warehouseArchived } = row.place_status;
+  return { quarantine, locationArchived, warehouseArchived, unknown: false };
 }
 
 /** A row with its marker: the client view renders only these, so no row reaches the screen without one. */

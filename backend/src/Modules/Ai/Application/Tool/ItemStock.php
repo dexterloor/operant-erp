@@ -17,8 +17,8 @@ use App\Modules\Ai\Application\BoundValue;
  * warehouse. They count stock that can't be picked, so they can differ from the reorder answer's, and
  * {@see \App\Modules\Ai\Application\AskWording} says so in every answer that has any.
  *
- * It shows totals to people who can't open the stock screen, which is a named exception (`RESIDUAL_GAPS.md` G-47). That is why it
- * returns no storage location and no mark, to anyone.
+ * It gives totals by warehouse with no mark, also to people who can't list locations, which is a named exception
+ * (`RESIDUAL_GAPS.md` G-47). It holds only while no storage location and no mark is returned, to anyone.
  */
 final readonly class ItemStock
 {

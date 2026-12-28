@@ -542,6 +542,11 @@ describe('axe — stock on hand (stock ST-2)', () => {
     r = renderWired(<main><StockWithheld missing={['storage_location.view', 'warehouse.view']} /></main>);
     expect(await run()).toEqual([]);
     r.unmount();
+    const { StockItemStep } = await import('@/app/(app)/stock/StockItemStep');
+    const items = { kind: 'ok', items: [{ id: L, sku: 'WID-001', name: 'Widget', unit_of_measure_code: 'EA' }], nextCursor: null, previousCursor: null, tenantHasRows: true } as const;
+    r = renderWired(<main><StockItemStep initial={{ ...items, items: [...items.items] }} badAddress missing={['storage_location.view']} permission="inventory_item.view" /></main>);
+    expect(await run()).toEqual([]);
+    r.unmount();
     renderWired(<main><StockFailed heading="Stock on hand" body="The list of locations couldn't be loaded." unreachable={false} /></main>);
     expect(await run()).toEqual([]);
   });

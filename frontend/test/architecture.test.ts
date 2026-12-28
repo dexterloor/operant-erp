@@ -760,7 +760,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // An order from the reorder list added: app/(app)/overview/OrderLinks.tsx and app/(app)/purchase-orders/new/ReorderOrderPage.tsx.
   // Ask added: app/(app)/AskHost.tsx (beside every signed-in page; no route).
   // The item's preferred supplier added: app/(app)/items/SupplierChoiceList.tsx.
-  'src/app': 198, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+  // Stock by item only: + stock/StockItemStep.tsx.
+  'src/app': 199, // Stock ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx. Stock ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
 };
 
 describe('architecture — scanned file counts (no vacuous guard)', () => {
@@ -2850,10 +2851,11 @@ describe('architecture — items I-1: no quantity goes through a number (QR-2 ba
     // CSV export: goods-receipts/ gains receiptColumns.tsx (6 → 7; a line count only), and fulfilments/ shipmentColumns.tsx (+1).
     // Credit without a return: invoices/ gains [id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx (+3, last; typed quantities
     // sent as text, served ones through SpokenQuantity and compared as text).
+    // Stock by item only: the stock route dir gains StockItemStep.tsx → 11 (a list of items, no quantity).
     // Ask: lib/ask and components/ask, counted by EXPECTED_COUNTS; the rows and their check are in the control.
     expect(files).toEqual(expect.arrayContaining(['src/lib/ask/results.ts', 'src/components/ask/AskAnswer.tsx'].map((file) => expect.objectContaining({ file }))));
     // The item's preferred supplier: items/ gains SupplierChoiceList.tsx (8 → 9; no quantity in it).
-    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/ask']! + EXPECTED_COUNTS['src/components/ask']! + EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 9 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 10 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
+    expect(files.length).toBe(EXPECTED_COUNTS['src/lib/ask']! + EXPECTED_COUNTS['src/components/ask']! + EXPECTED_COUNTS['src/lib/items']! + EXPECTED_COUNTS['src/components/items']! + 9 + 1 + EXPECTED_COUNTS['src/lib/suppliers']! + EXPECTED_COUNTS['src/components/suppliers']! + 9 + 1 + EXPECTED_COUNTS['src/lib/purchasing']! + EXPECTED_COUNTS['src/components/purchasing']! + 13 + 7 + EXPECTED_COUNTS['src/lib/stock']! + 11 + 6 + EXPECTED_COUNTS['src/lib/customers']! + EXPECTED_COUNTS['src/components/customers']! + 10 + EXPECTED_COUNTS['src/lib/sales']! + EXPECTED_COUNTS['src/components/sales']! + 3 + 18 + 7 + 1 + 1 + 6 + 1 + 6 + 1 + 6 + 3 + EXPECTED_COUNTS['src/lib/overview']! + 5 + 1 + 3);
     expect(quantityNumberViolations(files)).toEqual([]);
   });
 
@@ -3639,12 +3641,13 @@ describe('architecture — FE-R2: no /sales-orders screen or pick operation with
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// G-47: no stock rows on a screen while G-47 is open — twin of the backend's
-// OwedAmendmentTripwireTest::noFrontendShowsStockRowsWhileG47IsOpen
+// G-47: no stock row on a screen without its badge — twin of the backend's
+// OwedAmendmentTripwireTest::noFrontendShowsAStockRowUnmarked
 // ---------------------------------------------------------------------------------------------------------------------
-// G-47 (docs/RESIDUAL_GAPS.md, Low; owner UX + SEC): a ListStockLevels row does not say whether its bin can be picked --
-// quarantine bins, archived bins and bins of an archived warehouse look like pickable ones. G-47 is NOT closed and nothing
-// here may be read as closing it. Trigger re-put by the owner's delegation on 2026-11-03 (docs/design/g47-ruling.md;
+// G-47 (docs/RESIDUAL_GAPS.md, Low; owner UX + SEC): a ListStockLevels row did not say whether its bin can be picked --
+// quarantine bins, archived bins and bins of an archived warehouse look like pickable ones. The row now says it
+// itself (`place_status`), and this rule closed G-47: a viewer of locations and warehouses sees rows marked from those
+// reads, anyone else sees rows by item only, marked from the row. Trigger re-put by the owner's delegation on 2026-11-03 (docs/design/g47-ruling.md;
 // g47-owner-questions-recommendation.md FINAL R-1…R-3); implication re-keyed from C1 to C1′ on 2026-11-20
 // (docs/design/stock-st2-plan.md §5, Revision 1 — FINAL), also under the owner's delegation. The backend check runs only
 // when this app reaches main; this twin runs on every frontend gate. Same rule as the backend method (keep the two in
@@ -3658,22 +3661,22 @@ describe('architecture — FE-R2: no /sales-orders screen or pick operation with
 //   T ⇒ C1′ (plan §5.3–§5.4), one bracketed rule letter per defect line, rules in this order, files in byte order:
 //   (a0) a page at /stock exists (fail closed); (a1) no /stock page is a client file; (a2) the page itself calls
 //   stockRowsVisible( and imports lib/stock/visibility; (a3) some file of its import closure that is the page or lies under
-//   app/(app)/stock/ calls stockRowMarker( and imports lib/stock/marker;
+//   app/(app)/stock/ calls stockRowMarker( and imports lib/stock/marker, and one calls servedRowMarker( the same way;
 //   (a4) any other entry file (plan §5.4: a Next convention file, or a code file under app/ that nothing imports) whose closure reaches a row file (a file naming the read or the path, other than the two helpers) owes (a1)–(a3), lettered a4.aN; a route handler, metadata route or instrumentation file that does is refused under (b);
 //   (b) a row file lives
 //   only under app/(app)/stock/ (never as a route handler or a 'use server' file) or is lib/stock/levels.ts; (c1)
 //   lib/stock/visibility.ts spells the four viewerMay( gates and holds nothing else (imports only the contract reader,
-//   exports only stockRowsVisible / missingMarkerCodes, names ListStockLevels only inside its gate, never the stock path);
+//   exports only stockRowsVisible / stockByItemVisible / missingMarkerCodes, names ListStockLevels only inside a gate, never the stock path);
 //   (c2) lib/stock/marker.ts is pure (imports only lib/api/stock types, names no gate, read, fetch, require or stock path);
 //   (c3) no other lib/stock file imports the contract reader; (d) frontend/test/wired/stock-gate.test.ts and (e)
 //   frontend/test/stock/marker.test.ts exist, read by fixed path only while T holds, name their cases and preconditions,
 //   and mock or spy on no G-47 input; (f) copy/stock.ts holds STOCK_LOCATION_MARKER with quarantine/archived/unknown
 //   (closed by `} as const;` or `} as const satisfies …;`), and a file under app/(app)/stock/ that each /stock page reaches
-//   uses it. The planted controls P-0…P-41b each assert their exact rule-letter set, identical in both twins.
+//   uses it. The planted controls P-0…P-42j each assert their exact rule-letter set, identical in both twins.
 // Limits (plan §5.7, stated in both docblocks):
 //   1. Presence, not behaviour: a page that calls the helpers and shows rows anyway passes (P-30, P-31, P-31b are pinned as
 //      passing). The gate test and the ten hand checks in the screen's commit carry behaviour.
-//   2. The gate test is checked for presence, case labels, its two preconditions and no mock or spy, not for content; an
+//   2. The gate test is checked for presence, case labels, its three preconditions and no mock or spy, not for content; an
 //      empty it('G-47 gate (i)', () => {}) passes. A mock is refused only for the helpers, the contract reader and the
 //      generated surface.
 //   3. A path or operation name built by concatenation or a template literal evades (b) and (c) (P-32); `Read` takes a
@@ -3739,23 +3742,28 @@ const STOCK_COPY_CLOSE = /\n\}(?:\s+as\s+const)?(?:\s+satisfies\s+[^;\n]+)?;/;
 const STOCK_COPY_USE = /\bSTOCK_LOCATION_MARKER\b/;
 /** (a2), (a3): the call shapes. A name alone (an import, a type) is not a call. */
 const STOCK_GATE_CALL = /\bstockRowsVisible\s*\(/;
-const STOCK_MARKER_CALL = /\bstockRowMarker\s*\(/;
+/** Both markers: one for a viewer who may see locations and warehouses, one for everyone else. */
+const STOCK_MARKER_CALLS: readonly RegExp[] = [/\bstockRowMarker\s*\(/, /\bservedRowMarker\s*\(/];
 /** (c1): what the gate helper must spell, each call written out (a list or a loop over names does not count). */
 const STOCK_VISIBILITY_MUST: readonly (readonly [string, RegExp])[] = [
   ['export function stockRowsVisible', /export function stockRowsVisible\b/],
-  ["viewerMay('ListStockLevels',", /viewerMay\(\s*'ListStockLevels'\s*,/],
-  ["viewerMay('ListStorageLocations',", /viewerMay\(\s*'ListStorageLocations'\s*,/],
-  ["viewerMay('GetWarehouse',", /viewerMay\(\s*'GetWarehouse'\s*,/],
-  ["viewerMay('ListWarehouses',", /viewerMay\(\s*'ListWarehouses'\s*,/],
+  ["viewerMay('ListStockLevels',", /export function stockRowsVisible\b[^}]*viewerMay\(\s*'ListStockLevels'\s*,/],
+  ["viewerMay('ListStorageLocations',", /export function stockRowsVisible\b[^}]*viewerMay\(\s*'ListStorageLocations'\s*,/],
+  ["viewerMay('GetWarehouse',", /export function stockRowsVisible\b[^}]*viewerMay\(\s*'GetWarehouse'\s*,/],
+  ["viewerMay('ListWarehouses',", /export function stockRowsVisible\b[^}]*viewerMay\(\s*'ListWarehouses'\s*,/],
+  ["viewerMay('ListStockLevels', in stockByItemVisible", /export function stockByItemVisible\b[^}]*viewerMay\(\s*'ListStockLevels'\s*,/],
 ];
 const STOCK_VISIBILITY_IMPORTS: readonly string[] = ['../bff/surface', '@/lib/bff/surface'];
 const STOCK_VISIBILITY_EXPORT = /\bexport\b/g;
 /** What must follow every `export` in the gate helper. */
-const STOCK_VISIBILITY_EXPORTS = /^\s+(?:async\s+)?function\s+(?:stockRowsVisible|missingMarkerCodes)\b/;
+const STOCK_VISIBILITY_EXPORTS = /^\s+(?:async\s+)?function\s+(?:stockRowsVisible|stockByItemVisible|missingMarkerCodes)\b/;
 const STOCK_OPERATION_WORD = /\bListStockLevels\b/g;
 const STOCK_VISIBILITY_GATED_READ = /viewerMay\(\s*'ListStockLevels'\s*,/g;
 /** (c2): the marker is pure. What it may never name, and what it may import. */
-const STOCK_MARKER_EXPORT = /export function stockRowMarker\b/;
+const STOCK_MARKER_EXPORTS: readonly (readonly [string, RegExp])[] = [
+  ['export function stockRowMarker', /export function stockRowMarker\b/],
+  ['export function servedRowMarker', /export function servedRowMarker\b/],
+];
 const STOCK_MARKER_FORBIDDEN: readonly (readonly [string, RegExp])[] = [
   ['viewerMay', /\bviewerMay\b/],
   ['stockRowsVisible', /\bstockRowsVisible\b/],
@@ -3775,8 +3783,8 @@ const SERVER_DIRECTIVE = /^\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*['"]use se
 /** (d), (e): a mock of a helper, the contract reader or the generated surface, in any of the house forms. */
 const STOCK_MOCK = /\bvi\.(?:do)?[mM]ock\s*\(\s*(?:import\s*\(\s*)?['"][^'"]*(?:lib\/stock\/(?:visibility|marker)|lib\/bff\/surface|generated\/api-surface)[^'"]*['"]/;
 /** (d), (e): a spy on a helper or gate name only (a spy on `console` or `performance` is allowed). */
-const STOCK_SPY = /\bvi\.spyOn\s*\(\s*[^,()]+,\s*['"](?:stockRowsVisible|stockRowMarker|missingMarkerCodes|viewerMay|gateAllows|gateCode|operation)['"]/;
-/** (d)'s "a call of stockRowsVisible(" is subsumed by the two preconditions, which contain that text: it never fires alone (L-2). */
+const STOCK_SPY = /\bvi\.spyOn\s*\(\s*[^,()]+,\s*['"](?:stockRowsVisible|stockByItemVisible|stockRowMarker|servedRowMarker|missingMarkerCodes|viewerMay|gateAllows|gateCode|operation)['"]/;
+/** (d)'s "a call of stockRowsVisible(" is subsumed by the preconditions, which contain that text: it never fires alone (L-2). */
 const STOCK_GATE_TEST_MUST: readonly (readonly [string, RegExp])[] = [
   ["an import of '@/app/(app)/stock/page'", /['"]@\/app\/\(app\)\/stock\/page['"]/],
   ['a call of stockRowsVisible(', /\bstockRowsVisible\s*\(/],
@@ -3785,14 +3793,17 @@ const STOCK_GATE_TEST_CASES: readonly (readonly [string, RegExp])[] = [
   ["the case 'G-47 gate (i)'", /G-47 gate \(i\)/],
   ["the case 'G-47 gate (ii)'", /G-47 gate \(ii\)/],
   ["the case 'G-47 gate (iii)'", /G-47 gate \(iii\)/],
+  ["the case 'G-47 gate (iv)'", /G-47 gate \(iv\)/],
 ];
 const STOCK_GATE_TEST_PRECONDITIONS: readonly (readonly [string, RegExp])[] = [
   ['the precondition expect(stockRowsVisible(OPERATOR)).toBe(true)', /expect\(\s*stockRowsVisible\(\s*OPERATOR\s*\)\s*\)\.toBe\(\s*true\s*\)/],
   ['the precondition expect(stockRowsVisible(BUYER)).toBe(false)', /expect\(\s*stockRowsVisible\(\s*BUYER\s*\)\s*\)\.toBe\(\s*false\s*\)/],
+  ['the precondition expect(stockByItemVisible(BUYER)).toBe(true)', /expect\(\s*stockByItemVisible\(\s*BUYER\s*\)\s*\)\.toBe\(\s*true\s*\)/],
 ];
 const STOCK_MARKER_TEST_MUST: readonly (readonly [string, RegExp])[] = [
   ['a call of stockRowsVisible(', /\bstockRowsVisible\s*\(/],
   ['a call of stockRowMarker(', /\bstockRowMarker\s*\(/],
+  ['a call of servedRowMarker(', /\bservedRowMarker\s*\(/],
   ["the pin wireEnum('StorageLocation', 'kind')", /wireEnum\(\s*'StorageLocation'\s*,\s*'kind'\s*\)/],
 ];
 
@@ -3932,11 +3943,14 @@ function stockPageBreaches(page: string, sources: Readonly<Record<string, string
   if (!(STOCK_GATE_CALL.test(text) && directImports(file, text).includes(STOCK_HELPER_VISIBILITY))) {
     breaches.push(['a2', 'must call stockRowsVisible( itself, imported from lib/stock/visibility']);
   }
-  const marked = importClosure(file, sources).some((reached) => {
-    const reachedText = own(sources, reached);
-    return (reached === file || reached.startsWith(STOCK_ROW_DIR)) && STOCK_MARKER_CALL.test(reachedText) && directImports(reached, reachedText).includes(STOCK_HELPER_MARKER);
-  });
-  if (!marked) breaches.push(['a3', 'reaches no call of stockRowMarker( (imported from lib/stock/marker) under app/(app)/stock/']);
+  const closure = importClosure(file, sources);
+  const marked = STOCK_MARKER_CALLS.every((call) =>
+    closure.some((reached) => {
+      const reachedText = own(sources, reached);
+      return (reached === file || reached.startsWith(STOCK_ROW_DIR)) && call.test(reachedText) && directImports(reached, reachedText).includes(STOCK_HELPER_MARKER);
+    }),
+  );
+  if (!marked) breaches.push(['a3', 'does not reach a call of stockRowMarker( and one of servedRowMarker( (both imported from lib/stock/marker) under app/(app)/stock/']);
   return breaches;
 }
 
@@ -4038,7 +4052,7 @@ function stockRowDefects(
   if (!Object.hasOwn(sources, STOCK_HELPER_MARKER)) c2('is absent');
   else {
     const text = own(sources, STOCK_HELPER_MARKER);
-    if (!STOCK_MARKER_EXPORT.test(text)) c2('is missing export function stockRowMarker');
+    for (const [name, pattern] of STOCK_MARKER_EXPORTS) if (!pattern.test(text)) c2(`is missing ${name}`);
     for (const [name, pattern] of STOCK_MARKER_FORBIDDEN) if (pattern.test(text)) c2(`names ${name}`);
     if (STOCK_PATH_TOKEN.test(text)) c2('names the stock path');
     for (const specifier of importSpecifiers(text)) if (!STOCK_MARKER_IMPORTS.includes(specifier)) c2(`imports '${specifier}'`);
@@ -4113,48 +4127,51 @@ function stockRowSchema(spec: Json): Json | null {
 const schemaShape = (schema: Json) => Object.keys(asObject(schema.properties)).map(String).sort(byteOrder);
 
 const G47_MESSAGE =
-  "G-47's server half is done: each stock row says in `place_status` whether its place is in quarantine or archived.\n" +
-  'The web app does not use it yet, so the rule below still holds. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n' +
-  "2026-11-20 (docs/design/stock-st2-plan.md §5), both adopted under the owner's delegation; the owner may strike\n" +
-  'them. Stock rows may render in the web app ONLY to a viewer holding BOTH storage_location.view and\n' +
-  'warehouse.view, with a text badge (Quarantine / Archived) drawn client-side from ListStorageLocations (live\n' +
-  "and ?archived=true) and the warehouse's archived state. Everyone else sees no stock rows until G-47 closes.\n" +
+  'Every stock row on screen carries its text badge (Quarantine / Archived). A viewer holding storage_location.view\n' +
+  'and warehouse.view sees rows by location or by item, marked from the location and warehouse reads. Anyone else\n' +
+  "holding stock_level.view sees rows by item only, marked from the row's own place_status.\n" +
   '\n' +
   'FAIL CLOSED: a row whose marker reads did not all load, whose bin is in neither loaded location list, or\n' +
-  "whose warehouse was not read, is never shown as pickable ('Status unknown').\n" +
+  "whose warehouse was not read, is never shown as pickable ('Status unknown'). A row without a valid\n" +
+  'place_status fails the whole read.\n' +
   '\n' +
   'While the trigger holds, this check requires: (a) every page at /stock, and every other page, layout,\n' +
   'template, loading, error, not-found or default file, or any file under src/app that nothing imports, whose\n' +
   'imports reach a file naming the stock read (the two helper files do not count), is a server file that\n' +
-  'calls stockRowsVisible( itself (from lib/stock/visibility) and reaches a call of stockRowMarker( (from\n' +
-  'lib/stock/marker) under app/(app)/stock/; a page at /stock exists; (b) the stock read is named only in\n' +
-  'lib/stock/levels.ts, under app/(app)/stock/ (never in a route handler or server action), or in the gate\n' +
-  'helper, and no route handler, metadata route or instrumentation file reaches it; (c)\n' +
+  'calls stockRowsVisible( itself (from lib/stock/visibility) and reaches a call of stockRowMarker( and one of\n' +
+  'servedRowMarker( (both from lib/stock/marker) under app/(app)/stock/; a page at /stock exists; (b) the stock\n' +
+  'read is named only in lib/stock/levels.ts, under app/(app)/stock/ (never in a route handler or server action),\n' +
+  'or in the gate helper, and no route handler, metadata route or instrumentation file reaches it; (c)\n' +
   'lib/stock/visibility.ts spells the gates of ListStockLevels, ListStorageLocations, GetWarehouse and\n' +
-  'ListWarehouses, holds nothing else, and is the only lib/stock file reading the contract;\n' +
-  'lib/stock/marker.ts is pure; (d) frontend/test/wired/stock-gate.test.ts and (e)\n' +
-  'frontend/test/stock/marker.test.ts exist, name their cases and preconditions, and mock or spy on none of\n' +
-  'the helpers, the contract reader or the generated surface; (f) copy/stock.ts holds STOCK_LOCATION_MARKER\n' +
-  'and the /stock files use it.\n' +
+  "ListWarehouses, and ListStockLevels' own again in stockByItemVisible, holds nothing else, and is the only\n" +
+  'lib/stock file reading the contract; lib/stock/marker.ts is pure and exports stockRowMarker and\n' +
+  'servedRowMarker; (d) frontend/test/wired/stock-gate.test.ts and (e) frontend/test/stock/marker.test.ts exist,\n' +
+  'name their cases and preconditions (stockByItemVisible and servedRowMarker( among them), and mock or spy on\n' +
+  'none of the helpers, the contract reader or the generated surface; (f) copy/stock.ts holds\n' +
+  'STOCK_LOCATION_MARKER and the /stock files use it.\n' +
   '\n' +
   'This check proves PRESENCE, not behaviour. A page that calls the helpers and shows rows anyway passes it;\n' +
-  'only an honest gate test catches that. The commit that builds the screen checks these ten by hand and says so:\n' +
-  '  1. rows render only when the viewer holds both codes; otherwise the H-3a hint and an empty state, no rows;\n' +
-  "  2. the badge uses all three inputs: kind = quarantine, the bin's archived_at, the warehouse's archived_at;\n" +
-  '  3. fail closed: a row whose marker reads did not all load, whose bin is in neither loaded location list,\n' +
-  '     or whose warehouse was not read, is shown as Status unknown, never unmarked;\n' +
+  'only an honest gate test catches that. A commit that builds the screen or changes who sees its rows checks\n' +
+  'these ten by hand and says so:\n' +
+  '  1. rows render to a viewer without both codes only by item, each with the badge its own place_status gives,\n' +
+  '     and without Count, Move or a link to a location;\n' +
+  "  2. for a viewer holding both codes, the badge uses all three inputs: kind = quarantine, the bin's\n" +
+  "     archived_at, the warehouse's archived_at;\n" +
+  '  3. for a viewer holding both codes, fail closed: a row whose marker reads did not all load, whose bin is in\n' +
+  '     neither loaded location list, or whose warehouse was not read, is shown as Status unknown, never unmarked;\n' +
   '  4. the badge is text, never colour only;\n' +
   "  5. IA.md H-3a's hint stays under qty_on_hand (on /stock: the line directly above the table, tied to the\n" +
   '     On hand column header);\n' +
-  '  6. an item-scoped view covers every warehouse its rows name;\n' +
-  '  7. the server-side first render, generateMetadata included, applies the same gate as the browser re-read;\n' +
+  '  6. for a viewer holding both codes, an item-scoped view covers every warehouse its rows name;\n' +
+  '  7. the server-side first render, generateMetadata included, applies the same gate as the browser re-read; a\n' +
+  '     viewer without both codes causes no location or warehouse read, in generateMetadata either, because each\n' +
+  '     refusal is recorded against them;\n' +
   "  8. every input is read with the viewer's own session, and none is cached across viewers (no unstable_cache,\n" +
   "     'use cache' or module-level memo around a stock loader; React's per-request cache() is allowed, it is\n" +
   '     not a cross-viewer cache);\n' +
   '  9. no BFF route serves the joined value;\n' +
   ' 10. no Ask path carries it, and the web app offers no Export on /stock.\n' +
-  "G-47 itself stays open: closing it needs SEC's ruling on a row field, the owner's word, and UX's badge\n" +
-  '(RESIDUAL_GAPS.md G-47).';
+  'G-47 closed with this rule. Removing the badge, or this check, reopens it.';
 
 const G47_ROW_SHAPE_MESSAGE =
   "The stock row (ListStockLevels' items) or a reference it shares with the movement rows changed shape. The web\n" +
@@ -4169,7 +4186,7 @@ const realStockTest = (file: string): string | null => {
   return existsSync(full) && statSync(full).isFile() ? readFileSync(full, 'utf8') : null;
 };
 
-describe('architecture — G-47: no stock rows without the gate and the row marker while G-47 is open (twin of the backend G-47 check)', () => {
+describe('architecture — G-47: no stock row on a screen without its gate and its badge (twin of the backend G-47 check)', () => {
   it('planted trigger trees: each isolates one rule and is due or not exactly as the backend check says', () => {
     const admin = ['(app)/admin/page.tsx'];
     const nav = { 'lib/navigation.ts': "{ label: 'Stock on hand', href: '/stock', operation: 'ListStockLevels', permission: 'stock_level.view' }" };
@@ -4208,7 +4225,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
     expect(verdicts).toEqual(triggers.map(([name, , , , due]) => [name, due]));
   });
 
-  it("planted controls P-0…P-41b: the honest tree H and each one-change variant give exactly their rule letters, as the backend check says", () => {
+  it("planted controls P-0…P-42j: the honest tree H and each one-change variant give exactly their rule letters, as the backend check says", () => {
     // The honest tree H (stock-st2-plan.md §5.6): the §2 layout of stock-f1-replacement-red.md, in the forms ST-2b writes.
     const PAGE = 'app/(app)/stock/page.tsx';
     const VIEW = 'app/(app)/stock/StockLevelsView.tsx';
@@ -4220,24 +4237,24 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
     const H_PAGES = ['(app)/stock/page.tsx', '(app)/stock-movements/page.tsx', '(app)/items/[id]/page.tsx'];
     const H_SOURCES: Record<string, string> = {
       [PAGE]:
-        "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\nimport { loadStockForItem } from '@/lib/stock/levels';\nimport { StockLevelsView } from './StockLevelsView';\n" +
-        "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs));",
+        "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { servedRowMarker, stockRowMarker } from '@/lib/stock/marker';\nimport { loadStockForItem } from '@/lib/stock/levels';\nimport { StockLevelsView } from './StockLevelsView';\n" +
+        "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));",
       [VIEW]:
         "'use client';\nimport { stockRowMarker } from '@/lib/stock/marker';\nimport { loadMarkerInputs } from '@/lib/stock/levels';\nimport { STOCK_LOCATION_MARKER } from '@/copy/stock';\nretry(() => stockRowMarker(row, inputs));",
       [LEVELS]: "import { loadMarkerLocations } from './load';\nread('ListStockLevels', { query });",
       [LOAD]: "read('ListStorageLocations', { params });",
       [STOCK_HELPER_VISIBILITY]:
-        "import { viewerMay } from '../bff/surface';\nexport function stockRowsVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes) && viewerMay('GetWarehouse', codes) && viewerMay('ListWarehouses', codes); }",
-      [STOCK_HELPER_MARKER]: "import type { StockLevel } from '../api/stock';\nexport function stockRowMarker(place, inputs) { return x; }",
+        "import { viewerMay } from '../bff/surface';\nexport function stockRowsVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes) && viewerMay('GetWarehouse', codes) && viewerMay('ListWarehouses', codes); }\nexport function stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }",
+      [STOCK_HELPER_MARKER]: "import type { StockLevel } from '../api/stock';\nexport function stockRowMarker(place, inputs) { return x; }\nexport function servedRowMarker(row) { return y; }",
       [COPY]: "export const STOCK_LOCATION_MARKER = {\n  quarantine: 'Quarantine',\n  archived: 'Archived',\n  unknown: 'Status unknown',\n} as const;",
       [MOVEMENTS]: "import { loadMovements } from '@/lib/stock/load';\nimport { STOCK_MOVEMENTS_LIST } from '@/copy/stock';",
       [ITEM]: "import { stockRowsVisible } from '@/lib/stock/visibility';\nconst canSeeStock = stockRowsVisible(codes);",
     };
     const H_CLIENT_OPS = ['ListUsers', 'ListStockLevels'];
     const H_TESTS: Record<string, string | null> = {
-      [STOCK_MARKER_TEST]: "stockRowsVisible(c); stockRowMarker(p, i); wireEnum('StorageLocation', 'kind');",
+      [STOCK_MARKER_TEST]: "stockRowsVisible(c); stockRowMarker(p, i); servedRowMarker(r); wireEnum('StorageLocation', 'kind');",
       [STOCK_GATE_TEST]:
-        "await import('@/app/(app)/stock/page'); expect(stockRowsVisible(OPERATOR)).toBe(true); expect(stockRowsVisible(BUYER)).toBe(false); it('G-47 gate (i)'); it('G-47 gate (ii)'); it('G-47 gate (iii)');",
+        "await import('@/app/(app)/stock/page'); expect(stockRowsVisible(OPERATOR)).toBe(true); expect(stockRowsVisible(BUYER)).toBe(false); expect(stockByItemVisible(BUYER)).toBe(true); it('G-47 gate (i)'); it('G-47 gate (ii)'); it('G-47 gate (iii)'); it('G-47 gate (iv)');",
     };
     /** Replace exactly one occurrence; a plant that does not land throws, so a control can never pass by not changing H. */
     const swap = (text: string | null | undefined, from: string, to: string): string => {
@@ -4256,7 +4273,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
     const S = H_SOURCES;
     const T = H_TESTS;
     const NO_TESTS = { [STOCK_GATE_TEST]: null, [STOCK_MARKER_TEST]: null };
-    const PAGE_IMPORTS = swap(S[PAGE], "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs));", '');
+    const PAGE_IMPORTS = swap(S[PAGE], "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));", '');
     const LV = "import { loadStockForItem } from '@/lib/stock/levels';\nexport default async function X() { return loadStockForItem(read, id); }";
     const P3 = {
       [PAGE]: swap(S[PAGE], ' rows.map((row) => stockRowMarker(row, inputs));', ''),
@@ -4309,7 +4326,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
       ['P-9 copy/stock.ts gains a comment naming the stock read', { sources: { [COPY]: `${S[COPY]}\n// ListStockLevels rows carry these labels` } }, ['a4.a2', 'a4.a3', 'b']],
       ['P-10 components/stock/StockPanel.tsx reads stock', { sources: { 'components/stock/StockPanel.tsx': "read('ListStockLevels')" } }, ['b']],
       ['P-11 components/StockPanel.tsx reads stock', { sources: { 'components/StockPanel.tsx': "read('ListStockLevels')" } }, ['b']],
-      ['P-12 the movement page imports the stock view (two levels from a row file)', { sources: { [MOVEMENTS]: `${S[MOVEMENTS]}\nimport { StockLevelsView } from '../stock/StockLevelsView';` } }, ['a4.a2']],
+      ['P-12 the movement page imports the stock view (two levels from a row file)', { sources: { [MOVEMENTS]: `${S[MOVEMENTS]}\nimport { StockLevelsView } from '../stock/StockLevelsView';` } }, ['a4.a2', 'a4.a3']],
       ['P-15 the item page imports levels and drops its stockRowsVisible call', { sources: { [ITEM]: swap(S[ITEM], 'const canSeeStock = stockRowsVisible(codes);', "import { loadStockForItem } from '@/lib/stock/levels';\nconst canSeeStock = true;") } }, ['a4.a2', 'a4.a3']],
       ['P-16 the item page imports levels and keeps its stockRowsVisible call', { sources: { [ITEM]: `${S[ITEM]}\nimport { loadStockForItem } from '@/lib/stock/levels';` } }, ['a4.a3']],
       ["P-17 visibility.ts without viewerMay('ListStockLevels'", { sources: { [STOCK_HELPER_VISIBILITY]: swap(S[STOCK_HELPER_VISIBILITY], "viewerMay('ListStockLevels', codes) && ", '') } }, ['c1']],
@@ -4353,12 +4370,12 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
       ['P-29 the stock read wired for the browser and nothing else', { only: true, pages: ['(app)/admin/page.tsx'], clientOps: ['ListStockLevels'], tests: NO_TESTS }, ['a0', 'c1', 'c2', 'd', 'e', 'f']],
       [
         'P-30 STATED LIMIT: the page gates only the loading of locations and reads rows for everyone',
-        { sources: { [PAGE]: `${PAGE_IMPORTS}const rows = await loadStockForItem(read, id);\nconst locations = stockRowsVisible(codes) ? await loadLocations(read) : [];\nrows.map((row) => stockRowMarker(row, inputs));` } },
+        { sources: { [PAGE]: `${PAGE_IMPORTS}const rows = await loadStockForItem(read, id);\nconst locations = stockRowsVisible(codes) ? await loadLocations(read) : [];\nrows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));` } },
         [],
       ],
       [
         'P-31 STATED LIMIT: both helper calls only inside comments',
-        { sources: { [PAGE]: `${PAGE_IMPORTS}// stockRowsVisible(codes)\n// stockRowMarker(row, inputs)`, [VIEW]: swap(S[VIEW], 'retry(() => stockRowMarker(row, inputs));', '// stockRowMarker(row, inputs)') } },
+        { sources: { [PAGE]: `${PAGE_IMPORTS}// stockRowsVisible(codes)\n// stockRowMarker(row, inputs)\n// servedRowMarker(row)`, [VIEW]: swap(S[VIEW], 'retry(() => stockRowMarker(row, inputs));', '// stockRowMarker(row, inputs)') } },
         [],
       ],
       [
@@ -4492,7 +4509,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
         'P-39q an entry outside the stock folder that calls the gate and the marker itself reaches the row loader',
         {
           sources: {
-            'app/(app)/items/[id]/layout.tsx': `import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\n${LV}\nif (stockRowsVisible(codes)) rows.map((r) => stockRowMarker(r, inputs));`,
+            'app/(app)/items/[id]/layout.tsx': `import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\n${LV}\nif (stockRowsVisible(codes)) rows.map((r) => stockRowMarker(r, inputs));\nelse rows.map((r) => servedRowMarker(r));`,
           },
         },
         [],
@@ -4513,6 +4530,21 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
       // D-4 (BK-45 Amendment 1): the exports text strips ASCII whitespace only, so a leading U+00A0 is kept, as in PHP.
       ['P-41 the gate helper exports a line that starts with U+00A0', { sources: { [STOCK_HELPER_VISIBILITY]: `${S[STOCK_HELPER_VISIBILITY]}\nexport \u00A0const y = 2;` } }, ['c1']],
       ['P-41b the gate helper exports a line wrapped in ASCII \v \f \t', { sources: { [STOCK_HELPER_VISIBILITY]: `${S[STOCK_HELPER_VISIBILITY]}\nexport \v\f const z = 3; \f\t` } }, ['c1']],
+      // The rows by item only: one control per clause it added.
+      ['P-42a no servedRowMarker call is reached', { sources: { [PAGE]: swap(S[PAGE], ' rows.map((row) => servedRowMarker(row));', '') } }, ['a3']],
+      ['P-42b the gate helper lacks stockByItemVisible', { sources: { [STOCK_HELPER_VISIBILITY]: swap(S[STOCK_HELPER_VISIBILITY], "\nexport function stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }", '') } }, ['c1']],
+      ['P-42c stockByItemVisible asks no gate', { sources: { [STOCK_HELPER_VISIBILITY]: swap(S[STOCK_HELPER_VISIBILITY], "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }", 'stockByItemVisible(codes) { return true; }') } }, ['c1']],
+      ['P-42d marker.ts lacks servedRowMarker', { sources: { [STOCK_HELPER_MARKER]: swap(S[STOCK_HELPER_MARKER], '\nexport function servedRowMarker(row) { return y; }', '') } }, ['c2']],
+      ["P-42e the gate test lacks 'G-47 gate (iv)'", { tests: { [STOCK_GATE_TEST]: swap(T[STOCK_GATE_TEST], " it('G-47 gate (iv)');", '') } }, ['d']],
+      ['P-42f the gate test lacks the by-item precondition', { tests: { [STOCK_GATE_TEST]: swap(T[STOCK_GATE_TEST], ' expect(stockByItemVisible(BUYER)).toBe(true);', '') } }, ['d']],
+      ['P-42g the marker unit test lacks servedRowMarker(', { tests: { [STOCK_MARKER_TEST]: swap(T[STOCK_MARKER_TEST], ' servedRowMarker(r);', '') } }, ['e']],
+      ['P-42h the gate test spies on stockByItemVisible', { tests: { [STOCK_GATE_TEST]: `${T[STOCK_GATE_TEST]}\nvi.spyOn(visibility, 'stockByItemVisible');` } }, ['d']],
+      ['P-42i the marker unit test spies on servedRowMarker', { tests: { [STOCK_MARKER_TEST]: `${T[STOCK_MARKER_TEST]}\nvi.spyOn(marker, 'servedRowMarker');` } }, ['e']],
+      ['P-42j the locations gate moves from stockRowsVisible to stockByItemVisible', { sources: { [STOCK_HELPER_VISIBILITY]: swap(
+        swap(S[STOCK_HELPER_VISIBILITY]!, " && viewerMay('ListStorageLocations', codes)", ''),
+        "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }",
+        "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes); }",
+      ) } }, ['c1']],
     ];
     const verdicts = controls.map(([name, change]) => {
       const t = tree(change);
@@ -4528,7 +4560,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
       'lib/stock/load.ts, copy/stock.ts), whose importers include the movement pages, and name it only in lib/stock/levels.ts ' +
       'or under app/(app)/stock/';
     const A2_TEXT = 'must call stockRowsVisible( itself, imported from lib/stock/visibility';
-    const A3_TEXT = 'reaches no call of stockRowMarker( (imported from lib/stock/marker) under app/(app)/stock/';
+    const A3_TEXT = 'does not reach a call of stockRowMarker( and one of servedRowMarker( (both imported from lib/stock/marker) under app/(app)/stock/';
     const GATE_ONLY = 'the gate helper holds the gate only';
     const P39D_LINE = '[b] src/app/bff/stock-rows/route.ts is a route handler or metadata route that reaches the row file src/lib/stock/levels.ts; no route serves stock rows';
     const P39L_LINE = '[b] src/instrumentation-client.ts is an instrumentation file that reaches the row file src/lib/stock/levels.ts; no route serves stock rows';
@@ -4539,6 +4571,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
         `[c1] src/lib/stock/visibility.ts is missing viewerMay('ListStorageLocations',; ${GATE_ONLY}`,
         `[c1] src/lib/stock/visibility.ts is missing viewerMay('GetWarehouse',; ${GATE_ONLY}`,
         `[c1] src/lib/stock/visibility.ts is missing viewerMay('ListWarehouses',; ${GATE_ONLY}`,
+        `[c1] src/lib/stock/visibility.ts is missing viewerMay('ListStockLevels', in stockByItemVisible; ${GATE_ONLY}`,
         `[c1] src/lib/stock/visibility.ts names ListStockLevels outside a viewerMay( gate; ${GATE_ONLY}`,
       ],
       'P-29': [
@@ -4645,6 +4678,7 @@ describe('architecture — G-47: no stock rows without the gate and the row mark
     expect(schemaShape(row!), G47_ROW_SHAPE_MESSAGE).toEqual(['id', 'inventory_item', 'place_status', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse']);
     const marks = ['location_archived', 'quarantine', 'warehouse_archived'];
     const placeStatus = resolveRef(spec, asObject(rowProperties.place_status));
+    expect(placeStatus.type, G47_ROW_SHAPE_MESSAGE).toBe('object'); // never null
     expect(schemaShape(placeStatus), G47_ROW_SHAPE_MESSAGE).toEqual(marks);
     expect(Object.values(asObject(placeStatus.properties)).map((p) => asObject(p).type), G47_ROW_SHAPE_MESSAGE).toEqual(['boolean', 'boolean', 'boolean']);
     expect([...(placeStatus.required as string[])].sort(byteOrder), G47_ROW_SHAPE_MESSAGE).toEqual(marks);
@@ -4765,9 +4799,9 @@ function phpInlineMessage(source: string, method: string, anchor: string, close:
 }
 
 // G-47 message parity (stock-st2-plan.md §6, Revision 1a L-4): the frontend twin's G47_MESSAGE equals the backend twin's
-// `$message` in OwedAmendmentTripwireTest::noFrontendShowsStockRowsWhileG47IsOpen, byte for byte, read by the shared
+// `$message` in OwedAmendmentTripwireTest::noFrontendShowsAStockRowUnmarked, byte for byte, read by the shared
 // extractor above. Both twins are at C1′ (BK-45, merged back), so the trigger may be true on this tree.
-const G47_BACKEND_METHOD = 'public function noFrontendShowsStockRowsWhileG47IsOpen(): void';
+const G47_BACKEND_METHOD = 'public function noFrontendShowsAStockRowUnmarked(): void';
 /** The exact source text that opens the backend message; its literals follow it, and `;` closes it. */
 const G47_BACKEND_ANCHOR = '$message = ';
 
@@ -4780,7 +4814,7 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
     const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
     expect(backend.length).toBeGreaterThan(1000);
     expect(G47_MESSAGE.length).toBeGreaterThan(1000);
-    expect(backend.startsWith("G-47's server half is done")).toBe(true);
+    expect(backend.startsWith('Every stock row on screen')).toBe(true);
   });
 
   it("parity: G47_MESSAGE equals the backend check's message, character for character", () => {
@@ -4807,7 +4841,7 @@ describe('architecture — G-47: the frontend twin’s failure message is the ba
     // one literal real-file call, so the twin roster goes red if that comparison test is removed.
     const source = readFileSync(path.join(ROOT, TRIPWIRE_BACKEND_FILE), 'utf8');
     const backend = phpInlineMessage(source, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47');
-    expect(G47_MESSAGE.replace('server half is done', 'server half is dome')).not.toBe(backend);
+    expect(G47_MESSAGE.replace('G-47 closed with', 'G-47 closes with')).not.toBe(backend);
     const unterminated = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b"\n            .$x;\n    }\n}\n`;
     expect(() => phpInlineMessage(unterminated, G47_BACKEND_METHOD, G47_BACKEND_ANCHOR, ';', 'G-47')).toThrow(/G-47 parity: the message is not followed by `;`/);
     const ok = `class T {\n    ${G47_BACKEND_METHOD}\n    {\n        ${G47_BACKEND_ANCHOR}"a\\n"\n            ."b";\n    }\n}\n`;
@@ -5363,7 +5397,7 @@ describe('architecture — the twin roster: every backend noFrontend… tripwire
     const frontend = rosterScanText(readFileSync(path.join(ROOT, ROSTER_FRONTEND_FILE), 'utf8'));
     expect(frontend.trim().length, 'Positive control: the roster scan text is empty.').toBeGreaterThan(1000);
     // Final RED L-7: the sizes are asserted, so an empty extraction cannot pass by set equality.
-    expect(rosterBackendSet(backend)).toEqual(['noFrontendCallsCreateUserWhileG89IsOpen', 'noFrontendShipsWithoutThePickRouteCarry', 'noFrontendShowsStockRowsWhileG47IsOpen']);
+    expect(rosterBackendSet(backend)).toEqual(['noFrontendCallsCreateUserWhileG89IsOpen', 'noFrontendShipsWithoutThePickRouteCarry', 'noFrontendShowsAStockRowUnmarked']);
     expect(rosterFrontendConstants(frontend).map((c) => c.id).sort(byteOrder)).toEqual(['G47_BACKEND_METHOD', 'G89_BACKEND_METHOD', 'PICK_BACKEND_METHOD']);
     expect(twinRosterDefects(backend, frontend)).toEqual([]);
   });
@@ -5556,6 +5590,8 @@ describe('architecture — stock ST-1: R11-1, the movement pages stay inside the
       'src/app/(app)/stock/LocationLinks.tsx',
       // Stock ST-3c-2: Move's form and its host.
       'src/app/(app)/stock/MoveDialog.tsx',
+      // Stock by item only: the items to start from.
+      'src/app/(app)/stock/StockItemStep.tsx',
       'src/app/(app)/stock/StockLevelsView.tsx',
       'src/app/(app)/stock/StockMoveHost.tsx',
       'src/app/(app)/stock/StockPicker.tsx',
@@ -5669,9 +5705,9 @@ const moneyOnStock = (files: readonly SourceFile[]) => STOCK_SURFACES(files).fil
 describe('architecture — stock ST-1: no money reachable from any movement surface (R11-7)', () => {
   // Stock ST-2 (Revision 12 R12-7): the stock-on-hand folder joins (6 movement + 5 stock-on-hand + 5 lib files).
   // Stock ST-3a-1: + lib/stock/{results,wired}.ts (16 → 18). Stock ST-3a-2: + stock/CountDialog.tsx (→ 19).
-  it('no stock surface reaches lib/format/money through any chain of imports (24 surfaces)', () => {
+  it('no stock surface reaches lib/format/money through any chain of imports (25 surfaces)', () => {
     const files = walk('src');
-    expect(STOCK_SURFACES(files).length).toBe(24); // Stock ST-3b: + the two choices. ST-3c-1: + lib/stock/pendingMoves.ts. ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+    expect(STOCK_SURFACES(files).length).toBe(25); // + StockItemStep.tsx. Stock ST-3b: + the two choices. ST-3c-1: + lib/stock/pendingMoves.ts. ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
     expect(moneyOnStock(files)).toEqual([]);
     // Positive control: the closure is real and follows chains (page → list → core and the stock loaders).
     const page = files.find((f) => f.file === 'src/app/(app)/stock-movements/page.tsx')!;
@@ -5793,7 +5829,7 @@ describe('architecture — stock ST-1: R11-4, no client stock file computes a ga
 // gate words. lib/bff/ is excluded: the contract reader defines those names, and the browser transport needs
 // `operation()` (lib/bff/paths.ts and lib/bff/apiCall.ts import ./surface). ST-1's folder keeps R11-4's direct rule above.
 // ---------------------------------------------------------------------------------------------------------------------
-const STOCK_GATE_WORDS = /\b(?:viewerMay|gateAllows|gateCode|stockRowsVisible|missingMarkerCodes)\b/;
+const STOCK_GATE_WORDS = /\b(?:viewerMay|gateAllows|gateCode|stockRowsVisible|stockByItemVisible|missingMarkerCodes)\b/;
 const STOCK_GATE_HELPER_FILE = 'src/lib/stock/visibility.ts';
 function stockOnHandClientGateViolations(files: readonly SourceFile[]): Violation[] {
   const out: Violation[] = [];
@@ -5815,10 +5851,10 @@ function stockOnHandClientGateViolations(files: readonly SourceFile[]): Violatio
 }
 
 describe('architecture — stock ST-2: R12-4, no client /stock file computes a gate, by any chain', () => {
-  it('the real folder: its seven client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
+  it('the real folder: its eight client files reach no gate, and the walk follows chains (the view reaches the contract reader through lib/bff)', () => {
     const files = walk('src');
     // Stock ST-3c-2: + MoveDialog.tsx and StockMoveHost.tsx (the gate is decided in page.tsx and passed as booleans).
-    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/CountItemChoices.tsx', 'src/app/(app)/stock/CountLocationChoices.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/MoveDialog.tsx', 'src/app/(app)/stock/StockLevelsView.tsx', 'src/app/(app)/stock/StockMoveHost.tsx']);
+    expect(walk(STOCK_ON_HAND_DIR).filter(isClientFile).map((f) => f.file)).toEqual(['src/app/(app)/stock/CountDialog.tsx', 'src/app/(app)/stock/CountItemChoices.tsx', 'src/app/(app)/stock/CountLocationChoices.tsx', 'src/app/(app)/stock/LocationLinks.tsx', 'src/app/(app)/stock/MoveDialog.tsx', 'src/app/(app)/stock/StockItemStep.tsx', 'src/app/(app)/stock/StockLevelsView.tsx', 'src/app/(app)/stock/StockMoveHost.tsx']);
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
     expect([...reachableFrom(files, view)]).toEqual(expect.arrayContaining(['src/lib/bff/surface.ts', 'src/lib/stock/levels.ts', 'src/lib/stock/marker.ts', 'src/lib/stock/load.ts']));
     // The server files of the folder do name gate words (not an empty domain).
@@ -5876,7 +5912,7 @@ function stockClosureTermViolations(files: readonly SourceFile[], terms: readonl
 describe('architecture — stock ST-2: R12-6, no cross-viewer cache on any stock surface, by any chain', () => {
   it('the real stock surfaces reach no cache term; the closure reaches both fetch homes; the page is force-dynamic', () => {
     const files = walk('src');
-    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 10); // Stock ST-3a-2: + CountDialog.tsx; ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx; ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
+    expect(files.filter((f) => isStockSurface(f.file)).length).toBe(EXPECTED_COUNTS['src/lib/stock']! + 11); // + StockItemStep.tsx; Stock ST-3a-2: + CountDialog.tsx; ST-3b: + CountItemChoices.tsx, CountLocationChoices.tsx; ST-3c-2: + MoveDialog.tsx, StockMoveHost.tsx
     const page = files.find((f) => f.file === 'src/app/(app)/stock/page.tsx')!;
     expect([...reachableFrom(files, page)]).toEqual(expect.arrayContaining(['src/lib/bff/server/apiClient.ts', 'src/lib/stock/levels.ts']));
     const view = files.find((f) => f.file === 'src/app/(app)/stock/StockLevelsView.tsx')!;
@@ -5914,7 +5950,7 @@ describe('architecture — stock ST-2: R12-6, no cross-viewer cache on any stock
   });
 });
 
-// Stock ST-2 (b4-architecture.md Revision 12 R12-8): no export of stock rows while G-47 is open. For every stock surface,
+// Stock ST-2 (b4-architecture.md Revision 12 R12-8): the web app offers no export of stock rows. For every stock surface,
 // no file in its closure outside src/generated/ names an export operation id (derived from the server surface), uses
 // createObjectURL or a Blob; and, by AST, carries a JSX `download` attribute, assigns `.download`, or calls
 // setAttribute('download', …). The bare word "download" is not banned (lib/bff/transport.ts's docblock uses it).
@@ -5955,7 +5991,7 @@ function stockExportViolations(files: readonly SourceFile[]): string[] {
   return [...out].sort();
 }
 
-describe('architecture — stock ST-2: R12-8, no export of stock rows while G-47 is open, by any chain', () => {
+describe('architecture — stock ST-2: R12-8, no export of stock rows, by any chain', () => {
   it('the export ids are derived from the server surface; the real stock surfaces reach none of the terms', () => {
     expect(EXPORT_OPERATIONS).toContain('CreateExport');
     expect(stockExportViolations(walk('src'))).toEqual([]);

@@ -1018,7 +1018,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * verdict; twin RED H-1): `page.jsx`, `page.js`, "or below", the consequent's `generated/` exclusion, and the
      * `_` rule above and below `sales-orders`. Same names and verdicts as the twin's planted table.
      * **Real-tree controls:** {@see self::frontendTree()}'s, shared with
-     * {@see self::noFrontendShowsStockRowsWhileG47IsOpen()};
+     * {@see self::noFrontendShowsAStockRowUnmarked()};
      * plus, per method, that `src/generated/` really holds the token the exclusion boundary removes.
      */
     #[Test]
@@ -1681,9 +1681,11 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * `g47-owner-questions-recommendation.md` FINAL R-1…R-3); **implication re-keyed from C1 to C1′ on 2026-11-20**
      * (`docs/design/stock-st2-plan.md` §5, Revision 1 — FINAL; `stock-st2-a4-recommendation.md` Revision 1 — FINAL;
      * BK-45 with its Amendments 1, 2 and 3 in `docs/design/owed-to-backend.md`), also under the owner's delegation. G-47
-     * (Low; owner `UX` + `SEC`): a `ListStockLevels` row does not say whether its bin can be picked — quarantine bins,
-     * archived bins and bins of an archived warehouse look like pickable ones. **G-47 is NOT closed and nothing here may
-     * be read as closing it.** Same rule as the frontend twin (keep the two in step — a change to one is a change to
+     * (Low; owner `UX` + `SEC`): a `ListStockLevels` row did not say whether its bin can be picked — quarantine bins,
+     * archived bins and bins of an archived warehouse look like pickable ones. The row now says it
+     * itself (`place_status`), and this rule closed G-47: a viewer of locations and warehouses sees rows marked from
+     * those reads, anyone else sees rows by item only, marked from the row. The method was named
+     * `noFrontendShowsStockRowsWhileG47IsOpen` until then. Same rule as the frontend twin (keep the two in step — a change to one is a change to
      * both).
      *
      * **History.** The written trigger was "the first `frontend/` commit rendering `/stock`" (2026-10-14). Read as a
@@ -1702,23 +1704,23 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * **T ⇒ C1′** (plan §5.3–§5.4), one bracketed rule letter per defect line, rules in this order, files in byte order
      * (`SORT_STRING`): (a0) a page at `/stock` exists (fail closed); (a1) no `/stock` page is a client file; (a2) the
      * page itself calls `stockRowsVisible(` and imports `lib/stock/visibility`; (a3) some file of its import closure that
-     * is the page or lies under `app/(app)/stock/` calls `stockRowMarker(` and imports `lib/stock/marker`;
+     * is the page or lies under `app/(app)/stock/` calls `stockRowMarker(` and imports `lib/stock/marker`, and one calls `servedRowMarker(` the same way;
      * (a4) any other entry file (plan §5.4: a Next convention file, or a code file under app/ that nothing imports) whose closure reaches a row file (a file naming the read or the path, other than the two helpers) owes (a1)–(a3), lettered a4.aN; a route handler, metadata route or instrumentation file that does is refused under (b);
      * (b) a row file lives only under `app/(app)/stock/` (never as a route handler or a `'use server'` file) or is
      * `lib/stock/levels.ts`; (c1) `lib/stock/visibility.ts` spells the four `viewerMay(` gates and holds nothing else
-     * (imports only the contract reader, exports only `stockRowsVisible` / `missingMarkerCodes`, names
-     * `ListStockLevels` only inside its gate, never the stock path); (c2) `lib/stock/marker.ts` is pure (imports only
+     * (imports only the contract reader, exports only `stockRowsVisible` / `stockByItemVisible` / `missingMarkerCodes`, names
+     * `ListStockLevels` only inside a gate, never the stock path); (c2) `lib/stock/marker.ts` is pure (imports only
      * `lib/api/stock` types, names no gate, read, fetch, require or stock path); (c3) no other `lib/stock` file imports
      * the contract reader; (d) `frontend/test/wired/stock-gate.test.ts` and (e) `frontend/test/stock/marker.test.ts`
      * exist, read by fixed path only while T holds, name their cases and preconditions, and mock or spy on no G-47
      * input; (f) `copy/stock.ts` holds `STOCK_LOCATION_MARKER` with quarantine/archived/unknown (closed by
      * `} as const;` or `} as const satisfies …;`), and a file under `app/(app)/stock/` that each `/stock` page reaches
-     * uses it. The planted controls P-0…P-41b each assert their exact rule-letter set, identical in both twins.
+     * uses it. The planted controls P-0…P-42j each assert their exact rule-letter set, identical in both twins.
      *
      * **Limits** (plan §5.7, stated in both docblocks):
      *  1. Presence, not behaviour: a page that calls the helpers and shows rows anyway passes (P-30, P-31, P-31b are
      *     pinned as passing). The gate test and the ten hand checks in the screen's commit carry behaviour.
-     *  2. The gate test is checked for presence, case labels, its two preconditions and no mock or spy, not for
+     *  2. The gate test is checked for presence, case labels, its three preconditions and no mock or spy, not for
      *     content; an empty `it('G-47 gate (i)', () => {})` passes. A mock is refused only for the helpers, the
      *     contract reader and the generated surface.
      *  3. A path or operation name built by concatenation or a template literal evades (b) and (c) (P-32); `Read` takes
@@ -1774,7 +1776,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      *
      * **Controls, same test:** planted trigger trees, each isolating ONE rule (page trees carry no sources; token
      * trees carry `(app)/admin/page.tsx` as their only page), including the frontend's three item-page rows; the
-     * honest tree H (plan §5.6) and the planted controls P-0…P-41b, each a one-change variant of H asserting its exact
+     * honest tree H (plan §5.6) and the planted controls P-0…P-42j, each a one-change variant of H asserting its exact
      * rule-letter set, with the same names, inputs and letter sets as the frontend twin, and exact defect lines for
      * P-20, P-29, P-38, P-39d, P-39d2, P-39d3, P-39e, P-39h…P-39l, P-39l2, P-39l3, P-39n, P-39o, P-40, P-41 and P-41b;
      * P-13/P-14 on H; the exact trigger lines of a multi-reason tree. Real-tree: {@see self::frontendTree()}'s;
@@ -1786,7 +1788,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
      * {@see self::theStockRowFileNameListsAndTheNameStripArePinned()}.
      */
     #[Test]
-    public function noFrontendShowsStockRowsWhileG47IsOpen(): void
+    public function noFrontendShowsAStockRowUnmarked(): void
     {
         // Planted trigger trees: [pages, sources, client ops, due?]. One rule per tree (G-47 RED A-H1 step 3).
         $admin = ['(app)/admin/page.tsx'];
@@ -1844,21 +1846,21 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         $MARKER_TEST = self::STOCK_MARKER_TEST;
         $hPages = ['(app)/stock/page.tsx', '(app)/stock-movements/page.tsx', '(app)/items/[id]/page.tsx'];
         $S = [
-            $PAGE => "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\nimport { loadStockForItem } from '@/lib/stock/levels';\nimport { StockLevelsView } from './StockLevelsView';\n"
-                ."if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs));",
+            $PAGE => "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { servedRowMarker, stockRowMarker } from '@/lib/stock/marker';\nimport { loadStockForItem } from '@/lib/stock/levels';\nimport { StockLevelsView } from './StockLevelsView';\n"
+                ."if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));",
             $VIEW => "'use client';\nimport { stockRowMarker } from '@/lib/stock/marker';\nimport { loadMarkerInputs } from '@/lib/stock/levels';\nimport { STOCK_LOCATION_MARKER } from '@/copy/stock';\nretry(() => stockRowMarker(row, inputs));",
             $LEVELS => "import { loadMarkerLocations } from './load';\nread('ListStockLevels', { query });",
             $LOAD => "read('ListStorageLocations', { params });",
-            $VISIBILITY => "import { viewerMay } from '../bff/surface';\nexport function stockRowsVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes) && viewerMay('GetWarehouse', codes) && viewerMay('ListWarehouses', codes); }",
-            $MARKER => "import type { StockLevel } from '../api/stock';\nexport function stockRowMarker(place, inputs) { return x; }",
+            $VISIBILITY => "import { viewerMay } from '../bff/surface';\nexport function stockRowsVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes) && viewerMay('GetWarehouse', codes) && viewerMay('ListWarehouses', codes); }\nexport function stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }",
+            $MARKER => "import type { StockLevel } from '../api/stock';\nexport function stockRowMarker(place, inputs) { return x; }\nexport function servedRowMarker(row) { return y; }",
             $COPY => "export const STOCK_LOCATION_MARKER = {\n  quarantine: 'Quarantine',\n  archived: 'Archived',\n  unknown: 'Status unknown',\n} as const;",
             $MOVEMENTS => "import { loadMovements } from '@/lib/stock/load';\nimport { STOCK_MOVEMENTS_LIST } from '@/copy/stock';",
             $ITEM => "import { stockRowsVisible } from '@/lib/stock/visibility';\nconst canSeeStock = stockRowsVisible(codes);",
         ];
         $hClientOps = ['ListUsers', 'ListStockLevels'];
         $T = [
-            $MARKER_TEST => "stockRowsVisible(c); stockRowMarker(p, i); wireEnum('StorageLocation', 'kind');",
-            $GATE_TEST => "await import('@/app/(app)/stock/page'); expect(stockRowsVisible(OPERATOR)).toBe(true); expect(stockRowsVisible(BUYER)).toBe(false); it('G-47 gate (i)'); it('G-47 gate (ii)'); it('G-47 gate (iii)');",
+            $MARKER_TEST => "stockRowsVisible(c); stockRowMarker(p, i); servedRowMarker(r); wireEnum('StorageLocation', 'kind');",
+            $GATE_TEST => "await import('@/app/(app)/stock/page'); expect(stockRowsVisible(OPERATOR)).toBe(true); expect(stockRowsVisible(BUYER)).toBe(false); expect(stockByItemVisible(BUYER)).toBe(true); it('G-47 gate (i)'); it('G-47 gate (ii)'); it('G-47 gate (iii)'); it('G-47 gate (iv)');",
         ];
         // Replace exactly one occurrence; a plant that does not land throws, so a control can never pass by not changing H.
         $swap = static function (?string $text, string $from, string $to): string {
@@ -1882,7 +1884,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             return [$change['pages'] ?? $hPages, $sources, $change['clientOps'] ?? $hClientOps, array_replace($T, $change['tests'] ?? [])];
         };
         $NO_TESTS = [$GATE_TEST => null, $MARKER_TEST => null];
-        $PAGE_IMPORTS = $swap($S[$PAGE], "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs));", '');
+        $PAGE_IMPORTS = $swap($S[$PAGE], "if (!viewerMay('ListStockLevels', codes)) deny(); if (!stockRowsVisible(codes)) withhold(); rows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));", '');
         $LV = "import { loadStockForItem } from '@/lib/stock/levels';\nexport default async function X() { return loadStockForItem(read, id); }";
         $P3 = [
             $PAGE => $swap($S[$PAGE], ' rows.map((row) => stockRowMarker(row, inputs));', ''),
@@ -1931,7 +1933,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ['P-9 copy/stock.ts gains a comment naming the stock read', ['sources' => [$COPY => $S[$COPY]."\n// ListStockLevels rows carry these labels"]], ['a4.a2', 'a4.a3', 'b']],
             ['P-10 components/stock/StockPanel.tsx reads stock', ['sources' => ['components/stock/StockPanel.tsx' => "read('ListStockLevels')"]], ['b']],
             ['P-11 components/StockPanel.tsx reads stock', ['sources' => ['components/StockPanel.tsx' => "read('ListStockLevels')"]], ['b']],
-            ['P-12 the movement page imports the stock view (two levels from a row file)', ['sources' => [$MOVEMENTS => $S[$MOVEMENTS]."\nimport { StockLevelsView } from '../stock/StockLevelsView';"]], ['a4.a2']],
+            ['P-12 the movement page imports the stock view (two levels from a row file)', ['sources' => [$MOVEMENTS => $S[$MOVEMENTS]."\nimport { StockLevelsView } from '../stock/StockLevelsView';"]], ['a4.a2', 'a4.a3']],
             ['P-15 the item page imports levels and drops its stockRowsVisible call', ['sources' => [$ITEM => $swap($S[$ITEM], 'const canSeeStock = stockRowsVisible(codes);', "import { loadStockForItem } from '@/lib/stock/levels';\nconst canSeeStock = true;")]], ['a4.a2', 'a4.a3']],
             ['P-16 the item page imports levels and keeps its stockRowsVisible call', ['sources' => [$ITEM => $S[$ITEM]."\nimport { loadStockForItem } from '@/lib/stock/levels';"]], ['a4.a3']],
             ["P-17 visibility.ts without viewerMay('ListStockLevels'", ['sources' => [$VISIBILITY => $swap($S[$VISIBILITY], "viewerMay('ListStockLevels', codes) && ", '')]], ['c1']],
@@ -1970,12 +1972,12 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ['P-29 the stock read wired for the browser and nothing else', ['only' => true, 'pages' => ['(app)/admin/page.tsx'], 'clientOps' => ['ListStockLevels'], 'tests' => $NO_TESTS], ['a0', 'c1', 'c2', 'd', 'e', 'f']],
             [
                 'P-30 STATED LIMIT: the page gates only the loading of locations and reads rows for everyone',
-                ['sources' => [$PAGE => $PAGE_IMPORTS."const rows = await loadStockForItem(read, id);\nconst locations = stockRowsVisible(codes) ? await loadLocations(read) : [];\nrows.map((row) => stockRowMarker(row, inputs));"]],
+                ['sources' => [$PAGE => $PAGE_IMPORTS."const rows = await loadStockForItem(read, id);\nconst locations = stockRowsVisible(codes) ? await loadLocations(read) : [];\nrows.map((row) => stockRowMarker(row, inputs)); rows.map((row) => servedRowMarker(row));"]],
                 [],
             ],
             [
                 'P-31 STATED LIMIT: both helper calls only inside comments',
-                ['sources' => [$PAGE => $PAGE_IMPORTS."// stockRowsVisible(codes)\n// stockRowMarker(row, inputs)", $VIEW => $swap($S[$VIEW], 'retry(() => stockRowMarker(row, inputs));', '// stockRowMarker(row, inputs)')]],
+                ['sources' => [$PAGE => $PAGE_IMPORTS."// stockRowsVisible(codes)\n// stockRowMarker(row, inputs)\n// servedRowMarker(row)", $VIEW => $swap($S[$VIEW], 'retry(() => stockRowMarker(row, inputs));', '// stockRowMarker(row, inputs)')]],
                 [],
             ],
             [
@@ -2097,7 +2099,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             [
                 'P-39q an entry outside the stock folder that calls the gate and the marker itself reaches the row loader',
                 ['sources' => [
-                    'app/(app)/items/[id]/layout.tsx' => "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\n".$LV."\nif (stockRowsVisible(codes)) rows.map((r) => stockRowMarker(r, inputs));",
+                    'app/(app)/items/[id]/layout.tsx' => "import { stockRowsVisible } from '@/lib/stock/visibility';\nimport { stockRowMarker } from '@/lib/stock/marker';\n".$LV."\nif (stockRowsVisible(codes)) rows.map((r) => stockRowMarker(r, inputs));\nelse rows.map((r) => servedRowMarker(r));",
                 ]],
                 [],
             ],
@@ -2115,6 +2117,21 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             // D-4 (BK-45 Amendment 1): the exports text strips ASCII whitespace only, so a leading U+00A0 is kept.
             ['P-41 the gate helper exports a line that starts with U+00A0', ['sources' => [$VISIBILITY => $S[$VISIBILITY]."\nexport \u{00A0}const y = 2;"]], ['c1']],
             ["P-41b the gate helper exports a line wrapped in ASCII \v \f \t", ['sources' => [$VISIBILITY => $S[$VISIBILITY]."\nexport \v\f const z = 3; \f\t"]], ['c1']],
+            // The rows by item only: one control per clause it added.
+            ['P-42a no servedRowMarker call is reached', ['sources' => [$PAGE => $swap($S[$PAGE], ' rows.map((row) => servedRowMarker(row));', '')]], ['a3']],
+            ['P-42b the gate helper lacks stockByItemVisible', ['sources' => [$VISIBILITY => $swap($S[$VISIBILITY], "\nexport function stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }", '')]], ['c1']],
+            ['P-42c stockByItemVisible asks no gate', ['sources' => [$VISIBILITY => $swap($S[$VISIBILITY], "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }", 'stockByItemVisible(codes) { return true; }')]], ['c1']],
+            ['P-42d marker.ts lacks servedRowMarker', ['sources' => [$MARKER => $swap($S[$MARKER], "\nexport function servedRowMarker(row) { return y; }", '')]], ['c2']],
+            ["P-42e the gate test lacks 'G-47 gate (iv)'", ['tests' => [$GATE_TEST => $swap($T[$GATE_TEST], " it('G-47 gate (iv)');", '')]], ['d']],
+            ['P-42f the gate test lacks the by-item precondition', ['tests' => [$GATE_TEST => $swap($T[$GATE_TEST], ' expect(stockByItemVisible(BUYER)).toBe(true);', '')]], ['d']],
+            ['P-42g the marker unit test lacks servedRowMarker(', ['tests' => [$MARKER_TEST => $swap($T[$MARKER_TEST], ' servedRowMarker(r);', '')]], ['e']],
+            ['P-42h the gate test spies on stockByItemVisible', ['tests' => [$GATE_TEST => $T[$GATE_TEST]."\nvi.spyOn(visibility, 'stockByItemVisible');"]], ['d']],
+            ['P-42i the marker unit test spies on servedRowMarker', ['tests' => [$MARKER_TEST => $T[$MARKER_TEST]."\nvi.spyOn(marker, 'servedRowMarker');"]], ['e']],
+            ['P-42j the locations gate moves from stockRowsVisible to stockByItemVisible', ['sources' => [$VISIBILITY => $swap(
+                $swap($S[$VISIBILITY], " && viewerMay('ListStorageLocations', codes)", ''),
+                "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes); }",
+                "stockByItemVisible(codes) { return viewerMay('ListStockLevels', codes) && viewerMay('ListStorageLocations', codes); }",
+            )]], ['c1']],
         ];
         $expected = [];
         $verdicts = [];
@@ -2136,7 +2153,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             .'lib/stock/load.ts, copy/stock.ts), whose importers include the movement pages, and name it only in lib/stock/levels.ts '
             .'or under app/(app)/stock/';
         $A2_TEXT = 'must call stockRowsVisible( itself, imported from lib/stock/visibility';
-        $A3_TEXT = 'reaches no call of stockRowMarker( (imported from lib/stock/marker) under app/(app)/stock/';
+        $A3_TEXT = 'does not reach a call of stockRowMarker( and one of servedRowMarker( (both imported from lib/stock/marker) under app/(app)/stock/';
         $GATE_ONLY = 'the gate helper holds the gate only';
         $P39D_LINE = '[b] src/app/bff/stock-rows/route.ts is a route handler or metadata route that reaches the row file src/lib/stock/levels.ts; no route serves stock rows';
         $P39E_LINE = '[a4.a3] src/app/(app)/items/[id]/page.tsx reaches the row file src/lib/stock/levels.ts and '.$A3_TEXT;
@@ -2147,6 +2164,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
                 "[c1] src/lib/stock/visibility.ts is missing viewerMay('ListStorageLocations',; ".$GATE_ONLY,
                 "[c1] src/lib/stock/visibility.ts is missing viewerMay('GetWarehouse',; ".$GATE_ONLY,
                 "[c1] src/lib/stock/visibility.ts is missing viewerMay('ListWarehouses',; ".$GATE_ONLY,
+                "[c1] src/lib/stock/visibility.ts is missing viewerMay('ListStockLevels', in stockByItemVisible; ".$GATE_ONLY,
                 '[c1] src/lib/stock/visibility.ts names ListStockLevels outside a viewerMay( gate; '.$GATE_ONLY,
             ],
             'P-29' => [
@@ -2260,6 +2278,7 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."(docs/RESIDUAL_GAPS.md). Otherwise update the expected shape with a stated reason, in both twins.";
         self::assertSame(['id', 'inventory_item', 'place_status', 'qty_on_hand', 'storage_location', 'unit_of_measure_code', 'version', 'warehouse'], $shape($row), $rowShape);
         $placeStatus = self::resolveRef($spec, (array) ($row['properties']['place_status'] ?? []));
+        self::assertSame('object', $placeStatus['type'] ?? null, $rowShape); // never null
         self::assertSame(['location_archived', 'quarantine', 'warehouse_archived'], $shape($placeStatus), $rowShape);
         self::assertSame(['boolean', 'boolean', 'boolean'], array_values(array_map(static fn (mixed $p): mixed => ((array) $p)['type'] ?? null, (array) $placeStatus['properties'])), $rowShape);
         $marksRequired = (array) ($placeStatus['required'] ?? []);
@@ -2299,48 +2318,51 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             ."dead; if it is a Next convention, add its name to NEXT_ENTRY_NAMES (and the frontend twin's), or add it here "
             .'with a reason.');
 
-        $message = "G-47's server half is done: each stock row says in `place_status` whether its place is in quarantine or archived.\n"
-            ."The web app does not use it yet, so the rule below still holds. Its frontend trigger was re-put on 2026-11-03 (docs/design/g47-ruling.md) and re-keyed on\n"
-            ."2026-11-20 (docs/design/stock-st2-plan.md §5), both adopted under the owner's delegation; the owner may strike\n"
-            ."them. Stock rows may render in the web app ONLY to a viewer holding BOTH storage_location.view and\n"
-            ."warehouse.view, with a text badge (Quarantine / Archived) drawn client-side from ListStorageLocations (live\n"
-            ."and ?archived=true) and the warehouse's archived state. Everyone else sees no stock rows until G-47 closes.\n"
+        $message = "Every stock row on screen carries its text badge (Quarantine / Archived). A viewer holding storage_location.view\n"
+            ."and warehouse.view sees rows by location or by item, marked from the location and warehouse reads. Anyone else\n"
+            ."holding stock_level.view sees rows by item only, marked from the row's own place_status.\n"
             ."\n"
             ."FAIL CLOSED: a row whose marker reads did not all load, whose bin is in neither loaded location list, or\n"
-            ."whose warehouse was not read, is never shown as pickable ('Status unknown').\n"
+            ."whose warehouse was not read, is never shown as pickable ('Status unknown'). A row without a valid\n"
+            ."place_status fails the whole read.\n"
             ."\n"
             ."While the trigger holds, this check requires: (a) every page at /stock, and every other page, layout,\n"
             ."template, loading, error, not-found or default file, or any file under src/app that nothing imports, whose\n"
             ."imports reach a file naming the stock read (the two helper files do not count), is a server file that\n"
-            ."calls stockRowsVisible( itself (from lib/stock/visibility) and reaches a call of stockRowMarker( (from\n"
-            ."lib/stock/marker) under app/(app)/stock/; a page at /stock exists; (b) the stock read is named only in\n"
-            ."lib/stock/levels.ts, under app/(app)/stock/ (never in a route handler or server action), or in the gate\n"
-            ."helper, and no route handler, metadata route or instrumentation file reaches it; (c)\n"
+            ."calls stockRowsVisible( itself (from lib/stock/visibility) and reaches a call of stockRowMarker( and one of\n"
+            ."servedRowMarker( (both from lib/stock/marker) under app/(app)/stock/; a page at /stock exists; (b) the stock\n"
+            ."read is named only in lib/stock/levels.ts, under app/(app)/stock/ (never in a route handler or server action),\n"
+            ."or in the gate helper, and no route handler, metadata route or instrumentation file reaches it; (c)\n"
             ."lib/stock/visibility.ts spells the gates of ListStockLevels, ListStorageLocations, GetWarehouse and\n"
-            ."ListWarehouses, holds nothing else, and is the only lib/stock file reading the contract;\n"
-            ."lib/stock/marker.ts is pure; (d) frontend/test/wired/stock-gate.test.ts and (e)\n"
-            ."frontend/test/stock/marker.test.ts exist, name their cases and preconditions, and mock or spy on none of\n"
-            ."the helpers, the contract reader or the generated surface; (f) copy/stock.ts holds STOCK_LOCATION_MARKER\n"
-            ."and the /stock files use it.\n"
+            ."ListWarehouses, and ListStockLevels' own again in stockByItemVisible, holds nothing else, and is the only\n"
+            ."lib/stock file reading the contract; lib/stock/marker.ts is pure and exports stockRowMarker and\n"
+            ."servedRowMarker; (d) frontend/test/wired/stock-gate.test.ts and (e) frontend/test/stock/marker.test.ts exist,\n"
+            ."name their cases and preconditions (stockByItemVisible and servedRowMarker( among them), and mock or spy on\n"
+            ."none of the helpers, the contract reader or the generated surface; (f) copy/stock.ts holds\n"
+            ."STOCK_LOCATION_MARKER and the /stock files use it.\n"
             ."\n"
             ."This check proves PRESENCE, not behaviour. A page that calls the helpers and shows rows anyway passes it;\n"
-            ."only an honest gate test catches that. The commit that builds the screen checks these ten by hand and says so:\n"
-            ."  1. rows render only when the viewer holds both codes; otherwise the H-3a hint and an empty state, no rows;\n"
-            ."  2. the badge uses all three inputs: kind = quarantine, the bin's archived_at, the warehouse's archived_at;\n"
-            ."  3. fail closed: a row whose marker reads did not all load, whose bin is in neither loaded location list,\n"
-            ."     or whose warehouse was not read, is shown as Status unknown, never unmarked;\n"
+            ."only an honest gate test catches that. A commit that builds the screen or changes who sees its rows checks\n"
+            ."these ten by hand and says so:\n"
+            ."  1. rows render to a viewer without both codes only by item, each with the badge its own place_status gives,\n"
+            ."     and without Count, Move or a link to a location;\n"
+            ."  2. for a viewer holding both codes, the badge uses all three inputs: kind = quarantine, the bin's\n"
+            ."     archived_at, the warehouse's archived_at;\n"
+            ."  3. for a viewer holding both codes, fail closed: a row whose marker reads did not all load, whose bin is in\n"
+            ."     neither loaded location list, or whose warehouse was not read, is shown as Status unknown, never unmarked;\n"
             ."  4. the badge is text, never colour only;\n"
             ."  5. IA.md H-3a's hint stays under qty_on_hand (on /stock: the line directly above the table, tied to the\n"
             ."     On hand column header);\n"
-            ."  6. an item-scoped view covers every warehouse its rows name;\n"
-            ."  7. the server-side first render, generateMetadata included, applies the same gate as the browser re-read;\n"
+            ."  6. for a viewer holding both codes, an item-scoped view covers every warehouse its rows name;\n"
+            ."  7. the server-side first render, generateMetadata included, applies the same gate as the browser re-read; a\n"
+            ."     viewer without both codes causes no location or warehouse read, in generateMetadata either, because each\n"
+            ."     refusal is recorded against them;\n"
             ."  8. every input is read with the viewer's own session, and none is cached across viewers (no unstable_cache,\n"
             ."     'use cache' or module-level memo around a stock loader; React's per-request cache() is allowed, it is\n"
             ."     not a cross-viewer cache);\n"
             ."  9. no BFF route serves the joined value;\n"
             ." 10. no Ask path carries it, and the web app offers no Export on /stock.\n"
-            ."G-47 itself stays open: closing it needs SEC's ruling on a row field, the owner's word, and UX's badge\n"
-            ."(RESIDUAL_GAPS.md G-47).";
+            ."G-47 closed with this rule. Removing the badge, or this check, reopens it.";
 
         // (d), (e): the two tests are read by fixed path from frontend/, and only while the trigger holds.
         $due = [] !== self::stockRowTriggers($pages, $sources, $clientOps);
@@ -2451,15 +2473,17 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     /** (a2), (a3): the call shapes. A name alone (an import, a type) is not a call. */
     private const STOCK_GATE_CALL = '/\bstockRowsVisible\s*\(/';
 
-    private const STOCK_MARKER_CALL = '/\bstockRowMarker\s*\(/';
+    /** Both markers: one for a viewer who may see locations and warehouses, one for everyone else. */
+    private const STOCK_MARKER_CALLS = ['/\bstockRowMarker\s*\(/', '/\bservedRowMarker\s*\(/'];
 
     /** (c1): what the gate helper must spell, each call written out (a list or a loop over names does not count). */
     private const STOCK_VISIBILITY_MUST = [
         'export function stockRowsVisible' => '/export function stockRowsVisible\b/',
-        "viewerMay('ListStockLevels'," => '/viewerMay\(\s*\'ListStockLevels\'\s*,/',
-        "viewerMay('ListStorageLocations'," => '/viewerMay\(\s*\'ListStorageLocations\'\s*,/',
-        "viewerMay('GetWarehouse'," => '/viewerMay\(\s*\'GetWarehouse\'\s*,/',
-        "viewerMay('ListWarehouses'," => '/viewerMay\(\s*\'ListWarehouses\'\s*,/',
+        "viewerMay('ListStockLevels'," => '/export function stockRowsVisible\b[^}]*viewerMay\(\s*\'ListStockLevels\'\s*,/',
+        "viewerMay('ListStorageLocations'," => '/export function stockRowsVisible\b[^}]*viewerMay\(\s*\'ListStorageLocations\'\s*,/',
+        "viewerMay('GetWarehouse'," => '/export function stockRowsVisible\b[^}]*viewerMay\(\s*\'GetWarehouse\'\s*,/',
+        "viewerMay('ListWarehouses'," => '/export function stockRowsVisible\b[^}]*viewerMay\(\s*\'ListWarehouses\'\s*,/',
+        "viewerMay('ListStockLevels', in stockByItemVisible" => '/export function stockByItemVisible\b[^}]*viewerMay\(\s*\'ListStockLevels\'\s*,/',
     ];
 
     private const STOCK_VISIBILITY_IMPORTS = ['../bff/surface', '@/lib/bff/surface'];
@@ -2467,12 +2491,15 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     private const STOCK_VISIBILITY_EXPORT = '/\bexport\b/';
 
     /** What must follow every `export` in the gate helper. */
-    private const STOCK_VISIBILITY_EXPORTS = '/^\s+(?:async\s+)?function\s+(?:stockRowsVisible|missingMarkerCodes)\b/';
+    private const STOCK_VISIBILITY_EXPORTS = '/^\s+(?:async\s+)?function\s+(?:stockRowsVisible|stockByItemVisible|missingMarkerCodes)\b/';
 
     private const STOCK_VISIBILITY_GATED_READ = '/viewerMay\(\s*\'ListStockLevels\'\s*,/';
 
     /** (c2): the marker is pure. What it may never name, and what it may import. */
-    private const STOCK_MARKER_EXPORT = '/export function stockRowMarker\b/';
+    private const STOCK_MARKER_EXPORTS = [
+        'export function stockRowMarker' => '/export function stockRowMarker\b/',
+        'export function servedRowMarker' => '/export function servedRowMarker\b/',
+    ];
 
     private const STOCK_MARKER_FORBIDDEN = [
         'viewerMay' => '/\bviewerMay\b/',
@@ -2500,9 +2527,9 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
     private const STOCK_MOCK = '~\bvi\.(?:do)?[mM]ock\s*\(\s*(?:import\s*\(\s*)?[\'"][^\'"]*(?:lib/stock/(?:visibility|marker)|lib/bff/surface|generated/api-surface)[^\'"]*[\'"]~';
 
     /** (d), (e): a spy on a helper or gate name only (a spy on `console` or `performance` is allowed). */
-    private const STOCK_SPY = '~\bvi\.spyOn\s*\(\s*[^,()]+,\s*[\'"](?:stockRowsVisible|stockRowMarker|missingMarkerCodes|viewerMay|gateAllows|gateCode|operation)[\'"]~';
+    private const STOCK_SPY = '~\bvi\.spyOn\s*\(\s*[^,()]+,\s*[\'"](?:stockRowsVisible|stockByItemVisible|stockRowMarker|servedRowMarker|missingMarkerCodes|viewerMay|gateAllows|gateCode|operation)[\'"]~';
 
-    /** (d)'s "a call of stockRowsVisible(" is subsumed by the two preconditions, which contain that text: it never fires alone (L-2). */
+    /** (d)'s "a call of stockRowsVisible(" is subsumed by the preconditions, which contain that text: it never fires alone (L-2). */
     private const STOCK_GATE_TEST_MUST = [
         "an import of '@/app/(app)/stock/page'" => '~[\'"]@/app/\(app\)/stock/page[\'"]~',
         'a call of stockRowsVisible(' => '/\bstockRowsVisible\s*\(/',
@@ -2512,16 +2539,19 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         "the case 'G-47 gate (i)'" => '/G-47 gate \(i\)/',
         "the case 'G-47 gate (ii)'" => '/G-47 gate \(ii\)/',
         "the case 'G-47 gate (iii)'" => '/G-47 gate \(iii\)/',
+        "the case 'G-47 gate (iv)'" => '/G-47 gate \(iv\)/',
     ];
 
     private const STOCK_GATE_TEST_PRECONDITIONS = [
         'the precondition expect(stockRowsVisible(OPERATOR)).toBe(true)' => '/expect\(\s*stockRowsVisible\(\s*OPERATOR\s*\)\s*\)\.toBe\(\s*true\s*\)/',
         'the precondition expect(stockRowsVisible(BUYER)).toBe(false)' => '/expect\(\s*stockRowsVisible\(\s*BUYER\s*\)\s*\)\.toBe\(\s*false\s*\)/',
+        'the precondition expect(stockByItemVisible(BUYER)).toBe(true)' => '/expect\(\s*stockByItemVisible\(\s*BUYER\s*\)\s*\)\.toBe\(\s*true\s*\)/',
     ];
 
     private const STOCK_MARKER_TEST_MUST = [
         'a call of stockRowsVisible(' => '/\bstockRowsVisible\s*\(/',
         'a call of stockRowMarker(' => '/\bstockRowMarker\s*\(/',
+        'a call of servedRowMarker(' => '/\bservedRowMarker\s*\(/',
         "the pin wireEnum('StorageLocation', 'kind')" => '/wireEnum\(\s*\'StorageLocation\'\s*,\s*\'kind\'\s*\)/',
     ];
 
@@ -2732,18 +2762,20 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
         if (!(1 === preg_match(self::STOCK_GATE_CALL, $text) && \in_array(self::STOCK_HELPER_VISIBILITY, self::directImports($file, $text), true))) {
             $breaches[] = ['a2', 'must call stockRowsVisible( itself, imported from lib/stock/visibility'];
         }
-        $marked = false;
+        $called = [];
         foreach (self::importClosure($file, $sources) as $reached) {
             $reachedText = $sources[$reached] ?? '';
             if (($reached === $file || str_starts_with($reached, self::STOCK_ROW_DIR))
-                && 1 === preg_match(self::STOCK_MARKER_CALL, $reachedText)
                 && \in_array(self::STOCK_HELPER_MARKER, self::directImports($reached, $reachedText), true)) {
-                $marked = true;
-                break;
+                foreach (self::STOCK_MARKER_CALLS as $call) {
+                    if (1 === preg_match($call, $reachedText)) {
+                        $called[$call] = true;
+                    }
+                }
             }
         }
-        if (!$marked) {
-            $breaches[] = ['a3', 'reaches no call of stockRowMarker( (imported from lib/stock/marker) under app/(app)/stock/'];
+        if (\count($called) !== \count(self::STOCK_MARKER_CALLS)) {
+            $breaches[] = ['a3', 'does not reach a call of stockRowMarker( and one of servedRowMarker( (both imported from lib/stock/marker) under app/(app)/stock/'];
         }
 
         return $breaches;
@@ -2913,8 +2945,10 @@ final class OwedAmendmentTripwireTest extends ApiTestCase
             $c2('is absent');
         } else {
             $text = $sources[self::STOCK_HELPER_MARKER];
-            if (1 !== preg_match(self::STOCK_MARKER_EXPORT, $text)) {
-                $c2('is missing export function stockRowMarker');
+            foreach (self::STOCK_MARKER_EXPORTS as $name => $pattern) {
+                if (1 !== preg_match($pattern, $text)) {
+                    $c2('is missing '.$name);
+                }
             }
             foreach (self::STOCK_MARKER_FORBIDDEN as $name => $pattern) {
                 if (1 === preg_match($pattern, $text)) {

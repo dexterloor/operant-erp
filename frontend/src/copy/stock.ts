@@ -223,12 +223,23 @@ export const STOCK_LEVELS = {
   backToItem: 'Back to the item',
   /** `chooseLocationInstead` (item scope; S-10). */
   chooseLocationInstead: 'Choose a warehouse and location instead',
+  /** `chooseItemInstead`: the same place, for a viewer who sees stock by item only. */
+  chooseItemInstead: 'Choose another item',
+  /** `shippingNote`: one line under the table, for a viewer who sees stock by item only, in place of `markerNote`. */
+  shippingNote: "Stock marked Quarantine or Archived can't be shipped from where it is. This doesn't show how much is already promised to customers.",
 } as const;
 
 /** UX B-2 and Part C `STOCK_SCOPE`: the picker (step 1, step 2), the bad address, and the not-found headings. */
 export const STOCK_SCOPE = {
   /** `intro` (under the h1 on `/stock`). */
   intro: "Choose a warehouse, then a location, to see what's stored there. To see one item in every location, open it from the item's page.",
+  /** `introItems` (under the h1 on `/stock`, for a viewer who sees stock by item only). */
+  introItems: 'Choose an item to see how much is on hand in each location.',
+  /** `badAddressItems`: `badAddress` for that viewer. */
+  badAddressItems: "That link didn't name one item, so nothing is shown. Choose an item to start.",
+  /** `locationNeeds(labels)`: above the items, when the address named a warehouse or a location: only the permissions the viewer lacks. */
+  locationNeeds: (labels: readonly string[]) =>
+    `Looking at one location needs the ${labels.length === 1 ? `${labels[0]} permission` : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]} permissions`}. You can choose an item instead.`,
   /** `chooseWarehouse` (h2, step 1). */
   chooseWarehouse: 'Choose a warehouse',
   /** `warehouseOption(code, name)`: one link per live warehouse, served order. */
@@ -266,7 +277,7 @@ export const STOCK_SCOPE = {
   unknownWarehouse: "We couldn't find that warehouse.",
   /** S-9's heading; body `PAGE_STATES.notFoundBody`; link `STOCK_LEVELS.changeLocation`. */
   unknownLocation: (warehouse: string) => `We couldn't find that location in ${warehouse}.`,
-  /** S-10's heading; body `PAGE_STATES.notFoundBody`; link `STOCK_LEVELS.chooseLocationInstead`. */
+  /** S-10's heading; body `PAGE_STATES.notFoundBody`; link `STOCK_LEVELS.chooseLocationInstead`, or `chooseItemInstead` by item only. */
   unknownItem: "We couldn't find that item.",
 } as const;
 
@@ -294,8 +305,8 @@ export const STOCK_LOCATION_MARKER = {
 } as const;
 
 /**
- * UX B-6 `STOCK_WITHHELD`: a viewer who may read stock on hand but not the location lists or the warehouse sees no rows
- * and this page. `labels` are the missing permissions' labels (`permissionLabels`), in order; there are one or two.
+ * UX B-6 `STOCK_WITHHELD`: a viewer who may read stock on hand sees no rows and this page when they can't list the items it
+ * starts from, or when a location or warehouse read was refused although they hold its permission. `labels` are the missing permissions' labels (`permissionLabels`), in order; there are one or two.
  */
 export const STOCK_WITHHELD = {
   /** `heading(n)` (h1; `<title>` stays *Stock on hand*). */
@@ -303,7 +314,9 @@ export const STOCK_WITHHELD = {
   /** `body(labels)`. */
   body: (labels: readonly string[]) =>
     labels.length === 1 ? `To see stock here you also need the ${labels[0]} permission.` : `To see stock here you also need the ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]} permissions.`,
-  /** `why`. */
+  /** `whyItems`: the missing permission is the items'. */
+  whyItems: "It's needed to choose an item. Your workspace administrator can grant it.",
+  /** `why`: the missing permissions are the locations' or the warehouses'. */
   why: "It's needed so that each location can be marked when its stock is in quarantine or archived. Your workspace administrator can grant it.",
 } as const;
 
@@ -454,6 +467,29 @@ export const STOCK_COUNT_ITEM_CHOICES = {
   loadFailed: "The items couldn't be loaded.",
   /** The lost-permission sentence around the permission's label: `STOCK_COUNT`'s, by reference. */
   forbidden: STOCK_COUNT.forbidden,
+} as const;
+
+/** Choosing the item to see on `/stock`, for a viewer who sees stock by item only: the words of the count's item choice, less the count. */
+export const STOCK_ITEMS = {
+  heading: 'Items',
+  archivedNote: STOCK_COUNT_ITEM_CHOICES.archivedNote,
+  search: STOCK_COUNT_ITEM_CHOICES.search,
+  placeholder: STOCK_COUNT_ITEM_CHOICES.placeholder,
+  hint: STOCK_COUNT_ITEM_CHOICES.hint,
+  sku: STOCK_COUNT_ITEM_CHOICES.sku,
+  name: STOCK_COUNT_ITEM_CHOICES.name,
+  unit: STOCK_COUNT_ITEM_CHOICES.unit,
+  shown: STOCK_COUNT_ITEM_CHOICES.shown,
+  pageShown: STOCK_COUNT_ITEM_CHOICES.pageShown,
+  searched: STOCK_COUNT_ITEM_CHOICES.searched,
+  pager: STOCK_COUNT_ITEM_CHOICES.pager,
+  noMore: STOCK_COUNT_ITEM_CHOICES.noMore,
+  noneYet: 'No items yet, so there is nothing to show here.',
+  allArchived: STOCK_COUNT_ITEM_CHOICES.allArchived,
+  noMatch: STOCK_COUNT_ITEM_CHOICES.noMatch,
+  clearSearch: STOCK_COUNT_ITEM_CHOICES.clearSearch,
+  loadFailed: STOCK_COUNT_ITEM_CHOICES.loadFailed,
+  forbidden: STOCK_COUNT_ITEM_CHOICES.forbidden,
 } as const;
 
 /** Stock ST-3b, UX §4.2: choosing where one item was counted. */

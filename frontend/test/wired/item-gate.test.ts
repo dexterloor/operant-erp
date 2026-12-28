@@ -95,9 +95,9 @@ describe('/items/[id] — Save follows UpdateItem, Restore item follows RestoreI
   it('the link to this item’s movements follows ListStockMovements (stock_movement.view)', async () => {
     expect(props(await render(['inventory_item.view', 'stock_movement.view']))).toMatchObject({ canListMovements: true });
     expect(props(await render(['inventory_item.view', 'stock_level.view', 'goods_receipt.view']))).toMatchObject({ canListMovements: false });
-    // Stock ST-2 (plan §7.6): the stock-on-hand link follows the gate helper — all three codes (V-1) or none (V-2).
+    // The stock-on-hand link follows the stock read's own code: one item's stock needs no other.
     expect(props(await render(['inventory_item.view', 'stock_level.view', 'storage_location.view', 'warehouse.view']))).toMatchObject({ canSeeStock: true });
-    expect(props(await render(['inventory_item.view', 'stock_level.view', 'warehouse.view']))).toMatchObject({ canSeeStock: false });
+    expect(props(await render(['inventory_item.view', 'stock_level.view']))).toMatchObject({ canSeeStock: true });
     expect(props(await render(['inventory_item.view', 'storage_location.view', 'warehouse.view']))).toMatchObject({ canSeeStock: false });
   });
 
