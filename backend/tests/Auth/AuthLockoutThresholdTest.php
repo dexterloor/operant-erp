@@ -77,8 +77,8 @@ final class AuthLockoutThresholdTest extends AuthTestCase
      * *tenth-is-still-a-wrong-password* half is red — which is the half a test
      * asserting only *"eventually it locks"* would not have.
      *
-     * *Second mutation, run:* delete the `pausedUntil` early return from
-     * `SignIn::attempt()`; the eleventh answers 401 and the second half is red.
+     * *Second mutation, run:* drop the `WHERE` from `LockoutStore::reserve()`'s
+     * upsert; the eleventh answers 401 and the second half is red.
      */
     #[Test]
     public function theTenthFailureIsStillAWrongPasswordAndTheEleventhIsPaused(): void
@@ -173,13 +173,12 @@ final class AuthLockoutThresholdTest extends AuthTestCase
      * E-22's other reset: *"on the expiry of a pause."*
      *
      * The clock is moved by ageing the row rather than by mocking, because the
-     * expiry is decided by Postgres' `now()` inside `LockoutStore`'s single
+     * expiry is decided by Postgres' `now()` inside `LockoutStore::reserve()`'s
      * upsert — a mocked PHP clock would not reach it, and a test that mocked the
      * wrong clock would pass while the real reset never fired.
      *
-     * *Mutation, run:* drop the `WHEN $expired THEN 1` arm from the upsert's
-     * `failure_count`; the count continues from eleven and this is red — a pause
-     * that never resets is a permanent lockout, which is ST-8b's denial of
+     * *Mutation, run:* make the upsert's `failure_count` always add one; the
+     * count continues from ten and this is red — a pause that never resets is a permanent lockout, which is ST-8b's denial of
      * service made unbounded.
      */
     #[Test]
@@ -208,9 +207,8 @@ final class AuthLockoutThresholdTest extends AuthTestCase
      * paths"*. This is what keeps ST-8b's message from being a user-existence
      * oracle.
      *
-     * *Mutation, run:* move the `recordFailure` call inside the
-     * `$row->isResolvedPair()` branch of `SignIn`; both rows below disappear and
-     * this is red.
+     * *Mutation, run:* in `SignIn`, clear the pair again when it did not
+     * resolve; both counts below are 0 and this is red.
      */
     #[Test]
     public function bothMissPathsAccrueAgainstThePairTheClientTyped(): void
@@ -232,6 +230,53 @@ final class AuthLockoutThresholdTest extends AuthTestCase
             $this->lockoutFor($slug, 'nobody@example.com'),
             'An unresolved email accrued nothing, so "locked" would mean "this user exists".',
         );
+    }
+
+    /**
+     * G-120: a try is counted before its password is checked, so the right password is counted too, and the tenth try in a row
+     * sets the pause. A success takes both back.
+     *
+     * Mutation: drop `clear()` from the success branch of `SignIn` → red.
+     */
+    #[Test]
+    public function aRightPasswordOnTheTenthTrySignsInAndLeavesNoPause(): void
+    {
+        $slug = self::SLUG_PREFIX.'tenth';
+        $this->seedUser($this->seedTenant($slug, Tenant::STATUS_ACTIVE), self::EMAIL, self::PASSWORD);
+
+        $this->signIn($slug, self::EMAIL, self::PASSWORD);
+        self::assertSame(['failure_count' => 0, 'locked' => false], $this->lockoutFor($slug, self::EMAIL));
+
+        for ($attempt = 1; $attempt < self::PINNED_THRESHOLD; ++$attempt) {
+            $this->signIn($slug, self::EMAIL, 'wrong');
+        }
+        $this->signIn($slug, self::EMAIL, self::PASSWORD);
+
+        self::assertSame(200, $this->httpStatus());
+        self::assertSame(['failure_count' => 0, 'locked' => false], $this->lockoutFor($slug, self::EMAIL));
+    }
+
+    /**
+     * A try on a paused pair changes nothing, so trying again never makes the pause longer, and it costs what a wrong password
+     * costs. Mutations: drop the `WHERE` from `reserve()`'s upsert; answer the pause before the password check → red.
+     */
+    #[Test]
+    public function aTryDuringThePauseDoesNotMakeItLonger(): void
+    {
+        $slug = self::SLUG_PREFIX.'paused';
+        $this->seedUser($this->seedTenant($slug, Tenant::STATUS_ACTIVE), self::EMAIL, self::PASSWORD);
+        for ($attempt = 1; $attempt <= self::PINNED_THRESHOLD; ++$attempt) {
+            $this->signIn($slug, self::EMAIL, 'wrong');
+        }
+        $row = fn (): string => (string) $this->owner()->fetchOne('SELECT l::text FROM auth_lockout l');
+        $before = $row();
+        $this->hasher()->reset();
+
+        $this->signIn($slug, self::EMAIL, 'wrong');
+
+        self::assertSame(429, $this->httpStatus());
+        self::assertSame($before, $row());
+        self::assertSame(1, $this->hasher()->invocations(), 'A paused try is answered sooner than a wrong password.');
     }
 
     /**

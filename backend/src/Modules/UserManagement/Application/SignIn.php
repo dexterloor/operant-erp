@@ -29,13 +29,13 @@ use Psr\Log\LoggerInterface;
  * ===========================================================================
  *  1  normalise the slug and derive `ip_prefix`            — no statement
  *  2  consume the `(ip_prefix)` budget, then `(slug, ip)`  — **erp_ratelimit**
- *  3  read `auth_lockout` by primary key; decide nothing   — **erp_ratelimit**
+ *  3  count this try, unless the pair is paused           — **erp_ratelimit**
  *  4  tenant → set_config → app_user, one transaction      — **erp_auth**
  *  5  verify the password and its seal, always, once each  — no statement
- * 6b  emit `sign-in-paused` if step 3's lock is live       — no statement
+ * 6b  emit `sign-in-paused` if step 3 found a pause       — no statement
  *  6  `Tenant::permitsLogin()` on the status read at 4     — **no statement**
  * 6a  `is_active` on the value read at 4                   — **no statement**
- *  7  upsert `auth_lockout` on every surviving failure     — **erp_ratelimit**
+ *  7  advance E-12's daily counter on every failure       — **erp_ratelimit**
  *  8  one `audit_log` row on the branches that reach it,   — **erp_authlog**
  *     within E-12's daily cap on the count step 7 returned
  *     (rows 1–20; row 21 flagged; none from 22)
@@ -123,7 +123,9 @@ final readonly class SignIn
         }
 
         // --- 3 ------------------------------------------------------------
-        $pausedUntil = $this->lockouts->pausedUntil($slug, $emailHash, $now);
+        // Counted and judged in one statement, so that tries in flight together can't all find the pair unpaused (G-120);
+        // before the KDF, so that a try whose request dies there is counted too.
+        $counted = $this->lockouts->reserve($slug, $emailHash);
 
         // --- 4 ------------------------------------------------------------
         $row = $this->credentials->resolve($slug, $email);
@@ -142,11 +144,11 @@ final readonly class SignIn
 
         // --- 6b -----------------------------------------------------------
         // After the KDF, and ahead of every other refusal. See the deviation
-        // note in the class docblock. No step-7 upsert and no step-8 row: the
-        // pair is already paused, and re-accruing during a pause would extend it
+        // note in the class docblock. No step-7 statement and no step-8 row, and
+        // step 3 changed nothing: re-accruing during a pause would extend it
         // indefinitely under attack, which is the denial of service ST-8b
         // time-boxes rather than accepts.
-        if (null !== $pausedUntil) {
+        if (!$counted) {
             return SignInResult::paused();
         }
 
@@ -166,14 +168,13 @@ final readonly class SignIn
 
         if (AuditEvent::AUTH_LOGIN_SUCCESS !== $eventType) {
             // --- 7 --------------------------------------------------------
-            // One upsert on both miss paths too; E-12's daily counter advances
-            // inside it only on the branches that write the trail.
-            $accrual = $this->lockouts->recordFailure($slug, $emailHash, null !== $eventType);
+            // On both miss paths too, where it advances by zero.
+            $attemptToday = $this->lockouts->countForTheTrail($slug, $emailHash, null !== $eventType);
 
             // --- 8 --------------------------------------------------------
             // E-12's cap, decided on the count step 7 returned: no read.
             if (null !== $eventType) {
-                $this->trail->recordFailure($eventType, $row->tenantId, (string) $row->userId, (string) $row->storedEmail, $command->ipAddress, $accrual->suppressionCount, $flags);
+                $this->trail->recordFailure($eventType, $row->tenantId, (string) $row->userId, (string) $row->storedEmail, $command->ipAddress, $attemptToday, $flags);
             }
 
             return SignInResult::refused();
@@ -216,7 +217,7 @@ final readonly class SignIn
         // Cred-C1 (D-C2): the KDF passed and the seal did not. On a resolved pair that happens only on a row whose
         // credential was written outside the application — a copied or transplanted hash, a NULLed or forged seal, or a
         // wrong key on this server — so it is its own trail member, the one signal G-12 had no way to see. The response is
-        // the ordinary refusal and step 7 upserts as for a wrong password. Ahead of the status questions: a tampered row
+        // the ordinary refusal and step 7 counts as for a wrong password. Ahead of the status questions: a tampered row
         // in a suspended workspace is still a tampered row.
         if (SealCheck::Verified !== $seal) {
             return AuditEvent::AUTH_LOGIN_CREDENTIAL_MISMATCH;

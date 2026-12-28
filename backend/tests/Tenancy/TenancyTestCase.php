@@ -156,6 +156,14 @@ abstract class TenancyTestCase extends KernelTestCase
         return DriverManager::getConnection($params);
     }
 
+    /** The same login on a Postgres backend of its own. Through the pooler, two clients would take turns on one. */
+    protected function unpooled(Connection $client): Connection
+    {
+        $direct = $this->freshUnpooledClient()->getParams();
+
+        return DriverManager::getConnection(['host' => $direct['host'] ?? '', 'port' => $direct['port'] ?? 0] + $client->getParams());
+    }
+
     /**
      * Mail-C2 (final RED M-1): a fresh owner client, used by KDF-seam callbacks that change state DURING a request; built
      * here so `OwnerRequestWindow`, which watches the container's owner service, is not tripped by a test's own fixture

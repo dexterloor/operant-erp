@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\Test;
  * The key is `(slug_normalised, email_hash)` per UTC day. The counter is
  * `auth_lockout.suppression_count`, beside `suppression_day`, on
  * `erp_ratelimit`, separate from `failure_count`, and it advances inside step
- * 7's one upsert and only on the two branches that write the trail
+ * 7's one statement and only on the two branches that write the trail
  * (`auth.login.failure`, `auth.login.tenant_inactive`). Rows 1–20 are ordinary;
  * row 21 is ordinary and carries `metadata.suppression_started = true`; from
  * attempt 22 nothing reaches `audit_log`. Only the UTC day boundary resets it.
@@ -33,7 +33,7 @@ use PHPUnit\Framework\Attributes\Test;
  * Reaching attempt 21 honestly passes through two E-22 pauses. The one test
  * that drives every attempt over HTTP expires each pause by **ageing
  * `locked_until` as the owner** — the move `AuthLockoutThresholdTest` already
- * uses, because expiry is decided by Postgres' `now()` inside the upsert and no
+ * uses, because expiry is decided by Postgres' `now()` inside step 3's upsert and no
  * PHP clock reaches it. Every other test **seeds the counter row as the owner**
  * at the state it needs. The day boundary is moved the same way — by writing
  * yesterday's UTC date into `suppression_day` — and the *UTC* half is proven by
@@ -310,7 +310,7 @@ final class LoginAuditCapTest extends AuthTestCase
      * marker row costs no statement on **any** connection.
      *
      * *Mutation, run:* read `auth_lockout` again in `SignIn` when the returned
-     * count reaches the ceiling (`$this->lockouts->pausedUntil(...)`); the
+     * count reaches the ceiling (`$this->lockouts->reserve(...)`); the
      * wrong-password `ratelimit` count rises at C+1 and this is red.
      */
     #[Test]

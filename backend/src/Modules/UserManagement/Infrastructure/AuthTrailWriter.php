@@ -52,7 +52,7 @@ use Symfony\Component\Uid\Uuid;
  * **C = 20 rows per `(slug_normalised, email_hash)` per UTC day**, counted over
  * the union of `auth.login.failure` and `auth.login.tenant_inactive`, so the two
  * branches fall silent together. `recordFailure()` is handed the count that
- * `LockoutStore::recordFailure()`'s step-7 upsert returned (`RETURNING`, on
+ * `LockoutStore::countForTheTrail()`'s step-7 statement returned (`RETURNING`, on
  * `erp_ratelimit`), and decides from it alone:
  *
  * - attempts **1–20** write the ordinary row;
@@ -102,7 +102,7 @@ final readonly class AuthTrailWriter
      * statement (E-7). `$flags` is server-set only — today `SealsCredentials::UNKNOWN_KEY_ID` on that event (final RED
      * M-1) — and the marker row keeps it beside `suppression_started`.
      *
-     * @param int                $attemptToday `LockoutAccrual::$suppressionCount` from this request's step-7 upsert
+     * @param int                $attemptToday `LockoutStore::countForTheTrail()`'s answer for this request
      * @param array<string, true> $flags       server-set metadata flags, never client input
      */
     public function recordFailure(string $eventType, string $tenantId, string $actorUserId, string $actorLabel, ?string $ipAddress, int $attemptToday, array $flags = []): void

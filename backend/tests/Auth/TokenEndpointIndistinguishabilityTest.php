@@ -168,7 +168,7 @@ final class TokenEndpointIndistinguishabilityTest extends AuthTestCase
 
     /**
      * §7.6 — a correct credential for a deactivated user in an **active** tenant
-     * is byte-identical to a wrong password, writes one `auth_lockout` upsert,
+     * is byte-identical to a wrong password, counts on `auth_lockout`,
      * and writes **`auth.login.failure`** rather than a new catalogue member.
      *
      * *Mutation, run:* hoist the `is_active` check in `SignIn::classify()` above
@@ -206,7 +206,7 @@ final class TokenEndpointIndistinguishabilityTest extends AuthTestCase
         self::assertSame($wrongPasswordTrail[0]['event_type'], $deactivatedTrail[0]['event_type']);
 
         self::assertSame(['failure_count' => 1, 'locked' => false], $deactivatedLockout,
-            '§7.6: the branch writes one auth_lockout upsert, exactly as a wrong password.');
+            '§7.6: the branch counts on auth_lockout, exactly as a wrong password.');
         self::assertSame($wrongPasswordLockout, $deactivatedLockout);
     }
 
