@@ -1,17 +1,19 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
-import { SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
+import { SHARED_NAME, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
 import type { Supplier, UpdateSupplierInput } from '@/lib/api/suppliers';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
 import type { FieldErrors } from '@/lib/results';
-import { SUPPLIER_FIELDS, type SaveSupplierAction, type SaveSupplierResult, type SupplierField } from '@/lib/suppliers/results';
+import { SUPPLIER_FIELDS, type SaveSupplierAction, type SaveSupplierResult, type SupplierChange, type SupplierField } from '@/lib/suppliers/results';
 import styles from './Suppliers.module.css';
 
 export interface SupplierFormProps {
@@ -67,7 +69,9 @@ const valuesOf = (s: Supplier): Values => ({ code: s.code, name: s.name, country
  * beside their fields and its others in the banner; a 409 and every other failure show in the banner, the server's
  * sentence as sent (ST-3). After `saved` the page's region says *"{code} was saved."* and focus goes to the `h1`; after
  * a refusal to the banner heading; after `invalid`, to the first field with an error, once that error is on screen.
- * A 401 renders nothing (the caller navigates to sign-in).
+ * A 401 renders nothing (the caller navigates to sign-in). A first Save refused because another supplier has nearly this name
+ * opens `SharedNameDialog` with the Name as sent; **Save anyway** resends the body captured when the refused Save was sent,
+ * with the switch, once; **Cancel** sends nothing and keeps the values.
  */
 export function SupplierForm({ supplier, save, editCode, announce, fallbackFocusRef, onSaved, onSaveStarted, onRefusedArchived }: SupplierFormProps) {
   const [loadedKey, setLoadedKey] = useState(supplier);
@@ -76,6 +80,10 @@ export function SupplierForm({ supplier, save, editCode, announce, fallbackFocus
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ gen: number; to: 'banner' | 'h1' | SupplierField } | null>(null);
+  // The shared-name dialog holds the body the refused Save SENT (never recomputed from the form) and the name in it;
+  // `sending` is the one resend's busy span, guarded against a second press.
+  const [shared, setShared] = useState<{ name: string; body: SupplierChange; sending: boolean } | null>(null);
+  const resending = useRef(false);
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -117,7 +125,7 @@ export function SupplierForm({ supplier, save, editCode, announce, fallbackFocus
     setFocusTarget({ gen: gen.current, to: 'banner' });
   };
 
-  const settle = (r: SaveSupplierResult, code: string) => {
+  const settle = (r: Exclude<SaveSupplierResult, { kind: 'shared-name' }>, code: string) => {
     switch (r.kind) {
       case 'saved':
         setFieldErrors({});
@@ -190,14 +198,42 @@ export function SupplierForm({ supplier, save, editCode, announce, fallbackFocus
     }
     onSaveStarted?.();
     setBusy(true);
+    // The body as sent: **Save anyway** resends exactly this object, whatever the form holds by then.
+    const sent = changes;
     let r: SaveSupplierResult;
     try {
-      r = await save(changes);
+      r = await save(sent);
     } catch {
       r = { kind: 'unreachable' };
     }
     setBusy(false);
+    if (r.kind === 'shared-name') {
+      // No notice; the dialog opens with the Name as sent. Nothing else changes, and the values stay.
+      setNotice(null);
+      setFieldErrors({});
+      setShared({ name: sent.name ?? supplier.name, body: sent, sending: false });
+      return;
+    }
     settle(r, supplier.code);
+  };
+
+  // **Save anyway**: the refused body once more, with the switch, once per press.
+  const saveAnyway = async () => {
+    if (shared === null || resending.current) return;
+    resending.current = true;
+    const { body } = shared;
+    setShared({ ...shared, sending: true });
+    let r: SaveSupplierResult;
+    try {
+      r = await save(body, true);
+    } catch {
+      r = { kind: 'unreachable' };
+    }
+    resending.current = false;
+    // The dialog's close is committed first, then the ordinary outcome moves focus and speaks.
+    flushSync(() => setShared(null));
+    // A send with the switch never answers `shared-name` (`supplierSave`): shown as an interrupted press if it ever did.
+    settle(r.kind === 'shared-name' ? { kind: 'server-error' } : r, supplier.code);
   };
 
   const set = (f: SupplierField, v: string) => setValues((cur) => ({ ...cur, [f]: v }));
@@ -257,6 +293,19 @@ export function SupplierForm({ supplier, save, editCode, announce, fallbackFocus
           {SUPPLIER_PAGE.save}
         </Button>
       </div>
+      <SharedNameDialog
+        open={shared !== null}
+        copy={SHARED_NAME}
+        name={shared?.name ?? ''}
+        action="save"
+        busy={shared?.sending ?? false}
+        onConfirm={() => void saveAnyway()}
+        onCancel={() => {
+          // Cancel sends nothing and changes no value.
+          if (!resending.current) setShared(null);
+        }}
+        fallbackFocusRef={fallbackFocusRef}
+      />
     </form>
   );
 }

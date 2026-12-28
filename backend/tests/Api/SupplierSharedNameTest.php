@@ -19,7 +19,7 @@ use Symfony\Component\Uid\Uuid;
  * Unlike customers, two live suppliers can never have exactly the same name, so that refusal comes first and the switch
  * never skips it. The question comes last of all: it is offered only when going ahead would work.
  *
- * Every refusal is also asserted to have issued no `INSERT INTO supplier` / `UPDATE supplier`: a write that fails on an index
+ * Each refusal sent through `refusedWithoutAWrite()` is also asserted to have issued no `INSERT INTO supplier` / `UPDATE supplier`: a write that fails on an index
  * answers the same 409, and only the recorder tells the two apart. The first create test, the rename test and the restore
  * test end by sending a request that succeeds and asserting the pattern sees it.
  */

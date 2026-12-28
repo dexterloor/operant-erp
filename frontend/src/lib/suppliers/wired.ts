@@ -1,21 +1,24 @@
-import type { Supplier } from '../api/suppliers';
+import { SUPPLIER_CREATE_REFUSAL, SUPPLIER_RESTORE_REFUSAL, SUPPLIER_SAVE_REFUSAL, type Supplier } from '../api/suppliers';
 import { PLATFORM_REFUSAL } from '../api/problems';
+import { sharedNameQuery } from '../api/sharedName';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf, type ReadFailure } from '../bff/reads';
 import { fieldErrorsFrom } from '../forms/fieldErrors';
 import { wholeNumberOrText } from '../forms/wholeNumberOrText';
 import { isSupplier, isSupplierProduct, loadSupplier } from './load';
-import { CREATE_ENTRY_FIELDS, CREATE_SUPPLIER_FIELDS, ENTRY_FIELDS, SUPPLIER_FIELDS, type CreateEntryAction, type CreateSupplierAction, type DeleteEntryAction, type DeleteSupplierAction, type EntryChange, type RestoreSupplierAction, type SaveEntryAction, type SaveSupplierAction, type SupplierChange } from './results';
+import { CREATE_ENTRY_FIELDS, CREATE_SUPPLIER_FIELDS, ENTRY_FIELDS, SUPPLIER_FIELDS, type CreateEntryAction, type CreateSupplierAction, type CreateSupplierResult, type DeleteEntryAction, type DeleteSupplierAction, type EntryChange, type ResendSupplierCreate, type ResendSupplierRestore, type RestoreSupplierAction, type SaveEntryAction, type SaveSupplierAction, type SupplierChange } from './results';
 
 // The supplier page's Save and Restore, and the create page's Create (S-2, at the end), over the BFF (Revision 8 R8-2;
 // the lib/items/wired.ts shape). Neither Save nor Restore takes an
 // Idempotency-Key: the update is a merge patch (a repeat finds nothing to change) and the restore is guarded by
 // `deleted_at` (a repeat is refused S8). One deadline covers each request AND its GetSupplier re-read. No refusal code is
 // compared on the page: a refusal is followed by a re-read, and what the re-read shows decides (archived after a refused
-// Save; live after a refused Restore). The ONE rule compared here is P1 (`PLATFORM_REFUSAL.contention`, R8-4: this file
+// Save; live after a refused Restore). Two rules are compared here. P1 (`PLATFORM_REFUSAL.contention`, R8-4: this file
 // is the suppliers family's one `lib/api/problems` importer): a contention refusal is always returned as `refused`,
-// never `refused-archived`, because its sentence says "try again".
+// never `refused-archived`, because its sentence says "try again". And the shared name (as `lib/customers/wired.ts` has it): a FIRST send of Create, Save or Restore refused with it returns `shared-name`
+// with no re-read, and the screen opens the shared-name dialog; a send that carried the switch never returns `shared-name`, so the
+// dialog cannot open twice.
 //
 // Payment terms (Revision 9 R9-2): the form hands the field as typed; it becomes a JSON number here, through
 // `wholeNumberOrText` only, when it is 1–15 digits, and is otherwise sent as typed so the server's own sentence shows
@@ -54,7 +57,7 @@ export interface SupplierWiring {
 }
 
 export function supplierSave(w: SupplierWiring): SaveSupplierAction {
-  return async (changes) => {
+  return async (changes, allowSharedName = false) => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.supplierSave);
     try {
       // The changed members only, copied by name from the editable fields, never from a spread: nothing else is sent.
@@ -65,11 +68,12 @@ export function supplierSave(w: SupplierWiring): SaveSupplierAction {
       for (const f of SUPPLIER_FIELDS) copy(f);
       if (typeof body.payment_terms_days === 'string') body.payment_terms_days = wholeNumberOrText(body.payment_terms_days);
       const sent = w.stamp();
-      const r = await w.caller.call('UpdateSupplier', { id: w.id }, body, { signal: deadline.signal });
+      const r = await w.caller.call('UpdateSupplier', { id: w.id }, body, { signal: deadline.signal, query: sharedNameQuery(allowSharedName) });
       if (r.kind !== 'ok') {
         switch (r.kind) {
           case 'refused': {
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, SUPPLIER_FIELDS) };
+            if (!allowSharedName && r.rule === SUPPLIER_SAVE_REFUSAL.sharedName) return { kind: 'shared-name' };
             // 4.4 RED M-1: a refusal may prove the page stale (S5: archived elsewhere). Re-read under the same deadline;
             // only a supplier that now reads archived is committed (the page turns read-only and shows the sentence). A
             // live re-read is NOT committed, so the person's edits stay for another press (P1, S2, S4).
@@ -112,14 +116,16 @@ export function supplierSave(w: SupplierWiring): SaveSupplierAction {
 
 // Restore supplier (the itemRestore precedent): after any refusal the supplier is re-read; one that reads live was
 // restored already and the page turns live (`already-live`); otherwise the refusal is returned as sent and Restore stays.
-export function supplierRestore(w: SupplierWiring): RestoreSupplierAction {
+// `allowSharedName` is true only from `supplierRestoreResend`.
+export function supplierRestore(w: SupplierWiring, allowSharedName = false): RestoreSupplierAction {
   return async () => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.supplierRestore);
     try {
-      const r = await w.caller.call('RestoreSupplier', { id: w.id }, undefined, { signal: deadline.signal });
+      const r = await w.caller.call('RestoreSupplier', { id: w.id }, undefined, { signal: deadline.signal, query: sharedNameQuery(allowSharedName) });
       if (r.kind !== 'ok') {
         switch (r.kind) {
           case 'refused': {
+            if (!allowSharedName && r.rule === SUPPLIER_RESTORE_REFUSAL.sharedName) return { kind: 'shared-name' };
             const s = w.stamp();
             const again = await loadSupplier(readOf(w.caller), w.id, deadline.signal);
             if (again.kind === 'ok' && again.supplier.archived_at === null) {
@@ -152,6 +158,16 @@ export function supplierRestore(w: SupplierWiring): RestoreSupplierAction {
     } finally {
       deadline.cancel();
     }
+  };
+}
+
+/** **Restore anyway**: the same request once more with the switch. Its answer is never `shared-name`. */
+export function supplierRestoreResend(w: SupplierWiring): ResendSupplierRestore {
+  return async () => {
+    const r = await supplierRestore(w, true)();
+    // Unreachable by construction (the switch is on, so the rule takes the ordinary path); kept so the type excludes the
+    // dialog kind.
+    return r.kind === 'shared-name' ? { kind: 'server-error' } : r;
   };
 }
 
@@ -196,8 +212,10 @@ export function supplierDelete(w: SupplierWiring): DeleteSupplierAction {
 // requires an Idempotency-Key but does not replay on it (a repeat is refused by the live code unique, UX S-2
 // `interrupted`), so a fresh key is minted for EVERY submit (`newKey`) and never stored. The body is the five fields copied
 // by name (never a spread); Payment terms becomes a JSON number through `wholeNumberOrText` only (R9-2). No re-read: the
-// page navigates to the new supplier, which reads it. No refusal code is compared.
-export function supplierCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): CreateSupplierAction {
+// page navigates to the new supplier, which reads it. `allowSharedName` is true only from `supplierCreateResend`: a switched
+// send answered with the shared-name rule (reachable only if the query is lost in transport) becomes a refusal with no
+// message, because the served sentence tells an API caller to send the switch (`customerCreate`'s rule).
+export function supplierCreate(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID(), allowSharedName = false): CreateSupplierAction {
   return async (values) => {
     const deadline = startDeadline(ACTION_DEADLINES_MS.supplierCreate);
     try {
@@ -208,11 +226,12 @@ export function supplierCreate(caller: ApiCaller, newKey: () => string = () => c
         currency_code: values.currency_code,
         payment_terms_days: wholeNumberOrText(values.payment_terms_days),
       };
-      const r = await caller.call('CreateSupplier', {}, body, { signal: deadline.signal, idempotencyKey: newKey() });
+      const r = await caller.call('CreateSupplier', {}, body, { signal: deadline.signal, idempotencyKey: newKey(), query: sharedNameQuery(allowSharedName) });
       if (r.kind !== 'ok') {
         switch (r.kind) {
           case 'refused':
             if (r.violations !== undefined && r.violations.length > 0) return { kind: 'invalid', ...fieldErrorsFrom(r.violations, CREATE_SUPPLIER_FIELDS) };
+            if (r.rule === SUPPLIER_CREATE_REFUSAL.sharedName) return allowSharedName ? { ...r, message: '' } : { kind: 'shared-name' };
             return r;
           case 'not-found':
           case 'forbidden':
@@ -228,6 +247,16 @@ export function supplierCreate(caller: ApiCaller, newKey: () => string = () => c
     } finally {
       deadline.cancel();
     }
+  };
+}
+
+/** **Create anyway**: the first send's values once more, with the switch and a fresh key. Its type cannot return `shared-name`. */
+export function supplierCreateResend(caller: ApiCaller, newKey: () => string = () => crypto.randomUUID()): ResendSupplierCreate {
+  const send = supplierCreate(caller, newKey, true);
+  return async (values) => {
+    const r: CreateSupplierResult = await send(values);
+    // Unreachable by construction (a switched send maps the rule above); kept so the type excludes the dialog kind.
+    return r.kind === 'shared-name' ? { kind: 'server-error' } : r;
   };
 }
 

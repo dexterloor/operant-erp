@@ -2,14 +2,14 @@
 
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
-import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE } from '@/copy/customers';
+import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, SHARED_NAME } from '@/copy/customers';
 import type { Customer, UpdateCustomerInput } from '@/lib/api/customers';
 import { CUSTOMER_FIELDS, type CustomerChange, type CustomerField, type SaveCustomerAction, type SaveCustomerResult } from '@/lib/customers/results';
 import { changedFields, marksAnyField } from '@/lib/forms/fieldErrors';
@@ -317,6 +317,7 @@ export function CustomerForm({ customer, save, editCode, announce, fallbackFocus
       </div>
       <SharedNameDialog
         open={shared !== null}
+        copy={SHARED_NAME}
         name={shared?.name ?? ''}
         action="save"
         busy={shared?.sending ?? false}

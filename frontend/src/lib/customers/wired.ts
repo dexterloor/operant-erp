@@ -1,5 +1,6 @@
-import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, ALLOW_SHARED_NAME, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_CREATE_REFUSAL, CUSTOMER_RESTORE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type CreateCustomerInput, type Customer } from '../api/customers';
+import { ADDRESS_ADD_REFUSAL, ADDRESS_REMOVE_REFUSAL, ADDRESS_SAVE_REFUSAL, CONTACT_ADD_REFUSAL, CONTACT_REMOVE_REFUSAL, CONTACT_SAVE_REFUSAL, CUSTOMER_CREATE_REFUSAL, CUSTOMER_RESTORE_REFUSAL, CUSTOMER_SAVE_REFUSAL, type CreateCustomerAddressInput, type CreateCustomerContactInput, type CreateCustomerInput, type Customer } from '../api/customers';
 import { PLATFORM_REFUSAL } from '../api/problems';
+import { sharedNameQuery } from '../api/sharedName';
 import type { ApiCaller } from '../bff/apiCall';
 import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { readOf, type ReadFailure } from '../bff/reads';
@@ -59,12 +60,6 @@ export interface CustomerWiring {
   /** After a 204, before the delete's re-read: the page raises what it shows to that re-read's stamp (the 204 floor, C-6). */
   readonly onDeleted?: (asOf: number) => void;
 }
-
-/**
- * The switch, as `CallOptions.query`, for a confirmed resend only (Revision 13 R13-1). A first send passes `undefined`, so
- * it never carries the switch (Fails-if 1).
- */
-const sharedNameQuery = (allow: boolean): URLSearchParams | undefined => (allow ? new URLSearchParams({ [ALLOW_SHARED_NAME.name]: ALLOW_SHARED_NAME.value }) : undefined);
 
 // C-2b (BK-47, b4-architecture.md Revision 13 R13-1, r13-red L-2): a FIRST send (no switch) refused
 // `customer.name_is_shared` returns `shared-name` with NO re-read (D-1: the customer was live when refused, F-6); the

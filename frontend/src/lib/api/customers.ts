@@ -13,8 +13,8 @@
 // (`CreateCustomerAddressInput`, `UpdateCustomerAddressInput`) and the two address refusal codes the family branches on
 // (`ADDRESS_ADD_REFUSAL`, `ADDRESS_SAVE_REFUSAL`). Customers C-5b adds Remove address's refusal code
 // (`ADDRESS_REMOVE_REFUSAL`); `DeleteCustomerAddress` has no body to mirror. Customers C-2b (BK-47) adds the shared-name
-// rule to `CUSTOMER_SAVE_REFUSAL`, its Restore twin `CUSTOMER_RESTORE_REFUSAL`, and the query switch `ALLOW_SHARED_NAME`
-// (b4-architecture.md Revision 13 R13-1); `RestoreCustomer` has no body.
+// rule to `CUSTOMER_SAVE_REFUSAL` and its Restore twin `CUSTOMER_RESTORE_REFUSAL`. The query switch is in
+// `lib/api/sharedName.ts`. `RestoreCustomer` has no body.
 
 /** `GetCustomer` / `ListCustomers` item. */
 export interface Customer {
@@ -125,14 +125,6 @@ export const CUSTOMER_RESTORE_REFUSAL = {
 export const CUSTOMER_CREATE_REFUSAL = {
   sharedName: 'customer.name_is_shared',
 } as const;
-
-/**
- * The "do it anyway" switch (BK-47, R13-1): a boolean QUERY parameter declared on exactly `CreateCustomer`,
- * `UpdateCustomer` and `RestoreCustomer` (`contracts/openapi.json`; contract test `test/contract/sharedNameSwitch.test.ts`).
- * A first send never carries it; only the person's **Save anyway** / **Restore anyway** resend does, with the constant
- * value `true`. The literal `allow_shared_name` lives in this file only (architecture.test.ts).
- */
-export const ALLOW_SHARED_NAME = { name: 'allow_shared_name', value: 'true' } as const;
 
 /**
  * `CreateCustomerContact`'s body (served `CustomerContact.CreateCustomerContactInput`). Add contact sends `name` as typed,

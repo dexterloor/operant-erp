@@ -94,7 +94,8 @@ const CASES: Case[] = [
     effect: "Until they're restored, they can't be added to orders or supplier catalogues, and any that customers return can't be counted or moved between locations.",
   },
   {
-    list: '/suppliers', resource: 'supplier', plural: 'suppliers', row: supplier, name: (n) => `Supplier ${n}`, note: '',
+    list: '/suppliers', resource: 'supplier', plural: 'suppliers', row: supplier, name: (n) => `Supplier ${n}`,
+    note: ' A supplier is left out if another one has the same name, or one that differs only in capitals or in spaces at the start or end. Open it to restore it there. If a current supplier has exactly the same name or code, that one has to be changed first.',
     ui: (a, canBulk = true) => <SuppliersList initial={paged([supplier(1, a), supplier(2, a)])} initialArchived={a} canBulk={canBulk} />,
     effect: "Until they're restored, they can't be chosen for new purchase orders.",
   },

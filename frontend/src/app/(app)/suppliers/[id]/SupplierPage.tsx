@@ -7,20 +7,21 @@ import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { SupplierForm } from '@/components/suppliers/SupplierForm';
 import styles from '@/components/suppliers/Suppliers.module.css';
 import { RestoreActions } from '@/components/records/RestoreActions';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, WENT_WRONG } from '@/copy/headings';
-import { DELETE_SUPPLIER, RESTORE_SUPPLIER, SUPPLIER_DOCUMENTS, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
+import { DELETE_SUPPLIER, RESTORE_SUPPLIER, SHARED_NAME, SUPPLIER_DOCUMENTS, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import type { CatalogueLoad } from '@/lib/suppliers/load';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
 import { gateCode } from '@/lib/bff/surface';
 import { loadSupplier } from '@/lib/suppliers/load';
-import type { SupplierChange } from '@/lib/suppliers/results';
-import { supplierDelete, supplierRestore, supplierSave } from '@/lib/suppliers/wired';
+import type { RestoreSupplierResult, SharedName, SupplierChange } from '@/lib/suppliers/results';
+import { supplierDelete, supplierRestore, supplierRestoreResend, supplierSave } from '@/lib/suppliers/wired';
 import { useArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
 import { HistorySection, useHistoryAsOf, type PageHistory } from '../../HistorySection';
@@ -55,7 +56,8 @@ type Cause = 'unreachable' | 'server-error';
 
 /**
  * The supplier page (suppliers-ux-copy.md Revision 1 — FINAL S-1 over Revision 0 B-3, B-5; IA L-4: the detail page is the
- * editor; Revision 8 R8-2; the `ItemPage` shape, its Delete from S-7). It holds the supplier in state and
+ * editor; Revision 8 R8-2; the `ItemPage` shape, its Delete from S-7). A Save or a Restore refused because another supplier
+ * has nearly the same name asks first (`SharedNameDialog`). It holds the supplier in state and
  * passes the re-read one to the form without a remount. Editable (Code, Name, Country, Currency, Payment terms) for an
  * UpdateSupplier holder on a live supplier; the same values as plain text otherwise, with no hints. Currency was plain
  * text in S-1…S-5 and is editable from S-6, with one unconditional hint. An archived supplier is read-only whatever the viewer holds, under the ST-9 banner
@@ -198,8 +200,9 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
   );
   // The wiring is built when an action runs, not during render: `commit` writes the stamp refs, which may only be
   // touched outside render (react-hooks/refs).
-  const save = useCallback((changes: SupplierChange) => supplierSave({ caller, id, stamp, setSupplier: commit, onRereadFailed: failed })(changes), [caller, id, stamp, commit, failed]);
+  const save = useCallback((changes: SupplierChange, allowSharedName?: boolean) => supplierSave({ caller, id, stamp, setSupplier: commit, onRereadFailed: failed })(changes, allowSharedName), [caller, id, stamp, commit, failed]);
   const restore = useCallback(() => supplierRestore({ caller, id, stamp, setSupplier: commit, onRereadFailed: failed })(), [caller, id, stamp, commit, failed]);
+  const resendRestore = useCallback(() => supplierRestoreResend({ caller, id, stamp, setSupplier: commit, onRereadFailed: failed })(), [caller, id, stamp, commit, failed]);
   // The 204 floor: raised before the delete's re-read is sent, so a reading requested earlier is dropped even when that
   // re-read fails. Without Math (the QR-2 backstop reads app files).
   const onDeleted = useCallback((s: number) => {
@@ -344,7 +347,7 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
         </Banner>
       ) : null}
       {supplier.archived_at !== null ? (
-        <RestoreActions
+        <RestoreActions<{ supplier: Supplier }, SharedName>
           archivedAt={supplier.archived_at}
           copy={{
             archivedBefore: SUPPLIER_PAGE.archivedOn,
@@ -357,6 +360,11 @@ export function SupplierPage({ initial, canEdit, canRestore, canDelete = false, 
           }}
           canRestore={canRestore}
           restore={restore}
+          confirm={{
+            needs: (r: RestoreSupplierResult): r is SharedName => r.kind === 'shared-name',
+            dialog: (step) => <SharedNameDialog open={step.open} copy={SHARED_NAME} name={supplier.name} action="restore" busy={step.busy} onConfirm={step.onConfirm} onCancel={step.onCancel} fallbackFocusRef={h1} />,
+            resend: resendRestore,
+          }}
           restoreCode={gateCode('RestoreSupplier')}
           timeZone={timeZone}
           announce={announce}

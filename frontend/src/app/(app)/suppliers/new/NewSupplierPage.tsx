@@ -6,7 +6,7 @@ import { SupplierCreateForm } from '@/components/suppliers/SupplierCreateForm';
 import { NEW_SUPPLIER } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import { gateCode } from '@/lib/bff/surface';
-import { supplierCreate } from '@/lib/suppliers/wired';
+import { supplierCreate, supplierCreateResend } from '@/lib/suppliers/wired';
 import { leaveArrivalMessage } from '../../arrivalMessage';
 import { useApiCaller } from '../../BffProvider';
 import listStyles from '../../Lists.module.css';
@@ -20,6 +20,7 @@ export function NewSupplierPage() {
   const router = useRouter();
   const h1 = useRef<HTMLHeadingElement>(null);
   const create = useMemo(() => supplierCreate(caller), [caller]);
+  const createAnyway = useMemo(() => supplierCreateResend(caller), [caller]);
   const onCreated = useCallback(
     (s: Supplier) => {
       const href = `/suppliers/${s.id}`;
@@ -35,7 +36,7 @@ export function NewSupplierPage() {
           {NEW_SUPPLIER.heading}
         </h1>
       </header>
-      <SupplierCreateForm create={create} createCode={gateCode('CreateSupplier')} onCreated={onCreated} />
+      <SupplierCreateForm create={create} createAnyway={createAnyway} createCode={gateCode('CreateSupplier')} onCreated={onCreated} fallbackFocusRef={h1} />
     </section>
   );
 }

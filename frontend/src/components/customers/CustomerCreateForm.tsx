@@ -3,12 +3,12 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_CREATED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, NEW_CUSTOMER } from '@/copy/customers';
+import { CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, NEW_CUSTOMER, SHARED_NAME } from '@/copy/customers';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
 import type { Customer } from '@/lib/api/customers';
@@ -266,6 +266,7 @@ export function CustomerCreateForm({ create, createAnyway, createCode, onCreated
       </div>
       <SharedNameDialog
         open={shared !== null}
+        copy={SHARED_NAME}
         name={shared?.sent.name ?? ''}
         action="create"
         busy={shared?.sending ?? false}

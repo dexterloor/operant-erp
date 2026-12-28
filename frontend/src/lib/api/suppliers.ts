@@ -122,3 +122,18 @@ export interface CreateSupplierProductInput {
   lead_time_days?: number | string;
   minimum_order_quantity?: string;
 }
+
+/**
+ * The one refusal code each supplier write branches on (one constant per operation, as for customers): another supplier, live or archived, has this name apart from capitals and outer spaces. Mapped to
+ * `shared-name` only when the request was sent without `ALLOW_SHARED_NAME`, compared in `lib/suppliers/wired.ts` only. A
+ * taken code, and a live supplier's exact name, are never this rule: the server checks both first.
+ */
+export const SUPPLIER_CREATE_REFUSAL = {
+  sharedName: 'supplier.name_is_shared',
+} as const;
+export const SUPPLIER_SAVE_REFUSAL = {
+  sharedName: 'supplier.name_is_shared',
+} as const;
+export const SUPPLIER_RESTORE_REFUSAL = {
+  sharedName: 'supplier.name_is_shared',
+} as const;

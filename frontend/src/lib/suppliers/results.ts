@@ -27,6 +27,7 @@ export type SupplierChange = Partial<Pick<UpdateSupplierInput, SupplierField>>;
  */
 export type SaveSupplierResult =
   | { kind: 'saved'; supplier: Supplier; sentAsOf: number }
+  | SharedName
   | { kind: 'invalid'; fieldErrors: FieldErrors<SupplierField>; formErrors: string[] }
   | { kind: 'refused-archived'; message: string; sentAsOf: number }
   | Refused
@@ -36,18 +37,32 @@ export type SaveSupplierResult =
   | Unreachable
   | ServerError;
 
-/** The form's Save: only the changed fields are sent (the form builds the body with `changedFields`). */
-export type SaveSupplierAction = (changes: SupplierChange) => Promise<SaveSupplierResult>;
+/**
+ * A FIRST send refused because another supplier, live or archived, has the name apart from capitals and outer spaces
+ * (the customers' kind). No re-read: the screen opens the shared-name dialog. Never returned
+ * for a send that carried the switch.
+ */
+export interface SharedName {
+  kind: 'shared-name';
+}
+
+/**
+ * The form's Save: only the changed fields are sent (the form builds the body with `changedFields`). `allowSharedName`
+ * (default false) is set ONLY by the dialog's **Save anyway**, which resends the refused body unchanged.
+ */
+export type SaveSupplierAction = (changes: SupplierChange, allowSharedName?: boolean) => Promise<SaveSupplierResult>;
 
 /**
  * `POST /suppliers/{id}/restoration` (no body, no key). `restored` carries the 200 body. `refused` is a 409 (S8 not
  * archived, S9 / S10 code or name taken, P1), shown under the archived banner as sent. `already-live`: a refusal after
- * which the re-read found the supplier live (an interrupted press that committed, another tab).
+ * which the re-read found the supplier live (an interrupted press that committed, another tab). `shared-name` only on a
+ * first send; `ResendSupplierRestore` cannot return it (the dialog cannot reopen from a resend).
  */
-export type RestoreSupplierResult = RestoreResult<{ supplier: Supplier }>;
+export type RestoreSupplierResult = RestoreResult<{ supplier: Supplier }> | SharedName;
 
 /** The archived page's Restore supplier. Caller contract: `restored` resolves after the re-read supplier is committed. */
 export type RestoreSupplierAction = () => Promise<RestoreSupplierResult>;
+export type ResendSupplierRestore = () => Promise<RestoreResult<{ supplier: Supplier }>>;
 
 /**
  * `/suppliers/new`'s fields, in screen order (the first field with a 422 sentence takes focus). A name the mirrored create
@@ -60,11 +75,13 @@ export type CreateSupplierValues = Record<CreateSupplierField, string>;
 
 /**
  * `POST /suppliers` (fresh Idempotency-Key per submit; the create does not replay on it). `created` carries the 201 body;
- * `invalid` a 422 mapped onto the form; `refused` a 409 (S2 code taken, S4 name taken, P1), shown as sent.
+ * `invalid` a 422 mapped onto the form; `refused` a 409 (S2 code taken, S4 name taken, P1), shown as sent; `shared-name`
+ * only on a first send (the dialog asks).
  */
 export type CreateSupplierResult =
   | { kind: 'created'; supplier: Supplier }
   | { kind: 'invalid'; fieldErrors: FieldErrors<CreateSupplierField>; formErrors: string[] }
+  | SharedName
   | Refused
   | Forbidden
   | NotFound
@@ -72,7 +89,10 @@ export type CreateSupplierResult =
   | Unreachable
   | ServerError;
 
+/** New supplier's first send: never carries the switch. */
 export type CreateSupplierAction = (values: CreateSupplierValues) => Promise<CreateSupplierResult>;
+/** **Create anyway**: the first send's values again, with the switch and a fresh key. Its type cannot return `shared-name`. */
+export type ResendSupplierCreate = (values: CreateSupplierValues) => Promise<Exclude<CreateSupplierResult, SharedName>>;
 
 /**
  * Suppliers S-4 (suppliers-plan.md Revision 1 — FINAL §R1-4 S-4): a catalogue entry's editable fields, in the Edit

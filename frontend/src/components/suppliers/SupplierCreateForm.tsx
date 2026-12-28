@@ -1,26 +1,32 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { COULD_NOT_REACH, MIXED_FIELDS_TOO, NOT_CREATED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { PAGE_STATES } from '@/copy/shell';
-import { NEW_SUPPLIER, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
+import { NEW_SUPPLIER, SHARED_NAME, SUPPLIER_FORBIDDEN, SUPPLIER_PAGE } from '@/copy/suppliers';
 import type { Supplier } from '@/lib/api/suppliers';
 import { marksAnyField } from '@/lib/forms/fieldErrors';
 import type { FieldErrors } from '@/lib/results';
-import { CREATE_SUPPLIER_FIELDS, type CreateSupplierAction, type CreateSupplierField, type CreateSupplierResult, type CreateSupplierValues } from '@/lib/suppliers/results';
+import { CREATE_SUPPLIER_FIELDS, type CreateSupplierAction, type CreateSupplierField, type CreateSupplierResult, type CreateSupplierValues, type ResendSupplierCreate } from '@/lib/suppliers/results';
 import styles from './Suppliers.module.css';
 
 export interface SupplierCreateFormProps {
   create: CreateSupplierAction;
+  /** **Create anyway**: the first send's values again, with the switch (never `shared-name`). */
+  createAnyway: ResendSupplierCreate;
   /** `gateCode('CreateSupplier')`, for the lost-permission sentence's label (SUPPLIER_FORBIDDEN). */
   createCode: string | null;
   /** Called once per submit answered `created` (the page leaves the arrival message and navigates). */
   onCreated: (supplier: Supplier) => void;
+  /** The page's `<h1>`, the dialog's fallback focus target. */
+  fallbackFocusRef: RefObject<HTMLElement | null>;
 }
 
 interface Notice {
@@ -38,14 +44,20 @@ interface Notice {
  * into a number (R9-2). A 422's field sentences show beside their fields and its others in the banner; a 409 and every
  * other failure show in the banner under **Not created**, the server's sentence as sent. A lost answer says the
  * interrupted sentence (search the list), never "try again": the create does not replay. After `invalid`, focus goes to
- * the first field with an error in screen order; after a banner, to its heading. A 401 renders nothing.
+ * the first field with an error in screen order; after a banner, to its heading. A 401 renders nothing. A first send refused
+ * because another supplier has nearly this name opens `SharedNameDialog` with the Name as sent; **Create anyway** resends the
+ * values captured at the press, with the switch, once; **Cancel** sends nothing and keeps the values.
  */
-export function SupplierCreateForm({ create, createCode, onCreated }: SupplierCreateFormProps) {
+export function SupplierCreateForm({ create, createAnyway, createCode, onCreated, fallbackFocusRef }: SupplierCreateFormProps) {
   const [values, setValues] = useState<CreateSupplierValues>({ code: '', name: '', country_code: '', currency_code: '', payment_terms_days: '' });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<CreateSupplierField>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ gen: number; to: 'banner' | CreateSupplierField } | null>(null);
+  // The dialog holds the values the refused send SENT (never recomputed from the form); `sending` is the one resend's busy
+  // span, guarded against a second press.
+  const [shared, setShared] = useState<{ sent: CreateSupplierValues; sending: boolean } | null>(null);
+  const resending = useRef(false);
   const bannerRef = useRef<HTMLHeadingElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -76,7 +88,7 @@ export function SupplierCreateForm({ create, createCode, onCreated }: SupplierCr
   // The interrupted sentence names the code as sent; one that is empty after trimming names none (UX `interruptedNoCode`).
   const interrupted = (code: string) => (code.trim() !== '' ? NEW_SUPPLIER.interrupted(code) : NEW_SUPPLIER.interruptedNoCode);
 
-  const settle = (r: CreateSupplierResult, code: string) => {
+  const settle = (r: Exclude<CreateSupplierResult, { kind: 'shared-name' }>, code: string) => {
     switch (r.kind) {
       case 'created':
         setFieldErrors({});
@@ -132,7 +144,7 @@ export function SupplierCreateForm({ create, createCode, onCreated }: SupplierCr
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || shared !== null) return;
     // An empty terms field is the person's own unfinished input, caught on every press; nothing is sent. Only the empty
     // field: the server's range rule is never copied here (R9-2, ST-4f).
     if (values.payment_terms_days === '') {
@@ -152,6 +164,32 @@ export function SupplierCreateForm({ create, createCode, onCreated }: SupplierCr
     // A 201 keeps the form busy: the page is already navigating to the new record, and a press before it lands would send
     // a new key and be refused as a duplicate under "Not created" (suppliers-s2-red.md L-1). Every other answer gives it back.
     if (r.kind !== 'created') setBusy(false);
+    if (r.kind === 'shared-name') {
+      // No notice; the dialog opens with the Name as sent. The values stay.
+      setNotice(null);
+      setFieldErrors({});
+      setShared({ sent, sending: false });
+      return;
+    }
+    settle(r, sent.code);
+  };
+
+  // **Create anyway**: the captured values once more, with the switch, once per press.
+  const onCreateAnyway = async () => {
+    if (shared === null || resending.current) return;
+    resending.current = true;
+    const { sent } = shared;
+    setShared({ ...shared, sending: true });
+    let r: Exclude<CreateSupplierResult, { kind: 'shared-name' }>;
+    try {
+      r = await createAnyway(sent);
+    } catch {
+      r = { kind: 'unreachable' };
+    }
+    resending.current = false;
+    // The dialog's close is committed first, then the ordinary outcome moves focus and speaks.
+    flushSync(() => setShared(null));
+    if (r.kind === 'created') setBusy(true);
     settle(r, sent.code);
   };
 
@@ -213,6 +251,19 @@ export function SupplierCreateForm({ create, createCode, onCreated }: SupplierCr
         </Button>
         <Link href="/suppliers">{NEW_SUPPLIER.cancel}</Link>
       </div>
+      <SharedNameDialog
+        open={shared !== null}
+        copy={SHARED_NAME}
+        name={shared?.sent.name ?? ''}
+        action="create"
+        busy={shared?.sending ?? false}
+        onConfirm={() => void onCreateAnyway()}
+        onCancel={() => {
+          // Cancel sends nothing and changes no value.
+          if (!resending.current) setShared(null);
+        }}
+        fallbackFocusRef={fallbackFocusRef}
+      />
     </form>
   );
 }

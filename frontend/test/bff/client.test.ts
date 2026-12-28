@@ -242,6 +242,13 @@ describe('callApi — T-AU, T-I1 and the session handling', () => {
     expect(calls[1]![1].body).toBeUndefined();
   });
 
+  it('a supplier write carries the shared-name switch too', async () => {
+    const calls = stubFetch(() => Response.json({}));
+    await createApiCaller(deps()).operation(op({ method: 'PATCH', template: '/api/v1/suppliers/{id}' }), { id: ID }, { name: 'N' }, { query: new URLSearchParams({ allow_shared_name: 'true' }) });
+    expect(calls[0]![0]).toBe(`/bff/api/suppliers/${ID}?allow_shared_name=true`);
+    expect(calls[0]![1].body).toBe(JSON.stringify({ name: 'N' }));
+  });
+
   it('an unreachable server resolves unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('x'))));
     expect(await createApiCaller(deps()).operation(op(), { id: ID })).toEqual({ kind: 'unreachable' });

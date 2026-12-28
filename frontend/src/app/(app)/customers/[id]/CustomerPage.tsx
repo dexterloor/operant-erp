@@ -4,15 +4,15 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { CustomerForm } from '@/components/customers/CustomerForm';
-import { SharedNameDialog } from '@/components/customers/SharedNameDialog';
 import { DeleteDialog } from '@/components/records/DeleteDialog';
 import { RestoreActions } from '@/components/records/RestoreActions';
+import { SharedNameDialog } from '@/components/records/SharedNameDialog';
 import { RegionError } from '@/components/states/PageStates';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { LiveRegion, useLiveRegion } from '@/components/ui/LiveRegion';
 import { COULD_NOT_REACH, NOT_SAVED, REFUSED_WITHOUT_MESSAGE, WENT_WRONG } from '@/copy/headings';
-import { CUSTOMER_DOCUMENTS, CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER } from '@/copy/customers';
+import { CUSTOMER_DOCUMENTS, CUSTOMER_FORBIDDEN, CUSTOMER_PAGE, DELETE_CUSTOMER, RESTORE_CUSTOMER, SHARED_NAME } from '@/copy/customers';
 import type { Customer } from '@/lib/api/customers';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
 import { readOf, type ReadFailure } from '@/lib/bff/reads';
@@ -369,7 +369,7 @@ export function CustomerPage({ customer: initial, canEdit = false, canRestore = 
           restore={restore}
           confirm={{
             needs: (r: RestoreCustomerResult): r is SharedName => r.kind === 'shared-name',
-            dialog: (step) => <SharedNameDialog open={step.open} name={customer.name} action="restore" busy={step.busy} onConfirm={step.onConfirm} onCancel={step.onCancel} fallbackFocusRef={h1} />,
+            dialog: (step) => <SharedNameDialog open={step.open} copy={SHARED_NAME} name={customer.name} action="restore" busy={step.busy} onConfirm={step.onConfirm} onCancel={step.onCancel} fallbackFocusRef={h1} />,
             resend: resendRestore,
           }}
           restoreCode={gateCode('RestoreCustomer')}

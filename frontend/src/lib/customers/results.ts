@@ -99,7 +99,7 @@ export type CreateCustomerField = (typeof CREATE_CUSTOMER_FIELDS)[number];
 export type CreateCustomerValues = Record<CreateCustomerField, string>;
 
 /**
- * `POST /customers` (Customers C-3; the `CreateSupplierResult` shape plus `shared-name`). `created` carries the 201 body;
+ * `POST /customers` (Customers C-3; the `CreateSupplierResult` shape). `created` carries the 201 body;
  * `invalid` a 422 mapped onto the form; `refused` a 409 (R1 code taken, P1), shown under **Not created** as sent;
  * `shared-name` only on a first send (the ST-9a dialog). No re-read: the page navigates to the new customer.
  */

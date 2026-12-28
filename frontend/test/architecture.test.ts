@@ -353,6 +353,9 @@ const REFUSAL_HOMES: Record<string, readonly string[]> = {
   // customerSave / customerRestore only, and only on a first send (a confirmed resend takes the ordinary path).
   // Customers C-3: the same rule in `CUSTOMER_CREATE_REFUSAL.sharedName`, compared in customerCreate only, first send only.
   'src/lib/api/customers.ts': ['customer.is_archived', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.name_is_shared', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived', 'customer.is_archived'],
+  // Suppliers: the same rule of theirs, one constant per operation (`SUPPLIER_CREATE_REFUSAL`, `SUPPLIER_SAVE_REFUSAL`,
+  // `SUPPLIER_RESTORE_REFUSAL`), compared in lib/suppliers/wired.ts only, first send only.
+  'src/lib/api/suppliers.ts': ['supplier.name_is_shared', 'supplier.name_is_shared', 'supplier.name_is_shared'],
   'src/lib/api/purchasing.ts': ['purchase_order.is_editable_only_while_draft', 'purchase_order_line.supplier_lists_the_item', 'purchase_order.status_transition_is_legal', 'purchase_order.changed_since_read', 'purchase_order.is_awaiting_delivery', 'purchase_order.approver_is_not_the_creator', 'purchase_order_line.is_not_archived', 'purchase_order_line.is_archived', 'purchase_order_line.is_not_over_received', 'stock_level.on_hand_fits', 'purchase_order.is_archived', 'purchase_order.is_not_archived'],
   // Sales S-1b (s1b-ux-copy.md Revision 1 — FINAL §R1-6): Ship's refusal rules, `FULFILMENT_REFUSAL`, compared in
   // lib/sales/wired.ts `fulfilmentCreate` only. F1, F2, F3 re-read and are said in the client's words; F5, F7a, F7b render
@@ -485,7 +488,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // CSV export added: lib/exports/{request,save}.ts and lib/api/exports.ts.
   // Ask's calls added: lib/ask/wired.ts.
   // The Ask panel added: lib/api/ask.ts and lib/ask/{results,links}.ts.
-  'src/lib': 125,
+  'src/lib': 126,
   // b3b-followup C-2 added: components/shell/PageError.tsx. C-9 added: components/shell/RootNotFound.tsx.
   // Restore role added: components/permissions/RoleRestoreActions.tsx.
   // Revision 7 step 3 (A-19 item 1) added: components/ui/TextField.tsx.
@@ -552,7 +555,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Sales S-1a added: lib/api/sales.ts. Overview O-1 added: lib/api/overview.ts.
   // Workspace settings added: lib/api/settings.ts. Audit log added: lib/api/audit.ts.
   // CSV export added: lib/api/exports.ts. Ask added: lib/api/ask.ts.
-  'src/lib/api': 18,
+  // Shared supplier names added: lib/api/sharedName.ts (the switch, moved out of customers.ts).
+  'src/lib/api': 19,
   // Role proposals added: lib/roles/owner.ts.
   // Give a role to several people added: lib/roles/bulkOffer.ts, lib/bulk/roles.ts, components/bulk/{BulkRoleBar,BulkRoleDialog}.tsx.
   'src/lib/roles': 13,
@@ -578,8 +582,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Customers C-4a added: AddContactForm.tsx and ContactForm.tsx (Add and Edit contact's dialogs, customers-plan-c4c5.md
   // Revision 0 F-7: create and edit split, the AddEntryForm / EntryForm precedent).
   // Customers C-5a added: components/customers/{AddAddressForm,AddressForm}.tsx (Add and Edit address's dialogs, the same split).
-  // Customers C-2b added: SharedNameDialog.tsx (the shared-name dialog, b4-architecture.md Revision 13 R13-1).
-  'src/components/customers': 7,
+  // SharedNameDialog.tsx is in components/records/, because suppliers ask too.
+  'src/components/customers': 6,
   // Purchase orders PO-1 (Revision 8 R8-2; Revision 10 R10-2) added: the purchasing loaders. PO-2 added: results and
   // wired (Restore purchase order, the family's first action).
   // An order from the reorder list added: gates.ts (the operations a new order needs).
@@ -650,7 +654,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // WarehouseRestoreActions.tsx (now components/records/).
   'src/components/warehouses': 5,
   // Revision 8 R8-3 (items I-0a) added: DeleteDialog.tsx, RestoreActions.tsx (moved from components/warehouses/).
-  'src/components/records': 2,
+  // Shared supplier names added: SharedNameDialog.tsx (moved from components/customers/).
+  'src/components/records': 3,
   // items I-0a RED M-3: per-folder counts for the folders enrolled in the scans above (contents unchanged).
   'src/components/auth': 5,
   'src/components/shell': 11,
@@ -2625,9 +2630,9 @@ function recordsImportViolations(files: readonly SourceFile[]): Violation[] {
 }
 
 describe('architecture — R8-3: components/records is props-only and names no family (items I-0a)', () => {
-  it('the real folder holds the two moved components and imports nothing family-specific', () => {
+  it('the real folder holds the three shared components and imports nothing family-specific', () => {
     const files = walk(RECORDS_DIR);
-    expect(files.map((f) => f.file)).toEqual(['src/components/records/DeleteDialog.tsx', 'src/components/records/RestoreActions.tsx']);
+    expect(files.map((f) => f.file)).toEqual(['src/components/records/DeleteDialog.tsx', 'src/components/records/RestoreActions.tsx', 'src/components/records/SharedNameDialog.tsx']);
     expect(recordsImportViolations(files)).toEqual([]);
   });
 
@@ -6150,15 +6155,15 @@ describe('architecture — stock ST-2: the FE-R2 twin reaches the stock-on-hand 
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Customers C-2b (b4-architecture.md Revision 13 R13-1 Fails-if 5; r13-red L-6): the shared-name dialog is imported only
-// by the customer components and the customer routes, and the switch's literal `allow_shared_name` lives in
-// `src/lib/api/customers.ts` only (a hand-written `?allow_shared_name=true` is the likeliest way a first send would carry
-// it). `components/records` importing no family folder is the existing R8-3 clause.
+// The shared-name dialog is imported only by the customer
+// and supplier components and routes, and the switch's literal `allow_shared_name` lives in `src/lib/api/sharedName.ts` only
+// (a hand-written `?allow_shared_name=true` is the likeliest way a first send would carry it). `components/records`
+// importing no family folder is checked above.
 // ---------------------------------------------------------------------------------------------------------------------
 
-const SHARED_NAME_DIALOG = 'src/components/customers/SharedNameDialog';
-const SHARED_NAME_IMPORTERS_ALLOWED = ['src/components/customers', 'src/app/(app)/customers'] as const;
-const SWITCH_LITERAL_HOME = 'src/lib/api/customers.ts';
+const SHARED_NAME_DIALOG = 'src/components/records/SharedNameDialog';
+const SHARED_NAME_IMPORTERS_ALLOWED = ['src/components/customers', 'src/app/(app)/customers', 'src/components/suppliers', 'src/app/(app)/suppliers'] as const;
+const SWITCH_LITERAL_HOME = 'src/lib/api/sharedName.ts';
 
 function sharedNameViolations(files: readonly SourceFile[]): { violations: Violation[]; importers: string[]; literalFiles: string[] } {
   const violations: Violation[] = [];
@@ -6168,34 +6173,35 @@ function sharedNameViolations(files: readonly SourceFile[]): { violations: Viola
     const imports = specifiersOf(sf).some((spec) => withoutExtension(targetOf(sf.file, spec)) === SHARED_NAME_DIALOG);
     if (imports) {
       importers.push(sf.file);
-      if (!SHARED_NAME_IMPORTERS_ALLOWED.some((d) => under(sf.file, d))) violations.push({ file: sf.file, detail: 'imports SharedNameDialog outside components/customers and app/(app)/customers (R13-1 Fails-if 5)' });
+      if (!SHARED_NAME_IMPORTERS_ALLOWED.some((d) => under(sf.file, d))) violations.push({ file: sf.file, detail: 'imports SharedNameDialog outside the customer and supplier folders' });
     }
     if (sf.source.includes('allow_shared_name')) {
       literalFiles.push(sf.file);
-      if (sf.file !== SWITCH_LITERAL_HOME) violations.push({ file: sf.file, detail: `names allow_shared_name outside ${SWITCH_LITERAL_HOME} (r13-red L-6)` });
+      if (sf.file !== SWITCH_LITERAL_HOME) violations.push({ file: sf.file, detail: `names allow_shared_name outside ${SWITCH_LITERAL_HOME}` });
     }
   }
   return { violations, importers, literalFiles };
 }
 
-describe('architecture — customers C-2b: the shared-name dialog and the switch literal stay home (R13-1 Fails-if 5, r13-red L-6)', () => {
+describe('architecture — the shared-name dialog and the switch literal stay home', () => {
   it('the real tree has no breach, and the check sees the real importers and the real home (not vacuous)', () => {
     const got = sharedNameViolations(walk('src'));
     expect(got.violations).toEqual([]);
-    expect(got.importers).toEqual(expect.arrayContaining(['src/components/customers/CustomerForm.tsx', 'src/app/(app)/customers/[id]/CustomerPage.tsx']));
+    expect(got.importers).toEqual(expect.arrayContaining(['src/components/customers/CustomerForm.tsx', 'src/app/(app)/customers/[id]/CustomerPage.tsx', 'src/components/suppliers/SupplierForm.tsx', 'src/components/suppliers/SupplierCreateForm.tsx', 'src/app/(app)/suppliers/[id]/SupplierPage.tsx']));
     expect(got.literalFiles).toEqual([SWITCH_LITERAL_HOME]);
   });
 
   it('planted: an import from records/ or another family, and a hand-written query string, are each red', () => {
     const planted: SourceFile[] = [
-      { file: 'src/components/records/RestoreActions.tsx', source: "import { SharedNameDialog } from '@/components/customers/SharedNameDialog';" },
-      { file: 'src/app/(app)/suppliers/[id]/SupplierPage.tsx', source: "import { SharedNameDialog } from '../../../../components/customers/SharedNameDialog';" },
+      { file: 'src/components/records/RestoreActions.tsx', source: "import { SharedNameDialog } from './SharedNameDialog';" },
+      { file: 'src/app/(app)/items/[id]/ItemPage.tsx', source: "import { SharedNameDialog } from '../../../../components/records/SharedNameDialog';" },
       { file: 'src/lib/customers/wired.ts', source: "const q = '?allow_shared_name=true';" },
       // Green controls: the allowed homes.
-      { file: 'src/components/customers/CustomerForm.tsx', source: "import { SharedNameDialog } from '@/components/customers/SharedNameDialog';" },
-      { file: 'src/lib/api/customers.ts', source: "export const ALLOW_SHARED_NAME = { name: 'allow_shared_name', value: 'true' } as const;" },
+      { file: 'src/components/customers/CustomerForm.tsx', source: "import { SharedNameDialog } from '@/components/records/SharedNameDialog';" },
+      { file: 'src/app/(app)/suppliers/[id]/SupplierPage.tsx', source: "import { SharedNameDialog } from '../../../../components/records/SharedNameDialog';" },
+      { file: 'src/lib/api/sharedName.ts', source: "export const ALLOW_SHARED_NAME = { name: 'allow_shared_name', value: 'true' } as const;" },
     ];
-    expect(sharedNameViolations(planted).violations.map((v) => v.file)).toEqual(['src/components/records/RestoreActions.tsx', 'src/app/(app)/suppliers/[id]/SupplierPage.tsx', 'src/lib/customers/wired.ts']);
+    expect(sharedNameViolations(planted).violations.map((v) => v.file)).toEqual(['src/components/records/RestoreActions.tsx', 'src/app/(app)/items/[id]/ItemPage.tsx', 'src/lib/customers/wired.ts']);
   });
 });
 

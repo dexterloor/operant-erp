@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\SharedKernel\ValueObject;
 
 /**
- * **`?allow_shared_name`, BK-47** (`docs/session13/bk47-design.md` Revision 1 R1-3 / R1-6; `RESIDUAL_GAPS.md` G-48): the
+ * **`?allow_shared_name`**: the
  * query parameter that lets `CreateCustomer`, `UpdateCustomer` and `RestoreCustomer` go ahead when another customer,
  * live or archived, already has the name. It skips the shared-name refusal and nothing else: never the code check, never
- * any other rule (API-19e: a write's query parameter is a directive deciding one of the write's own refusals).
+ * any other rule (a write's query parameter is a directive deciding one of the write's own refusals).
  * **`CreateSupplier`, `UpdateSupplier` and `RestoreSupplier` take it too**, for a name that differs from another supplier's
  * only in capitals or outer spaces, or is an archived one's; it never skips the refusal of a live supplier's exact name.
  *
@@ -18,10 +18,10 @@ namespace App\SharedKernel\ValueObject;
  * The value is the `archived` parse the list providers already ship: absent → off; `true` or `1` → on; `false`
  * or `0` → off; anything else — the empty value, `2`, `yes`, or PHP's array form `?allow_shared_name[]=1` — is the one
  * error {@see self::error()}. {@see self::fromQuery()} never throws: the writer puts the error into the SAME 422 as the
- * body's field errors (`bk47-red.md` L-4), so a request with a blank name and a malformed switch is told both at once.
+ * body's field errors, so a request with a blank name and a malformed switch is told both at once.
  *
  * Every writer path takes the switch as a **required** argument, so every caller says what it passes; bulk restore passes
- * {@see self::off()} explicitly (design §2.4).
+ * {@see self::off()} explicitly.
  */
 final readonly class SharedNameSwitch
 {

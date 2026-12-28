@@ -360,7 +360,7 @@ final readonly class SupplierWriter
         try {
             return $this->tenants->run($this->tenant->tenantId(), function (EntityManagerInterface $em) use ($id, $identity, $switch): SupplierView {
                 $connection = $em->getConnection();
-                // fetchAssociative, never fetchOne: a live row's  would read as "no row".
+                // fetchAssociative, never fetchOne: a live row's `false` would read as "no row".
                 $row = $connection->fetchAssociative('SELECT deleted_at IS NOT NULL AS archived, code, name FROM supplier WHERE id = ?::uuid FOR NO KEY UPDATE', [$id]);
                 if (false === $row) {
                     throw ApiProblem::notFound();

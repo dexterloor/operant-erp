@@ -56,7 +56,7 @@ export interface RestoreActionsProps<S, C extends { kind: string } = never> {
   canRestore: boolean;
   /** The restore itself. Caller contract: `restored` resolves after the re-read record is committed. */
   restore: () => Promise<RestoreResult<S> | C>;
-  /** R13-1c: a family's one confirm step (customers' shared-name dialog). Absent: behaviour is unchanged. */
+  /** A family's one confirm step (the customers' and suppliers' shared-name dialog). Absent: behaviour is unchanged. */
   confirm?: RestoreConfirm<S, C>;
   /** The restore operation's permission code (B-8 reads its label), or null when the contract names none. */
   restoreCode: string | null;

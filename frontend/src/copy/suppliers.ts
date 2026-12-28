@@ -127,7 +127,21 @@ export const SUPPLIER_PAGE = {
   archivedAfter: '.',
 } as const;
 
-/** UX S-1 `RESTORE_SUPPLIER` (CONFIRMS R1-17 / ST-9): in the archived banner, no dialog. */
+/**
+ * The suppliers' words for the shared-name dialog (`components/records/SharedNameDialog`). `heading(name)` takes the
+ * Name as typed (Create, Save) or the stored name (Restore). Not the customers' heading: the other supplier's name may
+ * differ in capitals.
+ */
+export const SHARED_NAME = {
+  heading: (name: string) => `“${name}” may already be a supplier.`,
+  body: "Another supplier, possibly an archived one, has this name or one that differs only in capitals or in spaces at the start or end. Check it isn't the same supplier before you go ahead.",
+  saveAnyway: 'Save anyway',
+  restoreAnyway: 'Restore anyway',
+  createAnyway: 'Create anyway',
+  cancel: 'Cancel',
+} as const;
+
+/** UX S-1 `RESTORE_SUPPLIER` (CONFIRMS R1-17 / ST-9): in the archived banner; the shared-name dialog sits in front of it. */
 export const RESTORE_SUPPLIER = {
   action: 'Restore supplier',
   after: (code: string) => `${code} was restored.`,
@@ -162,10 +176,13 @@ export const DELETE_SUPPLIER = {
 
 /**
  * Deleting or restoring several suppliers from the list. `deleteEffect` is `DELETE_SUPPLIER.body`'s own claim, in the plural.
+ * `restoreNote`: restoring several never asks about a shared name, so it leaves that supplier out; its own page asks.
  */
 export const SUPPLIERS_BULK = {
   nouns: { singular: 'supplier', plural: 'suppliers' },
   deleteEffect: "Until they're restored, they can't be chosen for new purchase orders.",
+  restoreNote:
+    'A supplier is left out if another one has the same name, or one that differs only in capitals or in spaces at the start or end. Open it to restore it there. If a current supplier has exactly the same name or code, that one has to be changed first.',
 } as const;
 
 /** UX S-1 `SUPPLIER_FORBIDDEN` (CONFIRMS R1-5): the label is read from `permissionLabels.ts` by the operation's code. */

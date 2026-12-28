@@ -209,7 +209,7 @@ export const NEW_CUSTOMER = {
 } as const;
 
 /**
- * C-2b (BK-47; `STATES.md` ST-9a, amended 2026-11-25): the shared-name dialog (`components/customers/SharedNameDialog`),
+ * C-2b (BK-47; `STATES.md` ST-9a, amended 2026-11-25): the customers' words for the shared-name dialog (`components/records/SharedNameDialog`),
  * word for word. `heading(name)` takes the Name as typed (Save) or the stored name (Restore).
  */
 export const SHARED_NAME = {
