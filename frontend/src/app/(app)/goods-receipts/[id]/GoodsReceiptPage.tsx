@@ -56,7 +56,7 @@ export function GoodsReceiptPage({ receipt, canOpenOrder, canOpenItem }: GoodsRe
       <section aria-labelledby={linesHeading}>
         <h2 id={linesHeading}>{GOODS_RECEIPT_PAGE.linesHeading}</h2>
         <TableScroll labelledBy={linesHeading}>
-          <table className={listStyles.table}>
+          <table className={listStyles.table} aria-labelledby={linesHeading}>
             <thead>
               <tr>
                 <th scope="col">{GOODS_RECEIPT_PAGE.orderLine}</th>

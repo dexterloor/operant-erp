@@ -940,7 +940,7 @@ export function ArchivableList<T extends { id: string; archived_at?: string | nu
               <EmptyBlock empty={empty} segmented={segments !== null} v={{ archived: shown.archived, q: shownQ, tenantHasRows: shown.tenantHasRows, busy, switchTo, clearSearch, ...segmentControls }} />
             ) : (
               <TableScroll {...(headingText !== null ? { label: headingText } : { labelledBy: headingId! })}>
-                <table className={styles.table}>
+                <table className={styles.table} aria-label={headingText ?? undefined} aria-labelledby={headingText === null ? headingId : undefined}>
                   {archived && archivedView?.caption !== undefined ? <caption>{archivedView.caption}</caption> : null}
                   <thead>
                     <tr>

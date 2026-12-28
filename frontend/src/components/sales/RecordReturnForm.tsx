@@ -102,7 +102,7 @@ export function RecordReturnForm({ headingId, lines, bins, reason, reasonError, 
           </p>
         ) : null}
         <TableScroll labelledBy={headingId}>
-          <table className={styles.table}>
+          <table className={styles.table} aria-labelledby={headingId}>
             <thead>
               <tr>
                 <th scope="col">{RECORD_RETURN.line}</th>

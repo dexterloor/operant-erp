@@ -496,7 +496,7 @@ function BulkPreview() {
           </Button>
         ))}
       </div>
-      <h3 ref={h1} tabIndex={-1}>
+      <h3 id="pv-bulk-list" ref={h1} tabIndex={-1}>
         Sample suppliers
       </h3>
       <BulkNotices bulk={bulk} />
@@ -510,7 +510,7 @@ function BulkPreview() {
         onReread={() => undefined}
         fallbackFocusRef={h1}
       />
-      <table className={styles.table}>
+      <table className={styles.table} aria-labelledby="pv-bulk-list">
         <thead>
           <tr>
             <BulkHeaderCheckbox bulk={bulk} pageIds={pageIds} />

@@ -379,7 +379,7 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
           {v.lines.length === 0 && addRow !== null ? <p>{SALES_ORDER_LINES.emptyNote}</p> : null}
           {v.lines.length > 0 || addRow !== null ? (
             <TableScroll labelledBy={headingId}>
-              <table className={listStyles.table}>
+              <table className={listStyles.table} aria-labelledby={headingId}>
                 <thead>
                   <tr>
                     <th scope="col">{SALES_ORDER_LINES.line}</th>
@@ -489,7 +489,7 @@ export function LinesSection({ order, lines, onLinesRead, announce, add = null, 
                 <>
                   <p>{SALES_ORDER_LINES.deletedLinesNote}</p>
                   <TableScroll labelledBy={deletedHeadingId}>
-                    <table className={listStyles.table}>
+                    <table className={listStyles.table} aria-labelledby={deletedHeadingId}>
                       <thead>
                         <tr>
                           <th scope="col">{SALES_ORDER_LINES.line}</th>

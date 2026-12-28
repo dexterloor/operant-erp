@@ -908,7 +908,7 @@ function InvoiceLinesSection({ invoice, initial, canOpenItem, creditedColumns }:
 function LinesTable({ headingId, lines, canOpenItem, currency, creditedColumns }: { headingId: string; lines: InvoiceLine[]; canOpenItem: boolean; currency: string; creditedColumns: boolean }) {
   return (
     <TableScroll labelledBy={headingId}>
-      <table className={listStyles.table}>
+      <table className={listStyles.table} aria-labelledby={headingId}>
         <thead>
           <tr>
             <th scope="col">{INVOICE_PAGE.orderLine}</th>

@@ -265,7 +265,7 @@ function ReturnLinesSection({ salesReturn, canOpenItem }: { salesReturn: SalesRe
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{SALES_RETURN_PAGE.linesHeading}</h2>
       <TableScroll labelledBy={headingId}>
-        <table className={listStyles.table}>
+        <table className={listStyles.table} aria-labelledby={headingId}>
           <thead>
             <tr>
               <th scope="col">{SALES_RETURN_PAGE.orderLine}</th>
@@ -317,7 +317,7 @@ function DecisionsSection({ salesReturn, canOpenCreditNote, canDecide, onUndo }:
       <h2 id={headingId}>{RETURN_DECISIONS.heading}</h2>
       {mayUndo ? <p>{RETURN_DECISIONS.onlyOwnerUndoes}</p> : null}
       <TableScroll labelledBy={headingId}>
-        <table className={listStyles.table}>
+        <table className={listStyles.table} aria-labelledby={headingId}>
           <thead>
             <tr>
               <th scope="col">{RETURN_DECISIONS.orderLine}</th>

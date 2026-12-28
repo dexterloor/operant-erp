@@ -275,6 +275,18 @@ describe('A-17 items 5–8 — tenantHasRows, empty, archivedView, notice/footer
     await waitFor(() => expect(region()).toHaveTextContent('Nothing starts with “zq”.'));
   });
 
+  it("the table is named by the page's heading, or by its section's, in each view; a caption never becomes its name (FE-R57)", () => {
+    const { unmount } = renderWired(<PageFixture initial={ok([live('b1')])} load={scriptedLoad().load} />);
+    expect(screen.getByRole('table')).toHaveAccessibleName('Things');
+    unmount();
+    const archived = renderWired(<PageFixture initial={ok([gone('b1', '2026-10-01T00:00:00Z')])} initialArchived load={scriptedLoad().load} archivedView={{ order: 'newest-deleted-first', caption: 'Most recently deleted first', rows: 'plain' }} />);
+    expect(screen.getByRole('table')).toHaveAccessibleName('Archived things');
+    expect(document.querySelector('caption')).toHaveTextContent('Most recently deleted first');
+    archived.unmount();
+    renderWired(<SectionFixture initial={ok([live('b1')])} load={scriptedLoad().load} />);
+    expect(screen.getByRole('table')).toHaveAccessibleName('Locations');
+  });
+
   it("'as-served' keeps the server's order and renders no caption; 'newest-deleted-first' re-orders and captions", () => {
     const rows = [gone('OLD', '2026-01-01T00:00:00Z'), gone('NEW', '2026-09-01T00:00:00Z')];
     const { unmount } = renderWired(<PageFixture initial={ok(rows)} initialArchived load={scriptedLoad().load} />);

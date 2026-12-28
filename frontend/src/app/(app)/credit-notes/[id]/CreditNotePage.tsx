@@ -95,7 +95,7 @@ function CreditNoteLinesSection({ creditNote, canOpenItem }: { creditNote: Credi
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{CREDIT_NOTE_PAGE.linesHeading}</h2>
       <TableScroll labelledBy={headingId}>
-        <table className={listStyles.table}>
+        <table className={listStyles.table} aria-labelledby={headingId}>
           <thead>
             <tr>
               <th scope="col">{CREDIT_NOTE_PAGE.orderLine}</th>

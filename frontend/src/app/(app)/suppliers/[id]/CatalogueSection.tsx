@@ -399,7 +399,7 @@ export function CatalogueSection({ supplierId, initial, supplierArchived, canOpe
         <>
           {v.nextCursor !== null ? <p>{CATALOGUE.partial(v.entries.length)}</p> : null}
           <TableScroll labelledBy={headingId}>
-            <table className={listStyles.table}>
+            <table className={listStyles.table} aria-labelledby={headingId}>
               <thead>
                 <tr>
                   <th scope="col">{CATALOGUE.supplierSku}</th>

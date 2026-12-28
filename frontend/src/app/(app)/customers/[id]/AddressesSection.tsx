@@ -296,7 +296,7 @@ export function AddressesSection({ customerId, initial, customerArchived, custom
         </>
       ) : (
         <TableScroll labelledBy={headingId}>
-          <table className={listStyles.table}>
+          <table className={listStyles.table} aria-labelledby={headingId}>
             <thead>
               <tr>
                 <th scope="col">{ADDRESSES_SECTION.kind}</th>

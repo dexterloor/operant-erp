@@ -95,7 +95,7 @@ export function CreditWithoutReturnForm(props: CreditWithoutReturnFormProps) {
       <p className={styles.hint}>{CREDIT_WITHOUT_RETURN.leaveEmpty}</p>
       {inParts ? <p className={styles.hint}>{CREDIT_WITHOUT_RETURN.partsNote}</p> : null}
       <TableScroll labelledBy={headingId} stack="tablet">
-        <table className={styles.table}>
+        <table className={styles.table} aria-labelledby={headingId}>
           <thead>
             <tr>
               <th scope="col">{CREDIT_WITHOUT_RETURN.orderLine}</th>

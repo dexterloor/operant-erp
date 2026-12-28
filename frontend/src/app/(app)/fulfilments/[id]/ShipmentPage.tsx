@@ -227,7 +227,7 @@ export function ShipmentPage({ fulfilment, canOpenOrder, canOpenCustomer = false
       <section aria-labelledby={linesHeading}>
         <h2 id={linesHeading}>{SHIPMENT_PAGE.linesHeading}</h2>
         <TableScroll labelledBy={linesHeading}>
-          <table className={listStyles.table}>
+          <table className={listStyles.table} aria-labelledby={linesHeading}>
             <thead>
               <tr>
                 <th scope="col">{SHIPMENT_PAGE.orderLine}</th>

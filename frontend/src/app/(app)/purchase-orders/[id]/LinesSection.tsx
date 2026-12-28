@@ -516,7 +516,7 @@ export function LinesSection({ order, lines, onLinesRead, canOpenItem, announce,
           {ok.lines.length > 0 && ok.nextCursor !== null ? <p>{ORDER_LINES.partial(ok.lines.length)}</p> : null}
           {ok.lines.length > 0 || add !== null ? (
             <TableScroll labelledBy={headingId}>
-              <table className={listStyles.table}>
+              <table className={listStyles.table} aria-labelledby={headingId}>
                 <thead>
                   <tr>
                     <th scope="col">{ORDER_LINES.line}</th>

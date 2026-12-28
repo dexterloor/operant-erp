@@ -8677,6 +8677,45 @@ function tablesOf(sf: SourceFile): { tables: number; bare: string[]; stacks: str
   return out;
 }
 
+/** The value of an attribute, as written; `null` when it isn't there or is empty. */
+function attributeOf(opening: ts.JsxOpeningLikeElement, name: string, tree: ts.SourceFile): string | null {
+  for (const a of opening.attributes.properties) {
+    if (!ts.isJsxAttribute(a) || a.name.getText(tree) !== name || a.initializer === undefined) continue;
+    const value = a.initializer.getText(tree);
+    return /^(["']\s*["']|\{\s*(["'`]\s*["'`]|undefined|null)\s*\})$/.test(value) ? null : value;
+  }
+  return null;
+}
+
+/** The one table whose name depends on its props: the shared list, named by its page heading or by its section's. */
+const LIST_TABLE = { file: 'src/app/(app)/ArchivableList.tsx', label: '{headingText ?? undefined}', labelledBy: '{headingText === null ? headingId : undefined}' };
+
+/**
+ * FE-R57: the tables that a screen reader would call only "table". A table is named by the heading its box is named by
+ * (`aria-labelledby`), or by a `<caption>` that is always there.
+ */
+function unnamedTables(files: readonly SourceFile[]): string[] {
+  const out: string[] = [];
+  for (const sf of files) {
+    const tree = parse(sf);
+    const visit = (node: ts.Node) => {
+      if (tagOf(node, tree) === 'table') {
+        const opening = ts.isJsxElement(node) ? node.openingElement : (node as ts.JsxSelfClosingElement);
+        const label = attributeOf(opening, 'aria-label', tree);
+        const labelledBy = attributeOf(opening, 'aria-labelledby', tree);
+        const box = ts.isJsxElement(node.parent) && tagOf(node.parent, tree) === 'TableScroll' ? attributeOf(node.parent.openingElement, 'labelledBy', tree) : null;
+        const caption = ts.isJsxElement(node) && node.children.some((c) => ts.isJsxElement(c) && tagOf(c, tree) === 'caption' && c.children.some((x) => x.getText(tree).trim() !== ''));
+        const isList = sf.file === LIST_TABLE.file && label === LIST_TABLE.label && labelledBy === LIST_TABLE.labelledBy;
+        const byHeading = label === null && labelledBy !== null && (box === null || box === labelledBy);
+        if (!isList && !byHeading && !(caption && label === null && labelledBy === null)) out.push(`${sf.file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+  }
+  return out;
+}
+
 const bareTables = (files: readonly SourceFile[]) => files.flatMap((f) => tablesOf(f).bare);
 const stackedTables = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).stacks.sort()] as const).filter(([, s]) => s.length > 0));
 const boxNames = (files: readonly SourceFile[]) => Object.fromEntries(files.map((f) => [f.file, tablesOf(f).names] as const).filter(([, n]) => n.length > 0));
@@ -8697,6 +8736,30 @@ describe('architecture — R24-1: every table sits in TableScroll, and the stack
 
   it('each box is named as listed', () => {
     expect(boxNames(tableFiles())).toEqual(BOX_NAMES);
+  });
+
+  it('every table has a name, the preview page\'s too (FE-R57)', () => {
+    const files = [...tableFiles(), ...walk('src/components/preview').filter((f) => f.file.endsWith('.tsx'))];
+    expect(files.some((f) => f.file === LIST_TABLE.file)).toBe(true);
+    expect(unnamedTables(files)).toEqual([]);
+  });
+
+  it('planted: a table without a name, with an empty or conditional one, or named by another heading than its box is found', () => {
+    const at = (source: string) => unnamedTables([{ file: 'src/app/(app)/x/X.tsx', source: `const a = ${source};` }]);
+    const found = ['src/app/(app)/x/X.tsx:1'];
+    expect(at('<TableScroll labelledBy={h}><table><tbody /></table></TableScroll>')).toEqual(found);
+    expect(at('<table />')).toEqual(found);
+    expect(at('<table aria-labelledby="" />')).toEqual(found);
+    expect(at('<table aria-labelledby={undefined} />')).toEqual(found);
+    expect(at('<TableScroll labelledBy={h}><table aria-labelledby={other} /></TableScroll>')).toEqual(found);
+    expect(at('<table><caption></caption></table>')).toEqual(found);
+    expect(at('<table>{archived ? <caption>x</caption> : null}</table>')).toEqual(found);
+    // Words typed on the table instead of the page's own heading.
+    expect(at('<table aria-label="Things" />')).toEqual(found);
+    // The shared list's own form is that file's alone.
+    expect(at(`<table aria-label=${LIST_TABLE.label} aria-labelledby=${LIST_TABLE.labelledBy} />`)).toEqual(found);
+    expect(at('<TableScroll labelledBy={h}><table aria-labelledby={h} /></TableScroll>')).toEqual([]);
+    expect(at('<TableScroll labelledBy={h}><table><caption>{copy.caption}</caption></table></TableScroll>')).toEqual([]);
   });
 
   it('in a file that stacks, no table part has a class of its own but a struck row', () => {

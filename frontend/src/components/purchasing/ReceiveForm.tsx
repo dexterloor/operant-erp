@@ -340,7 +340,7 @@ export function ReceiveForm({ headingId, order, lines: firstLines, locations: fi
         <p className={styles.muted}>{RECEIVE.prefillNote}</p>
         <p className={styles.muted}>{RECEIVE.doneLinesNote}</p>
         <TableScroll labelledBy={headingId}>
-          <table className={styles.receiveTable}>
+          <table className={styles.receiveTable} aria-labelledby={headingId}>
             <thead>
               <tr>
                 <th scope="col">{RECEIVE.line}</th>

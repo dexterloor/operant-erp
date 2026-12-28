@@ -310,7 +310,7 @@ export function ContactsSection({ customerId, initial, customerArchived, custome
         </>
       ) : (
         <TableScroll labelledBy={headingId}>
-          <table className={listStyles.table}>
+          <table className={listStyles.table} aria-labelledby={headingId}>
             <thead>
               <tr>
                 <th scope="col">{CONTACTS_SECTION.name}</th>
