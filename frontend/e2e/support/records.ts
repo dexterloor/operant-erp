@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { request, type Json } from './people.ts';
 
 interface Row extends Json {
@@ -8,7 +9,7 @@ interface Rows {
 }
 
 /** New for each run, so a scenario meets only its own records and stock can be compared exactly. */
-export const runId = () => Date.now().toString(36).toUpperCase();
+export const runId = () => `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`.toUpperCase();
 
 async function findBy(path: string, field: string, value: string): Promise<string> {
   const { items } = await request<Rows>('olivia', 'GET', path);
@@ -22,11 +23,6 @@ export const shelf = async () => findBy(`/warehouses/${await mainWarehouse()}/lo
 /** An item with no stock and no history, made by the administrator. */
 export async function newItem(sku: string): Promise<string> {
   return (await request<Row>('adam', 'POST', '/items', { sku, name: `End-to-end ${sku}`, unit_of_measure_code: 'EA' })).id;
-}
-
-export async function sellTo(supplierCode: string, itemId: string, sku: string): Promise<void> {
-  const supplier = await findBy(`/suppliers?q=${supplierCode}`, 'code', supplierCode);
-  await request('adam', 'POST', `/suppliers/${supplier}/products`, { inventory_item_id: itemId, supplier_sku: sku, unit_cost: '2.5000', lead_time_days: 7 });
 }
 
 /** The first count of an item on shelf A-01, by the warehouse operator. */

@@ -14,6 +14,8 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
+  // Every failed test starts a new worker, which signs people in again, and sign-ins are limited.
+  maxFailures: 10,
   timeout: 120_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],

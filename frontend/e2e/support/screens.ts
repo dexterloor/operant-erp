@@ -3,6 +3,8 @@ import { WEB } from './stack.ts';
 
 export const main = (page: Page): Locator => page.getByRole('main');
 export const heading = (page: Page): Locator => page.getByRole('heading', { level: 1 });
+/** What a screen reader is told, from the page's live regions. Most of it isn't shown, so it never stands in for what is. */
+export const spoken = (page: Page, words: string): Locator => page.getByRole('status').filter({ hasText: words }).first();
 
 /** Presses an action, then the button of the window that asks to confirm it, once it isn't busy: a busy one ignores presses. */
 export async function confirmed(page: Page, action: string): Promise<void> {

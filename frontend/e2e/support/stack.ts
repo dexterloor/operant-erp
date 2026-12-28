@@ -40,10 +40,16 @@ export const demoPassword = (): string => {
 const WINDOW_MS = 15 * 60_000;
 const MOST = 80;
 const A_RUN = 20;
+const NEAR_THE_LIMIT = 90;
 const recent = (): number[] => {
   if (!fs.existsSync(SIGN_INS)) return [];
   const all = JSON.parse(fs.readFileSync(SIGN_INS, 'utf8')) as number[];
   return all.filter((at) => Date.now() - at < WINDOW_MS);
 };
-export const countSignIn = () => fs.writeFileSync(SIGN_INS, JSON.stringify([...recent(), Date.now()]), { mode: 0o600 });
+/** Counts one sign-in, or stops: past the limit every later test would fail, and for a reason of its own. */
+export const countSignIn = () => {
+  const before = recent();
+  if (before.length >= NEAR_THE_LIMIT) throw new Error(`${before.length} sign-ins in the last 15 minutes, close to the API's limit. Many failed tests use them up. Wait, then run fewer tests.`);
+  fs.writeFileSync(SIGN_INS, JSON.stringify([...before, Date.now()]), { mode: 0o600 });
+};
 export const signInsLeft = () => ({ used: recent().length, enough: recent().length + A_RUN <= MOST });

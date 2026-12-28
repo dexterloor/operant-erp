@@ -298,7 +298,8 @@ make e2e-run
 
 Each run adds its own records to the demo and resets nothing. A failed run leaves screenshots, the error and, except
 for signing in, the browser's messages in `~/.cache/erp-e2e/last-run`. The web app must be on port 3000. On a Mac the run refuses on battery, where
-slowness looks like failure; `E2E_ANY_POWER=1` runs it anyway.
+slowness looks like failure; `E2E_ANY_POWER=1` runs it anyway. It stops after ten failures, so what it
+lists then isn't everything that is broken. To run one test: `make e2e-run E2E_ARGS='-g "PUR-1.a"'`.
 Not covered yet: Ask, invitations and password resets, returns and credit notes, exports, suppliers and customers, settings,
 other browsers, phone widths and keyboard-only use.
 

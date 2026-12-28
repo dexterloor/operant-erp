@@ -22,10 +22,12 @@ export const test = base.extend<{ openAs: OpenAs }>({
       await page.goto(path);
       return page;
     });
-    for (const p of pages) {
+    for (const [i, p] of pages.entries()) {
+      // One person can have two pages.
+      const name = `${i + 1}-${p.person}`;
       if (info.status !== info.expectedStatus) {
-        await p.page.screenshot({ fullPage: true, path: info.outputPath(`${p.person}.png`) }).catch(() => null);
-        fs.writeFileSync(info.outputPath(`${p.person}-console.txt`), clean(p.console.join('\n')));
+        await p.page.screenshot({ fullPage: true, path: info.outputPath(`${name}.png`) }).catch(() => null);
+        fs.writeFileSync(info.outputPath(`${name}-console.txt`), clean(p.console.join('\n')));
       }
       await p.page.context().close();
     }
