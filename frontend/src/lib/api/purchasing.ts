@@ -188,8 +188,8 @@ export interface UpdatePurchaseOrderLineInput {
 /**
  * `CancelPurchaseOrder`'s body (served `PurchaseOrder.CancelPurchaseOrderInput`; PO-7; the body is required). The reason
  * dialog sends `{}` when the Reason box is empty and `{ reason }` exactly as typed otherwise (the server trims, and a blank
- * reason is none there: `PurchaseOrderCancellation::reason()`). `null` is never sent. No length is served (SEC's cap, plan
- * R-11, is owed).
+ * reason is none there: `PurchaseOrderCancellation::reason()`). `null` is never sent. At most 500 characters after trimming;
+ * the server refuses more.
  */
 export interface CancelPurchaseOrderInput {
   reason?: string | null;

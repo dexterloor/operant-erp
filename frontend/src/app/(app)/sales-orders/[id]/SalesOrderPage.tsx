@@ -32,6 +32,7 @@ import { salesOrderCancel, salesOrderConfirm, salesOrderDelete, salesOrderRestor
 import { useArrivalMessage } from '../../arrivalMessage';
 import { isPlainPrimaryClick, leaveArrivalTarget } from '../../arrivalTarget';
 import { useApiCaller, useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import listStyles from '../../Lists.module.css';
 import { useCommittedState } from '../../useCommittedState';
 import { CustomerChoiceList } from '../CustomerChoiceList';
@@ -127,6 +128,9 @@ import styles from './SalesOrder.module.css';
 // for a live, non-draft order and a ListFulfilments holder). It shows while the committed order is live, not a draft and not
 // deleted here, and only when the server gave it a load, so a draft confirmed on this page shows none until the page is next
 // loaded (F1-R3). Its empty sentence follows the committed status: a Cancel on the page switches it, with no server render.
+//
+// Last, the order's History, from the server's first page. It reads itself again when the committed order's status or deleted time
+// changes, because Cancel, Confirm and Restore refresh no router.
 
 /** The first page of live customers, no search (every Change reads it afresh). */
 const FIRST_CUSTOMERS: PageRequest = { q: '', cursor: null };
@@ -223,6 +227,8 @@ export interface SalesOrderPageProps {
   shipments?: ShipmentsLoad | null;
   /** Shipments F-1b: `SHIPMENT_GATES.every(viewerMay)`, decided on the server; each shipment number links to its page only then. */
   canOpenShipment?: boolean;
+  /** The order's History, read by the server after the order, or null for a viewer who may not read it. Shown last, at every status. */
+  history?: PageHistory | null;
 }
 
 type LinesRead = Extract<OrderLinesLoad, { kind: 'ok' }>;
@@ -234,7 +240,7 @@ interface Shown {
 }
 type Cause = Exclude<ReadFailure, 'session-ended' | 'forbidden' | 'not-found'>;
 
-export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false, canDelete = false, shipments = null, canOpenShipment = false }: SalesOrderPageProps) {
+export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAccess, viewerId, canOpenCustomer, canOpenWarehouse, canReadLines = false, canEdit = false, canAddAddress = false, canAddLine = false, canEditLine = false, edit = null, canDeleteLine = false, canRestoreLine = false, deletedLines = null, canCancel = false, canConfirm = false, canRestore = false, canDelete = false, shipments = null, canOpenShipment = false, history = null }: SalesOrderPageProps) {
   const caller = useApiCaller();
   const router = useRouter();
   const timeZone = useViewerTimeZone();
@@ -450,6 +456,7 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
           return { kind: 'refused', message: r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE, final: false };
         case 'refused':
           return { kind: 'refused', message: REFUSED_WITHOUT_MESSAGE, final: false };
+        case 'reason-refused':
         case 'forbidden':
           return r;
       }
@@ -1027,6 +1034,8 @@ export function SalesOrderPage({ order: initial, lines: initialLines, fulfilAcce
       ) : null}
       {/* Shipments F-1b (UX key 71): after Lines; its empty sentence follows the committed status. */}
       {shipments !== null && s !== 'draft' && order.archived_at === null && !deletedHere ? <ShipmentsSection orderId={order.id} orderNumber={order.order_number} initial={shipments} canOpenShipment={canOpenShipment} cancelled={s === 'cancelled'} /> : null}
+      {/* A confirmation, a cancellation, a deletion and a restore are what the History records, and each changes one of these two. */}
+      {history !== null ? <HistorySection history={history} recordRead="GetSalesOrder" asOf={`${s} ${order.archived_at}`} /> : null}
       {confirming !== null ? <ConfirmSalesOrderDialog order={order} addState={addShown ? addState : 'empty'} run={() => confirmRun(confirming.version)} confirmCode={gateCode('ConfirmSalesOrder')} onConfirmStarted={clear} onClose={(o) => void closeConfirm(o)} fallbackFocusRef={h1} /> : null}
       {deleting ? (
         <DeleteDialog

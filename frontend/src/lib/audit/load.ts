@@ -40,9 +40,9 @@ export interface AuditRow {
 
 /**
  * One row of a record's History. No former name and no email is returned: a colleague isn't told that someone was renamed (SEC,
- * PC-11). An `AuditRow` doesn't fit here, on purpose.
+ * PC-11). An `AuditRow` doesn't fit here, on purpose, and has no `note`: what a person wrote is shown only on that record's own page.
  */
-export type HistoryRow = Omit<AuditRow, 'account' | 'recordedAs'> & { readonly account?: never; readonly recordedAs?: never; readonly expected_date_change: ExpectedDateChange | null };
+export type HistoryRow = Omit<AuditRow, 'account' | 'recordedAs'> & { readonly account?: never; readonly recordedAs?: never; readonly expected_date_change: ExpectedDateChange | null; readonly note: string | null };
 
 /** One page of the log, structurally a `PagedLoad<AuditRow>` (lib imports nothing from app). */
 export type AuditLogLoad =
@@ -92,6 +92,7 @@ const sharedRowOf = (row: ServedRow) => ({
 const historyRowOf = (row: AuditRecord): HistoryRow => ({
   ...sharedRowOf(row),
   expected_date_change: row.expected_date_change === null ? null : { old_expected_at: row.expected_date_change.old_expected_at, new_expected_at: row.expected_date_change.new_expected_at },
+  note: row.note,
 });
 
 const rowOf = (row: ServedRow): AuditRow => ({ ...sharedRowOf(row), account: accountOf(row), recordedAs: recordedAsOf(row) });
@@ -181,6 +182,7 @@ export async function loadRecordHistory(read: Read, subject: AnyHistorySubject, 
     typeof x.subject_type === 'string' &&
     typeof x.subject_id === 'string' &&
     isExpectedDateChange((x as { expected_date_change?: unknown }).expected_date_change) &&
+    isNullableString((x as { note?: unknown }).note) &&
     (parts.includes(x.subject_type) || (x.subject_type === subject.type && (byKindAlone || x.subject_id === subject.id)));
   if (!Array.isArray(items) || !items.every(isRecord) || !isNullableString(body?.next_cursor) || !isNullableString(body?.previous_cursor)) {
     return { kind: 'server-error' };

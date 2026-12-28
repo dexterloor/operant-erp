@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, expectedDateSentence, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
+import { AUDIT_LOG, AUDIT_LOG_PAGING, auditEventSentence, auditPageShown, expectedDateSentence, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE, writtenTextLabel } from '@/copy/audit';
 import { PERMISSION_LABELS } from '@/copy/permissionLabels';
 import { asksForParts, loadRecordHistory, partsOperationOf, type HistoryRow, type RecordHistory, type RecordHistoryLoad } from '@/lib/audit/load';
 import { ACTION_DEADLINES_MS, startDeadline } from '@/lib/bff/deadline';
@@ -73,6 +73,10 @@ function historySentence({ event_type, expected_date_change: change }: HistoryRo
   return { sentence: expectedDateSentence(day(change.old_expected_at), day(change.new_expected_at)), unknownCode: null };
 }
 
+/**
+ * The sentence and, under it, what the person wrote, as they typed it: plain text, its lines kept. It has an element of its own that
+ * is isolated, so a character in it that turns the writing direction round can't reorder the name or the time beside it.
+ */
 function Happened({ row }: { row: HistoryRow }) {
   const { sentence, unknownCode } = historySentence(row);
   return (
@@ -83,6 +87,14 @@ function Happened({ row }: { row: HistoryRow }) {
           {' '}
           <code className={styles.breakable}>{unknownCode}</code>
         </>
+      ) : null}
+      {row.note !== null ? (
+        <p className={styles.written}>
+          {writtenTextLabel(row.subject_type)}{' '}
+          <span dir="auto" className={styles.writtenText}>
+            {row.note}
+          </span>
+        </p>
       ) : null}
     </>
   );

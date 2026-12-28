@@ -41,8 +41,9 @@ interface Notice {
  * UX B-7 Cancel order's reason dialog (IA L-6 "reason form"; plan §2.5, §4 PO-7; Rev 1a: single line). Danger tone, initial
  * focus on **Keep order** (the dismiss; never a bare "Cancel"). The body names what cancelling does, chosen from the status
  * shown when the dialog opened (ordered / partly received). One optional **Reason** (`TextField`, single line, its hint
- * says nothing in the app shows it yet — owner notice C-5); no length cap until SEC sets one (plan R-11). There is no form
- * element: Enter in the Reason sends nothing, so the irreversible action is only ever the button.
+ * says who can read it): 500 characters after trimming; the server refuses more, the box doesn't cut the text off, and the
+ * server's sentence is shown at the box with the text kept. There is no form element: Enter in the Reason sends nothing, so
+ * the irreversible action is only ever the button.
  *
  * A refusal renders inside under **Not cancelled**, its heading takes focus (the shared `Dialog`), and the dialog stays
  * open. `refused` (C1 DSoD-1 as sent; the page's UX D-2 sentences after C2; C3 as sent) and `not-found` remove Cancel order
@@ -53,11 +54,15 @@ interface Notice {
 export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFocusRef, onCancelStarted }: CancelOrderDialogProps) {
   const keep = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  /** Whether the notice shown says that a press got no answer. */
+  const lost = useRef(false);
   const gen = useRef(0);
   const reasonId = useId();
   // Taken once, when the dialog opens: a re-read committed under it (C2) must not rewrite what the person read.
   const [opened] = useState(() => ({ number: order.order_number, supplier: order.supplier.name, partly: order.status === 'partially_received' }));
   const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [final, setFinal] = useState(false);
@@ -65,12 +70,14 @@ export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFoc
 
   const show = (heading: string, body: ReactNode) => {
     gen.current += 1;
+    lost.current = heading === COULD_NOT_REACH || heading === WENT_WRONG;
     setNotice({ gen: gen.current, heading, body });
   };
 
   const confirm = async () => {
     if (busy || final) return;
     onCancelStarted?.();
+    setReasonError(undefined);
     setBusy(true);
     let r: CancelDialogResult;
     try {
@@ -82,6 +89,12 @@ export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFoc
     switch (r.kind) {
       case 'cancelled':
         onClose({ cancelled: true, reread: true });
+        return;
+      case 'reason-refused':
+        // It says nothing about an earlier press that got no answer, so that notice stays; any other goes.
+        if (!lost.current) setNotice(null);
+        setReasonError(r.message);
+        reasonRef.current?.focus();
         return;
       case 'contention':
         show(NOT_CANCELLED, r.message !== '' ? r.message : REFUSED_WITHOUT_MESSAGE);
@@ -146,7 +159,7 @@ export function CancelOrderDialog({ order, run, cancelCode, onClose, fallbackFoc
       }
     >
       <div className={styles.dialogField}>
-        <TextField id={reasonId} label={CANCEL_ORDER.reason} hint={CANCEL_ORDER.reasonHint} value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
+        <TextField ref={reasonRef} id={reasonId} label={CANCEL_ORDER.reason} hint={CANCEL_ORDER.reasonHint} error={reasonError} value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
       </div>
       {busy ? null : (
         <Button ref={keep} onClick={dismiss}>

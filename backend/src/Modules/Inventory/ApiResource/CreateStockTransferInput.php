@@ -33,7 +33,7 @@ final class CreateStockTransferInput
     #[ApiProperty(required: true, schema: ['type' => 'string', 'minLength' => 1])]
     public mixed $quantity;
 
-    #[ApiProperty(schema: ['type' => ['string', 'null']])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'maxLength' => 500, 'description' => 'Why the stock is being moved. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. Control characters other than tabs and line breaks are refused. It is shown in the History of both movements, and can\'t be changed or deleted.'])]
     public mixed $note;
 
     /** @return array<string, mixed> wire name => value, for exactly the fields the body carried */

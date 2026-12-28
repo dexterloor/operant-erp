@@ -785,7 +785,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted. |
+| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. Control characters other than tabs and line breaks are refused. It is shown in the order's History, and can't be changed or deleted. |
 
 ## PurchaseOrder.ChangePurchaseOrderExpectedDateInput
 
@@ -1036,7 +1036,7 @@ One field defect.
 
 | Field | Type | Required | Nullable | Limits | Description |
 | --- | --- | --- | --- | --- | --- |
-| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. It is shown in the order's History, and can't be changed or deleted. |
+| `reason` | string | no | yes | maxLength `500` | Why the order is being cancelled. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. Control characters other than tabs and line breaks are refused. It is shown in the order's History, and can't be changed or deleted. |
 
 ## SalesOrder.ConfirmSalesOrderInput
 
@@ -1290,7 +1290,7 @@ One field defect.
 | --- | --- | --- | --- | --- | --- |
 | `counted_quantity` | string | yes | no | minLength `1` |  |
 | `inventory_item_id` | string (`uuid`) | yes | no |  |  |
-| `note` | string | yes | no | minLength `1` |  |
+| `note` | string | yes | no | minLength `1`, maxLength `500` | Why the stock is being corrected. At most 500 characters, counted after surrounding spaces are removed. Control characters other than tabs and line breaks are refused. It is shown in the movement's History, and can't be changed or deleted. |
 | `storage_location_id` | string (`uuid`) | yes | no |  |  |
 | `version` | integer | yes | yes |  |  |
 
@@ -1300,7 +1300,7 @@ One field defect.
 | --- | --- | --- | --- | --- | --- |
 | `destination_storage_location_id` | string (`uuid`) | yes | no |  |  |
 | `inventory_item_id` | string (`uuid`) | yes | no |  |  |
-| `note` | string | no | yes |  |  |
+| `note` | string | no | yes | maxLength `500` | Why the stock is being moved. Leave it out, or send null, if there is nothing to say. At most 500 characters, counted after surrounding spaces are removed. Control characters other than tabs and line breaks are refused. It is shown in the History of both movements, and can't be changed or deleted. |
 | `quantity` | string | yes | no | minLength `1` |  |
 | `source_storage_location_id` | string (`uuid`) | yes | no |  |  |
 

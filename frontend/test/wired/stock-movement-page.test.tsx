@@ -1,12 +1,13 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/stock-movements/x' }));
+import type { PageHistory } from '@/app/(app)/HistorySection';
 import { StockMovementPage, type StockMovementPageProps } from '@/app/(app)/stock-movements/[id]/StockMovementPage';
 import { movementColumns } from '@/app/(app)/stock-movements/StockMovementsList';
 import type { StockMovement } from '@/lib/api/stock';
 import { formatDateTime } from '@/lib/format/dates';
 import { sourceOf } from '@/lib/stock/source';
-import { renderWired, TZ } from './harness';
+import { renderWired, TZ, VIEWER_ID } from './harness';
 
 // Stock ST-1 (stock-plan.md §2.2, §6.5; UX B-2 detail column, B-6, S-13; stock-st1-red.md L-10, L-11, L-12;
 // b4-architecture.md Revision 11 R11-3, R11-4, R11-5): the read-only movement page, from the server page's props.
@@ -135,6 +136,45 @@ describe('/stock-movements/[id] — the source (UX B-2 detail column, S-13; 6.5-
       expect(ddAfter('Source')).toHaveTextContent(new RegExp(`^${word}$`));
       unmount();
     }
+  });
+});
+
+describe('/stock-movements/[id] — the History', () => {
+  const historyOf = (note: string | null): PageHistory => ({
+    subject: { type: 'stock_movement', id: RECEIVED.id },
+    load: {
+      kind: 'ok',
+      items: [{ id: 'h1', occurred_at: RECEIVED.occurred_at, event_type: 'stock_movement.adjusted', actor: { id: VIEWER_ID, display_name: 'Ada Lovelace' }, who: 'Ada Lovelace', subject_type: 'stock_movement', subject_id: RECEIVED.id, expected_date_change: null, note }],
+      nextCursor: null,
+      previousCursor: null,
+    },
+    readId: 'read-1',
+    viewerId: VIEWER_ID,
+  });
+  const cells = () => within(screen.getByRole('table')).getAllByRole('cell').map((c) => c.textContent);
+
+  // Plant: put it above the links → red.
+  it.each([
+    ['a count', 'adjustment', null],
+    ['a move out', 'transfer_out', 'stock_movement'],
+    ['a move in', 'transfer_in', 'stock_movement'],
+  ])('%s: last on the page, who recorded it, when, and the note', (_, reason, source_type) => {
+    const m: StockMovement = { ...RECEIVED, reason, source_type, source_id: source_type === null ? null : PARTNER_ID };
+    show({ movement: m, source: sourceOf(m, ALL), receiptNumber: null, history: historyOf('Broken in the aisle') });
+    const heading = screen.getByRole('heading', { level: 2, name: 'History' });
+    expect(screen.getByRole('link', { name: 'Back to stock movements' }).compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('This shows who recorded this count or move, and when. It shows their note, if they wrote one.')).toBeInTheDocument();
+    expect(cells()).toEqual([formatDateTime(RECEIVED.occurred_at, TZ), 'Counted or moved stockNote: Broken in the aisle', 'Ada Lovelace (you)']);
+  });
+
+  it('a move without a note: the event alone', () => {
+    show({ history: historyOf(null) });
+    expect(cells()[1]).toBe('Counted or moved stock');
+  });
+
+  it('none given: no section', () => {
+    show();
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
   });
 });
 

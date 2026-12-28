@@ -240,7 +240,12 @@ export function auditPageShown(n: number, newest: string, oldest: string, senten
  */
 export const HISTORY_COVERS = {
   purchase_order:
-    "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+    "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. A cancellation shows its reason, if one was given. Raising the order, edits to a draft and goods received aren't listed.",
+  // UX to confirm, with the reason sentence above.
+  sales_order:
+    "This shows recorded confirmations, cancellations, deletions and restores of this order, and who made them. A cancellation shows its reason, if one was given. Raising the order, edits to a draft, shipments and returns aren't listed.",
+  // UX to confirm. Only a count and a move have a History: any other movement's facts stand on the document it came from.
+  stock_movement: 'This shows who recorded this count or move, and when. It shows their note, if they wrote one.',
   tenant_settings:
     "This shows recorded changes to the workspace's display name, and who made them. The old and new names aren't shown, and setting up the workspace isn't listed.",
   // UX to confirm. "Recorded": the time is when it was recorded, not when the money arrived, and "who" isn't who paid.
@@ -267,6 +272,9 @@ export const HISTORY_COVERS_ALONE: Readonly<Partial<Record<keyof typeof HISTORY_
   supplier: (permission) =>
     `This shows recorded changes to this supplier, and who made them. It doesn't say what was changed. Changes to supplier catalogues aren't shown here: to see those you need the "${permission}" permission. Purchase orders aren't listed.`,
 };
+
+/** Before what a person wrote: an order's cancellation has a reason, a stock movement a note. UX to confirm. */
+export const writtenTextLabel = (subjectType: string | null): string => (subjectType === 'stock_movement' ? 'Note:' : 'Reason:');
 
 /** A record's own History, on its page. The columns and the paging are the audit log's. */
 export const HISTORY = {

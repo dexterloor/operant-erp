@@ -6,7 +6,7 @@ import { isRecordId } from '../bff/paths';
 import { quantityChange } from '../format/quantity';
 import type { Refused, Violation } from '../results';
 import type { PendingMoves } from './pendingMoves';
-import type { CountedError, MoveEntry, MoveQuantityError, MoveSend, NoteError, OnRecord, PendingMove, StockCountAction, StockCountResult, StockCounts, StockMoveAction, StockMoveResult, StockMoves } from './results';
+import type { CountedError, MoveEntry, MoveNoteError, MoveQuantityError, MoveSend, NoteError, OnRecord, PendingMove, StockCountAction, StockCountResult, StockCounts, StockMoveAction, StockMoveResult, StockMoves } from './results';
 
 // Stock ST-3a-1: Record count, the stock family's first write (`CreateStockAdjustment`). It sends what was counted and the
 // version the form opened with; the server works out the change. A wrong version is refused before anything is written, so
@@ -20,7 +20,8 @@ import type { CountedError, MoveEntry, MoveQuantityError, MoveSend, NoteError, O
 export const MATCHING_NOTE = 'Count matches the record.';
 
 const COUNTED_ERRORS: Readonly<Record<string, CountedError>> = { required: 'empty', not_a_decimal: 'not-a-number', out_of_range: 'not-a-number', negative: 'negative' };
-const NOTE_ERRORS: Readonly<Record<string, NoteError>> = { required: 'blank', blank: 'blank', too_long: 'too-long' };
+const NOTE_ERRORS: Readonly<Record<string, NoteError>> = { required: 'blank', blank: 'blank', too_long: 'too-long', invalid_character: 'characters' };
+const MOVE_NOTE_ERRORS: Readonly<Record<string, MoveNoteError>> = { too_long: 'too-long', invalid_character: 'characters' };
 const RECORD_POINTERS: readonly string[] = ['/inventory_item_id', '/storage_location_id'];
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
@@ -335,11 +336,11 @@ function moveRefusal(r: Refused, then: { answered(): void; unchanged(): void; ea
     }
     then.unchanged();
     let quantity: MoveQuantityError | null = null;
-    let note: 'too-long' | null = null;
+    let note: MoveNoteError | null = null;
     let destination: 'same-as-source' | null = null;
     for (const x of v) {
       if (x.pointer === '/quantity') quantity ??= MOVE_QUANTITY_ERRORS[x.code] ?? null;
-      else if (x.pointer === '/note' && x.code === 'too_long') note = 'too-long';
+      else if (x.pointer === '/note') note ??= MOVE_NOTE_ERRORS[x.code] ?? null;
       else if (x.pointer === DESTINATION && x.code === 'same_as_source') destination = 'same-as-source';
     }
     if (quantity !== null || note !== null || destination !== null) return { kind: 'invalid', quantity, note, destination, afterUnanswered };

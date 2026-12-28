@@ -203,13 +203,15 @@ export type DeleteOrderAction = () => Promise<DeleteOrderResult>;
  * carries the 200 body and resolves after the stamped re-read (the order and its lines) is committed — or, when it failed,
  * after the 200 body was committed and the page told. The stale kinds follow C2's rule and its re-read (committed whatever
  * it read): `already-cancelled` / `already-received` (UX D-2's sentences, built from it) or `changed-since-loaded` (the
- * re-read failed). `contention` is P1 (Cancel order kept); `refused` any other 409 as sent (C1 DSoD-1, C3 archived), final.
+ * re-read failed). `contention` is P1 (Cancel order kept); `reason-refused` a 422 at `/reason`, with its served sentence;
+ * `refused` any other 409 as sent (C1 DSoD-1, C3 archived), final.
  */
 export type CancelOrderResult =
   | { kind: 'cancelled'; order: PurchaseOrder }
   | { kind: 'already-cancelled'; order: PurchaseOrder }
   | { kind: 'already-received'; order: PurchaseOrder }
   | { kind: 'changed-since-loaded' }
+  | { kind: 'reason-refused'; message: string }
   | Contention
   | Refused
   | Forbidden
@@ -223,10 +225,10 @@ export type CancelOrderAction = (reason: string) => Promise<CancelOrderResult>;
 
 /**
  * What `components/purchasing/CancelOrderDialog` branches on (kinds only, never a code): the page maps the stale kinds onto
- * `refused` with UX D-2's sentence. `refused` and `not-found` leave Close only; `contention`, `forbidden` and an interrupted
- * request keep Cancel order.
+ * `refused` with UX D-2's sentence. `refused` and `not-found` leave Close only; `contention`, `forbidden`,
+ * `reason-refused` (shown at the Reason box) and an interrupted request keep Cancel order.
  */
-export type CancelDialogResult = { kind: 'cancelled' } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
+export type CancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | Contention | Refused | Forbidden | NotFound | SessionEnded | Unreachable | ServerError;
 
 /** An ordered or partly received live order: goods are still to come, so it can be received, cancelled or given another expected day. */
 export const isAwaitingDelivery = (o: PurchaseOrder): boolean => o.archived_at === null && (o.status === 'ordered' || o.status === 'partially_received');

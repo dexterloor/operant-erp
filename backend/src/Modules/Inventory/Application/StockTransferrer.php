@@ -330,11 +330,11 @@ final readonly class StockTransferrer implements TransferStock
     /** Owner Q-T3: absent, null and blank-after-trim are "no note" (null); otherwise the trimmed text. */
     private static function canonicalNote(mixed $note): ?string
     {
-        if (!\is_string($note) || '' === trim($note)) {
+        if (!\is_string($note) || '' === WrittenText::trimmed($note)) {
             return null;
         }
 
-        return trim($note);
+        return WrittenText::trimmed($note);
     }
 
     private static function bool(mixed $value): bool
@@ -382,9 +382,9 @@ final readonly class StockTransferrer implements TransferStock
         if (null !== $note) {
             if (!\is_string($note)) {
                 $errors[] = self::error('note', 'not_a_string', 'This field must be a string.');
-            } elseif (mb_strlen(trim($note)) > self::NOTE_MAX) {
+            } elseif (mb_strlen(WrittenText::trimmed($note)) > self::NOTE_MAX) {
                 $errors[] = self::error('note', 'too_long', 'The note must be at most 500 characters.');
-            } elseif (1 === preg_match(WrittenText::FORBIDDEN, trim($note))) {
+            } elseif (1 === preg_match(WrittenText::FORBIDDEN, WrittenText::trimmed($note))) {
                 $errors[] = self::error('note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.');
             }
         }

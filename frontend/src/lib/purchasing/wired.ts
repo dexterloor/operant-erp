@@ -493,7 +493,8 @@ export function orderDelete(w: OrderWiring): DeleteOrderAction {
 // or received in full elsewhere) is followed by a stamped re-read under the same deadline whose reading is committed
 // whatever it is (there is no typed choice to keep: the dialog is final after C2), and named — cancelled →
 // `already-cancelled`, received → `already-received` (UX D-2's sentences), anything else the refusal as sent; a failed
-// re-read is the page's region error and `changed-since-loaded`. Any other refusal (C1 DSoD-1, C3 archived) is returned as
+// re-read is the page's region error and `changed-since-loaded`. A 422 at `/reason` (too long, or a character it can't hold) is
+// `reason-refused` with its served sentence and no re-read. Any other refusal (C1 DSoD-1, C3 archived) is returned as
 // sent: the page re-reads once the dialog closes (FE-D1).
 export function orderCancel(w: OrderWiring): CancelOrderAction {
   return async (reason): Promise<CancelOrderResult> => {
@@ -516,6 +517,8 @@ export function orderCancel(w: OrderWiring): CancelOrderAction {
       switch (r.kind) {
         case 'refused': {
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
+          const { reason: wrong } = fieldErrorsFrom(r.violations ?? [], ['reason']).fieldErrors;
+          if (wrong !== undefined && wrong !== '') return { kind: 'reason-refused', message: wrong };
           if (r.rule !== PURCHASE_ORDER_REFUSAL.illegalTransition) return r;
           const s = w.stamp();
           const again = await loadPurchaseOrder(readOf(w.caller), w.id, deadline.signal);

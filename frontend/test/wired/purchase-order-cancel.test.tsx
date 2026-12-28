@@ -74,7 +74,7 @@ const badge = (label: string) => screen.queryByText(label, { selector: 'span' })
 const TITLE = 'Cancel PO-000001?';
 const BODY_ORDERED = "Nothing more will be expected on it, and it can't be reopened. The app doesn't tell Acme Supplies: let them know yourself.";
 const BODY_PARTLY = "Goods already received stay in stock, and their receipts stay as they are. Nothing more will be expected on it, and it can't be reopened. The app doesn't tell Acme Supplies: let them know yourself.";
-const HINT = 'Kept with the record of the cancellation. Nothing in the app shows it yet.';
+const HINT = "Shown in this order's History with your name, to people who can open the order. It can't be changed or deleted, so leave out people's names.";
 const AFTER = 'PO-000001 was cancelled. Nothing more is expected on it.';
 const AFTER_PARTLY = 'PO-000001 was cancelled. Goods already received stay in stock.';
 const ALREADY_CANCELLED = 'PO-000001 was already cancelled.';
@@ -603,6 +603,39 @@ describe('/purchase-orders/[id] — Cancel order (PO-7; UX B-7; D-2)', () => {
     await u.click(inDialog('Cancel order'));
     await waitFor(() => expect(region()).toHaveTextContent(AFTER));
     expect(calls.map((c) => c.method)).toEqual(['POST', 'POST', 'GET', 'GET']);
+  });
+
+  it.each([
+    ['too_long', 'The reason must be at most 500 characters.'],
+    ['invalid_character', "The reason can't contain control characters other than tabs and line breaks."],
+  ])('a reason refused as %s: the served sentence at the Reason box, with the focus and the text kept; Cancel order stays', async (code, message) => {
+    const calls = stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code, message }] }), json(200, CANCELLED), json(200, CANCELLED), LINES_REPLY()]);
+    const u = userEvent.setup();
+    show();
+    await u.click(cancelOrder());
+    await u.type(reason(), 'Raised twice');
+    await u.click(inDialog('Cancel order'));
+    expect(await within(dialog()).findByText(message)).toBeInTheDocument();
+    expect(reason()).toHaveFocus();
+    expect(reason()).toHaveValue('Raised twice');
+    expect(within(dialog()).queryByText('Not cancelled')).toBeNull();
+    expect(inDialog('Keep order')).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+    await u.click(inDialog('Cancel order'));
+    await waitFor(() => expect(region()).toHaveTextContent(AFTER));
+  });
+
+  it('a reason refused after a press that got no answer: both are said, because the refusal doesn’t say whether that press cancelled it', async () => {
+    stubFetch([lost, problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code: 'too_long', message: 'The reason must be at most 500 characters.' }] })]);
+    const u = userEvent.setup();
+    show();
+    await confirmCancel(u);
+    await waitFor(() => expect(within(dialog()).getByText("We couldn't reach the server.")).toHaveFocus());
+    await u.type(reason(), 'x');
+    await u.click(inDialog('Cancel order'));
+    expect(await within(dialog()).findByText('The reason must be at most 500 characters.')).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(reason()).toHaveFocus();
   });
 
   it('a 403 names "Cancel purchase orders" (B-12) and keeps Cancel order', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE } from '@/copy/audit';
+import { AUDIT_EVENT_CODES, AUDIT_EVENT_GROUPS, AUDIT_LOG, AUDIT_LOG_FILTER, auditEventOption, auditEventSentence, auditPageShown, auditRecordWord, HISTORY, HISTORY_COVERS, HISTORY_COVERS_ALONE, writtenTextLabel } from '@/copy/audit';
 import { PARTS_OPERATION } from '@/lib/audit/load';
 
 // Audit log T-3 (audit-log-design.md Revision 1, as changed by audit-log-final-red.md M-2, M-3, L-3).
@@ -56,10 +56,24 @@ describe('audit log T-3 — the sentences', () => {
 });
 
 describe('a record’s History — its words', () => {
-  it('the order’s note says what is listed, what isn’t, and that reasons aren’t', () => {
+  it('the order’s note says what is listed, what isn’t, and that a cancellation shows its reason', () => {
     expect(HISTORY_COVERS.purchase_order).toBe(
-      "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.",
+      "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. A cancellation shows its reason, if one was given. Raising the order, edits to a draft and goods received aren't listed.",
     );
+  });
+
+  it('the sales order’s note says what is listed, that a cancellation shows its reason, and what isn’t listed', () => {
+    expect(HISTORY_COVERS.sales_order).toBe(
+      "This shows recorded confirmations, cancellations, deletions and restores of this order, and who made them. A cancellation shows its reason, if one was given. Raising the order, edits to a draft, shipments and returns aren't listed.",
+    );
+  });
+
+  it('the stock movement’s note says that what was written is shown', () => {
+    expect(HISTORY_COVERS.stock_movement).toBe('This shows who recorded this count or move, and when. It shows their note, if they wrote one.');
+  });
+
+  it('what a person wrote is a note on a stock movement and a reason on an order', () => {
+    expect(['stock_movement', 'purchase_order', 'sales_order'].map(writtenTextLabel)).toEqual(['Note:', 'Reason:', 'Reason:']);
   });
 
   it('the workspace’s note says that neither name is shown, nor who set the workspace up', () => {

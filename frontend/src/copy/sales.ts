@@ -798,7 +798,7 @@ export const CANCEL_SALES_ORDER = {
   bodyConfirmed: "Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.",
   bodyPartly: "What has already been shipped stays shipped, and its shipments stay as they are. Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.",
   reason: 'Reason (optional)',
-  reasonHint: 'Kept with the record of the cancellation. Nothing in the app shows it yet.',
+  reasonHint: "Shown in this order's History with your name, to people who can open the order. It can't be changed or deleted, so leave out people's names.",
   after: (number: string) => `${number} was cancelled. Nothing more will be shipped on it.`,
   afterPartly: (number: string) => `${number} was cancelled. What was already shipped stays shipped, and nothing more will be.`,
   /** M-2: only when no earlier press of Cancel order lost its answer; otherwise the dialog closes as on a 200. */

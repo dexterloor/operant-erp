@@ -287,7 +287,7 @@ export const DELETE_ORDER = {
  * writes none; the house `Close`, as `DELETE_ORDER.close`). Heading `NOT_CANCELLED` on a refusal. The body is chosen from
  * the status shown when the dialog opens; `after` / `afterPartly` from the status the page held before the request; both are
  * spoken in the page's region. `alreadyCancelled` / `alreadyReceived` are UX D-2's, said from the re-read after C2. The
- * Reason is single-line (Rev 1a, X-5) with no length cap until SEC sets one (plan R-11; owed).
+ * Reason is single-line (Rev 1a, X-5): 500 characters after trimming; the server refuses more.
  */
 export const CANCEL_ORDER = {
   action: 'Cancel order',
@@ -298,7 +298,7 @@ export const CANCEL_ORDER = {
   bodyOrdered: (supplier: string) => `Nothing more will be expected on it, and it can't be reopened. The app doesn't tell ${supplier}: let them know yourself.`,
   bodyPartly: (supplier: string) => `Goods already received stay in stock, and their receipts stay as they are. Nothing more will be expected on it, and it can't be reopened. The app doesn't tell ${supplier}: let them know yourself.`,
   reason: 'Reason (optional)',
-  reasonHint: 'Kept with the record of the cancellation. Nothing in the app shows it yet.',
+  reasonHint: "Shown in this order's History with your name, to people who can open the order. It can't be changed or deleted, so leave out people's names.",
   after: (number: string) => `${number} was cancelled. Nothing more is expected on it.`,
   afterPartly: (number: string) => `${number} was cancelled. Goods already received stay in stock.`,
   /** UX TO CONFIRM (FE-R58): after either of those two, when an earlier press got no answer and this one found the order cancelled. */

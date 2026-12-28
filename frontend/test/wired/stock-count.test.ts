@@ -344,6 +344,7 @@ describe('stock ST-3a-1: field errors by pointer and code, never by the served t
     ['/note', 'required', { counted: null, note: 'blank' }],
     ['/note', 'blank', { counted: null, note: 'blank' }],
     ['/note', 'too_long', { counted: null, note: 'too-long' }],
+    ['/note', 'invalid_character', { counted: null, note: 'characters' }],
   ])('%s %s', async (pointer, code, errors) => {
     expect(await press(fields([pointer, code]))).toEqual({ kind: 'invalid', ...errors, afterUnanswered: false });
   });

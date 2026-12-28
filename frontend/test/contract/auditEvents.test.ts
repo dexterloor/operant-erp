@@ -56,13 +56,15 @@ const EVENTS_OF: Readonly<Record<string, readonly string[]>> = {
   supplier: ['created', 'deleted', 'restored', 'updated'],
   supplier_product: ['created', 'deleted', 'updated'],
   purchase_order: ['cancelled', 'deleted', 'expected_date_changed', 'placed', 'restored'],
+  sales_order: ['cancelled', 'confirmed', 'deleted', 'restored'],
+  stock_movement: ['adjusted'],
   tenant_settings: ['updated'],
   fulfilment: ['created'],
   sales_return: ['created'],
   goods_receipt: ['created'],
 };
 const ONE_EVENT = ['fulfilment', 'sales_return', 'goods_receipt'];
-/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these twelve. */
+/** One line for each kind whose events aren't the ones written above. A code's first part is the kind of record for these fourteen. */
 const movedKinds = (codes: readonly string[]): string[] =>
   Object.entries(EVENTS_OF).flatMap(([kind, events]) => {
     const now = codes.filter((code) => code.startsWith(`${kind}.`)).map((code) => code.slice(kind.length + 1)).sort();

@@ -5188,8 +5188,10 @@ const HISTORY_INVOICE_FILES: readonly string[] = ['src/app/(app)/invoices/[id]/I
 const HISTORY_CREDIT_NOTE_FILES: readonly string[] = ['src/app/(app)/credit-notes/[id]/CreditNotePage.tsx', 'src/app/(app)/credit-notes/[id]/page.tsx'];
 const HISTORY_CUSTOMER_FILES: readonly string[] = ['src/app/(app)/customers/[id]/CustomerPage.tsx', 'src/app/(app)/customers/[id]/page.tsx'];
 const HISTORY_SUPPLIER_FILES: readonly string[] = ['src/app/(app)/suppliers/[id]/SupplierPage.tsx', 'src/app/(app)/suppliers/[id]/page.tsx'];
+const HISTORY_SALES_ORDER_FILES: readonly string[] = ['src/app/(app)/sales-orders/[id]/SalesOrderPage.tsx', 'src/app/(app)/sales-orders/[id]/page.tsx'];
+const HISTORY_STOCK_MOVEMENT_FILES: readonly string[] = ['src/app/(app)/stock-movements/[id]/StockMovementPage.tsx', 'src/app/(app)/stock-movements/[id]/page.tsx'];
 /** The files that show a record's History. */
-const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES, ...HISTORY_CREDIT_NOTE_FILES, ...HISTORY_CUSTOMER_FILES, ...HISTORY_SUPPLIER_FILES];
+const HISTORY_USERS: readonly string[] = [...HISTORY_SETTINGS_FILES, ...HISTORY_ORDER_FILES, ...HISTORY_INVOICE_FILES, ...HISTORY_CREDIT_NOTE_FILES, ...HISTORY_CUSTOMER_FILES, ...HISTORY_SUPPLIER_FILES, ...HISTORY_SALES_ORDER_FILES, ...HISTORY_STOCK_MOVEMENT_FILES];
 
 /**
  * Every file that shows a History and isn't listed, or is listed and doesn't; and, if the settings

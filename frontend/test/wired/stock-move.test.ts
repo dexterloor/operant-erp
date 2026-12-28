@@ -359,6 +359,7 @@ describe('stock ST-3c-1: the answers (M-T11, M-T15b, M-T16, M-T17)', () => {
     ['/quantity', 'out_of_range', { quantity: 'too-large' }],
     ['/quantity', 'not_positive', { quantity: 'not-positive' }],
     ['/note', 'too_long', { note: 'too-long' }],
+    ['/note', 'invalid_character', { note: 'characters' }],
     ['/destination_storage_location_id', 'same_as_source', { destination: 'same-as-source' }],
   ])('field errors by pointer and code: %s %s', async (pointer, code, set) => {
     expect(await press(fields([pointer, code]))).toEqual({ kind: 'invalid', quantity: null, note: null, destination: null, ...set, afterUnanswered: false });

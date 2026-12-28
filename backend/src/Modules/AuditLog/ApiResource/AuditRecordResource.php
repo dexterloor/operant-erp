@@ -16,7 +16,8 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
  * restricts to security events, and `metadata` is withheld. There are two exceptions, each `null` on every other row:
  * `expected_date_change`, the two days of a `purchase_order.expected_date_changed` row, and `note`, what a person wrote to explain
  * their own act: the reason on `purchase_order.cancelled` and `sales_order.cancelled`, the note on `stock_movement.adjusted`. It is
- * free text and may name people, so it goes nowhere else: no other list, export or log. Another event's values need their own ruling: a
+ * free text and may name people. The only other place it is served is the workspace's whole audit log, inside `metadata`
+ * (`ListAuditLogEntries`, owners and admins). Never add it to another list, an export or a log. Another event's values need their own ruling: a
  * value may be served when it was the subject row's own column and the History's read code serves that column today
  * (`docs/session13/supplier-delay-sec.md`), and never a `*_id` key. Not an `ApiResource` of its own: no operation reads one row,
  * so `AuditRecordCollection` publishes the schema INLINE ({@see self::WIRE_SCHEMA}), held equal to these members by

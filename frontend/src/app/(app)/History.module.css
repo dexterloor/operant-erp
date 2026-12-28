@@ -9,3 +9,18 @@
   min-inline-size: 7em;
   overflow-wrap: anywhere;
 }
+
+/* What a person wrote, under the row's sentence. Set in, with a line beside it: its own line breaks must not pass for rows. */
+.written {
+  border-inline-start: 2px solid var(--border-default);
+  margin: 0;
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-4);
+}
+
+/* Typed by a person: its lines are kept, a long word breaks, and its writing direction stays inside it. */
+.writtenText {
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  white-space: pre-wrap;
+}

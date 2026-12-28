@@ -256,7 +256,7 @@ final readonly class SalesOrderCancellation
      */
     private static function reason(CancelSalesOrderInput $input): ?string
     {
-        $reason = trim((string) $input->reason);
+        $reason = WrittenText::trimmed((string) $input->reason);
         if ('' === $reason) {
             return null;
         }

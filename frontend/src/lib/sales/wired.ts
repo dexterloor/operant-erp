@@ -5,6 +5,7 @@ import { ACTION_DEADLINES_MS, startDeadline } from '../bff/deadline';
 import { heldKey, type HeldKey } from '../bff/heldKey';
 import { isRecordId } from '../bff/paths';
 import { readOf, type ReadFailure } from '../bff/reads';
+import { fieldErrorsFrom } from '../forms/fieldErrors';
 import type { Refused, Violation } from '../results';
 import { isInvoice, loadInvoice, loadShipmentInvoices, type AdjustmentCreditAction, type AdjustmentCreditResult, type InvoiceIssueAction, type InvoiceIssueResult, type InvoicePayAction, type InvoiceReverseAction, type InvoiceTransitionResult, type InvoiceVoidAction, type InvoiceVoidResult, type ShipmentInvoicesLoad } from './invoices';
 import { loadPickList } from './load';
@@ -696,7 +697,8 @@ export const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (line
 /**
  * Cancel order (S-5b). `CancelSalesOrder`, no Idempotency-Key and off the stock-or-money list (`guard:sales_order.status`: a
  * repeat is refused by the status guard). The body is `{}` for an empty Reason box and `{ reason }` exactly as typed otherwise
- * (spaces kept: the server trims, and a blank reason is none there); `null` is never sent; no client cap until SEC sets one.
+ * (spaces kept: the server trims, and a blank reason is none there); `null` is never sent; 500 characters after
+ * trimming, and the server refuses more.
  * One deadline (`salesOrderCancel`) covers the request and its re-read. Each re-read is stamped immediately before it is
  * sent; the lines are read only when `readLines`; the deleted lines are never read (no reading after a transition is a draft).
  *
@@ -708,8 +710,8 @@ export const shippedIn = (lines: OrderLinesLoad | null): boolean | null => (line
  *   re-read, the archived rule, a deleted reading or any reading not named here → `changed-since-loaded`; after the status
  *   guard, a live cancelled reading → `already-cancelled`, fully shipped → `shipped-in-full`, still confirmed or partly
  *   shipped → `source-status`.
- * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence, the only one passed on. Any other refusal, and a
- *   422, say nothing of their own (`refused`). 403, 404 and a lost answer come back as answered, with no re-read.
+ * - **409 contention** (`PLATFORM_REFUSAL.contention`): its served sentence. **422 at `/reason`:** its served sentence
+ *   (`reason-refused`). No other is passed on: any other refusal or 422 says nothing of its own (`refused`). 403, 404 and a lost answer come back as answered, with no re-read.
  */
 export function salesOrderCancel(w: SalesOrderWiring): SalesOrderCancelAction {
   /** A live reading's lines, under the action's deadline; `null` for a deleted reading or a viewer without the lines read. */
@@ -739,7 +741,10 @@ export function salesOrderCancel(w: SalesOrderWiring): SalesOrderCancelAction {
           return { kind: 'cancelled', shipped: shippedIn(lines) };
         }
         case 'refused': {
-          if (r.violations !== undefined) return { kind: 'refused' };
+          if (r.violations !== undefined) {
+            const { reason: wrong } = fieldErrorsFrom(r.violations, ['reason']).fieldErrors;
+            return wrong !== undefined && wrong !== '' ? { kind: 'reason-refused', message: wrong } : { kind: 'refused' };
+          }
           if (r.rule === PLATFORM_REFUSAL.contention) return { kind: 'contention', message: r.message };
           const statusGuard = r.rule === SALES_ORDER_TRANSITION_REFUSAL.illegalTransition;
           if (!statusGuard && r.rule !== SALES_ORDER_REFUSAL.archived) return { kind: 'refused' };

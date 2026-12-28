@@ -375,7 +375,7 @@ export const STOCK_COUNT = {
   previewSame: 'Same as the record. Record count checks it and changes nothing, so no reason is needed.',
   note: 'Why does the count differ?',
   noteHint:
-    "Say what happened to the stock, and leave out people's names. The note is kept in the audit log with your name, can't be changed or deleted, and isn't shown on the stock pages.",
+    "Say what happened to the stock, and leave out people's names. The note is shown on the movement's page with your name, to people who can open it. It can't be changed or deleted.",
   /** Above the buttons. */
   finalNote: "A recorded count can't be changed or deleted. It's corrected by recording another count.",
   submit: 'Record count',
@@ -393,6 +393,7 @@ export const STOCK_COUNT = {
   noteErrors: {
     blank: 'Say why the stock is being corrected.',
     'too-long': 'The note must be at most 500 characters.',
+    characters: "The note can't contain control characters other than tabs and line breaks.",
   },
 
   /** 403: around the permission's label. */
@@ -557,7 +558,7 @@ export const STOCK_MOVE = {
 
   note: 'Note (optional)',
   noteHint:
-    "Say why the stock is moving, if it helps, and leave out people's names. The note is kept in the audit log with your name, can't be changed or deleted, and isn't shown on the stock pages.",
+    "Say why the stock is moving, if it helps, and leave out people's names. The note is shown on the page of each movement with your name, to people who can open it. It can't be changed or deleted.",
 
   submit: 'Move stock',
   cancel: 'Cancel',
@@ -585,7 +586,11 @@ export const STOCK_MOVE = {
   sameAsSource: 'Choose a location other than the one the stock is moving from.',
   quantityNotANumber: 'Enter a number like 12 or 12.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.',
   quantityNotPositive: 'The quantity to move must be more than zero.',
-  noteTooLong: 'The note must be at most 500 characters.',
+  /** Beside Note, by what is wrong with it. */
+  noteErrors: {
+    'too-long': 'The note must be at most 500 characters.',
+    characters: "The note can't contain control characters other than tabs and line breaks.",
+  },
   /** 403: around the permission's label (`STOCK_COUNT`'s, by reference). */
   forbidden: STOCK_COUNT.forbidden,
   earlierRecorded: (sku: string, from: string) => `An earlier attempt at this move was recorded, so this one wasn't. Close this to see the figures now, and check them before you move more ${sku} out of ${from}.`,

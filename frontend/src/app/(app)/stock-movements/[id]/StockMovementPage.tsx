@@ -7,6 +7,7 @@ import type { StockMovement } from '@/lib/api/stock';
 import { renderSignedQuantity } from '@/lib/format/quantity';
 import type { Source } from '@/lib/stock/source';
 import { useViewerTimeZone } from '../../BffProvider';
+import { HistorySection, type PageHistory } from '../../HistorySection';
 import listStyles from '../../Lists.module.css';
 import styles from '../StockMovements.module.css';
 
@@ -23,6 +24,8 @@ export interface StockMovementPageProps {
   canOpenItem: boolean;
   /** Holds ListStockMovements' codes (stock-st1-red.md L-11): the link to this item's movements only then. */
   canListMovements: boolean;
+  /** The History, read by the server: only for a count or a move, and a viewer who may read it. Shown last. */
+  history?: PageHistory | null;
 }
 
 /** The Source field's text (UX B-2's detail column): the number or the partner's location after their read, else the word. */
@@ -41,9 +44,10 @@ function sourceText(source: Source, receiptNumber: string | null, partnerLocatio
  * (the code, never a link, with the standing hint that it names no warehouse and no quarantine) · Change (signed, the same
  * string as the list's cell, R11-5) · Unit (the movement's served unit code, as sent, BK-41) · Source (R11-4; a moved-to
  * or moved-from location carries the same hint, RED L-10). Then **All movements of {sku}** for a ListStockMovements holder
- * (the filter, R11-2) and **Back to stock movements**. No money, no History, no button, no input.
+ * (the filter, R11-2) and **Back to stock movements**. Last, on a count and on each leg of
+ * a move, its History, with the note. No money, no input, and no button besides the History's paging.
  */
-export function StockMovementPage({ movement, source, receiptNumber, partnerLocation, canOpenItem, canListMovements }: StockMovementPageProps) {
+export function StockMovementPage({ movement, source, receiptNumber, partnerLocation, canOpenItem, canListMovements, history = null }: StockMovementPageProps) {
   const timeZone = useViewerTimeZone();
   const item = movement.inventory_item;
   const itemText = STOCK_MOVEMENTS_LIST.itemCell(item.sku, item.name);
@@ -85,6 +89,7 @@ export function StockMovementPage({ movement, source, receiptNumber, partnerLoca
         {canListMovements ? <Link href={`/stock-movements?inventory_item_id=${item.id}`}>{STOCK_MOVEMENT_PAGE.itemMovementsLink(item.sku)}</Link> : null}
         <Link href="/stock-movements">{STOCK_MOVEMENT_PAGE.backToList}</Link>
       </p>
+      {history !== null ? <HistorySection history={history} recordRead="GetStockMovement" /> : null}
     </section>
   );
 }

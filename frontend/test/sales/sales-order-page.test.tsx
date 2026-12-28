@@ -165,21 +165,21 @@ describe('the order page’s gates: GetSalesOrder, then GetItem, then the id, th
   });
 
   // N-11 (Tue 22 Dec 2026, moved on purpose): each line carries its own unit. Plant: restore the item read in page.tsx → red.
-  it('reads GetSalesOrder, ListSalesOrderLines and (a confirmed order) ListFulfilments, and nothing else; the lines render with a failing GetItem', async () => {
+  it('reads GetSalesOrder, ListSalesOrderLines, (a confirmed order) ListFulfilments and the History, and nothing else; the lines render with a failing GetItem', async () => {
     const el = await route(codesOf('owner'));
     // Shipments F-1b (test 40′) moved this pin: a live, non-draft order read by a ListFulfilments holder adds the Shipments
     // section's first page.
-    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'ListFulfilments']));
+    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListSalesOrderLines', 'ListFulfilments', 'ListAuditRecords']));
     expect((el.props as { lines: unknown }).lines).toEqual({ kind: 'ok', lines: LINES, orderVersion: 1 });
     renderWired(el);
     expect(shownText(within(row(3)).getAllByRole('cell')[2]!)).toBe('5 KG');
   });
 
   // S-5b (A-6): the fulfil link's null on a deleted draft is the component's (T-5), no longer the route's.
-  it('a deleted draft: no lines read, no lines section', async () => {
+  it('a deleted draft: its History, but no lines read and no lines section', async () => {
     v.answer = defaultAnswer(order({ status: 'draft', ordered_at: null, archived_at: '2026-03-05T09:00:00Z' }));
     const el = await route(codesOf('owner'));
-    expect(ops()).toEqual(new Set(['GetSalesOrder']));
+    expect(ops()).toEqual(new Set(['GetSalesOrder', 'ListAuditRecords']));
     expect((el.props as { lines: unknown }).lines).toBeNull();
   });
 
@@ -362,7 +362,7 @@ describe('S-4a — the editor’s server half (canEdit, the two editor reads)', 
     expect(props.edit!.warehouses.kind).toBe('ok');
     expect(props.edit!.addresses.kind).toBe('ok');
     const order_ = v.recorded.map((r) => r.op);
-    expect(order_.slice(-2)).toEqual(['ListWarehouses', 'ListCustomerAddresses']);
+    expect(order_.slice(-3)).toEqual(['ListWarehouses', 'ListCustomerAddresses', 'ListAuditRecords']);
     expect(order_.indexOf('ListSalesOrderLines')).not.toBe(-1);
     expect(order_.indexOf('ListWarehouses')).toBeGreaterThan(order_.lastIndexOf('ListSalesOrderLines'));
     expect(v.recorded.find((r) => r.op === 'ListCustomerAddresses')!.params).toEqual(expect.objectContaining({ id: 'c1b2c3d4-0000-4000-8000-0000000000c1' }));
@@ -499,10 +499,10 @@ describe('Shipments F-1b — the Shipments section’s first read (test 40′)',
   const fulfilmentsReads = () => v.recorded.filter((r) => r.op === 'ListFulfilments');
   const props = (el: ReactElement) => el.props as { shipments: { kind: string; items?: Record<string, unknown>[] } | null; canOpenShipment: boolean };
 
-  it('40′ — a confirmed order and a ListFulfilments holder: one read, last, query sales_order_id = the order’s id only; rows cross as ShipmentRow; canOpenShipment', async () => {
+  it('40′ — a confirmed order and a ListFulfilments holder: one read, last but the History, query sales_order_id = the order’s id only; rows cross as ShipmentRow; canOpenShipment', async () => {
     const el = await route(codesOf('owner'));
     expect(fulfilmentsReads().map((r) => r.query)).toEqual([`sales_order_id=${ORDER}`]);
-    expect(v.recorded[v.recorded.length - 1]!.op).toBe('ListFulfilments');
+    expect(v.recorded.slice(-2).map((r) => r.op)).toEqual(['ListFulfilments', 'ListAuditRecords']);
     const p = props(el);
     expect(p.shipments!.kind).toBe('ok');
     // 42′: the section's props hold no `lines` key (plant: pass raw rows → red).
@@ -555,8 +555,8 @@ describe('Shipments F-1b — the Shipments section’s first read (test 40′)',
   });
 
   // 40′ (D-1: the design names an order page client-props key pin; none existed, so F-1b writes one).
-  it('40′ — the client props are exactly these keys, the section’s two last', async () => {
+  it('40′ — the client props are exactly these keys, the section’s two and the History last', async () => {
     const el = await route(codesOf('owner'));
-    expect(Object.keys(el.props as object)).toEqual(['order', 'lines', 'fulfilAccess', 'viewerId', 'canOpenCustomer', 'canOpenWarehouse', 'canReadLines', 'canEdit', 'canAddLine', 'canEditLine', 'edit', 'canAddAddress', 'canDeleteLine', 'canRestoreLine', 'deletedLines', 'canCancel', 'canConfirm', 'canRestore', 'canDelete', 'shipments', 'canOpenShipment']);
+    expect(Object.keys(el.props as object)).toEqual(['order', 'lines', 'fulfilAccess', 'viewerId', 'canOpenCustomer', 'canOpenWarehouse', 'canReadLines', 'canEdit', 'canAddLine', 'canEditLine', 'edit', 'canAddAddress', 'canDeleteLine', 'canRestoreLine', 'deletedLines', 'canCancel', 'canConfirm', 'canRestore', 'canDelete', 'shipments', 'canOpenShipment', 'history']);
   });
 });

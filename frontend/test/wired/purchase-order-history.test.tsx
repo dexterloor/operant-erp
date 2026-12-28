@@ -64,6 +64,7 @@ const row = (n: number, event_type: string, who = ADA): HistoryRow => ({
   subject_type: 'purchase_order',
   subject_id: OID,
   expected_date_change: null,
+  note: null,
 });
 let reads = 0;
 const historyOf = (...items: HistoryRow[]): PageHistory => ({ subject: { type: 'purchase_order', id: OID }, load: { kind: 'ok', items, nextCursor: null, previousCursor: null }, readId: `read-${(reads += 1)}`, viewerId: VIEWER_ID });

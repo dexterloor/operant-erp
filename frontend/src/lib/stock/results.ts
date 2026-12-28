@@ -24,7 +24,9 @@ export interface CountEntry {
 /** What is wrong with Counted: nothing entered, not a number the server can hold, or below zero. */
 export type CountedError = 'empty' | 'not-a-number' | 'negative';
 /** What is wrong with Note. */
-export type NoteError = 'blank' | 'too-long';
+export type NoteError = 'blank' | MoveNoteError;
+/** What a 422 says is wrong with a move's note, which may be left empty. */
+export type MoveNoteError = 'too-long' | 'characters';
 
 /**
  * Every answer of Record count.
@@ -208,7 +210,7 @@ export type StockMoveResult =
   | {
       readonly kind: 'invalid';
       readonly quantity: MoveQuantityError | null;
-      readonly note: 'too-long' | null;
+      readonly note: MoveNoteError | null;
       readonly destination: 'same-as-source' | null;
       readonly afterUnanswered: boolean;
     }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -28,6 +30,7 @@ const row = (n: number, over: Partial<HistoryRow> = {}): HistoryRow => ({
   subject_type: 'purchase_order',
   subject_id: OID,
   expected_date_change: null,
+  note: null,
   ...over,
 });
 /** The same event as the API serves it. */
@@ -40,6 +43,7 @@ const served = (n: number, over: Partial<AuditRecord> = {}): AuditRecord => ({
   subject_type: 'purchase_order',
   subject_id: OID,
   expected_date_change: null,
+  note: null,
   ...over,
 });
 const ok = (items: HistoryRow[], nextCursor: string | null = null): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor, previousCursor: null });
@@ -55,7 +59,7 @@ const ui = (history: PageHistory, asOf?: string) => (
 const show = (load: RecordHistoryLoad) => render(ui(historyOf(load)));
 
 const COVERS =
-  "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. Raising the order, edits to a draft and goods received aren't listed, and reasons aren't shown.";
+  "This shows recorded approvals, cancellations, deletions and restores of this order, and changes to its expected delivery after approval, and who made them. A cancellation shows its reason, if one was given. Raising the order, edits to a draft and goods received aren't listed.";
 const NAMES_NOW = 'People are shown by the name they have now.';
 const NEWEST_FIRST = 'Most recent first. Times use the Pacific/Kiritimati time zone, set when you signed in.';
 const heading = () => screen.getByRole('heading', { level: 2, name: 'History' });
@@ -117,6 +121,49 @@ describe('a record’s History — the rows', () => {
   it('that event without its days has the audit log’s sentence', () => {
     show(ok([row(1, { event_type: 'purchase_order.expected_date_changed' })]));
     expect(cells(rows()[0]!)[1]).toBe('Changed the expected delivery of a purchase order');
+  });
+
+  // Plants: render it as markup → red; join it to the sentence → red; collapse its lines (drop `writtenText`) → the class check.
+  it('what a person wrote is shown under the sentence exactly as typed, in an element of its own; nothing is shown when nothing was written', () => {
+    const typed = 'Raised twice\n<b>x</b> https://example.com';
+    show(ok([row(3, { event_type: 'purchase_order.cancelled', note: typed }), row(2, { event_type: 'purchase_order.cancelled' })]));
+    const [written, bare] = rows().map((r) => within(r).getAllByRole('cell')[1]!);
+    const own = written!.querySelector<HTMLElement>('[dir="auto"]')!;
+    expect(own.textContent).toBe(typed);
+    expect(own.children).toHaveLength(0);
+    expect(own.className).toMatch(/writtenText/);
+    expect(own.parentElement!.textContent).toBe(`Reason: ${typed}`);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(bare!.textContent).toBe('Cancelled a purchase order');
+  });
+
+  // jsdom lays nothing out: this holds the element and the rules it needs, and the browser check holds the look.
+  it('a character that turns the writing direction round stays in its own isolated element: the name and the time hold none of it', () => {
+    show(ok([row(3, { event_type: 'purchase_order.cancelled', note: '\u202Edesrever' })]));
+    const [when, happened, who] = within(rows()[0]!).getAllByRole('cell');
+    expect(when!.textContent).toBe(formatDateTime(at(3), TZ));
+    expect(who!.textContent).toBe('Ada Lovelace');
+    expect(happened!.querySelector('[dir="auto"]')!.textContent).toBe('\u202Edesrever');
+    expect([...happened!.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')).toBe('Cancelled a purchase order');
+    const css = readFileSync(path.join(process.cwd(), 'src/app/(app)/History.module.css'), 'utf8');
+    const rule = /\.writtenText \{([^}]*)\}/.exec(css)![1]!;
+    for (const wanted of ['unicode-bidi: isolate;', 'white-space: pre-wrap;', 'overflow-wrap: anywhere;']) expect(rule).toContain(wanted);
+  });
+
+  it('on a stock movement it is called a note', () => {
+    show(ok([row(1, { event_type: 'stock_movement.adjusted', subject_type: 'stock_movement', note: 'Broken in the aisle' })]));
+    expect(cells(rows()[0]!)[1]).toMatch(/Note: Broken in the aisle$/);
+    expect(document.body.textContent).not.toContain('Reason:');
+  });
+
+  it('after Older, what was written is there too, and isn’t spoken', async () => {
+    stubFetch([json(200, page([served(1, { event_type: 'purchase_order.cancelled', note: 'Raised twice' })]))]);
+    show(ok([row(3), row(2)], 'c1'));
+    await userEvent.setup().click(button('Older'));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(cells(rows()[0]!)[1]).toBe('Cancelled a purchase orderReason: Raised twice');
+    await waitFor(() => expect(document.querySelector('[role="status"]')).toHaveTextContent(/Cancelled a purchase order\.$/));
+    expect(document.querySelector('[role="status"]')).not.toHaveTextContent('Raised twice');
   });
 
   it('an event the app doesn’t know is shown with its code', () => {

@@ -253,7 +253,7 @@ export function MoveDialog(props: MoveDialogProps) {
         setErrors({
           destination: r.destination === 'same-as-source' ? STOCK_MOVE.sameAsSource : null,
           quantity: r.quantity === null ? null : QUANTITY_WORDS[r.quantity],
-          note: r.note === null ? null : STOCK_MOVE.noteTooLong,
+          note: r.note === null ? null : STOCK_MOVE.noteErrors[r.note],
         });
         if (r.afterUnanswered) refusal(true, null, [r.destination, r.quantity, r.note].filter((x) => x !== null).length);
         else setNotice(null);

@@ -323,7 +323,7 @@ export const SALES_ORDER_LINE_REFUSAL = {
 /**
  * `CancelSalesOrder`'s body (served `SalesOrder.CancelSalesOrderInput`; S-5b; the body is required). The reason dialog sends
  * `{}` when the Reason box is empty and `{ reason }` exactly as typed otherwise (the server trims, and a blank reason is none
- * there: `SalesOrderCancellation`). `null` is never sent. No length is served (SEC's cap is owed). The purchasing
+ * there: `SalesOrderCancellation`). `null` is never sent. At most 500 characters after trimming; the server refuses more. The purchasing
  * `CancelPurchaseOrderInput` twin.
  */
 export interface CancelSalesOrderInput {

@@ -17,6 +17,7 @@ const record = (over: Partial<AuditRecord> = {}): AuditRecord => ({
   subject_type: ORDER.type,
   subject_id: ORDER.id,
   expected_date_change: null,
+  note: null,
   ...over,
 });
 const body = (items: unknown, over: Record<string, unknown> = {}) => ({ items, next_cursor: null, previous_cursor: null, tenant_has_rows: true, ...over });
@@ -53,6 +54,7 @@ describe('a record’s History — the loader', () => {
           subject_type: ORDER.type,
           subject_id: ORDER.id,
           expected_date_change: null,
+          note: null,
         },
       ],
       nextCursor: 'n1',
@@ -75,6 +77,19 @@ describe('a record’s History — the loader', () => {
   ])('a row whose change is malformed (%s) fails the page', async (_, change) => {
     const r = await loadRecordHistory(answering(body([record(), record({ expected_date_change: change as never })])), ORDER, FIRST);
     expect(r).toEqual({ kind: 'server-error' });
+  });
+
+  it('what the person wrote comes as it was served', async () => {
+    const r = await loadRecordHistory(answering(body([record({ event_type: 'purchase_order.cancelled', note: 'Raised twice\n<b>sorry</b>' }), record()])), ORDER, FIRST);
+    expect(r.kind === 'ok' && r.items.map((row) => row.note)).toEqual(['Raised twice\n<b>sorry</b>', null]);
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['a number', 5],
+    ['a list', ['x']],
+  ])('a row whose note is malformed (%s) fails the page', async (_, note) => {
+    expect(await loadRecordHistory(answering(body([record(), record({ note: note as never })])), ORDER, FIRST)).toEqual({ kind: 'server-error' });
   });
 
   it('a person renamed since: today’s name, and nothing that holds the old one or says there was one', async () => {

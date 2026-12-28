@@ -330,7 +330,8 @@ export const isCancellable = (order: { archived_at: string | null; status: strin
  * page decides between the repeat-press success path and the banner), `shipped-in-full` (a live fully shipped reading),
  * `source-status` (a live confirmed or partly shipped reading: nothing tells why, the press may be repeated),
  * `changed-since-loaded` (the re-read failed, a deleted reading, any other reading, or the archived rule). `contention`
- * carries the served sentence (the only one shown). `refused`: any other refusal or a 422, said in no words of its own.
+ * carries its served sentence, and so does `reason-refused` (a 422 at `/reason`); no other is shown. `refused`: any other refusal
+ * or 422, said in no words of its own.
  */
 export type SalesOrderCancelResult =
   | { kind: 'cancelled'; shipped: boolean | null }
@@ -339,6 +340,7 @@ export type SalesOrderCancelResult =
   | { kind: 'source-status' }
   | { kind: 'changed-since-loaded' }
   | { kind: 'contention'; message: string }
+  | { kind: 'reason-refused'; message: string }
   | { kind: 'refused' }
   | Forbidden
   | NotFound
@@ -352,9 +354,9 @@ export type SalesOrderCancelAction = (reason: string) => Promise<SalesOrderCance
 /**
  * What `components/sales/CancelSalesOrderDialog` branches on (kinds only, never a code): the page turns every refusal into
  * `refused` with its sentence and whether it is final (Close only; the purchasing `refused` / `contention` split, carried as
- * a flag). `forbidden` and an interrupted request keep Cancel order.
+ * a flag). `forbidden`, `reason-refused` (shown at the Reason box) and an interrupted request keep Cancel order.
  */
-export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
+export type SalesOrderCancelDialogResult = { kind: 'cancelled' } | { kind: 'reason-refused'; message: string } | { kind: 'refused'; message: string; final: boolean } | Forbidden | SessionEnded | Unreachable | ServerError;
 
 // ---- Sales S-5a: Confirm order on a live draft's page (s5-fe-lead-design.md Revision 1 — FINAL F-1, F-3, F-4, F-6, with its
 // "Final-check fixes applied" A-1…A-5; s5-ux-copy.md Revision 1 — FINAL F-2, F-4) ----

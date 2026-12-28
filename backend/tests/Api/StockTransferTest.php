@@ -396,6 +396,9 @@ final class StockTransferTest extends PurchaseOrderTestCase
         $this->send('POST', '/stock-movements/transfers', $body + ['note' => '   '], [IdempotencyKeyGuard::HEADER => $key]);
         self::assertSame(201, $this->httpStatus(), 'A blank note is no note: '.$this->client()->getResponse()->getContent());
         self::assertSame($first, $this->json());
+        $this->send('POST', '/stock-movements/transfers', $body + ['note' => "\u{A0}"], [IdempotencyKeyGuard::HEADER => $key]);
+        self::assertSame(201, $this->httpStatus(), 'Nor is a non-breaking space: '.$this->client()->getResponse()->getContent());
+        self::assertSame($first, $this->json());
 
         $this->send('POST', '/stock-movements/transfers', $body + ['note' => 'x'], [IdempotencyKeyGuard::HEADER => $key]);
         self::assertSame(409, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
@@ -502,6 +505,35 @@ final class StockTransferTest extends PurchaseOrderTestCase
         self::assertSame(403, $this->httpStatus());
         self::assertSame('stock_movement.adjust', $this->json()['required_permission']);
         $this->assertNoMovement($s['item']);
+    }
+
+    /**
+     * A move's note may hold tabs and line breaks, and the space around it doesn't count towards its 500 characters. Both legs'
+     * Histories show it, trimmed. *Mutations:* line breaks refused; the length counted before trimming, or in bytes.
+     */
+    #[Test]
+    public function aNoteOfFiveHundredCharactersIsShownInTheHistoryOfBothLegs(): void
+    {
+        $s = $this->site();
+        $this->level($s['item'], $s['a'], '10');
+        $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
+        $kept = str_repeat('é', 497)."\t\né";
+        self::assertSame(500, mb_strlen($kept), 'Control: the note is as long as a note may be.');
+
+        $this->transfer($s['item'], $s['a'], $s['b'], '5', '   é'.$kept."  \n");
+        self::assertSame(422, $this->httpStatus(), 'One character more than a note may have.');
+        self::assertSame(['too_long'], array_column($this->json()['errors'], 'code'));
+        $this->assertNoMovement($s['item']);
+
+        $this->transfer($s['item'], $s['a'], $s['b'], '5', '   '.$kept."  \n");
+        self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        $legs = [$this->json()['id'], $this->json()['source_id']];
+
+        foreach ($legs as $leg) {
+            $this->send('GET', '/audit-log/records?subject_type=stock_movement&subject_id='.$leg);
+            self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+            self::assertSame([$kept], array_column($this->json()['items'], 'note'));
+        }
     }
 
     /** @return array{warehouse: string, a: string, b: string, item: string, sku: string} */

@@ -60,10 +60,11 @@ const row = (n: number, event: string, who = ADA): HistoryRow => ({
   subject_type: 'invoice',
   subject_id: ID,
   expected_date_change: null,
+  note: null,
 });
 const served = (n: number, event: string, who = ADA): AuditRecord => {
   const { id, occurred_at, event_type } = row(n, event, who);
-  return { id, occurred_at, event_type, actor: who, actor_label: who.display_name, subject_type: 'invoice', subject_id: ID, expected_date_change: null };
+  return { id, occurred_at, event_type, actor: who, actor_label: who.display_name, subject_type: 'invoice', subject_id: ID, expected_date_change: null, note: null };
 };
 const ok = (...items: HistoryRow[]): RecordHistoryLoad => ({ kind: 'ok', items, nextCursor: null, previousCursor: null });
 const historyOf = (load: RecordHistoryLoad): PageHistory => ({ subject: { type: 'invoice', id: ID }, load, readId: 'read-1', viewerId: VIEWER_ID });

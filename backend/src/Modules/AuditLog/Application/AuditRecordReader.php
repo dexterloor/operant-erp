@@ -7,6 +7,7 @@ namespace App\Modules\AuditLog\Application;
 use App\Platform\Http\Rfc3339Timestamp;
 use App\Platform\Tenancy\CurrentTenant;
 use App\Platform\Tenancy\TenantContext;
+use App\SharedKernel\Display\WrittenText;
 use App\SharedKernel\ValueObject\AuditEvent;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -259,7 +260,7 @@ final readonly class AuditRecordReader
     private static function writtenNote(?string $json): ?string
     {
         $text = null === $json ? null : json_decode($json, true);
-        $text = \is_string($text) ? trim($text) : '';
+        $text = \is_string($text) ? WrittenText::trimmed($text) : '';
 
         return '' === $text ? null : $text;
     }

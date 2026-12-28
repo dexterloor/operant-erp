@@ -182,6 +182,8 @@ final class AuditRecordReadTest extends PurchaseOrderTestCase
         yield 'an object' => [$sales, '{"reason":{"x":"PRIVATE"}}', null];
         yield 'a list' => [$stock, '{"note":["PRIVATE"]}', null];
         yield 'blank' => [$stock, '{"note":"  \\n "}', null];
+        yield 'only characters that can\'t be seen' => [$purchase, '{"reason":"\\u00a0\\u200b"}', null];
+        yield 'other white space around it is dropped' => [$sales, '{"reason":"\\u3000Withdrew\\u00a0"}', 'Withdrew'];
     }
 
     /**

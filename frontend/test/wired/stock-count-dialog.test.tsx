@@ -206,7 +206,7 @@ describe('Count — the form', () => {
     ]);
     expect(atText(dialog().querySelector('dd:last-of-type')!)).toMatch(/^5 boxes/);
     expect(counted()).toHaveAccessibleDescription('boxes. Enter everything you counted, not the difference. Use a point for decimals and no commas, for example 2.5.');
-    expect(note()).toHaveAccessibleDescription("Say what happened to the stock, and leave out people's names. The note is kept in the audit log with your name, can't be changed or deleted, and isn't shown on the stock pages.");
+    expect(note()).toHaveAccessibleDescription("Say what happened to the stock, and leave out people's names. The note is shown on the movement's page with your name, to people who can open it. It can't be changed or deleted.");
     expect([sent, reads]).toEqual([[], []]);
   });
 
@@ -509,7 +509,7 @@ describe('Count — refused', () => {
   });
 
   it('both fields: each its own sentence, focus on the first, never the served text', async () => {
-    server([invalid(['/note', 'blank'], ['/counted_quantity', 'negative']), invalid(['/note', 'too_long']), invalid(['/counted_quantity', 'not_a_decimal'])]);
+    server([invalid(['/note', 'blank'], ['/counted_quantity', 'negative']), invalid(['/note', 'too_long']), invalid(['/note', 'invalid_character']), invalid(['/counted_quantity', 'not_a_decimal'])]);
     show();
     const u = userEvent.setup();
     await open(u);
@@ -521,6 +521,9 @@ describe('Count — refused', () => {
     await within(dialog()).findByText('The note must be at most 500 characters.');
     expect(note()).toHaveFocus();
     expect(counted()).not.toHaveAttribute('aria-invalid');
+    await u.click(submit());
+    await within(dialog()).findByText("The note can't contain control characters other than tabs and line breaks.");
+    expect(note()).toHaveFocus();
     await u.click(submit());
     await within(dialog()).findByText('Enter a number like 12 or 12.5. Use a point for decimals and no commas, with at most 13 digits before the point and 6 after it.');
     expect(document.body.textContent).not.toContain('The served text.');

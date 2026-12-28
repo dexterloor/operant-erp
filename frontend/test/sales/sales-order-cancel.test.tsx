@@ -93,7 +93,7 @@ const DECOY_DETAIL = 'DECOY detail that must never be shown';
 const TITLE = 'Cancel SO-000123?';
 const BODY_CONFIRMED = "Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.";
 const BODY_PARTLY = "What has already been shipped stays shipped, and its shipments stay as they are. Nothing more will be shipped on it, and it can't be reopened. The app doesn't tell the customer: let them know yourself.";
-const HINT = 'Kept with the record of the cancellation. Nothing in the app shows it yet.';
+const HINT = "Shown in this order's History with your name, to people who can open the order. It can't be changed or deleted, so leave out people's names.";
 const AFTER = 'SO-000123 was cancelled. Nothing more will be shipped on it.';
 const AFTER_PARTLY = 'SO-000123 was cancelled. What was already shipped stays shipped, and nothing more will be.';
 const ALREADY = 'SO-000123 had already been cancelled elsewhere, so this press changed nothing.';
@@ -739,8 +739,8 @@ describe('S-5b — refusals by rule code only; the served words never shown exce
     expect(document.body.textContent).not.toContain('sales_order');
   });
 
-  it('T-32b — any other refusal and a 422: "refused without a message", not final; served words never shown', async () => {
-    const calls = stubFetch([decoyed('sales_order.something_else', 'served words'), problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code: 'too_long', message: 'served 422 words' }], detail: DECOY_DETAIL })]);
+  it('T-32b — any other refusal and a 422 that isn’t about the reason: "refused without a message", not final; served words never shown', async () => {
+    const calls = stubFetch([decoyed('sales_order.something_else', 'served words'), problem(422, 'validation-failed', { errors: [{ pointer: '/something', code: 'too_long', message: 'served 422 words' }], detail: DECOY_DETAIL })]);
     const u = userEvent.setup();
     show();
     await confirmCancel(u);
@@ -756,7 +756,43 @@ describe('S-5b — refusals by rule code only; the served words never shown exce
     expect(document.body.textContent).not.toContain(DECOY_DETAIL);
   });
 
-  it('T-32b — contention shows its served sentence (the only one shown), not final; a second press cancels', async () => {
+  // Plants: leave it to the general refusal → red; clear the box → red; take the "can't tell" notice away → red (the second).
+  it.each([
+    ['too_long', 'The reason must be at most 500 characters.'],
+    ['invalid_character', "The reason can't contain control characters other than tabs and line breaks."],
+  ])('a reason refused as %s: the served sentence at the Reason box, with the focus and the text kept; the next press sends again', async (code, message) => {
+    const calls = stubFetch([problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code, message }], detail: DECOY_DETAIL }), json(200, CANCELLED), json(200, CANCELLED), linesReply(CANCELLED_LINES)]);
+    const u = userEvent.setup();
+    show();
+    await u.click(cancelOrder());
+    await u.type(reason(), 'Raised twice');
+    await u.click(inDialog('Cancel order'));
+    expect(await within(dialog()).findByText(message)).toBeInTheDocument();
+    expect(reason()).toHaveFocus();
+    expect(reason()).toHaveValue('Raised twice');
+    expect(reason()).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog()).queryByText(NOT_CANCELLED)).toBeNull();
+    expect(dialogButtons()).toEqual(['Keep order', 'Cancel order']);
+    expect(document.body.textContent).not.toContain(DECOY_DETAIL);
+    expect(calls).toHaveLength(1);
+    await u.click(inDialog('Cancel order'));
+    await waitFor(() => expect(region()).toHaveTextContent(AFTER));
+  });
+
+  it('a reason refused after a press that got no answer: both are said, because the refusal doesn’t say whether that press cancelled it', async () => {
+    stubFetch([lost, problem(422, 'validation-failed', { errors: [{ pointer: '/reason', code: 'too_long', message: 'The reason must be at most 500 characters.' }] })]);
+    const u = userEvent.setup();
+    show();
+    await confirmCancel(u);
+    await refusedWith(COULD_NOT_REACH);
+    await u.type(reason(), 'x');
+    await u.click(inDialog('Cancel order'));
+    expect(await within(dialog()).findByText('The reason must be at most 500 characters.')).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent(INTERRUPTED);
+    expect(reason()).toHaveFocus();
+  });
+
+  it('T-32b — contention shows its served sentence, not final; a second press cancels', async () => {
     const calls = stubFetch([decoyed('transaction.contention', CONTENTION), json(200, CANCELLED), json(200, CANCELLED), linesReply(CANCELLED_LINES)]);
     const u = userEvent.setup();
     show();

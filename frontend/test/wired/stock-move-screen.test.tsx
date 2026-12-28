@@ -782,6 +782,18 @@ describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
     expect(await within(dialog()).findByText(STOCK_MOVE.thisAttemptRefusedField(2))).toBeInTheDocument();
   });
 
+  it.each([
+    ['too_long', 'The note must be at most 500 characters.'],
+    ['invalid_character', "The note can't contain control characters other than tabs and line breaks."],
+  ])('a note refused as %s: its own sentence at the box, with the focus, never the served text', async (code, sentence) => {
+    server([invalid(['/note', code])]);
+    show();
+    await chooseAndMove(userEvent.setup(), '5');
+    expect(await within(dialog()).findByText(sentence)).toBeInTheDocument();
+    expect(within(dialog()).getByRole('textbox', { name: STOCK_MOVE.note })).toHaveFocus();
+    expect(document.body.textContent).not.toContain('The served text.');
+  });
+
   it('L-3: after a refusal, a press refused before the key lookup (403) does not offer Don’t make this move', async () => {
     server(['lost', SHORTAGE(), problem(403, 'permission-denied')]);
     show();

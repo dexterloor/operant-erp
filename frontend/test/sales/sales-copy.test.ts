@@ -106,7 +106,7 @@ describe('sales S-5b T-20b — Cancel order says nothing about reserved or avail
     const C = SALES.CANCEL_SALES_ORDER;
     expect([C.action, C.confirm, C.dismiss, C.close, C.reason]).toEqual(['Cancel order', 'Cancel order', 'Keep order', 'Close', 'Reason (optional)']);
     expect(C.title('SO-000123')).toBe('Cancel SO-000123?');
-    expect(C.reasonHint).toBe('Kept with the record of the cancellation. Nothing in the app shows it yet.');
+    expect(C.reasonHint).toBe("Shown in this order's History with your name, to people who can open the order. It can't be changed or deleted, so leave out people's names.");
     expect(C.after('SO-000123')).toBe('SO-000123 was cancelled. Nothing more will be shipped on it.');
     expect(C.afterPartly('SO-000123')).toBe('SO-000123 was cancelled. What was already shipped stays shipped, and nothing more will be.');
     expect(C.alreadyCancelled('SO-000123')).toBe('SO-000123 had already been cancelled elsewhere, so this press changed nothing.');

@@ -295,7 +295,7 @@ final readonly class StockAdjuster implements AdjustStock
                 actorLabel: $identity->actorLabel,
                 movementId: $movementId,
                 countedQuantity: $counted,
-                note: $note,
+                note: WrittenText::trimmed($note),
             );
 
             return $movementId;
@@ -374,11 +374,11 @@ final readonly class StockAdjuster implements AdjustStock
             $errors[] = self::error('note', 'required', 'Say why the stock is being corrected.');
         } elseif (!\is_string($note)) {
             $errors[] = self::error('note', 'not_a_string', 'This field must be a string.');
-        } elseif ('' === trim($note)) {
+        } elseif ('' === WrittenText::trimmed($note)) {
             $errors[] = self::error('note', 'blank', 'Say why the stock is being corrected.');
-        } elseif (mb_strlen($note) > self::NOTE_MAX) {
+        } elseif (mb_strlen(WrittenText::trimmed($note)) > self::NOTE_MAX) {
             $errors[] = self::error('note', 'too_long', 'The note must be at most 500 characters.');
-        } elseif (1 === preg_match(WrittenText::FORBIDDEN, $note)) {
+        } elseif (1 === preg_match(WrittenText::FORBIDDEN, WrittenText::trimmed($note))) {
             $errors[] = self::error('note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.');
         }
 

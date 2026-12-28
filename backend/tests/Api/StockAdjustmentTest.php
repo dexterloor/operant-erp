@@ -208,6 +208,7 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
         yield 'a count sent as a JSON number' => [['counted_quantity' => 7], '/counted_quantity', 'not_a_decimal', 'Enter the quantity counted as a number, for example 12 or 12.5.'];
         yield 'no count' => [['counted_quantity' => null], '/counted_quantity', 'required', 'Enter the quantity you counted.'];
         yield 'a blank note' => [['note' => '   '], '/note', 'blank', 'Say why the stock is being corrected.'];
+        yield 'a note of one non-breaking space' => [['note' => "\u{A0}"], '/note', 'blank', 'Say why the stock is being corrected.'];
         yield 'no note' => [['note' => null], '/note', 'required', 'Say why the stock is being corrected.'];
         yield 'a note of 501 characters' => [['note' => str_repeat('x', 501)], '/note', 'too_long', 'The note must be at most 500 characters.'];
         yield 'a note with a control character' => [['note' => "Shelf\x07 three"], '/note', 'invalid_character', 'The note can\'t contain control characters other than tabs and line breaks.'];
@@ -298,8 +299,8 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
     }
 
     /**
-     * The note is kept as it was typed and shown, trimmed, in the movement's History. Tabs and line breaks are accepted.
-     * *Mutation:* the text served as it is stored.
+     * The note is kept and shown in the movement's History without the space around it, which doesn't count towards its 500
+     * characters. Tabs and line breaks are accepted. *Mutations:* the length counted before trimming; the text stored as sent.
      */
     #[Test]
     public function theNoteIsShownTrimmedInTheMovementsHistory(): void
@@ -307,12 +308,15 @@ final class StockAdjustmentTest extends PurchaseOrderTestCase
         $s = $this->stocked('10', 3);
         $this->actAsRole(DefaultRoles::WAREHOUSE_OPERATOR);
 
-        $this->recount($s, '7.5', 3, "\n\nCycle count:\r\n\taisle 4\n");
+        $this->recount($s, '7.5', 3, "\n\nCycle:\r\n\t".str_repeat('é', 491)."\n");
         self::assertSame(201, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
 
         $this->send('GET', '/audit-log/records?subject_type=stock_movement&subject_id='.$this->json()['id']);
         self::assertSame(200, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
-        self::assertSame(["Cycle count:\r\n\taisle 4"], array_column($this->json()['items'], 'note'));
+        $kept = "Cycle:\r\n\t".str_repeat('é', 491);
+        self::assertSame(500, mb_strlen($kept), 'Control: the note is as long as a note may be.');
+        self::assertSame([$kept], array_column($this->json()['items'], 'note'));
+        self::assertSame($kept, json_decode($this->auditRowsOf(AuditEvent::STOCK_MOVEMENT_ADJUSTED)[0]['metadata'], true)['note']);
     }
 
     /**

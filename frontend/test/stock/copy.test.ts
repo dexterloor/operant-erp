@@ -16,9 +16,9 @@ import type { SourceWord } from '@/lib/stock/source';
 // built, and most stock keepers can't open the audit log), or offers to undo; and no button or link label offers a move, an
 // adjustment, a transfer or a correction. A past count or move named as a
 // fact (*Count correction*, *Moved in*) is allowed: it is what happened. Stock ST-3a-2: counting is offered now, so `count`
-// and `record` left the list, and Count's own labels joined it; `noteHint` alone may say where the note is kept (the audit log).
+// and `record` left the list, and Count's own labels joined it.
 // Stock ST-3c-2 (UX `stock-st3c-ux-copy.md` §12): moving is offered now, so `move` left the list as `count` did, Move's labels
-// joined it, and `STOCK_MOVE.noteHint` joined `STOCK_COUNT.noteHint` as the only strings that say `audit`.
+// joined it. The note is shown on the movement's page now, so neither `noteHint` says `audit` any more, and no string is excepted.
 
 const BANNED = /\b(available|in stock|reserved|pickable|history|audit|undo)\b/i;
 const ACTION_WORDS = ['adjustment', 'adjust', 'transfer', 'correct'];
@@ -100,9 +100,12 @@ describe('6.8 — the stock copy’s word ban (UX B-0)', () => {
   it('no stock-family string names availability, a reservation, picking, a History or audit view, or undo', () => {
     const all = [...strings(STOCK), ITEM_PAGE.movementsLink];
     expect(all.length).toBeGreaterThan(40);
-    expect(all.filter((s) => BANNED.test(s))).toEqual([STOCK_COUNT.noteHint, STOCK_MOVE.noteHint]);
-    expect(STOCK_COUNT.noteHint.match(new RegExp(BANNED, 'gi'))).toEqual(['audit']);
-    expect(STOCK_MOVE.noteHint.match(new RegExp(BANNED, 'gi'))).toEqual(['audit']);
+    expect(all.filter((s) => BANNED.test(s))).toEqual([]);
+  });
+
+  it('each note’s hint says where it is shown, with whose name, to whom, that it stays, and to leave out people’s names', () => {
+    expect(STOCK_COUNT.noteHint).toBe("Say what happened to the stock, and leave out people's names. The note is shown on the movement's page with your name, to people who can open it. It can't be changed or deleted.");
+    expect(STOCK_MOVE.noteHint).toBe("Say why the stock is moving, if it helps, and leave out people's names. The note is shown on the page of each movement with your name, to people who can open it. It can't be changed or deleted.");
   });
 
   it('no button or link label offers a move, an adjustment, a transfer or a correction', () => {

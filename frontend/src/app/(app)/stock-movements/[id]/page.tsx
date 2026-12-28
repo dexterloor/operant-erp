@@ -8,6 +8,7 @@ import { viewerMay } from '@/lib/bff/surface';
 import { loadMovement, loadReceiptNumber } from '@/lib/stock/load';
 import { sourceGates, sourceOf } from '@/lib/stock/source';
 import { currentViewer, sessionEndedPath } from '../../currentViewer';
+import { recordHistory } from '../../recordHistory';
 import { StockMovementsDenied } from '../StockMovementStates';
 import { StockMovementPage } from './StockMovementPage';
 
@@ -18,8 +19,12 @@ import { StockMovementPage } from './StockMovementPage';
 // fail-soft, and only where the source is a link the viewer may follow (R11-4): a goods receipt's number (GetGoodsReceipt),
 // or a transfer leg's partner, for its location (GetStockMovement). A secondary 401 ends the session; any other failure
 // leaves the plain words (UX S-13), never an error. A shipment or a customer return is a link with its plain word: nothing
-// is read for it. Nothing else is read.
+// is read for it. Last, a count's or a move's History, where its note is (`recordHistory`), or null for a viewer who may not read it;
+// any other movement has none, and none is asked for: what it records stands on its document. Nothing else is read.
 export const dynamic = 'force-dynamic';
+
+/** The reasons of a count and of the two legs of a move: the movements a person writes a note on, and the only ones the trail records. */
+const HAS_HISTORY: readonly string[] = ['adjustment', 'transfer_out', 'transfer_in'];
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -65,6 +70,8 @@ export default async function Page({ params }: Params) {
       if (p.kind === 'ok') partnerLocation = p.movement.storage_location.code;
     }
   }
+  const history = HAS_HISTORY.includes(movement.reason) ? await recordHistory(session, viewer, { stock_movement: movement.id }) : null;
+  if (history?.load.kind === 'session-ended') redirect(sessionEndedPath(`/stock-movements/${encodeURIComponent(id)}`));
   return (
     <StockMovementPage
       movement={movement}
@@ -73,6 +80,7 @@ export default async function Page({ params }: Params) {
       partnerLocation={partnerLocation}
       canOpenItem={viewerMay('GetItem', codes)}
       canListMovements={viewerMay('ListStockMovements', codes)}
+      history={history}
     />
   );
 }

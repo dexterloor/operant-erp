@@ -249,11 +249,13 @@ final class SalesOrderCancellationTest extends PurchaseOrderTestCase
         yield 'a control character' => ["Too\x07late", 'invalid_character', 'The reason can\'t contain control characters other than tabs and line breaks.'];
     }
 
-    /** @return iterable<string, array{string, string}> the reason sent, and the one History serves */
+    /** @return iterable<string, array{string, ?string}> the reason sent, and the one History serves */
     public static function acceptedReasons(): iterable
     {
         // Two bytes each, so a limit counted in bytes refuses them.
         yield '500 characters' => [str_repeat('é', 500), str_repeat('é', 500)];
+        yield 'only a non-breaking space, which is no reason' => ["\u{A0}", null];
+        yield 'only a zero-width space, which is no reason' => ["\u{200B}", null];
         yield '500 characters with spaces around them' => ['   '.str_repeat('x', 500)."\n  ", str_repeat('x', 500)];
         yield 'a tab and line breaks' => ["Late:\tagain\r\nCancel it", "Late:\tagain\r\nCancel it"];
     }
@@ -275,7 +277,7 @@ final class SalesOrderCancellationTest extends PurchaseOrderTestCase
 
     #[Test]
     #[DataProvider('acceptedReasons')]
-    public function aReasonIsAcceptedAndShownInTheOrdersHistory(string $sent, string $served): void
+    public function aReasonIsAcceptedAndShownInTheOrdersHistory(string $sent, ?string $served): void
     {
         $order = $this->raiseADraft();
 
