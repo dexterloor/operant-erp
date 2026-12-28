@@ -785,6 +785,7 @@ describe('Move — ST-3c-2 commit RED L-1, L-2, L-3, L-4', () => {
   it.each([
     ['too_long', 'The note must be at most 500 characters.'],
     ['invalid_character', "The note can't contain control characters other than tabs and line breaks."],
+    ['invalid_format', "The note can't contain control characters other than tabs and line breaks."],
   ])('a note refused as %s: its own sentence at the box, with the focus, never the served text', async (code, sentence) => {
     server([invalid(['/note', code])]);
     show();

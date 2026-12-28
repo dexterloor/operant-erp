@@ -624,6 +624,21 @@ describe('Count — refused', () => {
   });
 });
 
+describe('Count — a note the server refuses for a character (FE-R94)', () => {
+  it.each(['invalid_character', 'invalid_format'])('%s: the note is marked and takes the focus, with its own sentence', async (code) => {
+    server([invalid(['/note', code])]);
+    show();
+    const u = userEvent.setup();
+    await open(u);
+    await record(u, '5', 'a note');
+    await within(dialog()).findByText("The note can't contain control characters other than tabs and line breaks.");
+    expect(note()).toHaveAttribute('aria-invalid', 'true');
+    expect(note()).toHaveFocus();
+    expect(counted()).not.toHaveAttribute('aria-invalid');
+    expect(within(dialog()).queryByText('Not recorded')).toBeNull();
+  });
+});
+
 const UNSURE = "We can't tell whether your count of WIDGET-1 in A-01 was recorded. Check its figure before you count it again.";
 describe('Count — no answer', () => {
   it.each([

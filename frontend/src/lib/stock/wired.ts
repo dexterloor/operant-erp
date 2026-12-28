@@ -20,8 +20,10 @@ import type { CountedError, MoveEntry, MoveNoteError, MoveQuantityError, MoveSen
 export const MATCHING_NOTE = 'Count matches the record.';
 
 const COUNTED_ERRORS: Readonly<Record<string, CountedError>> = { required: 'empty', not_a_decimal: 'not-a-number', out_of_range: 'not-a-number', negative: 'negative' };
-const NOTE_ERRORS: Readonly<Record<string, NoteError>> = { required: 'blank', blank: 'blank', too_long: 'too-long', invalid_character: 'characters' };
-const MOVE_NOTE_ERRORS: Readonly<Record<string, MoveNoteError>> = { too_long: 'too-long', invalid_character: 'characters' };
+// A null character is refused before the operation reads the note, under a code of its own (`invalid_format`). It is one of the
+// characters the note's sentence is about.
+const NOTE_ERRORS: Readonly<Record<string, NoteError>> = { required: 'blank', blank: 'blank', too_long: 'too-long', invalid_character: 'characters', invalid_format: 'characters' };
+const MOVE_NOTE_ERRORS: Readonly<Record<string, MoveNoteError>> = { too_long: 'too-long', invalid_character: 'characters', invalid_format: 'characters' };
 const RECORD_POINTERS: readonly string[] = ['/inventory_item_id', '/storage_location_id'];
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
