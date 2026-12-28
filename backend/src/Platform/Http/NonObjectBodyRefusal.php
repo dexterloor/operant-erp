@@ -78,8 +78,8 @@ use Symfony\Component\HttpFoundation\Request;
  *  - On the operations whose permission depends on the body, `resource` is read first (`PermissionRequirements`), so a NUL
  *    there is an unknown kind of record.
  *
- * The body is decoded twice (here and by the deserializer), and nothing here limits its size: this must stay about as cheap
- * as the decoding, because at sign-in it runs before any limit on attempts.
+ * The body is decoded twice (here and by the deserializer). {@see RequestSizeLimit} has already bounded its size; this must
+ * still stay about as cheap as the decoding, because at sign-in it runs before any limit on attempts.
  */
 #[AsDecorator(decorates: 'api_platform.state_provider.main', priority: self::PRIORITY)]
 final readonly class NonObjectBodyRefusal implements ProviderInterface

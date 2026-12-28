@@ -745,7 +745,7 @@ A refusal (RFC 9457 problem details). `type`, `title` and `status` are always pr
 | `rule` | string | no | no |  | On a refusal by a rule: the rule's name, which stays the same if its wording changes. |
 | `status` | integer | yes | no |  | The HTTP status, repeated. |
 | `title` | string | yes | no |  | A short summary of the kind, the same for every refusal of that kind. |
-| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:ai-unavailable`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed` | yes | no |  | Which kind of refusal this is. Read this, not `title`. |
+| `type` | string: `urn:erp:problem:validation-failed`, `urn:erp:problem:business-rule-violated`, `urn:erp:problem:permission-denied`, `urn:erp:problem:not-found`, `urn:erp:problem:stale-record`, `urn:erp:problem:too-many-attempts`, `urn:erp:problem:sign-in-paused`, `urn:erp:problem:authentication-failed`, `urn:erp:problem:idempotency-key-conflict`, `urn:erp:problem:idempotency-key-required`, `urn:erp:problem:ai-capacity-exhausted`, `urn:erp:problem:ai-unavailable`, `urn:erp:problem:unsupported-media-type`, `urn:erp:problem:not-acceptable`, `urn:erp:problem:method-not-allowed`, `urn:erp:problem:payload-too-large` | yes | no |  | Which kind of refusal this is. Read this, not `title`. |
 
 ## ProblemFieldError
 

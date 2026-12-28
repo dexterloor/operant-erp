@@ -514,7 +514,8 @@ final class PasswordResetRedeemTest extends AuthTestCase
             'slash' => substr($good, 0, 85).'/',
             'non-variant tenant' => $this->tokenFrom('00000000-0000-4000-0000-000000000000', str_repeat('a', 32), str_repeat('b', 64)),
             'empty' => '',
-            'one megabyte' => str_repeat('A', 1024 * 1024),
+            // The most that fits is under 32,768 bytes: a longer body is a 413 (`RequestSizeLimitTest`).
+            'very long' => str_repeat('A', 16_384),
         ] as $case => $token) {
             $this->redeem($token, self::NEW);
             self::assertSame(401, $this->httpStatus(), "$case: ".substr($this->responseContent(), 0, 300));

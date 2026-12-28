@@ -55,7 +55,7 @@ final class ErrorResponsesTest extends ApiTestCase
     private const MARKER_CONTENTION = 'One 409 belongs to no operation\'s cell';
 
     /** The catalogue types that answer how a request was sent; stated once for the whole API, never per operation. */
-    private const TRANSPORT = [ProblemType::UnsupportedMediaType, ProblemType::NotAcceptable, ProblemType::MethodNotAllowed];
+    private const TRANSPORT = [ProblemType::UnsupportedMediaType, ProblemType::NotAcceptable, ProblemType::MethodNotAllowed, ProblemType::PayloadTooLarge];
 
     /** API Platform's own success description, which says nothing about the answer. */
     private const VENDOR_SUCCESS = '/^[A-Z][A-Za-z]* (resource|collection)( created| updated| deleted)?$/';
@@ -89,7 +89,7 @@ final class ErrorResponsesTest extends ApiTestCase
     ];
 
     /** The API description's paragraph on refusals for how a request was sent, word for word as `UX` wrote it. */
-    private const TRANSPORT_NOTE = 'Any request can also be refused for how it was sent rather than what it asks: 405 when the address does not serve that method (`allow` and the `Allow` header list the methods it does), 406 when the `Accept` header excludes the operation\'s format (`application/json` for every operation except the export, which is `text/csv`), and 415 when a body is sent with a `Content-Type` other than `application/json`. These three, like every refusal listed on an operation, are sent as `application/problem+json`. An `Accept` that names only `application/problem+json` is itself answered 406, so name the operation\'s format as well: `Accept: application/json, application/problem+json`, or `Accept: text/csv, application/problem+json` for the export. One refusal is outside that shape: a request whose `Host` header is malformed is refused 400 before any operation runs. None of these is listed on each operation.';
+    private const TRANSPORT_NOTE = 'Any request can also be refused for how it was sent rather than what it asks: 405 when the address does not serve that method (`allow` and the `Allow` header list the methods it does), 406 when the `Accept` header excludes the operation\'s format (`application/json` for every operation except the export, which is `text/csv`), 413 when the body is larger than 131,072 bytes (32,768 under `/api/v1/auth/`), and 415 when a body is sent with a `Content-Type` other than `application/json`. These four, like every refusal listed on an operation, are sent as `application/problem+json`. An `Accept` that names only `application/problem+json` is itself answered 406, so name the operation\'s format as well: `Accept: application/json, application/problem+json`, or `Accept: text/csv, application/problem+json` for the export. One refusal is outside that shape: a request whose `Host` header is malformed is refused 400 before any operation runs. None of these is listed on each operation.';
 
     /**
      * *fails if:* an operation declares a refusal status the contract does not give it, or omits one it does.

@@ -54,7 +54,7 @@ use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
  * 200 whose body has no `id`, a 202, a body that is not one component — must describe itself on its attribute, or the
  * spec is not built. Every 201 also declares its `Location` header.
  *
- * 405, 406 and 415 answer how a request was sent, not what it asked, and are stated once in the API's description
+ * 405, 406, 413 and 415 answer how a request was sent, not what it asked, and are stated once in the API's description
  * (`config/packages/api_platform.yaml`), not per operation. 500 is a fault, not a refusal, and is never listed.
  *
  * The runtime cannot read the contract document (it is not shipped), so `ErrorResponsesTest` holds this rule to it in

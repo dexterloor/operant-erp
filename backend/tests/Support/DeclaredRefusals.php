@@ -15,7 +15,7 @@ use PHPUnit\Framework\Assert;
  * contract's sentence (`ErrorResponsesTest` T-1 holds it to the sentence). The spec is generated once per test class
  * and kept: regenerating per call would multiply the cost by the number of calls.
  *
- * The transport refusals (405, 406, 415) are stated once for the whole API, not per operation, so they are never asked
+ * The transport refusals (405, 406, 413, 415) are stated once for the whole API, not per operation, so they are never asked
  * here; {@see self::TRANSPORT_STATUSES}.
  */
 trait DeclaredRefusals
@@ -24,11 +24,11 @@ trait DeclaredRefusals
     private static array $declaredRefusalsSpec = [];
 
     /**
-     * 405, 406 and 415 answer how a request was sent, not what it asked; the API's description states them once.
+     * 405, 406, 413 and 415 answer how a request was sent, not what it asked; the API's description states them once.
      *
      * @var list<int>
      */
-    public const TRANSPORT_STATUSES = [405, 406, 415];
+    public const TRANSPORT_STATUSES = [405, 406, 413, 415];
 
     protected function assertSpecDeclaresRefusal(string $operationId, int $status): void
     {

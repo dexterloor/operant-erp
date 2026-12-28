@@ -35,6 +35,7 @@ enum ProblemType: string
     case UnsupportedMediaType = 'unsupported-media-type';
     case NotAcceptable = 'not-acceptable';
     case MethodNotAllowed = 'method-not-allowed';
+    case PayloadTooLarge = 'payload-too-large';
 
     public const URN_PREFIX = 'urn:erp:problem:';
 
@@ -52,6 +53,7 @@ enum ProblemType: string
             self::UnsupportedMediaType => 415,
             self::NotAcceptable => 406,
             self::MethodNotAllowed => 405,
+            self::PayloadTooLarge => 413,
         };
     }
 

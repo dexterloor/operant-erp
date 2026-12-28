@@ -192,7 +192,7 @@ final class ErrorContractTest extends PurchaseOrderTestCase
         self::assertSame([], self::undeclared($observations, $allowed), '§5.2: an operation returned a non-universal type its Errors cell does not name.');
 
         // T-3 (BK-18 R18-h C1): answerable => declared. Every status a probe got must be listed on that operation in the
-        // published spec, in the house shape; and every body must fit `Problem`. 405/406/415 answer how the request was
+        // published spec, in the house shape; and every body must fit `Problem`. 405/406/413/415 answer how the request was
         // sent and are stated once for the whole API, so they are not asked per operation (the "unacceptable Accept"
         // probe's 406 is one of them).
         $asked = 0;

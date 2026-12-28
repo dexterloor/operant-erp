@@ -3261,7 +3261,8 @@
                             "urn:erp:problem:ai-unavailable",
                             "urn:erp:problem:unsupported-media-type",
                             "urn:erp:problem:not-acceptable",
-                            "urn:erp:problem:method-not-allowed"
+                            "urn:erp:problem:method-not-allowed",
+                            "urn:erp:problem:payload-too-large"
                         ],
                         "type": "string"
                     }
@@ -6206,7 +6207,7 @@
         }
     },
     "info": {
-        "description": "The JSON API of Operant ERP. Every path starts with `/api/v1`. Sign in with `IssueToken` (`POST /api/v1/auth/token`) and send the `access_token` it returns as `Authorization: Bearer <token>` on every operation outside `/api/v1/auth/`. Outside `/api/v1/auth/`, the token decides which workspace a request acts in, and no request names one. Each operation lists the refusals it can answer. An operation that lists 428 needs an `Idempotency-Key` header.\n\nAny request can also be refused for how it was sent rather than what it asks: 405 when the address does not serve that method (`allow` and the `Allow` header list the methods it does), 406 when the `Accept` header excludes the operation's format (`application/json` for every operation except the export, which is `text/csv`), and 415 when a body is sent with a `Content-Type` other than `application/json`. These three, like every refusal listed on an operation, are sent as `application/problem+json`. An `Accept` that names only `application/problem+json` is itself answered 406, so name the operation's format as well: `Accept: application/json, application/problem+json`, or `Accept: text/csv, application/problem+json` for the export. One refusal is outside that shape: a request whose `Host` header is malformed is refused 400 before any operation runs. None of these is listed on each operation.",
+        "description": "The JSON API of Operant ERP. Every path starts with `/api/v1`. Sign in with `IssueToken` (`POST /api/v1/auth/token`) and send the `access_token` it returns as `Authorization: Bearer <token>` on every operation outside `/api/v1/auth/`. Outside `/api/v1/auth/`, the token decides which workspace a request acts in, and no request names one. Each operation lists the refusals it can answer. An operation that lists 428 needs an `Idempotency-Key` header.\n\nAny request can also be refused for how it was sent rather than what it asks: 405 when the address does not serve that method (`allow` and the `Allow` header list the methods it does), 406 when the `Accept` header excludes the operation's format (`application/json` for every operation except the export, which is `text/csv`), 413 when the body is larger than 131,072 bytes (32,768 under `/api/v1/auth/`), and 415 when a body is sent with a `Content-Type` other than `application/json`. These four, like every refusal listed on an operation, are sent as `application/problem+json`. An `Accept` that names only `application/problem+json` is itself answered 406, so name the operation's format as well: `Accept: application/json, application/problem+json`, or `Accept: text/csv, application/problem+json` for the export. One refusal is outside that shape: a request whose `Host` header is malformed is refused 400 before any operation runs. None of these is listed on each operation.",
         "title": "ERP API",
         "version": "1.0.0"
     },

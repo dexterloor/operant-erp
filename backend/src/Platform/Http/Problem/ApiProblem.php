@@ -214,6 +214,12 @@ final class ApiProblem extends \RuntimeException implements ProblemExceptionInte
         return new self(ProblemType::NotAcceptable, $detail);
     }
 
+    /** The body is over the limit for its address, in bytes. */
+    public static function payloadTooLarge(int $limit): self
+    {
+        return new self(ProblemType::PayloadTooLarge, 'The request body is too large. This address accepts at most '.number_format($limit).' bytes.');
+    }
+
     /** @param list<string> $allowed */
     public static function methodNotAllowed(array $allowed): self
     {
