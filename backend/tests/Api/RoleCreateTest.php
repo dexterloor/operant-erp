@@ -210,7 +210,7 @@ final class RoleCreateTest extends ApiTestCase
         yield 'code not a string' => [['name' => 'C', 'permission_codes' => ['role.view', 3]], '/permission_codes/1', 'not_a_string'];
         yield 'code duplicated' => [['name' => 'C', 'permission_codes' => ['role.view', 'role.view']], '/permission_codes/1', 'duplicate_value'];
         yield 'code unknown' => [['name' => 'C', 'permission_codes' => ['role.view', 'role.fly']], '/permission_codes/1', 'unknown_reference'];
-        yield 'code with a NUL' => [['name' => 'C', 'permission_codes' => ["role.view\u{0000}"]], '/permission_codes/0', 'unknown_reference'];
+        yield 'code with a NUL' => [['name' => 'C', 'permission_codes' => ["role.view\u{0000}"]], '/permission_codes/0', 'invalid_format'];
     }
 
     /** Unicode white space at the ends is trimmed before storing; the stored name passes `role_name_shape`. */
