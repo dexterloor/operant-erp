@@ -1,0 +1,118 @@
+/* The token sheet (development only). Each value shown comes from styles/tokens.ts; the sheet's own layout uses the variables. */
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--bg-surface);
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+}
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-5);
+  text-align: start;
+  border-block-end: 1px solid var(--border-default);
+}
+.table tbody th {
+  font-weight: var(--type-body-weight);
+}
+.table tbody th[scope='rowgroup'] {
+  font-weight: var(--type-h3-weight);
+  background: var(--bg-sunken);
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.swatch {
+  flex: none;
+  inline-size: 48px;
+  block-size: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+}
+
+.name {
+  flex: none;
+  inline-size: 200px;
+  color: var(--fg-muted);
+  font-size: var(--type-body-sm-size);
+}
+
+/* A bar is never wider than its row: the longest sizes are cut there, and the number says how long they are. */
+.bar {
+  flex: none;
+  max-inline-size: 100%;
+  block-size: var(--space-4);
+  background: var(--accent-solid);
+}
+
+.boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-6);
+  list-style: none;
+}
+
+.corner {
+  display: grid;
+  place-items: center;
+  inline-size: 120px;
+  block-size: 72px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: var(--type-body-sm-size);
+}
+
+.theme {
+  padding: var(--space-6);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-canvas);
+  color: var(--fg-default);
+  /* A dark shadow stays on the dark ground. */
+  overflow: hidden;
+}
+
+.shadow {
+  display: grid;
+  place-items: center;
+  inline-size: 96px;
+  block-size: 72px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-raised);
+}
+
+.times {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+.times dt {
+  color: var(--fg-muted);
+}
+.times dd {
+  margin: 0;
+}

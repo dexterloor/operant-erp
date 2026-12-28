@@ -544,7 +544,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   // Bulk delete on the lists added: components/ui/focusWasLost.ts.
   // Ask added: components/ask/{Ask,AskPanel,AskAnswer}.tsx (Ask.module.css is not counted).
   // The item's preferred supplier added: components/items/PreferredSupplierField.tsx.
-  'src/components': 118,
+  // The token sheet: components/preview/TokenSheet.tsx.
+  'src/components': 119,
   'src/components/ask': 3,
   'src/components/exports': 1,
   'src/lib/exports': 2,
@@ -661,7 +662,8 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'src/components/shell': 11,
   'src/components/states': 1,
   'src/components/theme': 2,
-  'src/components/preview': 5,
+  // The token sheet added: TokenSheet.
+  'src/components/preview': 6,
   'src/lib/auth': 2,
   // Items I-1 (Revision 8 R8-2) added: lib/format/quantity.ts (renderQuantity, the one screen-side QR-2).
   // Suppliers S-3 added: lib/format/money.ts (renderMoney, the QR-6 interim's one home; Revision 9 R9-2).

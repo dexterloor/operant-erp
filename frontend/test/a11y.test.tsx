@@ -50,7 +50,8 @@ describe('axe — component preview', () => {
       const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
       const summary = result.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`);
       expect(summary).toEqual([]);
-    });
+      // The page shows every token and component, so axe has a lot to read: about 3 s alone, longer beside other test files.
+    }, 30_000);
   }
 });
 

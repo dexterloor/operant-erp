@@ -78,6 +78,7 @@ import {
   SELF_ADMIN,
   page,
 } from './fixtures/roles';
+import { TokenSheet } from './TokenSheet';
 import { SignInCard, type SignInNotice } from '@/components/auth/SignInCard';
 import { NotFound, PermissionDenied, RefetchFailedBanner, Refetchable, RegionError, RegionLoading, Skeleton } from '@/components/states/PageStates';
 import styles from './ComponentPreview.module.css';
@@ -137,6 +138,8 @@ export function ComponentPreview() {
           <h1>B-3a shell components</h1>
           <p className={styles.muted}>Illustrative props only. Nothing here calls an API. Resize the window to see the 248 px sidebar (≥ 1280 px), the 64 px rail and the menu button (&lt; 768 px).</p>
         </header>
+
+        <TokenSheet />
 
         <section className={styles.section} aria-labelledby="pv-perm">
           <h2 id="pv-perm">Sidebar from permission codes</h2>
