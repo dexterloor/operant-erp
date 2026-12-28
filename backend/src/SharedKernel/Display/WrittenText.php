@@ -20,6 +20,9 @@ final class WrittenText
     /** Finds a character that is refused: controls but tab, newline, carriage return. */
     public const FORBIDDEN = '/[\x{0}-\x{8}\x{B}\x{C}\x{E}-\x{1F}\x{7F}-\x{9F}]/u';
 
+    /** Finds a character that can be seen: not white space, and not a character without a shape of its own. */
+    private const VISIBLE = '/[^\p{Z}\p{Cf}\t\n\x{B}\f\r\x{85}\x{34F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180D}\x{180F}\x{2800}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u';
+
     /**
      * The text without the white space around it, or `''` when nothing in it can be seen: only white space of any kind, or
      * characters without a shape of their own, such as a zero-width space, a blank braille cell or a Hangul filler. A page
@@ -30,9 +33,7 @@ final class WrittenText
      */
     public static function trimmed(string $text): string
     {
-        $unseen = '\p{Z}\p{Cf}\t\n\x{B}\f\r\x{85}\x{34F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180D}\x{180F}\x{2800}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}';
-
-        return 1 === preg_match('/[^'.$unseen.']/u', $text) ? mb_trim($text, encoding: 'UTF-8') : '';
+        return 1 === preg_match(self::VISIBLE, $text) ? mb_trim($text, encoding: 'UTF-8') : '';
     }
 
     /** Not instantiable: a constant and a pure function. */
