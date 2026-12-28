@@ -578,6 +578,14 @@ final class AuditEvent
     public const AUTH_PASSWORD_CHANGED = 'auth.password.changed';
 
     /**
+     * **BK-16 / API-O-25: every session of a person was ended after wrong current passwords in Change password.** Minted with
+     * `PasswordGuessLimitAuditWriter`. SECURITY: it is about a principal's sessions. Subjectless, as `AUTH_PASSWORD_CHANGED`:
+     * the person is the actor. It carries the request's address and no metadata. At most one row for every five wrong tries,
+     * and the tries that follow need a new sign-in, so it is not capped. `SEC` to confirm the filing.
+     */
+    public const AUTH_PASSWORD_GUESS_LIMIT = 'auth.password.guess_limit';
+
+    /**
      * E-16 (`SECURITY_MODEL.md` §5): one row per bulk CSV export recording the resource,
      * the filter state and the row count — never the rows.
      *
@@ -1411,6 +1419,7 @@ final class AuditEvent
         self::AUTH_CREDENTIAL_IDENTITY_MISMATCH,
         self::AUTH_PASSWORD_RESET,
         self::AUTH_PASSWORD_CHANGED,
+        self::AUTH_PASSWORD_GUESS_LIMIT,
         self::AUTHZ_PERMISSION_DENIED,
         self::DATA_EXPORT_COMPLETED,
         self::AI_QUESTION_ASKED,
@@ -1504,6 +1513,7 @@ final class AuditEvent
         self::AUTH_CREDENTIAL_IDENTITY_MISMATCH,
         self::AUTH_PASSWORD_RESET,
         self::AUTH_PASSWORD_CHANGED,
+        self::AUTH_PASSWORD_GUESS_LIMIT,
         self::AUTHZ_PERMISSION_DENIED,
         self::DATA_EXPORT_COMPLETED,
         self::AI_QUESTION_ASKED,
@@ -1757,6 +1767,7 @@ final class AuditEvent
         self::AUTH_CREDENTIAL_IDENTITY_MISMATCH,
         self::AUTH_PASSWORD_RESET,
         self::AUTH_PASSWORD_CHANGED,
+        self::AUTH_PASSWORD_GUESS_LIMIT,
         self::DATA_EXPORT_COMPLETED,
         self::AI_QUESTION_ASKED,
     ];

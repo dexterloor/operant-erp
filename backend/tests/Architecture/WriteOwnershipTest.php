@@ -223,7 +223,7 @@ final class WriteOwnershipTest extends KernelTestCase
         // **35 -> 42 on 2026-12-26** (Ask's storage), predicted and read off this test's run: `AiQuestionWriter`'s six (the
         // day's upsert, its two UPDATEs, and the question's INSERT, finishing UPDATE and clearing UPDATE) and
         // `AiQuestionAuditWriter`'s one `INSERT INTO audit_log`.
-        'Modules\\AuditLog' => 42, // +1 `PurchaseOrderAuditWriter::recordExpectedDateChanged()`'s INSERT INTO audit_log; +1 Mail-C1: PasswordResetAuditWriter's one shared INSERT INTO audit_log (erp_worker); +1 Mail-C2: PasswordResetRedemptionAuditWriter's INSERT (erp_app).
+        'Modules\\AuditLog' => 43, // +1 `PasswordGuessLimitAuditWriter`'s INSERT INTO audit_log; +1 `PurchaseOrderAuditWriter::recordExpectedDateChanged()`'s INSERT INTO audit_log; +1 Mail-C1: PasswordResetAuditWriter's one shared INSERT INTO audit_log (erp_worker); +1 Mail-C2: PasswordResetRedemptionAuditWriter's INSERT (erp_app).
         // **New key 2026-10-09** (customers slice 1 C2), read off this test's run: `CustomerWriter`'s one `INSERT INTO
         // customer` (column list built from the sent fields, one text) and one `UPDATE customer` (SET built from the changed
         // fields). The row lock is a `FOR NO KEY UPDATE` this scan excludes.
@@ -362,7 +362,7 @@ final class WriteOwnershipTest extends KernelTestCase
         // **16 -> 19 on 2026-10-23** (G4-C1 `UpdateUser`): `UserLiveness`'s E-15g strip (`DELETE FROM user_role`) and its
         // two lapse statements (`UPDATE role_grant_proposal … AND status = 'pending'`, for and by the person), read off this
         // test's failure. The `app_user` writes are an ORM flush, which this scan does not count.
-        'Modules\\UserManagement' => 25, // +1 G-120: LockoutStore counts a try and the day's trail in two statements; +2 U-C1b: UserCreation's INSERT INTO app_user (erp_app) and IssueInvitationHandler's INSERT INTO password_reset_token (erp_worker); +1 Mail-C1: the reset handler's INSERT INTO password_reset_token (erp_worker); +2 Mail-C2: PasswordResetRedemptionWriter's UPDATE password_reset_token (7a) and UPDATE app_user (7b), PREDICTED.
+        'Modules\\UserManagement' => 29, // +4 `PasswordChangeAttempts`: the counting upsert, the give-back of a refused one, the reset, and the UPDATE app_user that ends the sessions; +1 G-120: LockoutStore counts a try and the day's trail in two statements; +2 U-C1b: UserCreation's INSERT INTO app_user (erp_app) and IssueInvitationHandler's INSERT INTO password_reset_token (erp_worker); +1 Mail-C1: the reset handler's INSERT INTO password_reset_token (erp_worker); +2 Mail-C2: PasswordResetRedemptionWriter's UPDATE password_reset_token (7a) and UPDATE app_user (7b), PREDICTED.
         // **New key 2026-10-13** (warehouses slice 1 C2), read off this test's run: `WarehouseWriter`'s one `INSERT INTO
         // warehouse` and one `UPDATE warehouse` (SET built from the changed fields). The row lock is a `FOR NO KEY UPDATE`
         // this scan excludes.

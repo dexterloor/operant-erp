@@ -15,6 +15,7 @@ export const AUDIT_EVENT_GROUPS: readonly { readonly name: string; readonly even
       'auth.credential.identity_mismatch': "No password link was sent: the saved email record didn't pass its check",
       'auth.password.reset': 'Password set from an emailed link',
       'auth.password.changed': 'Changed their own password',
+      'auth.password.guess_limit': 'Was signed out everywhere: too many wrong current passwords',
     },
   },
   {

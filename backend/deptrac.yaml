@@ -101,6 +101,9 @@ deptrac:
   # `SalesApplication`, `SuppliersApplication`); `InventoryApplication` gains a second `must_not` (`Port\`). `make deptrac`:
   # 0 violations / 426 skipped / 3953 allowed (3931 -> 3953: the ports' and answerers' uses of already-allowed layers plus
   # the new layer edges). Measured in `docs/session13/items-c3-progress.md`. Re-derive; never restate.)
+  # (Re-derived 2026-12-28 with wrong current passwords counted (BK-16): FIVE edge lines added -- A-5 `ChangePassword ->
+  # PasswordGuessLimitAuditWriter`; A-7 `ChangePassword` and `PasswordResetRedemption -> PasswordChangeAttempts`; A-10
+  # `PasswordChangeAttempts` and `PasswordGuessLimitAuditWriter -> Doctrine\DBAL\Connection`. No LAYER edge.)
   # (Re-derived 2026-12-26 with `Modules\Ai` in the tree (Ask's first two lookups): ONE edge line added, an A-10 line,
   # `AiReadConnection -> Doctrine\DBAL\Connection`. Every other class `Ai` uses is in a layer it was already allowed.)
   # (Re-derived 2026-12-23 with `expected_version` on `ConfirmSalesOrder` (BK-66): ONE edge line added, A-7
@@ -461,6 +464,8 @@ deptrac:
       - App\Modules\UserManagement\Infrastructure\Entity\AppUser   # A-12
     App\Modules\AuditLog\Infrastructure\PasswordChangeAuditWriter:
       - Doctrine\DBAL\Connection   # A-10
+    App\Modules\AuditLog\Infrastructure\PasswordGuessLimitAuditWriter:
+      - Doctrine\DBAL\Connection   # A-10
     App\Modules\AuditLog\Infrastructure\PasswordResetAuditWriter:
       # Mail-C1: the mail worker's audit writer, on the erp_worker connection (bound in services.yaml).
       - Doctrine\DBAL\Connection   # A-10
@@ -700,7 +705,9 @@ deptrac:
       - App\Modules\Inventory\Infrastructure\Entity\InventoryItem   # A-12
     App\Modules\UserManagement\Application\ChangePassword:
       - App\Modules\AuditLog\Infrastructure\PasswordChangeAuditWriter   # A-5
+      - App\Modules\AuditLog\Infrastructure\PasswordGuessLimitAuditWriter   # A-5
       - App\Modules\UserManagement\Infrastructure\Entity\AppUser   # A-7
+      - App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts   # A-7
     App\Modules\UserManagement\Application\CurrentUserReader:
       - App\Modules\UserManagement\ApiResource\CurrentUserResource   # A-7
       - App\Modules\UserManagement\ApiResource\RoleReference   # A-7
@@ -836,6 +843,7 @@ deptrac:
       - App\Modules\AuditLog\Infrastructure\PasswordResetRedemptionAuditWriter   # A-5
       - App\Modules\UserManagement\Infrastructure\EmailHasher   # A-7
       - App\Modules\UserManagement\Infrastructure\LockoutStore   # A-7
+      - App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts   # A-7
       - App\Modules\UserManagement\Infrastructure\PasswordResetRedemptionWriter   # A-7
       - App\Modules\UserManagement\Infrastructure\PasswordResetTokenLookup   # A-7
       - App\Modules\UserManagement\Infrastructure\PreAuthBudgets   # A-7
@@ -862,6 +870,8 @@ deptrac:
       - App\Modules\AuditLog\Infrastructure\PasswordResetAuditWriter   # A-5
       - Doctrine\DBAL\Connection   # A-10
     App\Modules\UserManagement\Infrastructure\CredentialLookup:
+      - Doctrine\DBAL\Connection   # A-10
+    App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts:
       - Doctrine\DBAL\Connection   # A-10
     App\Modules\UserManagement\Infrastructure\PasswordResetRedemptionWriter:
       - Doctrine\DBAL\Connection   # A-10

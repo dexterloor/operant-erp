@@ -15,6 +15,7 @@ use App\Modules\AuditLog\Infrastructure\GoodsReceiptAuditWriter;
 use App\Modules\AuditLog\Infrastructure\InvoiceAuditWriter;
 use App\Modules\AuditLog\Infrastructure\ItemAuditWriter;
 use App\Modules\AuditLog\Infrastructure\PasswordChangeAuditWriter;
+use App\Modules\AuditLog\Infrastructure\PasswordGuessLimitAuditWriter;
 use App\Modules\AuditLog\Infrastructure\PurchaseOrderAuditWriter;
 use App\Modules\AuditLog\Infrastructure\RoleAuditWriter;
 use App\Modules\AuditLog\Infrastructure\SalesOrderAuditWriter;
@@ -148,6 +149,8 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         // `thePinAndTheConstantAgreeInBothDirections` rather than silently
         // sitting outside §9.1's layer 1a.
         'auth.password.changed',
+        // BK-16: the sessions ended after wrong current passwords; `Version20261231000200` re-issues the scope with it.
+        'auth.password.guess_limit',
         'authz.permission.denied',
         'data.export.completed',
         'ai.question.asked',
@@ -200,6 +203,7 @@ final class AuditWriterTest extends PurchaseOrderTestCase
         'Modules/AuditLog/Infrastructure/DenialAuditWriter.php',
         'Modules/AuditLog/Infrastructure/ItemAuditWriter.php',
         'Modules/AuditLog/Infrastructure/PasswordChangeAuditWriter.php',
+        'Modules/AuditLog/Infrastructure/PasswordGuessLimitAuditWriter.php',
         // Mail-C1: the mail worker's writer, on erp_worker (both its events are IP-bearing SECURITY members).
         'Modules/AuditLog/Infrastructure/PasswordResetAuditWriter.php',
         // Mail-C2: the redeem's writer, on erp_app inside the redeem transaction.
@@ -376,6 +380,10 @@ final class AuditWriterTest extends PurchaseOrderTestCase
             actorLabel: 'Probe Actor',
             ipAddress: self::PROBE_IP,
         );
+
+        $guessLimitWriter = self::getContainer()->get(PasswordGuessLimitAuditWriter::class);
+        \assert($guessLimitWriter instanceof PasswordGuessLimitAuditWriter);
+        $guessLimitWriter->record(self::TENANT_A, $actor, 'Probe Actor', self::PROBE_IP);
 
         // F-2 step 8's writer, added 2026-09-10. It is the first writer here
         // that **cannot** carry an address -- §9.2's `ip_address` cell for

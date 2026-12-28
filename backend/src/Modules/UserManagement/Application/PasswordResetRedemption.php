@@ -12,6 +12,7 @@ use App\Modules\UserManagement\Domain\SealsIdentities;
 use App\Modules\UserManagement\Domain\VerifiesPasswords;
 use App\Modules\UserManagement\Infrastructure\EmailHasher;
 use App\Modules\UserManagement\Infrastructure\LockoutStore;
+use App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts;
 use App\Modules\UserManagement\Infrastructure\PasswordResetRedemptionWriter;
 use App\Modules\UserManagement\Infrastructure\PasswordResetTokenLookup;
 use App\Modules\UserManagement\Infrastructure\PreAuthBudgets;
@@ -93,6 +94,7 @@ final readonly class PasswordResetRedemption
         private PasswordResetRedemptionWriter $writer,
         private PasswordResetRedemptionAuditWriter $trail,
         private LockoutStore $lockouts,
+        private PasswordChangeAttempts $attempts,
         private EmailHasher $emailHasher,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -182,6 +184,9 @@ final readonly class PasswordResetRedemption
                 if (1 !== $this->writer->replaceCredential($row->tenantId, $row->userId, $hash, $mac, $at, $row->createdUnix, $row->purpose)) {
                     throw new PasswordResetRedemptionLost();
                 }
+
+                // The password that was guessed at in Change password is gone. After the person's row, as there.
+                $this->attempts->forget($row->tenantId, $row->userId);
 
                 // 7c — inside the transaction (§9.2): its failure rolls the change back.
                 $this->trail->record($row->tenantId, $row->userId, $row->storedEmail, $command->ipAddress, $row->purpose);

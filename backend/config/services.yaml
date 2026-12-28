@@ -304,6 +304,15 @@ services:
         arguments:
             $app: '@doctrine.dbal.app_connection'
 
+    # BK-16: the count of wrong current passwords and the row that says the sessions were ended.
+    App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts:
+        arguments:
+            $app: '@doctrine.dbal.app_connection'
+
+    App\Modules\AuditLog\Infrastructure\PasswordGuessLimitAuditWriter:
+        arguments:
+            $app: '@doctrine.dbal.app_connection'
+
     # ------------------------------------------------------------------
     # Output 4 §7 — the token sign-in path.
     #

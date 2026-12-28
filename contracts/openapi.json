@@ -6412,6 +6412,7 @@
                                 "auth.credential.identity_mismatch",
                                 "auth.password.reset",
                                 "auth.password.changed",
+                                "auth.password.guess_limit",
                                 "authz.permission.denied",
                                 "data.export.completed",
                                 "ai.question.asked",

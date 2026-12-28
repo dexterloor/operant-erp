@@ -415,6 +415,18 @@ final class SchemaManifest
                 DatabaseRoles::APP => ['SELECT' => ['id', 'tenant_id', 'user_id', 'used_at', 'expires_at'], 'UPDATE' => ['used_at']],
             ],
         ],
+        'password_change_attempt' => [
+            'module' => 'Modules\\UserManagement',
+            'tenant' => true,
+            'deletion' => self::NA,
+            'why' => 'How often a person\'s current password was tried in Change password (BK-16 / API-O-25): one row a person, reused, so it grows with the people and not with the tries. Keyed on the person the token names, never on anything the caller chooses. Deletion class n/a, as password_reset_token: read and written through DBAL only, with no ORM entity, and nothing deletes a row.',
+            // Exactly what PasswordChangeAttempts issues. Declared explicitly so erp_ai gets NOTHING.
+            'grants' => [DatabaseRoles::APP => ['SELECT']],
+            'column_grants' => [DatabaseRoles::APP => [
+                'INSERT' => ['id', 'tenant_id', 'user_id', 'window_started_at', 'attempt_count', 'last_admitted_at'],
+                'UPDATE' => ['window_started_at', 'attempt_count', 'last_admitted_at'],
+            ]],
+        ],
         'role' => [
             'module' => 'Modules\\UserManagement',
             'tenant' => true,

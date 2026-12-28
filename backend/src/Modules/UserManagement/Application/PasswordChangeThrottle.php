@@ -108,13 +108,8 @@ use Doctrine\DBAL\Connection;
  * ===========================================================================
  * What this does NOT bound — named rather than left to be found
  * ===========================================================================
- * **Failed attempts.** A caller presenting the wrong current password is refused,
- * writes no row, and accrues nothing here, so an authenticated attacker holding a
- * stolen token can guess the current password without limit. It costs one KDF per
- * attempt and discloses nothing they cannot already read from the status code,
- * and E-21's budgets are pre-authentication only. Routed as **API-O-25**; not
- * closed here, because closing it needs either the counter store §12.4 declined
- * or a post-auth limiter nobody has ruled on.
+ * **Wrong current passwords.** They write no row this class reads. `PasswordChangeAttempts`
+ * bounds them (BK-16 / API-O-25), in a table of its own.
  *
  * @see SECURITY_MODEL.md §5 E-23, §5.1.2 (the `a` and `T` figures), §5.1.3 (ST-8b)
  * @see API.md §12.4 for the declined counter store; §9.4a for the property this does not claim

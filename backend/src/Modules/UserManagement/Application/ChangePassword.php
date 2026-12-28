@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\UserManagement\Application;
 
 use App\Modules\AuditLog\Infrastructure\PasswordChangeAuditWriter;
+use App\Modules\AuditLog\Infrastructure\PasswordGuessLimitAuditWriter;
 use App\Modules\UserManagement\Domain\SealCheck;
 use App\Modules\UserManagement\Domain\SealsCredentials;
 use App\Modules\UserManagement\Domain\VerifiesPasswords;
 use App\Modules\UserManagement\Infrastructure\Entity\AppUser;
+use App\Modules\UserManagement\Infrastructure\PasswordChangeAttempts;
 use App\Platform\Http\Problem\ApiProblem;
 use App\Platform\Tenancy\TenantContext;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,8 +24,12 @@ use Symfony\Component\Uid\Uuid;
  * The sequence, and which of it is inside a transaction
  * ===========================================================================
  *  1  throttle probe: E-23's bound on the action     — `erp_app`, txn A (read)
+ * 1b  count this try; the caller still signed in      — `erp_app`, txn (write)
  *  2  read this principal's stored hash and seal     — `erp_app`, txn B (read)
  *  3  verify the current password and the seal       — **no statement, no txn**
+ * 3b  right: the count starts again                  — `erp_app`, txn (write)
+ *     wrong on the last try let in: end every session, with its row
+ *                                                    — `erp_app`, txn (write)
  *  4  the new-password checks                        — no statement
  *  5  refuse on either, with every applicable pointer— no statement
  *  6  hash the new password                          — **no statement, no txn**
@@ -82,6 +88,20 @@ use Symfony\Component\Uid\Uuid;
  * five combinations through `CountingKdf`. **Mutation:** move the
  * new-password checks ahead of the verify and return early; the two
  * bad-new-password cases go to zero invocations; red.
+ *
+ * ===========================================================================
+ * Wrong current passwords are bounded (BK-16 / API-O-25)
+ * ===========================================================================
+ * Someone holding a stolen session could otherwise try the current password without
+ * limit. The fifth wrong one in fifteen minutes ends every session of the person, and
+ * the answer is still the ordinary 422. A try past the fifth is refused unchecked, which
+ * happens only to tries in flight with it. A right password is never refused for the
+ * wrong ones before it, except in that burst, or for up to a minute after ending the
+ * sessions failed. `PasswordChangeAttempts` holds the counting.
+ *
+ * The count returns to zero as soon as the password proves right, not at step 7, so a
+ * refused new password or a later fault leaves nothing behind, and step 7 never holds the
+ * person's row and the counter's together.
  *
  * ===========================================================================
  * The strength policy is **E-24**, and it is still not this class's to mint
@@ -214,7 +234,9 @@ final readonly class ChangePassword
         private EntityManagerInterface $em,
         private VerifiesPasswords $passwords,
         private PasswordChangeThrottle $throttle,
+        private PasswordChangeAttempts $attempts,
         private PasswordChangeAuditWriter $trail,
+        private PasswordGuessLimitAuditWriter $limitTrail,
         private ClockInterface $clock,
         private SealsCredentials $seals,
     ) {
@@ -230,6 +252,17 @@ final readonly class ChangePassword
         // refuses the *action* and writes no row; E-23 forbids capping the
         // record of a change that happened.
         if (!$this->throttle->admits($command->tenantId, $command->actorUserId)) {
+            return ChangePasswordResult::throttled();
+        }
+
+        // --- 1b -----------------------------------------------------------
+        // Before the KDF, or tries in flight together would all be checked.
+        $try = $this->attempts->reserve($command->tenantId, $command->actorUserId, $command->callingTokenIssuedAt);
+        if (null === $try) {
+            // Signed out, switched off or deleted since the gate: its own constant 401 (E-7).
+            throw ApiProblem::authenticationFailed();
+        }
+        if ($try > PasswordChangeAttempts::MAXIMUM) {
             return ChangePasswordResult::throttled();
         }
 
@@ -252,6 +285,13 @@ final readonly class ChangePassword
             $storedMac,
         );
         $verified = $verified && $sealed;
+
+        // --- 3b -----------------------------------------------------------
+        if ($verified) {
+            $this->attempts->forget($command->tenantId, $command->actorUserId);
+        } elseif (PasswordChangeAttempts::MAXIMUM === $try) {
+            $this->endSessions($command, self::floorInstant($start, $this->clock->now(), $command->callingTokenIssuedAt));
+        }
 
         // --- 4 and 5 ------------------------------------------------------
         $errors = $this->newPasswordErrors($command->newPassword);
@@ -330,6 +370,15 @@ final readonly class ChangePassword
         \assert($at instanceof \DateTimeImmutable);
 
         return ChangePasswordResult::changed($at);
+    }
+
+    /** One transaction of its own, so the refusal that follows can't undo it. */
+    private function endSessions(ChangePasswordCommand $command, \DateTimeImmutable $floor): void
+    {
+        $this->tenants->run($command->tenantId, function () use ($command, $floor): void {
+            $this->attempts->endSessions($command->tenantId, $command->actorUserId, $floor);
+            $this->limitTrail->record($command->tenantId, $command->actorUserId, $command->actorLabel, $command->ipAddress);
+        });
     }
 
     /** The latest of the request start, the clock now and the calling token's `iat`, as a whole second. */
