@@ -947,6 +947,11 @@ export const invoiceStatusLabel = (key: string, served: string) => (key !== 'unk
 const INVOICE_SEGMENT_WORDS: Readonly<Record<string, string>> = { unpaid: 'unpaid', paid: 'paid', credited: 'credited in full', void: 'void' };
 
 const invoiceWord = (segment: string) => (Object.hasOwn(INVOICE_SEGMENT_WORDS, segment) ? INVOICE_SEGMENT_WORDS[segment]! : segment);
+/** "2 unpaid invoices", "2 invoices credited in full": "credited in full" can't stand before the noun, as the other words can. */
+const invoicesCounted = (n: number, segment: string) => {
+  const noun = n === 1 ? 'invoice' : 'invoices';
+  return segment === 'credited' ? `${n} ${noun} ${invoiceWord(segment)}` : `${n} ${invoiceWord(segment)} ${noun}`;
+};
 
 /** Key 78: `/invoices`. Money through renderMoney(amount, currency_code); dates DT-1 in cells. */
 export const INVOICES_LIST = {
@@ -971,7 +976,7 @@ export const INVOICES_LIST = {
   searched: (q: string) => (q !== '' ? ` Invoice number starts with “${q}”.` : ''),
   /** `segment` is one of unpaid · paid · credited · void (R1-1: its word is unpaid · paid · credited in full · void); never called with 0. */
   shown: (n: number, q: string, segment: string) =>
-    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
+    `${invoicesCounted(n, segment)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
   /** Names the status: the search looks inside one status only, so the number may be another status's. */
   noMatch: (q: string, segment: string) => `No invoice that is ${invoiceWord(segment)} has a number starting with “${q}”.`,
   searchBody: 'Invoice numbers start with INV-.',
@@ -995,8 +1000,7 @@ export const CUSTOMER_INVOICES = {
   showAll: 'Show all invoices',
   caption: 'Issued longest ago first',
   shown: (n: number, q: string, segment: string, c: FilteredCustomer) =>
-    `${n} ${invoiceWord(segment)} ${n === 1 ? 'invoice' : 'invoices'} for ${thisCustomer(c)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
-  /** "Credited in full" can't stand before the noun, as "unpaid", "paid" and "void" can. */
+    `${invoicesCounted(n, segment)} for ${thisCustomer(c)} shown.${q !== '' ? ` Invoice number starts with “${q}”.` : ''}`,
   empty: (segment: string, c: FilteredCustomer) => (segment === 'credited' ? `No invoices for ${thisCustomer(c)} have been credited in full.` : stopped(`No ${invoiceWord(segment)} invoices for ${thisCustomer(c)}`)),
   noMatch: (q: string, segment: string, c: FilteredCustomer) =>
     segment === 'credited' ? `No invoice for ${thisCustomer(c)} that is credited in full has a number starting with “${q}”.` : `No ${invoiceWord(segment)} invoice for ${thisCustomer(c)} has a number starting with “${q}”.`,

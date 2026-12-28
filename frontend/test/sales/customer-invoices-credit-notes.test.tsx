@@ -341,6 +341,19 @@ describe('/invoices?customer_id — the statuses', () => {
     await waitFor(() => expect(nav.replace.mock.calls.map((c) => c[0])).toEqual([`/invoices?customer_id=${A}&status=paid`, `/invoices?customer_id=${A}`]));
   });
 
+  it('the count of invoices credited in full: the words follow the invoices, one or more', async () => {
+    const credited = (n: number) => inv(n, { credited_in_full: true, amount_due: '0.0000' });
+    stubFetch([json(200, page([credited(1)])), json(200, page([inv(3)])), json(200, page([credited(1), credited(2)]))]);
+    const u = userEvent.setup();
+    render(list());
+    await u.click(button('Credited'));
+    await waitFor(() => expect(region()).toHaveTextContent('1 invoice credited in full for C-001 — Acme shown.'));
+    await u.click(button('Unpaid'));
+    await screen.findByText('INV-000003');
+    await u.click(button('Credited'));
+    await waitFor(() => expect(region()).toHaveTextContent('2 invoices credited in full for C-001 — Acme shown.'));
+  });
+
   it('after Show all invoices is pressed, a late status answer writes no address', async () => {
     const late = held();
     const calls = stubFetch([late.reply]);

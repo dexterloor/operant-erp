@@ -203,7 +203,7 @@ describe('/invoices — the register (UX keys 77–79)', () => {
     const said = textsOf(region());
     await u.click(segmentButton('Credited'));
     await waitFor(() => expect(screen.getByText('INV-000008')).toBeInTheDocument());
-    await waitFor(() => expect(said.texts).toContain('1 credited in full invoice shown.'));
+    await waitFor(() => expect(said.texts).toContain('1 invoice credited in full shown.'));
     said.stop();
     expect(headers()).toEqual(['Invoice', 'Customer', 'Issued', 'Total', 'Credited']);
     expect(cells('INV-000008')[4]).toBe(renderMoney('1234.5000', 'GBP'));
