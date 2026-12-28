@@ -54,6 +54,18 @@ final class CustomerWriteTest extends PurchaseOrderTestCase
         self::assertSame($body, $this->json(), 'The 201 body is not GetCustomer\'s.');
     }
 
+    /** The driver cuts a text parameter at a NUL without an error, so `Acme<NUL>Ltd` was saved as `Acme`. Refused instead. */
+    #[Test]
+    public function aNameHoldingANulCharacterIsRefusedNotCutShort(): void
+    {
+        $this->create(['code' => 'C-NUL', 'name' => "Acme\0Ltd", 'country_code' => 'GB', 'currency_code' => 'GBP']);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([['pointer' => '/name', 'code' => 'invalid_format',
+            'message' => 'This field contains a character that can\'t be saved. Remove it and try again.']], $this->fieldErrors());
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A, "SELECT count(*) FROM customer WHERE code = 'C-NUL'"));
+    }
+
     /** API-14: the header is demanded (428 without it) — and then unused: a repeat is refused by `code`, never replayed. */
     #[Test]
     public function aRepeatedCreateIsRefusedNeverReplayed(): void

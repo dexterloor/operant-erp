@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Auth;
 
+use App\Modules\UserManagement\Application\SignIn;
+use App\Modules\UserManagement\Application\SignInCommand;
+use App\Modules\UserManagement\Application\SignInOutcome;
 use App\Platform\Security\AccessTokenVerifier;
 use App\Platform\Tenancy\Entity\Tenant;
 use App\SharedKernel\ValueObject\AuditEvent;
@@ -55,6 +58,60 @@ final class SignInPathTest extends AuthTestCase
         self::assertSame(['tenant_id', 'sub', 'iat'], array_keys($claims));
         self::assertGreaterThanOrEqual($before, $claims['iat']);
         self::assertLessThanOrEqual($after, $claims['iat']);
+    }
+
+    /**
+     * A caller of `SignIn` that isn't the HTTP operation gets the same protection: the driver looks an address up only as far
+     * as a NUL, and the account it finds is not the address that is counted, so it is nobody's.
+     *
+     * *Mutation, run:* remove the comparison in `CredentialLookup::resolve()`; the attempt is issued a token.
+     */
+    #[Test]
+    public function anAddressTheDriverCutShortFindsNoAccount(): void
+    {
+        $slug = self::SLUG_PREFIX.'cut';
+        $this->seedUser($this->seedTenant($slug, Tenant::STATUS_ACTIVE), 'alice@example.com', self::PASSWORD);
+        $signIn = self::getContainer()->get('test.auth.sign_in');
+        \assert($signIn instanceof SignIn);
+
+        $attempt = static fn (string $email): SignInOutcome => $signIn->attempt(new SignInCommand($slug, $email, self::PASSWORD, '203.0.113.7'))->outcome;
+
+        self::assertSame(SignInOutcome::Refused, $attempt("alice@example.com\0x"));
+        self::assertSame(SignInOutcome::Issued, $attempt('alice@example.com'), 'The control: the password is right.');
+    }
+
+    /**
+     * A name longer than any workspace's is an unknown workspace: never cut, so it can't reach the workspace whose name it
+     * starts with, sign in to it, pause it or use up its tries. The second name is random because a repeated letter is
+     * compressed: the counters keep the name in an index, which couldn't hold this one, and that was a 500.
+     *
+     * *Mutation, run:* cut the name to 63 characters in `PreAuthKeys::slug()`; the longer name signs in.
+     */
+    #[Test]
+    public function aNameLongerThanAnyWorkspacesIsAnUnknownWorkspace(): void
+    {
+        $longest = self::SLUG_PREFIX.str_repeat('w', 63 - \strlen(self::SLUG_PREFIX));
+        $this->seedUser($this->seedTenant($longest, Tenant::STATUS_ACTIVE), 'alice@example.com', self::PASSWORD);
+        $this->signIn('no-such-workspace', 'alice@example.com', self::PASSWORD);
+        $unknown = (string) $this->client()->getResponse()->getContent();
+
+        foreach ([$longest.'w', bin2hex(random_bytes(4000))] as $name) {
+            $this->hasher()->reset();
+            $this->signIn($name, 'alice@example.com', self::PASSWORD);
+            self::assertSame(401, $this->httpStatus(), \strlen($name).' characters.');
+            self::assertSame($unknown, (string) $this->client()->getResponse()->getContent());
+            self::assertSame(1, $this->hasher()->invocations(), 'The password check must cost what it costs for any unknown workspace.');
+        }
+        for ($attempt = 3; $attempt <= 11; ++$attempt) {
+            $this->signIn($longest.'w', 'alice@example.com', 'wrong');
+        }
+        self::assertSame(429, $this->httpStatus(), 'The control: the longer name was counted, and is paused as an unknown one is.');
+
+        foreach (['auth_attempt', 'auth_lockout'] as $table) {
+            self::assertSame(['(too long)', 'no-such-workspace'], $this->owner()->fetchFirstColumn("SELECT DISTINCT slug_normalised FROM $table ORDER BY 1"), $table);
+        }
+        $this->signIn($longest, 'alice@example.com', self::PASSWORD);
+        self::assertSame(200, $this->httpStatus(), 'The real workspace was paused by tries at a longer name.');
     }
 
     /**

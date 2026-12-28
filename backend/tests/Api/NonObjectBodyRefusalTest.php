@@ -46,6 +46,17 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
     /** The seven non-object bodies, raw. */
     private const BODIES = ['"x"', '"/api/v1/me"', '5', 'true', 'null', '[1]', '[]'];
 
+    private const NUL_SENTENCE = 'This field contains a character that can\'t be saved. Remove it and try again.';
+
+    /** Text that was saved cut short, or answered 500, before a NUL was refused; the sweep must have reached each of them. */
+    private const TEXT_THE_SWEEP_MUST_REACH = [
+        'CancelPurchaseOrder /reason', 'CancelSalesOrder /reason', 'VoidInvoice /reason', 'ReverseInvoicePayment /reason',
+        'RejectRoleGrantProposal /reason', 'CreateStockAdjustment /note', 'CreateStockTransfer /note',
+        'CreateWarehouse /name', 'UpdateWarehouse /name', 'CreateStorageLocation /code', 'UpdateStorageLocation /code',
+        'UpdatePurchaseOrder /expected_at', 'CreateItem /name', 'CreateCustomer /name', 'CreateCustomerAddress /city', 'CreateCustomerContact /name', 'CreateSupplier /name',
+        'IssueToken /password', 'AskAssistant /question', 'CreateExport /filters/q', 'CreateGoodsReceipt /lines/0/quantity', 'CreateBulkArchival /ids/0',
+    ];
+
     private const AUTH_OPERATIONS = ['IssueToken', 'CreatePasswordReset', 'CreatePasswordResetRedemption'];
 
     private const PROBE_PASSWORD = 'a-probe-password-long-enough-for-e23';
@@ -61,7 +72,10 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
     /** @var list<array{body: string, status: int, content: string}> the seven refusals the probe observed */
     private array $observed = [];
 
-    /** @var array{0: string, 1: string}|null the limiter fingerprints before and after the seven bodies */
+    /** @var array<string, array{status: int, content: string}> pointer => the answer to the body with a NUL planted there */
+    private array $observedNuls = [];
+
+    /** @var array{0: string, 1: string}|null the limiter fingerprints before and after the refused bodies */
     private ?array $limiterAround = null;
 
     /**
@@ -91,6 +105,10 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
      * (`canDeserialize()` resolved as `MainController` resolves it: `null` on POST/PUT/PATCH means true) and against the
      * operations the success recipes can drive. That also proves every served request body is an object: an operation
      * whose body is a list would be refused here.
+     *
+     * At the same request, a NUL is planted into each text value the recipe sends, one at a time and at any depth, and into
+     * a field no operation has (so an operation whose recipe sends no text is probed too): each is 422 `invalid_format` at
+     * that value. A `resource` that decides the permission is left out: `PermissionRequirements` reads it first.
      */
     #[Test]
     public function everyBodyReadingOperationRefusesANonObjectBody(): void
@@ -125,6 +143,7 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
 
         $failures = [];
         $probed = [];
+        $plantedNuls = [];
         foreach ($routes as $operation => $route) {
             // Count the matching requests, unplanted.
             $this->freshRig();
@@ -143,6 +162,7 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
             $this->probing = ['method' => $route['method'], 'template' => $route['template'], 'nth' => $nth];
             $this->matches = 0;
             $this->observed = [];
+            $this->observedNuls = [];
             $this->limiterAround = null;
             [$expected, $label] = $this->drive($operation);
             $this->probing = null;
@@ -161,18 +181,30 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
                     $failures[] = \sprintf('%s: the body %s answered %d %s', $operation, $seen['body'], $seen['status'], substr($seen['content'], 0, 300));
                 }
             }
+            foreach ($this->observedNuls as $pointer => $seen) {
+                $plantedNuls[] = $operation.' '.$pointer;
+                $decoded = json_decode($seen['content'], true);
+                if (422 !== $seen['status']
+                    || [['pointer' => $pointer, 'code' => 'invalid_format', 'message' => self::NUL_SENTENCE]] !== ($decoded['errors'] ?? null)
+                ) {
+                    $failures[] = \sprintf('%s: a NUL at %s answered %d %s', $operation, $pointer, $seen['status'], substr($seen['content'], 0, 300));
+                }
+            }
             if ($this->httpStatus() !== $expected) {
                 $failures[] = \sprintf('%s: after the refusals the original (%s) answered %d, not %d: %s', $operation, $label, $this->httpStatus(), $expected, substr($this->responseContent(), 0, 300));
             }
             if (\in_array($operation, self::AUTH_OPERATIONS, true)) {
                 if (null === $this->limiterAround || $this->limiterAround[0] !== $this->limiterAround[1]) {
-                    $failures[] = $operation.': the seven refused bodies changed the sign-in limiter tables (or were not measured).';
+                    $failures[] = $operation.': the refused bodies changed the sign-in limiter tables (or were not measured).';
                 }
             }
             $probed[] = $operation;
         }
 
         self::assertSame([], $failures, "A body-reading operation did not refuse a non-object body as G-102 requires:\n".implode("\n", $failures));
+
+        self::assertSame([], array_values(array_diff(self::TEXT_THE_SWEEP_MUST_REACH, $plantedNuls)), 'Anti-vacuity: no NUL was planted in these.');
+        self::assertCount(\count($served), array_filter($plantedNuls, static fn (string $at): bool => str_ends_with($at, ' /a_field_nothing_has')), 'Anti-vacuity: an operation got no NUL at all.');
 
         // Anti-vacuity: the probed set is the served set, and it holds each shape the refusal must reach.
         sort($probed);
@@ -300,6 +332,49 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
         self::assertSame(422, $this->httpStatus(), $this->responseContent());
         self::assertSame('/0', $this->json()['errors'][0]['pointer'] ?? null);
         self::assertSame('undeclared_field', $this->json()['errors'][0]['code'] ?? null);
+    }
+
+    /**
+     * The NUL is looked for in the decoded text: however it was escaped it is refused, and what only looks like one, or is
+     * another control character, is saved as it was sent.
+     */
+    #[Test]
+    public function aNulIsFoundInTheTextAndNotInItsSpelling(): void
+    {
+        $own = $this->seedItem(self::TENANT_A, 'NUL-OWN');
+
+        foreach ([
+            'at the end' => ['{"name":"Widget\u0000"}', '/name'],
+            'alone' => ['{"name":"\u0000"}', '/name'],
+            'the field\'s name escaped too' => ['{"\u006eame":"Wid\u0000get"}', '/name'],
+            'the first of two' => ['{"name":"a\u0000","sku":"b\u0000"}', '/name'],
+            'a name a pointer escapes' => ['{"a/b~c":"\u0000"}', '/a~1b~0c'],
+            'beside a name that starts with one' => ['{"\u0000k":1,"name":"a\u0000"}', '/name'],
+            'nested' => ['{"name":{"deep":[1,"ok","\u0000"]}}', '/name/deep/2'],
+        ] as $case => [$raw, $pointer]) {
+            $this->sendRawBody('PATCH', '/items/'.$own, $raw);
+            self::assertSame(422, $this->httpStatus(), $case.': '.$this->responseContent());
+            self::assertSame([['pointer' => $pointer, 'code' => 'invalid_format', 'message' => self::NUL_SENTENCE]], $this->json()['errors'] ?? null, $case);
+        }
+
+        foreach (["Tab\there", "Two\nlines", "Parcel \u{1F4E6}", 'Six characters: \u0000'] as $name) {
+            $this->send('PATCH', '/items/'.$own, ['name' => $name]);
+            self::assertSame(200, $this->httpStatus(), json_encode($name).': '.$this->responseContent());
+            self::assertSame($name, $this->json()['name']);
+        }
+    }
+
+    /** A NUL is refused after the permission and the row the provider loads, as every other fault in a body is. */
+    #[Test]
+    public function aNulIsRefusedAfterThePermissionAndTheRow(): void
+    {
+        $own = $this->seedItem(self::TENANT_A, 'NUL-ORDER');
+        $this->send('PATCH', '/items/'.Uuid::v4()->toRfc4122(), ['name' => "a\0b"]);
+        self::assertSame(404, $this->httpStatus(), $this->responseContent());
+
+        $this->actAs(self::TENANT_A, ['inventory_item.view']);
+        $this->send('PATCH', '/items/'.$own, ['name' => "a\0b"]);
+        self::assertSame(403, $this->httpStatus(), $this->responseContent());
     }
 
     /**
@@ -473,11 +548,50 @@ final class NonObjectBodyRefusalTest extends PurchaseOrderTestCase
                     $this->sendRawBody($method, $path, $raw, $headers, $accept);
                     $this->observed[] = ['body' => $raw, 'status' => $this->httpStatus(), 'content' => $this->responseContent()];
                 }
+                foreach (self::withANulPlanted($body ?? []) as $pointer => $planted) {
+                    parent::send($method, $path, $planted, $headers, $accept);
+                    $this->observedNuls[$pointer] = ['status' => $this->httpStatus(), 'content' => $this->responseContent()];
+                }
                 $this->limiterAround = [$before, $this->limiterFingerprint()];
             }
         }
 
         parent::send($method, $path, $body, $headers, $accept);
+    }
+
+    /**
+     * The body once per text value it holds, with a NUL in the middle of that value, and once with an unknown text field.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, array<string, mixed>> by JSON pointer
+     */
+    private static function withANulPlanted(array $body): array
+    {
+        $bodies = ['/a_field_nothing_has' => $body + ['a_field_nothing_has' => "a\0b"]];
+        $leaves = new \RecursiveIteratorIterator(new \RecursiveArrayIterator($body));
+        foreach ($leaves as $value) {
+            if (!\is_string($value)) {
+                continue;
+            }
+            $path = [];
+            for ($depth = 0; $depth <= $leaves->getDepth(); ++$depth) {
+                $path[] = $leaves->getSubIterator($depth)?->key();
+            }
+            if (['resource'] === $path) {
+                continue;
+            }
+            $planted = $body;
+            $at = &$planted;
+            foreach ($path as $key) {
+                $at = &$at[$key];
+            }
+            $at = substr_replace($value, "\0", intdiv(\strlen($value), 2), 0);
+            unset($at);
+            $bodies['/'.implode('/', $path)] = $planted;
+        }
+
+        return $bodies;
     }
 
     /** @return array{status: int, type: string, content: string} */

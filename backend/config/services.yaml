@@ -769,6 +769,7 @@ when@test:
         test.auth.token_verifier: {alias: 'App\Platform\Security\AccessTokenVerifier', public: true}
         test.auth.password_verifier: {alias: 'App\Modules\UserManagement\Infrastructure\PasswordVerifier', public: true}
         test.auth.credential_seal: {alias: 'App\Modules\UserManagement\Domain\SealsCredentials', public: true}
+        test.auth.sign_in: {alias: 'App\Modules\UserManagement\Application\SignIn', public: true}
         test.auth.budgets: {alias: 'App\Modules\UserManagement\Infrastructure\PreAuthBudgets', public: true}
         test.doctrine.dbal.ratelimit_connection: {alias: 'doctrine.dbal.ratelimit_connection', public: true}
         test.doctrine.dbal.worker_connection: {alias: 'doctrine.dbal.worker_connection', public: true}

@@ -596,6 +596,26 @@ final class PurchaseOrderCancellationTest extends PurchaseOrderTestCase
         self::assertSame('urn:erp:problem:validation-failed', $this->json()['type']);
     }
 
+    /** The audit row kept a reason only up to its first NUL. Refused at its field instead, and the order stays as it was. */
+    #[Test]
+    public function aReasonHoldingANulCharacterIsRefusedAndNothingIsSaved(): void
+    {
+        $order = $this->placedOrder();
+
+        $this->cancel($order, ['reason' => "Wrong\0supplier"]);
+
+        self::assertSame(422, $this->httpStatus(), (string) $this->client()->getResponse()->getContent());
+        self::assertSame([[
+            'pointer' => '/reason',
+            'code' => 'invalid_format',
+            'message' => 'This field contains a character that can\'t be saved. Remove it and try again.',
+        ]], $this->json()['errors']);
+        $this->send('GET', '/purchase-orders/'.$order);
+        self::assertSame(PurchaseOrder::STATUS_ORDERED, $this->json()['status']);
+        self::assertSame(0, $this->countAsOwnerForTenant(self::TENANT_A,
+            'SELECT count(*) FROM audit_log WHERE event_type = ?', [AuditEvent::PURCHASE_ORDER_CANCELLED]));
+    }
+
     /** The production marker and the pin above are compared once, in each file that relies on it (C6a). */
     #[Test]
     public function theExemptionIsKeyedOnThePinnedMarker(): void

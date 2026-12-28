@@ -27,9 +27,22 @@ final class PreAuthKeys
     {
     }
 
+    /** The longest name a workspace can have (`tenant_slug_shape`). */
+    private const LONGEST_SLUG = 63;
+
+    /** Stands for every name longer than that. No workspace can have it: `tenant_slug_shape` allows no space or bracket. */
+    public const TOO_LONG_SLUG = '(too long)';
+
+    /**
+     * A name too long to be a workspace's is replaced whole, never cut: a cut one could be another workspace's. The lookup and
+     * the counters get the same stand-in, so it is an unknown workspace like any other. The counters keep the name in a
+     * primary key, and an index entry can't hold a very long one: that answered 500.
+     */
     public static function slug(string $workspace): string
     {
-        return mb_strtolower(trim($workspace));
+        $slug = mb_strtolower(trim($workspace));
+
+        return mb_strlen($slug) > self::LONGEST_SLUG ? self::TOO_LONG_SLUG : $slug;
     }
 
     public static function email(string $email): string

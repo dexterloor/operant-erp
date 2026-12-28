@@ -107,6 +107,38 @@ final class AuthLockoutThresholdTest extends AuthTestCase
     }
 
     /**
+     * An address with a NUL and anything after it used to be looked up as the address before the NUL, because the driver cuts
+     * the parameter there, and counted as an address of its own: a new pair for every guess, so the pause never held. It is
+     * refused before it is looked up or counted, and the answer is the same whether or not the account exists.
+     *
+     * *Mutation, run:* remove the NUL step from `NonObjectBodyRefusal`; the right password signs in to the paused account.
+     */
+    #[Test]
+    public function aNulInTheAddressDoesNotGetRoundThePause(): void
+    {
+        $slug = self::SLUG_PREFIX.'nul';
+        $this->seedUser($this->seedTenant($slug, Tenant::STATUS_ACTIVE), self::EMAIL, self::PASSWORD);
+        for ($attempt = 1; $attempt <= self::PINNED_THRESHOLD; ++$attempt) {
+            $this->signIn($slug, self::EMAIL, 'wrong');
+        }
+        $this->signIn($slug, self::EMAIL, self::PASSWORD);
+        self::assertSame(429, $this->httpStatus(), 'The control: the pair is paused.');
+        $this->hasher()->reset();
+
+        $answers = [];
+        foreach ([[self::EMAIL."\0x", self::PASSWORD], [self::EMAIL."\0x", 'wrong'], ["nobody@example.com\0x", 'wrong']] as [$email, $password]) {
+            $this->signIn($slug, $email, $password);
+            self::assertSame(422, $this->httpStatus());
+            $answers[] = (string) $this->client()->getResponse()->getContent();
+        }
+
+        self::assertCount(1, array_unique($answers), 'The refusal tells one account or password from another.');
+        self::assertSame('/email', $this->json()['errors'][0]['pointer']);
+        self::assertSame(0, $this->hasher()->invocations(), 'A password was compared.');
+        self::assertSame(1, (int) $this->owner()->fetchOne('SELECT count(*) FROM auth_lockout'), 'The refused address was counted as a pair of its own.');
+    }
+
+    /**
      * E-22's sharpest clause: *"a reset on anything but a success for that pair
      * or the expiry of a pause — in particular a reset on any successful sign-in
      * from the same prefix, which lets an attacker who holds one valid credential

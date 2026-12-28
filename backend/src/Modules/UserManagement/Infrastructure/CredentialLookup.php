@@ -92,6 +92,12 @@ final readonly class CredentialLookup
             throw $e;
         }
 
+        // The account found must be the address the attempt is counted against. The driver cuts a parameter at a NUL, so the
+        // two could differ, and every different ending then got its own count of failures. A mismatch is the unknown-email path.
+        if (\is_array($user) && $email !== (string) $user['email']) {
+            $user = false;
+        }
+
         return new CredentialRow(
             tenantId: $tenantId,
             tenantStatus: $status,

@@ -123,6 +123,7 @@ final class DerivedPermissionTest extends ApiTestCase
             'resource a number' => ['{"resource":7}', '/resource', 'not_a_string', null],
             'resource a list' => ['{"resource":["customer"]}', '/resource', 'not_a_string', null],
             'resource case-different' => ['{"resource":"Customer"}', '/resource', 'unknown_resource', PlantedDerivedPermission::UNKNOWN],
+            'resource with a NUL' => ['{"resource":"customer\u0000x"}', '/resource', 'unknown_resource', PlantedDerivedPermission::UNKNOWN],
             'top level a list' => ['["customer"]', '', 'not_an_object', 'The request body must be a JSON object.'],
             'empty list' => ['[]', '', 'not_an_object', 'The request body must be a JSON object.'],
             'empty body' => ['', '', 'malformed_body', FrameworkProblemTranslator::MALFORMED_BODY_MESSAGE],
