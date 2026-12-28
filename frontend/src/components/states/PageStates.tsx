@@ -1,19 +1,24 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createElement, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { Lock, SearchX, RefreshCcw } from 'lucide-react';
 import { PAGE_STATES } from '@/copy/shell';
+import { AppLinkContext, PlainLink } from '@/components/shell/types';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { Spinner } from '@/components/ui/Spinner';
 import styles from './PageStates.module.css';
 
 type LinkRenderer = (props: { href: string; className: string | undefined; children: ReactNode }) => ReactNode;
-const plainLink: LinkRenderer = ({ href, className, children }) => (
-  <a href={href} className={className}>
-    {children}
-  </a>
-);
+/**
+ * The start page's link is the app's own (FE-R70): a plain one loads the document again, and a document load moves no focus,
+ * so a keyboard user would start over from the top. A list's link stays plain.
+ */
+function StateLink({ href, className, children }: Parameters<LinkRenderer>[0]) {
+  const appLink = useContext(AppLinkContext);
+  return createElement(href === '/' ? appLink : PlainLink, { href, className }, children);
+}
+const stateLink: LinkRenderer = (props) => <StateLink {...props} />;
 
 /** Focus the page <h1> on arrival (§10: permission denied / not found → the h1, tabindex −1). */
 function useFocusOnMount<T extends HTMLElement>(enabled: boolean) {
@@ -29,7 +34,7 @@ function useFocusOnMount<T extends HTMLElement>(enabled: boolean) {
  * administrator can grant it." / "Go to your start page" → `/` (ux-copy-b3b.md C2-3: `/` never sends the viewer to a
  * page they lack, so this link cannot loop back here). Calm, in the content area; the sidebar stays.
  */
-export function PermissionDenied({ resourcePlural, permissionName, startHref = '/', autoFocus = true, renderLink = plainLink }: { resourcePlural: string; permissionName: string; startHref?: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
+export function PermissionDenied({ resourcePlural, permissionName, startHref = '/', autoFocus = true, renderLink = stateLink }: { resourcePlural: string; permissionName: string; startHref?: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
   const h1 = useFocusOnMount<HTMLHeadingElement>(autoFocus);
   return (
     <section className={styles.full}>
@@ -53,7 +58,7 @@ export function PermissionDenied({ resourcePlural, permissionName, startHref = '
  * ST-5, RULED copy. Not found and not yours look identical. `label` (optional, sales S-1a, UX M-2): the link's text when it
  * is not the list, e.g. "Go to your start page" for a viewer who may open no list; default **Back to the list**.
  */
-export function NotFound({ listHref, label, autoFocus = true, renderLink = plainLink }: { listHref: string; label?: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
+export function NotFound({ listHref, label, autoFocus = true, renderLink = stateLink }: { listHref: string; label?: string; autoFocus?: boolean; renderLink?: LinkRenderer }) {
   const h1 = useFocusOnMount<HTMLHeadingElement>(autoFocus);
   return (
     <section className={styles.full}>
