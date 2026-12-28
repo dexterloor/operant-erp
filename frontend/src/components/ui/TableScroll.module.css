@@ -21,6 +21,17 @@
   text-align: end;
 }
 
+/*
+ * Not on a phone in a table with fields to fill in: the table slides, and a field's label and its number would start past the
+ * edge of the screen. (`screen`: paper doesn't slide.)
+ */
+@media screen and (max-width: 640px) {
+  .scroll > table:has(td[data-number] input) [data-number] {
+    --number-side: start;
+    text-align: start;
+  }
+}
+
 @media print {
   .scroll {
     overflow: visible;

@@ -113,6 +113,8 @@ describe('T-2 — the scroll box and the stacked rows, as written', () => {
     expect(sides('.scroll > table td[data-number]', null)).toEqual(['end', 'end']);
     expect(sides('.phone > table > tbody > tr > td[data-number]', '@media (max-width: 640px)')).toEqual(['start', 'start']);
     expect(sides('.tablet > table > tbody > tr > td[data-number]', '@media (max-width: 1023px)')).toEqual(['start', 'start']);
+    // On a phone a table with fields in it slides, and a field's label and number at the right would start past the edge.
+    expect(sides('.scroll > table:has(td[data-number] input) [data-number]', '@media screen and (max-width: 640px)')).toEqual(['start', 'start']);
     const field = read('src/components/ui/TextField.module.css');
     for (const input of ['.field > input', '.withSuffix > input']) expect(valueOf(field, input, 'text-align', null), input).toBe('var(--number-side, start)');
     for (const row of ['.withSuffix', '.field > .error']) expect(valueOf(field, row, 'justify-content', null), row).toBe('var(--number-side, start)');
