@@ -1127,7 +1127,7 @@ export const RECORD_PAYMENT = {
   summaryAmount: (amount: string) => `Amount due: ${amount}`,
   body: "This records that the amount due was paid in full. A part payment can't be recorded.",
   bodyWhen: "It's recorded as paid now.",
-  bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it.",
+  bodyRecord: "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it. An owner can also reverse a payment they recorded themselves.",
   after: (number: string) => `Payment recorded for ${number}: it's now paid.`,
   afterUnpaidList: "It's no longer in the Unpaid list.",
   // FE-R46. `reversedSince`: on the page, in the window and spoken; it doesn't say who: the History does. `ownReversed`:
@@ -1169,7 +1169,7 @@ export const RECORD_PAYMENT = {
   decideFirst: (ret: string) => `Record a decision on ${ret} first`,
   waitingAnywayIntro: 'Record the payment now only if the customer has paid the full amount anyway, for example because they were sent a replacement for the goods that came back:',
   payPastLabel: (rets: string) => `Record the payment without crediting ${rets}`,
-  waitingConsequence: (invoice: string) => `After this, these returns can be credited only if this payment is reversed, by someone other than you, and after that reversal only an owner can void ${invoice}.`,
+  waitingConsequence: (invoice: string) => `After this, these returns can be credited only if this payment is reversed, and you can't reverse it yourself unless you're an owner. After that reversal only an owner can void ${invoice}.`,
   tickRequired: 'Tick the box to record the payment without crediting these returns, or go back and credit them first.',
   confirmAnyway: 'Record payment anyway',
   tooMany: 'There are too many returns waiting to record the payment past them here. Credit them first, or ask your workspace administrator.',
@@ -1182,7 +1182,8 @@ export const RECORD_PAYMENT = {
 
 /**
  * Key 84: Reverse payment (on a Paid invoice, for a ReverseInvoicePayment holder, enabled for every holder: the recorder rule
- * is the server's and answers after the click as `notTheRecorder`; refusals under NOT_REVERSED). A short form carrying a
+ * is the server's and answers after the click as `notTheRecorder`; before it, `ownPayment` states the rule in words true for
+ * every reader, owners included; refusals under NOT_REVERSED). A short form carrying a
  * required Reason, sent exactly as typed; empty or spaces only is `reasonRequired` before any request, and a served 422 on
  * `/reason` shows the same sentence. Revision 1: `ownRecordReason` deleted; `bodyFinal`, `interrupted` reworded; `bodyRecord`
  * and `voidedMeanwhile` new; `cancel` was `dismiss`.
@@ -1196,6 +1197,7 @@ export const REVERSE_PAYMENT = {
   body: (number: string) => `Use this when a payment was recorded by mistake. ${number} goes back to unpaid, and to the Unpaid list.`,
   bodyFinal: 'If the payment did arrive after all, record it again. This reversal stays on record.',
   bodyVoid: (number: string) => `After this, only an owner can void ${number}.`,
+  ownPayment: "If you recorded this payment, someone else has to reverse it, unless you're an owner.",
   bodyRecord: "The app doesn't tell the customer: let them know yourself.",
   reason: 'Reason',
   reasonHint: 'Kept with the record of the reversal.',

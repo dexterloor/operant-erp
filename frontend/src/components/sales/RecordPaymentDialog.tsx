@@ -71,9 +71,9 @@ interface Notice {
 /**
  * Invoices F-2c Record payment's confirm dialog (f2-ux-copy.md key 83 with R1-1; f2-fe-lead-design.md D-8 as replaced by
  * Revision 1 R-3, D-12; the sales `ConfirmSalesOrderDialog` / `IssueInvoiceDialog` shape). Default tone, initial focus on
- * **Go back** (recording takes the invoice off the Unpaid list and only someone else can reverse it). The body is UX's: the
+ * **Go back** (recording takes the invoice off the Unpaid list and only someone else, or an owner, can reverse it). The body is UX's: the
  * customer, the amount due (as the page shows it), that it records the amount paid in full, now, and that the viewer's name is
- * kept with it. Nothing is typed: the request carries `{}` (no date field, D-12).
+ * kept with it, with who can reverse it. Nothing is typed: the request carries `{}` (no date field, D-12).
  *
  * A refusal renders inside under **Not recorded**, its heading takes focus (the shared `Dialog`), and the dialog stays open: a
  * final one (already paid, voided meanwhile, credited in full, an uncredited return, changed since loaded) removes Record

@@ -55,14 +55,14 @@ const lost: Reply = () => {
 };
 
 // UX keys 83, 84 (R1-1), byte for byte.
-const PAY_BODY = ['Customer: C-001 — Acme Ltd', `Amount due: ${renderMoney('1234.5000', 'GBP')}`, "This records that the amount due was paid in full. A part payment can't be recorded.", "It's recorded as paid now.", "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it."];
+const PAY_BODY = ['Customer: C-001 — Acme Ltd', `Amount due: ${renderMoney('1234.5000', 'GBP')}`, "This records that the amount due was paid in full. A part payment can't be recorded.", "It's recorded as paid now.", "Your name is kept with this payment. If it's wrong, someone else who records payments can reverse it. An owner can also reverse a payment they recorded themselves."];
 const PAY_AFTER = "Payment recorded for INV-000001: it's now paid. It's no longer in the Unpaid list.";
 const ALREADY_PAID = 'INV-000001 had already been marked paid elsewhere, so this press changed nothing.';
 const PAY_VOIDED = 'INV-000001 was voided meanwhile, so no payment can be recorded on it.';
 const CREDITED = 'INV-000001 has been credited in full, so nothing is owed on it and no payment can be recorded.';
 const UNCREDITED = "FUL-000003 has a return that hasn't been credited yet, so a payment on INV-000001 can't be recorded here. It can be recorded once that return is settled.";
 const PAY_INTERRUPTED = "We can't tell whether the payment for INV-000001 was recorded. Press Record payment to try again: it won't be recorded twice.";
-const REV_BODY = ['Use this when a payment was recorded by mistake. INV-000001 goes back to unpaid, and to the Unpaid list.', 'If the payment did arrive after all, record it again. This reversal stays on record.', 'After this, only an owner can void INV-000001.', "The app doesn't tell the customer: let them know yourself."];
+const REV_BODY = ['Use this when a payment was recorded by mistake. INV-000001 goes back to unpaid, and to the Unpaid list.', 'If the payment did arrive after all, record it again. This reversal stays on record.', 'After this, only an owner can void INV-000001.', "If you recorded this payment, someone else has to reverse it, unless you're an owner.", "The app doesn't tell the customer: let them know yourself."];
 const REV_AFTER = "The payment on INV-000001 was reversed: it's unpaid again. Only an owner can now void it.";
 const ALREADY_REVERSED = 'The payment on INV-000001 had already been reversed elsewhere, so this press changed nothing.';
 const NOT_THE_RECORDER = 'You recorded this payment, so someone else needs to reverse it.';
@@ -132,6 +132,20 @@ describe('F-2c test 42 — where each action shows (D-8; UX key 80 R1-1)', () =>
   });
 });
 
+// The page never decides from the reader's id who may reverse, so the rule about reversing is worded to be true for everyone.
+describe('Reverse payment says who may reverse, before the press', () => {
+  // Plant: show it only when the reader recorded the payment → red.
+  it.each([['who recorded the payment', RECORDER.id], ['who did not', 'd5b2c3d4-0000-4000-8000-0000000000aa'], ['the page does not know', undefined]] as const)('the same words to a reader %s, and the button stays usable', async (_, viewerId) => {
+    const calls = stubFetch([]);
+    renderWired(<InvoicePage invoice={PAID} lines={LINES} canOpenItem canOpenCustomer canOpenShipment canPay canReverse viewerId={viewerId} />);
+    await openReverse('');
+    expect(bannerText().slice(0, REV_BODY.length)).toEqual(REV_BODY);
+    expect(dialog()).toHaveAccessibleDescription(expect.stringContaining(REV_BODY[3]!));
+    expect(within(dialog()).getByRole('button', { name: 'Reverse payment' })).toBeEnabled();
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('F-2c test 43 — what is sent (D-8, D-12)', () => {
   // Plant: send `{ paid_at: null }` (or any member) → red on the exact body.
   it('Record payment: the confirm dialog, focus on Go back, UX\'s body; the press POSTs `{}` exactly, with no key', async () => {
@@ -157,7 +171,7 @@ describe('F-2c test 43 — what is sent (D-8, D-12)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reverse payment' }));
     expect(within(dialog()).getByRole('heading', { name: 'Reverse the payment on INV-000001?' })).toBeInTheDocument();
     expect(within(dialog()).getByRole('button', { name: 'Keep payment' })).toHaveFocus();
-    expect(within(dialog()).getAllByRole('paragraph').map((p) => p.textContent).slice(0, 4)).toEqual(REV_BODY);
+    expect(within(dialog()).getAllByRole('paragraph').map((p) => p.textContent).slice(0, REV_BODY.length)).toEqual(REV_BODY);
     await pressReverse();
     const box = within(dialog()).getByRole('textbox', { name: 'Reason' });
     expect(box).toHaveAccessibleDescription(expect.stringContaining(REASON_REQUIRED));
@@ -525,12 +539,12 @@ describe('F-2c — the copy keys as UX wrote them', () => {
     // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx. FE-R46's (`ownReversed`, `reversedBefore`, `reversedSince`, `seeWhoReversed…`) in
     // invoice-reversed-since.test.tsx.
     expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'decideFirst', 'interrupted', 'nothingToRecord', 'ownReversed', 'ownReversedOnly', 'paidByOther', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'reversedBefore', 'reversedSince', 'seeWhoReversed', 'seeWhoReversedFromWindow', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
-    expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'cantTell', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'paidAgain', 'paidAgainNotSent', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
+    expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'cantTell', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'ownPayment', 'paidAgain', 'paidAgainNotSent', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);
     expect([RECORD_PAYMENT.alreadyPaid('INV-000001'), RECORD_PAYMENT.voidedMeanwhile('INV-000001'), RECORD_PAYMENT.creditedInFull('INV-000001'), RECORD_PAYMENT.uncreditedReturn('INV-000001', 'FUL-000003'), RECORD_PAYMENT.interrupted('INV-000001')]).toEqual([ALREADY_PAID, PAY_VOIDED, CREDITED, UNCREDITED, PAY_INTERRUPTED]);
     expect([RECORD_PAYMENT.action, RECORD_PAYMENT.confirm, RECORD_PAYMENT.cancel, RECORD_PAYMENT.close, RECORD_PAYMENT.title('INV-000001')]).toEqual(['Record payment', 'Record payment', 'Go back', 'Close', 'Record payment for INV-000001?']);
-    expect([REVERSE_PAYMENT.body('INV-000001'), REVERSE_PAYMENT.bodyFinal, REVERSE_PAYMENT.bodyVoid('INV-000001'), REVERSE_PAYMENT.bodyRecord]).toEqual(REV_BODY);
+    expect([REVERSE_PAYMENT.body('INV-000001'), REVERSE_PAYMENT.bodyFinal, REVERSE_PAYMENT.bodyVoid('INV-000001'), REVERSE_PAYMENT.ownPayment, REVERSE_PAYMENT.bodyRecord]).toEqual(REV_BODY);
     expect(`${REVERSE_PAYMENT.after('INV-000001')} ${REVERSE_PAYMENT.afterVoid}`).toBe(REV_AFTER);
     expect([REVERSE_PAYMENT.alreadyReversed('INV-000001'), REVERSE_PAYMENT.notTheRecorder, REVERSE_PAYMENT.voidedMeanwhile('INV-000001'), REVERSE_PAYMENT.interrupted('INV-000001'), REVERSE_PAYMENT.reasonRequired]).toEqual([ALREADY_REVERSED, NOT_THE_RECORDER, REV_VOIDED, REV_INTERRUPTED, REASON_REQUIRED]);
     expect([REVERSE_PAYMENT.action, REVERSE_PAYMENT.confirm, REVERSE_PAYMENT.cancel, REVERSE_PAYMENT.close, REVERSE_PAYMENT.title('INV-000001'), REVERSE_PAYMENT.reason, REVERSE_PAYMENT.reasonHint]).toEqual(['Reverse payment', 'Reverse payment', 'Keep payment', 'Close', 'Reverse the payment on INV-000001?', 'Reason', 'Kept with the record of the reversal.']);

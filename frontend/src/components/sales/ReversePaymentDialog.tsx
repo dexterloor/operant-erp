@@ -37,14 +37,14 @@ interface Notice {
 /**
  * Invoices F-2c Reverse payment's reason dialog (f2-ux-copy.md key 84 with R1-1; f2-fe-lead-design.md D-8 as replaced by
  * Revision 1 R-3; the sales `CancelSalesOrderDialog` shape). Danger tone, initial focus on **Keep payment** (the dismiss;
- * never a bare "Cancel"). The body is UX's four sentences: what it is for and that the invoice goes back to unpaid, that a
- * payment that did arrive is recorded again, that afterwards only an owner can void it, and that the customer isn't told. One
+ * never a bare "Cancel"). The body is UX's: what it is for and that the invoice goes back to unpaid, that a
+ * payment that did arrive is recorded again, that afterwards only an owner can void it, who may reverse a payment, and that the customer isn't told. One
  * required **Reason** (`TextField`, single line): empty or spaces only is `reasonRequired` under the box with no request; a
  * served 422 on `/reason` shows the same sentence. It is sent exactly as typed (the server trims); no length cap until SEC
  * sets one. There is no form element: Enter in the Reason sends nothing.
  *
  * Enabled for every holder: who recorded the payment is the server's to compare (`notTheRecorder` answers after the click,
- * ST-4f); nothing here knows who the viewer is. A refusal renders under **Not reversed**, its heading takes focus, and the
+ * ST-4f), so the body states the rule for every reader; nothing here knows who the viewer is. A refusal renders under **Not reversed**, its heading takes focus, and the
  * dialog stays open: a final one removes Reverse payment and leaves **Close**. The typed reason is kept on every answer.
  * Props only; branches on `kind`, never on a code.
  */
@@ -144,6 +144,7 @@ export function ReversePaymentDialog({ invoiceNumber, run, reverseCode, onClose,
           <p>{REVERSE_PAYMENT.body(opened)}</p>
           <p>{REVERSE_PAYMENT.bodyFinal}</p>
           <p>{REVERSE_PAYMENT.bodyVoid(opened)}</p>
+          <p>{REVERSE_PAYMENT.ownPayment}</p>
           <p>{REVERSE_PAYMENT.bodyRecord}</p>
         </>
       }
