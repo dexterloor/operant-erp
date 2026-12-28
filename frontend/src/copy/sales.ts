@@ -1633,6 +1633,9 @@ export const CREDIT_WITHOUT_RETURN = {
   /** The invoice page's link, and the form's button. */
   action: 'Credit without a return',
   title: (invoice: string) => `Credit ${invoice} without a return`,
+  /** For who may not credit without a return: what the refusal names, and the tab's title. */
+  deniedResource: 'crediting without a return',
+  deniedTitle: 'Credit without a return',
   introBefore: (invoice: string) =>
     `Use this when the customer is owed a credit for billed goods that aren't coming back. It lowers what the customer owes on ${invoice}. It moves no stock. If the goods did come back, credit their return instead. If no return is recorded yet, record one from `,
   introShipment: "the shipment's page",

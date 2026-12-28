@@ -24,6 +24,9 @@ import { CreditWithoutReturnPage } from './CreditWithoutReturnPage';
 // is an owner is never known here (R16-5).
 export const dynamic = 'force-dynamic';
 
+/** The first gate the viewer fails, in the gates' order. */
+const firstMissing = (codes: readonly string[]) => CREDIT_WITHOUT_RETURN_GATES.find((operation) => !viewerMay(operation, codes));
+
 type Params = { params: Promise<{ id: string }> };
 const returnPath = (id: string) => sessionEndedPath(`/invoices/${encodeURIComponent(id)}/credit`);
 
@@ -36,7 +39,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
   const { viewer } = await currentViewer(returnPath(id));
   const codes = viewer.permissionCodes;
-  if (!isRecordId(id) || !CREDIT_WITHOUT_RETURN_GATES.every((operation) => viewerMay(operation, codes))) return { title: INVOICES_LIST.heading };
+  const missing = firstMissing(codes);
+  if (missing === 'IssueAdjustmentCreditNote') return { title: CREDIT_WITHOUT_RETURN.deniedTitle };
+  if (missing !== undefined || !isRecordId(id)) return { title: INVOICES_LIST.heading };
   const i = await invoiceFor(id);
   return { title: i.kind === 'ok' ? CREDIT_WITHOUT_RETURN.title(i.invoice.invoice_number) : INVOICES_LIST.heading };
 }
@@ -46,7 +51,8 @@ export default async function Page({ params }: Params) {
   const { session, viewer } = await currentViewer(sessionEndedPath(`/invoices/${encodeURIComponent(id)}/credit`));
   const back = returnPath(id);
   const codes = viewer.permissionCodes;
-  const missing = CREDIT_WITHOUT_RETURN_GATES.find((operation) => !viewerMay(operation, codes));
+  const missing = firstMissing(codes);
+  if (missing === 'IssueAdjustmentCreditNote') return <InvoicesDenied operation={missing} resource={CREDIT_WITHOUT_RETURN.deniedResource} />;
   if (missing !== undefined) return <InvoicesDenied operation={missing} />;
   if (!isRecordId(id)) notFound();
   const first = await invoiceFor(id);

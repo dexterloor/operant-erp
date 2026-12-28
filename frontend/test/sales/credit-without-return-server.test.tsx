@@ -136,6 +136,27 @@ describe('/invoices/[id]/credit — gates before any read', () => {
     expect(document.body.textContent).toContain('Issue credit notes without a return');
   });
 
+  // Plants: drop `resource` → red; pass it always → red; check the reads before the write → red.
+  it('names crediting without a return when that is what is missing, and invoices when those are', async () => {
+    const heading = async (codes: string[]) => {
+      const view = render(await credit(codes));
+      const text = view.container.querySelector('h1')!.textContent;
+      view.unmount();
+      return text;
+    };
+    const action = "You don't have access to crediting without a return.";
+    const invoices = "You don't have access to invoices.";
+    const finance = roleCodes('finance');
+    expect(finance).toContain('invoice.view');
+    expect(finance).not.toContain('credit_note.adjust');
+    expect(await heading(finance)).toBe(action);
+    expect(await heading([])).toBe(action);
+    expect(await heading(['credit_note.adjust'])).toBe(invoices);
+    expect(v.recorded).toEqual([]);
+    answering({ GetInvoice: { kind: 'forbidden' } });
+    expect(await heading(NEEDED)).toBe(invoices);
+  });
+
   // Plant: give the link to everyone who sees the invoice → red.
   it('of the default roles only the owner opens it, and only the owner’s invoice page has the link', async () => {
     const may: Record<string, boolean[]> = {};
@@ -229,11 +250,15 @@ describe('/invoices/[id]/credit — the reads and what crosses', () => {
   });
 
   it('the title names the invoice for who may open the page, and only then (plant: read before the gates → red)', async () => {
-    const title = async (codes: string[]) => {
+    const title = async (codes: string[], id = INVOICE) => {
       v.codes = codes;
-      return (await generateMetadata({ params: Promise.resolve({ id: INVOICE }) })).title;
+      return (await generateMetadata({ params: Promise.resolve({ id }) })).title;
     };
-    expect(await title(['invoice.view'])).toBe('Invoices');
+    // The page's own action when that's what is missing. Plant: ignore the reason → red.
+    expect(await title(roleCodes('finance'))).toBe('Credit without a return');
+    expect(await title([])).toBe('Credit without a return');
+    expect(await title(['credit_note.adjust'])).toBe('Invoices');
+    expect(await title(NEEDED, 'not-an-id')).toBe('Invoices');
     expect(v.recorded).toEqual([]);
     expect(await title(NEEDED)).toBe('Credit INV-000001 without a return');
   });
