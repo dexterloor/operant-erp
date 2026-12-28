@@ -285,6 +285,13 @@ export const paidAndReversedBetween = (before: Invoice, now: Invoice): boolean =
 export const hadReversedPayment = (invoice: Invoice): boolean => invoice.payment_ever_reversed === true;
 
 /**
+ * FE-R46: the payment that stands on the invoice was recorded by someone other than the signed-in person. Only for the words about a
+ * payment press whose answer was lost: never to show, hide or refuse an action (R16-5 as amended). False when the viewer isn't known.
+ */
+export const paidBySomeoneElse = (invoice: Invoice, viewerId: string | undefined): boolean =>
+  invoice.status === 'paid' && viewerId !== undefined && viewerId !== '' && invoice.paid_by !== null && invoice.paid_by.id !== viewerId;
+
+/**
  * Changes whenever an event is added to an open invoice's History: a payment, a reversal, a void. A credit note and becoming overdue
  * add none. When the API serves no version, a payment recorded and reversed between two readings is missed.
  */

@@ -75,7 +75,7 @@ const statusRefusal = () => refused('invoice.status_transition_is_legal', 'SERVE
 const signedOut = () => new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
 const payBodies = (calls: Recorded[]) => calls.filter((c) => keyOf(c) === 'pay').map((c) => JSON.parse(String(c.body)) as unknown);
 
-const show = (invoice: Invoice, may: { canPay?: boolean; history?: PageHistory | null } = {}) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid {...may} />);
+const show = (invoice: Invoice, may: { canPay?: boolean; history?: PageHistory | null; viewerId?: string } = {}) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid {...may} />);
 const h1 = () => screen.getByRole('heading', { level: 1, hidden: true });
 const spoken = () => h1().closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!.textContent;
 const since = () => document.querySelector('[data-payment-reversed]')?.textContent ?? null;
@@ -540,34 +540,39 @@ describe('After a payment, a void or a credit', () => {
   });
 
   /** A lost press, a failed reading, then Void invoice opened and refused (403) while Retry is unanswered. */
-  const noteBehindVoid = async (u: U, retry: ReturnType<typeof held>) => {
+  const noteBehindVoid = async (u: U, retry: ReturnType<typeof held>, says = RECORD_PAYMENT.after('INV-000001')) => {
     await lostThenBack(u);
     await u.click(await screen.findByRole('button', { name: 'Retry' }));
     await openOther(u, 'Void invoice');
     await u.click(inDialog('Void invoice'));
     await waitFor(() => expect(within(dialog()).getByText('Not voided')).toHaveFocus());
     retry.release(json(200, paid(6)));
-    await waitFor(() => expect(noteText()).toContain(RECORD_PAYMENT.after('INV-000001')));
+    await waitFor(() => expect(noteText()).toContain(says));
     expect(spoken()).toBe('');
   };
+  /** Who is looking: unknown, or known and not the one who recorded the payment (`paid()` is Cole's). The warning is the same. */
+  const VIEWERS: [string, string | undefined, string][] = [
+    ['the viewer isn’t known', undefined, RECORD_PAYMENT.after('INV-000001')],
+    ['it was a colleague’s', 'd5b2c3d4-0000-4000-8000-000000000005', 'is paid, but not by your press: Cole Colleague recorded'],
+  ];
 
   // Plants: leave the note → red ("it's now paid" beside an unpaid invoice); say nothing in its place → red.
-  it('the lost payment, noted only behind a window, is read unpaid again: the note goes and the warning takes its place', async () => {
+  it.each(VIEWERS)('%s: the lost payment, noted only behind a window, is read unpaid again: the note goes and the warning takes its place', async (_, viewerId, says) => {
     const retry = held();
     serve({ pay: [lost], void: [problem(403, 'permission-denied')], invoice: [unpaid(5), json(500, {}), retry.reply, unpaid(8), unpaid(8)] });
-    show(unpaid(5));
+    show(unpaid(5), { viewerId });
     const u = userEvent.setup();
-    await noteBehindVoid(u, retry);
+    await noteBehindVoid(u, retry, says);
     await dismiss(u, 'Keep invoice');
     expect([noteText(), since(), spoken()]).toEqual([null, SINCE, SINCE]);
     await openPay(u);
     expect(paragraphs()).toContain(SINCE);
   });
 
-  // Plant: say it only if the payment was noted → red.
-  it('the lost payment, read only by Void invoice’s refusal, is read unpaid on closing: the page says it', async () => {
+  // Plants: say it only if the payment was noted; forget a colleague's payment without a word (`press.paidAgain` in `commit`) → red.
+  it.each(VIEWERS)('%s: the lost payment, read only by Void invoice’s refusal, is read unpaid on closing: the page says it', async (_, viewerId) => {
     serve({ pay: [lost], void: [statusRefusal()], invoice: [unpaid(5), unpaid(5), paid(6), unpaid(8)] });
-    show(unpaid(5));
+    show(unpaid(5), { viewerId });
     const u = userEvent.setup();
     await lostThenBack(u);
     await openOther(u, 'Void invoice');

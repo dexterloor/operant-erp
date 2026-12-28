@@ -23,8 +23,8 @@ import { InvoicePage } from './InvoicePage';
 // carry money and stay usable): the lines section shows its own failure with Retry. Only the invoice, the lines reading and four
 // booleans reach the client: `canOpenCustomer` (GetCustomer), `canOpenShipment` (SHIPMENT_GATES), `canOpenItem` (GetItem: the
 // item is a link) and nothing that names a role. Invoices F-2c adds two more booleans, `canPay` (PayInvoice) and `canReverse`
-// (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). No
-// viewer id crosses as a prop (R16-5): who recorded a payment is the server's to compare. Invoices F-2d adds `canVoid` (VoidInvoice):
+// (ReverseInvoicePayment): Record payment and Reverse payment show only for their holders, by the served state (D-8). Who
+// may reverse a payment is the server's to decide (R16-5). Invoices F-2d adds `canVoid` (VoidInvoice):
 // Void invoice and `notePaidNoVoid` show only for its holders; the owner rule (B′) is said after the click, never computed here.
 // Credit family F-3c (D-13): the Credit notes section's first page — ListCreditNotes with this invoice's id as its one fixed
 // filter, read in parallel with the lines (both `invoice.view`, so every viewer of this page holds it) — plus
@@ -32,10 +32,11 @@ import { InvoicePage } from './InvoicePage';
 // crosses as the section's own state, and the facts and actions above stay usable.
 // Credit family F-3e (D-14 as replaced by R-10): two more booleans, `canListReturns` (ListSalesReturns) and `canIssueCredit`
 // (IssueCreditNote). No read here: the Record payment dialog reads the shipment's creditable returns when it opens, for a
-// viewer holding both `canPay` and `canListReturns`, on a pay source status. Still no viewer id crosses as a prop (R16-5).
+// viewer holding both `canPay` and `canListReturns`, on a pay source status.
 // `canCreditWithoutReturn` (IssueAdjustmentCreditNote): the link to `/invoices/[id]/credit` shows only for its holders.
 // Last, the invoice's History (`recordHistory`), or null for a viewer who may not read it. 401 → the session-ended notice; any other
 // failure is the section's own. Its value holds the viewer's id for the section's "(you)"; no invoice file reads it.
+// FE-R46: `viewerId` crosses for one use, the words about a lost payment press (R16-5 as amended), never to show or hide an action.
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
@@ -93,6 +94,7 @@ export default async function Page({ params }: Params) {
       canIssueCredit={viewerMay('IssueCreditNote', codes)}
       canCreditWithoutReturn={viewerMay('IssueAdjustmentCreditNote', codes)}
       history={history}
+      viewerId={viewer.id}
     />
   );
 }

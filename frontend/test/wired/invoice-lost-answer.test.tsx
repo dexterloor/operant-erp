@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/invoices/x' }));
 import { InvoicePage } from '@/app/(app)/invoices/[id]/InvoicePage';
-import { NOT_RECORDED, NOT_REVERSED, NOT_VOIDED, WENT_WRONG } from '@/copy/headings';
+import { INVOICE_CHANGED, NOT_RECORDED, NOT_REVERSED, NOT_VOIDED, WENT_WRONG } from '@/copy/headings';
 import { formatDate, formatDateTime } from '@/lib/format/dates';
 import type { Invoice } from '@/lib/api/sales';
+import { paidBySomeoneElse } from '@/lib/sales/invoices';
 import { held, json, page, problem, refused, renderWired, stubFetch, type Recorded, type Reply } from './harness';
 
 // FE-R42 (fe-r32-amount-due-commit-red.md L-2 to L-5): a payment, a reversal or a void whose answer never arrived is said to be
@@ -112,7 +113,7 @@ const lost: Reply = () => {
 const statusRefusal = () => refused('invoice.status_transition_is_legal', 'SERVED');
 const signedOut = () => new Response(JSON.stringify({ type: 'urn:erp:bff:session-ended', title: 'x', status: 401 }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
 
-const show = (invoice: Invoice) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid />);
+const show = (invoice: Invoice, viewerId?: string) => renderWired(<InvoicePage invoice={invoice} lines={{ kind: 'ok', lines: [] }} canOpenItem canOpenCustomer canOpenShipment canPay canReverse canVoid viewerId={viewerId} />);
 const h1 = () => screen.getByRole('heading', { level: 1, hidden: true });
 const spoken = () => h1().closest('section')!.querySelector<HTMLElement>(':scope > [role="status"]')!.textContent;
 const noteText = () => document.querySelector('[data-action-note]')?.textContent ?? null;
@@ -273,6 +274,106 @@ describe('Another action’s reading finds the lost payment', () => {
     await waitFor(() => expect(spoken()).toBe(after));
     expect(noteText()).toBe(credited === '0.0000' ? null : CREDIT);
     expect(h1()).toHaveFocus();
+  });
+});
+
+// FE-R46 item 4. The signed-in person is Fran (`paid()` is theirs); Cole recorded PAID_AGAIN.
+describe('The invoice is found paid after a lost payment: whose payment is it?', () => {
+  const FRAN = paid().paid_by!.id;
+  const BY_COLE = `INV-000001 is paid, but not by your press: Cole Colleague recorded the payment on ${formatDateTime('2026-03-21T10:30:00Z', 'Pacific/Kiritimati')}.`;
+  const nothingClaimed = () => expect(document.body.textContent).not.toContain(RECORDED);
+
+  // Plant: never compare → red.
+  it('a colleague’s, found on closing: shown and spoken as theirs, once', async () => {
+    serve({ pay: [lost], invoice: readings('pay', json(200, PAID_AGAIN)) });
+    show(UNPAID, FRAN);
+    const u = userEvent.setup();
+    await pressLost(u, 'pay');
+    await dismiss(u, 'Go back');
+    await waitFor(() => expect([noteText(), spoken()]).toEqual([BY_COLE, BY_COLE]));
+    expect(h1()).toHaveFocus();
+    nothingClaimed();
+    await u.click(header('Reverse payment'));
+    await dismiss(u, 'Keep payment');
+    await pause();
+    expect(noteText()).toBeNull();
+  });
+
+  // Plant: compare the wrong way round → red.
+  it('their own: still a success', async () => {
+    serve({ pay: [lost], invoice: readings('pay', json(200, paid())) });
+    show(UNPAID, FRAN);
+    const u = userEvent.setup();
+    await pressLost(u, 'pay');
+    await dismiss(u, 'Go back');
+    await waitFor(() => expect(spoken()).toBe(ACTIONS.pay.after));
+  });
+
+  // Plant: "Not recorded" there (the first press may have been recorded, and reversed) → red; treat it as a success → red.
+  it('a second press is refused because a colleague’s payment stands: the window names them, final', async () => {
+    serve({ pay: [lost, statusRefusal()], invoice: readings('pay', json(200, PAID_AGAIN), json(200, PAID_AGAIN)) });
+    show(UNPAID, FRAN);
+    const u = userEvent.setup();
+    await pressLost(u, 'pay');
+    await u.click(inDialog('Record payment'));
+    await waitFor(() => expect(paragraphs()).toContain(BY_COLE));
+    expect(within(dialog()).getByText(INVOICE_CHANGED)).toHaveFocus();
+    expect(within(dialog()).queryByText(NOT_RECORDED)).toBeNull();
+    expect(within(dialog()).queryByRole('button', { name: 'Record payment' })).toBeNull();
+    await dismiss(u, 'Close');
+    nothingClaimed();
+    expect(screen.getByText(/^Marked paid on .* by Cole Colleague\.$/)).toBeInTheDocument();
+  });
+
+  // The case of the register: the reading on Go back failed, and a colleague's payment is found behind the next window.
+  // Plant: send again though a reading has found it → red.
+  it('found behind the next Record payment window: noted, not spoken; pressing there sends nothing and names them', async () => {
+    const opening = held();
+    const retry = held();
+    const calls = serve({ pay: [lost], invoice: readings('pay', json(500, {}), opening.reply, retry.reply) });
+    show(UNPAID, FRAN);
+    const u = userEvent.setup();
+    await pressLost(u, 'pay');
+    await dismiss(u, 'Go back');
+    await screen.findByText(REREAD_FAILED);
+    await u.click(header('Record payment'));
+    await u.click(header('Retry'));
+    opening.release(json(200, UNPAID));
+    await screen.findByRole('dialog');
+    retry.release(json(200, PAID_AGAIN));
+    await waitFor(() => expect(noteText()).toBe(BY_COLE));
+    expect(spoken()).toBe('');
+    await u.click(inDialog('Record payment'));
+    await waitFor(() => expect(paragraphs()).toContain(BY_COLE));
+    expect(calls.filter((c) => keyOf(c) === 'pay')).toHaveLength(1);
+    // The window has said it: not again on the page or in the region. Plant: keep the note → red.
+    expect(noteText()).toBeNull();
+    await dismiss(u, 'Close');
+    await pause();
+    expect([noteText(), spoken()]).toEqual([null, '']);
+    nothingClaimed();
+  });
+
+  // Plant: an empty id counts as known → red (everybody's payment is "someone else's").
+  it.each([[undefined], ['']])('the viewer isn’t known (%j): as before', (id) => {
+    expect(paidBySomeoneElse(PAID_AGAIN, id)).toBe(false);
+  });
+
+  // Plant: use it without a lost press → red: this press was a first one, and it changed nothing.
+  it('no press was lost: a refused first press says "already been marked paid elsewhere", as before', async () => {
+    serve({ pay: [statusRefusal()], invoice: readings('pay', json(200, PAID_AGAIN)) });
+    show(UNPAID, FRAN);
+    const u = userEvent.setup();
+    await press(u, 'pay');
+    await waitFor(() => expect(paragraphs()).toContain('INV-000001 had already been marked paid elsewhere, so this press changed nothing.'));
+    expect(within(dialog()).getByText(NOT_RECORDED)).toBeInTheDocument();
+  });
+
+  // R16-5: the comparison never hides or disables an action. Plant: offer Reverse payment only for another's payment → red.
+  it.each([['their own', paid()], ['a colleague’s', PAID_AGAIN]] as const)('Reverse payment is offered on %s', (_, invoice) => {
+    serve({});
+    show(invoice, FRAN);
+    expect(header('Reverse payment')).toBeEnabled();
   });
 });
 

@@ -448,8 +448,27 @@ describe('F-2c test 45b — the repeat press after a lost answer (R-5, FA-2, UX 
 // or imports from api/roles.
 /** Every file under src/, read once while this file loads (FE-R41). */
 const ALL_SOURCES = readSourceTree();
-const VIEWER_ID = /\bviewerId\b|\bviewer\.id\b|\bpaid_by\??\.id\b|\bVIEWER_ID\b/;
-const viewerIdFiles = (files: { file: string; source: string }[]) => files.filter((f) => VIEWER_ID.test(f.source)).map((f) => f.file);
+const VIEWER_ID = /\bviewerId\b|\bviewer\.id\b|\bpaid_by\??\.id\b|\brecorded_by\??\.id\b|\bVIEWER_ID\b/;
+/**
+ * R16-5 as amended (FE-R46): the page may hold the signed-in person's id for the words about a lost payment press, and nothing else.
+ * These are all the lines that may name it, each as often as given; any other line is red.
+ */
+const VIEWER_ID_LINES: Readonly<Record<string, readonly (readonly [string, number])[]>> = {
+  'app/(app)/invoices/[id]/page.tsx': [['      viewerId={viewer.id}', 1], ['// FE-R46: `viewerId` crosses for one use, the words about a lost payment press (R16-5 as amended), never to show or hide an action.', 1]],
+  'app/(app)/invoices/[id]/InvoicePage.tsx': [
+    ['  viewerId?: string;', 1],
+    ['canCreditWithoutReturn = false, history = null, viewerId }: InvoicePageProps) {', 1],
+    ["      if (op === 'pay' && paidBySomeoneElse(next, viewerId)) lostPress.current.pay =", 1],
+    ['  }, [viewerId]);', 1],
+    ["          if (op === 'pay' && prior && paidBySomeoneElse(committed.current, viewerId)) {", 1],
+  ],
+  'lib/sales/invoices.ts': [
+    ['export const paidBySomeoneElse = (invoice: Invoice, viewerId: string | undefined): boolean =>', 1],
+    ["  invoice.status === 'paid' && viewerId !== undefined && viewerId !== '' && invoice.paid_by !== null && invoice.paid_by.id !== viewerId;", 1],
+  ],
+};
+const withoutAllowed = (f: { file: string; source: string }) => (VIEWER_ID_LINES[f.file] ?? []).reduce((s, [line, times]) => Array.from({ length: times }).reduce<string>((t) => t.replace(line, () => ''), s), f.source);
+const viewerIdFiles = (files: { file: string; source: string }[]) => files.filter((f) => VIEWER_ID.test(withoutAllowed(f))).map((f) => f.file);
 const OWNER_MARKER = 'tenant_settings' + '.edit';
 // The homes R16-5 names, plus the three that already named the marker before F-2c (measured at the base): the roles family's
 // shipped `OWNER_MARKER` constant (lib/api/roles.ts, the role editor's "only an owner" rule) and the two preview fixtures. R16-5's
@@ -477,6 +496,8 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     // invoices/[id]/credit/{page,CreditWithoutReturnPage,not-found}.tsx, its form and its dialog, whose owner rules are said in words (→ 17).
     expect(files.length).toBe(17);
     expect(viewerIdFiles(files)).toEqual([]);
+    // Every allowed line is really there: a stale one is red.
+    for (const [file, lines] of Object.entries(VIEWER_ID_LINES)) for (const [line, times] of lines) expect(files.find((f) => f.file === file)!.source.split(line).length - 1, line).toBe(times);
     expect(aliasFiles(files)).toEqual([]);
     expect(markerFiles([...ALL_SOURCES])).toEqual([]);
     // Not vacuous, and the homes exact: every listed home still names the marker (a stale entry is red).
@@ -488,6 +509,7 @@ describe('F-2c test 45c — no viewer id, no owner marker (R16-5)', () => {
     expect(viewerIdFiles([{ ...page, source: `${page.source}\nexport const p = { viewerId: 'x' };` }])).toEqual([page.file]);
     expect(viewerIdFiles([{ ...page, source: `${page.source}\nconst me = (history: PageHistory) => history.viewerId;` }])).toEqual([page.file]);
     expect(viewerIdFiles([{ ...page, source: `${page.source}\nconst mine = (i: Invoice, me: string) => i.paid_by?.id === me;` }])).toEqual([page.file]);
+    expect(viewerIdFiles([{ ...page, source: `${page.source}\nconst mine = (r: SalesReturn, me: string) => r.recorded_by?.id === me;` }])).toEqual([page.file]);
     expect(markerFiles([{ ...page, source: `${page.source}\nconst owner = '${OWNER_MARKER}';` }])).toEqual([page.file]);
     expect(aliasFiles([{ ...page, source: `${page.source}\nimport { OWNER_MARKER } from '@/lib/api/roles';` }])).toEqual([page.file]);
     expect(aliasFiles([{ ...page, source: `${page.source}\nimport * as roles from "../../../lib/api/roles";` }])).toEqual([page.file]);
@@ -502,7 +524,7 @@ describe('F-2c — the copy keys as UX wrote them', () => {
     // test/wired/invoice-pay-past.test.tsx. Key 103's parked member (`waitingAnyway`) stays out. FE-R32's four (`amountChanged`, `checking`,
     // `creditedSince`, `nothingToRecord`) are pinned in invoice-amount-due.test.tsx. FE-R46's (`ownReversed`, `reversedBefore`, `reversedSince`, `seeWhoReversed…`) in
     // invoice-reversed-since.test.tsx.
-    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'decideFirst', 'interrupted', 'nothingToRecord', 'ownReversed', 'ownReversedOnly', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'reversedBefore', 'reversedSince', 'seeWhoReversed', 'seeWhoReversedFromWindow', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
+    expect(Object.keys(RECORD_PAYMENT).sort()).toEqual(['action', 'after', 'afterAnyway', 'afterUnpaidList', 'alreadyPaid', 'amountChanged', 'body', 'bodyRecord', 'bodyWhen', 'cancel', 'cantTell', 'checking', 'close', 'confirm', 'confirmAnyway', 'creditFirst', 'creditedInFull', 'creditedSince', 'decideFirst', 'interrupted', 'nothingToRecord', 'ownReversed', 'ownReversedOnly', 'paidByOther', 'payPastLabel', 'returnsChanged', 'returnsLoadFailed', 'returnsWaiting', 'returnsWaitingRoute', 'returnsWaitingRoutePassive', 'reversedBefore', 'reversedSince', 'seeWhoReversed', 'seeWhoReversedFromWindow', 'summaryAmount', 'summaryCustomer', 'tickRequired', 'title', 'tooMany', 'uncreditedReturn', 'voidedMeanwhile', 'waitingAnywayIntro', 'waitingConsequence', 'waitingDecision', 'waitingError', 'waitingHeading']);
     expect(Object.keys(REVERSE_PAYMENT).sort()).toEqual(['action', 'after', 'afterVoid', 'alreadyReversed', 'body', 'bodyFinal', 'bodyRecord', 'bodyVoid', 'cancel', 'cantTell', 'close', 'confirm', 'interrupted', 'notTheRecorder', 'paidAgain', 'paidAgainNotSent', 'reason', 'reasonHint', 'reasonRequired', 'title', 'voidedMeanwhile']);
     expect([RECORD_PAYMENT.summaryCustomer('C-001', 'Acme Ltd'), RECORD_PAYMENT.summaryAmount(renderMoney('1234.5000', 'GBP')), RECORD_PAYMENT.body, RECORD_PAYMENT.bodyWhen, RECORD_PAYMENT.bodyRecord]).toEqual(PAY_BODY);
     expect(`${RECORD_PAYMENT.after('INV-000001')} ${RECORD_PAYMENT.afterUnpaidList}`).toBe(PAY_AFTER);

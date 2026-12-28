@@ -281,7 +281,7 @@ describe('/invoices/[id] — the invoice page’s server half (tests 19, 20, 22�
 // the empty register's Go to shipments. Issue, Record / Reverse and Void arrive with F-2b–F-2d.
 // Invoices F-2c added Record payment (`pay`) and Reverse payment (`reverse`), each read from its own prop (D-10: owner and
 // finance only). Plant: compute `canReverse` from GetInvoice → the admin, sales_rep and viewer rows red;
-// compute `canPay` from IssueInvoice → the admin, sales_rep and finance rows red. No viewer id is among the props (R16-5).
+// compute `canPay` from IssueInvoice → the admin, sales_rep and finance rows red. `viewerId` crosses for words only (R16-5 as amended).
 // Plants: compute finance's shipment link from GetInvoice → its row turns red; hide quantities from finance → red; compute the
 // register's customer link from GetInvoice → finance's customerLinkRegister turns red (each page's link is checked on its own).
 const SEATS: Readonly<Record<string, { nav: boolean; register: boolean; page: boolean; quantities: boolean; itemLink: boolean; customerLinkPage: boolean; customerLinkRegister: boolean; shipmentLink: boolean; goToShipments: boolean; pay: boolean; reverse: boolean }>> = {
@@ -333,8 +333,9 @@ describe('test 6 — the per-seat matrix (D-10, F-2a columns)', () => {
     // Credit family F-3c adds `creditNotes` (the section's first page) and two booleans, `canOpenCreditNote` and `canOpenReturn`.
     // Credit family F-3e adds two booleans, `canListReturns` and `canIssueCredit` (the pay-past read and exit 1; D-14).
     // Credit without a return adds one boolean, `canCreditWithoutReturn` (its link).
-    // `history` is the invoice's History, whose value holds the viewer's id for "(you)" (R16-5 as amended).
-    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canCreditWithoutReturn', 'canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'history', 'invoice', 'lines']);
+    // `history` is the invoice's History, whose value holds the viewer's id for "(you)", and `viewerId` is for the words about a lost
+    // payment press (R16-5 as amended).
+    if (page.type === InvoicePage) expect(Object.keys(props(page)).sort()).toEqual(['canCreditWithoutReturn', 'canIssueCredit', 'canListReturns', 'canOpenCreditNote', 'canOpenCustomer', 'canOpenItem', 'canOpenReturn', 'canOpenShipment', 'canPay', 'canReverse', 'canVoid', 'creditNotes', 'history', 'invoice', 'lines', 'viewerId']);
   });
 });
 

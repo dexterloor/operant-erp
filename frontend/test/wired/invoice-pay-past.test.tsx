@@ -382,12 +382,15 @@ const VIEWER_ID = /\bviewerId\b|\bviewer\.id\b|\bpaid_by\??\.id\b|\brecorded_by\
 const OWNER_MARKER = 'tenant_settings' + '.edit';
 const payPastHalf = (source: string) => source.slice(source.indexOf('// ---- Credit family F-3e'));
 describe('F-3e test 50 — R16-5 still holds on the invoice surface', () => {
-  const files = ['app/(app)/invoices/[id]/InvoicePage.tsx', 'app/(app)/invoices/[id]/page.tsx', 'components/sales/RecordPaymentDialog.tsx', 'lib/sales/invoices.ts'].map((f) => ({ file: f, source: readFileSync(join(SRC, f), 'utf8') }));
+  // The page, its server half and lib/sales/invoices.ts may name the viewer's id for one use (FE-R46): invoice-payment.test.tsx (45c)
+  // pins the exact lines. Here they keep the marker half; the window keeps both.
+  const VIEWER_ID_HOMES = ['app/(app)/invoices/[id]/InvoicePage.tsx', 'app/(app)/invoices/[id]/page.tsx', 'lib/sales/invoices.ts'];
+  const files = [...VIEWER_ID_HOMES, 'components/sales/RecordPaymentDialog.tsx'].map((f) => ({ file: f, source: readFileSync(join(SRC, f), 'utf8') }));
   const returns = readFileSync(join(SRC, 'lib/sales/returns.ts'), 'utf8');
   it('no viewer id, no actor comparison and no owner marker in the four files or the pay-past loader', () => {
     expect(returns.includes('// ---- Credit family F-3e')).toBe(true);
     for (const { file, source } of [...files, { file: 'returns.ts (F-3e half)', source: payPastHalf(returns) }]) {
-      expect(VIEWER_ID.test(source), file).toBe(false);
+      if (!VIEWER_ID_HOMES.includes(file)) expect(VIEWER_ID.test(source), file).toBe(false);
       expect(source.includes(OWNER_MARKER), file).toBe(false);
     }
     // The pay-past half never names an actor at all.

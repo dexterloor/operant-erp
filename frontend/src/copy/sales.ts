@@ -1156,6 +1156,8 @@ export const RECORD_PAYMENT = {
   uncreditedReturn: (number: string, shipment: string) => `${shipment} has a return that hasn't been credited yet, so a payment on ${number} can't be recorded here. It can be recorded once that return is settled.`,
   interrupted: (number: string) => `We can't tell whether the payment for ${number} was recorded. Press Record payment to try again: it won't be recorded twice.`,
   cantTell: (number: string) => `We can't tell whether the payment for ${number} was recorded.`,
+  // FE-R46: after a press whose answer was lost, the invoice is paid and someone else recorded it. On the page, spoken, and in the window. UX TO CONFIRM.
+  paidByOther: (number: string, when: string, name: string) => `${number} is paid, but not by your press: ${name} recorded the payment on ${when}.`,
   // Credit family F-3e (f3-ux-copy.md key 103 Revision 1, D-14's single required box; RECONCILE R-16): the block the dialog
   // shows when the shipment has returns still to credit. `rets` arrives already joined ("a, b and c"); no member names a role.
   waitingHeading: 'Returns not yet credited',
