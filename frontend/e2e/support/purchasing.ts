@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { request } from './people.ts';
-import { newItem, runId } from './records.ts';
+import { request, type Person } from './people.ts';
+import { mainWarehouse, newItem, runId } from './records.ts';
 import { confirmed, heading, idIn, main, pick } from './screens.ts';
 
 export interface Item {
@@ -16,10 +16,11 @@ export interface Supplier<Costs extends readonly string[] = readonly string[]> {
 }
 
 /** A supplier of the test's own, with one new item in its catalogue for each cost. */
-export async function supplierWith<const Costs extends readonly string[]>(...costs: Costs): Promise<Supplier<Costs>> {
+export const supplierWith = <const Costs extends readonly string[]>(...costs: Costs): Promise<Supplier<Costs>> => supplierPaidIn('EUR', ...costs);
+export async function supplierPaidIn<const Costs extends readonly string[]>(currency: 'EUR' | 'GBP', ...costs: Costs): Promise<Supplier<Costs>> {
   const code = `E2E-${runId()}`;
   const name = `End-to-end ${code}`;
-  const { id } = await request<{ id: string }>('bea', 'POST', '/suppliers', { code, name, country_code: 'DE', currency_code: 'EUR' });
+  const { id } = await request<{ id: string }>('bea', 'POST', '/suppliers', { code, name, country_code: 'DE', currency_code: currency });
   const items: Item[] = [];
   for (const [i, cost] of costs.entries()) {
     const sku = `${code}-${i + 1}`;
@@ -46,6 +47,39 @@ export interface Order {
 export async function orderOn(page: Page): Promise<Order> {
   await expect(heading(page)).toHaveText(/^PO-\d{6} — /);
   return { number: (await heading(page).innerText()).slice(0, 'PO-000000'.length), path: `/purchase-orders/${idIn(page)}` };
+}
+
+/** A draft made through the API, to Main. `lines` are quantities of the supplier's items, in their order. */
+export async function draft(supplier: Supplier, lines: readonly { readonly quantity: string; readonly cost: string }[], { by = 'bea', expected }: { readonly by?: Person; readonly expected?: string } = {}): Promise<Order> {
+  const made = await request<{ id: string; order_number: string }>(by, 'POST', '/purchase-orders', {
+    supplier_id: supplier.id,
+    warehouse_id: await mainWarehouse(),
+    currency_code: 'EUR',
+    // An empty list is refused; no list makes an order without lines.
+    ...(lines.length === 0 ? {} : { lines: lines.map(({ quantity, cost }, i) => ({ inventory_item_id: supplier.items[i]?.id, quantity, unit_cost: cost })) }),
+    // A day is kept as noon UTC, as the page sends it.
+    ...(expected === undefined ? {} : { expected_at: `${expected}T12:00:00Z` }),
+  });
+  return { number: made.order_number, path: `/purchase-orders/${made.id}` };
+}
+
+export const approve = (order: Order, by: Person = 'paul') => request(by, 'POST', `${order.path}/approval`, {});
+
+export type List = 'open' | 'draft' | 'received' | 'cancelled';
+/** Searches one of the lists for an order's full number, among everyone's orders. */
+async function search(page: Page, list: List, number: string): Promise<void> {
+  await page.goto(`/purchase-orders?status=${list}`);
+  await main(page).getByRole('searchbox', { name: 'Search by order number' }).fill(number);
+}
+export async function expectInList(page: Page, list: List, number: string): Promise<void> {
+  await search(page, list, number);
+  await expect(main(page).getByRole('table').getByRole('row')).toHaveCount(2);
+  await expect(main(page).getByRole('table').getByRole('link', { name: number, exact: true })).toBeVisible();
+}
+export async function expectNotInList(page: Page, list: List, number: string): Promise<void> {
+  await search(page, list, number);
+  // Shown only once the search has answered. The same words are also spoken, so the paragraph is asked for.
+  await expect(main(page).getByRole('paragraph').filter({ hasText: `No ${list} order's number starts with “${number}”.` })).toBeVisible();
 }
 
 /** Records a delivery from the order's page: for each line, how many and where. */

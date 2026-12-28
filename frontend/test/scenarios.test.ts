@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 // half always runs. The browser tests themselves need a running demo and are not run here.
 
 /** The stories whose browser tests are finished. */
-const FINISHED: readonly string[] = ['PUR-1'];
+const FINISHED: readonly string[] = ['PUR-1', 'PUR-2', 'PUR-3'];
 
 interface Spec {
   readonly file: string;

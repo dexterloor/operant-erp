@@ -285,9 +285,9 @@ it refuses an API or a public address that is not local.
 
 **7. Optional: run the browser tests.**
 
-Four flows run in Chromium against the app from steps 5 and 6: signing in and out; buying, received in two deliveries;
-selling, shipped in two parts with one answer lost on purpose, then invoiced and paid; and the refusals, on the page, by
-the API and across workspaces. They need the second workspace too. With `make serve` and the web app running, from the
+These run in Chromium against the app from steps 5 and 6: signing in and out; the acceptance scenarios for purchasing, from
+an order received in two deliveries to a draft whose answer is lost on purpose; selling, shipped in two parts, then invoiced
+and paid; and the refusals, on the page, by the API and across workspaces. They need the second workspace too. With `make serve` and the web app running, from the
 repository root:
 
 ```sh

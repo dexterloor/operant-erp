@@ -133,7 +133,7 @@ demo-populate: require-demo-database  ## fill the demo workspace through the API
 demo-walkthrough: require-demo-database  ## walk through the demo, refusals included (needs make serve)
 	cd backend && php bin/demo-walkthrough.php walk --api=http://127.0.0.1:$(API_PORT) --workspace=$(WORKSPACE) $(DEMO_ARGS)
 
-# The end-to-end tests: four flows in a real browser against the demo stack that is already up (README, step 7). It never
+# The end-to-end tests: flows and acceptance scenarios in a real browser against the demo stack that is already up (README, step 7). It never
 # starts, stops or resets anything; each run adds records to the demo. It refuses beside a backend test run and on battery.
 e2e-run: require-demo-database  ## run the browser tests against a running demo (needs make serve, the web app and demo-b)
 	cd frontend/e2e && { [ -d node_modules ] || npm ci; } && npm test -- $(E2E_ARGS)

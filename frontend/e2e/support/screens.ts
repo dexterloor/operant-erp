@@ -36,21 +36,26 @@ export const idIn = (page: Page): string => {
 };
 
 /**
- * Loses the answer to the next POST whose path ends in `ending`: the server carries it out and the page never hears.
- * `status` is what the server answered.
+ * Loses the answer to the next request of this kind whose path ends in `ending`: the server carries it out and the page never
+ * hears. `status` is what the server answered, and `later` what it answers to each one after that, which the page does hear.
  */
-export async function loseAnswer(page: Page, ending: string): Promise<{ readonly status: Promise<number> }> {
+export async function loseAnswer(page: Page, ending: string, method: 'POST' | 'DELETE' = 'POST'): Promise<{ readonly status: Promise<number>; readonly later: number[] }> {
   let settle: { resolve: (status: number) => void; reject: (e: Error) => void };
   const status = new Promise<number>((resolve, reject) => {
     settle = { resolve, reject };
   });
   status.catch(() => undefined);
+  const later: number[] = [];
+  const isOne = (url: string, asked: string) => new URL(url).origin === WEB && new URL(url).pathname.endsWith(ending) && asked === method;
+  page.on('response', (r) => {
+    if (isOne(r.url(), r.request().method())) later.push(r.status());
+  });
   let lost = false;
   await page.route(
     (url) => url.origin === WEB && url.pathname.endsWith(ending),
     async (route) => {
       const r = route.request();
-      if (lost || r.method() !== 'POST') return route.fallback();
+      if (lost || !isOne(r.url(), r.method())) return route.fallback();
       lost = true;
       try {
         settle.resolve((await route.fetch({ headers: { ...(await r.allHeaders()), origin: WEB } })).status());
@@ -61,5 +66,5 @@ export async function loseAnswer(page: Page, ending: string): Promise<{ readonly
       await route.abort('connectionreset');
     },
   );
-  return { status };
+  return { status, later };
 }
